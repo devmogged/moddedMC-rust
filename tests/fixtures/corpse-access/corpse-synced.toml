@@ -1,0 +1,6 @@
+[corpse]
+skeleton_time = 800
+
+[corpse.access]
+only_owner = true
+skeleton = true

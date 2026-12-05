@@ -1,4 +1,5 @@
-# The replacement tag admits nether wart, not the old hardcoded seed list.
+# The replacement tag admits nether wart and beetroot, not wheat.
+# Beetroot is denied by the additional default blacklist tag.
 # The replacement loot tables require mature crop state and a simulated golem.
 mods target\mods\easy-villagers.mmc
 datapack tests/fixtures/easy-villagers-datapack-harvest harvest-context
@@ -29,6 +30,11 @@ cmd item replace entity alice hotbar.0 with minecraft:wheat_seeds 1
 await 5 Replaced a slot
 bot use 1027 101 1025
 bot expect slot 36 minecraft:wheat_seeds 1
+await 5 \[bot\] expect inventory ok slot 36
+cmd item replace entity alice hotbar.0 with minecraft:beetroot_seeds 1
+await 5 Replaced a slot
+bot use 1027 101 1025
+bot expect slot 36 minecraft:beetroot_seeds 1
 await 5 \[bot\] expect inventory ok slot 36
 cmd item replace entity alice hotbar.0 with minecraft:nether_wart 1
 await 5 Replaced a slot

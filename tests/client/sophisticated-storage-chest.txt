@@ -1,0 +1,33 @@
+# Confirm the real client resolves the chest model and opens its small inventory.
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:5}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 40 wait_ticks {"ticks":40}
+client screenshot {"name":"storage-chest-block"}
+cmd gamemode survival TestClient
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client close_screen
+cmd clear TestClient minecraft:diamond 0
+expect Found 5 matching item
+client assert_no_render_errors
+stop

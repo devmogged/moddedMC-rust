@@ -1,195 +1,174 @@
-//! Pure landing selection for a future permission-checked compass teleport.
-//! The host must provide one coherent, generated column snapshot and recheck
-//! destination safety and authorization at the actual teleport transaction.
+//! Teleport using a retained chunk and a fresh standing-height check.
 
-use moddedmc_api::Pos;
+use moddedmc_api::{
+    MenuButton, Player, Pos,
+    chunks::ChunkTicket,
+    content::{SafeLanding, World},
+    entities::{Entity, EntityChange, SET_MOTION, SET_ON_GROUND},
+};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TeleportDenied {
-    Disabled,
-    NoPermission,
-    StaleCompass,
-    NoSavedTarget,
-    WrongDimension,
-    UnsafeLanding,
+use crate::{HOST, Host, Selection, hud, options, state::NATURE, with_runtime};
+
+const TELEPORT_LIMIT: usize = 16;
+const TELEPORT_WAIT_TICKS: u64 = 200;
+
+pub(super) struct Pending {
+    entity: i32,
+    item: &'static str,
+    dimension: String,
+    expected: Vec<u8>,
+    target: Pos,
+    until: u64,
+    _ticket: ChunkTicket,
 }
 
-/// Mod-side checks required immediately before a future host-controlled
-/// teleport. The saved result supplies X/Z and dimension, never client text.
-/// `stack_matches` is the host's exact-stack/nonce check, not an item-ID test.
-/// Both permission and generated-column safety must be rechecked by the host
-/// when it moves the player, since either may change after a menu was shown.
-#[derive(Clone, Copy, Debug)]
-pub struct TeleportCheck<'a> {
-    pub enabled: bool,
-    pub permitted: bool,
-    pub stack_matches: bool,
-    pub current_dimension: &'a str,
-    pub saved_target: Option<(&'a str, Pos)>,
-    pub landing_y: Option<i32>,
+pub(super) fn offered(player: &Player<'_>, selection: &Selection) -> bool {
+    options(selection.item).is_some_and(|options| options.allow_teleport)
+        && permitted(player, selection.item)
+        && selection
+            .state
+            .tracker()
+            .is_some_and(|(world, _)| world == selection.dimension)
 }
 
-pub fn authorize(check: TeleportCheck<'_>) -> Result<Pos, TeleportDenied> {
-    if !check.enabled {
-        return Err(TeleportDenied::Disabled);
+pub(super) fn button(token: u128) -> MenuButton {
+    MenuButton {
+        label: "Teleport".into(),
+        tooltip: "Travel to the saved target in this dimension".into(),
+        action: format!("compasses:teleport/{token:x}/0"),
     }
-    if !check.permitted {
-        return Err(TeleportDenied::NoPermission);
-    }
-    if !check.stack_matches {
-        return Err(TeleportDenied::StaleCompass);
-    }
-    let (target_dimension, target) = check.saved_target.ok_or(TeleportDenied::NoSavedTarget)?;
-    if target_dimension != check.current_dimension {
-        return Err(TeleportDenied::WrongDimension);
-    }
-    let y = check.landing_y.ok_or(TeleportDenied::UnsafeLanding)?;
-    Ok(Pos {
-        x: target.x,
-        y,
-        z: target.z,
-    })
 }
 
-/// A cell is classified by the host, not by a guessed block identifier.
-/// Free must be collision-free, dry and nonhazardous for the player's body.
-/// Support must be a safe, full-width upper surface. Blocked is neither.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cell {
-    Free,
-    Support,
-    Blocked,
+fn permitted(player: &Player<'_>, item: &str) -> bool {
+    player.is_listed_operator() == Some(true)
+        || (item == NATURE
+            && player.has_named_permission("naturescompass:naturescompass.teleport") == Some(true))
 }
 
-/// Sea-level-outwards scan, preferring higher Y on equal distance. Both
-/// original compass packet handlers use that order. Unlike their unsafe
-/// fallback to Y=256, absence is explicit. Feet, head and floor must all
-/// lie inside the supplied dimension's actual build-height interval.
-pub fn find_landing(min_y: i32, sea_level: i32, column: &[Cell]) -> Option<i32> {
-    if column.len() < 3 || column.len() > 4096 {
-        return None;
+fn exact_held(
+    host: &Host,
+    player: &Player<'_>,
+    entity: Entity<'_>,
+    item: &str,
+    data: &[u8],
+) -> bool {
+    hud::held_compasses(entity).any(|(id, bytes)| id == item && bytes == data)
+        && host.stacks.contains(player, item, data)
+}
+
+pub(super) fn request(player: &Player<'_>, selection: Selection) {
+    let Some(host) = HOST.get() else { return };
+    let Some(tickets) = host.travel else { return };
+    if !offered(player, &selection) {
+        player.send_message("Compass teleport is unavailable for this player or target.");
+        return;
     }
-    let max_y = min_y.checked_add(i32::try_from(column.len()).ok()?.checked_sub(1)?)?;
-    let lower = min_y.checked_add(1)?;
-    let upper = max_y.checked_sub(1)?;
-    let start = sea_level.clamp(lower, upper);
-    let distance = i64::from(start - lower).max(i64::from(upper - start));
-    let is_valid = |y: i64| {
-        if y < i64::from(lower) || y > i64::from(upper) {
+    let Some((dimension, target)) = selection.state.tracker() else {
+        return;
+    };
+    let held = player.with_entity_context(|world, entity| {
+        entity.id() == selection.entity
+            && world.dimension_id() == Some(dimension)
+            && exact_held(host, player, entity, selection.item, &selection.expected)
+    });
+    if held != Some(true) {
+        player.send_message("Hold the same compass in the target dimension.");
+        return;
+    }
+    let Some(ticket) = tickets.acquire(
+        dimension,
+        target.x.div_euclid(16),
+        target.z.div_euclid(16),
+        0,
+        false,
+    ) else {
+        player.send_message("The destination chunk is unavailable.");
+        return;
+    };
+    let pending = Pending {
+        entity: selection.entity,
+        item: selection.item,
+        dimension: dimension.to_owned(),
+        expected: selection.expected,
+        target,
+        until: moddedmc_api::tick_count().saturating_add(TELEPORT_WAIT_TICKS),
+        _ticket: ticket,
+    };
+    let queued = with_runtime(|state| {
+        if state.teleports.len() >= TELEPORT_LIMIT || state.teleports.contains_key(player.name()) {
             return false;
         }
-        let i = (y - i64::from(min_y)) as usize;
-        column[i - 1] == Cell::Support && column[i] == Cell::Free && column[i + 1] == Cell::Free
-    };
-    for offset in 0..=distance {
-        let up = i64::from(start) + offset;
-        if is_valid(up) {
-            return i32::try_from(up).ok();
-        }
-        let down = i64::from(start) - offset;
-        if offset != 0 && is_valid(down) {
-            return i32::try_from(down).ok();
-        }
+        state.teleports.insert(player.name().to_owned(), pending);
+        true
+    });
+    if !queued {
+        player.send_message("A compass teleport is already pending or the queue is full.");
     }
-    None
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nearest_sea_level_and_upward_tie_match_source_scan() {
-        let mut col = [Cell::Blocked; 32];
-        for feet in [8, 16] {
-            col[feet - 1] = Cell::Support;
-            col[feet] = Cell::Free;
-            col[feet + 1] = Cell::Free;
+pub(super) fn tick(host: &Host, world: World<'_>, dimension: &str) {
+    let now = moddedmc_api::tick_count();
+    let jobs = with_runtime(|rt| {
+        rt.teleports
+            .extract_if(|_, pending| pending.dimension == dimension)
+            .collect::<Vec<_>>()
+    });
+    for (owner, pending) in jobs {
+        let retry = host.entities.with_entity(world, pending.entity, |entity| {
+            let Some(player) = entity.as_player().filter(|player| player.name() == owner) else {
+                return false;
+            };
+            if player.dimension() != dimension
+                || !permitted(&player, pending.item)
+                || !exact_held(host, &player, entity, pending.item, &pending.expected)
+            {
+                player.send_message(
+                    "Compass teleport cancelled. Hold the same compass with teleport permission.",
+                );
+                return false;
+            }
+            let Some(sea_level) = world.sea_level() else {
+                player.send_message("The destination dimension is unavailable.");
+                return false;
+            };
+            let target = pending.target;
+            match world.safe_landing_near_loaded(target.x, target.z, sea_level) {
+                SafeLanding::Unavailable if now < pending.until => true,
+                SafeLanding::StandingAt(landing) => {
+                    finish(&player, entity, dimension, target, landing);
+                    false
+                }
+                _ => {
+                    player.send_message("No safe landing was found at the compass target.");
+                    false
+                }
+            }
+        }) == Some(true);
+        if retry {
+            with_runtime(|rt| {
+                rt.teleports.entry(owner).or_insert(pending);
+            });
         }
-        assert_eq!(find_landing(0, 12, &col), Some(16));
-        assert_eq!(find_landing(0, 11, &col), Some(8));
-        assert_eq!(find_landing(-64, -52, &col), Some(-48));
     }
+}
 
-    #[test]
-    fn no_landing_in_air_fluid_fire_or_without_headroom() {
-        assert_eq!(find_landing(-64, 63, &[Cell::Free; 384]), None);
-        let mut col = [Cell::Blocked; 384];
-        col[127] = Cell::Free;
-        col[126] = Cell::Support;
-        // A non-free head cell makes the would-be landing invalid.
-        assert_eq!(find_landing(-64, 63, &col), None);
-        col[128] = Cell::Free;
-        assert_eq!(find_landing(-64, 63, &col), Some(63));
-        // A hazardous or partial support block is classified Blocked.
-        col[126] = Cell::Blocked;
-        assert_eq!(find_landing(-64, 63, &col), None);
-    }
-
-    #[test]
-    fn bounds_exclude_top_bottom_and_extreme_sea_levels() {
-        let col = [
-            Cell::Support,
-            Cell::Free,
-            Cell::Free,
-            Cell::Support,
-            Cell::Free,
-            Cell::Free,
-        ];
-        assert_eq!(find_landing(-100, i32::MIN, &col), Some(-99));
-        assert_eq!(find_landing(-100, i32::MAX, &col), Some(-96));
-        assert_eq!(find_landing(i32::MAX, 0, &col), None);
-        assert_eq!(find_landing(0, 0, &[Cell::Free; 2]), None);
-        assert_eq!(find_landing(0, 0, &[Cell::Free; 4097]), None);
-    }
-
-    #[test]
-    fn permission_and_exact_stack_gate_even_a_previously_displayed_teleport() {
-        let target = Pos {
-            x: -287,
-            y: 71,
-            z: 6,
-        };
-        let mut column = [Cell::Blocked; 16];
-        column[7] = Cell::Support;
-        column[8] = Cell::Free;
-        column[9] = Cell::Free;
-        let mut check = TeleportCheck {
-            enabled: true,
-            permitted: true,
-            stack_matches: true,
-            current_dimension: "minecraft:overworld",
-            saved_target: Some(("minecraft:overworld", target)),
-            landing_y: find_landing(55, 63, &column),
-        };
-        assert_eq!(
-            authorize(check),
-            Ok(Pos {
-                x: -287,
-                y: 63,
-                z: 6
-            })
-        );
-        // Even a formerly authorized action must be denied if the privilege
-        // is revoked before the click, regardless of creative game mode.
-        check.permitted = false;
-        assert_eq!(authorize(check), Err(TeleportDenied::NoPermission));
-        check.permitted = true;
-        check.stack_matches = false;
-        assert_eq!(authorize(check), Err(TeleportDenied::StaleCompass));
-        check.stack_matches = true;
-        check.current_dimension = "minecraft:the_nether";
-        assert_eq!(authorize(check), Err(TeleportDenied::WrongDimension));
-        check.current_dimension = "minecraft:overworld";
-        check.saved_target = None;
-        assert_eq!(authorize(check), Err(TeleportDenied::NoSavedTarget));
-        check.saved_target = Some(("minecraft:overworld", target));
-        // A fresh generated-column classification may have invalidated the
-        // previous landing. Do not use its old Y as a fallback.
-        column[9] = Cell::Blocked;
-        check.landing_y = find_landing(55, 63, &column);
-        assert_eq!(authorize(check), Err(TeleportDenied::UnsafeLanding));
-        check.enabled = false;
-        assert_eq!(authorize(check), Err(TeleportDenied::Disabled));
+fn finish(player: &Player<'_>, entity: Entity<'_>, dimension: &str, target: Pos, landing: i32) {
+    let [x, y, z] = [
+        f64::from(target.x) + 0.5,
+        f64::from(landing),
+        f64::from(target.z) + 0.5,
+    ];
+    entity.stop_riding();
+    if player.teleport(dimension, x, y, z, None)
+        && entity.player_fall_flying() != Some(true)
+        && let Some(view) = entity.view().filter(|view| view.position == [x, y, z])
+    {
+        entity.change(&EntityChange {
+            mask: SET_MOTION | SET_ON_GROUND,
+            on_ground: true,
+            motion: [view.motion[0], 0.0, view.motion[2]],
+            ..EntityChange::default()
+        });
+        entity.reset_fall_distance();
     }
 }

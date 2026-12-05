@@ -30,6 +30,12 @@ The v1 protocol already covers `join`, `wait_resource_pack`, `camera`, `wait_chu
 
 Use real client plus headless observers for multiplayer state checks. Treat unknown model/renderer identity, missing prerequisite assets, unavailable commands and unimplemented gameplay as BLOCKED, not manual exemptions or successful assertions. Review still requires a report with meaningful automatic assertions and inspected screenshots; exact visual fidelity is a separate verdict.
 
+## Vanilla Survival and the End
+
+- **[auto]** [Survival crafting](../tests/client/survival-crafting.txt) uses the stock crafting screen, takes four planks from one oak log, restarts the server and checks the same four planks after reconnecting.
+- **[auto]** [End entry](../tests/client/survival-end-entry.txt) joins in Survival at simulation distance 3, enters an End portal and checks the End dimension and the live dragon. The headless restart scenario checks the original dragon and remaining crystals.
+- **[manual]** Once the dragon hitbox fixes are integrated, use a full pack world to destroy the crystals, hit the dragon with a bow and in melee, and finish the fight. Record the hits, death animation, exit portal and gateway opening in one clip. Check that the dragon and crystals stay gone after a restart. This still needs a continuous player route and review of the fight and its visual transitions.
+
 ## Alex's Mobs desert presentation (pending coordinator execution)
 
 - **[review]** Stage the permitted 1.22.9 assets as described in COMPANION.md. Join with two matching 26.3 companions, summon a gazelle, roadrunner and rattlesnake with unique tags, and verify that both clients see the corresponding source textures and geometry in place of their vanilla carriers. Check a nearby ordinary carrier of each species to ensure it retains its vanilla model and layers. **[manual]** simultaneous view of two graphical clients requires a separately coordinated second graphical client; use one real client and a bot for all other assertions.

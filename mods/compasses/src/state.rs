@@ -8,6 +8,8 @@ pub const NATURE: &str = "naturescompass:naturescompass";
 pub const EXPLORER: &str = "explorerscompass:explorerscompass";
 pub const MAX_NEXT_BIOME: usize = 25;
 pub const MAX_NEXT_STRUCTURE: usize = 100;
+/// MCc3 stores wear after the four-byte header, nonce and status.
+pub const WEAR_OFFSET: u16 = 4 + 16 + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -183,6 +185,7 @@ impl State {
         };
         out.push(status | if self.is_group { 0x80 } else { 0 });
         if worn {
+            debug_assert_eq!(out.len(), usize::from(WEAR_OFFSET));
             out.extend_from_slice(&self.wear.to_le_bytes());
         }
         for s in [&self.target, &self.dimension] {
