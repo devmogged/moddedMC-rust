@@ -13,6 +13,7 @@ mod linked;
 mod loot;
 mod magnet;
 mod mob_catcher;
+mod nerfs;
 mod placed_transfer;
 pub mod player_upgrades;
 mod processing;
@@ -5221,7 +5222,10 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
             continue;
         };
         host.entities.with_entity(world, owner.entity, |entity| {
-            if !owner.matches(entity) || !has_unique_loaded_carrier(world, entity, id, tier) {
+            if !owner.matches(entity)
+                || !has_unique_loaded_carrier(world, entity, id, tier)
+                || !nerfs::active_carrier(entity, id, tier)
+            {
                 return;
             }
             xp::tick(world, entity, id, tier);
@@ -5429,6 +5433,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
             });
         }
         alchemy::finish_due(world, now);
+        nerfs::tick(world, host, now);
         if now.is_multiple_of(5) {
             carried_upgrades(world, host, now.is_multiple_of(20), now);
             feeding::tick_placed(world, now);
@@ -5834,6 +5839,7 @@ impl Mod for Backpacks {
         inception::configure();
         tier_config::configure();
         storage_config::configure();
+        nerfs::configure();
         tank::configure();
         pump::configure();
         xp::configure();

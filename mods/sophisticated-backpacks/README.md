@@ -86,6 +86,13 @@ container-fit predicate is not yet available. Explicit item IDs also apply to
 automatic insertion. Upgrade slots enforce the configured item/group counts
 and fixed upgrade-family conflicts. Previously stored items and excess upgrades
 can be removed without being trapped.
+Startup `nerfs.json` in the same directory supports
+`{"tooManyBackpacksSlowness":true,"maxNumberOfBackpacks":3,"slownessLevelsPerAdditionalBackpack":1.0,"nerfEffect":"minecraft:slowness","onlyWornBackpackTriggersUpgrades":true}`.
+The optional encumbrance effect refreshes every 40 ticks for 80 ticks,
+rounds up additional-backpack levels, and caps at level ten. Worn-only
+admission applies to carried automatic upgrade ticks, pickup/magnets,
+refill, and tank/battery processing; manual actions and placed backpacks
+are unaffected. Jukebox playback policy still needs release verification.
 Unknown legacy upgrade-slot items are also extractable. Only a single-item
 Inception stack grants nesting access; malformed stacked upgrades cannot be
 installed.

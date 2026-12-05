@@ -296,7 +296,12 @@ pub(super) fn tick(world: World<'_>) {
         if !host
             .entities
             .with_entity(world, ctx.owner.entity, |e| {
-                ctx.owner.matches(e) && authorized_context(world, e, ctx)
+                ctx.owner.matches(e)
+                    && authorized_context(world, e, ctx)
+                    && (ctx.placed.is_some() || {
+                        let (id, tier) = ctx.root();
+                        nerfs::active_carrier(e, id, tier)
+                    })
             })
             .unwrap_or(false)
         {

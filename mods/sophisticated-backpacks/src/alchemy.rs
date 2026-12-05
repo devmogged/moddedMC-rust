@@ -783,6 +783,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         if let Carrier::Held(owner) = drink.carrier
             && (!owner.matches(entity)
                 || !has_bag(entity, drink.root, drink.tier)
+                || !nerfs::active_carrier(entity, drink.root, drink.tier)
                 || closed_root(host, entity, drink.root) != Some(true))
         {
             return;

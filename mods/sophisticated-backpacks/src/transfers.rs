@@ -346,10 +346,14 @@ fn candidates(
     player: Entity<'_>,
     store: &Store,
     snapshot: &InventorySnapshot,
+    active_only: bool,
 ) -> Option<Vec<u64>> {
     let active = ACTIVE.try_lock().ok()?;
     let mut result = Vec::new();
     for index in [38, 40].into_iter().chain(0..36) {
+        if active_only && !nerfs::active_slot(index) {
+            continue;
+        }
         let Some((id, tier)) = single_bag(snapshot.slots.get(index)?) else {
             continue;
         };
@@ -671,7 +675,7 @@ fn pickup_inner(
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot)?;
+    let ids = candidates(world, player, &store, &snapshot, true)?;
     let info = host.stacks.info(raw)?;
     let count = amount(raw)?;
     let mut remaining = count;
@@ -866,7 +870,7 @@ fn pick_inner(
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot)?;
+    let ids = candidates(world, player, &store, &snapshot, false)?;
     let limit = host.stacks.info(raw)?.max_count;
     let selected = pick_slot(&snapshot, |stack| {
         host.stacks.component(stack, "minecraft:enchantments")
@@ -1090,7 +1094,7 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let mut ids = candidates(world, player, &store, &snapshot)?;
+    let mut ids = candidates(world, player, &store, &snapshot, true)?;
     if let Some(placed) = placed_refill_candidates(world, player, &store, &snapshot) {
         ids.extend(placed);
     }
@@ -1171,7 +1175,7 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
     let _lock = STORE_LOCK.try_lock().ok()?;
     let store = read(world)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot)?;
+    let ids = candidates(world, player, &store, &snapshot, true)?;
     let mut jobs = Vec::new();
     for id in ids {
         if !inception::upgrades_enabled() && store.nested(id) {
@@ -1266,7 +1270,7 @@ fn magnet_xp_take(
             return Some(false);
         }
         let snapshot = host.transfers.snapshot(player)?;
-        let members = candidates(world, player, &store, &snapshot)?;
+        let members = candidates(world, player, &store, &snapshot, true)?;
         (members, player.view()?.position, Some(snapshot))
     } else {
         let root = root?;
