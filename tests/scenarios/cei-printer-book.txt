@@ -22,6 +22,7 @@ cmd summon minecraft:item 1031.5 101.2 1026.5 {Item:{id:"minecraft:book",count:1
 await-cmd 5 block data: "minecraft:book" && data get block 1031 100 1026 HeldItem.Item.id
 wait 3
 await-cmd 5 block data: 124$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 entity data: 102\.5d?$ && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/piston"}}}] Pos[1]
 bot quit
 stop
 start
@@ -32,7 +33,11 @@ wait 3
 await-cmd 5 block data: "minecraft:enchanted_book" && data get block 1031 102 1026 PrintingTemplate.id
 await-cmd 5 block data: 124$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
 cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:130}}}]}
+await-cmd 3 entity data: 102(\.0)?d?$ && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/piston"}}}] Pos[1]
+await-cmd 3 entity data: 102\.59375d?$ && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_top"}}}] Pos[1]
+await-cmd 3 entity data: 102\.6875d?$ && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_bottom"}}}] Pos[1]
 await-cmd 10 block data: 5$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 entity data: 102\.5d?$ && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/piston"}}}] Pos[1]
 await-cmd 5 block data: "minecraft:enchanted_book" && data get block 1031 100 1026 HeldItem.Item.id
 await-cmd 5 minecraft:efficiency: 2 && data get block 1031 100 1026 HeldItem.Item.components
 await-cmd 5 minecraft:mending: 1 && data get block 1031 100 1026 HeldItem.Item.components
@@ -46,6 +51,11 @@ cmd tp tester 1029.5 100 1026.5
 wait 3
 await-cmd 5 block data: "minecraft:enchanted_book" && data get block 1031 100 1026 HeldItem.Item.id
 await-cmd 5 block data: 5$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 entity data: 102\.5d?$ && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/piston"}}}] Pos[1]
+cmd setblock 1031 102 1026 minecraft:air
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/piston"}}}]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_top"}}}]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_enchantment_industry:moddedmc/parts/printer/nozzle_bottom"}}}]
 reject (?i)panicked|trapped|failed to register|dependencies missing
 bot quit
 stop

@@ -27,6 +27,7 @@ mod modern_registry;
 mod printer;
 mod printer_config;
 mod printer_recipes;
+mod printer_visuals;
 mod processing_config;
 
 moddedmc_api::export_mod!(content::EnchantmentIndustry);

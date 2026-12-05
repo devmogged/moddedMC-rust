@@ -253,6 +253,7 @@ fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
     crate::hatch_controls::tick(world, events);
     crate::drain_processing::flush_drops(world);
     crate::printer::flush_criteria(world);
+    crate::printer_visuals::tick(world, events);
     let Some(&kinetics) = KINETICS.get() else {
         return;
     };

@@ -60,6 +60,7 @@ pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
         let _ = TAGS.set(tags);
     }
     crate::printer_recipes::require()?;
+    crate::printer_visuals::require()?;
     Ok(())
 }
 
