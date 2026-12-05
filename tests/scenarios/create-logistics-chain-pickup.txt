@@ -1,0 +1,122 @@
+# Retrieve exact looping and travelling packages from their released box hitboxes.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3094.5 104 3094.5
+wait 3
+cmd fill 3086 97 3086 3104 110 3103 minecraft:air
+cmd fill 3086 98 3086 3104 98 3103 minecraft:stone
+cmd fill 3086 99 3086 3104 99 3103 minecraft:stone
+cmd setblock 3090 99 3090 create:creative_motor[facing=up]
+cmd setblock 3090 100 3090 create:chain_conveyor
+cmd setblock 3096 100 3090 create:chain_conveyor
+await-cmd 10 create:creative_motor.*Speed= && kinetics 3090 99 3090
+cmd kinetics 3090 99 3090 64
+cmd gamemode survival tester
+cmd tp tester 3090.5 100 3092.5 180 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_chain 8
+bot hotbar 0
+wait 1
+bot use 3090 100 3090 south main 0.5 0.5 1
+wait 1
+cmd tp tester 3096.5 100 3092.5 180 0
+wait 1
+bot use 3096 100 3090 south main 0.5 0.5 1
+await-cmd 8 block data:.*6, 0, 0 && data get block 3090 100 3090 Connections
+await-cmd 8 create:chain_conveyor.*Speed=64 && kinetics 3096 100 3090
+cmd kinetics 3090 99 3090 0
+await-cmd 8 create:chain_conveyor.*Speed=0 && kinetics 3096 100 3090
+# Use the existing player placement path for a stopped strand.
+cmd tp tester 3093.5 100 3094.5 180 21
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Travel",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}]
+wait 1
+bot look 180 21
+bot use-item main
+await-cmd 8 block data:.*Travel.*count: 17, id: "minecraft:diamond" && data get block 3090 100 3090 TravellingPackages
+cmd tp tester 3090.5 100 3093.5 180 32
+cmd item replace entity tester hotbar.0 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"Loop",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+wait 1
+bot look 180 32
+bot use-item main
+await-cmd 8 block data:.*Loop.*count: 11, id: "minecraft:emerald" && data get block 3090 100 3090 LoopingPackages
+cmd fill 3088 99 3091 3098 99 3095 minecraft:air
+cmd clear tester
+cmd tp tester 3093.5 99 3094.5 180 15
+wait 1
+# An outline hit in front of the package clips the ray.
+cmd setblock 3093 100 3093 minecraft:stone
+bot look 180 15
+bot use-item main
+await-cmd 5 block data:.*Travel.*minecraft:diamond && data get block 3090 100 3090 TravellingPackages
+cmd setblock 3093 100 3093 minecraft:air
+bot use-item main
+await-cmd 8 following entity data: "Travel" && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_address
+await-cmd 8 following entity data: 17 && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_contents[0].item.count
+await-cmd 8 block data:.*Packages: \[\] && data get block 3090 100 3090 TravellingPackages
+# Replaying the same aim with an empty hand must not credit a second item.
+bot hotbar 1
+bot use-item main
+await-cmd 5 Found 1 matching item && clear tester create:cardboard_package_12x12 0
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3090.5 99 3093.5 180 20
+cmd item replace entity tester hotbar.1 with minecraft:snowball 3
+bot hotbar 1
+wait 1
+bot look 180 20
+bot use-item main
+await-cmd 8 Found 1 matching item && clear tester create:cardboard_package_10x8 0
+await-cmd 8 Found 3 matching item && clear tester minecraft:snowball 0
+await-cmd 8 block data: \[\] && data get block 3090 100 3090 LoopingPackages
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3090.5 99 3093.5
+await-cmd 8 Found 1 matching item && clear tester create:cardboard_package_12x12 0
+await-cmd 8 Found 1 matching item && clear tester create:cardboard_package_10x8 0
+await-cmd 8 block data: \[\] && data get block 3090 100 3090 LoopingPackages
+await-cmd 8 block data:.*Packages: \[\] && data get block 3090 100 3090 TravellingPackages
+# Full inventory uses the host's durable ground publication at the player.
+cmd clear tester
+cmd tp tester 3090.5 99 3093.5 180 7
+cmd item replace entity tester hotbar.1 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"Overflow",package_contents:[{slot:0,item:{id:"minecraft:lapis_lazuli",count:23}}]}}]
+bot hotbar 1
+wait 1
+bot look 180 7
+bot use-item main
+await-cmd 8 block data:.*Overflow.*count: 23, id: "minecraft:lapis_lazuli" && data get block 3090 100 3090 LoopingPackages
+cmd give tester minecraft:cobblestone 2304
+await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
+bot look 180 20
+bot use-item main
+await-cmd 8 block data: \[\] && data get block 3090 100 3090 LoopingPackages
+await-cmd 8 following entity data: "Overflow" && data get entity @e[type=minecraft:item,x=3090.5,y=99,z=3093.5,distance=..3,limit=1] Item.components."minecraft:custom_data"."create:package".package_address
+bot use-item main
+bot expect entity minecraft:item near 3090.5 99 3093.5 within 3 count 1
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3090.5 99 3093.5
+await-cmd 8 following entity data: 23 && data get entity @e[type=minecraft:item,x=3090.5,y=99,z=3093.5,distance=..3,limit=1] Item.components."minecraft:custom_data"."create:package".package_contents[0].item.count
+await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
+cmd clear tester minecraft:cobblestone
+cmd execute at @e[type=minecraft:item,x=3090.5,y=99,z=3093.5,distance=..3,limit=1] run tp tester ~ ~ ~
+wait 2
+await-cmd 8 Found 1 matching item && clear tester create:cardboard_package_10x8 0
+bot expect entity minecraft:item near 3090.5 99 3093.5 within 3 count 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

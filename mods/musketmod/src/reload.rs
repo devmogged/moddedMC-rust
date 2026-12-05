@@ -1,7 +1,7 @@
 //! Source-faithful Musket 1.5.4 reload timing and resumable stage transitions.
 //!
-//! Timed use callbacks preserve completed stages in the held stack. Cartridge
-//! debit is limited to the opposite hand until an inventory-wide transaction is available.
+//! Timed use callbacks preserve completed stages in the held stack and journal
+//! the first completed stage together with its inventory-wide cartridge debit.
 
 use fastnbt::Value;
 

@@ -692,7 +692,8 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, match_placement), 120);
         assert_eq!(offset_of!(CraftingV1, smithing_ingredient), 128);
         assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
-        assert_eq!(size_of::<CraftingV1>(), 144);
+        assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
+        assert_eq!(size_of::<CraftingV1>(), 152);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -1713,6 +1714,23 @@ pub struct BlockWorldV1 {
     /// Compare the live sign identity and exact raw/filtered row, then write literal text.
     pub compare_native_sign_line:
         unsafe extern "C" fn(WorldRef, Pos, u32, u64, bool, u8, Str, Str, Str) -> bool,
+    /// Place one exact block item at this loaded cell using a non-connected actor.
+    /// Face uses the vanilla packet direction; hit is relative to the cell.
+    /// Does not debit an inventory; returns false when placement is rejected.
+    pub place_block_item: unsafe extern "C" fn(WorldRef, Pos, u8, Vec3, f32, f32, Str) -> bool,
+    /// Native placement and exact source-entity debit in one durable decision.
+    /// Unsupported placement behaviours reject without changing any participant.
+    pub place_block_item_journaled: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        Vec3,
+        f32,
+        f32,
+        Str,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1850,7 +1868,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, compare_native_sign_line) + size_of::<usize>()
+            offset_of!(BlockWorldV1, place_block_item_journaled) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1880,6 +1898,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_native_block_metadata), 624);
         assert_eq!(offset_of!(BlockWorldV1, native_sign_line_snapshot), 632);
         assert_eq!(offset_of!(BlockWorldV1, compare_native_sign_line), 640);
+        assert_eq!(offset_of!(BlockWorldV1, place_block_item), 648);
+        assert_eq!(offset_of!(BlockWorldV1, place_block_item_journaled), 656);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -3146,6 +3166,10 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(EntityRef, *mut ExperienceOrbSnapshot) -> bool,
     /// Debit exact XP only if the entire live snapshot still matches.
     pub debit_experience_orb: unsafe extern "C" fn(EntityRef, ExperienceOrbSnapshot, u64) -> bool,
+    /// Emit a native item particle using canonical named-root saved stack NBT.
+    /// Viewer -1 broadcasts; otherwise only the specified live player receives it.
+    pub item_stack_particles:
+        unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, i32) -> bool,
 }
 
 #[repr(C)]
@@ -3281,7 +3305,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, debit_experience_orb),
         projectile_prefix + 12 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 13 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, item_stack_particles),
+        projectile_prefix + 13 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 14 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
@@ -3674,6 +3702,15 @@ pub struct CraftingV1 {
     /// Uses the same positioned sink as match_placement; emits nothing on failure.
     pub match_selected_placement:
         unsafe extern "C" fn(WorldRef, u8, u8, *const Str, Str, Str, Str, Sink) -> bool,
+    /// Discover a live shaped/shapeless recipe for an output item ID and 1..=9
+    /// candidate saved stacks (templates, not quantities). First matching
+    /// candidate per ingredient wins; every distinct input item must be used.
+    /// Optional serializer tag and recipe ID suffix exclude automation recipes.
+    /// Keys 0..=2 are the saved result, recipe ID and serializer; key 3 contains
+    /// [width, height, shaped (0/1)]. Keys 4+i contain the exact candidate bytes
+    /// for cell i (empty cells emit nothing). False emits nothing.
+    pub discover_recipe:
+        unsafe extern "C" fn(WorldRef, Str, u8, *const Str, Str, Str, Sink) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.

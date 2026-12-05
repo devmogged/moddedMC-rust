@@ -486,6 +486,38 @@ The optional `assets/moddedmc/moddedmc/trapdoor-textures.json` lists base textur
 
 When moving block use was negotiated, a use click on a trapdoor display sends the display entity ID as one signed big-endian 32-bit integer on the play channel `moddedmc:block_display_use`. The companion uses the interpolated block transform and clips against the vanilla crosshair hit. The server reconstructs the ray from the player's current eye position, look direction and block reach. The owning mod checks the same contraption's block shapes and applies the state change.
 
+## Local measurement tools
+
+A registered item can opt into client-local Manhattan measurement by shipping
+`assets/<namespace>/moddedmc/measurement_tools/<item>.json`. For example:
+
+```json
+{
+  "version": 1,
+  "anchor_key": "example:bounds_pos",
+  "unset_y": -999,
+  "max_distance": 48,
+  "model_prefix": "example:item/measure_"
+}
+```
+
+The named custom-data component key contains an integer array of exactly three
+block coordinates; the configured Y sentinel means unbound. The host includes
+the models named by the prefix followed by each integer from zero through the
+maximum (1–128), and generates corresponding item definitions. Both identifiers
+must belong to the item's namespace. Only registered items with a complete
+model family receive the descriptor in the verified pack.
+
+The companion uses the actual client block pick, including effective interaction
+reach, noncolliding outlines and entity occlusion. It selects the main-hand
+tool before the offhand tool, renders the inclusive distance and the joined
+X/Y/Z outline, and locally substitutes the model for the capped raw distance.
+Air, misses, entities and unbound items fall back to their normal presentation.
+The capped label has a plus suffix; the outline still spans the actual endpoints.
+The calculation uses the current dimension and stack on every frame. No packets,
+inventory mutation, world entities or mod ABI extensions are needed; the
+nonlocal item model remains unchanged.
+
 ## Server Mods Creative tab
 
 A Creative player using the companion sees **Server Mods** when the connected server supplies a catalog. Entries carry the item names, models, and components sent by the server during normal play. Taking a stack uses the normal Creative inventory action. The server checks the player's game mode.

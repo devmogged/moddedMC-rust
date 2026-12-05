@@ -370,7 +370,8 @@ impl CannonData {
         })
     }
 
-    pub fn install(&mut self, capacity: u8) -> bool {
+    #[cfg(test)]
+    fn install(&mut self, capacity: u8) -> bool {
         if !self.normalize(capacity) {
             return false;
         }
@@ -382,9 +383,9 @@ impl CannonData {
         self.install_at(capacity, slot)
     }
 
-    /// The dockyard will select a specific carriage, rather than a count.
+    /// The dockyard selects a specific carriage, rather than a count.
     /// Only changes local state; caller must arrange the item debit separately.
-    fn install_at(&mut self, capacity: u8, slot: u8) -> bool {
+    pub(crate) fn install_at(&mut self, capacity: u8, slot: u8) -> bool {
         if slot >= capacity
             || slot >= 16
             || !self.normalize(capacity)
@@ -398,6 +399,22 @@ impl CannonData {
             ..Gun::default()
         });
         self.guns.sort_unstable_by_key(|gun| gun.slot);
+        true
+    }
+
+    pub(crate) fn remove_at(&mut self, capacity: u8, slot: u8) -> bool {
+        if !self.normalize(capacity) {
+            return false;
+        }
+        let Some(index) = self
+            .guns
+            .iter()
+            .position(|gun| gun.slot == Some(slot) && gun.charge.is_none())
+        else {
+            return false;
+        };
+        self.guns.remove(index);
+        self.installed -= 1;
         true
     }
 
@@ -529,6 +546,17 @@ pub(crate) fn firing_slots(right: bool, manned: u16, station: Option<u8>, driver
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn carriage_removal_preserves_other_slots() {
+        let mut guns = CannonData::default();
+        assert!(guns.install_at(6, 5));
+        assert!(guns.install_at(6, 2));
+        assert!(guns.remove_at(6, 5));
+        assert!(!guns.remove_at(6, 5));
+        assert_eq!(guns.installed, 1);
+        assert_eq!(guns.guns[0].slot, Some(2));
+    }
     use rand::{SeedableRng, rngs::StdRng};
 
     #[test]

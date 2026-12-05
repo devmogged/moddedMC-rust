@@ -345,9 +345,61 @@ fn invalidate_summaries() {
 }
 struct Observation {
     items: StockSample,
+    sources: HashSet<Pos>,
 }
 type InventoryIdentity = (Pos, Option<Pos>);
-type Observations = HashMap<(usize, InventoryIdentity), Observation>;
+#[derive(Default)]
+struct Observations {
+    inventories: HashMap<(usize, InventoryIdentity), Observation>,
+    sources: HashMap<(usize, Pos), InventoryIdentity>,
+}
+impl Observations {
+    fn forget_source(&mut self, world: usize, pos: Pos) {
+        if let Some(identity) = self.sources.remove(&(world, pos))
+            && let Some(observation) = self.inventories.get_mut(&(world, identity))
+        {
+            observation.sources.remove(&pos);
+            if observation.sources.is_empty() {
+                self.inventories.remove(&(world, identity));
+            }
+        }
+    }
+
+    fn observe(
+        &mut self,
+        world: usize,
+        pos: Pos,
+        identity: InventoryIdentity,
+        items: StockSample,
+    ) -> Option<StockSample> {
+        if self.sources.get(&(world, pos)) != Some(&identity) {
+            self.forget_source(world, pos);
+            self.sources.insert((world, pos), identity);
+        }
+        match self.inventories.entry((world, identity)) {
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(Observation {
+                    items,
+                    sources: HashSet::from([pos]),
+                });
+                None
+            }
+            std::collections::hash_map::Entry::Occupied(mut entry) => {
+                let observation = entry.get_mut();
+                observation.sources.insert(pos);
+                Some(std::mem::replace(&mut observation.items, items))
+            }
+        }
+    }
+
+    fn forget_inventory(&mut self, world: usize, identity: InventoryIdentity) {
+        if let Some(observation) = self.inventories.remove(&(world, identity)) {
+            for pos in observation.sources {
+                self.sources.remove(&(world, pos));
+            }
+        }
+    }
+}
 static OBSERVATIONS: LazyLock<Mutex<Observations>> = LazyLock::new(Mutex::default);
 
 fn accumulate(totals: &mut StockSample, item: &Value, amount: i32) {
@@ -362,24 +414,27 @@ fn accumulate(totals: &mut StockSample, item: &Value, amount: i32) {
 }
 
 pub(crate) fn sample_packager(world: World<'_>, pos: Pos) -> Option<StockSample> {
-    let identity = packager::stock_identity(world, pos)?;
+    let Some((identity, inventory)) = packager::stock_identity(world, pos)
+        .and_then(|identity| Some((identity, packager::stock_items(world, pos)?)))
+    else {
+        OBSERVATIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .forget_source(world.id(), pos);
+        return None;
+    };
     let mut items = Vec::new();
-    for item in packager::stock_items(world, pos)? {
+    for item in inventory {
         accumulate(&mut items, &item, count(&item));
     }
     let old = OBSERVATIONS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(
-            (world.id(), identity),
-            Observation {
-                items: items.clone(),
-            },
-        );
-    if old.as_ref().is_none_or(|o| o.items != items) {
+        .observe(world.id(), pos, identity, items.clone());
+    if old.as_ref() != Some(&items) {
         invalidate_summaries();
     }
-    if let Some(old) = old.filter(|o| o.items != items) {
+    if let Some(old) = old.filter(|o| *o != items) {
         // Every adjacent packager sees the same underlying inventory. Credit
         // each distinct global network once, and each local restocker once.
         let mut packagers = HashSet::new();
@@ -407,7 +462,6 @@ pub(crate) fn sample_packager(world: World<'_>, pos: Pos) -> Option<StockSample>
         }
         for (item, amount) in &items {
             let previous = old
-                .items
                 .iter()
                 .find(|(sample, _)| same_item(sample, item, true))
                 .map_or(0, |(_, n)| *n);
@@ -640,22 +694,55 @@ fn text_field<'a>(fields: &'a Compound, key: &str) -> &'a str {
 fn bool_field(fields: &Compound, key: &str) -> bool {
     matches!(fields.get(key), Some(Value::Byte(1)))
 }
+
+pub(crate) fn logistics_comparator(world: World<'_>, pos: Pos, state_id: u32) -> u8 {
+    if crate::logistics_packager::is_package_machine(state_id) {
+        return crate::logistics_packager::comparator(world, pos, state_id);
+    }
+    if crate::logistics_port::is_port(state_id) {
+        return crate::logistics_port::comparator(world, pos, state_id);
+    }
+    if !state(state_id).is_some_and(|s| s.block == REQUESTER) {
+        return 0;
+    }
+    snapshot(world, pos)
+        .filter(|(before, _, _)| before.state == state_id)
+        .map_or(0, |(_, _, fields)| {
+            15 * u8::from(bool_field(&fields, "Success"))
+        })
+}
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     keeper_hat::tick(world, time, events);
     packager::retry_stock_refunds(world);
     invalidate_summaries();
     if !events.is_empty() {
-        OBSERVATIONS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .retain(|&(id, (pos, other)), _| {
-                id != world.id()
-                    || !events.iter().any(|e| {
+        let mut observations = OBSERVATIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        for e in events {
+            // The release's cached inventory summary lives on a loaded
+            // Packager. Losing the last live observer ends its continuity.
+            if e.reason == content::UNLOADED
+                || e.reason == content::LOADED
+                || !packager::is_packager(e.state)
+            {
+                observations.forget_source(world.id(), e.position);
+            }
+        }
+        let invalidated: Vec<_> = observations
+            .inventories
+            .keys()
+            .filter(|&&(id, (pos, other))| {
+                id == world.id()
+                    && events.iter().any(|e| {
                         (e.position == pos || Some(e.position) == other)
                             && (e.reason == content::UNLOADED
                                 || e.reason == content::STATE_CHANGED && e.previous != e.state)
                     })
-            });
+            })
+            .copied()
+            .collect();
+        for (id, identity) in invalidated {
+            observations.forget_inventory(id, identity);
+        }
     }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -729,9 +816,12 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                                 )
                             })
                         });
+                let output_changed = success != bool_field(&fields, "Success");
                 fields.insert("Success".into(), Value::Byte(i8::from(success)));
                 fields.insert("Powered".into(), Value::Byte(i8::from(powered)));
-                let _ = save(world, pos, &before, &fields);
+                if save(world, pos, &before, &fields) && output_changed {
+                    let _ = world.update_comparator_output(pos);
+                }
             }
         }
         if s.powered != (actual > 0) {
@@ -1007,10 +1097,7 @@ fn change_count(order: &mut Order, item: &Value, delta: i32, limit: i32) {
     }
 }
 fn address_valid(address: &str) -> bool {
-    address.len() <= 25
-        && address
-            .bytes()
-            .all(|b| b.is_ascii() && !b.is_ascii_control() && b != b'/')
+    crate::logistics_config::address_valid(address)
 }
 fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
     session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
@@ -1134,10 +1221,12 @@ fn show(player: &Player<'_>, mut session: Session, address_editor: bool) {
             tooltip: serde_json::json!({
                 "id":"create:logistics_config",
                 "state":{"title":title,"current":format!("Address: {}",session.address),
-                    "rows":[{"label":"Save typed address","action":clear,"typed":set,"close":true},
+                    "keyboard_rows":true,
+                    "rows":[{"label":"Save typed address","action":clear,"typed":set,"free_text":true,"close":true},
                             {"label":"Clear address","action":clear,"close":true},
                             {"label":"Back","action":back,"close":true}]},
-                "actions":{(set):true,(clear):false,(back):false}
+                "actions":{(set.clone()):true,(clear):false,(back):false},
+                "free_text_actions":[set]
             })
             .to_string(),
         });
@@ -1823,6 +1912,38 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 mod tests {
     use super::*;
     #[test]
+    fn inventory_observation_continues_until_last_source_is_lost() {
+        let mut observations = Observations::default();
+        let a = Pos { x: 1, y: 0, z: 0 };
+        let b = Pos { x: 2, y: 0, z: 0 };
+        let c = Pos { x: 3, y: 0, z: 0 };
+        let identity = (Pos { x: 0, y: 0, z: 0 }, None);
+        let other = (Pos { x: 4, y: 0, z: 0 }, None);
+        let stack = fastnbt::nbt!({"id":"minecraft:diamond","count":1i32});
+        let sample = |count| vec![(stack.clone(), count)];
+        assert_eq!(observations.observe(1, a, identity, sample(1)), None);
+        assert_eq!(
+            observations.observe(1, b, identity, sample(2)),
+            Some(sample(1))
+        );
+        observations.forget_source(1, a);
+        assert_eq!(
+            observations.observe(1, b, identity, sample(3)),
+            Some(sample(2))
+        );
+        assert_eq!(observations.observe(2, b, identity, sample(9)), None);
+        observations.forget_source(1, b);
+        assert_eq!(observations.observe(1, c, identity, sample(7)), None);
+        assert_eq!(observations.observe(1, c, other, sample(8)), None);
+        assert_eq!(observations.observe(1, a, identity, sample(9)), None);
+        observations.forget_inventory(1, identity);
+        assert_eq!(observations.observe(1, a, identity, sample(10)), None);
+        assert_eq!(
+            observations.observe(2, b, identity, sample(10)),
+            Some(sample(9))
+        );
+    }
+    #[test]
     fn state_counts_and_freq_codec() {
         assert_eq!(StockState::variants(LINK).len(), 48);
         assert_eq!(StockState::variants(TICKER).len(), 4);
@@ -1854,7 +1975,7 @@ mod tests {
         assert_eq!(cart.ordered_stacks.entries.len(), 1);
         assert_eq!(request_count(&cart, &b), 2);
         assert!(address_valid("Depot 1"));
-        assert!(!address_valid("a/b"));
+        assert!(address_valid("a/b*"));
         assert!(!address_valid(&"a".repeat(26)));
     }
 }

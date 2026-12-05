@@ -303,6 +303,7 @@ impl Mod for Create {
         toolbox::require()?;
         logistics_package::require()?;
         logistics_package_entity::require()?;
+        moddedmc_api::player_transactions::require_durable_block_overflow_give()?;
         logistics_config::require()?;
         trains::schedule_mail::require()?;
         logistics_network::require()?;
@@ -321,6 +322,7 @@ impl Mod for Create {
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::VanillaItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
+        interaction.require_extension(InteractionExtension::PreUseRay)?;
         interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
         interaction.require_extension(InteractionExtension::Exhaustion)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
@@ -560,6 +562,25 @@ impl Mod for Create {
         glue::register(registry)?;
         goggles::register(registry)?;
         backtank::register(*content, registry)?;
+        // The SDK has one dynamic comparator callback per module. Register
+        // every affected block together, after their content exists.
+        let comparator_blocks: Vec<_> = [
+            backtank::COPPER,
+            backtank::NETHERITE,
+            logistics_stock::REQUESTER,
+            logistics_packager::PACKAGER,
+            logistics_packager::REPACKAGER,
+        ]
+        .into_iter()
+        .chain(logistics_port::blocks())
+        .collect();
+        content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
+            if states().and_then(|ids| ids.kind(state)) == Some(Kind::Backtank) {
+                backtank::comparator_output(world, pos, state)
+            } else {
+                logistics_stock::logistics_comparator(world, pos, state)
+            }
+        })?;
         seat::register(*content, registry)?;
         drill::register(*content, registry)?;
         harvester::register(*content, registry)?;
@@ -597,6 +618,7 @@ impl Mod for Create {
             .ok_or(RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(registry, use_on_block)?;
         interaction.on_pre_use_on_block(registry, pre_use_on_block)?;
+        interaction.on_pre_use_ray(registry, logistics_chain::pre_use_ray)?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;
         list_filter::register(registry)?;

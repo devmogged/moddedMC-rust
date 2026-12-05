@@ -116,6 +116,26 @@ fn preferred_time(name: &str, night: bool) -> bool {
     }
 }
 
+// DragonSleepComponent considers both the last attack and last incoming hit.
+fn recently_fought(now: i64, timestamps: impl IntoIterator<Item = i64>) -> bool {
+    timestamps
+        .into_iter()
+        .any(|stamp| stamp > 0 && (0..600).contains(&now.saturating_sub(stamp)))
+}
+
+fn restore_sleep_order(snapshot: Option<i32>, current: &str) -> Option<i32> {
+    snapshot.filter(|command| current == "stay" && (0..=2).contains(command))
+}
+
+#[test]
+fn interrupted_sleep_releases_only_the_temporary_stay_order() {
+    assert_eq!(restore_sleep_order(Some(0), "stay"), Some(0));
+    assert_eq!(restore_sleep_order(Some(2), "stay"), Some(2));
+    assert_eq!(restore_sleep_order(Some(1), "stay"), Some(1));
+    assert_eq!(restore_sleep_order(Some(2), "follow"), None);
+    assert_eq!(restore_sleep_order(Some(-1), "stay"), None);
+}
+
 pub(crate) fn on_load(world: World<'_>, mob: Entity<'_>, name: &str) {
     if owner_durations(name).is_none() || sleep_clip(mob.id()).is_some() {
         return;
@@ -489,7 +509,7 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
         })
         == Some(true);
-    let owner_bed = tamed && owner_asleep && (is_night || name == "ignivorus");
+    let owner_bed = tamed && owner_asleep && is_night;
     let reentry_blocked = SUPPRESSED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -516,8 +536,13 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         }
     }
     let recent_combat = world.game_time().is_some_and(|now| {
-        mobs.last_hurt_by_mob(mob)
-            .is_some_and(|(_, stamp)| (0..600).contains(&now.saturating_sub(stamp)))
+        recently_fought(
+            now,
+            [mobs.last_hurt_by_mob(mob), mobs.last_hurt_mob(mob)]
+                .into_iter()
+                .flatten()
+                .map(|(_, stamp)| stamp),
+        )
     });
     let can_sleep = ai.target(mob).is_none()
         && !recent_combat
@@ -604,7 +629,9 @@ pub fn owner_tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             if name == "varasuchus" && state.sit_up > 0 {
                 crate::combat_varasuchus::finish_sleep_sit_up(mob);
             }
-            if let Some(snapshot) = state.command_snapshot {
+            if let Some(snapshot) =
+                restore_sleep_order(state.command_snapshot, taming::order_name(mob))
+            {
                 taming::sleep_unlock_command(mob, name, snapshot);
             }
             if name == "raevyx" {
@@ -965,9 +992,17 @@ pub fn wake(mob: Entity<'_>, immediate: bool, suppression: u64) {
         let mut lock = OWNER_SLEEP.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(all) = lock.as_mut() {
             if immediate {
-                if all.remove(&mob.id()).is_some() && name == "raevyx" {
-                    taming::sleep_unlock_command(mob, name, 0);
-                    crate::combat::finish_raevyx_sleep(mob);
+                if let Some(state) = all.remove(&mob.id()) {
+                    // A forced wake must release the temporary command lock. A
+                    // mount or explicit command may already have replaced it.
+                    if let Some(snapshot) =
+                        restore_sleep_order(state.command_snapshot, taming::order_name(mob))
+                    {
+                        taming::sleep_unlock_command(mob, name, snapshot);
+                    }
+                    if name == "raevyx" {
+                        crate::combat::finish_raevyx_sleep(mob);
+                    }
                 }
             } else if let Some(state) = all.get_mut(&mob.id()) {
                 state.waking.get_or_insert(now);
@@ -1531,5 +1566,13 @@ mod tests {
         assert!(!sleep_suppressed(&mut all, 1, 51, false));
         assert!(sleep_suppressed(&mut all, 2, 51, false));
         assert!(!sleep_suppressed(&mut all, 2, 100, false));
+    }
+
+    #[test]
+    fn sleep_waits_after_outgoing_and_incoming_combat() {
+        assert!(recently_fought(1000, [0, 401]));
+        assert!(recently_fought(1000, [999, 0]));
+        assert!(!recently_fought(1000, [400, 0]));
+        assert!(!recently_fought(1000, [1001]));
     }
 }

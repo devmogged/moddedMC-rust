@@ -1,0 +1,57 @@
+# Release Tesla recipe clock: committed 20-sample debit average, zero rate, restart.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd setblock 0 100 1 create:depot
+cmd setblock 0 102 1 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 0 100 -1 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient armor.head with create:goggles
+client camera {"pos":[0.5,101,-0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,102.5,1.5]}
+client-step 20 assert_block_tooltip {"rows":[]}
+cmd item replace entity TestClient hotbar.0 with minecraft:book
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.78,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 0 100 1 HeldItem.Item.id
+expect block data: "minecraft:book"$
+client look_at {"pos":[0.5,102.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,102,1]}
+client-step 30 assert_block_tooltip {"rows":["Tesla Coil Info:","Charge Time Remaining: ∞"]}
+client screenshot {"name":"tesla-goggles-stalled","hide_hud":false}
+cmd data merge block 0 102 1 {energy:36000}
+client-step 30 assert_block_tooltip {"rows":["Tesla Coil Info:","Charge Time Remaining: 2m"]}
+client screenshot {"name":"tesla-goggles-charging","hide_hud":false}
+client-step 150 assert_block_tooltip {"rows":["Tesla Coil Info:","Charge Time Remaining: ∞"]}
+cmd data get block 0 102 1 energy
+expect block data: 0$
+cmd data get block 0 102 1 ChargingProgress.Paid
+expect block data: 36000$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient armor.head with create:goggles
+client camera {"pos":[0.5,101,-0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,102.5,1.5]}
+client-step 30 assert_block_tooltip {"rows":["Tesla Coil Info:","Charge Time Remaining: ∞"]}
+cmd data get block 0 102 1 ChargingProgress.Paid
+expect block data: 0$
+client screenshot {"name":"tesla-goggles-restart","hide_hud":false}
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 20 assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+stop

@@ -1,0 +1,78 @@
+# Real client: logistics comparators, native redstone lamps, and restart.
+seed 12345
+area -8 145 -8 8 155 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 155 8 minecraft:air
+cmd setblock -3 150 -1 minecraft:chest
+cmd setblock -3 150 0 create:packager[facing=south,powered=false]
+cmd setblock -4 150 0 minecraft:comparator[facing=east]
+cmd setblock -5 150 0 minecraft:redstone_lamp
+cmd setblock 3 150 0 create:package_frogport
+cmd setblock 4 150 0 minecraft:comparator[facing=west]
+cmd setblock 5 150 0 minecraft:redstone_lamp
+cmd setblock 3 151 0 minecraft:hopper[facing=down]
+# Backtanks and logistics must share the SDK's one dynamic comparator callback.
+cmd setblock 0 150 -1 create:copper_backtank[facing=south,waterlogged=false]
+cmd data merge block 0 150 -1 {Air:900}
+cmd setblock 0 150 0 minecraft:comparator[facing=north]
+cmd setblock 0 150 1 minecraft:redstone_lamp
+cmd setblock 1 150 0 minecraft:stone
+tick 20
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":18}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-3,150,0],"expected":"create:moddedmc/display/packager/12"}
+client assert_model {"pos":[3,150,0],"expected":"create:moddedmc/display/package_frogport/0"}
+cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=false] if block 5 150 0 minecraft:redstone_lamp[lit=false] if block 0 150 1 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+client screenshot {"name":"logistics-comparators-empty","hide_hud":true}
+cmd item replace block -3 150 -1 container.0 with minecraft:diamond 17
+cmd setblock -2 150 0 minecraft:redstone_block
+cmd item replace block 3 151 0 container.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Depot",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+tick 40
+cmd setblock -2 150 0 minecraft:air
+tick 4
+cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=true] if block 5 150 0 minecraft:redstone_lamp[lit=true] if block 0 150 1 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+cmd data get block -3 150 0 HeldBox
+expect following block data:.*count: 17.*minecraft:diamond
+cmd data get block 3 150 0 Inventory.Items
+expect following block data:.*Depot.*count: 11.*minecraft:emerald
+client screenshot {"name":"logistics-comparators-occupied","hide_hud":true}
+client disconnect
+restart
+cmd time set noon
+cmd weather clear
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":18}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-3,150,0],"expected":"create:moddedmc/display/packager/12"}
+client assert_model {"pos":[3,150,0],"expected":"create:moddedmc/display/package_frogport/0"}
+cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=true] if block 5 150 0 minecraft:redstone_lamp[lit=true] if block 0 150 1 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+client screenshot {"name":"logistics-comparators-restart","hide_hud":true}
+# Funnel output of the frogport to a container after matching the destination.
+cmd setblock 3 149 0 minecraft:chest
+cmd data merge block 3 150 0 {AddressFilter:"Depot"}
+# Extract the Packager's finished output through normal hopper automation.
+cmd setblock -3 149 0 minecraft:hopper[facing=down]
+cmd setblock -3 148 0 minecraft:chest
+tick 40
+cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=false] if block 5 150 0 minecraft:redstone_lamp[lit=false] if block 0 150 1 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+cmd data get block -3 148 0 Items
+expect following block data:.*count: 17.*minecraft:diamond
+cmd data get block 3 149 0 Items
+expect following block data:.*Depot.*count: 11.*minecraft:emerald
+client screenshot {"name":"logistics-comparators-extracted","hide_hud":true}
+client assert_no_render_errors
+stop

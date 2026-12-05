@@ -134,8 +134,8 @@ The separate fluid page shares the saved view, sort and direction controls.
 Quantity compares mB and last-modified uses exact fluid ID/components and
 player-originated bucket exchanges, with history on the owning disk or
 Storage Block in the same edit. History uses the same bounded serialization
-policy as item history. Fluid ID sorting explicitly falls back to name order
-until the host exposes canonical numeric fluid IDs (#999); fluid names use
+policy as item history. Fluid ID sorting uses the live canonical fluid registry
+query (#999), independently of bucket item IDs; fluid names use
 the registry path rather than a client translation. No fluid crafting
 patterns are implemented, so the autocraftable-only fluid view is empty. A server
 menu cannot see the Ctrl key the source uses to request a stored resource, so
@@ -388,7 +388,12 @@ cell preimage if spawning fails, but cannot make world entity creation and
 storage changes crash-atomic. External sources are refused until their
 ownership can be transferred safely. Drop position and triangular velocity
 follow the released vanilla dispenser behavior for all six directions, with
-an independent deterministic random stream per work tick. Block placement,
+an independent deterministic random stream per work tick. Block placement in
+an air cell uses the journaled playerless placement operation (#542), consuming
+exactly one digital resource even with a stack upgrade. Occupied targets do
+not debit storage; unsupported placement plans fail without consuming an item.
+The placement and crash scenarios cover repeated placement, restart and all
+three transfer journal crash boundaries. Complex placement remains #1986;
 fluid placement and fireworks are still pending. Constructor task results
 have separate stock-menu indicators for resource missing, autocrafting started
 or already running, and autocrafting missing resources. Only attempted filters
@@ -454,15 +459,17 @@ select or cancel a replacement task. If the selected task disappears, select
 another task explicitly; the stock menu cannot send the source's task-ID packet.
 Processing item tooltips name the last machine tried by the pattern, including after restart. The stock menu presents the name as lore rather than drawing a separate machine icon.
 The Crafting Grid result is a button, so crafted items go to the inventory
-rather than the cursor. Fuzzy metadata for non-first recipe conflicts
-requires wiring the available `Crafting::match_selected_placement` query (#430).
+rather than the cursor. Fuzzy metadata and positioned remainders use the
+selected recipe identity via `Crafting::match_selected_placement` (#430),
+including non-first conflicts. The selected fuzzy pattern is exercised through
+encoding, installation, restart and crafting by the real-client scenario.
 
 Source Refined Storage 2.x is a much larger system. In particular, the native
 port does not yet implement general fluid automation and container integration,
 full 3×3 native graphics and advanced filter variants,
 direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
 full charging-machine integration, complete security enforcement,
-interdimensional network bridges, automatic Disk Interface transfers, remaining Constructor strategies,
+interdimensional network bridges, external Disk Interface transfers, remaining Constructor strategies,
 Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
 The native Disk Interface uses three input and three output cartridge slots,
 with exact item components, paid upgrades, persistent typed item/fluid ghost filters,
@@ -470,15 +477,14 @@ redstone, fuzzy matching and direction settings. Configuration Cards copy
 settings without copying cartridges. A powered interface advances an already
 ready input into the first free output slot, retaining the exact cartridge
 and respecting redstone and filters. A pending transfer stays in its input
-slot. Automatic resource transfers require the atomic multi-block host
-operation in #541. Survival held installation, full-input refusal, exact
-upgrade installation and cartridge retrieval pass with the host fix #614. Six protocol scenarios passed on engine tree e6d9a52e2b2c, including exact input/output cartridge and paid upgrade drops on survival mining and ordinary restart. Multi-owner transfer and crash-atomic destruction are not implemented.
-Read-only digital transfer preparation distinguishes an input that could
+slot. Digital item and fluid transfers use the durable multi-block entity
+comparison in #541. Survival held installation, full-input refusal, exact
+upgrade installation and cartridge retrieval pass with the host fix #614. Six protocol scenarios passed on engine tree e6d9a52e2b2c, including exact input/output cartridge and paid upgrade drops on survival mining and ordinary restart. Crash-atomic destruction remains unimplemented.
+Digital transfer preparation distinguishes an input that could
 transfer from an input blocked by available capacity, filters or access.
 Blocked inputs do not starve later ready inputs; extract-mode cartridges
 also complete when the known digital network has no allowed resources.
-An input with a possible transfer or an unknown external inventory remains
-pending until the multi-owner operation exists. The stock menu's resource
+An input with an unknown external inventory remains pending. The stock menu's resource
 selector at slot 47 substitutes for the release's right-click alternate
 resource factory (the host action does not expose the click button).
 Plain water/lava buckets can be configured as item ghosts or fluid ghosts
@@ -486,10 +492,15 @@ without consuming the bucket; fuzzy matching ignores fluid components.
 Configuration Cards preserve the typed filters, not the editing selector.
 Other fluid selection UI remains limited. Paired item and fluid preparation
 now stages a lossless cartridge replacement and the target's guarded NBT
-edit for the accepted partial amount, without writing either participant.
+edit for the accepted partial amount, then commits both participants atomically.
 The bucket exchange continues to require the full bucket amount. A zero
 capacity target permits a later ready input to proceed; a target that can
-accept even a partial quota leaves that input pending until #541.
+accept even a partial quota transfers that quantity. Item round-trip and partial
+fluid scenarios preserve exact quantities across restart. The transfer crash
+scenario verifies all three journal injection points and idempotent recovery
+with the standard runner's transfer boundary allowlist (#1728). The real-client
+disk-interface-transfer scenario verifies survival installation, output slot,
+retrieval after restart and component conservation using the stock menu.
 Fluid Storage Disks and Blocks use the released 64B, 256B, 1024B, 4096B
 and creative tiers. The eight drive slots are shared with item disks, but
 their quantities, capacities and resource identities are separate. Native
@@ -538,8 +549,9 @@ manager-specific owner override, and placement after manager removal. Operator
 bypass still needs #43; the port is not yet complete network security. The host's
 immediate-use callback does not identify the hand, so two identical held cards
 are refused rather than risk editing the wrong one.
-The Constructor needs a block placement path without a connected player, which
-the engine lacks. The Destructor breaks through the host's `destroyBlock`, so it
+The Constructor uses the host's journaled playerless placement for supported
+single-cell blocks; complex placement and external storage remain pending.
+The Destructor breaks through the host's `destroyBlock`, so it
 shows break particles that the source's `removeBlock` does not, and it runs no
 `playerWillDestroy` or break permission check for its fake player.
 Physical External Storage currently exposes the outside inventory to the

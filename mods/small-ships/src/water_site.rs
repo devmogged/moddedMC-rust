@@ -1,5 +1,5 @@
-//! Loaded terrain preview of Small Ships 2.0.2 WaterSpawnFinder.java.
-//! Observed vessel overlaps are rejected, but occupancy is never certified.
+//! Loaded terrain search of Small Ships 2.0.2 WaterSpawnFinder.java.
+//! Observed vessel overlaps are rejected; the host query is bounded.
 use crate::{API, LIVE, dockyard::hull_parts, ship::TYPES};
 use moddedmc_api::{Pos, abi::UNLOADED_STATE, content::World};
 use std::collections::HashMap;
@@ -64,7 +64,7 @@ fn known_overlap(kind: usize, yard: Pos, site: Pos, occupied: &[Bounds]) -> bool
     site_boxes(kind, yard, site).any(|part| occupied.iter().any(|other| part.overlaps(*other)))
 }
 
-fn vanilla_boat(id: &str) -> bool {
+pub(crate) fn vanilla_boat(id: &str) -> bool {
     // The host exposes Pumpkin's bare resource_name, not a namespaced ID.
     let name = id.strip_prefix("minecraft:").unwrap_or(id);
     !name.contains(':')
@@ -246,6 +246,37 @@ fn water_column(
     Some(states[..count].iter().all(|state| air.contains(state)))
 }
 
+pub(crate) fn find(world: World<'_>, yard: Pos, kind: usize, previous: Option<Pos>) -> Option<Pos> {
+    let api = API.get()?;
+    let [Some(a), Some(b), Some(c)] = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+        .map(|id| api.content.state(id))
+    else {
+        return None;
+    };
+    let air = [a, b, c];
+    let occupied = observed_vessels(world, yard, -1);
+    let draft = depth(kind)?;
+    if let Some(site) = previous
+        && water_column(world, site, 1, 1, &air) == Some(true)
+        && footprint(kind, yard, site, |p| {
+            water_column(world, p, draft, 3, &air) == Some(true)
+        })
+        && !known_overlap(kind, yard, site, &occupied)
+    {
+        return Some(site);
+    }
+    match search(
+        kind,
+        yard,
+        COLUMN_BUDGET,
+        |p, depth, clearance| water_column(world, p, depth, clearance, &air),
+        |site| known_overlap(kind, yard, site, &occupied),
+    ) {
+        Search::Found(site) => Some(site),
+        _ => None,
+    }
+}
+
 pub fn preview(world: World<'_>, yard: Pos, kind: usize, except: i32) -> String {
     let Some((name, depth)) = TYPES.get(kind).zip(depth(kind)) else {
         return "Water site preview unavailable.".into();
@@ -279,7 +310,7 @@ pub fn preview(world: World<'_>, yard: Pos, kind: usize, except: i32) -> String 
         }
     };
     format!(
-        "{name}: requires {depth} water blocks and 3 air blocks. {result}\nKnown vessel overlaps skipped: {rejected}. Advisory only; occupancy incomplete. Construction unavailable."
+        "{name}: requires {depth} water blocks and 3 air blocks. {result}\nKnown vessel overlaps skipped: {rejected}. Advisory only; occupancy incomplete."
     )
 }
 

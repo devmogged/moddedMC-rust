@@ -245,7 +245,121 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_native_block_metadata,
     native_sign_line_snapshot,
     compare_native_sign_line,
+    place_block_item,
+    place_block_item_journaled,
 };
+
+unsafe extern "C" fn place_block_item(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    stack: Str,
+) -> bool {
+    place_block_item_inner(raw, pos, face, hit, yaw, pitch, stack, None)
+}
+
+unsafe extern "C" fn place_block_item_journaled(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    stack: Str,
+    edits: *const abi::ContentEntityEdit,
+    count: usize,
+) -> bool {
+    use crate::menu_checkpoint::transfer::block::decode_participant;
+    if edits.is_null() || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) {
+        return false;
+    }
+    // SAFETY: the caller supplies count initialized descriptors for this call.
+    let Some(cells) = unsafe { std::slice::from_raw_parts(edits, count) }
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    place_block_item_inner(raw, pos, face, hit, yaw, pitch, stack, Some(&cells))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn place_block_item_inner(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    stack: Str,
+    cells: Option<&[crate::menu_checkpoint::transfer::block::ContentEntitySettlement]>,
+) -> bool {
+    if !yaw.is_finite()
+        || !pitch.is_finite()
+        || !(-90.0..=90.0).contains(&pitch)
+        || hit.0.iter().any(|value| !(0.0..=1.0).contains(value))
+    {
+        return false;
+    }
+    let (Some(world), Some(face), Some(stack)) = (
+        // SAFETY: the ABI caller supplies a borrowed live world for this call.
+        unsafe { world(raw) }.and_then(shared),
+        BlockDirection::all().get(usize::from(face)).copied(),
+        crate::stacks::read_stack(stack),
+    ) else {
+        return false;
+    };
+    if stack.item_count != 1 || stack.is_empty() {
+        return false;
+    }
+    let packet = SUseItemOn {
+        hand: pumpkin_protocol::codec::var_int::VarInt(0),
+        position: block_pos(pos),
+        face: pumpkin_protocol::codec::var_int::VarInt(i32::from(face.to_index())),
+        cursor_pos: Vector3::new(hit.0[0] as f32, hit.0[1] as f32, hit.0[2] as f32),
+        inside_block: false,
+        is_against_world_border: false,
+        sequence: pumpkin_protocol::codec::var_int::VarInt(0),
+    };
+    if let Some(cells) = cells {
+        // Legacy stand-in items may be adopted into a custom block by the
+        // post-placement hook. That mutation is not represented in the
+        // plain-cell journal, so do not settle its source here.
+        if stack
+            .get_custom_data(crate::NAMESPACE, crate::ITEM_BLOCK_KEY)
+            .is_some()
+        {
+            return false;
+        }
+        world.block_registry.place_block_at_journaled(
+            &world,
+            &stack,
+            &packet,
+            face,
+            yaw,
+            pitch,
+            &mut |position, before, after| {
+                let Ok(changes) = crate::menu_checkpoint::transfer::block::settle_placement(
+                    &world, cells, position, before, after,
+                ) else {
+                    return false;
+                };
+                for change in changes {
+                    change.publish(&world);
+                }
+                true
+            },
+        )
+    } else {
+        world
+            .block_registry
+            .place_block_at(&world, &stack, &packet, face, yaw, pitch)
+    }
+}
 
 fn biome_palette(ids: &[u8; 64]) -> pumpkin_world::chunk::palette::BiomePalette {
     use pumpkin_world::chunk::palette::BiomePalette;
@@ -4090,20 +4204,16 @@ fn reserve_dry_leaves() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
         })
 }
 
-/// Engine definitions for the staged blocks. States with the same model and rotation share a
-/// carrier, since the carrier only decides what a stock client draws.
-#[expect(
-    clippy::too_many_lines,
-    reason = "allocate stock carriers alongside physical states"
-)]
-fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<BlockDefinition>> {
+/// Reserved full-cube wire states, also used by the companion's shape catalog.
+/// Keep the order stable: changing it would shift existing carrier identities.
+pub fn full_cube_carriers() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
     // Keep each note and instrument and each hive's facing and visible honey.
     let notes = reserve_variants(&Block::NOTE_BLOCK, "powered", &["true"], "false");
     let target = Block::TARGET.default_state.id;
     let targets = Block::TARGET
         .states
         .iter()
-        .filter_map(|state| (state.id != target).then_some((state.id, target)));
+        .filter_map(move |state| (state.id != target).then_some((state.id, target)));
     let hives = [&Block::BEEHIVE, &Block::BEE_NEST]
         .into_iter()
         .flat_map(|block| reserve_variants(block, "honey_level", &["1", "2", "3", "4"], "0"));
@@ -4113,6 +4223,20 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         .into_iter()
         .flat_map(|block| reserve_variants(block, "triggered", &["true"], "false"));
     let records = reserve_variants(&Block::JUKEBOX, "has_record", &["true"], "false");
+    notes
+        .chain(targets)
+        .chain(hives)
+        .chain(triggered)
+        .chain(records)
+}
+
+/// Engine definitions for the staged blocks. States with the same model and rotation share a
+/// carrier, since the carrier only decides what a stock client draws.
+#[expect(
+    clippy::too_many_lines,
+    reason = "allocate stock carriers alongside physical states"
+)]
+fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<BlockDefinition>> {
     // Tripwire's attached flag and connections determine its stock model and shape.
     let tripwire = Block::TRIPWIRE.states.iter().filter_map(|state| {
         use pumpkin_data::block_properties::TripwireProperties;
@@ -4144,12 +4268,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         properties.power = 0;
         Some((state.id, properties.to_state_id(&Block::DAYLIGHT_DETECTOR)))
     });
-    let mut carriers: Vec<_> = notes
-        .chain(targets)
-        .chain(hives)
-        .chain(triggered)
-        .chain(records)
-        .collect();
+    let mut carriers: Vec<_> = full_cube_carriers().collect();
     // Once the pool runs out, the remaining looks share this carrier and draw their model with a
     // static display entity, as half slabs without a slab carrier do.
     let overflow = carriers
@@ -5985,6 +6104,13 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
             stack.set_data_component(ItemModelImpl {
                 id: Cow::Owned(model.id.clone()),
             });
+            if model.bounded {
+                // The static model replaces a block's exterior, whereas the
+                // display entity is anchored inside its possibly opaque carrier.
+                let mut custom = NbtCompound::new();
+                custom.put_bool("moddedmc:display_light_exterior", true);
+                stack.set_data_component(CustomDataImpl::new(custom));
+            }
             if let Some(wall) = model.wall {
                 stack.set_data_component(wall.component());
                 // Keep the wall render just outside the matching stock carrier.

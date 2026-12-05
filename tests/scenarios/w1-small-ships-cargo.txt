@@ -99,19 +99,23 @@ bot inventory-close
 await-cmd 15 Found 7 matching item && clear captain minecraft:diamond 0
 # One mounted gun; the preview reads the persisted hold and current main
 # inventory, excludes offhand, and neither spends nor reserves a round.
-cmd item replace entity captain hotbar.1 with smallships:cannon 1
-await 15 Replaced a slot on captain with \[Ship cannon\]
-bot hotbar 1
-bot use-entity interaction 1025.5 299.99 1024.3 main
-wait 1
-bot expect riding minecraft:interaction
-await 15 \[bot\] expect riding ok minecraft:interaction
-bot use-item main
-await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
 cmd tp captain 1025.5 301 1020.5
 await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+wait 1
 cmd setblock 1024 300 1020 smallships:dockyard[facing=north]
 await 15 Changed the block at 1024, 300, 1020
+cmd item replace entity captain hotbar.1 with smallships:cannon 1
+await 15 Replaced a slot on captain with \[Ship cannon\]
+wait 1
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: galley \(0/2 cannons\)
+bot click-label Mount cannon 1
+await 15 \[bot\] chat: .*Ship service started\.
+await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+wait 12
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: galley \(1/2 cannons\)
+bot click-label Close
 cmd item replace entity captain hotbar.1 with smallships:cannon_ball 2
 await 15 Replaced a slot on captain with \[Cannon ball\]
 cmd item replace entity captain weapon.offhand with smallships:grape_shot 4

@@ -351,23 +351,11 @@ pub fn craft(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, sta
         if crafted >= limit {
             break;
         }
-        let remainders = if let Some(placement) = pattern.placement(api.crafting, world, selected) {
-            let Some(remainders) = super::craft::Pattern::placement_remainders(&placement) else {
-                break;
-            };
-            remainders
-        } else {
-            // The host currently exposes placement only for its first match.
-            let mut remainders: [Option<Stack>; matrix::SLOTS] = Default::default();
-            for (cell, remainder) in current.items.iter().zip(remainders.iter_mut()) {
-                if let Some(item) = cell {
-                    *remainder = api
-                        .crafting
-                        .remainder(&item.raw)
-                        .and_then(|raw| Stack::parse(&raw));
-                }
-            }
-            remainders
+        let Some(placement) = pattern.placement(api.crafting, world, selected) else {
+            break;
+        };
+        let Some(remainders) = super::craft::Pattern::placement_remainders(&placement) else {
+            break;
         };
         let mut refilled = Vec::new();
         let mut leftover = Vec::new();

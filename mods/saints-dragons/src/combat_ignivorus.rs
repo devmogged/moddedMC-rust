@@ -134,6 +134,7 @@ struct State {
     ascend: bool,
     accelerate: bool,
     key_pitch: bool,
+    movement_seen: [u64; 4],
     skyfall_offset: i32,
     skyfall_air: bool,
     skyfall_transition: bool,
@@ -231,6 +232,16 @@ impl State {
         self.ascend = false;
         self.descend = false;
         self.accelerate = false;
+    }
+
+    fn expire_rider_input(&mut self, now: u64) {
+        let [ascend, descend, accelerate, pitch] = self
+            .movement_seen
+            .map(|seen| crate::rider_actions::held_recently(seen, now));
+        self.ascend &= ascend;
+        self.descend &= descend;
+        self.accelerate &= accelerate;
+        self.key_pitch &= pitch;
     }
 
     fn dismount_bulldoze(&mut self, tick: i64) {
@@ -2920,6 +2931,9 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         s.save(mob);
         return;
     }
+    if let Some(slot) = crate::rider_actions::movement_slot(action) {
+        s.movement_seen[slot] = tick_count();
+    }
     match action {
         "moddedmc:mounted_use" => s.key_pitch = !released,
         "saintsdragons:ascend" => s.ascend = !released,
@@ -3165,6 +3179,7 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
     let Some(v) = mob.view() else {
         return false;
     };
+    s.expire_rider_input(tick_count());
     if now() < s.locked_until || s.attack == Some(Attack::Skyfall) {
         mob.change(&EntityChange {
             mask: SET_MOTION,
@@ -3547,7 +3562,8 @@ pub(crate) fn rescue_state(mob: Entity<'_>) -> (bool, bool) {
 
 /// Mounted movement state used by taming's shared rider goal.
 pub fn rider_movement(mob: Entity<'_>, sprint: bool) -> (bool, bool, bool, bool, f64) {
-    let s = State::load(mob);
+    let mut s = State::load(mob);
+    s.expire_rider_input(tick_count());
     let locked = now() < s.locked_until || matches!(s.attack, Some(Attack::Skyfall | Attack::Leap));
     let moving = mob
         .view()
@@ -3576,7 +3592,9 @@ fn ridden_ground_speed(phase_two: bool, accelerating: bool, bulldozing: bool, mo
 }
 
 pub(crate) fn rider_key_pitch(mob: Entity<'_>) -> bool {
-    State::load(mob).key_pitch
+    let mut s = State::load(mob);
+    s.expire_rider_input(tick_count());
+    s.key_pitch
 }
 
 pub(crate) fn clear_taming_cooldown(mob: Entity<'_>) {

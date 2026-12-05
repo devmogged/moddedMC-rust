@@ -43,6 +43,7 @@ use moddedmc_api::{
     content::{self, Content, ContentEvent, World, WorldExtension},
     crafting::{self, Crafting, RecipeMatch},
     entities::{self, Entities, EntitiesExtension},
+    fluid_world::{self, FluidRegistry},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, ItemUse, ItemUsePhase,
         ItemUseResult, PlayerWillDestroy, UseBlock,
@@ -52,6 +53,7 @@ use moddedmc_api::{
         MenuKind,
     },
     items::{self, Item, Items},
+    multi_entity_cas::{self, MultiEntityCas},
     player_transactions::{self, DurableBlockOverflowGive, Transactions},
     stacks::{self, ItemStacks, StacksExtension},
     tags::{self, Tags},
@@ -142,12 +144,14 @@ struct Runtime {
     content: Content,
     containers: Containers,
     transfers: Transfers,
+    multi_entity_cas: MultiEntityCas,
     player_transactions: Transactions,
     block_overflow_give: DurableBlockOverflowGive,
     crafting: Crafting,
     menus: Actions,
     cursor: Cursor,
     stacks: ItemStacks,
+    fluid_registry: FluidRegistry,
     /// Missing on a host without tag memberships; ingredients then take only their input.
     tags: Option<Tags>,
     kind: MenuKind,
@@ -174,6 +178,7 @@ struct Early {
     content: Content,
     containers: Containers,
     transfers: Transfers,
+    multi_entity_cas: MultiEntityCas,
     player_transactions: Transactions,
     block_overflow_give: DurableBlockOverflowGive,
     crafting: Crafting,
@@ -181,6 +186,7 @@ struct Early {
     menus: Actions,
     cursor: Cursor,
     stacks: ItemStacks,
+    fluid_registry: FluidRegistry,
     items: Items,
     item_defaults: items::ItemDefaults,
     managed: Managed,
@@ -338,6 +344,7 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
         content.require_extension(WorldExtension::Survival)?;
         content.require_extension(WorldExtension::BlockEntities)?;
+        content.require_extension(WorldExtension::JournaledBlockItemPlacement)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
@@ -357,17 +364,20 @@ impl Mod for RefinedStorage {
         stacks.require_extension(StacksExtension::RegistryId)?;
         let crafting = crafting::require()?;
         crafting.require_match_placement()?;
+        crafting.require_selected_placement()?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
             player_transactions: player_transactions::require()?,
+            multi_entity_cas: multi_entity_cas::require()?,
             block_overflow_give: player_transactions::require_durable_block_overflow_give()?,
             crafting,
             interaction,
             menus: inventory_menu::require_actions()?,
             cursor: inventory_menu::require_cursor()?,
             stacks,
+            fluid_registry: fluid_world::require_registry()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             managed: inventory_menu::require_managed()?,
@@ -681,11 +691,13 @@ impl Mod for RefinedStorage {
                 containers: early.containers,
                 transfers: early.transfers,
                 player_transactions: early.player_transactions,
+                multi_entity_cas: early.multi_entity_cas,
                 block_overflow_give: early.block_overflow_give,
                 crafting: early.crafting,
                 menus: early.menus,
                 cursor: early.cursor,
                 stacks: early.stacks,
+                fluid_registry: early.fluid_registry,
                 tags: tags::require().ok(),
                 kind,
                 interaction: early.interaction,
@@ -1102,8 +1114,7 @@ fn unique_recipe(
     pattern: &autocrafting::RecipePattern,
 ) -> bool {
     selected_matching_recipe(crafting, world, &pattern.grid).is_some_and(|recipe| {
-        pattern.matches(&recipe)
-            && (!pattern.grid.fuzzy || pattern.grid.placement(crafting, world, &recipe).is_some())
+        pattern.matches(&recipe) && pattern.grid.placement(crafting, world, &recipe).is_some()
     })
 }
 
@@ -2614,8 +2625,8 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                         ctx.action_bar("No matching crafting recipe to encode");
                         return BlockUseResult::Success;
                     };
-                    if grid.fuzzy && grid.placement(api.crafting, ctx.world, &recipe).is_none() {
-                        ctx.action_bar("Fuzzy recipe placement unavailable for this recipe");
+                    if grid.placement(api.crafting, ctx.world, &recipe).is_none() {
+                        ctx.action_bar("Recipe placement unavailable for this recipe");
                         return BlockUseResult::Success;
                     }
                     let Some(record) = autocrafting::RecipePattern::from_live(grid, &recipe) else {
@@ -4976,22 +4987,11 @@ fn pattern_layout(
             if !pattern.matches(&selected) {
                 return None;
             }
-            let placement = pattern.grid.placement(api.crafting, world, &selected);
-            if pattern.grid.fuzzy && placement.is_none() {
-                return None;
-            }
-            let byproducts = if let Some(placement) = &placement {
-                craft::Pattern::placement_remainders(placement)?
-                    .into_iter()
-                    .flatten()
-                    .collect()
-            } else {
-                // A non-first conflict choice still has the previous exact
-                // ingredient remainder behavior; its placement is unavailable.
-                pattern
-                    .grid
-                    .remainders(|ingredient| api.crafting.remainder(ingredient))?
-            };
+            let placement = pattern.grid.placement(api.crafting, world, &selected)?;
+            let byproducts: Vec<_> = craft::Pattern::placement_remainders(&placement)?
+                .into_iter()
+                .flatten()
+                .collect();
             let mut ingredients = Vec::new();
             for (index, slot) in pattern.grid.slots.iter().enumerate() {
                 let Some(slot) = slot else { continue };
@@ -5001,7 +5001,6 @@ fn pattern_layout(
                         "minecraft:crafting_shaped" | "minecraft:crafting_shapeless"
                     ) {
                     placement
-                        .as_ref()?
                         .cells
                         .get(index)?
                         .alternatives

@@ -103,6 +103,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `wait_resource_pack` | optional `required` (default true), optional `id` | loaded, pack_ids, reload completed; never infer success from server send alone |
 | `wait_ticks` | `ticks` | elapsed client ticks; not server ticks |
 | `assert_block_tooltip` | `rows` (ordered array of strings, empty for hidden) | exact localized rows observed in the companion HUD extraction; waits for the requested presentation |
+| `assert_measurement` | `expected` (subset of `label`, `model`, `outline`), optional `held_model`, optional `offhand` | waits for actual companion HUD and outline extraction; optionally compares the local player's resolved item-model identity with the requested baked variant and verifies the nonlocal fallback |
 | `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
 | `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit (including face and distance) |
 | `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
@@ -132,7 +133,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_pick` | `expected` (object of exact target fields, or null for a miss), optional `ranges` (inclusive numeric target fields) | waits for three matching client ticks; returns camera and actual pick target |
 | `assert_render_state_changes` | `pos`, `property` (adapter-exposed observable render state), `ticks` | before, after, observed_change; actual rendered state, not server NBT alone |
 | `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count, tick; playback observation, not packet alone |
-| `assert_particle` | `id`, optional `since_tick` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine |
+| `assert_particle` | `id`, optional `since_tick`, optional `item_stack` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine. For `minecraft:item`, `item_stack` matches the decoded item, model, count, custom name and actual selected sprite. |
 | `assert_no_render_errors` | optional `since_tick` (default run start) | errors=[]; renderer/reload error evidence and observation scope |
 | `frame_stats` | `frames` | frames, p50_ms, p95_ms, p99_ms, fps; real frame intervals, exclude startup/warmup before request |
 | `jvm_stats` | none | heap_used_bytes, heap_committed_bytes, heap_max_bytes; optional GC counters |
@@ -165,6 +166,17 @@ To exercise the probe independently of a port, build
 with the generated `mesh` directory as `--subject-mods`. The same scenario
 with the generated `good` directory must fail at the first positive mesh
 assertion after passing the ordinary item-model assertion.
+
+For full-stack item particles (#1263), build
+`tests/client/fixtures/item-particle-probe/Cargo.toml` and run its
+`pack.ps1 -Library <fresh DLL> -OutDir <new fixture directory>`.
+Use that directory as `--subject-mods` for
+`tests/client/host-item-stack-particles.txt`. The optional
+`assert_particle.item_stack` object matches all five fields together:
+`item` (wire carrier), `model` (item model component), `count`, `name`
+(custom name text), and `sprite` (the actual baked sprite selected for a
+successfully created breaking-item particle). A missing or fallback carrier
+sprite does not satisfy the assertion.
 
 `entity_presentation` observes a living entity submitted by the normal world
 renderer and publishes only after that frame completes. It never invokes a

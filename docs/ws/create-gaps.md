@@ -233,8 +233,11 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   addresses and ignores blank addresses. The fresh/restart scenario
   `create-logistics-port-clipboard.txt` passed on SHA-256
   `EC73C3F9B5FB9EF89FF27960856B236AEA564ECCDA855006B93EA000D5498113`.
-  The standalone text protocol rejects wildcard input,
-  and the managed inventory protocol lacks integrated text fields. Target
+  The guarded standalone address editor now accepts wildcard punctuation and
+  slash, with a 25-UTF-16-unit limit. The real-client Package Filter fixture
+  entered `Depot/[1-4]*`, verified exact saved bytes before and after restart,
+  and reopened the editor with the restored address (37/37 steps).
+  The managed inventory protocol still lacks integrated text fields. Target
   connections, adjacent outbound pulling and animations were initially pending.
   Loaded train mail now supports a stock-client two-click station selection,
   five-block range, persisted relative station target and addressed exchange
@@ -390,8 +393,20 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   after restart. The chain regression verifies strand removal, exact refund,
   package drop, repeated removal, and reconnection. Real-client skyhook rendering,
   third-party rideable-item dispatch and branch selection live checks remain
-  pending. Direct package removal (#622),
-  general custom inventory interoperability and remaining physical package
+  pending. Direct package removal now uses the clipped native use ray (#622)
+  and exact player/block-entity transfers. Fresh/restart scenario
+  `create-logistics-chain-pickup.txt` passed in `run/chain-pickup-70-v2`
+  on SHA-256 `57D309CF73374C62DE3E1A2FD4E1B1696AAD3C0D21C65CD63DBD1EAB2044A358`:
+  obstruction rejection, looping and travelling package retrieval, exact
+  contents, replay rejection, occupied hand and full inventory overflow,
+  including ground-item recovery after restart. The updated server scenario
+  and real-client pickup fixture passed on engine `a7689bc090d8`, archive
+  SHA-256 `8869A8E7E9C0D896B4724F5B1CF84322E18AA3D680B5A94943FCEB6F925495D2`.
+  The 60/60 client run enabled player persistence, verified exact payload,
+  item tooltip and restart, and showed the textured suspended package and
+  its removal in four inspected screenshots. Report:
+  `cache/70-chain-pickup-a768-client/be258a139adffe72ef05028608a68cfa/run-000001a243dc452f-ebf5aa3566bf4f1cba688c3f8ff19b69/report.json`.
+  General custom inventory interoperability and remaining physical package
   actor hooks (#418) are still missing. No crash-atomic claim is made.
 - Stock gameplay slice: 56 additional states (350/1,200 total), persisted
   network frequencies, tuned block items, linked Packager suppression of
@@ -432,9 +447,33 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   parent and textures. The head follows the stationary burner facing; released
   head bob, heat-render override, dynamic tracking and lighting are not yet
   matched. Actual client appearance remains unverified.
+  The Redstone Requester exposes its saved success flag to native comparators
+  (#349), invalidating neighbors when the flag changes. The stock scenario checks
+  zero on strict shortage, 15 on success, persistence and normal comparator
+  replacement after restart, and zero on the falling edge, on archive SHA-256
+  `09E84A60997F6E731E46E7C56099CD553804F559B58A6588CD98F716BD7A1559`.
+  Packager and Re-Packager comparator queries now follow the released
+  `PackagerBlock` and `PackagerItemHandler`: strength 15 during either animation
+  or while holding a package, otherwise zero. Frogports and all dyed Postboxes
+  read their 18 non-stackable package slots using the released inventory-fill
+  formula; a package in a catch/deposit animation is counted only if it is
+  actually in a slot. Both families invalidate comparators on committed changes
+  through the shared callback. Expanded packager, packager-output and ports
+  scenarios passed fresh and after restart on archive SHA-256
+  `73D8D9F69DC615A604B0DB2593EA0299A91DBD0C6246B43F3861F1E115D1E210`
+  with cached server `18db4d6bd2b4`. The root workspace gate also passed.
+  Rebased comparator revision `035575ae9` passed the full workspace gate
+  and all four fresh/restart scenarios (packager, packager-output, ports,
+  stock) on engine cache `357c113fa37b`, archive SHA-256
+  `37095B893419DA91ECA497FC560ED821C0B9DB3CBBB81D73AC9B36E2114EAB06`.
+  Initial real-client lamp scenario passed 59/59; inspected screenshots
+  confirm both lamps off/on/on after restart/off after extraction.
+  Extended model-presence checks and requester lamp fixture were blocked
+  by the occupied graphical slot before execution. Packager moving parts
+  and inconsistent Frogport lighting remain visual gaps.
   Remaining work: released GUI visuals, seated entity interaction (#647),
-  generic shared inventory
-  identity and comparator success output (#349). Shop checkout is implemented below.
+  generic shared inventory identity and graphical comparator acceptance.
+  Shop checkout is implemented below.
 - Factory/network slice: 48 additional states (398/1,200 logistics states).
   Save-global membership, ownership, locking and promise records; multi-network
   ingredient planning and complete block-entity snapshot CAS on package publication.
@@ -443,7 +482,19 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   promise clears on arrival. The stock scenario also passes on Pumpkin 5e706851.
   Verified artifact SHA-256 `1D225F6CC22A75FCBEDBB5F217B1F5D4ED93AE38FC857445524ABC10784B56F3`;
   225 unit tests and strict Clippy. Factory setup in this scenario uses command
-  NBT, not player placement.
+  NBT, not player placement. The fixture now sets both sides of each ingredient
+  connection while ticks are frozen so reconciliation cannot delete an incomplete
+  connection. Inventory observations retain their shared baseline while at least
+  one sampled Packager remains loaded; removal, unload or retargeting of the last
+  observer discards the baseline. The extended fresh/restart scenario verifies
+  that stock inserted while the sole observer is absent does not clear an existing
+  promise when the Packager returns, whereas the next live increase clears it.
+  The original Stock Link remains tuned throughout. The old archive fails exactly
+  the retained-promise assertion (`run/70-observation-baseline-retain-link-v6/scenario.log`);
+  all checks pass on rebased archive SHA-256
+  `DDA669AB8AFADA902A259FEFC5F6374D1CBC7F56AE1A44CB8AF350EB790DBEB9`
+  with cached server `18db4d6bd2b4` (`run/70-observation-rebased-retain-link-v7/scenario.log`).
+  The rebased root workspace gate passed, including the observer lifecycle unit test.
 - Factory panel lifecycle and restocking: survival tuning/placement into individual
   slots, reciprocal ingredient links, sneak-wrench removal and loaded-peer cleanup.
   The editor scenario consumes three tuned items, retains both connection ends on

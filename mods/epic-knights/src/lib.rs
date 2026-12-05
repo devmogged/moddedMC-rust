@@ -5,6 +5,7 @@ mod config;
 mod heraldry;
 mod loot;
 mod mob_equipment;
+mod pavise;
 mod trades;
 
 use fastnbt::Value;
@@ -214,6 +215,9 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
+    if !config::item_enabled(&id) {
+        return Ok(());
+    }
     let profile = config::weapon(profile);
     register_equipment_with_model(
         reg,
@@ -347,6 +351,9 @@ fn shield(
     tier: catalog::Tier,
     profile: catalog::Shield,
 ) -> Result<(), RegistrationError> {
+    if !config::item_enabled(&format!("magistuarmory:{path}")) {
+        return Ok(());
+    }
     register_equipment(
         reg,
         path,
@@ -357,15 +364,23 @@ fn shield(
 }
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
-    let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
+    shield_components_with_repair(profile, tier, config::shield_repairable(profile.id))
+}
+
+fn shield_components_with_repair(
+    profile: catalog::Shield,
+    tier: catalog::Tier,
+    repairable: bool,
+) -> HashMap<String, Value> {
+    // MedievalShieldItem.java:48 uses planks when the material repair flag is false.
+    let repair = if repairable {
+        tier.repair
+    } else {
+        "#minecraft:planks"
+    };
+    let mut components = equipment_components(profile.durability(tier), 1, repair, Vec::new());
     // MedievalShieldItem.java:46-48,63-71 (10.18) does not add enchantability.
     components.remove("minecraft:enchantable");
-    if !config::shield_repairable(profile.id) {
-        components.insert(
-            "minecraft:repairable".into(),
-            map([("items", text("#magistuarmory:unrepairable"))]),
-        );
-    }
     components.insert(
         "minecraft:blocks_attacks".into(),
         blocking_component(profile.max_block_damage(tier), false),
@@ -914,7 +929,8 @@ fn armor_color(path: &str) -> Option<i32> {
     })
 }
 
-fn tick(world: World<'_>, now: u64, _: &[ContentEvent]) {
+fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    pavise::tick(world, events);
     let Some(entities) = ENTITIES.get() else {
         return;
     };
@@ -995,6 +1011,7 @@ impl Mod for EpicKnights {
         let _ = CONTENT.set(content::require()?);
         combat::start()?;
         mob_equipment::start()?;
+        pavise::start()?;
         Ok(())
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -1020,6 +1037,9 @@ impl Mod for EpicKnights {
             .on_tick(reg, tick)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (path, carrier) in catalog::MATERIALS {
+            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+                continue;
+            }
             if let Some(components) = smithing_template_components(path) {
                 register_equipment_with_model(
                     reg,
@@ -1078,6 +1098,9 @@ impl Mod for EpicKnights {
             catalog::CORRUPTED,
         )?;
         for armor in catalog::ARMOR {
+            if !config::item_enabled(&format!("magistuarmory:{}", armor.id)) {
+                continue;
+            }
             register_equipment_with_model(
                 reg,
                 armor.id,
@@ -1088,6 +1111,9 @@ impl Mod for EpicKnights {
             )?;
         }
         for path in catalog::DECORATIONS {
+            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+                continue;
+            }
             register_equipment(
                 reg,
                 path,
@@ -1097,6 +1123,9 @@ impl Mod for EpicKnights {
             )?;
         }
         for path in heraldry::PATTERN_ITEMS {
+            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+                continue;
+            }
             let pattern = path
                 .strip_suffix("_pattern")
                 .ok_or(RegistrationError::InvalidDefinition)?;
@@ -1124,6 +1153,9 @@ impl Mod for EpicKnights {
         )?;
         // Ranged charging/speed and automatic lance collision still need generic hooks.
         for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
+            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+                continue;
+            }
             let (durability, pull_ticks, speed) =
                 config::ranged(path, durability, pull_ticks, speed);
             register_equipment(
@@ -1134,6 +1166,7 @@ impl Mod for EpicKnights {
                 ranged_components(durability, pull_ticks, speed),
             )?;
         }
+        pavise::register(reg)?;
         trades::register(reg)
     }
 }

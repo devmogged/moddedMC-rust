@@ -685,8 +685,19 @@ struct RiderRuntime {
     dash_ready: u64,
     movement: ridden::Movement,
     key_pitch: bool,
+    movement_seen: [u64; 4],
 }
 impl RiderRuntime {
+    fn expire_movement(&mut self, now: u64) {
+        let [ascend, descend, accelerate, pitch] = self
+            .movement_seen
+            .map(|seen| crate::rider_actions::held_recently(seen, now));
+        self.ascend &= ascend;
+        self.descend &= descend;
+        self.accelerate &= accelerate;
+        self.key_pitch &= pitch;
+    }
+
     fn clear_burrow_input(&mut self) {
         self.primary = None;
         self.tertiary = None;
@@ -2827,6 +2838,9 @@ pub fn rider_input(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, action
         .as_ref()
         .is_some_and(|a| rider_locked(a, tick_count()))
         || rt.rider.movement.locked(tick_count());
+    if let Some(slot) = crate::rider_actions::movement_slot(action) {
+        rt.rider.movement_seen[slot] = tick_count();
+    }
     match action {
         action if pressed && !locked && action.starts_with("moddedmc:double_tap/") => {
             if let Some(i) = ["forward", "back", "left", "right"]
@@ -3565,6 +3579,7 @@ pub fn ride(
 ) {
     let mut rt = with_runtime(mob, std::mem::take);
     reset_rider(&mut rt, player.id());
+    rt.rider.expire_movement(tick_count());
     if tick_count() < rt.rider.takeoff_block {
         rt.rider.ascend = false;
         rt.rider.descend = false;
