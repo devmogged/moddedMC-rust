@@ -1180,16 +1180,16 @@ Log `run/ca-arm-burner-v3/scenario.log`. Final workspace gate passed at
 item is tracked by #1042; released `asItem()` aliases Create's ordinary blaze
 burner, and there is no released standalone burner item definition.
 
-Current data inventory: comparing every released data path directly with
-`mods/createaddition/resources` gives 136/154 recipe files, 62/62 tags,
-20/20 loot tables and 26/26 recipe advancements. Missing recipes are 7
-Immersive Engineering, 1 JEED, 2 Mekanism, 7 Tinkers' Construct and 1
-ComputerCraft-conditioned Digital Adapter. The Digital Adapter advancement
-is now restored with the release's `neoforge:mod_loaded` ComputerCraft
+Current data inventory: comparing every released data path directly with the
+1.7.2 jar gives 154/154 recipe files, 62/62 tags, 20/20 loot tables and 26/26
+recipe advancements. This restores the 17 optional Immersive Engineering,
+JEED, Mekanism and Tinkers' Construct recipes plus the ComputerCraft-gated
+Digital Adapter recipe; all retain their released `neoforge:mod_loaded`
+conditions. The Digital Adapter advancement also retains its release
 condition, recipe criterion and unlock reward. All 53 released common
 configuration keys are represented in the startup TOML; ClientConfig and
 ServerConfig are empty in the source. These are source/data coverage counts
-only; runtime and real-client acceptance are tracked independently.
+only; optional serializer execution and real-client acceptance remain separate.
 
 Tagged solid-fuel crafting remainders: the exact 1.7.2 `tryInsert` bytecode
 calls `ItemStack.hasCraftingRemainingItem` and `getCraftingRemainingItem`

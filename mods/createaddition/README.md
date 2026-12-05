@@ -35,12 +35,11 @@ fall back to release defaults. Restart after editing. Wire, accumulator,
 portable interface and liquid burner settings are also active; the
 optional docking compatibility configuration requires its corresponding
 integration. The 53 released common keys are represented; the released
-ClientConfig and ServerConfig classes are empty. The current native data
-payload retains 136 of 154 recipe paths, all 62 tag paths, all 20 block loot
-paths and all 26 recipe advancements. The Digital Adapter advancement is
-gated on ComputerCraft, matching its optional recipe. The remaining omitted
-recipes are 17 optional compatibility definitions (Immersive Engineering,
-JEED, Mekanism and Tinkers' Construct). Counts are file coverage, not proof
-of live execution or exact conversion.
+ClientConfig and ServerConfig classes are empty. The native data payload
+includes all 154 recipe paths, all 62 tag paths, all 20 block loot paths and
+all 26 recipe advancements from the release. The 17 optional compatibility
+recipes and the Digital Adapter recipe/advancement retain their released
+`neoforge:mod_loaded` conditions. File coverage does not prove that optional
+serializers execute or that recipe conversions match the release.
 
 Create is a required dependency. On the coordinated Windows workspace, set the isolated `CARGO_TARGET_DIR` and run Cargo and packaging builds through the shared `.wt/build.ps1` gate using an explicit `-Rest` argument array; do not use an unconstrained Cargo invocation. The checked-in normal packer still forces release mode, contrary to the current no-release build rule. Use a gated dev build and the fixture packaging helper with `-Profile dev -SkipBuild -FixtureOnly -WithAdditions -AdditionsAssets cache/createaddition-1.7.2.jar` until the standard packer is corrected. Original art, local references and generated packages are not committed.
