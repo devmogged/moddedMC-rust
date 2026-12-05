@@ -58,14 +58,13 @@ bot expect block 11 150 0 minecraft:waxed_weathered_copper_trapdoor[facing=north
 bot expect block 12 150 0 minecraft:waxed_weathered_copper_trapdoor[facing=north,half=top,open=true,powered=true,waterlogged=false]
 bot expect block 13 150 0 minecraft:waxed_weathered_copper_trapdoor[facing=north,half=top,open=true,powered=true,waterlogged=false]
 # The stock waxed carrier must still project to the equivalent non-climbable trapdoor.
-cmd tick freeze
-await 5 The game is frozen
+# Keep the stock control genuinely powered so block updates can reach the bot.
+cmd setblock 14 150 1 minecraft:redstone_block
 cmd setblock 14 150 0 minecraft:waxed_weathered_copper_trapdoor[facing=north,half=top,open=true,powered=true,waterlogged=false] strict
-await 5 Changed the block at 14, 150, 0
-wait 1.5
+await-cmd 10 ^Test passed$ && execute if block 14 150 0 minecraft:waxed_weathered_copper_trapdoor[facing=north,half=top,open=true,powered=true,waterlogged=false] unless block 14 150 0 #minecraft:climbable
+wait 3
 bot expect block 14 150 0 minecraft:weathered_copper_trapdoor[facing=north,half=top,open=true,powered=true,waterlogged=false]
-cmd tick unfreeze
-await 5 The game is running normally
+await 10 \[bot\] expect block ok 14 150 0
 cmd setblock 12 151 0 minecraft:water[level=0]
 # The fixture may overlap a randomly selected world spawn. Keep survival
 # inventory rules while allowing the test player to build there.
