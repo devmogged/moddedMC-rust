@@ -27,7 +27,7 @@ The SHA-1-checked NeoForge 26.3 release contains 453 recipes: 366 shaped,
 custom recipes. The default-profile importer emits 453 recipes (including
 the three native finishers), eight loot tables and 41 item tags (including
 local aliases). It also retains the 18 banner pattern definitions and their
-18 tags; the server still needs dynamic banner pattern support to use them.
+18 tags; the engine resolves them through the synchronized banner registry.
 The 32 merchant offers are registered natively rather than imported.
 
 The release does not ship advancement definitions or armor set bonuses.
@@ -251,8 +251,10 @@ recipes or additional equipment.
   (MedievalBagItem.java:35-38). The bag displays the release's blue italic opening hint
   (MedievalBagItem.java:43-48; en_us.json:414).
   All 18 release pattern items and their local recipes,
-  pattern definitions and tags are prepared; the host's static banner pattern
-  registry/loom lookup still needs support for custom patterns. Pattern items
+  pattern definitions and tags are prepared; the engine resolves custom tags
+  in the same order as client loom buttons and preserves layer holder IDs.
+  Pattern items use the vanilla flower-pattern carrier with their own tag.
+  Targeted engine tests and live verification remain pending. Pattern items
   display their release English names, including the distinct lion designs,
   and use a stock banner-pattern icon rather than ordinary paper
   (en_us.json:568-585; ModItems.java:207-224). Placed pavises persist the

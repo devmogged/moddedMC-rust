@@ -1133,7 +1133,7 @@ impl Mod for EpicKnights {
                 reg,
                 path,
                 &banner_pattern_name(pattern),
-                "paper",
+                "flower_banner_pattern",
                 "flower_banner_pattern",
                 HashMap::from([
                     ("minecraft:max_stack_size".into(), Value::Int(1)),
