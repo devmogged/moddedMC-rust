@@ -393,10 +393,13 @@ fn register_trophy(
         },
     )?;
     physics.set(registry, TROPHY, 15.0, 15.0, false, "minecraft:iron_block")?;
+    let light =
+        moddedmc_api::block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for property in &properties {
+        let selector = format!("{TROPHY}[{property}]");
         physics.set_state_predicates(
             registry,
-            &format!("{TROPHY}[{property}]"),
+            &selector,
             moddedmc_api::block_physics::StatePredicates {
                 opacity: Some(0),
                 solid: Some(false),
@@ -406,10 +409,8 @@ fn register_trophy(
                 ..Default::default()
             },
         )?;
+        light.set_emission(registry, &selector, 15)?;
     }
-    moddedmc_api::block_light::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .set_emission(registry, TROPHY, 15)?;
     let defaults = fastnbt::to_bytes(&std::collections::HashMap::from([
         ("id", fastnbt::Value::String("minecraft:paper".into())),
         (
