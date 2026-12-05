@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-95 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+96 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -128,6 +128,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
 | `moddedmc:actor_transaction` | v1, v2 | `compare` |
+| [moddedmc:archive_drops](#moddedmcarchive_drops) | v1 | `spawn` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
@@ -204,7 +205,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
-| `moddedmc:staged_actor_spawn` | v1 | `compare_spawn` |
+| [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1 | `compare_spawn` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
@@ -2025,6 +2026,27 @@ are persisted together, using stable state names and properties for
 startup recovery. The host emits block-change notifications after releasing
 the player and block fences; the caller owns item accounting and placement
 permissions.
+
+### `moddedmc:archive_drops`
+
+SDK `block_output::require_archive_drops()` exposes `spawn` at byte 8 in
+the 16-byte v1 table. Compare the complete registered archive preimage
+with a changed replacement and queue up to 64 exact saved item stacks at
+an explicit loaded world position. An absent archive preimage can start
+a claim. A claim with zero outputs is valid. An optional source guard
+requires a loaded custom block entity with the same runtime state,
+incarnation, and complete saved NBT. The host holds its fences through
+the archive decision. The source cell stays unchanged.
+
+The archive and all output UUIDs share one durable decision. The journal
+owns the output records until retirement and the durable publisher owns
+them until each entity record is acknowledged. A failed admission leaves
+the archive and all outputs uncommitted. A committed pending decision
+requires startup recovery. Callers account for the exact item IDs,
+components and counts in the opaque claim and must not independently
+write the replacement or spawn any of the outputs.
+
+### `moddedmc:staged_actor_spawn`
 
 `moddedmc:staged_actor_spawn` v1 (SDK `native_entity::require_staged_actor_spawn`)
 provides `compare_spawn(settings, player, stack, expected, replacement)` at

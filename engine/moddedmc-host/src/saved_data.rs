@@ -5149,6 +5149,103 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn archive_drop_batch_crash_conserves_exact_components_and_empty_claims() -> std::io::Result<()>
+    {
+        use pumpkin_data::data_component_impl::CustomDataImpl;
+
+        let owner = "fixture:drop_batch";
+        for (boundary, committed) in [
+            ("host_before_transfer_commit", false),
+            ("host_after_transfer_commit", true),
+            ("host_before_transfer_retirement", true),
+        ] {
+            for count in [0_u8, 5] {
+                let root = std::env::temp_dir().join(format!("mmc-drop-batch-{}", Uuid::new_v4()));
+                let path = root.join("data.nbt");
+                let (journal, _, _) = crate::menu_checkpoint::fixture_drop_journal(Uuid::new_v4());
+                let plans = (1..=count)
+                    .map(|count| {
+                        let mut record = journal.pending.drops[0].record.clone();
+                        record.put_uuid("UUID", Uuid::new_v4());
+                        let mut item = ItemStack::new(count, &Item::DIAMOND);
+                        let mut component = NbtCompound::new();
+                        component.put_int("fixture:decoration", i32::from(count) * 11);
+                        item.set_data_component(CustomDataImpl::new(component));
+                        record.put_compound("Item", item.to_nbt().unwrap());
+                        super::DropPlan {
+                            dimension: "world".into(),
+                            record,
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                let claim = vec![71, count];
+                let transfer = crate::block_output::archive_drop_batch_transfer(
+                    TransferEdit {
+                        target: Target::Archive(owner.into()),
+                        before: None,
+                        after: Some(claim.clone()),
+                    },
+                    &plans,
+                )
+                .unwrap();
+                persist(&path, &HashMap::new())?;
+                std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+                let child = std::process::Command::new(std::env::current_exe()?)
+                    .args([
+                        "--ignored",
+                        "--exact",
+                        "saved_data::tests::ground_spawn_crash_child",
+                    ])
+                    .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                    .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                    .env("MODDEDMC_CRASH_AT", boundary)
+                    .current_dir(&root)
+                    .output()?;
+                assert!(!child.status.success(), "{boundary} {child:?}");
+                assert_ne!(child.status.code(), Some(101), "{boundary} {child:?}");
+                let staged = decode(&std::fs::read(&path)?).unwrap();
+                assert_eq!(
+                    staged.contains_key(&super::transfer_key(transfer.id)),
+                    committed
+                );
+                assert_eq!(staged.get(owner), committed.then_some(&claim));
+                assert!(
+                    plans
+                        .iter()
+                        .all(|plan| { !staged.contains_key(&super::drop_key(plan.id().unwrap())) })
+                );
+                let mut disk = DiskImages::default();
+                for _ in 0..2 {
+                    saves().remove(&path);
+                    assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                    let settled = decode(&std::fs::read(&path)?).unwrap();
+                    assert_eq!(settled.len(), if committed { plans.len() + 1 } else { 0 });
+                    assert_eq!(settled.get(owner), committed.then_some(&claim));
+                    if committed {
+                        for plan in &plans {
+                            let id = plan.id().unwrap();
+                            let recovered =
+                                super::DropPlan::decode(id, &settled[&super::drop_key(id)])
+                                    .unwrap();
+                            assert_eq!(recovered.record, plan.record);
+                        }
+                        assert_eq!(
+                            super::commit_persisted_archive_transfer(&path, &transfer, &mut disk),
+                            TransferOutcome::Rejected(ReplayError::Stale)
+                        );
+                    }
+                    assert_eq!(disk.writes, 0);
+                }
+                saves().remove(&path);
+                std::fs::remove_dir_all(root)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn native_stacked_insert_crash_after_journal_replays_once() -> std::io::Result<()> {
         use pumpkin_data::{item::Item, item_stack::ItemStack};
         use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
