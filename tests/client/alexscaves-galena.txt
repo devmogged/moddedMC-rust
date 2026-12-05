@@ -1,0 +1,132 @@
+# Visible model and survival input acceptance. Set MODDEDMC_ASSET_JARS to the 2.0.2 release JAR.
+seed 12345
+area -10 145 -10 10 158 10
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock -1 150 0 alexscaves:galena
+cmd setblock 0 150 0 alexscaves:galena
+cmd setblock 1 150 0 alexscaves:packed_galena
+cmd setblock 0 150 2 minecraft:crafting_table
+cmd setblock -1 150 2 minecraft:furnace
+cmd setblock 1 150 2 minecraft:blast_furnace
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":19}
+client wait_chunks
+client assert_model {"pos":[-1,150,0],"expected":"alexscaves:block/galena"}
+client assert_model {"pos":[1,150,0],"expected":"alexscaves:block/packed_galena"}
+client screenshot {"name":"galena-blocks","hide_hud":true}
+cmd item replace entity TestClient hotbar.2 with minecraft:wooden_pickaxe
+client hotbar_select {"slot":2}
+client look_at {"pos":[0.5,150.55,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+live 60000
+client attack {"ticks":70}
+client wait_ticks {"ticks":5}
+cmd execute if block 0 150 0 minecraft:air
+expect ^Test passed
+client teleport {"pos":[0.5,150,0.5]}
+client wait_ticks {"ticks":30}
+cmd clear TestClient alexscaves:galena 0
+expect Found 1 matching item
+
+# The bot scenario mines all its input. Supply the remaining pieces for GUI coverage.
+cmd give TestClient alexscaves:galena 17
+client look_at {"pos":[0.5,150.6,2.5]}
+client use
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client assert_result {"pointer":"/slots/37/count","equals":18}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":5,"button":1}
+client slot_click {"slot":5,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":8,"button":1}
+client slot_click {"slot":9,"button":1}
+client slot_click {"slot":9,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Packed Galena"}
+client screenshot {"name":"packed-galena-recipe"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":37,"button":0}
+client close_screen
+client wait_ticks {"ticks":10}
+cmd clear TestClient alexscaves:packed_galena 0
+expect Found 2 matching item
+freeze
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd clear TestClient alexscaves:packed_galena 0
+expect Found 2 matching item
+cmd item replace entity TestClient hotbar.1 with minecraft:coal 2
+client camera {"pos":[-0.5,150,1.3],"yaw":0,"pitch":49}
+client wait_chunks
+client assert_result {"pointer":"/ready","equals":true}
+live 75000
+client look_at {"pos":[-0.5,150.55,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,2]}
+client use {"ticks":3}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Furnace"}
+client slot_click {"slot":30,"button":1}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":31,"button":1}
+client slot_click {"slot":1,"button":0}
+client wait_ticks {"ticks":220,"timeout_ms":20000}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"furnace-iron-nugget"}
+client slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client close_screen
+
+client camera {"pos":[1.5,150,1.3],"yaw":0,"pitch":49}
+client look_at {"pos":[1.5,150.55,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,2]}
+client use {"ticks":3}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Blast Furnace"}
+client slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client wait_ticks {"ticks":120}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_nugget"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"blast-furnace-iron-nugget"}
+client slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client close_screen
+client wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:iron_nugget 0
+expect Found 2 matching item
+client assert_no_render_errors
+freeze
+stop
