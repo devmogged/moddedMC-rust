@@ -320,7 +320,12 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   client check is pending. Apply Engineer's Goggles to a Frogport, observe
   the decorated head and gold equip sound without consuming the goggles,
   then equip the item and restart. The server-side scenario verifies the
-  decoration, retained item, head-slot equip and display cleanup. Open the
+  decoration, retained item, head-slot equip and display cleanup. The strict
+  [real-client fixture](../tests/client/create-logistics-frogport-goggles.txt)
+  passed 73/73 against the integrated overflow-body fix: base, body and head
+  variants receive skylight 15 before and after restart and are removed on
+  break. Five screenshots confirm the textured base and decorated head;
+  the worn goggles geometry remains visibly offset. Open the
   Frogport inventory with two players, close each menu in turn, then restart.
   Expect a 60-degree head opening and quarter-block tongue while either menu
   remains open, and the open/close sounds. Two-viewer, restart and replacement
@@ -333,8 +338,13 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   Compare both rendered chain strands and endpoint guards, including a sloped
   connection, motor reversal and removal. The server-side span/guard geometry,
   restart reconstruction and cleanup are scenario-verified. The guard uses a
-  cuboid approximation of the released OBJ; scrolling chain UVs and real
-  graphical verification remain pending. Ride a straight strand with a wrench,
+  cuboid approximation of the released OBJ. The horizontal
+  [real-client fixture](../tests/client/create-logistics-chain-spans.txt)
+  passes 97/97: both guards sample skylight 15 before/after restart, both
+  strands reverse, and disconnection clears the spans and guards. Four
+  screenshots inspected; wheel/shaft OBJ geometry and exact guard shape
+  remain open (#926), as do scrolling UVs and sloped client checks.
+  Ride a straight strand with a wrench,
   stop and reverse the motor, sneak to dismount, then remount after restart
   and replace the wrench; the server-side bot scenario passes these checks.
   Direct endpoint wrench mounting, stopped-loop package placement, exposed-loop
@@ -1165,8 +1175,17 @@ The [capacitor depot client scenario](../tests/client/createaddition-tesla-capac
 passes 74/74 steps: survival placement, 1500 FE partial charge and restart,
 5000 FE full charge with exactly 500 FE remaining in the coil, actual pickup,
 preserved marker and both coil model identities. Both screenshots inspected;
-the active head and body are dark (#1472). Charge bar, tooltip, belt-side
-presentation and foreign-item charging still need client acceptance.
+the active head and body are dark (#1472). Belt-side presentation and
+foreign-item charging still need client acceptance.
+
+**[auto]** [Capacitor charge gauge](../tests/client/createaddition-capacitor-gauge.txt):
+104/104 real-client steps passed, including empty, partial and full tooltips
+and 0/4/13-pixel bars, native depot charging, reconnect, three guarded 500 FE
+extractions, preserved custom name/lore and marker, vanilla pickaxe and backtank
+bars, and zero render diagnostics. Three inspected screenshots show the cyan
+bars appearing, persisting and disappearing on discharge. Non-default server
+configuration is covered by host/companion tests; the integrated configured
+client fixture remains dependent on #1991.
 
 **[review]** Tesla sequenced assembly: load the test-only charging assembly datapack and
 compare the intermediate item progress tooltip, coil powered animation,
@@ -1232,17 +1251,27 @@ sound, animations and collisions. Redstone-driven axial assembly/placement and
 manual assembly/restart/placement passed with the full packages; client checks
 and the remaining controls are pending.
 
-**[review]** Digital adapter: give and place the block, compare the released model and item
-icon, and break it with a pickaxe. Restart with an adapter placed. The bot
-verified registration, block identity, mining tag, loot and restart using the
-full packages. Bind a Display Link on an accumulator member and select each
+**[passed]** Digital adapter block lifecycle: [real-client scenario](../tests/client/createaddition-digital-adapter.txt)
+passed 54/54 with real survival placement, one-item debit, the released model
+and icon, reconnect/restart, sustained diamond pickaxe mining and recovery of
+exactly one item. All three screenshots inspected; no render diagnostics.
+This proves recovery, not exact mining duration or the optional peripheral.
+
+**[passed]** Digital adapter Display Link: [real-client scenario](../tests/client/createaddition-digital-display.txt)
+passed 81/81, including survival target binding, one-item placement debit,
+actual dialog selection of line 2, all three subsequent sign lines cleared,
+first line preserved, restart, and a fresh edit cleared by the restored link.
+All four screenshots inspected; the correct selection and visible sign text
+agree with the assertions. The shared Display Link still uses a generic dialog
+rather than the released Create screen (#71). Optional ComputerCraft interactions
+require the ComputerCraft provider.
+
+**[review]** Bind a Display Link on an accumulator member and select each
 of its five modes; confirm the value, SI suffix, percentage, bar width and
-label as stored FE changes. Bind the adapter to a sign and check that the
-initially empty lines clear its text. Restart and verify the source settings.
-The headless scenarios verify these sign values and persistence, plus a powered
-2x2 board's numeric and wide pixel cycles, saved FE label and three-glyph full
-bar after restart. Check the actual glyphs, width, flap animations and optional
-ComputerCraft interactions; the latter require the ComputerCraft provider.
+label as stored FE changes. Headless scenarios verify these sign values and
+persistence, plus a powered 2x2 board's numeric and wide pixel cycles, saved FE
+label and three-glyph full bar after restart. Check the actual glyphs, width
+and flap animations.
 
 **[review]** Mechanical crafting: arrange the released alternator, motor, pump and Tesla
 recipes in sparse crafter grids, insert ingredients in survival and power the
@@ -1458,6 +1487,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[review]** Refined Storage creative wireless items: give two Creative Wireless Grids or two Creative Wireless Autocrafting Monitors; they must occupy separate slots. Bind one of each to a Controller and open the respective named Grid and Monitor through a powered Transmitter. Restart and reopen both; disconnect or invalidate the network and verify access is refused. The protocol scenario verifies binding, catalogue and monitor slots, invalid topology and restart; official-client item appearance and titles remain unchecked. [Scenario](../tests/scenarios/refinedstorage-creative-controller.txt)
 - **[review]** Refined Storage wireless batteries: bind a charged ordinary Wireless Grid, open it and withdraw a stored item; each operation consumes 5 FE by default. Replace the opening item while its menu is open and verify a stale click cannot withdraw or debit the replacement. Bind a charged item, move it to the offhand and open there; restart and verify its remaining FE. An exhausted ordinary item refuses reopening. These Grid interactions have passed the real-client scenario (105/105 steps), including exact charge and item conservation. The monitor consumes 5 FE for opening and for a successful cancellation; graphical Monitor interaction remains unchecked. Release battery bar and energy tooltip remain outstanding (#1949). [Protocol scenario](../tests/scenarios/refinedstorage-wireless-item-energy.txt), [client scenario](../tests/client/refinedstorage/wireless-item-energy.txt).
 - **[auto]** Refined Storage Importer/Exporter upgrades: open an unupgraded port and check its title reports 1 item per 9 ticks. Install a Speed Upgrade and check 1 item per 7 ticks, then a Stack Upgrade and check 64 items per 7 ticks. The server scenario verifies the default cadence, paid stack transfer and persistence across restart; check the title and upgrade interaction in a real client.
+- **[auto]** Bound Wireless Autocrafting Monitor battery and cancellation: the [real-client scenario](../tests/client/refinedstorage/wireless-monitor-energy.txt) passed 128/128 steps on the corrected wire-projection server. It encodes and installs a processing pattern, starts two tasks, opens an exhausted monitor while both exist, confirms invisible tasks and inert cancellation, then opens a charged monitor and cancels one task, restarts, cancels the remaining task at zero energy and verifies the inactive view stays open and reopens. The exact 20→15→10→5→0 FE sequence, original custom marker and return of two cobblestones pass. Four screenshots inspected; stock carrier/menu artwork remains a separate presentation task. Unbound/out-of-range inactive screens are not covered.
 - **[review]** Refined Storage Exporter scheduling: cycle the slot-47 clock through default, round robin and random. With two physical External Storage barrels and a stack upgrade, configure emerald then diamond and check round robin fills the destination emerald/diamond/emerald despite diamond occupying the first source slot; the initial emerald quota spans both barrels. Restart and check the saved mode. [Scenario](../tests/scenarios/refinedstorage-exporter-scheduling.txt). Graphical indicators remain pending.
 - **[review]** Refined Storage Regulator Upgrade: use the item to open its amount/filter menu, copy a diamond from the cursor without consuming it and set the amount to 11. Install it in an Importer; 26 diamonds across two source slots must stabilize at 11 remaining. Install a second regulator for 5 diamonds in the Exporter; the destination stops at 5, refilling to 5 after restart and consumption. [Scenario](../tests/scenarios/refinedstorage-regulator.txt). Select the fluid alternative in slot 5, copy a water bucket, adjust the amount to 1.101 B with slots 39 and 41, install the regulator, restart and retrieve it. Switching back to an item ghost preserves the displayed amount. [Fluid configuration scenario](../tests/scenarios/refinedstorage-fluid-regulator.txt). Check graphical layout, tooltips and stack editing in the stock client; actual fluid regulation is pending.
 - **[review]** Refined Storage Wrench: rotate an Exporter north to south to west, retaining its diamond filter. A fallback card denying BUILD prevents rotation before and after restart; removing the restriction permits west to east. [Scenario](../tests/scenarios/refinedstorage-wrench.txt). Check stock-client item model and orientation; vertical display roll, dismantling and original sound remain pending.
@@ -1469,7 +1499,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[review]** Refined Storage digital storage configuration: open a Disk Drive or Storage Block, copy a damaged sword into a ghost filter, and verify the cursor stack is retained. Toggle fuzzy matching, insertion and extraction priorities, access mode, redstone mode and allow-list overflow voiding. Check the slot tooltips and actual routing through the Grid, including visibility of insert-only storage and unchanged inventory on refusal. Restart and confirm the saved choices. Protocol scenarios cover routing, cursor contents, redstone, direct deposits and restart; check the stock-client presentation manually.
 - **[review]** Refined Storage digital fluid filters: in a Drive and Fluid Storage Block, set a water bucket as an item ghost, then switch slot 50 to the fluid alternative and add it in another slot. Confirm only the fluid ghost allows water storage in allow-list mode, neither ghost consumes the real bucket, and clearing the fluid ghost after restart redirects water to the other eligible storage. Inspect the fluid and legacy labels in the official client. [Protocol scenario](../tests/scenarios/refinedstorage-digital-fluid-filter.txt).
 - **[review]** Refined Storage redstone modes: cycle the Importer, Exporter, External Storage, Destructor and Autocrafter through ignore (lever), high (redstone torch) and low (redstone dust), then return to ignore. In low mode, apply a neighboring redstone block and confirm operation pauses; remove it to resume. The protocol scenario verifies the Importer and External Storage low-mode transfer and saved selections across restart. Check the device menus and icons in the graphical client. [Scenario](../tests/scenarios/refinedstorage-redstone-modes.txt)
-- **[review]** Refined Storage Constructor: install a marked stack upgrade, place exact-component ghost filters in slots 0 and 7, select round robin and high-redstone drop mode, and supply a signal. Check that only the matching resources emerge as real item entities, that input inventory is conserved, and that restart preserves settings and the exact paid upgrade. Rotate through horizontal and vertical faces and verify that drop position and upward-biased random spread match the released dispenser behavior. Check autocrafting-upgrade task deduplication with a disabled Autocrafter, then enable it after restart. Reopen the menu after each attempted operation and verify row two indicators (red pane for unavailable noncraftable resource, crafting table for an existing/started craft, yellow pane for missing recipe inputs); filter replacement must not copy the old resource's status or consume the cursor. Live indicator refresh while a ghost menu is open requires #362. Supported single-cell placement is verified by the [real-client placement scenario](../tests/client/refinedstorage/constructor-placement.txt): 53/53 steps, both screenshots inspected, non-consuming ghost filter, exact one-item debit, occupied target and restart persistence. The [server placement](../tests/scenarios/refinedstorage-constructor-placement.txt) and [crash recovery](../tests/scenarios/refinedstorage-constructor-placement-crash.txt) scenarios also passed, including all three transfer crash boundaries. Complex placement (#1986), fluid/firework strategies, original status sprites and release artwork remain pending. [Drop scenario](../tests/scenarios/refinedstorage-constructor-drop.txt), [autocrafting scenario](../tests/scenarios/refinedstorage-constructor-autocrafting.txt).
+- **[review]** Refined Storage Constructor: install a marked stack upgrade, place exact-component ghost filters in slots 0 and 7, select round robin and high-redstone drop mode, and supply a signal. Check that only the matching resources emerge as real item entities, that input inventory is conserved, and that restart preserves settings and the exact paid upgrade. Rotate through horizontal and vertical faces and verify that drop position and upward-biased random spread match the released dispenser behavior. Check autocrafting-upgrade task deduplication with a disabled Autocrafter, then enable it after restart. Reopen the menu after each attempted operation and verify row two indicators (red pane for unavailable noncraftable resource, crafting table for an existing/started craft, yellow pane for missing recipe inputs); filter replacement must not copy the old resource's status or consume the cursor. Live indicator refresh while a ghost menu is open requires #362. Supported single-cell placement is verified by the [real-client placement scenario](../tests/client/refinedstorage/constructor-placement.txt): 53/53 steps, both screenshots inspected, non-consuming ghost filter, exact one-item debit, occupied target and restart persistence. The [server placement](../tests/scenarios/refinedstorage-constructor-placement.txt) and [crash recovery](../tests/scenarios/refinedstorage-constructor-placement-crash.txt) scenarios also passed, including all three transfer crash boundaries. Complex placement (#1986) passed the [real-client scenario](../tests/client/refinedstorage/constructor-complex-placement.txt) on engine 5390dc5ea (93/93 steps, three screenshots inspected): blocked door placement retains both items, successful placement debits one and preserves both halves through restart; named barrel retains seven diamonds in slot 5 through restart. Fluid/firework strategies, original status sprites and release artwork remain pending. [Drop scenario](../tests/scenarios/refinedstorage-constructor-drop.txt), [autocrafting scenario](../tests/scenarios/refinedstorage-constructor-autocrafting.txt).
 - **[auto]** Refined Storage Destructor ghost slots: pick up a damaged sword in the menu, click filter slot 7, and return the sword to the inventory. The filter must retain its damage component and leave slot 0 empty. Restart, then clear slot 7 with an empty cursor. The protocol scenario verifies cursor and inventory conservation, exact saved components and position across restart; graphical-client presentation remains unchecked. [Scenario](../tests/scenarios/refinedstorage-destructor-ghost-restart.txt)
 - **[auto]** Refined Storage port and Detector filters: repeat the same non-consuming cursor operation in Importer, Exporter, External Storage and Detector menus (slot 7 for ports, slot 0 for Detector). For Drive and Storage Block menus, use filter slot 16 and verify slot 9 remains empty. Check each survives restart and that clearing a ghost leaves the real sword unchanged. Protocol coverage is in [port ghost restart](../tests/scenarios/refinedstorage-port-ghost-restart.txt) and [digital policy restart](../tests/scenarios/refinedstorage-digital-policy-restart.txt); official-client presentation remains unchecked.
 - **[review]** Refined Storage Configuration Card: copy an Importer with a marked speed upgrade and configured filter, reject an Exporter, then apply to another Importer with and without matching inventory upgrades. Confirm only matching upgrades are consumed, the card survives restart and sneak-use in air clears it. Verify the actual item and messages in a stock client. Autocrafter upgrades must retain their components through indexed removal, full-inventory refusal, restart and mining. [Card scenario](../tests/scenarios/refinedstorage-configuration-card.txt), [upgrade scenario](../tests/scenarios/refinedstorage-autocrafter-speed.txt).

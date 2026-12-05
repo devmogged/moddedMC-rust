@@ -291,21 +291,23 @@ impl Opened {
     }
 
     fn valid(self, player: &Player<'_>, dimension: &str, site: Pos) -> bool {
+        self.valid_with_energy(player, dimension, site, energy::required())
+    }
+
+    fn valid_with_energy(
+        self,
+        player: &Player<'_>,
+        dimension: &str,
+        site: Pos,
+        required: bool,
+    ) -> bool {
         let Some((remote, id)) = self.remote() else {
             return true;
         };
         player
             .with_entity_context(|_, entity| {
-                wireless_energy::charge(
-                    entity,
-                    remote,
-                    id,
-                    dimension,
-                    site,
-                    energy::required(),
-                    None,
-                )
-                .is_some()
+                wireless_energy::charge(entity, remote, id, dimension, site, required, None)
+                    .is_some()
             })
             .unwrap_or(false)
     }
@@ -352,7 +354,7 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
         content.require_extension(WorldExtension::Survival)?;
         content.require_extension(WorldExtension::BlockEntities)?;
-        content.require_extension(WorldExtension::JournaledBlockItemPlacement)?;
+        content.require_extension(WorldExtension::JournaledBlockItemPlacementPlan)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
@@ -2344,11 +2346,16 @@ fn show_view(
             }
         }
         Role::Monitor => {
+            let active = opened.remote().is_none_or(|(remote, _)| {
+                remote
+                    .opening_active()
+                    .unwrap_or_else(|| opened.valid(player, dim, site))
+            });
             let (title, listed, selected) = monitor::build(
                 api,
                 world,
                 site,
-                player.name(),
+                active.then_some(player.name()),
                 &mut page,
                 &mut slots,
                 &mut controls,
@@ -3156,7 +3163,10 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         ctx.action_bar("Wireless item has no energy");
         return ItemUseResult::Handled;
     };
-    if ctx.stack.write(&after) && !remote.opening(|| show(&player, ctx.world, root, 0, opened)) {
+    let active = wireless_energy::active(&after, ctx.item, energy::required());
+    if ctx.stack.write(&after)
+        && !remote.opening(active, || show(&player, ctx.world, root, 0, opened))
+    {
         let _ = ctx.stack.write(&before);
     }
     ItemUseResult::Handled

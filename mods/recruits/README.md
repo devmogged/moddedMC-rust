@@ -34,6 +34,17 @@ The optional pillager patrol spawner is disabled by default. Enable
 groups of pillagers, witches and vindicators in the overworld, warns the
 selected player with a raid horn, and sends the group toward their position.
 Native raid leadership and continued patrol navigation need host support.
+Set `PillagerFriendlyFire` to false to cancel native illager projectile
+impacts against their allies. The upstream default is true.
+
+By default `AllowArrowCleaning` removes native arrows and tridents which
+cannot be picked up and have been grounded for over 300 ticks. The loaded
+world is checked every 100 ticks; set the option to false to disable it.
+
+`NoDamageImmunity` (default false) disables the ordinary living-entity
+hurt cooldown globally. `AcceptedDamagesourceImmunity` retains it for
+the configured native damage message IDs, defaulting to environmental
+damage such as fire, lava and drowning.
 
 Operators (level 2) can explicitly spawn patrols at their location with
 `/recruits spawn recruitPatrol <tiny|small|medium|large|huge|caravan>`
@@ -85,6 +96,7 @@ and receive the parcel. Faction leaders can send a treaty with
 right-clicks to accept or sneak-right-clicks to reject.
 `/recruits messenger <recruit> cancel` recalls the messenger.
 Dispatch and recall require the owner within 64 blocks. Missions persist on reload.
+On arrival, the messenger sounds the second vanilla goat-horn variant once.
 Messenger travel uses safe loaded landing positions and ordinary navigation;
 unloaded chunks, cross-dimension travel and custom screens are not supported.
 
@@ -314,7 +326,9 @@ faction screens and packets:
   leaving disbands the faction. Leaders can promote another member first.
 - `rename <name>`, `unit-color <0-15>`, `team-color <0-15>`,
   `banner` (hold a banner), `friendly-fire <true|false>` (when server
-  override is disabled). Appearance is stored, not rendered by a scoreboard.
+  override is disabled). Faction display names, team colors, player membership
+  and friendly-fire settings are synchronized to native scoreboard teams;
+  unit colors and banners remain stored faction metadata.
 - `relation <id> <ally|neutral|enemy>`, `diplomacy`,
   `treaty-offer <id> <hours>`, `treaty-accept <id>`, `treaty-reject <id>`.
   Relations are directional; accepted treaties reset both directions to
@@ -327,9 +341,23 @@ holds at most five players (including the leader). Set
 `FactionCreationCost`, `MaxPlayersInFaction` (0 means unlimited),
 `ShouldFactionManagingBeAllowed`, `ShouldFactionEditingBeAllowed`,
 `GlobalTeamSetting` and `GlobalTeamFriendlyFireSetting` in the mod's
-configuration. NPC caps are recorded by `MaxNPCsInFaction`,
-`MaxRecruitsForPlayer` and `unit-limit <number>`, but are not enforced
-without an unloaded-entity ownership ledger.
+configuration. NPC caps are enforced by `MaxNPCsInFaction`,
+`MaxRecruitsForPlayer` and `unit-limit <number>`. The save-global ownership
+ledger retains recruits across chunk unloading. Existing saves register their
+previously owned recruits as those entities load; operators can correct the
+stored counts via `/recruits admin unitsManager` and `factionManager`.
+
+On startup, Recruits also applies the global friendly-fire and friendly-invisibility
+settings to all existing native scoreboard teams, as in the Java release.
+With the global override disabled, individual Recruits factions can set friendly fire.
+
+The faction ID is the native team name; creation rejects an existing native
+team of the same name. Saved players are reconciled after membership changes
+and periodically, including offline members and profile-name updates on login.
+Loaded recruits join their owner's current faction (or their retained faction
+after a keep-team dismissal) by UUID. Unloaded recruits reconcile when they
+next tick. Disbanding removes the native team; normal scoreboard saves persist
+its members across restarts.
 
 Owned recruits respect same-owner/group protection, allied factions, friendly
 fire settings and treaties. Neutral recruits seek enemy factions or defend

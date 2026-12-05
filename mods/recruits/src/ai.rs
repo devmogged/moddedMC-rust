@@ -1433,6 +1433,26 @@ impl CrossbowCharge {
     }
 }
 
+fn crossbow_tick(world: World<'_>, mob: Entity<'_>, target: i32, now: u64, has_ammo: bool) -> bool {
+    let (ready, loaded) = {
+        let mut charges = CROSSBOW_CHARGE
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let charge = charges.entry(mob.id()).or_default();
+        let reloading = matches!(charge.stage, CrossbowStage::Reload(Some(_)));
+        let ready = charge.tick(target, now, has_ammo);
+        (
+            ready,
+            reloading && matches!(charge.stage, CrossbowStage::Aiming),
+        )
+    };
+    if loaded {
+        crate::ranged::play_crossbow_load(world, mob);
+    }
+    ready
+}
+
 fn clear_ranged_charge(id: i32) {
     if let Some(draws) = BOW_DRAW.get() {
         draws
@@ -1478,18 +1498,22 @@ fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit
             let to = target.map(f64::from);
             let distance = (to[0] - view.position[0]).hypot(to[2] - view.position[2]);
             ai.look_at(mob, [to[0], to[1] + 16., to[2]]);
-            let ready = BOW_DRAW
-                .get_or_init(Default::default)
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .entry(mob.id())
-                .or_default()
-                .tick(
-                    i32::MIN,
-                    tick_count(),
-                    crate::ranged::bow_interval(distance) - 20,
-                    true,
-                );
+            let ready = if state.class == Class::Crossbowman {
+                crossbow_tick(world, mob, i32::MIN, tick_count(), true)
+            } else {
+                BOW_DRAW
+                    .get_or_init(Default::default)
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .entry(mob.id())
+                    .or_default()
+                    .tick(
+                        i32::MIN,
+                        tick_count(),
+                        crate::ranged::bow_interval(distance) - 20,
+                        true,
+                    )
+            };
             if ready {
                 crate::ranged::strategic_fire(world, mob, target, state);
             }
@@ -1809,13 +1833,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 let now = tick_count();
                 let has_ammo = crate::ammo::available(state, crate::config::require_arrows());
                 let ready = if state.class == Class::Crossbowman {
-                    CROSSBOW_CHARGE
-                        .get_or_init(|| Mutex::new(HashMap::new()))
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .entry(mob.id())
-                        .or_default()
-                        .tick(target, now, has_ammo)
+                    crossbow_tick(world, mob, target, now, has_ammo)
                 } else {
                     BOW_DRAW
                         .get_or_init(|| Mutex::new(HashMap::new()))
@@ -2204,9 +2222,23 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if let Some(result) = crate::pillagers::goal(key, phase, world, mob) {
+        return result;
+    }
     let Some(mut state) = state(mob) else {
         return false;
     };
+    if key == GUARD_TARGET && phase == goal_phase::TICK {
+        crate::chunk_loading::refresh(world, mob, state.class, tick_count());
+        if mob.flags() & ENTITY_ALIVE != 0
+            && tick_count()
+                .wrapping_add(mob.id() as u64)
+                .is_multiple_of(100)
+        {
+            factions::sync_recruit_team(world, mob, &state);
+            crate::unit_counts::observe(world, mob, &state);
+        }
+    }
     if key == GUARD_TARGET
         && phase == goal_phase::TICK
         && tick_count().is_multiple_of(20)

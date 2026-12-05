@@ -203,6 +203,7 @@ pub struct Staging<'a> {
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
+    hurt_cooldown: Option<abi::HurtCooldownFn>,
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<native_entity::Registration>,
     private_container: Option<abi::PrivateContainerCallback>,
@@ -677,6 +678,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         brewed_potion_callback,
         pre_actions,
         projectile_impact_callback,
+        hurt_cooldown_callback,
         inventory_menu_kind,
         native_actor_kind,
         private_container_kind,
@@ -730,6 +732,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             brewed_potion: None,
             pre_actions: interaction::PreActions::default(),
             projectile_impact: None,
+            hurt_cooldown: None,
             inventory_menu: inventory_menu::Registration::default(),
             native_actor: None,
             private_container: None,
@@ -782,6 +785,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.brewed_potion,
             staging.pre_actions,
             staging.projectile_impact,
+            staging.hurt_cooldown,
             staging.inventory_menu,
             staging.native_actor,
             staging.private_container,
@@ -862,6 +866,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     interaction::register_brewed_potion(brewed_potion_callback);
     interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
+    mob_ai::register_hurt_cooldown(hurt_cooldown_callback);
     inventory_menu::register(module.id, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
     private_container::commit(module.id, private_container_kind);

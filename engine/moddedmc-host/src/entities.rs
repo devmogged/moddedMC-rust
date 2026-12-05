@@ -1085,6 +1085,39 @@ pub unsafe extern "C" fn is_projectile(raw: abi::EntityRef) -> bool {
     unsafe { entity(raw) }.is_some_and(|base| base.get_projectile_owner().is_some())
 }
 
+pub unsafe extern "C" fn clean_grounded_arrows(raw: WorldRef, threshold: u32) -> usize {
+    use pumpkin_core::entity::projectile::{
+        arrow::{ArrowEntity, ArrowPickup},
+        trident::TridentEntity,
+    };
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return 0;
+    };
+    // Snapshot the loaded entities before discarding anything from the world.
+    let entities = world.entities.load_full();
+    let mut removed = 0;
+    for entity in entities.iter() {
+        let any = entity.cast_any();
+        let state = any.downcast_ref::<ArrowEntity>().map_or_else(
+            || {
+                any.downcast_ref::<TridentEntity>()
+                    .map(|trident| (trident.pickup.load(), &trident.flight))
+            },
+            |arrow| Some((arrow.pickup.load(), &arrow.flight)),
+        );
+        if state.is_some_and(|(pickup, flight)| {
+            pickup == ArrowPickup::Disallowed
+                && flight.is_in_ground()
+                && flight.in_ground_time.load(Ordering::Relaxed) > threshold
+        }) && world.discard_entity(entity.as_ref())
+        {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 pub unsafe extern "C" fn previous_position(raw: abi::EntityRef, out: *mut abi::Vec3) -> bool {
     // SAFETY: the entity is borrowed and the output is caller-owned.
     let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
@@ -1352,6 +1385,12 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
         living.item_use_time.load(Ordering::Relaxed) > 0 && living.is_blocking()
     }) {
         flags |= abi::ENTITY_BLOCKING;
+    }
+    if base
+        .get_mob()
+        .is_some_and(|mob| mob.get_mob_entity().is_attacking())
+    {
+        flags |= abi::ENTITY_AGGRESSIVE;
     }
     flags
 }
@@ -1843,6 +1882,56 @@ pub unsafe extern "C" fn discard(raw: abi::EntityRef) -> bool {
         return false;
     }
     entity.world.load().discard_entity(base)
+}
+
+pub unsafe extern "C" fn burning_raid_banner(raw: abi::EntityRef) -> bool {
+    use pumpkin_core::entity::{item::ItemEntity, mob::raider::create_ominous_banner};
+    // SAFETY: the entity is borrowed for the call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if !base.get_entity().is_on_fire() {
+        return false;
+    }
+    let Some(item) = base.cast_any().downcast_ref::<ItemEntity>() else {
+        return false;
+    };
+    item.get_item_stack()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .are_equal(&create_ominous_banner())
+}
+
+pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site: bool) -> bool {
+    use pumpkin_core::entity::ai::brain::{
+        behavior::poi_walk::release_poi::release_poi, memory::types,
+    };
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: the entity remains borrowed throughout the callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if base.cast_any().downcast_ref::<VillagerEntity>().is_none()
+        || crate::mobs::registered_kind(base).is_some()
+    {
+        return false;
+    }
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    // SAFETY: the same borrowed entity remains live even after removal.
+    if !unsafe { discard(raw) } {
+        return false;
+    }
+    mob.get_mob_entity().with_brain(mob, |brain| {
+        for memory in [types::HOME, types::MEETING_POINT] {
+            release_poi(brain, mob, memory);
+        }
+        if release_job_site {
+            release_poi(brain, mob, types::JOB_SITE);
+        }
+    });
+    true
 }
 
 /// Journal an opaque caller-owned inventory replacement with a root entity removal.

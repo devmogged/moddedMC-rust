@@ -25,6 +25,61 @@ use crate::{
 // MessageMovement.java:45 inflates the player's bounding box by 100 blocks.
 const ARMY_COMMAND_RANGE: f64 = 100.0;
 
+pub(crate) const ADMIN_TELEPORT: u64 = 1310;
+
+pub(crate) fn admin_teleport(command: moddedmc_api::Command<'_>, commands: Commands) -> i32 {
+    let (Some(player), Some(mobs), Some(entities)) = (command.player, MOBS.get(), ENTITIES.get())
+    else {
+        command.reply("Teleport requires an online operator");
+        return 0;
+    };
+    let mut owners = HashMap::new();
+    if !commands.select(&command, "Owner", Argument::Players, |world, entity, _| {
+        if world.dimension_id() == Some(player.dimension())
+            && let (Some(uuid), Some(view)) = (mobs.uuid(entity), entity.view())
+        {
+            owners.insert(uuid, view.position);
+        }
+    }) || owners.is_empty()
+    {
+        command.reply("Select an online owner in this dimension");
+        return 0;
+    }
+    let count = player.with_entity_context(|world, _| {
+        let mut count = 0;
+        for id in entities.entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0) {
+            let moved = entities
+                .with_entity(world, id, |mob| {
+                    let Some(destination) =
+                        read_state(mob).and_then(|state| owners.get(&state.owner?).copied())
+                    else {
+                        return false;
+                    };
+                    if mob.flags() & ENTITY_ALIVE == 0 {
+                        return false;
+                    }
+                    mob.set_position(destination);
+                    if let Some(ai) = MOB_AI.get() {
+                        ai.stop(mob);
+                    }
+                    true
+                })
+                .unwrap_or(false);
+            count += usize::from(moved);
+        }
+        count
+    });
+    match count {
+        Some(count) => {
+            command.reply(&format!(
+                "Teleported {count} loaded recruits to their owners"
+            ));
+            1
+        }
+        None => 0,
+    }
+}
+
 /// Stock-client equivalent of MessageAssignRecruitToPlayer.java:37-46.
 pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -> i32 {
     let (Some(player), Some(mobs), Some(entities), Some(ai)) =
@@ -62,10 +117,15 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
                 let Some(mut state) = read_state(mob) else {
                     return false;
                 };
+                let previous = state.clone();
                 if mob.flags() & ENTITY_ALIVE == 0
                     || !state.transfer(owner, recipient_uuid)
                     || !write_state(mob, &state)
                 {
+                    return false;
+                }
+                if !crate::unit_counts::transition(world, mob, &state) {
+                    let _ = write_state(mob, &previous);
                     return false;
                 }
                 clear_movement_target(world, mob);
@@ -696,6 +756,49 @@ pub(crate) fn spare_slot(class: Class, item: &[u8]) -> Option<usize> {
     Some(slot)
 }
 
+fn equipment_sound(id: &str, bytes: &[u8]) -> Option<String> {
+    if let Ok(fields) = fastnbt::from_bytes::<Nbt>(bytes)
+        && let Some(Value::Compound(components)) = fields.get("components")
+        && let Some(Value::Compound(equippable)) = components.get("minecraft:equippable")
+    {
+        if let Some(Value::String(sound)) = equippable.get("equip_sound") {
+            return Some(sound.clone());
+        }
+        return Some("minecraft:item.armor.equip_generic".into());
+    }
+    if equipment_slot(id, bytes)? < 2 {
+        return None;
+    }
+    let material = match id.strip_prefix("minecraft:") {
+        Some("elytra") => "elytra",
+        Some("turtle_helmet") => "turtle",
+        Some(name) if name.starts_with("chainmail_") => "chain",
+        Some(name) if name.starts_with("golden_") => "gold",
+        Some(name) => match name.split('_').next()? {
+            material @ ("leather" | "iron" | "diamond" | "netherite" | "copper") => material,
+            _ => "generic",
+        },
+        None => "generic",
+    };
+    Some(format!("minecraft:item.armor.equip_{material}"))
+}
+
+pub(crate) fn play_equipment_sound(world: World<'_>, mob: Entity<'_>, bytes: &[u8]) {
+    if let (Some(effects), Some(view), Some(id)) =
+        (crate::EFFECTS.get(), mob.view(), item_id(bytes))
+        && let Some(sound) = equipment_sound(&id, bytes)
+    {
+        let _ = effects.play_sound(
+            world,
+            view.position,
+            &sound,
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            1.0,
+            1.0,
+        );
+    }
+}
+
 pub(crate) fn play_break_sound(world: World<'_>, mob: Entity<'_>) {
     if let (Some(effects), Some(view)) = (crate::EFFECTS.get(), mob.view()) {
         let seed = moddedmc_api::tick_count() ^ (mob.id() as u64);
@@ -875,6 +978,7 @@ fn equip(
     if !ctx.creative {
         ctx.stack.shrink(1);
     }
+    play_equipment_sound(ctx.world, mob, &bytes);
     notify(Some(player), &format!("Equipped {id}"));
     UseResult::Success
 }
@@ -1038,6 +1142,11 @@ fn disband_with_faction(
         if !released || !write_state(mob, &dismissed) {
             return false;
         }
+        if !crate::unit_counts::transition(world, mob, &dismissed) {
+            let _ = write_state(mob, state);
+            return false;
+        }
+        crate::factions::sync_recruit_team(world, mob, &dismissed);
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
         }
@@ -1058,6 +1167,8 @@ fn disband_with_faction(
         return false;
     };
     if mob.discard() {
+        crate::unit_counts::forget(world, mob);
+        crate::factions::remove_recruit_holder(world, mob);
         ai::clear(mob.id());
         if let Some(stacks) = STACKS.get() {
             for item in state
@@ -1131,6 +1242,8 @@ pub(crate) fn tick_payment(
             crate::config::NoPaymentAction::Despawn => {
                 removed = mob.discard();
                 if removed {
+                    crate::unit_counts::forget(world, mob);
+                    crate::factions::remove_recruit_holder(world, mob);
                     ai::clear(mob.id());
                 }
                 removed
@@ -1197,6 +1310,10 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         );
         return BlockUseResult::Success;
     };
+    if !crate::unit_counts::can_hire(ctx.world, owner) {
+        notify(Some(player), "Recruit limit reached");
+        return BlockUseResult::Success;
+    }
     if !convert_villager(ctx.world, class, owner, source_id, source, None) {
         notify(
             Some(player),
@@ -1253,11 +1370,15 @@ pub(crate) fn convert_villager(
     };
     let removed = entities
         .with_entity(world, source_id, |villager| {
-            is_villager_type(villager.type_id()) && villager.discard()
+            is_villager_type(villager.type_id())
+                && villager.discard_villager(crate::config::release_job_site())
         })
         .unwrap_or(false);
     if !removed {
-        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
+        let _ = entities.with_entity(world, new_id, |mob| {
+            crate::unit_counts::forget(world, mob);
+            mob.discard()
+        });
         return false;
     }
     true
@@ -1299,6 +1420,7 @@ pub(crate) fn spawn_hired(
                 && sync_equipment_attributes(mob, state)
                 && mobs.make_persistent(mob)
                 && custom_name.is_none_or(|name| mob.set_custom_name(name) == Some(true))
+                && crate::unit_counts::transition(world, mob, state)
         })
         .unwrap_or(false);
     if !initialized {
@@ -1355,7 +1477,11 @@ pub(crate) fn spawn_natural_replacement(
                 && mob.flags() & ENTITY_ALIVE != 0
                 && mob.vehicle().is_none()
                 && mobs.passengers(mob).is_empty()
-                && mob.discard()
+                && if villager {
+                    mob.discard_villager(crate::config::release_job_site())
+                } else {
+                    mob.discard()
+                }
         })
         .unwrap_or(false);
     if !removed {
@@ -1639,6 +1765,12 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 moddedmc_api::error("recruits: failed to restore state after persistence refusal");
             }
             return UseResult::Fail;
+        }
+        if !crate::unit_counts::transition(ctx.world, mob, &state) {
+            let _ = write_state(mob, &previous);
+            let _ = sync_equipment_attributes(mob, &previous);
+            notify(Some(player), "Recruit limit reached");
+            return UseResult::Success;
         }
         if !ctx.creative && cost != 0 {
             ctx.stack.shrink(cost);
@@ -1941,6 +2073,9 @@ fn death_inventory_drops_enabled(entity_drops: Option<bool>) -> bool {
 /// Recover material inventories of a conscripted vanilla villager if the
 /// recruit dies. The former villager is not restored alive after NPC death.
 pub fn died(world: World<'_>, mob: Entity<'_>) {
+    crate::unit_counts::forget(world, mob);
+    crate::factions::remove_recruit_holder(world, mob);
+    crate::chunk_loading::release(mob);
     if mob.vehicle().is_some() {
         if let Some(ai) = crate::MOB_AI.get() {
             ai.stop(mob);
@@ -2919,6 +3054,27 @@ mod tests {
         assert_eq!(equipment_slot("example:hood", &modded), Some(5));
         assert_eq!(
             equipment_slot("minecraft:apple", &item("minecraft:apple", 1)),
+            None
+        );
+    }
+
+    #[test]
+    fn equipment_sounds_match_vanilla_materials_and_ignore_weapons() {
+        for (id, sound) in [
+            ("minecraft:chainmail_boots", "chain"),
+            ("minecraft:golden_helmet", "gold"),
+            ("minecraft:diamond_leggings", "diamond"),
+            ("minecraft:turtle_helmet", "turtle"),
+            ("minecraft:elytra", "elytra"),
+            ("minecraft:carved_pumpkin", "generic"),
+        ] {
+            assert_eq!(
+                equipment_sound(id, &item(id, 1)),
+                Some(format!("minecraft:item.armor.equip_{sound}"))
+            );
+        }
+        assert_eq!(
+            equipment_sound("minecraft:bow", &item("minecraft:bow", 1)),
             None
         );
     }

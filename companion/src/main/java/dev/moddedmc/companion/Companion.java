@@ -47,10 +47,12 @@ public final class Companion implements ClientModInitializer {
         private volatile TrapdoorCatalog trapdoors = TrapdoorCatalog.EMPTY;
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
+        private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
         private volatile GlassRendering glassRendering = GlassRendering.EMPTY;
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
         private volatile Map<Identifier, Map<Integer, ModelTints.PositionNoise>> itemModelTints = Map.of();
+        private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
         private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
         private Session(Protocol.Offer offer) {
@@ -174,6 +176,12 @@ public final class Companion implements ClientModInitializer {
         return tint == null ? null : ModelTints.itemColor(tint);
     }
 
+    public static ItemGauges.Gauge itemGauge(ItemStack stack) {
+        var current = session;
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        return current == null || id == null ? null : current.itemGauges.get(id);
+    }
+
     static MeasurementTools.Tool measurementTool(Identifier id) {
         var current = session;
         return current == null || id == null ? null : current.measurementTools.get(id);
@@ -242,11 +250,23 @@ public final class Companion implements ClientModInitializer {
         current.trapdoors = TrapdoorCatalog.load(local);
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
+        current.blockSounds = BlockSoundProfiles.load(local);
         current.glassRendering = GlassRendering.load(local);
         current.beaconColors = BeaconColors.load(local);
         current.modelTints = ModelTints.load(local);
         current.itemModelTints = ModelTints.loadItems(local);
+        current.itemGauges = ItemGauges.load(local);
         current.measurementTools = MeasurementTools.load(local);
+    }
+
+    public static net.minecraft.world.level.block.SoundType blockSound(BlockState state) {
+        var current = session;
+        return current == null ? null : current.blockSounds.states().get(state);
+    }
+
+    public static net.minecraft.world.level.block.SoundType blockSound(BlockState state, net.minecraft.core.BlockPos pos) {
+        var current = session;
+        return current == null ? null : current.blockSounds.at(state, pos);
     }
 
     private static InputStream open(URI uri, Proxy proxy) throws IOException {

@@ -1,0 +1,60 @@
+# Released digital adapter with no optional ComputerCraft provider: survival placement,
+# exact inventory debit, actual client model, restart, and pickaxe recovery.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":20}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with createaddition:digital_adapter
+client hotbar_select {"slot":0}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Digital Adapter"}
+client screenshot {"name":"digital-adapter-inventory","hide_hud":false}
+client close_screen
+client look_at {"pos":[0.5,99.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,99,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 1 createaddition:digital_adapter
+expect Test passed
+cmd clear TestClient createaddition:digital_adapter 0
+expect No items were found
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/digital_adapter/0"}
+client screenshot {"name":"digital-adapter-placed","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":20}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 0 100 1 createaddition:digital_adapter
+expect Test passed
+client assert_model {"pos":[0,100,1],"expected":"createaddition:moddedmc/display/digital_adapter/0"}
+client screenshot {"name":"digital-adapter-restarted","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,1]}
+client-step 10 wait_ticks {"ticks":10}
+client-step 180 attack {"ticks":170,"timeout_ms":60000}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 0 100 1 minecraft:air
+expect Test passed
+client-step 20 wait_ticks {"ticks":20}
+client-step 20 move {"direction":"forward","ticks":15}
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient createaddition:digital_adapter 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop
