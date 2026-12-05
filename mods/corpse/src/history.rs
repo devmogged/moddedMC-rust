@@ -1,17 +1,19 @@
 use moddedmc_api::{
-    Menu, MenuButton, Player,
+    Command, Menu, MenuButton, Player,
+    commands::Argument,
     content::World,
     entities::Entity,
     inventory_menu::{Action, ActionSlots, Change, Control},
+    lifecycle,
 };
 
 use crate::settings::now_millis;
 use crate::{
-    RUNTIME, Runtime, archive,
+    MODERATOR_LEVEL, RUNTIME, Runtime, UUID_HISTORY, archive,
     menus::{
         RESTORE, RESTORE_SLOT, inventory_slots, main_access, matching_targets, restore_button_stack,
     },
-    profile_uuid,
+    player_uuid,
     records::Grave,
 };
 
@@ -33,15 +35,39 @@ impl DeathLink {
 }
 
 pub fn personal(runtime: Runtime, world: World<'_>, player: &Player<'_>) -> bool {
-    let Some(uuid) = runtime
-        .interfaces
-        .actors
-        .player_profile(player)
-        .and_then(|profile| profile_uuid(&profile))
-    else {
+    let Some(uuid) = player_uuid(runtime, player) else {
         return false;
     };
     show(runtime, world, player, &uuid, None)
+}
+
+pub fn moderated(runtime: Runtime, player: Player<'_>, tag: u64, command: &Command<'_>) -> bool {
+    let Some(commands) = runtime.interfaces.commands else {
+        return false;
+    };
+    if !can_moderate(&player) {
+        return false;
+    }
+    let target = if tag == UUID_HISTORY {
+        commands.uuid(command, "player_uuid")
+    } else {
+        let mut target = None;
+        commands.select(command, "player", Argument::Player, |_, entity, _| {
+            target = runtime.interfaces.mobs.uuid(entity);
+        });
+        target
+    };
+    let Some(target) = target else {
+        return false;
+    };
+    player.with_entity_context(|world, _| show(runtime, world, &player, &target, None))
+        == Some(true)
+}
+
+fn can_moderate(player: &Player<'_>) -> bool {
+    player
+        .permission_level()
+        .is_some_and(|level| level >= MODERATOR_LEVEL)
 }
 
 fn show(
@@ -69,6 +95,7 @@ fn show(
             buttons.extend(button("Newer", "show", newer));
         }
         buttons.extend(button("Show items", "items", death));
+        buttons.extend(button("Death location", "location", death));
         if let Some(older) = deaths.get(index + 1) {
             buttons.extend(button("Older", "show", older));
         }
@@ -89,7 +116,11 @@ fn show(
         true
     } else {
         if requested.is_none() {
-            player.send_message("You have no recorded deaths.");
+            if player_uuid(runtime, player).as_ref() == Some(uuid) {
+                player.send_message("You have no recorded deaths.");
+            } else {
+                player.send_message("That player has no recorded deaths.");
+            }
         }
         false
     }
@@ -121,19 +152,67 @@ pub fn click(player: Player<'_>, action: &str) {
         id,
         record: record.to_be_bytes(),
     };
-    let Some(uuid) = runtime
-        .interfaces
-        .actors
-        .player_profile(&player)
-        .and_then(|profile| profile_uuid(&profile))
-    else {
-        return;
-    };
     player.with_entity_context(|world, entity| match verb {
-        "show" => show(runtime, world, &player, &uuid, Some(link)),
-        "items" => show_items(runtime, world, &player, entity, &uuid, link),
+        "show" => authorized_death(runtime, world, &player, link, |death, _| death.owner_uuid())
+            .is_some_and(|uuid| show(runtime, world, &player, &uuid, Some(link))),
+        "items" => show_items(runtime, world, &player, entity, link),
+        "location" => suggest_location(runtime, world, player, link),
         _ => false,
     });
+}
+
+fn authorized_death<T>(
+    runtime: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    link: DeathLink,
+    read: impl FnOnce(&Grave, bool) -> Option<T>,
+) -> Option<T> {
+    let viewer = player_uuid(runtime, player)?;
+    let moderator = can_moderate(player);
+    let now = now_millis();
+    archive(runtime, world, |current| {
+        let death = current.get(link.id)?;
+        let own = death.owns(&viewer);
+        if (own || moderator) && link.matches(death) && death.is_recorded(now) {
+            read(death, own)
+        } else {
+            None
+        }
+    })?
+}
+
+fn suggest_location(
+    runtime: Runtime,
+    world: World<'_>,
+    player: Player<'_>,
+    link: DeathLink,
+) -> bool {
+    let Some((dimension, [x, y, z])) =
+        authorized_death(runtime, world, &player, link, |death, _| {
+            Some((
+                death.dimension.clone(),
+                death.position.map(|coord| coord.floor() as i32),
+            ))
+        })
+    else {
+        return false;
+    };
+    let Ok(chat) = lifecycle::require() else {
+        return false;
+    };
+    let component = serde_json::json!({
+        "text": "Death location ",
+        "extra": [{
+            "text": format!("[{x}, {y}, {z}]"),
+            "color": "green",
+            "click_event": {
+                "action": "suggest_command",
+                "command": format!("/execute in {dimension} run tp @s {x} {y} {z}")
+            }
+        }]
+    });
+    chat.send_component(player, &component.to_string(), false)
 }
 
 fn show_items(
@@ -141,23 +220,21 @@ fn show_items(
     world: World<'_>,
     player: &Player<'_>,
     entity: Entity<'_>,
-    uuid: &[u8; 16],
     link: DeathLink,
 ) -> bool {
     let Ok(number) = u32::try_from(link.id) else {
         return false;
     };
-    let Some((owner, mut items)) = archive(runtime, world, |current| {
-        let death = current.get(link.id).filter(|death| {
-            death.is_recorded(now_millis()) && death.owns(uuid) && link.matches(death)
-        })?;
-        Some((death.owner.clone(), inventory_slots(&death.original)))
-    })
-    .flatten() else {
+    let Some((owner, mut items, own)) =
+        authorized_death(runtime, world, player, link, |death, own| {
+            Some((death.owner.clone(), inventory_slots(&death.original), own))
+        })
+    else {
         return false;
     };
     let mut preview = READ_ONLY_PREVIEW;
-    if runtime.interfaces.mobs.game_mode(entity) == Some(CREATIVE_MODE)
+    if own
+        && runtime.interfaces.mobs.game_mode(entity) == Some(CREATIVE_MODE)
         && let Ok(id) = u32::try_from(entity.id())
         && id < READ_ONLY_PREVIEW - CREATIVE_PREVIEW
     {
