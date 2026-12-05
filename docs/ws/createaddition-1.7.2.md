@@ -81,7 +81,7 @@ distance 6, explosion resistance 100, one bucket per item stack.
 - [ ] Liquid burner, fuel recipes, heat and fluid storage, both fluid types.
 - [ ] Cakes, barbed wire, sandpaper, biomass fuel, digital adapter and integrations.
 - [ ] All registered content and required data files; original Java oracle,
-  native scenarios, 400-state budget, and full-pack coexistence.
+  native scenarios, owner-approved 410-state issue budget, and full-pack coexistence.
 
 ## Gameplay checkpoint (in progress)
 
