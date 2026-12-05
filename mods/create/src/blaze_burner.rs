@@ -106,14 +106,18 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             id: ID,
             display_name: "Blaze Burner",
             entity: ID,
-            item_model: "minecraft:item/blaze_spawn_egg",
+            item_model: "create:item/blaze_burner",
             states: &states,
         },
         Some(crate::placed_state),
     )?;
     let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
     for (id, display_name, model) in [
-        (EMPTY, "Empty Blaze Burner", "minecraft:item/cauldron"),
+        (
+            EMPTY,
+            "Empty Blaze Burner",
+            "create:item/empty_blaze_burner",
+        ),
         (
             "create:blaze_cake_base",
             "Blaze Cake Base",
