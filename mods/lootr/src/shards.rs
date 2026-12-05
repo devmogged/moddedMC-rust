@@ -255,6 +255,31 @@ pub fn read_initialized(store: &impl Store, index: usize) -> Option<Shard> {
     manifest.read_shard(store, index)
 }
 
+/// Native claims only exist in published shards. An absent uninitialized shard
+/// is unclaimed; a corrupt directory or orphan must fail closed for viewers.
+pub(crate) fn native_claimed(
+    store: &impl Store,
+    index: usize,
+    container: &str,
+    owner: [u8; 16],
+) -> Option<bool> {
+    if index >= COUNT || shard_for(container) != Some(index) {
+        return None;
+    }
+    if let Some(bytes) = store.manifest() {
+        let manifest = Manifest::decode(&bytes)?;
+        if manifest.contains(index) {
+            return Some(
+                manifest
+                    .read_shard(store, index)?
+                    .archive
+                    .has_owner_claim(container, owner),
+            );
+        }
+    }
+    store.read(index).is_none().then_some(false)
+}
+
 /// Existing initialized shards are authoritative, even when empty. A missing
 /// shard is initialized from a valid legacy archive only before compaction.
 /// Persist initialization before returning anything that could roll loot.

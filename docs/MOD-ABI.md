@@ -198,7 +198,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_food` | v1 | `eat` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
-| [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
+| [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
 | `moddedmc:private_mesh` | v1 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set` |
@@ -2042,13 +2042,22 @@ owner, with the family as sink key. Use the existing entity UUID and runtime ID
 to distinguish a persistent identity from a particular loaded incarnation.
 
 The use, damage and viewer callbacks are dispatched to the reserved owner.
-Returning true from use handles interaction; returning true from damage allows
+Returning true from frame use permits native rotation; returning true from damage allows
 native destruction without releasing the reserved reference loot. A frame
 viewer callback controls whether that viewer sees the reference item, not
 whether a claim exists. Callbacks must not independently publish private loot
 and mutate its archive; use the existing durable archive transaction authority.
 Without a provider, reserved loot fails closed rather than falling back to a
 vanilla shared inventory.
+
+The appended `claim_drops` at byte 24 (32-byte v1 table) accepts a live
+reserved frame, its owner namespace, exact canonical source NBT, saved stack
+outputs, and a registered archive compare-and-replace from that namespace.
+It requires a unique loaded entity UUID, fences the entity and world,
+checkpoints the unchanged reserved source, and commits the archive and output
+UUIDs through the durable drop journal. It never consumes the reference item;
+other viewers retain their own claim. An invalid or stale source fails without
+publishing outputs. Do not publish the same drops separately.
 
 ### `moddedmc:archive_drops`
 

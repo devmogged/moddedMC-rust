@@ -13,6 +13,19 @@ struct CartSource {
     seed: i64,
 }
 
+#[derive(Deserialize)]
+struct FrameSource {
+    #[serde(rename = "Item")]
+    item: std::collections::HashMap<String, fastnbt::Value>,
+}
+
+fn frame_stack(runtime: Runtime, source: &[u8]) -> Option<Vec<u8>> {
+    let source: FrameSource = fastnbt::from_bytes(source).ok()?;
+    let stack = fastnbt::to_bytes(&source.item).ok()?;
+    let info = runtime.api.stacks.info(&stack)?;
+    (info.count == 1 && info.max_count >= 1).then_some(stack)
+}
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct View {
     native: state::NativeSite,
@@ -139,10 +152,107 @@ pub(super) fn event(event: Event<'_>) -> bool {
             let creative = runtime.api.mobs.game_mode(player) == Some(1);
             policy.break_mode.permits(true, creative, event.sneaking)
         }
-        // Frame conversion is enabled only when a source-guarded drop
-        // transaction is available. The shared authority belongs to the host.
+        (Phase::Propose, Family::Frame) => {
+            !policy.disable_conversion
+                && event.structure
+                && event
+                    .world
+                    .dimension_id()
+                    .is_some_and(|dimension| !policy.restrictions.dimension_blocked(dimension))
+                && frame_stack(runtime, event.nbt).is_some()
+        }
+        (Phase::View, Family::Frame) => frame_visible(runtime, policy, &event).unwrap_or(false),
+        (Phase::Use, Family::Frame) => {
+            !event.held_item && frame_visible(runtime, policy, &event).unwrap_or(false)
+        }
+        (Phase::Damage, Family::Frame) => {
+            let Some(actor) = event.player else {
+                return false;
+            };
+            let Some(player) = actor.as_player() else {
+                return false;
+            };
+            let Some(mode) = runtime.api.mobs.game_mode(actor) else {
+                return false;
+            };
+            if mode == 3 || !reachable(&player, event.world, event.entity) {
+                return false;
+            }
+            if event.sneaking && policy.break_mode.permits(true, mode == 1, true) {
+                return true;
+            }
+            claim_frame(runtime, policy, event);
+            false
+        }
         _ => false,
     }
+}
+
+fn frame_visible(runtime: Runtime, policy: &lifecycle::Config, event: &Event<'_>) -> Option<bool> {
+    let owner = inventory_owner(runtime.api.mobs, event.player?, policy.team_loot)?;
+    let container = native_site(event.uuid, Family::Frame).container();
+    let index = shards::shard_for(&container)?;
+    let _guard = LOCK.lock().ok()?;
+    let store = ShardStore {
+        runtime,
+        world: event.world,
+    };
+    Some(!shards::native_claimed(&store, index, &container, owner)?)
+}
+
+fn claim_frame(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> Option<()> {
+    let actor = event.player?;
+    let owner = inventory_owner(runtime.api.mobs, actor, policy.team_loot)?;
+    let stack = frame_stack(runtime, event.nbt)?;
+    let native = native_site(event.uuid, Family::Frame);
+    let container = native.container();
+    let index = shards::shard_for(&container)?;
+    let world = event.world;
+    let guard = LOCK.lock().ok()?;
+    let mut store = ShardStore { runtime, world };
+    shards::load_or_init(&mut store, index)?;
+    let before = runtime.api.saved.read(&world, runtime.keys[index])?;
+    let mut shard = shards::Shard::decode(index, &before)?;
+    if shard.archive.has_owner_claim(&container, owner) {
+        return None;
+    }
+    let id = shard
+        .archive
+        .open_native(&native, owner, shards::MAX_ID, || {
+            Some(vec![Some(stack.clone())])
+        })?;
+    shard.archive.get_mut(id, owner)?.replace_if_matches(
+        std::iter::once(Some(stack.as_slice())),
+        std::iter::once(None),
+    )?;
+    shard.archive.mark_visual(&container, owner, true);
+    let replacement = shard.encode()?;
+    if runtime
+        .api
+        .saved
+        .commit(&world, runtime.keys[index], &before)
+        != Some(true)
+    {
+        return None;
+    }
+    runtime
+        .api
+        .private_containers
+        .claim_drops(
+            event.entity,
+            PROVIDER,
+            event.nbt,
+            &[stack.as_slice()],
+            moddedmc_api::block_output::ArchiveEdit {
+                key: runtime.keys[index],
+                expected: Some(&before),
+                replacement: &replacement,
+            },
+        )
+        .then_some(())?;
+    drop(guard);
+    progression::opened_trigger(runtime, world, actor, "lootr:item_frame_looted");
+    Some(())
 }
 
 fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> Option<()> {
