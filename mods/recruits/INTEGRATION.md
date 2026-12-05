@@ -200,8 +200,10 @@ cost is 64 and its initial equipment follows the shieldman table.
   Dismounting an actual rider keeps its UUID; cancelling a pending mount while
   unmounted clears it (CommandEvents.java:669–684, AbstractRecruitEntity.java:
   2106–2115). Ownership changes clear the old mount selection.
-  Custom vehicle controllers, automatic boat transfers and dismount cooldown
-  are not emulated.
+  Deliberate dismounts also prevent incidental riding for the source's 180
+  ticks; explicit accepted mount orders cancel this transient cooldown.
+  Custom vehicle controllers, automatic boat transfers and the source's
+  conditional boat jump (requires native jump-control access) remain absent.
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first

@@ -308,7 +308,9 @@ up to ten seconds. `/recruits dismount` (also available per group) cancels
 pending mount orders and dismounts selected riders. `/recruits remount` and
 its group variant reuse the last mount UUID, including after a reload, if
 the mount is still loaded and eligible. Normal movement orders replace the
-active entity-targeted order without forgetting the mount.
+active entity-targeted order without forgetting the mount. A deliberate
+dismount prevents incidental riding for nine seconds, unless an explicit
+mount order is accepted first.
 
 `/recruits strategic-fire` orders nearby owned bowmen and nomads holding
 bows to hold and fire high-arcing volleys at the block you are looking at

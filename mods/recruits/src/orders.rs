@@ -269,13 +269,15 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                     state.target_order = None;
                                     changed = true;
                                 }
-                                if changed {
-                                    if !mobs.set_state(mob, &state.encode()) {
-                                        return false;
-                                    }
+                                if changed && !mobs.set_state(mob, &state.encode()) {
+                                    return false;
                                 }
                                 ai_api.stop(mob);
-                                return mob.stop_riding() || changed;
+                                let dismounted = mob.stop_riding();
+                                if dismounted && riding {
+                                    crate::ai::begin_dismount(mob.id(), &state);
+                                }
+                                return dismounted || changed;
                             }
                             if (5..=8).contains(&index) {
                                 if let Some(pos) = fire_pos {
@@ -336,6 +338,9 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                             apply(&mut state, directive, view.position);
                             if !mobs.set_state(mob, &state.encode()) {
                                 return false;
+                            }
+                            if matches!(directive, TargetOrder::Mount(..)) {
+                                crate::ai::cancel_dismount(mob.id());
                             }
                             let _ = ai_api.set_target(world, mob, None);
                             ai_api.stop(mob);
