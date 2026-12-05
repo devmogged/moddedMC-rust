@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use super::{flow_runtime::EndpointKind, smart_tank, tank::TankInventory};
 
-const ID: &str = "create_enchantment_industry:experience_lantern";
+pub(super) const ID: &str = "create_enchantment_industry:experience_lantern";
 const XP: &str = "create_enchantment_industry:experience";
 const DEFAULT_CAPACITY: u32 = 1000;
 
@@ -53,7 +53,13 @@ pub(super) fn accepts(fluid: &str) -> bool {
 }
 
 pub(super) fn load(world: World<'_>, pos: Pos) -> Option<TankInventory> {
-    let tank = smart_tank::load(&smart_tank::read(world, pos)?, capacity())?;
+    load_tag(&smart_tank::read(world, pos)?)
+}
+
+pub(super) fn load_tag(
+    data: &std::collections::HashMap<String, fastnbt::Value>,
+) -> Option<TankInventory> {
+    let tank = smart_tank::load(data, capacity())?;
     (tank.fluid().is_none_or(|fluid| accepts(&fluid.id))).then_some(tank)
 }
 

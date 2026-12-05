@@ -6,7 +6,9 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{Pos, content::World};
 
 use super::{
+    cei_lantern,
     pipe_connection::FluidStack,
+    smart_tank,
     tank::TankInventory,
     tank_connectivity::singles,
     tank_runtime::{self, ID, controller_from_tag, controller_tag, from_tag, member_tag, parts},
@@ -77,16 +79,43 @@ pub(super) fn find_fluid(
     blocks: &Blocks,
     accepts: impl Fn(&FluidStack) -> bool,
 ) -> Option<FluidStack> {
-    tanks(blocks).find_map(|block| {
+    blocks.block_list.iter().find_map(|block| {
+        let entry = blocks.palette.get(block.palette_index())?;
         let tag = block.nbt.as_ref()?;
-        if tag.contains_key("Controller") {
-            return None;
-        }
-        from_tag(tag)?
+        read_inventory(&entry.name, tag)?
             .fluid()
             .filter(|fluid| accepts(fluid))
             .cloned()
     })
+}
+
+pub(super) fn accepts_fluid(id: &str, fluid: &str) -> bool {
+    match id {
+        ID => true,
+        cei_lantern::ID => cei_lantern::accepts(fluid),
+        _ => false,
+    }
+}
+
+pub(super) fn read_inventory(id: &str, tag: &Tag) -> Option<TankInventory> {
+    match id {
+        ID if !tag.contains_key("Controller") => from_tag(tag),
+        cei_lantern::ID => cei_lantern::load_tag(tag),
+        _ => None,
+    }
+}
+
+pub(super) fn store_inventory(id: &str, tag: &mut Tag, tank: &TankInventory) -> bool {
+    match id {
+        ID => {
+            tag.extend(tank.write_controller_nbt());
+            true
+        }
+        cei_lantern::ID if tank.fluid().is_none_or(|f| cei_lantern::accepts(&f.id)) => {
+            smart_tank::store(tag, tank)
+        }
+        _ => false,
+    }
 }
 
 struct TankGroups<'a> {

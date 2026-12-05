@@ -12,11 +12,7 @@ use crate::{
 };
 
 use super::{
-    mounted_tank,
-    network::FluidHandler,
-    pipe_connection::FluidStack,
-    tank::TankInventory,
-    tank_runtime::{ID, from_tag},
+    mounted_tank, network::FluidHandler, pipe_connection::FluidStack, tank::TankInventory,
 };
 
 struct Body<'a> {
@@ -134,8 +130,10 @@ impl<'a> DockedFluids<'a> {
             .filter_map(|(index, block)| {
                 let entry = blocks.palette.get(block.palette_index())?;
                 let tag = block.nbt.as_ref()?;
-                (entry.name == ID && !tag.contains_key("Controller"))
-                    .then(|| Some((index, from_tag(tag)?)))?
+                if !mounted_tank::accepts_fluid(&entry.name, &fluid.id) {
+                    return None;
+                }
+                mounted_tank::read_inventory(&entry.name, tag).map(|tank| (index, tank))
             })
             .collect::<Vec<_>>();
         let mut request = fluid.clone();
@@ -177,13 +175,23 @@ impl Transfer {
         if exchange(&mut tanks, &fluid, tank.amount() < self.initial) != fluid.amount {
             return false;
         }
+        let mut writes = Vec::new();
         for ((index, previous), (_, next)) in self.tanks.iter().zip(tanks) {
             if previous.amount() == next.amount() {
                 continue;
             }
-            let tag = body.blocks.block_list[*index].nbt.as_mut().unwrap();
-            // A newly captured singleton may lack serialized controller fields.
-            tag.extend(next.write_controller_nbt());
+            let block = &body.blocks.block_list[*index];
+            let Some(mut tag) = block.nbt.clone() else {
+                return false;
+            };
+            let id = &body.blocks.palette[block.palette_index()].name;
+            if !mounted_tank::store_inventory(id, &mut tag, &next) {
+                return false;
+            }
+            writes.push((*index, tag));
+        }
+        for (index, tag) in writes {
+            body.blocks.block_list[index].nbt = Some(tag);
             mounted.changed.insert(body.controller);
         }
         for dock in body.blocks.docks.values_mut() {
@@ -228,7 +236,54 @@ fn exchange(tanks: &mut [(usize, TankInventory)], fluid: &FluidStack, drain: boo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contraption::PaletteEntry;
+    use crate::{
+        contraption::PaletteEntry,
+        fluids::tank_runtime::{ID, from_tag},
+    };
+
+    #[test]
+    fn mounted_lantern_dock_accepts_only_experience_and_keeps_saved_fields() {
+        let origin = Pos { x: 0, y: 0, z: 0 };
+        let mut blocks = Blocks::default();
+        let mut palette = HashMap::new();
+        let lantern = super::super::cei_lantern::ID;
+        let block = blocks.push(origin, PaletteEntry::parse(lantern), &mut palette);
+        block.nbt = Some(HashMap::from([("Marker".into(), fastnbt::Value::Int(69))]));
+        let mut docked = DockedFluids {
+            bodies: vec![Body {
+                blocks: &mut blocks,
+                controller: Controller::Actuator(origin),
+            }],
+            owners: HashMap::from([(origin, 0)]),
+            ..DockedFluids::default()
+        };
+        let mut fluid = FluidStack {
+            id: "minecraft:water".into(),
+            amount: 1300,
+            components: None,
+        };
+        assert!(docked.prepare(origin, origin, &fluid, false).is_none());
+        fluid.id = "create_enchantment_industry:experience".into();
+        let (fill, mut tank) = docked.prepare(origin, origin, &fluid, false).unwrap();
+        assert_eq!(tank.fill(&fluid, false), 1000);
+        assert!(fill.save(&mut docked, &tank));
+        assert_eq!(
+            docked.provided_fluid(origin, |_| true).unwrap().amount,
+            1000
+        );
+        let (drain, mut tank) = docked.prepare(origin, origin, &fluid, true).unwrap();
+        fluid.amount = 375;
+        assert_eq!(tank.drain(&fluid, false).unwrap().amount, 375);
+        assert!(drain.save(&mut docked, &tank));
+        drop(docked);
+        let tag = blocks.block_list[0].nbt.as_ref().unwrap();
+        assert_eq!(tag.get("Marker"), Some(&fastnbt::Value::Int(69)));
+        assert_eq!(
+            mounted_tank::read_inventory(lantern, tag).unwrap().amount(),
+            625
+        );
+        assert!(!tag.contains_key("Size"));
+    }
 
     #[test]
     fn dock_preserves_distinct_components_and_refunds_the_original_tanks() {
