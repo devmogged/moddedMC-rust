@@ -5558,6 +5558,17 @@ fn complete_held_tier(
     id: u64,
     tier: u8,
 ) -> Option<bool> {
+    complete_taken_tier(world, host, entity, id, tier, None)
+}
+
+fn complete_taken_tier(
+    world: World<'_>,
+    host: &Host,
+    entity: Entity<'_>,
+    id: u64,
+    tier: u8,
+    taken: Option<&[u8]>,
+) -> Option<bool> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
@@ -5574,16 +5585,39 @@ fn complete_held_tier(
         return None;
     }
     let snapshot = host.transfers.snapshot(entity)?;
-    if !unique_carrier(
+    let held = || {
         snapshot
             .slots
             .iter()
             .chain(std::iter::once(&snapshot.cursor))
-            .cloned(),
-        id,
-        tier,
-    ) || !store.complete_carrier_tier(id, tier)
-    {
+    };
+    let in_inventory = unique_carrier(held().cloned(), id, tier);
+    // The native take event runs after the result has left the recipe slot.
+    // A throw can leave it on the ground instead of in the inventory or cursor.
+    // Never accept a ground result when any local slot already carries this ID.
+    let on_ground = !in_inventory
+        && !held().any(|raw| stack_bag(raw).is_some_and(|(bag, _)| bag == id))
+        && taken.is_some_and(|raw| {
+            let Some(view) = entity.view() else {
+                return false;
+            };
+            let min = view.position.map(|v| v - 3.0);
+            let max = view.position.map(|v| v + 3.0);
+            let nearby = host.ground.query(world, min, max, false);
+            let mut matching = nearby.into_iter().filter_map(|ground| {
+                host.entities
+                    .with_entity(world, ground, |item| {
+                        let stack = host.stacks.entity_stack(item)?;
+                        (stack_bag(&stack).is_some_and(|(bag, _)| bag == id))
+                            .then_some((stack, host.ground.pickup_delay(item)))
+                    })
+                    .flatten()
+            });
+            matching.next().is_some_and(|(stack, delay)| {
+                stack == raw && delay.is_some_and(|ticks| ticks > 0 && ticks <= 40)
+            }) && matching.next().is_none()
+        });
+    if !(in_inventory || on_ground) || !store.complete_carrier_tier(id, tier) {
         return None;
     }
     transfers::commit(
@@ -5605,7 +5639,7 @@ fn recipe_taken(world: World<'_>, player: Entity<'_>, raw: &[u8]) {
         return;
     };
     if no_foreign_carrier(world, Some(player.id()), id) {
-        let _ = complete_held_tier(world, host, player, id, tier);
+        let _ = complete_taken_tier(world, host, player, id, tier, Some(raw));
     }
 }
 
