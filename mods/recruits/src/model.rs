@@ -1588,7 +1588,7 @@ impl Recruit {
                 if class != Class::Noble || owner.is_some() {
                     return None;
                 }
-                let end = cursor + crate::noble::Trader::SIZE;
+                let end = cursor + crate::noble::Trader::encoded_size(*raw.get(cursor)?);
                 noble = Some(crate::noble::Trader::decode(raw.get(cursor..end)?)?);
                 cursor = end;
                 if noble_patrol {

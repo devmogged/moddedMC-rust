@@ -414,7 +414,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `create-logistics-frogport-goggles.txt` passed fresh/restart on SHA-256
   `1D0BF8E3C483814BB8CA584FDBD0352B76721EBBCAEB3FD54734108EF860E807`:
   exact decoration, one retained item, head-slot equip, restart and display
-  cleanup. Shared hover overlay (#563) and actual worn model remain pending.
+  cleanup. The real-client `tests/client/create-logistics-frogport-goggles.txt`
+  passed 73/73 with archive SHA-256
+  `F498A02C39FE22B55ACF17CF5F86362BBDA7B084C432E1CD12ECADBD57CAC4FE`
+  and integrated server SHA-256
+  `D4F8CC0D5588B3630295DFABFFB4745D36017151F8CEB6546C1CAA3C490601AE`.
+  The base, body and both head variants have extracted skylight 15 before
+  and after restart, and removal leaves no displays. The five inspected
+  captures show the textured base and decorated head; the equipped item is
+  retained in the head slot but worn geometry still needs parity work.
+  Report: `cache/70-frogport-integrated-v3/24ffeede08e3f30129ae2933b780589a/run-000001a244bff8ac-4aa075852c194f5a8f8795bd3a209a14/report.json`.
+  Shared hover overlay and actual worn model are separate checks.
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the
@@ -428,8 +438,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   two guards, two full and two fractional segments, exact tangent positions
   on reversal, reconstruction after restart and complete break cleanup.
   The generated pack contains the models and released guard texture. The
-  guard is a cuboid approximation of the OBJ; UV scrolling and real-client
-  visual verification remain pending.
+  guard is a cuboid approximation of the OBJ. The real-client fixture
+  `tests/client/create-logistics-chain-spans.txt` passes 97/97 with archive
+  SHA-256 `C1287D12E67D9BA186C6B9054B4C7F8ECF9E3A95F2221413AEEDF266208536DB`
+  and integrated server `D4F8CC0D5588B3630295DFABFFB4745D36017151F8CEB6546C1CAA3C490601AE`.
+  Both guards extract skylight 15 before and after restart and disappear
+  with the strands on disconnection. Four inspected captures show textured
+  frames and guard edges; the wheel/shaft OBJ geometry is missing and the
+  guard is approximate. Exact geometry awaits the shared #926 path; UV
+  scrolling and sloped real-client verification remain open.
+  Report: `cache/70-chain-guard-light-v1/117cbd3ac0981a04d628c9b06cd0d70b/run-000001a244dc0e0f-4f5c352b5125470c9d648011cc7f050b/report.json`.
   Server-owned chain riding follows release strand and loop geometry, motor
   speed and direction, and releases on sneak, loss of a rideable item or link.
   `create-logistics-chain-riding.txt` passed fresh/restart on SHA-256

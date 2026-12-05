@@ -26,6 +26,11 @@ use pumpkin_world::level::SyncChunk;
 use std::sync::Arc;
 use uuid::Uuid;
 
+mod native_move;
+pub use native_move::JOURNALED_TRANSFER;
+#[cfg(test)]
+pub use native_move::decision as native_move_decision;
+
 pub static ARCHIVE_INSERT: abi::ContainerArchiveInsertV1 = abi::ContainerArchiveInsertV1 {
     size: size_of::<abi::ContainerArchiveInsertV1>(),
     insert,
@@ -84,6 +89,10 @@ fn insert_trial(
         || !handler
             .container
             .is_valid_slot_for_inventory(slot, offered, current)
+        || (handler.container.is_sided()
+            && !handler
+                .container
+                .can_place_item_through_face(slot, offered, handler.side))
         || offered.is_empty()
         || handler.room(slot, &current[slot], offered) != offered.item_count
     {

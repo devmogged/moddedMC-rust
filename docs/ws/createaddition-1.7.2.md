@@ -171,6 +171,44 @@ restart on the reduced Create diagnostic (SHA-256
 Log: run/additions-digital-diagnostic-v1/scenario.log, shared server tree
 fe0f15903b14, port 25610. At that checkpoint full-pack acceptance was blocked by #170.
 
+Digital adapter actual-client follow-up: `tests/client/createaddition-digital-adapter.txt`
+v5 passed 54/54 using the verified relay v2 full Create/Additions artifacts
+(source `47942296e`, engine `c4f6caecc510`). Survival placement consumes one
+item, reconnect preserves the model, sustained diamond pickaxe input removes
+the block and movement recovers exactly one adapter. All three captures inspected:
+textured cube, continuous floor and matching inventory icon; restart daylight
+differs. Zero render diagnostics. The 45-tick mining attempt failed; the longer
+retry exceeded the default request deadline. A 170-tick input with 60-second
+request timeout passed without changing the block or drop assertions. Exact
+mining duration, Display Link glyphs and optional ComputerCraft remain open.
+Server SHA256 `BC49111FEA7B9C43706E3A7A2721E3677C105B00FB395D8F7389F952B4204DDF`,
+Create `15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A`,
+Additions `524A36B229695FF46CCF8E10737F68005EDE722002B0F68BC56F397A575C8536`.
+Report and captures `cache/ca-render-final/evidence/digital-adapter-v5/`;
+run `237073b15ac7bef00b3e94503f515c65/run-000001a244fc40da-ca8bf478151841bb98d8bc2c2ec85802`.
+
+Digital adapter Display Link: retained the compatible, verified #2044 server
+and Create/Additions packs identified above. The released 1.7.2 adapter
+initializes sixteen transient empty text lines. Actual client scenario
+`tests/client/createaddition-digital-display.txt` v4 passed 81/81, including
+real survival binding, placement/debit, the native dialog's second-line choice,
+strict empty-component checks for rows 2–4 with row 1 preserved, restart and
+clearing a newly edited row after 240 server ticks. Four screenshots inspected:
+the second choice is visibly focused; the two sign frames show only the
+unchanged first line. The shared Display Link uses a generic dialog rather than
+the released Create GUI (#71). No optional ComputerCraft claim.
+Headless `tests/scenarios/ws4-createaddition-digital-display.txt` v2 also
+passed with anchored empty-component assertions and verified nonempty preimages.
+The earlier v1 headless regex matched escaped quotes in a nonempty message;
+its final refresh check was not valid. The strengthened v2 and graphical v4
+both observe the actual cleared component after the nonempty edit.
+Graphical v1–v3 were blocked before startup by the machine-wide client slot.
+Harness SHA256 `7E6331B92873FD54ED843FAC80322C4E5422A0552411230378070A2AF85924F1`,
+bot `FAF21175921FEBD3570E4C73DFD0E42F33F53BDDC8C09883AC6652ED04CCA5D7`,
+companion `CA2516FEB7DEFABA3BA8F9D62E180ADD830E2FB98334A324153FB5B2B9059EF1`.
+Compact evidence `cache/ca-render-final/evidence/digital-display-v4/`;
+run `8b8cabbaa8c20d63cd658f34ceeba6ba/run-000001a2454814e9-76a8ee6875a24e6caf06e11865ab99fd`.
+
 Full-package servo crafting checkpoint: the exact 1.7.2 JAR recipe uses a
 mechanical bearing, electric motor and electron tube. On a6e76c6c, the gated
 workspace library tests, Additions strict Clippy and development packaging passed.
@@ -2239,3 +2277,40 @@ Report and captures: `cache/ca-render-final/evidence/relay-goggles-v2/`;
 run `c412d44c9f1af91dddaf5cfc368cd950/run-000001a244d06961-86a1630632be495ba2b7be386d1fa2c5`.
 The subsequent rebase onto `a3562851b` changes Saints Dragons only, leaving
 all exercised server, mod, asset and scenario inputs unchanged.
+
+Capacitor gauge (#1949): generic item gauge registration publishes the actual
+server-configured capacity and the released cyan 13-pixel bar / compact energy
+tooltip. No additional item components, states or Create-specific companion
+code. SDK 135/135, Additions 110/110, focused host pack generation and companion
+tests passed. Integrated pack build at `eb0e25fa4` (base `e524c6401`, engine
+`db8e4c0391ee`) and matching DLLs succeeded. Actual 26.3 client scenario
+`tests/client/createaddition-capacitor-gauge.txt` passed 104/104: empty/partial/full,
+native depot charge and recovery, reconnect, actual item-energy provider
+extraction in three guarded 500 FE commits, preserved name/lore/marker, and
+unchanged vanilla/armor bars. All three inventory screenshots inspected: empty
+bar hidden, partial/full cyan bars visible and correctly cleared on discharge.
+Tooltip rows were checked by the client harness, not visible in the screenshots.
+Server SHA256 `4E1F11C6703564CFF6F4A1AFA9C8AC9079B848AB546D24AB4CB8D0B97963F055`;
+Create `23E580BC1155621C5C6F62EA42D1AB6529D994E56FC86DCD2CC8DB94640050D9`;
+Additions `DCDEC99730CBAD0F526093D3B355345A433ECF1B17AF2C59E98388A2DAE48596`;
+fixture `FA175079B928216E688755B3A9D55ADBC5FE8F151F8A2E1ACCBB842CF57CA86A`;
+companion `22FAE9887E20910040FC7D2B3D8DFC6F32266BC97577136EADCE799DE50961EF`.
+Packed Create DLL `0143799C89E8CF50070A1A6F4E3D1F2FAC61C563DB62D46E2685C06941375357`,
+Additions DLL `58B7DCDC006DF33ECA7E3952ABA6E9E147CB84954405AFF3300EF0BEFECF2816`.
+Report `cache/ca-render-final/report-capacitor-gauge-v1.json`, evidence
+`cache/ca-render-final/evidence/capacitor-gauge-v1/`. Non-default capacity
+verified in host and Java tests; integrated configured client staging needs
+#1991. Integrated refresh v4 at `c55ac67056b06e8144f126d54329083621cdebe9`
+(base `7c5124586`, engine `a6e5734d1b04`) rebuilt the pack and matching DLLs;
+required Root/engine/Check succeeded. Actual client passed 104/104 again, and
+all three inventory frames were inspected: the empty, partial and full bars,
+discharge and restore, and unrelated bars remained correct.
+Server SHA256 `F17479E9FB984AEB3493B30D9B71B06F5D04D85FB895709DF1A70500A13D8243`;
+Create `A03454624F8238B176B9967A11B24063E79F6CCBA75E3C7DB5ECD0CA9DD6EF0A`;
+Additions `28A66710888555148FAB119F551EABE67C97E8921EFF323FAA9178CA48D6EA01`;
+fixture `C1DDDD24EE55B5E42C2F9FBAF8556D0E06736E3D73CADC6B9245A2B75892ED85`;
+companion `22FAE9887E20910040FC7D2B3D8DFC6F32266BC97577136EADCE799DE50961EF`.
+Report and captures: `cache/ca-render-final/evidence/capacitor-gauge-v4/`.
+The subsequent rebase retains the ranged ABI prefix and includes unrelated
+Create Packager/board and Saints Dragons changes; fresh CI is required on
+the rebased branch. The configured client fixture remains open.

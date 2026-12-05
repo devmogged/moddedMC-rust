@@ -1,5 +1,5 @@
 //! v3.2.1 Constructor configuration, scheduling, digital item drops and
-//! journaled single-cell native block placement. Complex placement is #1986.
+//! journaled native block placement, including supported multi-cell plans.
 use crate::{
     Runtime, decorated, indicator,
     network::{self, Network},
@@ -680,7 +680,7 @@ fn place(
         if moved.accepted != 1 {
             return DropResult::Skipped;
         }
-        return if world.place_block_item_journaled(
+        return if world.place_block_item_plan_journaled(
             target,
             face ^ 1,
             [0.5; 3],

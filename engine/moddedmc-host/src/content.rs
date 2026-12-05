@@ -77,7 +77,7 @@ use uuid::Uuid;
 
 use crate::{
     MAX_STATE_BYTES, content_doors, content_pack, content_panes, content_walls, interaction,
-    load_mods, lock, native, saved_data,
+    load_mods, lock, native,
 };
 
 const MAX_STATES_PER_BLOCK: usize = 1_024;
@@ -117,6 +117,7 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     item_durability,
     crafting_remainder,
     ranged_profile,
+    item_gauge,
 };
 pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
     base: abi::ItemDefaultsV1 {
@@ -1722,6 +1723,7 @@ pub struct Registration {
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     physics: Option<content::BlockPhysics>,
+    sound_profile: Option<pumpkin_data::block_state::SoundType>,
     landing_damage_multiplier: Option<f32>,
     allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
@@ -1745,6 +1747,7 @@ pub struct ItemRegistration {
     crafting_remainder: Option<String>,
     ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
     dispense: Option<abi::DispenseItemFn>,
+    gauge: Option<content_pack::ItemGauge>,
 }
 
 struct ArrowRegistration {
@@ -2296,6 +2299,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_output_candidates: None,
         item_output_view: None,
         physics: None,
+        sound_profile: None,
         landing_damage_multiplier: None,
         allows_sneak_use: false,
         fire: None,
@@ -2613,7 +2617,62 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_landing_damage_multiplier,
     set_state_predicates,
     set_connection_overrides,
+    set_sound_profile,
 };
+
+unsafe extern "C" fn set_sound_profile(
+    reg: Reg,
+    id: Str,
+    break_sound: Str,
+    step_sound: Str,
+    place_sound: Str,
+    hit_sound: Str,
+    fall_sound: Str,
+    volume: f32,
+    pitch: f32,
+) -> i32 {
+    if RUNTIME.get().is_some()
+        || !volume.is_finite()
+        || volume < 0.0
+        || !pitch.is_finite()
+        || pitch < 0.0
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let parse = |value: Str| {
+        // SAFETY: the event identifiers are borrowed for this registration call.
+        let name = unsafe { value.str() };
+        Sound::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
+    };
+    let (Some(break_sound), Some(step_sound), Some(place_sound), Some(hit_sound), Some(fall_sound)) = (
+        parse(break_sound),
+        parse(step_sound),
+        parse(place_sound),
+        parse(hit_sound),
+        parse(fall_sound),
+    ) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: the registration and block identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.sound_profile.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.sound_profile = Some(pumpkin_data::block_state::SoundType {
+        name: "CUSTOM",
+        volume,
+        pitch,
+        break_sound,
+        step_sound,
+        place_sound,
+        hit_sound,
+        fall_sound,
+    });
+    code::OK
+}
 
 unsafe extern "C" fn set_connection_overrides(
     reg: Reg,
@@ -3262,6 +3321,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         crafting_remainder: None,
         ranged: None,
         dispense: None,
+        gauge: None,
     });
     code::OK
 }
@@ -3374,6 +3434,54 @@ unsafe extern "C" fn crafting_remainder(reg: Reg, item: Str, remainder: Str) -> 
         return code::DUPLICATE_ID;
     }
     definition.crafting_remainder = Some(remainder.into());
+    code::OK
+}
+
+unsafe extern "C" fn item_gauge(
+    reg: Reg,
+    item: Str,
+    definition: *const abi::ItemGaugeDefinition,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the definition and strings are borrowed by the registration call.
+    let Some(definition) = (unsafe { definition.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.data_key.len > 128 || definition.unit.len > 16 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the borrowed strings remain live.
+    let (staging, item, key, unit) = unsafe {
+        (
+            native::staging(reg),
+            item.str(),
+            definition.data_key.str(),
+            definition.unit.str(),
+        )
+    };
+    let gauge = content_pack::ItemGauge {
+        data_key: key.into(),
+        capacity: definition.capacity,
+        bar_color: definition.bar_color,
+        text_color: definition.text_color,
+        unit: unit.into(),
+    };
+    if item.starts_with("minecraft:") || !gauge.valid() {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(entry) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == item)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.gauge.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.gauge = Some(gauge);
     code::OK
 }
 
@@ -4298,6 +4406,7 @@ fn split_items(
                 content_pack::ItemAssets {
                     id: item.id,
                     model: item.model,
+                    gauge: item.gauge,
                 },
             )
         })
@@ -4517,6 +4626,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.y.rem_euclid(360),
                 visual.beacon_color,
                 block.model_tints.clone(),
+                block.sound_profile.as_ref().map(|_| block.id.clone()),
             );
             let (carrier, replacement) = if visual.glass_render.is_some() {
                 // Each native state retains its own model even when its faces cull as a group.
@@ -4694,6 +4804,9 @@ fn open_registry(
         },
     )?;
     for (_, block) in blocks.iter() {
+        if let Some(profile) = &block.sound_profile {
+            registry.set_sound_profile(&block.id, profile.clone())?;
+        }
         let registered = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
@@ -6873,7 +6986,7 @@ unsafe extern "C" fn compare_content_entity(
         (Some(world), Some(state), Some(expected), Some(replacement))
             if !world.level.cancel_token.is_cancelled() =>
         {
-            if let Some((checkpoint, committed)) = saved_data::external_checkpoint() {
+            if let Some((checkpoint, committed)) = crate::saved_data::external_checkpoint() {
                 return !committed
                     && crate::player_transactions::compare_managed_block(
                         world,
@@ -8030,6 +8143,10 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     is_arthropod: entity_is_arthropod,
     display_name: crate::entities::display_name,
     on_ground_spawn_position: crate::mobs::on_ground_spawn_position,
+    clean_grounded_arrows: crate::entities::clean_grounded_arrows,
+    on_hurt_cooldown: crate::mob_ai::on_hurt_cooldown,
+    discard_villager: crate::entities::discard_villager,
+    burning_raid_banner: crate::entities::burning_raid_banner,
     is_pickable: crate::entities::is_pickable,
 };
 
@@ -9954,6 +10071,7 @@ mod tests {
             comparator_output: None,
             tooltip: None,
             physics: None,
+            sound_profile: None,
             fire: None,
             landing_damage_multiplier: None,
             allows_sneak_use: false,
@@ -10308,6 +10426,7 @@ mod tests {
             comparator_output: None,
             tooltip: None,
             physics: None,
+            sound_profile: None,
             landing_damage_multiplier: None,
             allows_sneak_use: false,
             fire: None,

@@ -676,7 +676,14 @@ impl Source<'_> {
     }
 }
 
-fn debit(mob: Entity<'_>, source: &Source<'_>, slot: u32, stack: &[u8], supply: Supply) -> u32 {
+fn debit(
+    world: World<'_>,
+    mob: Entity<'_>,
+    source: &Source<'_>,
+    slot: u32,
+    stack: &[u8],
+    supply: Supply,
+) -> u32 {
     let (Some(mobs), Ok(stacks)) = (MOBS.get(), stacks::require()) else {
         return 0;
     };
@@ -692,6 +699,7 @@ fn debit(mob: Entity<'_>, source: &Source<'_>, slot: u32, stack: &[u8], supply: 
     }
     if matches!(supply, Supply::Equipment) {
         let _ = units::sync_equipment_attributes(mob, &next);
+        units::play_equipment_sound(world, mob, stack);
     }
     amount
 }
@@ -701,13 +709,26 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
         return;
     };
     let Some(slots) = source.slots().filter(|slots| *slots != 0) else {
+        // An unavailable inventory (for example a passenger-carrying source)
+        // must not monopolize the movement goal indefinitely.
+        if wages_due(state) && units::tick_payment(world, mob, state.clone(), true) {
+            return;
+        }
+        if let Some(mut current) = ai::state(mob)
+            && let Some(upkeep) = &mut current.upkeep
+        {
+            upkeep.finish_visit();
+            if mobs.set_state(mob, &current.encode()) {
+                notify_owner(
+                    world,
+                    mob,
+                    state.owner,
+                    "Cannot access the upkeep inventory",
+                );
+            }
+        }
         return;
     };
-    if let Source::Block(position, _) = source
-        && let Some(containers) = CONTAINERS.get()
-    {
-        let _ = containers.open_chest_for(world, *position, 30);
-    }
     if wages_due(state) {
         // Each extraction journals its credit with the source debit. After
         // a crash or an interrupted visit, only collect the unpaid balance.
@@ -727,6 +748,7 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
                 }
                 if let Some(stack) = source.stack(slot) {
                     remaining = remaining.saturating_sub(debit(
+                        world,
                         mob,
                         source,
                         slot,
@@ -744,7 +766,7 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
     }
     for slot in 0..slots {
         if let Some(stack) = source.stack(slot) {
-            let _ = debit(mob, source, slot, &stack, Supply::Equipment);
+            let _ = debit(world, mob, source, slot, &stack, Supply::Equipment);
         }
     }
     let mut remaining = 3u32;
@@ -755,23 +777,38 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
         }
         if let Some(stack) = source.stack(slot) {
             if item_id(&stack).is_some_and(|id| food_eligible(&stack, &id)) {
+                // The source opens the chest only when it finds edible food,
+                // after the payment and re-equipment attempts.
+                if !found_food
+                    && let Source::Block(position, _) = source
+                    && let Some(containers) = CONTAINERS.get()
+                {
+                    let _ = containers.open_chest_for(world, *position, 30);
+                }
                 found_food = true;
             }
-            remaining =
-                remaining.saturating_sub(debit(mob, source, slot, &stack, Supply::Food(remaining)));
+            remaining = remaining.saturating_sub(debit(
+                world,
+                mob,
+                source,
+                slot,
+                &stack,
+                Supply::Food(remaining),
+            ));
         }
     }
-    if remaining == 3 {
-        notify_owner(
-            world,
-            mob,
-            state.owner,
-            if found_food {
-                "Could not store food from the upkeep inventory"
-            } else {
-                "No edible food in the upkeep inventory"
-            },
-        );
+    if remaining != 0 {
+        let message = if !found_food {
+            "No edible food in the upkeep inventory".to_owned()
+        } else if remaining == 3 {
+            "Could not store food from the upkeep inventory".to_owned()
+        } else {
+            format!(
+                "Could only collect {} of 3 food items from the upkeep inventory",
+                3 - remaining
+            )
+        };
+        notify_owner(world, mob, state.owner, &message);
     }
     if let Some(mut current) = ai::state(mob)
         && let Some(upkeep) = &mut current.upkeep
@@ -805,7 +842,24 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
     if distance(at, target) <= radius {
         api.stop(mob);
         let _ = api.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
-        if mob.vehicle().is_some() {
+        if let Some(vehicle) = mob.vehicle() {
+            // RecruitUpkeepEntityGoal.checkIfMounted also detaches the
+            // intermediate mount when it is riding the supply entity.
+            if let Some(source) = upkeep
+                .entity
+                .as_ref()
+                .and_then(|uuid| mobile_id(world, uuid))
+                && let Some(entities) = ENTITIES.get()
+                && entities
+                    .with_entity(world, vehicle, |mount| {
+                        mount.vehicle() == Some(source) && !mount.stop_riding()
+                    })
+                    .unwrap_or(false)
+            {
+                return false;
+            }
+            // The host's inventory journal requires the recruit itself to
+            // be dismounted too, even when its mount is unrelated to upkeep.
             let _ = mob.stop_riding();
             return false;
         }

@@ -169,7 +169,9 @@ impl Mod for CreateAddition {
         crate::threshold_observables::require()?;
         crate::goggles::start()?;
         let _ = CONTENT.set(content);
-        let _ = ITEM_API.set(items::require()?);
+        let item_api = items::require()?;
+        item_api.require_item_gauge()?;
+        let _ = ITEM_API.set(item_api);
         let _ = DEFAULTS.set(items::require_defaults()?);
         items::require_block_defaults()?;
         moddedmc_api::fluid_world::require_registration()?;
@@ -340,6 +342,17 @@ impl Mod for CreateAddition {
                 &data,
             )?;
         }
+        items.item_gauge(
+            registry,
+            crate::capacitor::ID,
+            &items::ItemGauge {
+                data_key: "energy",
+                capacity: crate::config::get().capacitor_capacity,
+                bar_color: 0x00bfff,
+                text_color: 0x55ffff,
+                unit: "⚡",
+            },
+        )?;
         defaults.add_item(
             registry,
             &Item {

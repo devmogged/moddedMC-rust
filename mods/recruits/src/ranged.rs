@@ -120,6 +120,22 @@ fn bow_shot_pitch(random: f32) -> f32 {
     1.0 / (random * 0.4 + 0.8)
 }
 
+pub(crate) fn play_crossbow_load(world: World<'_>, shooter: Entity<'_>) {
+    let (Some(effects), Some(view)) = (EFFECTS.get(), shooter.view()) else {
+        return;
+    };
+    let mut seed =
+        moddedmc_api::tick_count().wrapping_mul(0x9e3779b97f4a7c15) ^ shooter.id() as u64;
+    let _ = effects.play_sound(
+        world,
+        view.position,
+        "minecraft:item.crossbow.loading_end",
+        moddedmc_api::effects::SOUND_NEUTRAL,
+        1.0,
+        bow_shot_pitch(sample(&mut seed) as f32),
+    );
+}
+
 // AbstractRecruitEntity.java:875-887,1660-1665: no celebration at the level cap.
 fn level_up_pitch(previous: u16, current: u16, random: f32) -> Option<f32> {
     (current > previous).then_some(0.8 + 0.4 * random)
@@ -349,8 +365,10 @@ fn fire_at(
     if broken {
         crate::units::play_break_sound(world, shooter);
     }
-    if state.class == Class::Bowman
-        && let Some(effects) = EFFECTS.get()
+    if matches!(
+        state.class,
+        Class::Bowman | Class::Nomad | Class::Crossbowman
+    ) && let Some(effects) = EFFECTS.get()
     {
         let _ = effects.play_sound(
             world,

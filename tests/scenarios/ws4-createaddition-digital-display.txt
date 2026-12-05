@@ -1,0 +1,59 @@
+# Digital adapter starts with sixteen empty transient lines. The selected target
+# line and subsequent sign lines clear; earlier lines remain untouched.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1028.5 102 1028.5
+wait 2
+cmd fill 1020 99 1020 1038 99 1038 minecraft:stone
+cmd fill 1020 100 1020 1038 108 1038 minecraft:air
+cmd setblock 1026 100 1030 createaddition:digital_adapter
+cmd setblock 1029 100 1030 minecraft:oak_sign[rotation=0]
+cmd data modify block 1029 100 1030 front_text.messages[0] set value '"keep"'
+cmd data modify block 1029 100 1030 front_text.messages[1] set value '"before1"'
+cmd data modify block 1029 100 1030 front_text.messages[2] set value '"before2"'
+cmd data modify block 1029 100 1030 front_text.messages[3] set value '"before3"'
+await-cmd 8 following block data: .*before1.* && data get block 1029 100 1030 front_text.messages[1]
+await-cmd 8 following block data: .*before2.* && data get block 1029 100 1030 front_text.messages[2]
+await-cmd 8 following block data: .*before3.* && data get block 1029 100 1030 front_text.messages[3]
+cmd tp tester 1028.5 100 1028.5
+cmd item replace entity tester hotbar.0 with create:display_link
+bot hotbar 0
+wait 1
+bot use 1029 100 1030 west
+wait 1
+bot use 1026 100 1030 up
+await-cmd 8 Test passed && execute if block 1026 101 1030 create:display_link[facing=up]
+await-cmd 8 No items were found && clear tester create:display_link 0
+bot hotbar 1
+wait 1
+bot use 1026 101 1030 east
+wait 1
+bot click-label Digital Adapter - Line 2
+await-cmd 8 following block data: "createaddition:digital_adapter"$ && data get block 1026 101 1030 Source.Id
+await-cmd 8 following block data: 1$ && data get block 1026 101 1030 TargetLine
+await-cmd 8 following block data: .*keep.* && data get block 1029 100 1030 front_text.messages[0]
+await-cmd 8 following block data: \{text: ""\}$ && data get block 1029 100 1030 front_text.messages[1]
+await-cmd 8 following block data: \{text: ""\}$ && data get block 1029 100 1030 front_text.messages[2]
+await-cmd 8 following block data: \{text: ""\}$ && data get block 1029 100 1030 front_text.messages[3]
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+wait 4
+await-cmd 8 following block data: "createaddition:digital_adapter"$ && data get block 1026 101 1030 Source.Id
+await-cmd 8 following block data: 1$ && data get block 1026 101 1030 TargetLine
+await-cmd 8 following block data: .*keep.* && data get block 1029 100 1030 front_text.messages[0]
+await-cmd 8 following block data: \{text: ""\}$ && data get block 1029 100 1030 front_text.messages[1]
+await-cmd 8 following block data: \{text: ""\}$ && data get block 1029 100 1030 front_text.messages[2]
+await-cmd 8 following block data: \{text: ""\}$ && data get block 1029 100 1030 front_text.messages[3]
+cmd data modify block 1029 100 1030 front_text.messages[2] set value '"after restart"'
+await-cmd 8 following block data: .*after restart.* && data get block 1029 100 1030 front_text.messages[2]
+await-cmd 15 following block data: \{text: ""\}$ && data get block 1029 100 1030 front_text.messages[2]
+await-cmd 8 following block data: .*keep.* && data get block 1029 100 1030 front_text.messages[0]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop

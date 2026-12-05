@@ -4,6 +4,7 @@ use crate::model::Class;
 
 #[derive(Default)]
 struct Settings {
+    pillagers: crate::pillagers::Rules,
     factions: FactionRules,
     payment: PaymentRules,
     require_arrows: bool,
@@ -13,6 +14,7 @@ struct Settings {
     noble_without_villagers: bool,
     disable_noble_spawns: bool,
     disable_golem_override: bool,
+    disable_job_site_release: bool,
     max_village_recruits: Option<u16>,
     profession_block_trades: bool,
     hire_costs: [Option<u16>; 6],
@@ -23,6 +25,11 @@ struct Settings {
     target_blacklist: Option<Vec<String>>,
     start_equipment: [Option<Vec<[String; 6]>>; 6],
     mount_whitelist: Option<Vec<String>>,
+    disable_chunk_loading: bool,
+    disable_pillager_friendly_fire: bool,
+    disable_arrow_cleaning: bool,
+    no_damage_immunity: bool,
+    accepted_damage_immunity: Option<Vec<String>>,
     claims: crate::claims::ClaimConfig,
     patrols: crate::patrols::PatrolConfig,
 }
@@ -68,6 +75,7 @@ pub(crate) struct FactionRules {
     pub edit: bool,
     pub global_team: bool,
     pub friendly_fire: bool,
+    pub see_friendly_invisibles: bool,
     pub max_npcs: u32,
     pub max_player_npcs: u32,
 }
@@ -81,6 +89,7 @@ impl Default for FactionRules {
             edit: true,
             global_team: true,
             friendly_fire: false,
+            see_friendly_invisibles: true,
             max_npcs: 500,
             max_player_npcs: 100,
         }
@@ -231,9 +240,36 @@ impl Settings {
 fn parse(text: &str) -> Option<Settings> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
     let object = value.as_object()?;
+    // Validate the upstream compatibility keys even when their Java implementation
+    // does not exist in the native runtime. Never silently treat a malformed value
+    // as an enabled native feature.
+    for key in [
+        "UpdateCheckerServerside",
+        "PillagerSpawn",
+        "CompatCorpseMod",
+        "UseAsyncPathfinding",
+        "FogOfWarEnabled",
+    ] {
+        if let Some(value) = object.get(key) {
+            value.as_bool()?;
+        }
+    }
+    if let Some(value) = object.get("MaxAssassinCount") {
+        value.as_u64().filter(|n| (1..=64).contains(n))?;
+    }
+    if let Some(value) = object.get("AsyncPathfindingThreadsCount") {
+        value
+            .as_u64()
+            .filter(|n| *n > 0 && *n <= u64::from(u32::MAX))?;
+    }
     let mut settings = Settings {
+        pillagers: crate::pillagers::Rules::parse(object)?,
         claims: crate::claims::ClaimConfig::parse(object)?,
         patrols: crate::patrols::PatrolConfig::parse(object)?,
+        disable_job_site_release: match object.get("RecruitTablesPOIReleasing") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
         require_arrows: match object.get("RangedRecruitsNeedArrowsToShoot") {
             Some(value) => value.as_bool()?,
             None => false,
@@ -268,6 +304,22 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => value.as_bool()?,
             None => false,
         },
+        disable_chunk_loading: match object.get("RecruitsChunkLoading") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
+        disable_pillager_friendly_fire: match object.get("PillagerFriendlyFire") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
+        disable_arrow_cleaning: match object.get("AllowArrowCleaning") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
+        no_damage_immunity: match object.get("NoDamageImmunity") {
+            Some(value) => value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     for (key, target) in [
@@ -296,6 +348,10 @@ fn parse(text: &str) -> Option<Settings> {
     for (key, target) in [
         ("ShouldFactionEditingBeAllowed", &mut settings.factions.edit),
         ("GlobalTeamSetting", &mut settings.factions.global_team),
+        (
+            "GlobalTeamSeeFriendlyInvisibleSetting",
+            &mut settings.factions.see_friendly_invisibles,
+        ),
         (
             "GlobalTeamFriendlyFireSetting",
             &mut settings.factions.friendly_fire,
@@ -403,16 +459,60 @@ fn parse(text: &str) -> Option<Settings> {
                 .collect::<Option<Vec<_>>>()?,
         );
     }
+    if let Some(value) = object.get("AcceptedDamagesourceImmunity") {
+        settings.accepted_damage_immunity = Some(
+            value
+                .as_array()?
+                .iter()
+                .map(|entry| entry.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()?,
+        );
+    }
     Some(settings)
 }
 
 pub(crate) fn load() {
     let path = moddedmc_api::data_dir().join("server.json");
     let value = match std::fs::read_to_string(path) {
-        Ok(text) => parse(&text).unwrap_or_else(|| {
-            moddedmc_api::warn("Recruits: invalid server.json; using defaults");
-            Settings::default()
-        }),
+        Ok(text) => match parse(&text) {
+            Some(settings) => {
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+                    for (key, reason) in [
+                        (
+                            "UpdateCheckerServerside",
+                            "NeoForge's update checker is not available for native mods",
+                        ),
+                        (
+                            "CompatCorpseMod",
+                            "the native Corpse port does not yet accept recruit inventories",
+                        ),
+                        (
+                            "UseAsyncPathfinding",
+                            "the native host owns path scheduling",
+                        ),
+                        (
+                            "AsyncPathfindingThreadsCount",
+                            "the native host owns path workers",
+                        ),
+                        (
+                            "FogOfWarEnabled",
+                            "the source setting controls the client world map",
+                        ),
+                    ] {
+                        if value.get(key).is_some() {
+                            moddedmc_api::warn(&format!(
+                                "Recruits: {key} has no native effect: {reason}"
+                            ));
+                        }
+                    }
+                }
+                settings
+            }
+            None => {
+                moddedmc_api::warn("Recruits: invalid server.json; using defaults");
+                Settings::default()
+            }
+        },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Settings::default(),
         Err(error) => {
             moddedmc_api::warn(&format!("Recruits: cannot read server.json: {error}"));
@@ -426,6 +526,62 @@ pub(crate) fn claims() -> crate::claims::ClaimConfig {
     SETTINGS
         .get()
         .map_or_else(crate::claims::ClaimConfig::default, |s| s.claims)
+}
+
+pub(crate) fn chunk_loading() -> bool {
+    SETTINGS.get().is_none_or(|s| !s.disable_chunk_loading)
+}
+
+pub(crate) fn pillager_friendly_fire() -> bool {
+    SETTINGS
+        .get()
+        .is_none_or(|s| !s.disable_pillager_friendly_fire)
+}
+
+pub(crate) fn pillagers() -> crate::pillagers::Rules {
+    SETTINGS
+        .get()
+        .map_or_else(crate::pillagers::Rules::default, |s| s.pillagers)
+}
+
+pub(crate) fn arrow_cleaning() -> bool {
+    SETTINGS.get().is_none_or(|s| !s.disable_arrow_cleaning)
+}
+
+pub(crate) fn release_job_site() -> bool {
+    SETTINGS.get().is_none_or(|s| !s.disable_job_site_release)
+}
+
+const DEFAULT_IMMUNITY_SOURCES: &[&str] = &[
+    "inFire",
+    "lava",
+    "sweetBerryBush",
+    "cactus",
+    "lightningBolt",
+    "inWall",
+    "hotFloor",
+    "outOfWorld",
+    "drown",
+];
+
+impl Settings {
+    fn reset_damage_cooldown(&self, message_id: &str) -> bool {
+        self.no_damage_immunity
+            && !self.accepted_damage_immunity.as_ref().map_or_else(
+                || DEFAULT_IMMUNITY_SOURCES.contains(&message_id),
+                |sources| sources.iter().any(|source| source == message_id),
+            )
+    }
+}
+
+pub(crate) fn no_damage_immunity() -> bool {
+    SETTINGS.get().is_some_and(|s| s.no_damage_immunity)
+}
+
+pub(crate) fn reset_damage_cooldown(message_id: &str) -> bool {
+    SETTINGS
+        .get()
+        .is_some_and(|s| s.reset_damage_cooldown(message_id))
 }
 
 pub(crate) fn patrols() -> crate::patrols::PatrolConfig {
@@ -555,6 +711,68 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upstream_compatibility_keys_validate_without_changing_gameplay_defaults() {
+        let settings = parse(r#"{"UpdateCheckerServerside":false,"PillagerSpawn":true,"CompatCorpseMod":false,"UseAsyncPathfinding":false,"AsyncPathfindingThreadsCount":2,"MaxAssassinCount":64,"FogOfWarEnabled":false}"#).unwrap();
+        assert_eq!(settings.payment, PaymentRules::default());
+        assert!(parse(r#"{"MaxAssassinCount":65}"#).is_none());
+        assert!(parse(r#"{"AsyncPathfindingThreadsCount":0}"#).is_none());
+        assert!(parse(r#"{"CompatCorpseMod":1}"#).is_none());
+    }
+
+    #[test]
+    fn damage_cooldown_uses_source_message_ids_and_replaceable_exemptions() {
+        assert!(!parse("{}").unwrap().reset_damage_cooldown("arrow"));
+        let enabled = parse(r#"{"NoDamageImmunity":true}"#).unwrap();
+        assert!(enabled.reset_damage_cooldown("arrow"));
+        for source in DEFAULT_IMMUNITY_SOURCES {
+            assert!(!enabled.reset_damage_cooldown(source));
+        }
+        let custom =
+            parse(r#"{"NoDamageImmunity":true,"AcceptedDamagesourceImmunity":["arrow"]}"#).unwrap();
+        assert!(!custom.reset_damage_cooldown("arrow"));
+        assert!(custom.reset_damage_cooldown("inFire"));
+        assert!(parse(r#"{"AcceptedDamagesourceImmunity":[1]}"#).is_none());
+    }
+
+    #[test]
+    fn arrow_cleanup_defaults_to_enabled() {
+        assert!(!parse("{}").unwrap().disable_arrow_cleaning);
+        assert!(
+            parse(r#"{"AllowArrowCleaning":false}"#)
+                .unwrap()
+                .disable_arrow_cleaning
+        );
+        assert!(parse(r#"{"AllowArrowCleaning":1}"#).is_none());
+    }
+
+    #[test]
+    fn pillager_friendly_fire_defaults_to_enabled() {
+        assert!(!parse("{}").unwrap().disable_pillager_friendly_fire);
+        assert!(
+            parse(r#"{"PillagerFriendlyFire":false}"#)
+                .unwrap()
+                .disable_pillager_friendly_fire
+        );
+        assert!(parse(r#"{"PillagerFriendlyFire":1}"#).is_none());
+    }
+
+    #[test]
+    fn companion_chunk_loading_is_enabled_by_default() {
+        assert!(!parse("{}").unwrap().disable_chunk_loading);
+        assert!(
+            parse(r#"{"RecruitsChunkLoading":false}"#)
+                .unwrap()
+                .disable_chunk_loading
+        );
+        assert!(
+            !parse(r#"{"RecruitsChunkLoading":true}"#)
+                .unwrap()
+                .disable_chunk_loading
+        );
+        assert!(parse(r#"{"RecruitsChunkLoading":0}"#).is_none());
+    }
 
     #[test]
     fn payroll_config_uses_source_defaults_and_validates_bounds() {

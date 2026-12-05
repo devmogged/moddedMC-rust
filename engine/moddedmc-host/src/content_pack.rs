@@ -129,6 +129,33 @@ pub struct BlockAssets {
 pub struct ItemAssets {
     pub id: String,
     pub model: String,
+    pub gauge: Option<ItemGauge>,
+}
+
+/// A pack declaration, never an authoritative item component.
+#[derive(serde::Serialize)]
+pub struct ItemGauge {
+    pub data_key: String,
+    pub capacity: i32,
+    pub bar_color: u32,
+    pub text_color: u32,
+    pub unit: String,
+}
+
+impl ItemGauge {
+    pub fn valid(&self) -> bool {
+        !self.data_key.is_empty()
+            && self.data_key.len() <= 128
+            && self
+                .data_key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
+            && self.capacity > 0
+            && self.bar_color <= 0xffffff
+            && self.text_color <= 0xffffff
+            && self.unit.len() <= 16
+            && !self.unit.chars().any(char::is_control)
+    }
 }
 
 /// Opt-in client presentation of an item carrying a block-position anchor.
@@ -577,6 +604,10 @@ fn build_pack(
     pack.glass_render_catalog(blocks)?;
     pack.trapdoor_catalog(blocks)?;
     pack.sliding_door_shapes(blocks)?;
+    pack.json(
+        "assets/moddedmc/moddedmc/block_sound_profiles.json",
+        &block_sound_profiles(blocks, &display_models)?,
+    )?;
     for (name, variants) in carrier_variants {
         if let Some(block) = Block::from_name(name) {
             pack.carrier_variants(block, variants)?;
@@ -586,6 +617,67 @@ fn build_pack(
         tracing::warn!("moddedmc: some content pack assets are missing; using a placeholder");
     }
     Ok((pack, display_models))
+}
+
+/// A wire state alone identifies a profile only when every logical state using
+/// that reserved carrier agrees. Shared carriers use the exact overlay model.
+fn block_sound_profiles(
+    blocks: &[BlockAssets],
+    overlays: &HashMap<u32, OverlayModel>,
+) -> io::Result<Value> {
+    let mut groups = BTreeMap::<u16, Vec<_>>::new();
+    for block in blocks {
+        if let Some(registered) = Block::from_name(&block.id) {
+            for state in registered.states {
+                let profile = state.custom_sound_profile().map(|sound| {
+                    json!({
+                        "volume": sound.volume, "pitch": sound.pitch,
+                        "break": sound.break_sound.to_name(),
+                        "step": sound.step_sound.to_name(),
+                        "place": sound.place_sound.to_name(),
+                        "hit": sound.hit_sound.to_name(),
+                        "fall": sound.fall_sound.to_name(),
+                    })
+                });
+                groups
+                    .entry(state.id.vanilla_view().as_u16())
+                    .or_default()
+                    .push((state.id, profile));
+            }
+        }
+    }
+    let mut direct = BTreeMap::new();
+    let mut displays = BTreeMap::new();
+    for (carrier, group) in groups {
+        let Some((id, Some(first))) = group.iter().find(|(_, profile)| profile.is_some()) else {
+            continue;
+        };
+        let wire = id.vanilla_view();
+        if wire.vanilla_view() != wire
+            && group
+                .iter()
+                .all(|(_, profile)| profile.as_ref() == Some(first))
+        {
+            direct.insert(carrier.to_string(), first.clone());
+            continue;
+        }
+        let mut models = BTreeMap::new();
+        for (id, profile) in group {
+            let Some(profile) = profile else { continue };
+            let model = overlays.get(&id.as_u32()).ok_or_else(|| {
+                io::Error::other("ambiguous native block sound profile without an overlay")
+            })?;
+            if let Some(previous) = models.insert(model.id.clone(), profile.clone())
+                && previous != profile
+            {
+                return Err(io::Error::other(
+                    "conflicting native block sound profiles for an overlay",
+                ));
+            }
+        }
+        displays.insert(carrier.to_string(), models);
+    }
+    Ok(json!({"states": direct, "displays": displays}))
 }
 
 fn overlay_item_path(pack: &mut Pack, namespace: &str, path: &str, index: usize) -> String {
@@ -1605,6 +1697,7 @@ impl Pack {
     }
 
     fn standalone_items(&mut self, items: &[ItemAssets]) -> io::Result<()> {
+        let mut gauges = BTreeMap::new();
         for item in items {
             if let Some((namespace, path)) = item.id.split_once(':') {
                 self.item(
@@ -1614,7 +1707,16 @@ impl Pack {
                 self.rig(namespace, path);
                 self.mesh(namespace, path);
                 self.measurement_tool(namespace, path)?;
+                if let Some(gauge) = &item.gauge {
+                    gauges.insert(&item.id, gauge);
+                }
             }
+        }
+        if !gauges.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/item_gauges.json",
+                &serde_json::to_value(gauges)?,
+            )?;
         }
         Ok(())
     }
@@ -2719,6 +2821,49 @@ const PLACEHOLDER_PNG: &[u8] = &[
 ];
 
 #[cfg(test)]
+mod item_gauge_tests {
+    use super::{ItemAssets, ItemGauge, Pack, json};
+
+    #[test]
+    fn generated_gauge_catalog_preserves_configured_capacity_and_opt_in() -> std::io::Result<()> {
+        let mut gauge = ItemGauge {
+            data_key: "energy".into(),
+            capacity: 1800,
+            bar_color: 0x00bfff,
+            text_color: 0x55ffff,
+            unit: "⚡".into(),
+        };
+        assert!(gauge.valid());
+        gauge.capacity = 0;
+        assert!(!gauge.valid());
+        gauge.capacity = 1800;
+        let mut pack = Pack::default();
+        pack.standalone_items(&[
+            ItemAssets {
+                id: "fixture:charge".into(),
+                model: "minecraft:item/paper".into(),
+                gauge: Some(gauge),
+            },
+            ItemAssets {
+                id: "fixture:ordinary".into(),
+                model: "minecraft:item/paper".into(),
+                gauge: None,
+            },
+        ])?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&pack.files["assets/moddedmc/moddedmc/item_gauges.json"])?;
+        assert_eq!(
+            value,
+            json!({"fixture:charge": {
+                "data_key": "energy", "capacity": 1800, "bar_color": 49151,
+                "text_color": 5636095, "unit": "⚡"
+            }})
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 mod face_uv_tests {
     use super::{fit_face_uvs, json};
 
@@ -3141,6 +3286,7 @@ mod sound_volume_tests {
             &[ItemAssets {
                 id: format!("{namespace}:machine"),
                 model: "minecraft:item/paper".into(),
+                gauge: None,
             }],
         );
         ASSET_ROOTS
@@ -3179,6 +3325,7 @@ mod sound_volume_tests {
             &[ItemAssets {
                 id: format!("{namespace}:machine"),
                 model: "minecraft:item/paper".into(),
+                gauge: None,
             }],
         );
         ASSET_ROOTS

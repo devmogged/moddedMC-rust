@@ -21,6 +21,18 @@ shipped advancement definitions and resolves their title and description
 translations and background sprites from the shipped assets or local release JAR.
 Background IDs use the 26.3 sprite path, such as `example:gui/advancements`.
 
+## Native item gauges
+
+The host emits `assets/moddedmc/moddedmc/item_gauges.json` for items registered
+through `moddedmc:items`' optional gauge extension. The companion loads the
+declarations from the verified server pack for the current session. Each
+registered logical item model selects a custom-data integer key, a positive
+capacity, two RGB colors and a short unit. The inventory bar and tooltip read
+the current synchronized stack, so a charge update needs no presentation
+component or additional packet. Unregistered items retain their normal bars;
+existing armor air bars retain precedence. The gauge is visual only and
+does not authorize any item transfer or change server-side storage.
+
 ## Pack-declared block sound volume
 
 A mod can supply `assets/<namespace>/moddedmc/sound_volumes.json`, an object

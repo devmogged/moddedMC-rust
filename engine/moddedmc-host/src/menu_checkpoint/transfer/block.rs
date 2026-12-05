@@ -279,9 +279,12 @@ pub struct ContentEntitySettlement {
     pub replacement: NbtCompound,
 }
 
-pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1 = abi::MultiEntityCasV1 {
-    size: size_of::<abi::MultiEntityCasV1>(),
-    compare: compare_entities,
+pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1Archive = abi::MultiEntityCasV1Archive {
+    base: abi::MultiEntityCasV1 {
+        size: size_of::<abi::MultiEntityCasV1Archive>(),
+        compare: compare_entities,
+    },
+    compare_archive: compare_entities_archive,
 };
 
 pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
@@ -327,6 +330,42 @@ unsafe extern "C" fn compare_entities(
         return false;
     };
     settle_content_entities(world, &cells).is_ok()
+}
+
+unsafe extern "C" fn compare_entities_archive(
+    raw: abi::WorldRef,
+    entities: *const abi::ContentEntityEdit,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if raw.is_null()
+        || entities.is_null()
+        || archive.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+    {
+        return false;
+    }
+    // SAFETY: the ABI borrows the world and initialized descriptors for this call.
+    let (Some(world), entities, archive) = (unsafe {
+        (
+            crate::content::world(raw),
+            std::slice::from_raw_parts(entities, count),
+            &*archive,
+        )
+    }) else {
+        return false;
+    };
+    let Some(cells) = entities
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let Some(archive) = crate::block_output::archive_edit(archive) else {
+        return false;
+    };
+    settle_content_entities_with_archive(world, &cells, Some(archive)).is_ok()
 }
 
 fn settlement_edits(
@@ -407,6 +446,9 @@ impl MultiCellStorage<'_, '_> {
 
 impl Storage for MultiCellStorage<'_, '_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if matches!(target, Target::Player(_)) {
+            return super::player::PlayerStorage(&self.server.player_data_storage).read(target);
+        }
         let (index, pos) = self.index(target)?;
         let snapshot = self.checkpoints[index]
             .snapshot()
@@ -424,6 +466,9 @@ impl Storage for MultiCellStorage<'_, '_> {
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if matches!(edit.target, Target::Player(_)) {
+            return super::player::PlayerStorage(&self.server.player_data_storage).apply(edit);
+        }
         let (index, pos) = self.index(&edit.target)?;
         let after = edit
             .after
@@ -447,8 +492,17 @@ pub fn settle_content_entities(
     world: &World,
     cells: &[ContentEntitySettlement],
 ) -> Result<(), ReplayError> {
+    settle_content_entities_with_archive(world, cells, None)
+}
+
+fn settle_content_entities_with_archive(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    archive: Option<Edit>,
+) -> Result<(), ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
-    let edits = settlement_edits(&dimension, cells)?;
+    let mut edits = settlement_edits(&dimension, cells)?;
+    edits.extend(archive);
     let cells = cells
         .iter()
         .map(|cell| CellSettlement {
@@ -460,7 +514,7 @@ pub fn settle_content_entities(
             },
         })
         .collect::<Vec<_>>();
-    let changes = settle_cells(world, &dimension, &cells, edits)?;
+    let changes = settle_cells(world, &dimension, &cells, edits, true)?;
     debug_assert!(changes.is_empty());
     Ok(())
 }
@@ -547,26 +601,39 @@ pub fn settle_placement_plan(
             replacement,
         });
     }
-    settle_cells(world, &dimension, &cells, edits)
+    settle_cells(world, &dimension, &cells, edits, false)
 }
 
 fn settle_cells(
     world: &World,
     dimension: &str,
     cells: &[CellSettlement],
-    edits: Vec<Edit>,
+    mut edits: Vec<Edit>,
+    allow_menu: bool,
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     use crate::saved_data::{self, TransferOutcome};
 
-    if saved_data::external_checkpoint().is_some() {
-        return Err(ReplayError::Unavailable);
-    }
     let server = world.server.upgrade().ok_or(ReplayError::Unavailable)?;
+    let path = saved_data::world_save_path(world);
+    let player = match saved_data::external_checkpoint() {
+        None => None,
+        Some((checkpoint, false))
+            if allow_menu
+                && checkpoint.path == path
+                && server
+                    .player_data_storage
+                    .save_root()
+                    .is_some_and(|root| root == world.level.level_folder.root_folder) =>
+        {
+            Some(checkpoint)
+        }
+        Some(_) => return Err(ReplayError::Unavailable),
+    };
+    let has_player = player.is_some();
     let positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
     let gate = world
         .try_entity_checkpoint()
         .ok_or(ReplayError::Unavailable)?;
-    let path = saved_data::world_save_path(world);
     let (result, changes) = world
         .with_block_checkpoints(&gate, &positions, |checkpoints| {
             for (checkpoint, cell) in checkpoints.iter().zip(cells) {
@@ -575,24 +642,55 @@ fn settle_cells(
                     return Err(ReplayError::Stale);
                 }
             }
-            if edits.is_empty() {
+            if edits.is_empty() && !has_player {
                 return Ok(());
+            }
+            // Every exact preimage must reach disk before the single commit point.
+            for checkpoint in checkpoints.iter() {
+                wait(&server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)?;
+            }
+            if let Some(checkpoint) = player {
+                let persisted = server
+                    .player_data_storage
+                    .save_menu_preimage(
+                        &checkpoint.player,
+                        checkpoint.before_order,
+                        checkpoint.before_nbt,
+                    )
+                    .map_err(|_| ReplayError::Unavailable)?;
+                if crate::menu_checkpoint::Image::from_nbt(checkpoint.player, &persisted)
+                    .and_then(|image| image.encode())
+                    .as_ref()
+                    != Some(&checkpoint.before)
+                {
+                    return Err(ReplayError::Stale);
+                }
+                edits.push(Edit {
+                    target: Target::Player(checkpoint.player),
+                    before: Some(checkpoint.before),
+                    after: Some(checkpoint.after),
+                });
             }
             let transfer = super::Transfer {
                 id: uuid::Uuid::new_v4(),
                 edits,
             };
-            // Every exact preimage must reach disk before the single commit point.
-            for checkpoint in checkpoints.iter() {
-                wait(&server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)?;
-            }
             let mut storage = MultiCellStorage {
                 server: &server,
                 checkpoints,
                 dimension,
                 cells,
             };
-            match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+            let outcome = if transfer
+                .edits
+                .iter()
+                .any(|edit| matches!(edit.target, Target::Archive(_)))
+            {
+                saved_data::commit_persisted_archive_transfer(&path, &transfer, &mut storage)
+            } else {
+                saved_data::commit_transfer(&path, &transfer, &mut storage)
+            };
+            match outcome {
                 TransferOutcome::Rejected(error) => Err(error),
                 TransferOutcome::Applied => Ok(()),
                 TransferOutcome::CommittedPending(_) => {
@@ -602,6 +700,9 @@ fn settle_cells(
         })
         .ok_or(ReplayError::Unavailable)?;
     drop(gate);
+    if has_player && result.is_ok() {
+        saved_data::acknowledge_external_checkpoint();
+    }
     result.map(|()| changes)
 }
 
@@ -725,6 +826,14 @@ mod tests {
     use super::*;
 
     fn compare(world: &World, cells: &[ContentEntitySettlement]) -> bool {
+        compare_with_archive(world, cells, None)
+    }
+
+    fn compare_with_archive(
+        world: &World,
+        cells: &[ContentEntitySettlement],
+        archive: Option<&abi::OutputArchiveEdit>,
+    ) -> bool {
         let images: Vec<_> = cells
             .iter()
             .map(|cell| {
@@ -751,11 +860,58 @@ mod tests {
             .collect();
         // SAFETY: the live world, descriptor array and NBT all outlive the call.
         unsafe {
-            (MULTI_ENTITY_CAS.compare)(
-                std::ptr::from_ref(world).cast(),
-                edits.as_ptr(),
-                edits.len(),
+            let raw = std::ptr::from_ref(world).cast();
+            archive.map_or_else(
+                || (MULTI_ENTITY_CAS.base.compare)(raw, edits.as_ptr(), edits.len()),
+                |archive| {
+                    (MULTI_ENTITY_CAS.compare_archive)(raw, edits.as_ptr(), edits.len(), archive)
+                },
             )
+        }
+    }
+
+    fn archive_cell_checkpoint(world: &World, cells: &mut [ContentEntitySettlement]) {
+        use crate::saved_data;
+        let key = 9876;
+        saved_data::register("test", vec![(key, "multi_cell_archive".into())]);
+        let path = saved_data::world_save_path(world);
+        let stored = "test:multi_cell_archive";
+        for (cell, count) in cells.iter_mut().zip([1, 5, 5]) {
+            cell.expected.entity = Some(cell.replacement.clone());
+            cell.replacement.put_int("count", count);
+        }
+        let archive = abi::OutputArchiveEdit {
+            key,
+            expected_present: false,
+            expected: abi::Str::new(b""),
+            replacement: abi::Str::new(b"1"),
+        };
+        let stale_archive = abi::OutputArchiveEdit {
+            expected_present: true,
+            ..archive
+        };
+        assert!(!compare_with_archive(world, cells, Some(&stale_archive)));
+        let incarnation = cells[2].expected.incarnation;
+        cells[2].expected.incarnation = incarnation.wrapping_add(1);
+        assert!(!compare_with_archive(world, cells, Some(&archive)));
+        cells[2].expected.incarnation = incarnation;
+        assert_eq!(saved_data::pickup_archive_image(&path, stored), None);
+        for cell in cells.iter() {
+            assert_eq!(
+                world.content_entity_snapshot(&cell.position).unwrap().2,
+                *cell.expected.entity.as_ref().unwrap()
+            );
+        }
+        assert!(compare_with_archive(world, cells, Some(&archive)));
+        assert!(!compare_with_archive(world, cells, Some(&archive)));
+        assert_eq!(
+            saved_data::pickup_archive_image(&path, stored),
+            Some(b"1".to_vec())
+        );
+        for cell in cells {
+            let (_, incarnation, tag) = world.content_entity_snapshot(&cell.position).unwrap();
+            assert_eq!(incarnation, cell.expected.incarnation);
+            assert_eq!(tag, cell.replacement);
         }
     }
 
@@ -824,6 +980,83 @@ mod tests {
             5
         );
         assert!(crate::saved_data::external_checkpoint().is_none());
+        Ok(())
+    }
+
+    fn managed_multi_cell_checkpoint(
+        world: &World,
+        server: &Server,
+        cells: &mut [ContentEntitySettlement],
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use crate::menu_checkpoint::{Image, fixture_journal, transfer::player::PlayerStorage};
+        use crate::saved_data::{self, Transaction};
+
+        let player = uuid::Uuid::new_v4();
+        let (journal, before_nbt) = fixture_journal(player, "test:managed_multi_cell", b"");
+        let before = journal.pending.before.clone();
+        let after = journal.pending.after.clone();
+        server
+            .player_data_storage
+            .save_menu_snapshot(&player, None, before_nbt)?;
+        for (cell, count) in cells.iter_mut().zip([0, 2, 1]) {
+            let (state, incarnation, tag) = world.content_entity_snapshot(&cell.position).unwrap();
+            cell.expected = BlockCellSnapshot {
+                state,
+                incarnation,
+                entity: Some(tag.clone()),
+            };
+            cell.replacement = tag;
+            cell.replacement.put_int("count", count);
+        }
+        let archive = abi::OutputArchiveEdit {
+            key: 9876,
+            expected_present: true,
+            expected: abi::Str::new(b"1"),
+            replacement: abi::Str::new(b"menu"),
+        };
+        let raw = std::ptr::from_ref(world).cast();
+        let target = Target::Player(player);
+        let mut disk = PlayerStorage(&server.player_data_storage);
+        let incarnation = cells[2].expected.incarnation;
+        cells[2].expected.incarnation = incarnation.wrapping_add(1);
+        let mut rejected =
+            Transaction::new(raw, "test").with_checkpoint(Some(journal.pending), true);
+        assert!(!rejected.persist_external(|| compare_with_archive(world, cells, Some(&archive))));
+        assert!(!rejected.checkpoint_committed);
+        cells[2].expected.incarnation = incarnation;
+        assert_eq!(disk.read(&target), Ok(Some(before)));
+        let path = saved_data::world_save_path(world);
+        assert_eq!(
+            saved_data::pickup_archive_image(&path, "test:multi_cell_archive"),
+            Some(b"1".to_vec())
+        );
+        for cell in cells.iter() {
+            assert_eq!(
+                world.content_entity_snapshot(&cell.position).unwrap().2,
+                *cell.expected.entity.as_ref().unwrap()
+            );
+        }
+        let (journal, _) = fixture_journal(player, "test:managed_multi_cell", b"");
+        let mut accepted =
+            Transaction::new(raw, "test").with_checkpoint(Some(journal.pending), true);
+        assert!(accepted.persist_external(|| compare_with_archive(world, cells, Some(&archive))));
+        assert!(accepted.checkpoint_committed);
+        assert!(!accepted.persist_external(|| compare_with_archive(world, cells, Some(&archive))));
+        assert_eq!(disk.read(&target), Ok(Some(after.clone())));
+        assert_eq!(
+            saved_data::pickup_archive_image(&path, "test:multi_cell_archive"),
+            Some(b"menu".to_vec())
+        );
+        let image = Image::decode(player, &after).unwrap();
+        let mut total = u32::from(image.cursor.item_count);
+        for cell in cells {
+            let (_, identity, tag) = world.content_entity_snapshot(&cell.position).unwrap();
+            assert_eq!(identity, cell.expected.incarnation);
+            assert_eq!(tag, cell.replacement);
+            total += u32::try_from(tag.get_int("count").unwrap())?;
+        }
+        assert_eq!(total, 7);
+        assert!(saved_data::external_checkpoint().is_none());
         Ok(())
     }
 
@@ -980,7 +1213,9 @@ mod tests {
             settle_content_entities(&world, &cells),
             Err(ReplayError::Stale)
         );
+        archive_cell_checkpoint(&world, &mut cells);
         managed_cell_checkpoint(&world, &server, cells[2].position)?;
+        managed_multi_cell_checkpoint(&world, &server, &mut cells)?;
         server.shutdown().await;
         drop(world);
         drop(server);
