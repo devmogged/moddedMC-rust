@@ -15,6 +15,7 @@ mod claim_commands;
 mod claim_protection;
 mod claims;
 mod config;
+mod eggs;
 pub mod factions;
 mod groups;
 pub mod model;
@@ -198,6 +199,7 @@ impl Mod for Recruits {
             return Err(RegistrationError::InvalidDefinition);
         };
         ai.on_goal(ai::goal)?;
+        eggs::register(reg, interaction)?;
         pillagers::register(ai, reg)?;
         if config::no_damage_immunity() {
             ENTITIES
@@ -523,6 +525,7 @@ impl Mod for Recruits {
         factions::register_admin(&mut nodes, admin);
         claim_commands::register_admin(&mut nodes, admin);
         unit_counts::register_admin(&mut nodes, admin);
+        eggs::register_admin(&mut nodes, admin);
         let teleport = nodes.len() as u32;
         nodes.extend([
             Node {
@@ -557,6 +560,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if tag == eggs::ADMIN_SPAWN {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| eggs::command(command, *commands));
+        }
         if matches!(tag, unit_counts::ADMIN_GET | unit_counts::ADMIN_SET) {
             return COMMANDS.get().map_or(0, |commands| {
                 unit_counts::admin_command(tag, command, *commands)
