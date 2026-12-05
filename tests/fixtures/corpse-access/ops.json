@@ -1,0 +1,20 @@
+[
+  {
+    "uuid": "7eaad290-1661-3ce8-9af3-10c0c2f11cbd",
+    "name": "moderator",
+    "level": 1,
+    "bypassesPlayerLimit": false
+  },
+  {
+    "uuid": "373a78af-be67-3500-a35e-d1bfd97e3289",
+    "name": "builder",
+    "level": 2,
+    "bypassesPlayerLimit": false
+  },
+  {
+    "uuid": "897f0e87-1f21-3da0-9d03-9fd01db24ca5",
+    "name": "administrator",
+    "level": 3,
+    "bypassesPlayerLimit": false
+  }
+]
