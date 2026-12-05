@@ -272,6 +272,7 @@ use pumpkin_core::entity::ai::{
     target_match::TargetMatch,
 };
 
+#[allow(clippy::too_many_lines)]
 unsafe extern "C" fn add_native_goal(
     raw: EntityRef,
     kind: u32,
