@@ -369,10 +369,13 @@ pub(crate) fn use_on_block(context: &UseOnBlock<'_>, states: &StateIds) -> Optio
     // Add-ons opt into the inherited WrenchableDirectionalBlock rotation
     // without adding their block IDs to Create's built-in rule table.
     let rule = rule(&state.block).or_else(|| {
-        crate::TAGS
-            .get()?
-            .contains("block", "create:wrench_directional", &state.block)
-            .then_some(Rule::Directional)
+        let tags = crate::TAGS.get()?;
+        if tags.contains("block", "create:wrench_directional", &state.block) {
+            Some(Rule::Directional)
+        } else {
+            tags.contains("block", "create:wrench_default", &state.block)
+                .then_some(Rule::Default)
+        }
     })?;
     match rule {
         Rule::Fail => return Some(UseResult::Fail),

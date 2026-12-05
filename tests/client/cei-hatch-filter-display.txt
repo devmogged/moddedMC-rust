@@ -1,0 +1,46 @@
+# Isolate saved filter display lifecycle from the exact input regression in cei-hatch-filter.txt.
+seed 606
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 148 -7 7 148 7 minecraft:smooth_stone
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd setblock 0 151 -1 create:fluid_tank
+cmd setblock 0 151 0 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false]
+client join
+client wait_resource_pack
+cmd gamemode creative TestClient
+client camera {"pos":[0.5,149,2.5],"yaw":180,"pitch":-18}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,151,0],"expected":"create_enchantment_industry:moddedmc/display/experience_hatch/0"}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":0}
+cmd data merge block 0 151 0 {Filter:{id:"minecraft:experience_bottle",count:1},Scroll:3}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":1}
+client screenshot {"name":"hatch-filter-selected","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[0.5,149,2.5],"yaw":180,"pitch":-18}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":1}
+client screenshot {"name":"hatch-filter-restored","hide_hud":true}
+cmd data remove block 0 151 0 Filter
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":0}
+cmd data merge block 0 151 0 {Filter:{id:"minecraft:experience_bottle",count:1}}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":1}
+cmd setblock 0 151 0 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":0}
+client assert_no_render_errors
+stop

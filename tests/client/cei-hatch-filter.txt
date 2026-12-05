@@ -1,0 +1,62 @@
+# Real client: ghost filter placement, saved sample, removal and no stale displays.
+# Exact recessed targeting requires the position-specific carrier shape fix (#1370).
+seed 606
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 148 -7 7 148 7 minecraft:smooth_stone
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd setblock 0 151 -1 create:fluid_tank
+cmd setblock 0 151 0 create_enchantment_industry:experience_hatch[facing=north,waterlogged=false]
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:experience_bottle 3
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,2.5],"yaw":180,"pitch":0}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,151,0],"expected":"create_enchantment_industry:moddedmc/display/experience_hatch/0"}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":0}
+client look_at {"pos":[0.5,151.197,0.406]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 10 use {"ticks":1}
+cmd data get block 0 151 0 Filter.id
+expect minecraft:experience_bottle
+cmd clear TestClient minecraft:experience_bottle 0
+expect Found 3 matching item
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":1}
+client screenshot {"name":"hatch-filter-selected","hide_hud":true}
+cmd clear TestClient
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Experience Exchange"}
+client screenshot {"name":"hatch-settings"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[0.5,149,2.5],"yaw":180,"pitch":0}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":1}
+client screenshot {"name":"hatch-filter-restored","hide_hud":true}
+cmd data remove block 0 151 0 Filter
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":0}
+cmd data merge block 0 151 0 {Filter:{id:"minecraft:experience_bottle",count:1}}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":1}
+cmd setblock 0 151 0 minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,151,0],"model":"minecraft:experience_bottle","count":0}
+client assert_no_render_errors
+stop

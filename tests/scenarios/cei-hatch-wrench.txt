@@ -1,0 +1,46 @@
+# Released ExperienceHatchBlock inherits IWrenchable: vertical clicks rotate horizontal facing,
+# side clicks preserve it, wetness and filter data survive wrenching and restart.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1025.5 103 1028.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1020 if loaded 1030 110 1030
+cmd fill 1020 99 1020 1030 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1030 110 1030 minecraft:air
+cmd tp tester 1025.5 100 1028.5
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+cmd setblock 1025 100 1025 create_enchantment_industry:experience_hatch[facing=north,waterlogged=true]
+cmd data merge block 1025 100 1025 {Filter:{id:"minecraft:experience_bottle",count:1},Scroll:3}
+bot use 1025 100 1025 south main 0.5 0.5 0.5
+await-cmd 5 Test passed && execute if block 1025 100 1025 create_enchantment_industry:experience_hatch[facing=north,waterlogged=true]
+bot use 1025 100 1025 up main 0.5 1.0 0.5
+await-cmd 5 Test passed && execute if block 1025 100 1025 create_enchantment_industry:experience_hatch[facing=east,waterlogged=true]
+await-cmd 5 block data:.*minecraft:experience_bottle && data get block 1025 100 1025 Filter.id
+await-cmd 5 block data: 3$ && data get block 1025 100 1025 Scroll
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1028.5
+await-cmd 5 Test passed && execute if block 1025 100 1025 create_enchantment_industry:experience_hatch[facing=east,waterlogged=true]
+await-cmd 5 block data:.*minecraft:experience_bottle && data get block 1025 100 1025 Filter.id
+await-cmd 5 block data: 3$ && data get block 1025 100 1025 Scroll
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 1025 100 1025 south main 0.5 0.5 0.5
+wait 0.5
+bot input none
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:experience_hatch 0
+await-cmd 5 Found 1 matching item && clear tester create:wrench 0
+await-cmd 5 Test passed && execute unless block 1025 100 1025 create_enchantment_industry:experience_hatch
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop
