@@ -186,7 +186,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1 | `compare` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus` |
@@ -906,6 +906,12 @@ Native goal edits affect the live mob; repeat them on a newly loaded carrier if
 needed. Native target eligibility and lifecycle remain in Pumpkin. A target that
 becomes invalid without a setter call is filtered by the read operation; the
 observer reports committed setter changes rather than polling entity validity.
+
+`MobAi::start_target_goal` runs admission and start synchronously for a registered
+TARGET-only callback goal. Require `MobAiExtension::ImmediateTargetGoal`. The
+selector checks priority, allowed interruption and control ownership, and
+rejects a dead or NoAI mob, an already running goal or a busy selector.
+The goal still chooses and commits its target in its callbacks.
 
 ### Global mob target veto
 
