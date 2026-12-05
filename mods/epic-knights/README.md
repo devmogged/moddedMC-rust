@@ -170,20 +170,16 @@ recipes or additional equipment.
   (MedievalWeaponItem.java:84-87,110-122,156-165). The SDK has no access to the
   world's seeded random stream, so the mod uses its own random generator.
   The player hit hooks do not expose
-  nonplayer attackers. Laceration lasts for its calculated duration; the
-  source's conditional tick removal and custom client icon are not reproduced.
-  are not reproduced. Exact piercing needs a source-aware native mitigation
+  nonplayer attackers. Laceration lasts for its calculated duration: the
+  released effect inherits MobEffect.shouldApplyEffectTickThisTick (false in
+  26.3), so its conditional applyEffectTick method is not invoked. Exact piercing needs a source-aware native mitigation
   calculation (including invulnerability and enchantments), read/write access
   to current absorption, and a melee hook that can replace the original hit
   with the release damage source instead of adding damage before native
   mitigation. Silver additionally needs the ability to apply the source-specific
   mitigated bonus before scaling it and preserve the source's replacement-hit
-  semantics (without mitigating the bonus again). Laceration lasts for its
-  calculated duration. Reproducing the source's conditional tick requires
-  direct health clamping for arbitrary living entities (including players and
-  vanilla mobs), without a damage or healing event; the existing
-  `mob_health.set_health` accepts registered mod mobs only. The custom client
-  icon also requires client effect registry synchronization.
+  semantics (without mitigating the bonus again). The custom client icon
+  requires client effect registry synchronization.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
   A successful charge immediately raises the surviving lance, before a player

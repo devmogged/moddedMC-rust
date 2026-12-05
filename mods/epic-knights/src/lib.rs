@@ -364,15 +364,23 @@ fn shield(
 }
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
-    let mut components = equipment_components(profile.durability(tier), 1, tier.repair, Vec::new());
+    shield_components_with_repair(profile, tier, config::shield_repairable(profile.id))
+}
+
+fn shield_components_with_repair(
+    profile: catalog::Shield,
+    tier: catalog::Tier,
+    repairable: bool,
+) -> HashMap<String, Value> {
+    // MedievalShieldItem.java:48 uses planks when the material repair flag is false.
+    let repair = if repairable {
+        tier.repair
+    } else {
+        "#minecraft:planks"
+    };
+    let mut components = equipment_components(profile.durability(tier), 1, repair, Vec::new());
     // MedievalShieldItem.java:46-48,63-71 (10.18) does not add enchantability.
     components.remove("minecraft:enchantable");
-    if !config::shield_repairable(profile.id) {
-        components.insert(
-            "minecraft:repairable".into(),
-            map([("items", text("#magistuarmory:unrepairable"))]),
-        );
-    }
     components.insert(
         "minecraft:blocks_attacks".into(),
         blocking_component(profile.max_block_damage(tier), false),

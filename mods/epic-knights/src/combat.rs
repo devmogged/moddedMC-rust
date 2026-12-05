@@ -59,8 +59,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 amount: LACERATION_HEALTH_PER_LEVEL,
                 operation: EffectModifierOperation::AddValue,
             }],
-            // shortcut: the direct health setter only accepts registered mobs;
-            // implement the release's conditional tick once it accepts all living entities.
+            // In 26.3 MobEffect.shouldApplyEffectTickThisTick returns false by
+            // default. LacerationEffect does not override it, so its
+            // applyEffectTick method is never called by the vanilla tick loop.
             |_, _, _| true,
         )?;
     let interaction = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;

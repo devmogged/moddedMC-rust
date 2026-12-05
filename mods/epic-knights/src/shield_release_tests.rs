@@ -2,6 +2,16 @@
 use super::*;
 
 #[test]
+fn shield_repair_flag_selects_planks_instead_of_material() {
+    let (profile, tier) = shield_profile("magistuarmory:diamond_pavese").unwrap();
+    let components = shield_components_with_repair(profile, tier, false);
+    assert_eq!(
+        components["minecraft:repairable"],
+        map([("items", text("#minecraft:planks"))])
+    );
+}
+
+#[test]
 fn all_release_shields_have_native_blocking_and_material_properties() {
     let materials = [
         ("wood", 59, 0.0, "#minecraft:wooden_tool_materials"),
