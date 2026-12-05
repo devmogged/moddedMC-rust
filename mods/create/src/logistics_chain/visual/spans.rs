@@ -59,7 +59,7 @@ impl Strand {
         }
         self.reversed = Some(reverse);
         let (start, direction, length, yaw, rotation) = geometry(pos, step, reverse);
-        self.guard.show(
+        self.guard.show_exterior(
             world,
             GUARD,
             &ItemDisplay {
