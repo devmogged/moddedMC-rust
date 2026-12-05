@@ -31,11 +31,11 @@ are different evidence levels. No percentage extrapolation from commit count.
 | E2 Datapack worldgen | doing (W6, #270) | Native deterministic biome-scoped feature registration merged in #924; Nether structure ordering fixed in #1100. Nullscape locate 12/12 and ruined portal starts 3/3; full BUJA decoration ordering and height parity remain. |
 | E3 Architecture determinism | todo | No proven x86_64/aarch64 byte-identical chunks. |
 | E4 Lighting | todo | Native per-state emission #279/#644 verified with light removal and restart; complete vanilla propagation parity remains. |
-| E5 Mob AI, spawning, loot | todo | Native mob goals and pack spawns/loot landed (b6ae104c, e89aa363, #522); vanilla AI/brains, spawning and loot need differential validation using Pumpkin planned AI design. |
-| E6 Villagers/trading/raids | todo | Native merchant interface 8b22b026; Easy Villagers uses real offers; vanilla POI/brains/trades/raids incomplete; #303. |
+| E5 Mob AI, spawning, loot | todo | Native mob goals and pack spawns/loot landed (b6ae104c, e89aa363, #522). The vanilla Zombie scenario checks pursuit, player damage and retaliation. Passive AI, light and biome spawn distributions, and loot still need differential coverage. |
+| E6 Villagers/trading/raids | todo | Native merchant interface 8b22b026 and additive native trades #303. The Survival scenario verifies an unemployed villager becomes a farmer at a player-placed composter. Trading, breeding and raids still need playthrough coverage. |
 | E7 Redstone | todo | Create redstone mode, moving links and vanilla interaction tests exist; vanilla update-order differential parity remains. |
-| E8 Nether/End/portals/dragon | todo | #269 Nether hash order fixed; E2-PLAN.md documents fortress/portal/End fixture gaps; full vanilla dimension progression and dragon fight unverified. |
-| E9 Enchanting/brewing/anvils/smithing | todo | Native portable anvil (4507d002), real recipe choice and machine integration; vanilla GUI and exact costs/remainders need comprehensive parity. |
+| E8 Nether/End/portals/dragon | todo | See [Survival progression checks](SURVIVAL-PLAYTHROUGH.md) for Nether travel, structure locations, Eye of Ender, arena loading and fight recovery. Dragon combat, victory, gateways and Elytra progression still need a playthrough. |
+| E9 Enchanting/brewing/anvils/smithing | todo | Native portable anvil (4507d002), real recipe choice and machine integration. An Awkward Potion recipe matches Java 26.3 through the vanilla stand menu. Exact costs, remainders and other vanilla menus still need coverage. |
 | E10 Advancements/stats/commands | doing (W6, #543) | Native recipe acquisition (#544/#552); #543 dynamic item-tag predicate, #399 command tags, #43 permission/command words remain. |
 | E11 Generation speed | todo | Historical 2,601 chunks: 44.3s single thread, 4.9s on 16; optimize only after correctness, remeasure on Pi. |
 
@@ -88,7 +88,7 @@ the issue, that pin governs.
 | Alex's Caves | Noel-Alex | in progress | [#2093](https://github.com/devmogged/moddedMC-rust/issues/2093) tracks the 2.0.2 port. Galena crafting, cooking and construction are available. Natural cave generation and discovery remain in progress. |
 | Alex's Mobs | sting-raider | doing (sting-raider, #207) | Crow, raccoon, mimic octopus merged (4d0b5bc0/f1927f79/794f5c22); remaining species, AI, models and client parity. |
 | Chunky | W9 | done (#160) | 1.5.66 #163 merged, 9 tests and 4,225 chunks with restart; see W5 above for limitations. |
-| Corpse | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #31) | Durable death inventory and personal history #257; owner recovery was exercised; remaining source/restart/client acceptance tracked in #31. |
+| Corpse | Noel-Alex | doing (#31) | Durable forced-expiry drops and moderator history. Remaining release checks include the face-down pose and graphical despawn effects. |
 | Create More Recipes | W3 | doing (W3, #69) | Snowman cooler, block spout and smithing press landed, #208 retry; remaining fan/processing integration and all 9 recipes against release. |
 | Create | Sol; W4 #70; W5 #71 | doing (Sol/W4/W5, #30/#70/#71) | Kinetics, contraptions, belts, boilers, trains and mail (#472), packages/chain spans #555, displays/controls #520; trains, palette/doors #13-#42/#58/#64/#66 and client checks remain. |
 | Create: New Age | W2 released to host work | doing (owner client check, #68) | 36 blocks, 18 items, 652 states, 55 recipes; #558/#569/#571/#573 passed; #543/#394/#563/#568/#576-#578 and real client remain. W2 free for host. |
@@ -100,13 +100,13 @@ the issue, that pin governs.
 | Create Crafts & Additions | W1 | doing (W1, #67) | Motor/alternator, wire/storage, servo, Tesla, liquid burner #575; native fluids #406, mod-side food/defaults/stuck integration (host #266 ready), advancements #543 and client parity remain. |
 | Easy Villagers | sting-raider | doing (sting-raider, #195) | Native merchant and editable inventory viewer, machine config and harvest data d124e07b; full workstation/trading/reputation/client acceptance. |
 | Epic Knights | sting-raider | doing (sting-raider, #193) | Equipment and component-preserving dye recipes 2a28e3f1; remaining combat, shields, armor visuals and exact release checks. |
-| Explorer's Compass | W8 | doing (W8, #34) | Paid search, target and restart #433; #43/#432 safe teleport/catalog and graphical wear. |
+| Explorer's Compass | Noel-Alex | doing (#34) | Paid structure search and persistent tracking. The current slice adds authorized sea-level landing and a restart check for the rendered wear bar. |
 | Farmer's Delight | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #18) | Crops/storage, rope, food, 74 source profiles, pie crust #475; cooking/remaining recipes and client parity. |
 | L_Ender's Cataclysm | unclaimed | todo | Private Cataclysm branches exist (not accepted main port); confirm owner before claim, 3.33 bosses/structures/equipment. |
 | Legendary Monsters | W9 | doing (W9, #35) | Native encounter snapshot #441, 6 slabs/36 states #525, 6 stairs+6 walls/2,424 states #545; custom blocks/combat and client checks. |
 | Lootr | W9 | doing (W9, #36) | Exact preimages #482, #512 four forced-crash boundaries and two-player fence, world-drop #522; #580 conversion restrictions and durable slot/cursor throws pass (7 diamonds + 3 gold ingots recovered); #583 conversion disable, #587 administrative selector clear, and configurable comparator strength across all seven registered variants tested across restart; remaining release/client checks. |
 | Musket Mod | sting-raider | doing (sting-raider, #191) | Native port on main; #249 Quick Charge over-level timing, projectile/reload and client acceptance. |
-| Nature's Compass | W8 | doing (W8, #34) | Paid biome search and persistent wear #433; #43/#432 and graphical checks. |
+| Nature's Compass | Noel-Alex | doing (#34) | Paid biome search and persistent tracking. The current slice adds authorized sea-level landing and a restart check for the rendered wear bar. |
 | Polymorph | unclaimed (held in separate 63-polymorph worktree) | doing (Noel-Alex, #63) | Real player/Crafter recipe selection 83d1ade7/0c6c1caa; furnace/smithing/persistent player IDs and graphical recipe widgets. |
 | Quark | Sol Quark | doing (Noel-Alex, #2092) | 4.1-489 pinned; compressed/wood/stone palette, paper walls #459; 163 source modules, 144,098 measured release states; host properties #279/#644, directional placement #293/#912 and native biome-scoped generation #302/#924 merged. Utility item overrides pass survival and restart scenarios. Remaining default modules tracked in #2092. |
 | Recruits | sting-raider | doing (sting-raider, #205) | Native recruitment, equipment and combat code on main; full orders, AI, config and release/client acceptance. |
@@ -115,7 +115,7 @@ the issue, that pin governs.
 | Simple Storage Network | unclaimed (held by Noel-Alex, worker-23) | doing (Noel-Alex, #47) | Separate origin/ws/simple-storage-network; ghost-grid Crafter feeder draft, not main accepted; topology, transaction, terminal and runtime checks. |
 | Small Ships | sting-raider | doing (sting-raider, #198) | Native helm/zoom af9195da, pack assets; complete sailing, collision/passenger/cargo and client verification. |
 | Sophisticated Backpacks | sting-raider | doing (sting-raider, #204) | Linked storage, six portable cooking variants, anvil, void/compacting/infinity, loot and dye; d56f096a remaining portable/upgrade and client parity. |
-| Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Normal barrel inventories in all six tiers, recipes, comparator output and hopper transfers. Remaining variants, upgrades, network controls and screens are open. |
+| Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Normal barrels and single chests in all six tiers, recipes, comparator output and hopper transfers. Remaining variants, upgrades, network controls and screens are open. |
 | Steam 'n' Rails | unclaimed | todo | After Create train acceptance; pin 1.7.3, port tracks/rolling stock/schedules. |
 | Waystones | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #16) | Wayshrine demo is not Waystones; no main waystones crate; honor existing claim, full variants/teleport/costs/menus remain. |
 

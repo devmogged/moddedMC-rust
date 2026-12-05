@@ -1,0 +1,42 @@
+# Complete a real End portal, then verify a player entering the arena receives a fight.
+# Eleven prefilled frames replace the journey to obtain eyes and locate the stronghold.
+seed 12345
+area 0 150 0 10 154 10
+properties simulation-distance=3
+properties view-distance=3
+start
+cmd fill 0 150 0 10 150 10 minecraft:stone
+cmd fill 3 151 2 5 151 2 minecraft:end_portal_frame[facing=south,eye=true]
+cmd fill 3 151 6 5 151 6 minecraft:end_portal_frame[facing=north,eye=true]
+cmd fill 2 151 3 2 151 5 minecraft:end_portal_frame[facing=east,eye=true]
+cmd fill 6 151 3 6 151 5 minecraft:end_portal_frame[facing=west,eye=true]
+cmd setblock 4 151 2 minecraft:end_portal_frame[facing=south,eye=false]
+bot join survivor
+cmd tp survivor 4.5 151 0.5 0 0
+bot survivor await-teleport
+bot survivor physics manual
+bot survivor physics-tick 2
+cmd item replace entity survivor hotbar.0 with minecraft:ender_eye
+bot survivor use 4 151 2 north
+bot survivor expect slot 36 minecraft:air 0
+probe execute if block 4 151 4 minecraft:end_portal
+expect Test passed
+# Place the bot on the active portal so movement validation cannot reject a step through the frame.
+cmd tp survivor 4.5 151 3.5
+bot survivor await-teleport
+tick 20
+cmd execute in minecraft:the_end if entity @a[name=survivor,distance=0..]
+expect Test passed
+tick 400
+cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon,distance=0..]
+expect Test passed
+# A dragon that exists but stays at its spawn point is outside the active tick set.
+cmd execute in minecraft:the_end unless entity @e[type=minecraft:ender_dragon,x=0.5,y=128,z=0.5,distance=..0.01]
+expect Test passed
+# The arena ticket is temporary once the last player leaves the End.
+cmd execute in minecraft:overworld run tp survivor 4.5 151 0.5
+bot survivor await-teleport
+tick 120
+cmd execute in minecraft:the_end unless loaded 0 128 0
+expect Test passed
+stop

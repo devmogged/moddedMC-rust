@@ -1,0 +1,20 @@
+# A villager without a profession takes up farming when a player places a composter.
+seed 12345
+area 0 150 0 9 155 9
+start
+cmd fill 0 150 0 9 150 9 minecraft:stone
+cmd time set 2500
+bot join survivor
+cmd tp survivor 4.5 151 2.5 0 0
+bot survivor await-teleport
+cmd summon minecraft:villager 4.5 151 6.5 {Tags:["job_fixture"]}
+probe execute if entity @e[type=minecraft:villager,tag=job_fixture,nbt={VillagerData:{profession:"minecraft:none"}}]
+expect Test passed
+cmd item replace entity survivor hotbar.0 with minecraft:composter
+bot survivor place 4 150 4 up
+probe execute if block 4 151 4 minecraft:composter
+expect Test passed
+tick 240
+probe execute if entity @e[type=minecraft:villager,tag=job_fixture,nbt={VillagerData:{profession:"minecraft:farmer"}}]
+expect Test passed
+stop

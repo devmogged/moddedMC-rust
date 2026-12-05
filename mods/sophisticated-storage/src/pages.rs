@@ -14,7 +14,8 @@ use moddedmc_api::{
 };
 
 use crate::{
-    MENU, STORAGE_ACCESS, View, barrel,
+    MENU, STORAGE_ACCESS, View,
+    blocks::storage,
     inventory::{Compound, Inventory},
     open_view,
 };
@@ -195,7 +196,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let Some(snapshot) = world.entity_snapshot(position) else {
                 return;
             };
-            let Some(barrel) = barrel(snapshot.state) else {
+            let Some(storage) = storage(snapshot.state) else {
                 return;
             };
             let current = View {
@@ -203,7 +204,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 incarnation: snapshot.incarnation,
                 page: (current_id % ID_STRIDE) as u8,
             };
-            let Some(page) = Page::new(barrel.slots, current.page) else {
+            let Some(page) = Page::new(storage.slots, current.page) else {
                 return;
             };
             if current_id != current.menu_id() || page.count() == 1 {
@@ -213,7 +214,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 page: ((usize::from(current.page) + 1) % page.count()) as u8,
                 ..current
             };
-            open_view(world, &player, next, barrel, &snapshot);
+            open_view(world, &player, next, storage, &snapshot);
         });
         if pending.is_empty() {
             break;
