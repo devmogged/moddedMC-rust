@@ -1887,11 +1887,18 @@ impl Machine {
             return;
         }
         let duration = crate::config::get().iron_farm_spawn_time;
-        self.progress = self.progress.saturating_add(elapsed).min(duration);
-        if self.progress < duration {
+        // Java resets the timer on the completion tick, then counts the
+        // following ticks toward the next cycle. Do not lose the tail of a
+        // sampled interval when a saved timer or custom duration is unaligned.
+        let until_completion = (duration - self.progress).max(1);
+        if elapsed < until_completion {
+            self.progress += elapsed;
             return;
         }
-        let Some(drops) = harvest.golem_drops(pos, random_seed(pos, now) as i64) else {
+        let remaining = elapsed - until_completion;
+        self.progress = duration;
+        let completion_tick = now - remaining;
+        let Some(drops) = harvest.golem_drops(pos, random_seed(pos, completion_tick) as i64) else {
             return;
         };
         let mut output = self.output.clone();
@@ -1901,7 +1908,7 @@ impl Machine {
             insert(&mut output, &stack, max);
         }
         self.output = output;
-        self.progress = 0;
+        self.progress = remaining;
     }
 
     fn farm(&mut self, pos: Pos, now: i64, harvest: &impl Harvest) -> bool {
@@ -2238,7 +2245,7 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
                 Kind::IronFarm if occupied => {
                     let duration = crate::config::get().iron_farm_spawn_time;
-                    let after = if machine.progress == 0 {
+                    let after = if machine.progress < previous_progress {
                         duration
                     } else {
                         machine.progress
@@ -3801,6 +3808,28 @@ mod tests {
                 .flatten()
                 .any(|item| { stack_id(item).as_deref() == Some("minecraft:iron_ingot") })
         );
+    }
+
+    #[test]
+    fn iron_farm_keeps_ticks_after_an_unaligned_completion_across_reload() {
+        let mut iron = saved(Kind::IronFarm);
+        iron.progress = IRON_TIME - 10;
+        iron.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
+        iron.output[0] = make_stack("minecraft:iron_ingot", 63);
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+        iron.iron(POS, 4799, 9, &TestHarvest);
+        assert_eq!(iron.progress, IRON_TIME - 1);
+        assert_eq!(stack_count(iron.output[0].as_deref().unwrap()), Some(63));
+
+        // Only one ingot fits; the remainder is lost, as in the Java farm.
+        iron.iron(POS, 4810, 11, &TestHarvest);
+        assert_eq!(iron.progress, 10);
+        assert_eq!(stack_count(iron.output[0].as_deref().unwrap()), Some(64));
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+        iron.output[0] = None;
+        iron.iron(POS, 4830, 20, &TestHarvest);
+        assert_eq!(iron.progress, 30);
+        assert!(iron.output[0].is_none());
     }
 
     #[test]
