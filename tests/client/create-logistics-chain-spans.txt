@@ -27,9 +27,15 @@ cmd item replace entity TestClient hotbar.0 with minecraft:iron_chain 8
 client hotbar_select {"slot":0}
 client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":30}
 client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/wheel"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..0.25,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/shaft"}}}]
+expect ^Test passed\. Count: 1$
 client assert_display_mesh {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/chain/wheel","count":1,"layers":[{"texture":"create:textures/block/conveyor_casing.png","quads":84,"full_bright":false}]}
 client assert_display_mesh {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/chain/shaft","count":1,"layers":[{"texture":"create:textures/block/axis.png","quads":4,"full_bright":false},{"texture":"create:textures/block/axis_top.png","quads":2,"full_bright":false},{"texture":"create:textures/block/bullwheel.png","quads":1,"full_bright":false}]}
-client-step 20 wait_ticks {"ticks":20}
+client-step 25 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":20}
+client screenshot {"name":"chain-conveyor-wheel-shaft","hide_hud":true}
 client look_at {"pos":[0.5,150.375,0.9]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client-step 8 use {"ticks":1}
@@ -68,6 +74,7 @@ cmd kinetics 0 149 0 -64
 client-step 20 wait_ticks {"ticks":20}
 cmd kinetics 6 150 0
 expect create:chain_conveyor.*Speed=-64
+client-step 25 assert_render_state_changes {"pos":[6,150,0],"property":"rotation","ticks":20}
 cmd execute if entity @e[type=minecraft:item_display,x=2.524,y=150.375,z=-0.217,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]
 expect ^Test passed\. Count: 1$
 cmd execute unless entity @e[type=minecraft:item_display,x=2.524,y=150.375,z=1.217,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]

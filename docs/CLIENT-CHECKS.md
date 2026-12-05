@@ -342,8 +342,10 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   [real-client fixture](../tests/client/create-logistics-chain-spans.txt)
   passes 97/97: both guards sample skylight 15 before/after restart, both
   strands reverse, and disconnection clears the spans and guards. Four
-  screenshots inspected; wheel/shaft OBJ geometry and exact guard shape
-  remain open (#926), as do scrolling UVs and sloped client checks.
+  screenshots inspected. The follow-up local asset-pack candidate passes
+  120/120, with exact released wheel, shaft and guard meshes, shaft rotation
+  at both speed signs and five inspected screenshots. Production local-jar
+  conversion (#926), scrolling UVs and sloped client checks remain open.
   Ride a straight strand with a wrench,
   stop and reverse the motor, sneak to dismount, then remount after restart
   and replace the wrench; the server-side bot scenario passes these checks.

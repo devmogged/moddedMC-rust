@@ -462,10 +462,20 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   wheel, rotating shaft, reversed RPM, restart and per-endpoint removal;
   the disconnected survivor stops at quaternion Y 0.19509032. The first
   run observed the expected zero rotation but failed on the SNBT spelling
-  `0f`; the fixture now accepts that exact zero. Strict graphical mesh
-  observations remain pending. Production local-jar conversion and dynamic
-  strand UV rate/phase are requested on #926; do not merge the candidate
-  as a complete replacement before the pack path and client checks pass.
+  `0f`; the fixture now accepts that exact zero. Follow-up at `80c51b740`
+  validates released texture mappings and topology before packing. The focused
+  gate passed all 420 Create tests and the fresh/restart server scenario passed
+  (`run/70-d5dc-mesh-server/scenario.log`). The actual client passed 120/120
+  steps, including exact 84-face wheel and three-layer 7-face shaft, animation
+  at both RPM signs, exterior light, restart and removal. All five captures
+  inspected: textured wheel/shaft and guards, two strands, and clean removal.
+  Archive `BF6DCF7B016C7D384099287B7557D2C0F26EE24B8E91A493FADE1586B1B55E06`,
+  DLL `B354C79C5B0B531B5364C4F64E52B77F2FF439030AF8B10F5ED3A744C4E54068`;
+  shared server `9576E006D917826E6DF755477F8172151C890083C69C7FBF42A751C7F8DFF0C3`.
+  Report: `cache/70-chain-mesh-d5dc-client-v3/117cbd3ac0981a04d628c9b06cd0d70b/run-000001a2459024e2-352ba3eec82b4be6bf6592e0ee955383/report.json`.
+  Production local-jar conversion and dynamic strand UV rate/phase remain
+  requested on #926; the tested archive used the explicit local asset pack.
+  Sloped graphical coverage also remains open.
   Server-owned chain riding follows release strand and loop geometry, motor
   speed and direction, and releases on sneak, loss of a rideable item or link.
   `create-logistics-chain-riding.txt` passed fresh/restart on SHA-256
