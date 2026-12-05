@@ -7,6 +7,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{Block, Content, EntitySnapshot, Placement, ShapeBox, State, World},
     interaction::{self, BlockUseResult, PlayerExperience, UseBlock},
+    mobs::{self, Mobs, MobsExtension},
     services,
 };
 use std::{collections::HashMap, sync::OnceLock};
@@ -16,6 +17,9 @@ const XP: &str = "create_enchantment_industry:experience";
 const FACINGS: [&str; 4] = ["north", "south", "west", "east"];
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static EXPERIENCE: OnceLock<PlayerExperience> = OnceLock::new();
+static MOBS: OnceLock<Mobs> = OnceLock::new();
+const DEPOSIT_TRIGGER: &str = "create_enchantment_industry:spirit_taking";
+const WITHDRAW_TRIGGER: &str = "create_enchantment_industry:spiritual_return";
 
 #[repr(C)]
 struct Exchange {
@@ -27,6 +31,9 @@ static EXCHANGE: OnceLock<&'static Exchange> = OnceLock::new();
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(content);
     let _ = EXPERIENCE.set(interaction::require_player_experience()?);
+    let mobs = mobs::require()?;
+    mobs.require_extension(MobsExtension::CriterionTriggers)?;
+    let _ = MOBS.set(mobs);
     crate::hatch_controls::require()?;
     // SAFETY: the version identifies the immutable service table.
     let _ = EXCHANGE.set(unsafe { services::require("create:unsided_fluid_exchange", 1)? });
@@ -85,6 +92,10 @@ pub(crate) fn place(args: Placement<'_>) -> Option<u32> {
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let mobs = MOBS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    for trigger in [DEPOSIT_TRIGGER, WITHDRAW_TRIGGER] {
+        mobs.register_criterion_trigger(registry, trigger)?;
+    }
     let rows: Vec<_> = (0..4)
         .flat_map(|facing| {
             [false, true].map(move |wet| {
@@ -205,7 +216,10 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     if ctx.stack.count() != 0 {
         return BlockUseResult::Pass;
     }
-    let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
+    let Some(entity) = ctx.player else {
+        return BlockUseResult::Pass;
+    };
+    let Some(player) = entity.as_player() else {
         return BlockUseResult::Pass;
     };
     let Some(xp) = EXPERIENCE.get() else {
@@ -261,6 +275,20 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         // Synchronous rollback; not a cross-file durable transaction.
         xp.compare(&player, balance + delta, -delta);
         return BlockUseResult::Fail;
+    }
+    // The release awards the clicking player only after a nonempty transfer
+    // commits. Fire the original custom criterion so other datapacks can
+    // also subscribe, rather than directly granting just our own node.
+    if let Some(mobs) = MOBS.get() {
+        mobs.fire_criterion_trigger(
+            entity,
+            if ctx.sneaking {
+                WITHDRAW_TRIGGER
+            } else {
+                DEPOSIT_TRIGGER
+            },
+            "{}",
+        );
     }
     BlockUseResult::Success
 }
