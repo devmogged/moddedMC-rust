@@ -1,0 +1,50 @@
+# Upgrade rack survives restart. Stack upgrade changes a cable's default four-item transfer
+# into one complete stack; speed upgrade divides the default 30-tick operation interval.
+mods target\mods\storagenetwork.mmc
+start
+expect registered content item storagenetwork:stack_upgrade
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[facing=east]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 16
+cmd setblock 1026 100 1026 storagenetwork:export_kabel[facing=south]
+cmd setblock 1026 100 1027 minecraft:barrel
+cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+bot hotbar 0
+bot use 1026 100 1026
+wait 1
+cmd item replace entity tester hotbar.0 with storagenetwork:stack_upgrade 1
+bot use 1026 100 1026
+wait 1
+cmd item replace entity tester hotbar.0 with storagenetwork:speed_upgrade 1
+bot use 1026 100 1026
+wait 3
+cmd data get block 1028 100 1025 Items
+wait 0.5
+expect \[\]
+cmd data get block 1026 100 1027 Items
+wait 0.5
+expect minecraft:diamond
+bot quit
+stop
+start
+expect registered block storagenetwork:export_kabel
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 16
+wait 3
+cmd data get block 1028 100 1025 Items
+wait 0.5
+expect \[\]
+bot quit
+stop

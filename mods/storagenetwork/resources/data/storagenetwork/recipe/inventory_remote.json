@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "pcp",
+    "imi",
+    "p p"
+  ],
+  "key": {
+    "c": "#c:dusts/glowstone",
+    "i": "#c:ingots/gold",
+    "m": "storagenetwork:master",
+    "p": "#c:slimeballs"
+  },
+  "result": {
+    "id": "storagenetwork:inventory_remote"
+  }
+}

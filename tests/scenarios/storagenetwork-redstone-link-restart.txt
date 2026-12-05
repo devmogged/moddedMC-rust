@@ -1,0 +1,68 @@
+# Redstone-gated link storage is unavailable without signal. The setting is
+# saved on the cable entity and must survive a clean world/server restart.
+# Stock 26.3 client uses the native 54-slot cable config menu.
+mods target\mods\storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd fill 1022 100 1022 1031 105 1028 minecraft:air
+cmd fill 1022 99 1022 1031 99 1028 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:filter_kabel[facing=east]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 11
+wait 1
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:diamond 11
+bot inventory-close
+# Empty-hand cable configuration, click lever at slot 51.
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot hotbar 0
+bot use 1027 100 1025
+wait 1
+bot inventory-click 51 left
+wait 1
+bot inventory-close
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+# A real redstone source turns visibility back on without rewriting filter NBT.
+cmd setblock 1027 101 1025 minecraft:redstone_block
+wait 1
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:diamond 11
+bot inventory-close
+cmd setblock 1027 101 1025 minecraft:air
+wait 1
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 2
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+cmd setblock 1027 101 1025 minecraft:redstone_block
+wait 1
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:diamond 11
+bot inventory-close
+reject (?i)panicked|failed to restore|\[bot\] error:
+bot quit
+stop

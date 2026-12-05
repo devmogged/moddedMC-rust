@@ -1,0 +1,36 @@
+# Exercise the normal Requester withdrawal path without crash injection. The durable crash
+# scenario separately tests recovery at the post-intent boundary in a fresh world.
+mods target\mods\storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+cmd forceload add 1024 1024
+cmd forceload add 1024 1008
+wait 2
+cmd fill 1022 100 1022 1031 105 1028 minecraft:air
+cmd fill 1022 99 1022 1031 99 1028 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[facing=east]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 1
+wait 2
+bot use 1026 100 1025
+await 5 actionbar: .*Storage network root at 1026,100,1025: 3 nodes, 1 linked interfaces
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:diamond 1
+await 5 expect inventory ok
+bot inventory-click 0 left
+await 5 did: inventory-click 0 left
+await 5 actionbar: .*Requested items dropped nearby
+cmd data get block 1028 100 1025 Items
+await 5 \[\]
+cmd execute positioned 1025 101 1023 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:diamond"}}] run data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},limit=1] Item.id
+await 5 Item has the following entity data: "minecraft:diamond"
+reject (?i)panicked|failed to commit|malformed durable world-drop|\[bot\] error:|That position is not loaded
+bot quit
+stop
