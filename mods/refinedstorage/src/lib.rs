@@ -341,6 +341,7 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
         content.require_extension(WorldExtension::Survival)?;
         content.require_extension(WorldExtension::BlockEntities)?;
+        content.require_extension(WorldExtension::JournaledBlockItemPlacement)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
