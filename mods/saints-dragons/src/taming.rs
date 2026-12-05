@@ -1327,8 +1327,7 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 }
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
-    crate::combat_volitans::select_death_loot(mob);
-    crate::combat_stegonaut::select_death_loot(mob);
+    crate::dragon_loot::select_death_loot(mob);
     crate::rider_actions::clear_flight_movement(mob);
     crate::combat_nulljaw::death(world, mob);
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus") {

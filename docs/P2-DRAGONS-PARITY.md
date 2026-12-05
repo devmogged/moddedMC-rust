@@ -17,6 +17,12 @@ retaining an empty default base table that datapacks can override. Male
 Atroxiia have no released base entity loot. Regression coverage added;
 live verification pending.
 
+All seven egg-dropping species now reference the released
+`gameplay/dragon_drops/*_female_death` tables from their default female
+death loot wrappers, so datapacks can replace the egg roll independently
+of the base table. Selection still preserves explicit host loot overrides;
+the upstream extra roll after an explicit override requires a host hook.
+
 Cindervane, Raevyx, Ignivorus and Volitans juveniles now have zero flying
 speed, including legacy saved juveniles; maturity restores the configured
 adult base. Nulljaw keeps its configured flying speed even as a baby, as

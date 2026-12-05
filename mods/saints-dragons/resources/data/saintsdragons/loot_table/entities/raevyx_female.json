@@ -12,16 +12,10 @@
     },
     {
       "rolls": 1,
-      "conditions": [
-        {
-          "condition": "minecraft:random_chance",
-          "chance": 0.12
-        }
-      ],
       "entries": [
         {
-          "type": "minecraft:item",
-          "name": "saintsdragons:raevyx_egg"
+          "type": "minecraft:loot_table",
+          "value": "saintsdragons:gameplay/dragon_drops/raevyx_female_death"
         }
       ]
     }

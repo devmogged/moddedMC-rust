@@ -129,19 +129,6 @@ fn stegonaut_sit_transition_reverses_and_clears_on_mount() {
     assert_eq!(sit.progress, 0);
 }
 
-fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
-    (kind == KIND && female).then_some("saintsdragons:entities/stegonaut_female")
-}
-
-pub(crate) fn select_death_loot(mob: Entity<'_>) {
-    if let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(mob))
-        && let Some(table) = female_death_table(kind, crate::appearance::Appearance::is_female(mob))
-        && let Ok(loot) = moddedmc_api::mobs::require_loot()
-    {
-        loot.select_default(mob, table);
-    }
-}
-
 #[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 struct State {
@@ -1996,36 +1983,6 @@ mod tests {
         assert!(jump.tick(false, -0.1));
         assert!(jump.tick(true, 0.0));
         assert_eq!(jump.clip(), Some("jump_landed"));
-    }
-
-    #[test]
-    fn female_death_loot_adds_egg_chance() {
-        assert_eq!(female_death_table(KIND, false), None);
-        assert_eq!(female_death_table("saintsdragons:volitans", true), None);
-        assert_eq!(
-            female_death_table(KIND, true),
-            Some("saintsdragons:entities/stegonaut_female")
-        );
-        let table: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/saintsdragons/loot_table/entities/stegonaut_female.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            table["pools"][0]["entries"][0]["value"],
-            "saintsdragons:entities/stegonaut"
-        );
-        assert_eq!(
-            table["pools"][1]["entries"][0]["name"],
-            "saintsdragons:stegonaut_egg"
-        );
-        assert!(
-            (table["pools"][1]["conditions"][0]["chance"]
-                .as_f64()
-                .unwrap()
-                - 0.12)
-                .abs()
-                < 1e-6
-        );
     }
 
     #[test]
