@@ -22,6 +22,12 @@ The source module contains:
   `EntityTag` and does not remove the original recruit. Extra native reserves
   that cannot fit the source's nine reserve slots are rejected rather than lost.
   Custom client appearance and transient AI flags are not represented.
+  The optional `corpse:mob_death` v1 provider receives the recruit's complete
+  equipment and reserves, plus valid saved conscript inventory and modern
+  carrier equipment as overflow. Empty entries are excluded, and modern
+  equipment takes precedence over legacy armor/hand lists. With the provider
+  unavailable, disabled by `CompatCorpseMod`, or declining custody, the
+  same inventory falls back to ordinary gamerule-controlled drops.
 
 Special class audit: the pinned `ModEntityTypes.java:101–118` comments out
 both assassin registrations. The twelve active IDs therefore remain

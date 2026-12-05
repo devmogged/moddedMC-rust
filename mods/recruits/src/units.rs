@@ -2123,19 +2123,33 @@ fn death_inventory(state: &Recruit) -> Vec<(i32, Vec<u8>)> {
         .as_deref()
         .and_then(|origin| fastnbt::from_bytes::<Nbt>(origin).ok())
     {
-        for key in ["Inventory", "ArmorItems", "HandItems"] {
-            if let Some(Value::List(items)) = fields.get(key) {
-                for entry in items {
-                    let Value::Compound(fields) = entry else {
-                        continue;
-                    };
-                    let mut copy = fields.clone();
-                    copy.remove("Slot");
-                    if let Ok(stack) = fastnbt::to_bytes(&copy)
-                        && item_id(&stack).is_some()
-                    {
-                        drops.push((-1, stack));
-                    }
+        let mut append = |entry: &Value| {
+            let Value::Compound(fields) = entry else {
+                return;
+            };
+            let mut copy = fields.clone();
+            copy.remove("Slot");
+            if let Ok(stack) = fastnbt::to_bytes(&copy)
+                && item_id(&stack).is_some_and(|id| id != "minecraft:air" && id != "air")
+                && crate::model::stack_count(&stack).is_some()
+            {
+                drops.push((-1, stack));
+            }
+        };
+        if let Some(Value::List(items)) = fields.get("Inventory") {
+            items.iter().for_each(&mut append);
+        }
+        // Current carrier snapshots use a named equipment compound, whereas
+        // historical snapshots use the armor/hand lists. Prefer the current
+        // representation when both are present to avoid duplicating items.
+        if let Some(Value::Compound(equipment)) = fields.get("equipment") {
+            for item in equipment.values() {
+                append(item);
+            }
+        } else {
+            for key in ["ArmorItems", "HandItems"] {
+                if let Some(Value::List(items)) = fields.get(key) {
+                    items.iter().for_each(&mut append);
                 }
             }
         }
@@ -2583,6 +2597,70 @@ mod tests {
         assert!(!corpse_accepts(None::<bool>, |_| panic!(
             "missing provider called"
         )));
+    }
+
+    #[test]
+    fn corpse_inventory_preserves_equipment_and_valid_original_overflow() {
+        let mut state = Recruit::new(Class::Recruit, [0.; 3]);
+        state.equipment = [
+            Some(item("minecraft:iron_sword", 1)),
+            Some(item("minecraft:shield", 1)),
+            Some(item("minecraft:iron_boots", 1)),
+            None,
+            None,
+            None,
+        ];
+        state.add_arrows(4);
+        state.food_reserve = vec![item("minecraft:bread", 2)];
+        let entry = |id, count| Value::Compound(fastnbt::from_bytes(&item(id, count)).unwrap());
+        state.original_villager = Some(
+            fastnbt::to_bytes(&Nbt::from([
+                (
+                    "Inventory".into(),
+                    Value::List(vec![
+                        entry("minecraft:carrot", 7),
+                        entry("minecraft:air", 1),
+                        entry("minecraft:bread", 0),
+                        Value::Compound(Nbt::new()),
+                    ]),
+                ),
+                (
+                    "equipment".into(),
+                    Value::Compound(Nbt::from([(
+                        "head".into(),
+                        entry("minecraft:golden_helmet", 1),
+                    )])),
+                ),
+                (
+                    "ArmorItems".into(),
+                    Value::List(vec![entry("minecraft:golden_helmet", 1)]),
+                ),
+            ]))
+            .unwrap(),
+        );
+        let drops = death_inventory(&state);
+        let items = drops
+            .iter()
+            .map(|(slot, raw)| {
+                (
+                    *slot,
+                    item_id(raw).unwrap(),
+                    crate::model::stack_count(raw).unwrap(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            items,
+            [
+                (0, "minecraft:iron_sword".into(), 1),
+                (40, "minecraft:shield".into(), 1),
+                (36, "minecraft:iron_boots".into(), 1),
+                (1, "minecraft:arrow".into(), 4),
+                (2, "minecraft:bread".into(), 2),
+                (-1, "minecraft:carrot".into(), 7),
+                (-1, "minecraft:golden_helmet".into(), 1),
+            ]
+        );
     }
 
     #[test]
