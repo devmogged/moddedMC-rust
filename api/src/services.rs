@@ -6,6 +6,7 @@ use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, require_interface,
 };
 
+pub mod corpse;
 pub mod create_arm;
 pub mod create_arm_io;
 pub mod create_assembly;

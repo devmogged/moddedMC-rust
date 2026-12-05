@@ -131,6 +131,7 @@ impl Mod for Corpse {
             actor,
             menu,
         });
+        moddedmc_api::services::corpse::publish(registry, capture_mob)?;
         Ok(())
     }
 
@@ -249,6 +250,65 @@ fn capture(mut death: Death<'_>) {
     .flatten();
     if let Some(grave) = saved {
         spawn(runtime, death.world, &grave);
+    }
+}
+
+fn capture_mob(
+    world: World<'_>,
+    entity: moddedmc_api::entities::Entity<'_>,
+    drops: &[(i32, &[u8])],
+) -> bool {
+    let Some(&runtime) = RUNTIME.get() else {
+        return false;
+    };
+    let (Some(dimension), Some(view), Some(uuid)) = (
+        world.dimension_id(),
+        entity.view(),
+        runtime.interfaces.mobs.uuid(entity),
+    ) else {
+        return false;
+    };
+    let mut items = Vec::new();
+    let mut overflow = Vec::new();
+    for &(slot, stack) in drops {
+        if runtime.interfaces.stacks.info(stack).is_none() {
+            return false;
+        }
+        if (0..=40).contains(&slot) && !items.iter().any(|item: &SavedStack| item.slot == slot) {
+            items.push(SavedStack::new(slot, stack));
+        } else {
+            overflow.push(records::blob(stack));
+        }
+    }
+    let name = entity.display_name().unwrap_or_else(|| "Recruit".into());
+    let saved = archive(runtime, world, |current| {
+        let id = i64::from(u32::try_from(current.next_id.checked_add(1)?).ok()?);
+        let grave = Grave::mob(
+            id,
+            dimension,
+            uuid,
+            name,
+            view.position,
+            view.yaw,
+            items,
+            overflow,
+        )?;
+        current.compact(grave.created_at, ARCHIVE_BUDGET);
+        current.next_id = id;
+        current.deaths.push(grave.clone());
+        let bytes = fastnbt::to_bytes(current).ok()?;
+        runtime
+            .interfaces
+            .saved
+            .write(&world, runtime.key, &bytes)
+            .then_some(grave)
+    })
+    .flatten();
+    if let Some(grave) = saved {
+        spawn(runtime, world, &grave);
+        true
+    } else {
+        false
     }
 }
 
