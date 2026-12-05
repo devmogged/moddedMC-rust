@@ -1,0 +1,92 @@
+# Actual 26.3 client equipment damage and XP packets, including staged-hand writeback and restart.
+seed 2032
+area -5 145 -5 5 155 5
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 2 abi_xp_award:probe
+client join
+client wait_resource_pack
+cmd tp TestClient 0.5 150 0.5
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":25}
+cmd clear TestClient
+cmd xp set TestClient 0 levels
+cmd xp set TestClient 0 points
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=3,minecraft:enchantments={"minecraft:mending":1}]
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond_pickaxe[minecraft:damage=7,minecraft:enchantments={"minecraft:mending":1}]
+cmd item replace entity TestClient armor.head with minecraft:iron_helmet[minecraft:damage=4,minecraft:enchantments={"minecraft:mending":1}]
+cmd item replace entity TestClient armor.chest with minecraft:iron_chestplate[minecraft:damage=9]
+cmd item replace entity TestClient weapon.offhand with minecraft:diamond_shovel[minecraft:damage=1,minecraft:enchantments={"minecraft:mending":1}]
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"inventory"}
+client read_screen {"include_damage":true,"include_experience":true}
+client assert_result {"pointer":"/slots/36/damage","equals":3}
+client assert_result {"pointer":"/slots/37/damage","equals":7}
+client assert_result {"pointer":"/slots/45/damage","equals":1}
+client assert_result {"pointer":"/slots/5/damage","equals":4}
+client assert_result {"pointer":"/experience/level","equals":0}
+client screenshot {"name":"mending-before"}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_award_multiple"}
+client-step 20 screen_key {"key":"enter"}
+expect abi xp award tag=2 passed=true
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"include_damage":true,"include_experience":true}
+client assert_result {"pointer":"/slots/36/damage","equals":0}
+client assert_result {"pointer":"/slots/45/damage","equals":0}
+client assert_result {"pointer":"/slots/5/damage","equals":0}
+client assert_result {"pointer":"/slots/37/damage","equals":7}
+client assert_result {"pointer":"/slots/6/damage","equals":9}
+client assert_result {"pointer":"/experience/level","equals":1}
+client assert_result {"pointer":"/experience/progress","equals":0.0}
+client screenshot {"name":"mending-after"}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=9,minecraft:enchantments={"minecraft:mending":1}]
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 20 use {"ticks":1}
+expect abi xp award staged passed=true
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"include_damage":true,"include_experience":true}
+client assert_result {"pointer":"/slots/36/damage","equals":0}
+client assert_result {"pointer":"/slots/37/damage","equals":7}
+client assert_result {"pointer":"/experience/level","equals":2}
+client assert_result {"pointer":"/experience/progress","equals":0.0}
+client screenshot {"name":"mending-staged"}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_award_plain"}
+client-step 20 screen_key {"key":"enter"}
+expect abi xp award tag=7 passed=true
+client-step 10 wait_ticks {"ticks":10}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":25}
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"inventory"}
+client read_screen {"include_damage":true,"include_experience":true}
+client assert_result {"pointer":"/slots/36/damage","equals":0}
+client assert_result {"pointer":"/slots/45/damage","equals":0}
+client assert_result {"pointer":"/slots/5/damage","equals":0}
+client assert_result {"pointer":"/slots/37/damage","equals":7}
+client assert_result {"pointer":"/slots/6/damage","equals":9}
+client assert_result {"pointer":"/experience/level","equals":3}
+client assert_result {"pointer":"/experience/progress","equals":0.0}
+client screenshot {"name":"mending-restart"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
