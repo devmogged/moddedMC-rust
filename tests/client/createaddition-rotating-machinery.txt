@@ -3,6 +3,8 @@
 seed 12345
 area -8 96 -8 9 112 8
 properties gamemode=creative
+properties view-distance=4
+properties simulation-distance=4
 gamerules deterministic
 start
 cmd difficulty peaceful
@@ -64,6 +66,8 @@ client assert_item_displays {"pos":[4,100,1],"model":"createaddition:moddedmc/pa
 client-step 48 assert_render_state_changes {"pos":[0,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
 client-step 48 assert_render_state_changes {"pos":[4,100,1],"property":"rotation","ticks":30,"timeout_ms":60000}
 client screenshot {"name":"rolling-machines-restarted","hide_hud":true}
+cmd forceload add 255 -1 257 1
+tick 100
 cmd fill 255 99 -1 257 99 1 minecraft:smooth_stone
 cmd fill 255 100 -1 257 103 1 minecraft:air
 client camera {"pos":[256.5,100,0.5],"yaw":0,"pitch":0}
@@ -71,6 +75,7 @@ client wait_chunks
 client-step 40 wait_ticks {"ticks":40}
 client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10/body","count":0}
 client camera {"pos":[2.5,100,-6.5],"yaw":0,"pitch":8}
+cmd forceload remove 255 -1 257 1
 client wait_chunks
 client-step 40 wait_ticks {"ticks":40}
 client assert_item_displays {"pos":[-3,100,1],"model":"createaddition:moddedmc/display/electric_motor/10/body","count":1,"min_sky_light":12}
