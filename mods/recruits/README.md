@@ -97,8 +97,10 @@ right-clicks to accept or sneak-right-clicks to reject.
 `/recruits messenger <recruit> cancel` recalls the messenger.
 Dispatch and recall require the owner within 64 blocks. Missions persist on reload.
 On arrival, the messenger sounds the second vanilla goat-horn variant once.
-Messenger travel uses safe loaded landing positions and ordinary navigation;
-unloaded chunks, cross-dimension travel and custom screens are not supported.
+Messenger travel uses safe loaded landing positions and ordinary navigation.
+A mounted messenger moves its horse and preserves the current seats during
+the hop. Messenger missions use local recipients and loaded landing positions.
+Custom messenger screens remain pending.
 
 Nobles offer one of the four source trade specializations. Right-click
 the noble or run `/recruits noble <noble>` to list the unlocked offers,
