@@ -35,6 +35,9 @@ const CREATIVE_CATALOG: &str = "assets/moddedmc/moddedmc/creative-v1.bin";
 const MAX_CREATIVE_BYTES: usize = 512 * 1024;
 const MAX_CREATIVE_ENTRIES: usize = 4096;
 const MAX_ASSET: u64 = 8 * 1024 * 1024;
+const MAX_ITEM_DEFINITION_BYTES: usize = 16 * 1024;
+const MAX_ITEM_DEFINITION_DEPTH: usize = 8;
+const MAX_ITEM_DEFINITION_NODES: usize = 64;
 
 pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 
@@ -266,6 +269,87 @@ fn mesh_number(value: &Value, limit: f64) -> bool {
     value
         .as_f64()
         .is_some_and(|n| n.is_finite() && n.abs() <= limit)
+}
+
+/// Only the bounded, data-only display-context subset of Java item models is
+/// accepted. Validate the entire tree before resolving any asset references.
+fn item_definition_models(definition: &Value) -> Option<Vec<&str>> {
+    fn visit<'a>(
+        node: &'a Value,
+        depth: usize,
+        nodes: &mut usize,
+        models: &mut Vec<&'a str>,
+    ) -> Option<()> {
+        *nodes += 1;
+        if depth > MAX_ITEM_DEFINITION_DEPTH || *nodes > MAX_ITEM_DEFINITION_NODES {
+            return None;
+        }
+        let object = node.as_object()?;
+        match object.get("type")?.as_str()? {
+            "minecraft:model" if object.len() == 2 => {
+                let id = object.get("model")?.as_str()?;
+                if id.is_empty() || id.len() > 256 || !valid_model(id) {
+                    return None;
+                }
+                models.push(id);
+            }
+            "minecraft:select"
+                if object.len() == 4
+                    && object.get("property")?.as_str()? == "minecraft:display_context" =>
+            {
+                let cases = object.get("cases")?.as_array()?;
+                if cases.is_empty() || cases.len() > 10 {
+                    return None;
+                }
+                let mut seen = HashSet::new();
+                for case in cases {
+                    let case = case.as_object()?;
+                    if case.len() != 2 {
+                        return None;
+                    }
+                    let when = case.get("when")?;
+                    let contexts = match when {
+                        Value::String(_) => std::slice::from_ref(when),
+                        Value::Array(contexts) if !contexts.is_empty() && contexts.len() <= 10 => {
+                            contexts.as_slice()
+                        }
+                        _ => return None,
+                    };
+                    for context in contexts {
+                        let context = context.as_str()?;
+                        if !matches!(
+                            context,
+                            "none"
+                                | "thirdperson_lefthand"
+                                | "thirdperson_righthand"
+                                | "firstperson_lefthand"
+                                | "firstperson_righthand"
+                                | "head"
+                                | "gui"
+                                | "ground"
+                                | "fixed"
+                                | "on_shelf"
+                        ) || !seen.insert(context)
+                        {
+                            return None;
+                        }
+                    }
+                    visit(case.get("model")?, depth + 1, nodes, models)?;
+                }
+                visit(object.get("fallback")?, depth + 1, nodes, models)?;
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+    let object = definition.as_object()?;
+    if object.len() != 1 {
+        return None;
+    }
+    let mut nodes = 0;
+    let mut models = Vec::new();
+    visit(object.get("model")?, 0, &mut nodes, &mut models)?;
+    Some(models)
 }
 
 fn mesh_vector(value: &Value, size: usize, limit: f64) -> bool {
@@ -1700,10 +1784,10 @@ impl Pack {
         let mut gauges = BTreeMap::new();
         for item in items {
             if let Some((namespace, path)) = item.id.split_once(':') {
-                self.item(
-                    &format!("assets/{namespace}/items/{path}.json"),
-                    &item.model,
-                )?;
+                let item_path = format!("assets/{namespace}/items/{path}.json");
+                if !self.standalone_item_definition(namespace, path, &item_path)? {
+                    self.item(&item_path, &item.model)?;
+                }
                 self.rig(namespace, path);
                 self.mesh(namespace, path);
                 self.measurement_tool(namespace, path)?;
@@ -1719,6 +1803,42 @@ impl Pack {
             )?;
         }
         Ok(())
+    }
+
+    fn standalone_item_definition(
+        &mut self,
+        namespace: &str,
+        path: &str,
+        item_path: &str,
+    ) -> io::Result<bool> {
+        // Explicitly shipped overrides only: never import arbitrary release-jar
+        // item definitions (which may require unsupported custom loaders).
+        let descriptor = format!("assets/{namespace}/moddedmc/item_definitions/{path}.json");
+        let Some(file) = shipped_asset(&descriptor) else {
+            return Ok(false);
+        };
+        let Some(definition) = fs::metadata(&file)
+            .ok()
+            .filter(|meta| meta.len() <= MAX_ITEM_DEFINITION_BYTES as u64)
+            .and_then(|_| read_shipped_asset(&file))
+            .filter(|bytes| bytes.len() <= MAX_ITEM_DEFINITION_BYTES)
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        else {
+            tracing::warn!("moddedmc: invalid item definition {descriptor}");
+            return Ok(false);
+        };
+        let Some(models) = item_definition_models(&definition) else {
+            tracing::warn!("moddedmc: unsupported item definition {descriptor}");
+            return Ok(false);
+        };
+        for model in models {
+            if self.model(model) != model {
+                tracing::warn!("moddedmc: missing item definition model {model} in {descriptor}");
+                return Ok(false);
+            }
+        }
+        self.json(item_path, &definition)?;
+        Ok(true)
     }
 
     fn measurement_tool(&mut self, namespace: &str, item: &str) -> io::Result<()> {
@@ -2819,6 +2939,134 @@ const PLACEHOLDER_PNG: &[u8] = &[
     98, 24, 213, 48, 170, 97, 248, 106, 0, 0, 242, 192, 131, 16, 158, 175, 130, 54, 0, 0, 0, 0, 73,
     69, 78, 68, 174, 66, 96, 130,
 ];
+
+#[cfg(test)]
+mod item_definition_tests {
+    use super::{
+        ASSET_ROOTS, ItemAssets, Pack, PoisonError, Value, add_asset_root, fs,
+        item_definition_models, json,
+    };
+
+    fn leaf(model: &str) -> Value {
+        json!({"type":"minecraft:model","model":model})
+    }
+
+    fn select(when: Value, model: Value, fallback: Value) -> Value {
+        json!({"type":"minecraft:select","property":"minecraft:display_context",
+            "cases":[{"when":when,"model":model}],"fallback":fallback})
+    }
+
+    #[test]
+    fn validates_bounded_context_tree_before_loading_assets() {
+        let head = leaf("fixture:block/head");
+        let gui = leaf("fixture:item/icon");
+        let node = select(json!("head"), head.clone(), gui.clone());
+        assert_eq!(
+            item_definition_models(&json!({"model":node.clone()})),
+            Some(vec!["fixture:block/head", "fixture:item/icon"])
+        );
+        assert!(
+            item_definition_models(
+                &json!({"model":select(json!(["head","fixed"]),head.clone(),gui.clone())})
+            )
+            .is_some()
+        );
+        for when in [
+            json!("unknown"),
+            json!(["head", "head"]),
+            json!([]),
+            json!(3),
+        ] {
+            assert!(
+                item_definition_models(&json!({"model":select(when,head.clone(),gui.clone())}))
+                    .is_none()
+            );
+        }
+        let mut invalid = node.clone();
+        invalid["property"] = json!("minecraft:custom_model_data");
+        assert!(item_definition_models(&json!({"model":invalid})).is_none());
+        assert!(item_definition_models(&json!({"model":leaf("fixture:../escape")})).is_none());
+        let mut deep = gui.clone();
+        for _ in 0..9 {
+            deep = select(json!("head"), head.clone(), deep);
+        }
+        assert!(item_definition_models(&json!({"model":deep})).is_none());
+        let mut wide = gui.clone();
+        for _ in 0..6 {
+            wide = select(json!("head"), wide.clone(), wide);
+        }
+        assert!(item_definition_models(&json!({"model":wide})).is_none());
+        assert!(item_definition_models(&json!({"model":node,"extra":true})).is_none());
+    }
+
+    #[test]
+    fn registered_definition_resolves_all_branches_and_keeps_fallbacks() -> std::io::Result<()> {
+        let namespace = format!("context_item_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let prefix = format!("assets/{namespace}");
+        let head = format!("{namespace}:block/head");
+        let gui = format!("{namespace}:item/icon");
+        let parent = format!("{namespace}:block/parent");
+        let texture = format!("{namespace}:block/head");
+        let definition = json!({"model":select(json!("head"),leaf(&head),leaf(&gui))});
+        let descriptors = format!("{prefix}/moddedmc/item_definitions");
+        for (path, bytes) in [
+            (format!("{descriptors}/hat.json"), serde_json::to_vec(&definition)?),
+            (format!("{descriptors}/bad.json"), br#"{"model":{"type":"unsupported"}}"#.to_vec()),
+            (format!("{descriptors}/large.json"), vec![b' '; super::MAX_ITEM_DEFINITION_BYTES + 1]),
+            (format!("{descriptors}/missing.json"), serde_json::to_vec(&json!({"model":leaf(&format!("{namespace}:item/missing"))}))?),
+            (format!("{prefix}/models/block/head.json"), serde_json::to_vec(&json!({"parent":parent}))?),
+            (format!("{prefix}/models/block/parent.json"), serde_json::to_vec(&json!({"parent":"minecraft:block/cube_all","textures":{"all":texture}}))?),
+            (format!("{prefix}/models/item/icon.json"), br#"{"parent":"minecraft:item/generated","textures":{"layer0":"minecraft:item/emerald"}}"#.to_vec()),
+            (format!("{prefix}/textures/block/head.png"), super::PLACEHOLDER_PNG.to_vec()),
+        ] {
+            let file = root.join(path);
+            fs::create_dir_all(file.parent().ok_or_else(|| std::io::Error::other("missing parent"))?)?;
+            fs::write(file, bytes)?;
+        }
+        add_asset_root(root.clone());
+        let mut pack = Pack::default();
+        let items: Vec<_> = ["hat", "ordinary", "bad", "large", "missing"]
+            .into_iter()
+            .map(|path| ItemAssets {
+                id: format!("{namespace}:{path}"),
+                model: "minecraft:item/paper".into(),
+                gauge: None,
+            })
+            .collect();
+        let result = pack.standalone_items(&items);
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_dir_all(root)?;
+        result?;
+        assert_eq!(
+            serde_json::from_slice::<Value>(&pack.files[&format!("{prefix}/items/hat.json")])?,
+            definition
+        );
+        for path in ["ordinary", "bad", "large", "missing"] {
+            assert_eq!(
+                serde_json::from_slice::<Value>(
+                    &pack.files[&format!("{prefix}/items/{path}.json")]
+                )?,
+                json!({"model":leaf("minecraft:item/paper")})
+            );
+        }
+        for path in [
+            "models/block/head.json",
+            "models/block/parent.json",
+            "models/item/icon.json",
+            "textures/block/head.png",
+        ] {
+            assert!(
+                pack.files.contains_key(&format!("{prefix}/{path}")),
+                "missing {path}"
+            );
+        }
+        Ok(())
+    }
+}
 
 #[cfg(test)]
 mod item_gauge_tests {
