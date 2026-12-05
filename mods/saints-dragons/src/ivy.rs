@@ -1183,6 +1183,9 @@ const TRADES_ROLLED: &str = "saintsdragons:ivy_trades_rolled";
 pub const COMBAT: u64 = 170;
 /// DialogueTalkGoal and TradingStillGoal: stand still while a dialogue or trade is open.
 pub const TALK: u64 = 171;
+pub const SWIM_BREATHE: u64 = 172;
+pub const SWIM_TARGET: u64 = 173;
+pub const SWIM_FOLLOW: u64 = 174;
 
 /// DialogueTalkGoal (MOVE and LOOK, priority 0) and TradingStillGoal: no target, then stop and
 /// face the speaker; a speaker who walks out of range ends the conversation.
@@ -2419,7 +2422,7 @@ fn idle_chatter_ready(cooldown: &mut u64, eligible: bool) -> bool {
     }
 }
 
-fn underwater(world: World<'_>, ivy: Entity<'_>) -> bool {
+pub(crate) fn underwater(world: World<'_>, ivy: Entity<'_>) -> bool {
     let Some((body, eyes, _)) = ivy.water_contact() else {
         return false;
     };
@@ -2443,6 +2446,139 @@ fn underwater(world: World<'_>, ivy: Entity<'_>) -> bool {
                     },
                 )
         }))
+}
+
+fn swim_speed(follow: bool, distance_squared: f64) -> f64 {
+    if follow {
+        if distance_squared > 20.25 { 0.26 } else { 0.18 }
+    } else if distance_squared > 225.0 {
+        0.42
+    } else {
+        0.30
+    }
+}
+
+/// IvySwimGoal: surface for air, pursue a combat target or swim behind the owner.
+pub(crate) fn swim_goal(phase: u32, key: u64, world: World<'_>, ivy: Entity<'_>) -> bool {
+    let (Some(ai), Some(view)) = (MOB_AI.get(), ivy.view()) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(ivy);
+        crate::swim_route::forget(ivy.id());
+        return false;
+    }
+    if ivy.flags() & ENTITY_ALIVE == 0
+        || !underwater(world, ivy)
+        || downed_state(ivy).active()
+        || ivy.vehicle().is_some()
+        || MOBS
+            .get()
+            .is_some_and(|mobs| !mobs.passengers(ivy).is_empty())
+        || chatter_busy(ivy, moddedmc_api::tick_count())
+    {
+        return false;
+    }
+    // Ivy inherits the vanilla 300-tick maximum air supply.
+    let low_air = ivy.air_supply().is_some_and(|air| air < 220);
+    let surface = || {
+        let mut pos = flight::cell(view.position);
+        while crate::eggs::water_at(
+            world,
+            moddedmc_api::Pos {
+                y: pos.y + 1,
+                ..pos
+            },
+        ) {
+            pos.y += 1;
+        }
+        [view.position[0], f64::from(pos.y) + 0.5, view.position[2]]
+    };
+    let (target, speed, turn, arrival) = if key == SWIM_BREATHE {
+        if !low_air {
+            return false;
+        }
+        (surface(), 0.22, 12.0, 0.75)
+    } else {
+        let follow = key == SWIM_FOLLOW;
+        let id = if follow {
+            if taming::order_name(ivy) != "follow" || ai.target(ivy).is_some() {
+                return false;
+            }
+            taming::owner(ivy).and_then(|owner| MOBS.get()?.by_uuid(world, &owner))
+        } else {
+            ai.target(ivy)
+        };
+        let Some((other, eye, wet)) = id.and_then(|id| {
+            ENTITIES
+                .get()?
+                .with_entity(world, id, |entity| {
+                    if entity.flags() & ENTITY_ALIVE == 0 {
+                        return None;
+                    }
+                    Some((
+                        entity.view()?,
+                        entity.eye_height().unwrap_or(1.0),
+                        entity.water_contact().is_some_and(|(water, _, _)| water),
+                    ))
+                })
+                .flatten()
+        }) else {
+            return false;
+        };
+        let distance = flight::length_squared(flight::offset(other.position, view.position));
+        if follow
+            && !low_air
+            && (if phase == goal_phase::CAN_START {
+                distance < 6.25
+            } else {
+                distance <= 2.25
+            })
+        {
+            return false;
+        }
+        let mut target = other.position;
+        if follow {
+            let yaw = f64::from(other.yaw).to_radians();
+            target[0] += yaw.sin() * 1.5;
+            target[2] -= yaw.cos() * 1.5;
+            target[1] += if wet { eye * 0.35 } else { 0.2 };
+            if low_air {
+                target[1] = target[1].max(surface()[1]);
+            }
+        } else {
+            target[1] += eye * 0.5;
+        }
+        (
+            target,
+            swim_speed(follow, distance),
+            8.0,
+            if follow { 1.75 } else { 0.2 },
+        )
+    };
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START => {
+            ai.stop(ivy);
+            false
+        }
+        goal_phase::TICK => {
+            if key != SWIM_BREATHE {
+                ai.look_at(ivy, target);
+            }
+            crate::swim_route::ivy_swim(world, ivy, view, target, speed, turn, arrival);
+            false
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn ivy_swimming_uses_release_follow_and_combat_speeds() {
+    assert_eq!(swim_speed(true, 20.25), 0.18);
+    assert_eq!(swim_speed(true, 20.26), 0.26);
+    assert_eq!(swim_speed(false, 225.0), 0.30);
+    assert_eq!(swim_speed(false, 225.01), 0.42);
 }
 
 fn chatter_busy(ivy: Entity<'_>, now: u64) -> bool {
@@ -2802,14 +2938,7 @@ fn combat_allowed(world: World<'_>, ivy: Entity<'_>) -> bool {
     !downed_state(ivy).active()
         && taming::order_name(ivy) != "stay"
         && ivy.vehicle().is_none()
-        && ivy.view().is_some_and(|view| {
-            let mut at = view.position;
-            at[1] += 1.0;
-            !matches!(
-                world.fluid_id(flight::cell(at)).as_deref(),
-                Some("minecraft:water" | "minecraft:flowing_water")
-            )
-        })
+        && !underwater(world, ivy)
 }
 
 pub(crate) fn enemy(world: World<'_>, ivy: Entity<'_>, target: Entity<'_>) -> bool {

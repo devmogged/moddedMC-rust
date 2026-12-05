@@ -2034,6 +2034,9 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if released_in_flight(mob) {
         return false;
     }
+    if mobs.kind(mob) == Some(crate::ivy::KIND) && crate::ivy::underwater(world, mob) {
+        return false;
+    }
     let ground_dragon = matches!(
         mobs.kind(mob),
         Some("saintsdragons:varasuchus" | "saintsdragons:stegonaut" | "saintsdragons:atroxiia")

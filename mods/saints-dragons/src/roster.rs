@@ -39,7 +39,13 @@ fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64,
         } else {
             ai::GROUND_WANDER
         },
-        if is_swarm { 7 } else { 4 },
+        if is_swarm {
+            7
+        } else if name == crate::ivy::SPECIES {
+            6
+        } else {
+            4
+        },
         goal_control::MOVE,
     )))
 }
@@ -778,6 +784,21 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             }
         }
         if species.name == crate::ivy::SPECIES {
+            for (key, priority) in [
+                (crate::ivy::SWIM_BREATHE, 1),
+                (crate::ivy::SWIM_TARGET, 3),
+                (crate::ivy::SWIM_FOLLOW, 4),
+            ] {
+                ai.add_goal(
+                    registry,
+                    &Goal {
+                        kind: &kind,
+                        key,
+                        priority,
+                        controls: goal_control::MOVE | goal_control::LOOK,
+                    },
+                )?;
+            }
             ai.add_goal(
                 registry,
                 &Goal {
