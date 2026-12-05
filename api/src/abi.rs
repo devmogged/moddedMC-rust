@@ -916,7 +916,9 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_global_block_permission), 336);
         assert_eq!(offset_of!(InteractionV1, on_explosion_blocks), 344);
         assert_eq!(offset_of!(InteractionV1, on_item_use_control), 352);
-        assert_eq!(size_of::<InteractionV1>(), 360);
+        assert_eq!(offset_of!(InteractionV1, on_recipe_taken), 360);
+        assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 368);
+        assert_eq!(size_of::<InteractionV1>(), 376);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -2803,7 +2805,18 @@ pub struct InteractionV1 {
     /// Filter affected explosion positions before block effects and fire.
     pub on_explosion_blocks: unsafe extern "C" fn(Reg, ExplosionBlocksFn) -> i32,
     pub on_item_use_control: unsafe extern "C" fn(Reg, ItemUseControlFn) -> i32,
+    /// Observe actual player recipe result takes after the native screen unlocks.
+    pub on_recipe_taken: unsafe extern "C" fn(Reg, RecipeTakenFn) -> i32,
+    /// Supply additional cell resistance once before explosion rays are traced.
+    pub on_explosion_resistance: unsafe extern "C" fn(Reg, ExplosionResistanceFn) -> i32,
 }
+
+pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
+pub type ExplosionResistanceFn = unsafe extern "C" fn(
+    WorldRef,
+    *mut std::ffi::c_void,
+    unsafe extern "C" fn(*mut std::ffi::c_void, Pos, f32),
+);
 
 /// Borrowed synchronous, read-only placement or destruction decision.
 #[repr(C)]

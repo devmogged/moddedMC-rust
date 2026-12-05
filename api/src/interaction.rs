@@ -397,6 +397,43 @@ pub enum InteractionExtension {
     GlobalBlockPermission,
     ExplosionBlocks,
     ItemUseControl,
+    RecipeTaken,
+    ExplosionResistance,
+}
+
+pub type RecipeTakenCallback = fn(World<'_>, Entity<'_>, &[u8]);
+static RECIPE_TAKEN: OnceLock<RecipeTakenCallback> = OnceLock::new();
+
+unsafe extern "C" fn recipe_taken(world: abi::WorldRef, player: abi::EntityRef, stack: abi::Str) {
+    guard("recipe taken", (), || {
+        if let (Some(callback), Some(world), Some(player)) = (
+            RECIPE_TAKEN.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) {
+            // SAFETY: the host borrows the saved result for this callback.
+            callback(world, player, unsafe { stack.bytes() });
+        }
+    });
+}
+
+pub type ExplosionResistanceCallback = fn(World<'_>) -> Vec<(Pos, f32)>;
+static EXPLOSION_RESISTANCE: OnceLock<ExplosionResistanceCallback> = OnceLock::new();
+
+unsafe extern "C" fn explosion_resistance(
+    world: abi::WorldRef,
+    ctx: *mut std::ffi::c_void,
+    put: unsafe extern "C" fn(*mut std::ffi::c_void, Pos, f32),
+) {
+    guard("explosion resistance", (), || {
+        if let (Some(callback), Some(world)) = (EXPLOSION_RESISTANCE.get(), World::borrowed(world))
+        {
+            for (position, resistance) in callback(world) {
+                // SAFETY: the host's sink and context are borrowed for this call.
+                unsafe { put(ctx, position, resistance) };
+            }
+        }
+    });
 }
 
 /// Global player block permission, including creative operator status.
@@ -1746,6 +1783,14 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),
                 "moddedmc:interaction.explosion_blocks",
             ),
+            InteractionExtension::RecipeTaken => (
+                std::mem::offset_of!(abi::InteractionV1, on_recipe_taken),
+                "moddedmc:interaction.recipe_taken",
+            ),
+            InteractionExtension::ExplosionResistance => (
+                std::mem::offset_of!(abi::InteractionV1, on_explosion_resistance),
+                "moddedmc:interaction.explosion_resistance",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -2137,6 +2182,43 @@ impl Interaction {
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_explosion_blocks).read())(reg.reg, explosion_blocks)
+        })
+    }
+
+    /// Observe a taken recipe result after the Java inventory screen is unlocked.
+    pub fn on_recipe_taken(
+        self,
+        reg: &mut Registry<'_>,
+        callback: RecipeTakenCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::RecipeTaken)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        RECIPE_TAKEN
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_recipe_taken).read())(reg.reg, recipe_taken)
+        })
+    }
+
+    /// Supply additional finite, nonnegative resistance before each explosion.
+    pub fn on_explosion_resistance(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ExplosionResistanceCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::ExplosionResistance)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        EXPLOSION_RESISTANCE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_explosion_resistance).read())(
+                reg.reg,
+                explosion_resistance,
+            )
         })
     }
 
