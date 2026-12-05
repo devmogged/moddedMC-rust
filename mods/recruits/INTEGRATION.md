@@ -788,3 +788,17 @@ error outputs to prime rather than assuming absent gates are code failures.
   corrupt-data rejection, multi-stack currency debit and action permissions.
   CI must validate compilation and execution; the live restart and protection
   behavior has not been exercised in this worktree.
+
+## Commander resupply
+
+`AbstractLeaderEntity.java:229–253,340–349,386–422` and
+`RecruitCommanderUtil.java:173–185` drive forced upkeep at waypoint zero.
+The authored route persists its resupply phase and remaining minimum wait or
+retry delay in an optional backwards-compatible trailer. The leader shares
+its validated block/entity source with its explicit owner group (including
+merged group aliases), stops combat and waits for loaded forced visits to
+finish, with a 50-second minimum and 600-second retry delay. The source's
+absolute average health and morale thresholds bypass that retry delay.
+The owner group is a stock-command approximation of the source's explicit
+army roster; unloaded membership and captain-specific supply control remain
+incomplete. No runtime evidence is claimed here.

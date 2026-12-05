@@ -216,6 +216,26 @@ fn native_container(world: World<'_>, pos: Pos) -> bool {
     })
 }
 
+/// Recheck the commander's source at the first waypoint before sharing it.
+pub(crate) fn commander_target(
+    world: World<'_>,
+    owner: [u8; 16],
+    target: &Upkeep,
+    at: [f64; 3],
+) -> Option<Upkeep> {
+    let location = target_position(world, target)?;
+    if distance(at, location) >= 5000.0
+        || !claim_protection::upkeep_allowed(world, owner, block_at(location))
+        || (target.entity.is_none() && !native_container(world, target.position))
+    {
+        return None;
+    }
+    let mut target = target.clone();
+    target.cooldown = 0;
+    target.forced = true;
+    Some(target)
+}
+
 pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
     let (Some(player), Some(mobs), Some(entities), Some(api)) =
         (command.player, MOBS.get(), ENTITIES.get(), MOB_AI.get())

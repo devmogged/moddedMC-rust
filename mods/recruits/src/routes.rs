@@ -38,6 +38,8 @@ pub(crate) struct ActiveRoute {
     index: usize,
     remaining: u16,
     retreating: bool,
+    resupply_seconds: u16,
+    resupplying: bool,
 }
 
 impl ActiveRoute {
@@ -58,6 +60,8 @@ impl ActiveRoute {
             index,
             remaining: 0,
             retreating: false,
+            resupply_seconds: 0,
+            resupplying: false,
         })
     }
 
@@ -92,6 +96,10 @@ impl ActiveRoute {
             }
             out.extend_from_slice(&point.wait.to_le_bytes());
         }
+        if self.resupplying || self.resupply_seconds != 0 {
+            out.extend_from_slice(&self.resupply_seconds.to_le_bytes());
+            out.push(u8::from(self.resupplying));
+        }
     }
 
     pub(crate) fn decode(raw: &[u8]) -> Option<Self> {
@@ -100,7 +108,16 @@ impl ActiveRoute {
         let index = usize::from(encoded_index & 0x7fff);
         let remaining = u16::from_le_bytes(raw.get(2..4)?.try_into().ok()?);
         let (chunks, remainder) = raw.get(4..)?.as_chunks::<14>();
-        if !remainder.is_empty() || chunks.len() > MAX_POINTS || index >= chunks.len() {
+        let (resupply_seconds, resupplying) = match remainder {
+            [] => (0, false),
+            [lo, hi, phase @ (0 | 1)] => (u16::from_le_bytes([*lo, *hi]), *phase == 1),
+            _ => return None,
+        };
+        if chunks.len() > MAX_POINTS
+            || index >= chunks.len()
+            || resupply_seconds > if resupplying { 50 } else { 600 }
+            || (resupplying && index != 0)
+        {
             return None;
         }
         let mut points = Vec::with_capacity(chunks.len());
@@ -126,12 +143,151 @@ impl ActiveRoute {
             index,
             remaining,
             retreating,
+            resupply_seconds,
+            resupplying,
         })
     }
 
     pub(crate) fn retreating(&self) -> bool {
         self.retreating
     }
+}
+
+// The stock command interface uses explicit owner groups as the loaded squad
+// roster. The default, unassigned group must not be commandeered wholesale.
+fn squad(world: World<'_>, mob: Entity<'_>, leader: &Recruit) -> Vec<i32> {
+    let (Some(owner), Some(group), Some(entities), Some(at)) = (
+        leader.owner,
+        leader.group,
+        ENTITIES.get(),
+        mob.view().map(|v| v.position),
+    ) else {
+        return Vec::new();
+    };
+    if owner == group {
+        return Vec::new();
+    }
+    let selection = crate::groups::resolve_id(world, owner, group);
+    entities
+        .entities_matching(world, at.map(|n| n - 100.), at.map(|n| n + 100.), -1, 0)
+        .into_iter()
+        .filter(|id| {
+            *id != mob.id()
+                && entities
+                    .with_entity(world, *id, |unit| {
+                        unit.flags() & ENTITY_ALIVE != 0
+                            && ai::state(unit).is_some_and(|state| {
+                                selection.matches(&state, owner)
+                                    && state.route.is_none()
+                                    && !crate::special::delivering(&state)
+                            })
+                    })
+                    .unwrap_or(false)
+        })
+        .collect()
+}
+
+fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 3]) -> bool {
+    let (Some(route), Some(owner), Some(source), Some(mobs), Some(entities), Some(api)) = (
+        &state.route,
+        state.owner,
+        &state.upkeep,
+        MOBS.get(),
+        ENTITIES.get(),
+        MOB_AI.get(),
+    ) else {
+        return false;
+    };
+    if route.index != 0 || route.remaining != 0 || route.resupplying {
+        return false;
+    }
+    let Some(target) = crate::upkeep::commander_target(world, owner, source, at) else {
+        return false;
+    };
+    let members = squad(world, mob, state);
+    if route.resupply_seconds != 0 {
+        let mut health = 0.0;
+        let mut morale = 0.0;
+        let mut count = 0.0;
+        for id in &members {
+            let _ = entities.with_entity(world, *id, |unit| {
+                if let (Some((hp, _)), Some(recruit)) = (mobs.health(unit), ai::state(unit)) {
+                    health += f64::from(hp);
+                    morale += f64::from(recruit.morale);
+                    count += 1.0;
+                }
+            });
+        }
+        if count == 0.0 || (health / count >= 25.0 && morale / count >= 40.0) {
+            return false;
+        }
+    }
+    let mut updated = state.clone();
+    let Some(route) = updated.route.as_mut() else {
+        return false;
+    };
+    route.resupplying = true;
+    route.resupply_seconds = 50;
+    route.retreating = false;
+    updated.upkeep = Some(target.clone());
+    if !mobs.set_state(mob, &updated.encode()) {
+        return false;
+    }
+    let _ = api.set_target(world, mob, None);
+    for id in members {
+        let _ = entities.with_entity(world, id, |unit| {
+            let Some(mut member) = ai::state(unit) else {
+                return;
+            };
+            member.order = Order::Wander;
+            member.move_target = None;
+            member.formation = None;
+            member.target_order = None;
+            member.upkeep = Some(target.clone());
+            if mobs.set_state(unit, &member.encode()) {
+                api.stop(unit);
+                let _ = api.set_target(world, unit, None);
+            }
+        });
+    }
+    true
+}
+
+pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
+    let (Some(mobs), Some(entities), Some(mut state)) =
+        (MOBS.get(), ENTITIES.get(), ai::state(mob))
+    else {
+        return;
+    };
+    let Some(route) = &state.route else { return };
+    let pending = |recruit: &Recruit| recruit.upkeep.as_ref().is_some_and(|target| target.forced);
+    if route.resupply_seconds == 0 && !route.resupplying {
+        return;
+    }
+    let completed = route.resupplying
+        && route.resupply_seconds <= 1
+        && !pending(&state)
+        && !squad(world, mob, &state).into_iter().any(|id| {
+            entities
+                .with_entity(world, id, |unit| {
+                    ai::state(unit).is_some_and(|state| pending(&state))
+                })
+                .unwrap_or(false)
+        });
+    let Some(route) = state.route.as_mut() else {
+        return;
+    };
+    if completed {
+        route.resupplying = false;
+        route.resupply_seconds = 600;
+        route.retreating = false;
+        route.arrive();
+    } else if route.resupply_seconds != 0 {
+        route.resupply_seconds -= 1;
+    } else {
+        return;
+    }
+    let _ = mobs.set_state(mob, &state.encode());
 }
 
 // AbstractLeaderEntity.hurt: retreat below a quarter of maximum health.
@@ -143,7 +299,7 @@ pub(crate) fn retreat_if_needed(world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(route) = state.route.as_mut() else {
         return false;
     };
-    if route.retreating {
+    if route.retreating || route.resupplying {
         return true;
     }
     if !mobs
@@ -180,8 +336,15 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
         ai.stop(mob);
         return false;
     }
+    if crate::upkeep::needs_visit(world, mob, state) {
+        return false;
+    }
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
         return true;
+    }
+    if route.resupplying {
+        ai.stop(mob);
+        return false;
     }
     if phase != goal_phase::START && (phase != goal_phase::TICK || !tick_count().is_multiple_of(20))
     {
@@ -206,6 +369,9 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
     } else {
         ai.stop(mob);
         if phase == goal_phase::TICK {
+            if begin_resupply(world, mob, state, position) {
+                return false;
+            }
             let mut updated = state.clone();
             if let Some(route) = updated.route.as_mut() {
                 if route.retreating && route.index == 0 {
@@ -801,5 +967,29 @@ mod tests {
         route.arrive();
         assert_eq!(route.index, 0);
         assert_eq!(route.remaining, 0);
+    }
+
+    #[test]
+    fn resupply_phase_and_cooldown_survive_route_reload() {
+        let mut route = ActiveRoute::new(
+            vec![Waypoint {
+                position: [0, 64, 0],
+                wait: 0,
+            }],
+            [0., 64., 0.],
+        )
+        .unwrap();
+        let mut legacy = Vec::new();
+        route.encode(&mut legacy);
+        assert_eq!(ActiveRoute::decode(&legacy), Some(route.clone()));
+        for (seconds, resupplying) in [(50, true), (0, true), (600, false)] {
+            route.resupply_seconds = seconds;
+            route.resupplying = resupplying;
+            let mut raw = Vec::new();
+            route.encode(&mut raw);
+            assert_eq!(ActiveRoute::decode(&raw), Some(route.clone()));
+        }
+        legacy.extend_from_slice(&[51, 0, 1]);
+        assert!(ActiveRoute::decode(&legacy).is_none());
     }
 }

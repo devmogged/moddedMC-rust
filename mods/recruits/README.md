@@ -397,6 +397,13 @@ the pending visit without forgetting the destination. Prepaid wages are
 credited before collecting the shortfall, and owners receive supply failure
 messages. The assignment persists across reloads and is cleared on ownership
 changes.
+An authored patrol route also uses its first waypoint as a resupply stop when
+the leader's assigned source is within about 71 blocks. The leader shares the
+source with living loaded recruits in its explicit owner group, clears combat
+targets and waits at least 50 seconds for forced visits to finish. A ten-minute
+retry delay is bypassed for squads averaging under 25 health or 40 morale.
+The unassigned default group is excluded; assign the leader and its squad to
+the same named or banner group before starting the route.
 Single chests, barrels, shulker boxes, droppers, dispensers, chest boats,
 container minecarts, and chested donkeys and mules are supported.
 Single chest visits open the native lid and play its sound for 30 ticks on

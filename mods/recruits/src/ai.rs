@@ -2208,6 +2208,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             if phase == goal_phase::TICK && tick_count().is_multiple_of(20) {
                 crate::upkeep::advance(world, mob);
+                if state.route.is_some() {
+                    crate::routes::tick_resupply(world, mob);
+                }
             }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
