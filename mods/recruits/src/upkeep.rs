@@ -34,6 +34,11 @@ pub(crate) struct Upkeep {
 }
 
 impl Upkeep {
+    pub(crate) fn finish_visit(&mut self) {
+        self.cooldown = COOLDOWN;
+        self.forced = false;
+    }
+
     pub fn encode(&self, bytes: &mut Vec<u8>) {
         for value in [self.position.x, self.position.y, self.position.z] {
             bytes.extend_from_slice(&value.to_le_bytes());
@@ -389,7 +394,8 @@ fn needs_visit(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     {
         return false;
     }
-    target.forced || wages_due(state)
+    target.forced
+        || wages_due(state)
         || (target.cooldown == 0
             && state.food_reserve.is_empty()
             && mobs.health(mob).is_some_and(|(health, maximum)| {
@@ -579,8 +585,7 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
     if let Some(mut current) = ai::state(mob)
         && let Some(upkeep) = &mut current.upkeep
     {
-        upkeep.cooldown = COOLDOWN;
-        upkeep.forced = false;
+        upkeep.finish_visit();
         let _ = mobs.set_state(mob, &current.encode());
     }
 }
@@ -681,5 +686,20 @@ mod tests {
         assert_eq!(Upkeep::decode(&bytes), Some(destination));
         bytes.pop();
         assert!(Upkeep::decode(&bytes).is_none());
+    }
+
+    #[test]
+    fn movement_cancels_forced_visit_without_losing_destination() {
+        let mut destination = Upkeep {
+            position: Pos { x: 0, y: 64, z: 0 },
+            dimension: "minecraft:overworld".into(),
+            cooldown: 0,
+            forced: true,
+            entity: Some([9; 16]),
+        };
+        destination.finish_visit();
+        assert_eq!(destination.cooldown, COOLDOWN);
+        assert!(!destination.forced);
+        assert_eq!(destination.entity, Some([9; 16]));
     }
 }

@@ -1380,6 +1380,9 @@ pub(crate) fn banner_color(id: &str) -> Option<u8> {
 // A move uses state 0 (137-141), so repeating Wander preserves its destination.
 // AbstractRecruitEntity.java:1005-1012 converts state 4 to 3, so hold-here can refresh.
 fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
+    if let Some(upkeep) = &mut recruit.upkeep {
+        upkeep.finish_visit();
+    }
     recruit.route = None;
     recruit.formation = None;
     recruit.target_order = None;
@@ -1399,6 +1402,9 @@ fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f
 // AbstractRecruitEntity.java:999-1003:
 // assigning a new hold post also cancels the previous move destination.
 fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
+    if let Some(upkeep) = &mut recruit.upkeep {
+        upkeep.finish_visit();
+    }
     recruit.route = None;
     recruit.formation = None;
     recruit.target_order = None;

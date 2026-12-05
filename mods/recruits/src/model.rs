@@ -644,6 +644,9 @@ impl Recruit {
     }
 
     pub fn cycle_order(&mut self, at: [f64; 3]) {
+        if let Some(upkeep) = &mut self.upkeep {
+            upkeep.finish_visit();
+        }
         self.route = None;
         self.formation = None;
         self.target_order = None;
@@ -675,6 +678,9 @@ impl Recruit {
     }
 
     pub fn move_to(&mut self, target: [i32; 3]) {
+        if let Some(upkeep) = &mut self.upkeep {
+            upkeep.finish_visit();
+        }
         self.route = None;
         self.formation = None;
         self.target_order = None;

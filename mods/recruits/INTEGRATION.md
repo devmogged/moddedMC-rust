@@ -449,7 +449,9 @@ Do not report any tests run until their actual output is inspected.
   inventory; unresolved loot, passengers and unavailable checkpoints reject.
   Assigning an upkeep target forces a visit even with food in reserve and
   clears the current combat target (CommandEvents.java:710–724). The pending
-  visit survives reload and clears after transfer. Chest animation remains a gap.
+  visit survives reload and clears after transfer. Movement orders cancel a
+  manual visit and restore its cooldown without deleting the assigned source
+  (CommandEvents.java:183–190,302–306). Chest animation remains a gap.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the restart-time `FoodBlackList` string
   array in `server.json` (defaults: poisonous potato, spider eye and pufferfish).
