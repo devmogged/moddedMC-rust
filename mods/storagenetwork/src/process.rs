@@ -770,7 +770,11 @@ mod tests {
         assert!(policy.process.escrow.is_none());
         assert_eq!(policy.process.phase, ProcessPhase::Importing);
         assert_eq!(policy.process.pending, 1);
-        for (slot, saved) in machine.bins[&(process.target, 1)].iter().take(2).enumerate() {
+        for (slot, saved) in machine.bins[&(process.target, 1)]
+            .iter()
+            .take(2)
+            .enumerate()
+        {
             let saved = saved
                 .as_ref()
                 .and_then(|bytes| Stack::parse(bytes))
