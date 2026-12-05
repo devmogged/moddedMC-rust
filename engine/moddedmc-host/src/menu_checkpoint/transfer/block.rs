@@ -556,6 +556,80 @@ fn settle_content_entities_with(
     Ok(())
 }
 
+/// Pin native cells and exact content participants together. The caller
+/// must hold any additional native inventory lock until its journal decision
+/// is retired. The supplied storage handles only the content participants;
+/// the caller layers its native storage adapter over it.
+pub(crate) fn with_mixed_content(
+    world: &World,
+    native_positions: &[BlockPos],
+    cells: &[ContentEntitySettlement],
+    operation: impl FnOnce(
+        &Server,
+        &str,
+        &mut [BlockCellCheckpoint<'_>],
+        Vec<Edit>,
+        &mut dyn Storage,
+    ) -> bool,
+) -> bool {
+    if native_positions.is_empty() || crate::saved_data::external_checkpoint().is_some() {
+        return false;
+    }
+    let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {
+        return false;
+    };
+    let Ok(edits) = settlement_edits(&dimension, cells) else {
+        return false;
+    };
+    if edits.is_empty() {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let Some(gate) = world.try_entity_checkpoint() else {
+        return false;
+    };
+    let cells = cells
+        .iter()
+        .map(|cell| CellSettlement {
+            position: cell.position,
+            expected: cell.expected.clone(),
+            replacement: CellImage {
+                state: cell.expected.state,
+                entity: Some(cell.replacement.clone()),
+            },
+        })
+        .collect::<Vec<_>>();
+    let positions = native_positions
+        .iter()
+        .copied()
+        .chain(cells.iter().map(|cell| cell.position))
+        .collect::<Vec<_>>();
+    let result = world.with_block_checkpoints(&gate, &positions, |checkpoints| {
+        let (native, content) = checkpoints.split_at_mut(native_positions.len());
+        for (checkpoint, cell) in content.iter().zip(&cells) {
+            if checkpoint.snapshot().as_ref() != Some(&cell.expected)
+                || wait(&server, checkpoint.flush()).is_err()
+            {
+                return false;
+            }
+        }
+        let mut storage = MultiCellStorage {
+            server: &server,
+            checkpoints: content,
+            dimension: &dimension,
+            cells: &cells,
+        };
+        operation(&server, &dimension, native, edits, &mut storage)
+    });
+    drop(gate);
+    result.is_some_and(|(applied, changes)| {
+        debug_assert!(changes.is_empty());
+        applied
+    })
+}
+
 /// Settle a native-selected plain cell and the caller's exact source debit
 /// together. The placement pipeline is responsible for validating and
 /// publishing the selected native state; this function never selects a state.

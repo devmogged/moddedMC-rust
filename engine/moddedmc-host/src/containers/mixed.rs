@@ -1,0 +1,346 @@
+//! Exact native inventory deltas paired with registered content entity edits.
+use super::{
+    Handler,
+    archive_insert::{NativeStorage, insert_trial, items, supported},
+    same_stack,
+};
+use crate::{
+    content::{block_pos, world},
+    menu_checkpoint::transfer::{
+        Edit, Target, Transfer,
+        block::{decode_participant, wait, with_mixed_content},
+    },
+    saved_data::{self, TransferOutcome},
+    stacks::read_stack,
+};
+use moddedmc_api::abi::{self, NO_FACE, Pos, Str, WorldRef};
+use pumpkin_core::{block::entities::BlockEntity, world::World};
+use pumpkin_data::{
+    BlockDirection, BlockStateId,
+    block_properties::{BlockProperties, ChestLikeProperties, ChestType},
+    item_stack::ItemStack,
+};
+use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
+use pumpkin_util::math::position::BlockPos;
+use pumpkin_world::level::SyncChunk;
+use std::sync::Arc;
+
+pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
+    size: size_of::<abi::MixedItemTransferV1>(),
+    compare,
+};
+
+fn extract_trial(
+    handler: &Handler,
+    slot: usize,
+    expected: &ItemStack,
+    moved: &ItemStack,
+    before: &NbtCompound,
+    current: &[ItemStack],
+    trial: &mut [ItemStack],
+) -> Option<NbtCompound> {
+    let stack = current.get(slot)?;
+    if !supported(before)
+        || before.get_list("Items") != Some(items(current).as_slice())
+        || !same_stack(stack, expected)
+        || stack.is_empty()
+        || moved.is_empty()
+        || !stack.are_items_and_components_equal(moved)
+        || moved.item_count > stack.item_count
+        || handler.face().is_some_and(|face| {
+            !handler
+                .container
+                .can_take_item_through_face(slot, stack, face)
+        })
+    {
+        return None;
+    }
+    trial.get_mut(slot)?.decrement(moved.item_count);
+    let mut after = before.clone();
+    after.put("Items", NbtTag::List(items(trial)));
+    Some(after)
+}
+
+struct NativeCell {
+    position: BlockPos,
+    state: BlockStateId,
+    entity: Arc<dyn BlockEntity>,
+    chunk: SyncChunk,
+}
+
+impl NativeCell {
+    fn capture(world: &World, position: BlockPos) -> Option<Self> {
+        let state = world.get_block_state_id_if_loaded(&position)?;
+        let entity = world.get_block_entity(&position)?;
+        // Do not unpack deferred loot or invoke a native placement/output hook.
+        let mut image = NbtCompound::new();
+        entity.write_internal(&mut image);
+        if !supported(&image) || entity.has_loot_table() {
+            return None;
+        }
+        let chunk = world
+            .level
+            .read_chunk_sync(&position.chunk_position(), Arc::clone)?;
+        Some(Self {
+            position,
+            state,
+            entity,
+            chunk,
+        })
+    }
+
+    /// Check the topology and live identity again inside the pinned world fence.
+    fn still_live(&self, world: &World) -> bool {
+        let (chunk_pos, relative) = self.position.chunk_and_chunk_relative_position();
+        self.chunk.section.get_block_absolute_y(
+            relative.x as usize,
+            relative.y,
+            relative.z as usize,
+        ) == Some(self.state)
+            && world
+                .block_entities
+                .get(&chunk_pos)
+                .and_then(|entities| entities.get(&self.position).cloned())
+                .is_some_and(|live| Arc::ptr_eq(&live, &self.entity))
+            && !world
+                .custom_block_entity_data
+                .get(&self.position)
+                .is_some_and(|data| !data.is_empty())
+            && !self.entity.has_loot_table()
+    }
+}
+
+/// Resolve the same right-before-left order as vanilla CompoundContainer,
+/// without invoking the ordinary loot-generating chest handler.
+fn resolve(
+    world: &World,
+    position: BlockPos,
+    expected_state: u32,
+    face: u8,
+    logical: u32,
+) -> Option<(Vec<NativeCell>, usize, Handler, usize)> {
+    let side = if face == NO_FACE {
+        None
+    } else {
+        Some(*BlockDirection::all().get(usize::from(face))?)
+    };
+    let first = NativeCell::capture(world, position)?;
+    if first.state.as_u32() != expected_state {
+        return None;
+    }
+    let block = first.state.to_block();
+    let mut cells = vec![first];
+    if ChestLikeProperties::handles_block_id(block.id) {
+        let props = ChestLikeProperties::from_state_id(cells[0].state);
+        let direction = match props.r#type {
+            ChestType::Single => None,
+            ChestType::Left => Some(props.facing.rotate_clockwise()),
+            ChestType::Right => Some(props.facing.rotate_counter_clockwise()),
+        };
+        if let Some(direction) = direction {
+            let other = NativeCell::capture(world, position.offset(direction.to_offset()))?;
+            if other.state.to_block().id != block.id {
+                return None;
+            }
+            let other_props = ChestLikeProperties::from_state_id(other.state);
+            if other_props.facing != props.facing
+                || !matches!(
+                    (props.r#type, other_props.r#type),
+                    (ChestType::Left, ChestType::Right) | (ChestType::Right, ChestType::Left)
+                )
+            {
+                return None;
+            }
+            cells.push(other);
+            // Both halves remain pinned, even when only one is being edited.
+            if props.r#type == ChestType::Left {
+                cells.swap(0, 1);
+            }
+        }
+    }
+    let mut logical = logical;
+    for (index, cell) in cells.iter().enumerate() {
+        let handler = Handler {
+            container: cell.entity.clone().get_container()?,
+            side,
+        };
+        let count = u32::try_from(handler.slots()).ok()?;
+        if logical < count {
+            let physical = handler.slot(logical)?;
+            return Some((cells, index, handler, physical));
+        }
+        logical -= count;
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn compare(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    expected_state: u32,
+    expected: Str,
+    moved: Str,
+    insert: bool,
+    entities: *const abi::ContentEntityEdit,
+    count: usize,
+) -> bool {
+    if raw.is_null()
+        || entities.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+        || (expected.len != 0 && expected.ptr.is_null())
+        || moved.len == 0
+        || moved.ptr.is_null()
+    {
+        return false;
+    }
+    let expected = if expected.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else if let Some(stack) = read_stack(expected).filter(|stack| !stack.is_empty()) {
+        stack
+    } else {
+        return false;
+    };
+    let Some(moved) = read_stack(moved).filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    // SAFETY: the ABI caller borrows the world and initialized edit array for this call.
+    let (Some(world), entities) = (unsafe { world(raw) }, unsafe {
+        std::slice::from_raw_parts(entities, count)
+    }) else {
+        return false;
+    };
+    let Some(content) = entities
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let Some((native, index, handler, physical)) =
+        resolve(world, block_pos(position), expected_state, face, slot)
+    else {
+        return false;
+    };
+    let positions = native.iter().map(|cell| cell.position).collect::<Vec<_>>();
+    let cell = &native[index];
+    let path = saved_data::world_save_path(world);
+    let applied = with_mixed_content(
+        world,
+        &positions,
+        &content,
+        |server, dimension, checkpoints, edits, other| {
+            if !native.iter().all(|cell| cell.still_live(world)) {
+                return false;
+            }
+            let mut before = NbtCompound::new();
+            cell.entity.write_internal(&mut before);
+            let target = Target::Block {
+                dimension: dimension.to_owned(),
+                pos: [cell.position.0.x, cell.position.0.y, cell.position.0.z],
+            };
+            let checkpoint = &checkpoints[index];
+            handler
+                .container
+                .try_update_inventory(&mut |current, trial| {
+                    let after = if insert {
+                        insert_trial(
+                            &handler, physical, &expected, &moved, &before, current, trial,
+                        )
+                    } else {
+                        extract_trial(
+                            &handler, physical, &expected, &moved, &before, current, trial,
+                        )
+                    };
+                    let Some(after) = after else {
+                        return false;
+                    };
+                    let mut decision = Transfer {
+                        id: uuid::Uuid::new_v4(),
+                        edits: edits.clone(),
+                    };
+                    decision.edits.push(Edit {
+                        target: target.clone(),
+                        before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
+                        after: Some(Nbt::from(after).write_canonical().to_vec()),
+                    });
+                    let Ok(mut records) = cell.chunk.pending_block_entities.lock() else {
+                        return false;
+                    };
+                    records.insert(cell.position, before.clone());
+                    drop(records);
+                    if wait(server, checkpoint.flush()).is_err() {
+                        return false;
+                    }
+                    let mut storage = NativeStorage {
+                        server,
+                        checkpoint,
+                        chunk: &cell.chunk,
+                        position: cell.position,
+                        target: target.clone(),
+                        other: &mut *other,
+                    };
+                    match saved_data::commit_transfer(&path, &decision, &mut storage) {
+                        TransferOutcome::Rejected(_) => false,
+                        TransferOutcome::Applied => true,
+                        TransferOutcome::CommittedPending(_) => {
+                            saved_data::fail_stop("mixed native item transfer requires recovery")
+                        }
+                    }
+                })
+        },
+    );
+    if applied {
+        handler.container.mark_dirty();
+    }
+    applied
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_core::block::entities::chest::ChestBlockEntity;
+    use pumpkin_data::{data_component_impl::CustomNameImpl, item::Item};
+    use pumpkin_inventory::inventory::Inventory;
+    use pumpkin_util::text::TextComponent;
+
+    #[test]
+    fn extraction_requires_exact_count_components_and_keeps_other_slots() {
+        let chest = Arc::new(ChestBlockEntity::new(BlockPos::new(1, 64, 2)));
+        let mut marked = ItemStack::new(11, &Item::DIAMOND);
+        marked.set_data_component(CustomNameImpl {
+            name: TextComponent::text("exact"),
+        });
+        chest.set_stack(0, marked.clone());
+        chest.set_stack(1, ItemStack::new(8, &Item::IRON_INGOT));
+        let mut before = NbtCompound::new();
+        chest.write_internal(&mut before);
+        let handler = Handler {
+            container: chest.clone(),
+            side: None,
+        };
+        assert!(chest.try_update_inventory(&mut |current, trial| {
+            for (expected, moved) in [
+                (marked.copy_with_count(10), marked.copy_with_count(4)),
+                (marked.clone(), ItemStack::new(4, &Item::DIAMOND)),
+                (marked.clone(), marked.copy_with_count(12)),
+            ] {
+                assert!(
+                    extract_trial(&handler, 0, &expected, &moved, &before, current, trial)
+                        .is_none()
+                );
+                assert!(same_stack(&trial[0], &marked));
+            }
+            let moved = marked.copy_with_count(4);
+            let after =
+                extract_trial(&handler, 0, &marked, &moved, &before, current, trial).unwrap();
+            assert_eq!(after.get_list("Items"), Some(items(trial).as_slice()));
+            assert!(same_stack(&trial[0], &marked.copy_with_count(7)));
+            assert_eq!(trial[1].item_count, 8);
+            true
+        }));
+        assert!(same_stack(&chest.get_stack(0), &marked.copy_with_count(7)));
+    }
+}

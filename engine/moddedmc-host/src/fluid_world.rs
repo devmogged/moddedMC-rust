@@ -1,7 +1,7 @@
 //! Loaded fluid cells and scheduled ticks for drop-in mods.
 
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
-use moddedmc_api::services::fluid_handlers::{Table, TankVisit};
+use moddedmc_api::services::fluid_handlers::{PLAN_VERSION, PlanTable, Table, TankVisit};
 use pumpkin_data::{
     Block, BlockDirection, BlockState, BlockStateId, HorizontalFacingExt,
     block_properties::{WaterCauldronLikeProperties, blocks_movement},
@@ -24,6 +24,202 @@ pub static FLUID_HANDLERS: Table = Table {
     query: query_tanks,
     transfer: transfer_fluid,
 };
+
+pub static MIXED_FLUID_TRANSFER: abi::MixedFluidTransferV1 = abi::MixedFluidTransferV1 {
+    size: size_of::<abi::MixedFluidTransferV1>(),
+    compare: compare_mixed,
+};
+
+fn plan_provider(block: &str) -> Option<&'static PlanTable> {
+    let (namespace, _) = block.split_once(':')?;
+    if namespace == "minecraft" || namespace == "moddedmc" {
+        return None;
+    }
+    let raw = crate::services::lookup(&format!("{namespace}:fluid_transfer_plan"), PLAN_VERSION);
+    // SAFETY: published service tables have an immutable readable size header.
+    if raw.is_null() || unsafe { raw.cast::<usize>().read() } < size_of::<PlanTable>() {
+        return None;
+    }
+    // SAFETY: the owner-scoped service name identifies this size-checked table.
+    unsafe { raw.cast::<PlanTable>().as_ref() }
+}
+
+fn exact_world_transfer(
+    state: BlockStateId,
+    id: &str,
+    amount: u32,
+    insert: bool,
+) -> Option<BlockStateId> {
+    // Filling a flowing cell requires a block-added fluid callback, which
+    // the journal cannot replay. Only cauldron fills and source drains are
+    // admitted until scheduled fluid placement is itself journaled.
+    if insert
+        && !matches!(
+            state.to_block().name,
+            "cauldron" | "water_cauldron" | "lava_cauldron"
+        )
+    {
+        return None;
+    }
+    let (_, stored) = world_tank(state)?;
+    let (next, accepted) = if let Some((fluid, _)) = fluid_at_state(state) {
+        native_transfer(fluid, stored, id, amount, insert)?
+    } else {
+        vanilla_transfer(state, id, amount, insert)?
+    };
+    (accepted == amount && amount != 0).then_some(next)
+}
+
+#[cfg(test)]
+#[test]
+fn mixed_world_fluid_requires_exact_representable_amounts() {
+    let empty = Block::CAULDRON.default_state.id;
+    let one = water_level(1);
+    let two = water_level(2);
+    let full = water_level(3);
+    assert_eq!(exact_world_transfer(empty, WATER, 333, true), Some(one));
+    assert_eq!(exact_world_transfer(empty, WATER, 334, true), None);
+    assert_eq!(exact_world_transfer(two, WATER, 334, true), Some(full));
+    assert_eq!(exact_world_transfer(full, WATER, 334, false), Some(two));
+    assert_eq!(exact_world_transfer(full, WATER, 333, false), None);
+    assert_eq!(exact_world_transfer(full, LAVA, 1000, false), None);
+    assert_eq!(exact_world_transfer(full, WATER, 1, true), None);
+    assert_eq!(
+        exact_world_transfer(Block::WATER.default_state.id, WATER, 1000, false),
+        Some(BlockStateId::AIR)
+    );
+    assert_eq!(
+        exact_world_transfer(Block::WATER.default_state.id, WATER, 1000, true),
+        None
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn compare_mixed(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    expected_state: u32,
+    incarnation: u64,
+    expected_entity: Str,
+    fluid: Str,
+    components: Str,
+    amount: u32,
+    insert: bool,
+    entities: *const abi::ContentEntityEdit,
+    count: usize,
+) -> bool {
+    use crate::menu_checkpoint::transfer::block::{
+        decode_participant, settle_content_entities, settle_placement,
+    };
+    let max = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - usize::from(incarnation != 0);
+    if raw.is_null()
+        || entities.is_null()
+        || !(1..=max).contains(&count)
+        || face >= 6
+        || amount == 0
+        || fluid.len == 0
+        || fluid.len > 1024
+        || fluid.ptr.is_null()
+        || components.len > abi::MAX_STACK_BYTES
+        || (components.len != 0 && components.ptr.is_null())
+        || expected_entity.len > abi::MAX_BLOCK_ENTITY_BYTES
+        || (expected_entity.len != 0 && expected_entity.ptr.is_null())
+    {
+        return false;
+    }
+    // SAFETY: all descriptors are borrowed for this synchronous call.
+    let (Some(world), id, entities) = (unsafe {
+        (
+            world(raw),
+            fluid.str(),
+            std::slice::from_raw_parts(entities, count),
+        )
+    }) else {
+        return false;
+    };
+    if id.is_empty() || !id.contains(':') {
+        return false;
+    }
+    let Some(state) = world.get_block_state_id_if_loaded(&block_pos(pos)) else {
+        return false;
+    };
+    if state.as_u32() != expected_state {
+        return false;
+    }
+    let Some(mut cells) = entities
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    if !cells
+        .iter()
+        .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    if world_tank(state).is_some() {
+        if incarnation != 0 || expected_entity.len != 0 || components.len != 0 {
+            return false;
+        }
+        let Some(next) = exact_world_transfer(state, id, amount, insert) else {
+            return false;
+        };
+        let Ok(changes) = settle_placement(world, &cells, block_pos(pos), state, next) else {
+            return false;
+        };
+        for change in changes {
+            change.publish(world);
+        }
+        return true;
+    }
+    if incarnation == 0 || expected_entity.len == 0 {
+        return false;
+    }
+    let Some(table) = plan_provider(state.to_block().name) else {
+        return false;
+    };
+    let mut plan = crate::containers::PlannedEntity::default();
+    let sink = Sink {
+        ctx: (&raw mut plan).cast(),
+        put: crate::containers::collect_plan,
+    };
+    // SAFETY: this pure planner receives only borrowed images and a live sink.
+    if !unsafe {
+        (table.plan)(
+            expected_state,
+            face,
+            expected_entity,
+            fluid,
+            components,
+            amount,
+            insert,
+            sink,
+        )
+    } || plan.invalid
+    {
+        return false;
+    }
+    let Some(bytes) = plan.bytes else {
+        return false;
+    };
+    let Some(provider) = decode_participant(&abi::ContentEntityEdit {
+        position: pos,
+        state: expected_state,
+        incarnation,
+        expected: expected_entity,
+        replacement: Str::new(&bytes),
+    }) else {
+        return false;
+    };
+    if provider.expected.entity.as_ref() == Some(&provider.replacement) {
+        return false;
+    }
+    cells.push(provider);
+    settle_content_entities(world, &cells).is_ok()
+}
 
 const WATER: &str = "minecraft:water";
 const LAVA: &str = "minecraft:lava";

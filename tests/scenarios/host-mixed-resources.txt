@@ -1,0 +1,56 @@
+# Both directions across native inventories and fluid cells; restart conservation.
+mods target/fixtures/host-2000/mods/mixed_resource_probe.mmc
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 1 150 1 if loaded 6 150 3
+cmd fill 0 149 0 8 149 4 minecraft:stone
+cmd fill 0 150 0 8 152 4 minecraft:air
+cmd setblock 1 150 1 mixed_resource_probe:ledger
+cmd data merge block 1 150 1 {ItemsCount:10,Fluid:2000}
+cmd setblock 2 150 3 minecraft:barrel
+cmd setblock 3 150 3 minecraft:chest[facing=north,type=left]
+cmd setblock 4 150 3 minecraft:chest[facing=north,type=right]
+cmd setblock 5 150 3 minecraft:cauldron
+cmd setblock 6 150 3 mixed_resource_probe:tank
+cmd data merge block 6 150 3 {Amount:0}
+cmd mixed_insert
+await 30 mixed resource probe tag=1 passed=true
+await-cmd 10 block data: 6$ && data get block 1 150 1 ItemsCount
+await-cmd 10 block data: 4$ && data get block 2 150 3 Items[0].count
+await-cmd 10 Durable Diamond && data get block 2 150 3 Items[0].components
+cmd mixed_extract
+await 30 mixed resource probe tag=2 passed=true
+await-cmd 10 block data: 8$ && data get block 1 150 1 ItemsCount
+await-cmd 10 block data: 2$ && data get block 2 150 3 Items[0].count
+cmd mixed_double
+await 30 mixed resource probe tag=3 passed=true
+await-cmd 10 block data: 6$ && data get block 1 150 1 ItemsCount
+await-cmd 10 block data: 2$ && data get block 3 150 3 Items[0].count
+cmd mixed_cauldron_fill
+await 30 mixed resource probe tag=4 passed=true
+await-cmd 10 block data: 1667$ && data get block 1 150 1 Fluid
+await-cmd 10 Test passed && execute if block 5 150 3 minecraft:water_cauldron[level=1]
+cmd mixed_cauldron_drain
+await 30 mixed resource probe tag=5 passed=true
+await-cmd 10 block data: 2000$ && data get block 1 150 1 Fluid
+await-cmd 10 Test passed && execute if block 5 150 3 minecraft:cauldron
+cmd mixed_tank_fill
+await 30 mixed resource probe tag=6 passed=true
+await-cmd 10 block data: 1500$ && data get block 1 150 1 Fluid
+await-cmd 10 block data: 500$ && data get block 6 150 3 Amount
+cmd mixed_tank_drain
+await 30 mixed resource probe tag=7 passed=true
+await-cmd 10 block data: 2000$ && data get block 1 150 1 Fluid
+await-cmd 10 block data: 0$ && data get block 6 150 3 Amount
+stop
+start
+cmd forceload add 0 0
+await-cmd 30 block data: 6$ && data get block 1 150 1 ItemsCount
+await-cmd 10 block data: 2$ && data get block 2 150 3 Items[0].count
+await-cmd 10 Durable Diamond && data get block 2 150 3 Items[0].components
+await-cmd 10 block data: 2$ && data get block 3 150 3 Items[0].count
+await-cmd 10 block data: 2000$ && data get block 1 150 1 Fluid
+await-cmd 10 block data: 0$ && data get block 6 150 3 Amount
+await-cmd 10 Test passed && execute if block 5 150 3 minecraft:cauldron
+reject (?i)panicked
+stop

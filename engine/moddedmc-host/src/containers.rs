@@ -44,6 +44,7 @@ use crate::{
 mod archive_insert;
 mod ground_insert;
 pub use archive_insert::JOURNALED_TRANSFER;
+mod mixed;
 pub use archive_insert::extract_to;
 #[cfg(test)]
 pub use archive_insert::native_move_decision;
@@ -53,6 +54,7 @@ pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
 pub use ground_insert::GROUND_INSERT;
 #[cfg(test)]
 pub use ground_insert::debit;
+pub use mixed::MIXED_ITEM_TRANSFER;
 
 /// The container behind `NeoForge`'s `Capabilities.ItemHandler.BLOCK` and the side it was asked for.
 struct Handler {
@@ -1078,12 +1080,12 @@ pub fn commit_journal_insert(
 }
 
 #[derive(Default)]
-struct PlannedEntity {
-    bytes: Option<Vec<u8>>,
-    invalid: bool,
+pub(crate) struct PlannedEntity {
+    pub(crate) bytes: Option<Vec<u8>>,
+    pub(crate) invalid: bool,
 }
 
-unsafe extern "C" fn collect_plan(ctx: *mut c_void, key: u64, bytes: Str) {
+pub(crate) unsafe extern "C" fn collect_plan(ctx: *mut c_void, key: u64, bytes: Str) {
     // SAFETY: the caller supplies a live PlannedEntity for this synchronous sink.
     let plan = unsafe { &mut *ctx.cast::<PlannedEntity>() };
     if key != 0
