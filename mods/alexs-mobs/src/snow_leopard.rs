@@ -169,6 +169,7 @@ struct State {
     rest: Rest,
     rest_ticks: u16,
     hunt: Hunt,
+    sneaking: bool,
     vantage: Option<[f64; 3]>,
     jump_cooldown: u8,
     swipe: u8,
@@ -185,6 +186,7 @@ impl Default for State {
             rest: Rest::Awake,
             rest_ticks: 0,
             hunt: Hunt::Direct,
+            sneaking: false,
             vantage: None,
             jump_cooldown: 0,
             swipe: 0,
@@ -243,11 +245,13 @@ impl State {
         };
         self.vantage = None;
         self.jump_cooldown = 0;
+        self.sneaking = false;
     }
     fn reset_hunt(&mut self) {
         self.hunt = Hunt::Direct;
         self.vantage = None;
         self.jump_cooldown = 0;
+        self.sneaking = false;
     }
     fn consume_hit(&mut self, hit: i32, age: i32) -> bool {
         if hit == self.last_hit || age.saturating_sub(hit) > 100 {
@@ -546,8 +550,8 @@ fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
         Hunt::Stalk => {
             if s.vantage.is_none_or(|p| dist2(p, tv.position) > 250.) {
                 s.vantage = vantage(world, v.position, tv.position);
-            }
-            if let Some(p) = s.vantage {
+            } else if let Some(p) = s.vantage {
+                s.sneaking = true;
                 ai.walk_to(mob, p, 1.);
                 if dist2(v.position, p) < 9. && sight {
                     s.hunt = Hunt::Leap;
@@ -557,10 +561,16 @@ fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
         }
         Hunt::Leap => {
             ai.look_at(mob, tv.position);
+            mob.change(&EntityChange {
+                mask: entities::SET_BODY_YAW,
+                body_yaw: v.yaw,
+                ..Default::default()
+            });
             if distance < 3. && sight {
                 ai.attack(world, mob, t.id(), damage * 2.5);
                 s.reset_hunt();
             } else if v.on_ground && s.jump_cooldown == 0 {
+                s.sneaking = false;
                 s.jump_cooldown = 10 + super::random(10) as u8;
                 mob.change(&EntityChange {
                     mask: entities::SET_MOTION,
@@ -570,6 +580,7 @@ fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
             }
         }
         Hunt::Direct => {
+            s.sneaking = false;
             ai.walk_to(mob, tv.position, 1.);
             ai.look_at(mob, tv.position);
             let frame = s.next_swipe(distance < 3., super::random(2) == 0);
@@ -801,10 +812,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 (native::SWIM, 1, 1.),
                 (native::FOLLOW_PARENT, 6, 1.1),
                 (native::WANDER, 7, 1.),
-                (native::LOOK_AROUND, 8, 1.),
             ] {
                 goals.add(mob, kind, priority, speed, "");
             }
+            goals.add(mob, native::LOOK_AT_ENTITY, 8, 15., "minecraft:player");
+            goals.add(mob, native::LOOK_AROUND, 8, 1., "");
             if baby(mob) {
                 goals.add(mob, native::ESCAPE_DANGER, 2, 1.25, "");
             }
@@ -841,7 +853,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.rest != Rest::Awake {
         ai.stop(mob);
     }
-    let sneaking = s.hunt == Hunt::Stalk && s.target.is_some();
+    let sneaking = s.sneaking && s.target.is_some();
     if let Ok(h) = mobs::require_health() {
         let speed = if sneaking { SNEAK } else { WALK };
         if mobs::require_lifecycle()
@@ -857,7 +869,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             (Rest::Sitting, _, _) => "sitting",
             (Rest::Sleeping, _, _) => "sleeping",
             (_, Hunt::Leap, _) if !v.on_ground => "tackling",
-            (_, Hunt::Stalk, _) => "sneaking",
+            (_, _, _) if sneaking => "sneaking",
             (_, _, n) if n > 0 => {
                 if s.left {
                     "attack_left"
@@ -931,6 +943,12 @@ mod tests {
         assert_eq!(s.hunt, Hunt::Direct);
         s.begin_hunt(10.01, true);
         assert_eq!(s.hunt, Hunt::Stalk);
+        assert!(!s.sneaking);
+        s.sneaking = true;
+        s.hunt = Hunt::Leap;
+        s.reset_hunt();
+        assert_eq!(s.hunt, Hunt::Direct);
+        assert!(!s.sneaking);
         let v = leap_motion([0.; 3], [3., 8., 4.], [0.1, 0.2, 0.3]);
         assert!(
             (v[0] - 0.62).abs() < 1e-6 && (v[1] - 0.76).abs() < 1e-6 && (v[2] - 0.96).abs() < 1e-6
