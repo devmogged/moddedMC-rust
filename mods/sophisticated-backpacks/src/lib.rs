@@ -1516,9 +1516,12 @@ fn everlasting(store: &Store, raw: &[u8]) -> bool {
     let Some((id, tier)) = single_bag(raw) else {
         return false;
     };
-    store.bags.get(&id).is_some_and(|bag| {
+    store.root_lockout(id, tier).is_none() && everlasting_upgrade(store, id)
+}
+
+fn everlasting_upgrade(store: &Store, id: u64) -> bool {
+    store.bags.get(&store.canonical(id)).is_some_and(|bag| {
         bag.valid()
-            && bag.tier <= tier
             && bag.upgrades.iter().flatten().any(|stack| {
                 single_item_id(stack).as_deref()
                     == Some("sophisticatedbackpacks:everlasting_upgrade")
@@ -1534,6 +1537,25 @@ fn item_explosion_immunity(world: World<'_>, raw: &[u8]) -> bool {
         return false;
     }
     read(world).is_some_and(|store| everlasting(&store, raw))
+}
+
+fn protect_placed_explosion(event: &mut interaction::ExplosionBlocks<'_>) {
+    let world = event.world;
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let Some(store) = read(world) else { return };
+    let protected: Vec<_> = store
+        .placed
+        .iter()
+        .filter(|(id, placement)| {
+            placement.dimension == dimension
+                && everlasting_upgrade(&store, **id)
+                && pump::live_placement(world, &store, **id, placement)
+        })
+        .map(|(_, placement)| placement.position)
+        .collect();
+    event.retain(|pos| !protected.contains(&[pos.x, pos.y, pos.z]));
 }
 fn unique_carrier(stacks: impl IntoIterator<Item = Vec<u8>>, id: u64, tier: u8) -> bool {
     // Count even malformed duplicates, but never authorize one as the carrier.
@@ -5703,6 +5725,7 @@ impl Mod for Backpacks {
         content::require()?.require_extension(content::WorldExtension::BlockEntities)?;
         interaction::require()?.require_extension(InteractionExtension::PreActions)?;
         content::require()?.require_extension(content::WorldExtension::Survival)?;
+        content::require()?.require_extension(content::WorldExtension::DimensionMinimumY)?;
         moddedmc_api::stacks::require_inspection()?;
         moddedmc_api::fluid_world::require_tick_control()?;
         moddedmc_api::services::fluid_handlers::require()?;
@@ -5733,6 +5756,7 @@ impl Mod for Backpacks {
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
+        interaction::require()?.require_extension(InteractionExtension::ExplosionBlocks)?;
         mob_catcher::configure()?;
         moddedmc_api::containers::require()?;
         items::require_defaults()?;
@@ -5835,6 +5859,7 @@ impl Mod for Backpacks {
             interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         interaction.on_pre_mine(reg, tool_swapper::pre_mine)?;
         interaction.on_pre_attack(reg, tool_swapper::pre_attack)?;
+        interaction.on_explosion_blocks(reg, protect_placed_explosion)?;
         let _ = KIND.set(
             host.menus
                 .register(reg, changed, action, valid, accepts, route)?,
@@ -6163,7 +6188,10 @@ mod tests {
                 }
             }
         }
-        assert_eq!(names.len(), 76);
+        assert_eq!(names.len(), 76 + TIERS.len());
+        for (name, _, _, _) in TIERS {
+            assert!(names.contains(std::ffi::OsStr::new(&format!("dye_{name}"))));
+        }
         for item in CONVERSION_ITEMS {
             assert!(!upgrade(&format!("{NS}{item}")));
             assert!(names.contains(std::ffi::OsStr::new(item)));

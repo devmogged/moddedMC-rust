@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn linked_live_tabs_resolve_the_primary_archive() {
         let mut store = Store::default();
-        let primary = store.reserve(2).unwrap();
+        let primary = store.reserve(3).unwrap();
         let secondary = store.reserve(0).unwrap();
         link(&mut store, primary, marker(LINKER));
         let token = store.bags.get_mut(&primary).unwrap().items[0].take();
@@ -435,7 +435,7 @@ mod tests {
                 entity: 1,
                 uuid: [1; 16],
             },
-            tier: 2,
+            tier: 3,
             page: tank::FIRST_PAGE,
             menu: 1,
             slots: 4,
@@ -471,6 +471,23 @@ mod tests {
         assert!(store.bags[&secondary].upgrades.iter().all(Option::is_none));
         store.unlink_secondary(view, secondary).unwrap();
         assert!(store.recipe_bag_mut(ctx).is_none());
+    }
+
+    #[test]
+    fn everlasting_follows_canonical_upgrade_until_unlinked() {
+        let mut store = Store::default();
+        let primary = store.reserve(0).unwrap();
+        let secondary = store.reserve(0).unwrap();
+        link(&mut store, primary, marker(LINKER));
+        let token = store.bags.get_mut(&primary).unwrap().items[0].take();
+        link(&mut store, secondary, token);
+        store.bags.get_mut(&primary).unwrap().upgrades[0] =
+            marker("sophisticatedbackpacks:everlasting_upgrade");
+        assert!(everlasting_upgrade(&store, secondary));
+        let view = store.group_view(secondary, 0).unwrap();
+        store.unlink_secondary(view, secondary).unwrap();
+        assert!(!everlasting_upgrade(&store, secondary));
+        assert!(everlasting_upgrade(&store, primary));
     }
 
     #[test]

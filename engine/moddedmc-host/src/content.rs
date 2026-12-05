@@ -247,7 +247,13 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_native_sign_line,
     place_block_item,
     place_block_item_journaled,
+    min_y,
 };
+
+unsafe extern "C" fn min_y(raw: WorldRef) -> i32 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }.map_or(i32::MIN, |world| world.dimension.min_y)
+}
 
 unsafe extern "C" fn place_block_item(
     raw: WorldRef,

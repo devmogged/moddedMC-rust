@@ -1744,6 +1744,8 @@ pub struct BlockWorldV1 {
         *const ContentEntityEdit,
         usize,
     ) -> bool,
+    /// Minimum build Y of the live dimension; i32::MIN for an invalid world.
+    pub min_y: unsafe extern "C" fn(WorldRef) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1881,7 +1883,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, place_block_item_journaled) + size_of::<usize>()
+            offset_of!(BlockWorldV1, min_y) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1913,6 +1915,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_native_sign_line), 640);
         assert_eq!(offset_of!(BlockWorldV1, place_block_item), 648);
         assert_eq!(offset_of!(BlockWorldV1, place_block_item_journaled), 656);
+        assert_eq!(offset_of!(BlockWorldV1, min_y), 664);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
