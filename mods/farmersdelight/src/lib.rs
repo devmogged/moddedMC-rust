@@ -13,6 +13,7 @@ mod knives;
 mod pot;
 mod prepared_foods;
 mod skillet;
+mod soil;
 mod stove;
 mod trades;
 
@@ -41,8 +42,12 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
         crops::ropes::ID => crops::ropes::place(context),
         decor::RICE => decor::place_rice(context),
         decor::STRAW => decor::place_straw(context),
-        _ => None,
+        _ => soil::place(context),
     }
+}
+
+fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
+    soil::can_survive(world, pos, state).unwrap_or_else(|| board::can_survive(world, pos, state))
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
@@ -53,7 +58,9 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
 }
 
 fn comparator(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> u8 {
-    pot::comparator(world, pos, state).unwrap_or_else(|| board::comparator(world, pos, state))
+    pot::comparator(world, pos, state)
+        .or_else(|| soil::comparator(state))
+        .unwrap_or_else(|| board::comparator(world, pos, state))
 }
 
 fn receive(offer: Offer<'_>) -> u32 {
@@ -250,6 +257,7 @@ impl Mod for FarmersDelight {
         board::start(content)?;
         pot::start()?;
         skillet::start()?;
+        soil::start(content)?;
         stove::start(content)?;
         decor::start()?;
         drinks::start()?;
@@ -369,9 +377,11 @@ impl Mod for FarmersDelight {
         board::register(*content, registry)?;
         pot::register(*content, registry)?;
         skillet::register(*content, registry)?;
+        soil::register(*content, registry)?;
         stove::register(*content, registry)?;
         content.on_replaced(registry, replaced)?;
-        content.on_comparator_output(registry, &[board::ID, pot::ID], comparator)?;
+        content.on_can_survive(registry, can_survive)?;
+        content.on_comparator_output(registry, &[board::ID, pot::ID, soil::COMPOST], comparator)?;
         let automation = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         automation.register(registry, &[board::ID, pot::ID], receive)?;
         automation.register_outputs(registry, [(board::ID, 1), (pot::ID, 9)], extract)?;
