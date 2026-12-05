@@ -414,6 +414,36 @@ mod extension_tests {
             })
         );
     }
+
+    #[test]
+    fn journaled_plan_preserves_the_previous_prefix() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, place_block_item_plan_journaled),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(WorldExtension::JournaledBlockItemPlacement.available(api));
+        assert!(!WorldExtension::JournaledBlockItemPlacementPlan.available(api));
+        assert!(!world.place_block_item_plan_journaled(
+            Pos::default(),
+            1,
+            [0.5; 3],
+            0.,
+            0.,
+            &[],
+            &[]
+        ));
+        assert!(
+            WorldExtension::JournaledBlockItemPlacementPlan.available(InterfacePrefix {
+                size: size_of::<abi::BlockWorldV1>(),
+                ..api
+            })
+        );
+    }
 }
 
 /// The state, process-local identity and complete saved NBT of a custom block entity.
@@ -592,6 +622,7 @@ pub enum WorldExtension {
     NativeSignLines,
     PlaceBlockItem,
     JournaledBlockItemPlacement,
+    JournaledBlockItemPlacementPlan,
     DimensionMinimumY,
 }
 
@@ -838,6 +869,10 @@ impl WorldExtension {
             Self::JournaledBlockItemPlacement => (
                 std::mem::offset_of!(abi::BlockWorldV1, place_block_item_journaled),
                 "moddedmc:block_world.place_block_item_journaled",
+            ),
+            Self::JournaledBlockItemPlacementPlan => (
+                std::mem::offset_of!(abi::BlockWorldV1, place_block_item_plan_journaled),
+                "moddedmc:block_world.place_block_item_plan_journaled",
             ),
             Self::DimensionMinimumY => (
                 std::mem::offset_of!(abi::BlockWorldV1, min_y),
@@ -1912,6 +1947,50 @@ impl World<'_> {
         // SAFETY: the size gate includes this entry and all input slices are borrowed.
         unsafe {
             ((&raw const (*self.api.ptr).place_block_item_journaled).read())(
+                self.raw,
+                pos,
+                face,
+                abi::Vec3(hit),
+                yaw,
+                pitch,
+                abi::Str::new(stack),
+                edits.as_ptr(),
+                edits.len(),
+            )
+        }
+    }
+
+    /// Commit one supported native placement plan with exact source edits.
+    /// Never fall back to a live placement after a rejection.
+    #[allow(clippy::too_many_arguments)]
+    pub fn place_block_item_plan_journaled(
+        self,
+        pos: Pos,
+        face: u8,
+        hit: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        stack: &[u8],
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if !WorldExtension::JournaledBlockItemPlacementPlan.available(self.api)
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants.len())
+        {
+            return false;
+        }
+        let edits: Vec<_> = participants
+            .iter()
+            .map(|participant| abi::ContentEntityEdit {
+                position: participant.position,
+                state: participant.expected.state,
+                incarnation: participant.expected.incarnation,
+                expected: abi::Str::new(&participant.expected.nbt),
+                replacement: abi::Str::new(participant.replacement),
+            })
+            .collect();
+        // SAFETY: the size gate includes this entry and inputs are borrowed.
+        unsafe {
+            ((&raw const (*self.api.ptr).place_block_item_plan_journaled).read())(
                 self.raw,
                 pos,
                 face,

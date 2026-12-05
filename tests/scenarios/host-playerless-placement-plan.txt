@@ -1,0 +1,78 @@
+# Complex native placement uses a single decision for all source and destination cells.
+mods target/fixtures/host-1986/mods/playerless_placement_probe.mmc
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 1 150 1 if loaded 9 150 3
+cmd fill 0 149 0 10 149 4 minecraft:stone
+cmd fill 0 150 0 10 152 4 minecraft:air
+cmd setblock 1 150 1 playerless_placement_probe:ledger
+cmd data merge block 1 150 1 {Count:4}
+cmd setblock 2 149 3 minecraft:dirt
+cmd setblock 2 150 3 minecraft:short_grass
+cmd setblock 6 151 3 minecraft:stone
+cmd setblock 7 149 3 minecraft:air
+cmd playerless_plan_replace
+await 30 playerless placement probe tag=5 passed=true
+await-cmd 10 block data: 3$ && data get block 1 150 1 Count
+await-cmd 10 Test passed && execute if block 2 150 3 minecraft:stone if block 6 150 3 minecraft:air if block 6 151 3 minecraft:stone if block 7 150 3 minecraft:air if block 8 150 3 minecraft:air if block 9 150 3 minecraft:air
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 3 150 3
+cmd playerless_plan_door
+await-crash
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 0 0
+await-cmd 30 block data: 3$ && data get block 1 150 1 Count
+await-cmd 30 Test passed && execute if block 3 150 3 minecraft:air if block 3 151 3 minecraft:air
+cmd playerless_plan_door
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 0 0
+await-cmd 30 block data: 2$ && data get block 1 150 1 Count
+await-cmd 30 Test passed && execute if block 3 150 3 minecraft:oak_door[half=lower] if block 3 151 3 minecraft:oak_door[half=upper]
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 4 150 3
+cmd playerless_plan_barrel
+await-crash
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 0 0
+await-cmd 30 block data: 2$ && data get block 1 150 1 Count
+await-cmd 30 Test passed && execute if block 4 150 3 minecraft:air
+cmd playerless_plan_barrel
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 0 0
+await-cmd 30 block data: 1$ && data get block 1 150 1 Count
+await-cmd 30 Test passed && execute if block 4 150 3 minecraft:barrel
+await-cmd 10 Durable Payload && data get block 4 150 3 CustomName
+await-cmd 10 block data: 7$ && data get block 4 150 3 Items[0].count
+await-cmd 10 minecraft:diamond && data get block 4 150 3 Items[0].id
+cmd playerless_plan_shulker
+await 30 playerless placement probe tag=8 passed=true
+await-cmd 10 block data: 0$ && data get block 1 150 1 Count
+await-cmd 10 Durable Payload && data get block 5 150 3 CustomName
+await-cmd 10 block data: 7$ && data get block 5 150 3 Items[0].count
+stop
+start
+cmd forceload add 0 0
+await-cmd 30 block data: 0$ && data get block 1 150 1 Count
+await-cmd 30 Test passed && execute if block 2 150 3 minecraft:stone if block 3 150 3 minecraft:oak_door[half=lower] if block 3 151 3 minecraft:oak_door[half=upper] if block 4 150 3 minecraft:barrel if block 5 150 3 minecraft:shulker_box
+await-cmd 10 Durable Payload && data get block 4 150 3 CustomName
+await-cmd 10 block data: 7$ && data get block 4 150 3 Items[0].count
+await-cmd 10 Durable Payload && data get block 5 150 3 CustomName
+await-cmd 10 block data: 7$ && data get block 5 150 3 Items[0].count
+reject (?i)panicked
+stop

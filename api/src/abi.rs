@@ -1814,6 +1814,19 @@ pub struct BlockWorldV1 {
         *const ContentEntityEdit,
         usize,
     ) -> bool,
+    /// Native multi-cell placement with replayable block-entity images.
+    /// Unknown placement effects reject before any source settlement.
+    pub place_block_item_plan_journaled: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        Vec3,
+        f32,
+        f32,
+        Str,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
     /// Minimum build Y of the live dimension; i32::MIN for an invalid world.
     pub min_y: unsafe extern "C" fn(WorldRef) -> i32,
 }
@@ -1985,7 +1998,11 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_native_sign_line), 640);
         assert_eq!(offset_of!(BlockWorldV1, place_block_item), 648);
         assert_eq!(offset_of!(BlockWorldV1, place_block_item_journaled), 656);
-        assert_eq!(offset_of!(BlockWorldV1, min_y), 664);
+        assert_eq!(
+            offset_of!(BlockWorldV1, place_block_item_plan_journaled),
+            664
+        );
+        assert_eq!(offset_of!(BlockWorldV1, min_y), 672);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

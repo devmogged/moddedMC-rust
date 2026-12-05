@@ -249,6 +249,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     compare_native_sign_line,
     place_block_item,
     place_block_item_journaled,
+    place_block_item_plan_journaled,
     min_y,
 };
 
@@ -266,7 +267,7 @@ unsafe extern "C" fn place_block_item(
     pitch: f32,
     stack: Str,
 ) -> bool {
-    place_block_item_inner(raw, pos, face, hit, yaw, pitch, stack, None)
+    place_block_item_inner(raw, pos, face, hit, yaw, pitch, stack, None, false)
 }
 
 unsafe extern "C" fn place_block_item_journaled(
@@ -280,6 +281,38 @@ unsafe extern "C" fn place_block_item_journaled(
     edits: *const abi::ContentEntityEdit,
     count: usize,
 ) -> bool {
+    // SAFETY: the descriptors are borrowed for the duration of this call.
+    unsafe { place_block_item_settle(raw, pos, face, hit, yaw, pitch, stack, edits, count, false) }
+}
+
+unsafe extern "C" fn place_block_item_plan_journaled(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    stack: Str,
+    edits: *const abi::ContentEntityEdit,
+    count: usize,
+) -> bool {
+    // SAFETY: the descriptors are borrowed for the duration of this call.
+    unsafe { place_block_item_settle(raw, pos, face, hit, yaw, pitch, stack, edits, count, true) }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn place_block_item_settle(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    hit: abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    stack: Str,
+    edits: *const abi::ContentEntityEdit,
+    count: usize,
+    complex: bool,
+) -> bool {
     use crate::menu_checkpoint::transfer::block::decode_participant;
     if edits.is_null() || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) {
         return false;
@@ -292,7 +325,17 @@ unsafe extern "C" fn place_block_item_journaled(
     else {
         return false;
     };
-    place_block_item_inner(raw, pos, face, hit, yaw, pitch, stack, Some(&cells))
+    place_block_item_inner(
+        raw,
+        pos,
+        face,
+        hit,
+        yaw,
+        pitch,
+        stack,
+        Some(&cells),
+        complex,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -305,6 +348,7 @@ fn place_block_item_inner(
     pitch: f32,
     stack: Str,
     cells: Option<&[crate::menu_checkpoint::transfer::block::ContentEntitySettlement]>,
+    complex: bool,
 ) -> bool {
     if !yaw.is_finite()
         || !pitch.is_finite()
@@ -342,6 +386,29 @@ fn place_block_item_inner(
             .is_some()
         {
             return false;
+        }
+        if complex {
+            return world.block_registry.place_block_at_plan_journaled(
+                &world,
+                &stack,
+                &packet,
+                face,
+                yaw,
+                pitch,
+                &mut |plan| {
+                    let Ok(changes) =
+                        crate::menu_checkpoint::transfer::block::settle_placement_plan(
+                            &world, cells, plan,
+                        )
+                    else {
+                        return false;
+                    };
+                    for change in changes {
+                        change.publish(&world);
+                    }
+                    true
+                },
+            );
         }
         world.block_registry.place_block_at_journaled(
             &world,
