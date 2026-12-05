@@ -102,6 +102,12 @@ The [wide-state wall client scenario](../tests/client/create/wide-state-wall.txt
 
 The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-registry.ps1) confirmed 29,758 unique Create states (425,982–455,739), including all 324 Cut Andesite Wall states, with the historical reservation unchanged. Registry SHA-256 `0F0A124F0910DBECF431B313041246A17858D86FF845EF0E84D7CAEB4F87BDF7`. Tested server `A2476671B18D9E9474B0482F16D833BE1DDAE7789BCE97B640B1ACA0E7999FCE`, runner `EDBE56B95F67E6AD8018A19F645EC7E6915EB91D2FF142F0E7780F3542F7C240`, Create MMC `6CFA045F36D1D8D4A72BEE90ED25283F3C7481C9F7C8A3819867B4D656D1B45B`, release asset jar `EF87FE5709F1BA1F5B8BB20A2925B5AFB4669E178FD6D8BF10C167759EEFE37A`. Report: W8 `cache/client-runs/w8-current-main-wide-state-wall-20261204-v5/863614c9cdf95d65ca59519a5919bbec/run-000001a23ff6c431-f451c634c1834ffaa599076157e03938/report.json`. This evidence is pinned to those artifacts, not subsequent main builds.
 
+## Quark utility item rules (issue #2092)
+
+- **[auto]** [Real-client furnace scenario](../tests/client/quark-utility-items.txt) passed all 48 steps on Java 26.3. Survival inventory clicks inserted a torch, the furnace reported 400 fuel ticks, the client saw one iron ingot, and the same output was visible after restart. Both framebuffer captures were inspected. The first shows raw iron above the burning fuel indicator and the second shows the saved ingot. Render checks passed. The server scenarios cover soul torch fuel, both composter paths and crafting remainders with the defaults and disabled settings.
+
+Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA729724EAAA32`, harness `AE54ACBE434C2BDE8EE197CD98DD71F3C4AE75F0C7A1E86BAA5C0A4F20417AC7`, Quark MMC `CB60522B463D47F6377BDE26A30A3CC634A128F3E4622B8D3C468F18E1579C30`, release asset jar `BD7E38BC3EA20B9643B93868BFD1B0DAC7673974E7F698395A6183A9C8AF651B` and report `83FCFC507A8D5744E30411B19AF4EDF58FA3B8E46771C77331836566B92F998C`.
+
 ## Quark Abacus (issue #1026)
 
 - **[auto]** [Server scenario](../tests/scenarios/quark-abacus.txt) passed released survival crafting, exact ingredient debit, coordinate and inclusive-distance messages, restart, independent stack markers, anchor clearing and item conservation.

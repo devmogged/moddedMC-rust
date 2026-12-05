@@ -76,9 +76,22 @@ The first `UtilityRecipesModule` slice copies 35 default-enabled recipes byte-fo
 4.1-489: bent bread/cookies/paper, nine vanilla chest boats and rafts, five coral dyes,
 eleven miscellaneous crafting recipes (including dispenser, hopper, sticks and minecarts),
 bone smelting and six raw-metal-block furnace/blast furnace recipes. Together the package
-contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes,
-variant-dependent log-to-chest recipes remain open. Torch fuel,
-compostable toxins and dragon-breath crafting remainder changes require host support (#897).
+contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes and
+variant-dependent log-to-chest recipes remain open.
+
+The vanilla item rules use the host interface from #897. Torches and soul
+torches burn for 400 ticks. Poisonous potatoes and rotten flesh compost with
+chances of 85% and 30%. The 4.1-489 `effectiveDragonBreath` handler clears the
+glass bottle crafting remainder when enabled. Set `compostableToxins`,
+`effectiveDragonBreath` or `torchesBurn` to `false` in
+`config/quark/utility-items.json` before startup to disable that rule. Omitted
+options default to `true`.
+
+`quark-utility-items.txt` and `quark-utility-items-disabled.txt` passed against
+engine `d5dc22ff5f3a`: survival furnace input, both 400-tick durations, manual
+and hopper compost, the exact crafting remainder, restored behavior when
+disabled, and saved furnace outputs and composter levels after restart.
+MMC SHA-256 `CB60522B463D47F6377BDE26A30A3CC634A128F3E4622B8D3C468F18E1579C30`.
 
 `quark-utility-recipes.txt` passed on base `b3770181f46ab3e19f5a4789d3bb2403c8f38984`,
 engine tree `0ac7362375342fc4e32be64e96c58092f003bc25`: survival bent bread, 16 sticks from

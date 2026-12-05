@@ -1,0 +1,49 @@
+# Pre-create config/quark/utility-items.json in the run directory with all three options false.
+mods target/mods/quark.mmc
+datapack tests/fixtures/quark-utility-items quark-utility-items
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2110.5 105 2107.5 0 0
+await-cmd 60 ^Test passed$ && execute if loaded 2106 104 2104 if loaded 2115 110 2113
+cmd fill 2106 105 2104 2115 110 2113 minecraft:air
+cmd fill 2106 104 2104 2115 104 2113 minecraft:stone
+cmd setblock 2110 105 2110 minecraft:crafting_table
+cmd setblock 2108 105 2110 minecraft:furnace
+cmd setblock 2112 105 2110 minecraft:furnace
+cmd setblock 2109 105 2110 minecraft:composter
+cmd setblock 2111 105 2110 minecraft:composter
+cmd gamemode survival tester
+cmd item replace block 2108 105 2110 container.0 with minecraft:raw_iron 1
+cmd item replace block 2108 105 2110 container.1 with minecraft:torch 1
+cmd item replace block 2112 105 2110 container.0 with minecraft:raw_iron 1
+cmd item replace block 2112 105 2110 container.1 with minecraft:soul_torch 1
+cmd setblock 2111 106 2110 minecraft:hopper[facing=down]
+cmd item replace block 2111 106 2110 container.0 with minecraft:rotten_flesh 1
+cmd item replace entity tester hotbar.0 with minecraft:poisonous_potato 1
+wait 0.5
+bot use 2109 105 2110 north
+wait 1
+await-cmd 10 ^Test passed$ && execute if block 2108 105 2110 minecraft:furnace[lit=false] if block 2112 105 2110 minecraft:furnace[lit=false] if block 2109 105 2110 minecraft:composter[level=0] if block 2111 105 2110 minecraft:composter[level=0]
+await-cmd 10 .*minecraft:torch.* && data get block 2108 105 2110 Items[{Slot:1b}].id
+await-cmd 10 .*minecraft:soul_torch.* && data get block 2112 105 2110 Items[{Slot:1b}].id
+await-cmd 10 .*minecraft:rotten_flesh.* && data get block 2111 106 2110 Items[0].id
+await-cmd 10 Found 1 matching item && clear tester minecraft:poisonous_potato 0
+
+cmd item replace entity tester hotbar.0 with minecraft:dragon_breath 1
+wait 0.5
+bot use 2110 105 2110 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 left
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear tester minecraft:paper 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+reject (?i)panicked|trapped|failed to register|invalid utility-items|cannot read utility-items|\[bot\] error
+bot quit
+stop
