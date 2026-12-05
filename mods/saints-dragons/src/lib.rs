@@ -259,6 +259,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::OffspringInitialization)?;
         mobs.require_extension(MobsExtension::RidingJump)?;
         mobs.require_extension(MobsExtension::GroundSideDismount)?;
+        mobs::require_physics()?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
@@ -393,6 +394,11 @@ impl Mod for SaintsDragons {
         let ai = MOB_AI.get().ok_or(missing)?;
         ai.on_goal(ai::HANDLER)?;
         ai.replace_goals(registry, CINDERVANE)?;
+        mobs::require_physics().map_err(|_| missing)?.configure(
+            registry,
+            CINDERVANE,
+            rider_flight::travel,
+        )?;
         ai.on_hurt(registry, CINDERVANE, combat::hurt)?;
         ENTITIES.get().ok_or(missing)?.on_damage_accepted(
             registry,

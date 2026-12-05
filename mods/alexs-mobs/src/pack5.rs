@@ -1755,7 +1755,13 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     };
     match mobs.kind(mob) {
         Some(super::GAZELLE) => super::gazelle_tick(mob),
-        Some(super::desert::RATTLESNAKE) => super::desert::snake_tick(world, mob),
+        Some(super::desert::ROADRUNNER) => {
+            super::desert::install_native_goals(mob, super::desert::ROADRUNNER)
+        }
+        Some(super::desert::RATTLESNAKE) => {
+            super::desert::install_native_goals(mob, super::desert::RATTLESNAKE);
+            super::desert::snake_tick(world, mob);
+        }
         Some(super::jerboa::JERBOA) => super::jerboa::tick(world, mob),
         Some(ANACONDA) => {
             let passive = counter(mob, PASSIVE);
@@ -1887,7 +1893,9 @@ pub(super) fn lifecycle_travel(
         super::bunfungus::KIND => super::bunfungus::travel(mob),
         super::tusklin::KIND => super::tusklin::travel(world, mob),
         super::warped_mosco::KIND => super::warped_mosco::travel(mob),
-        super::alligator_snapping_turtle::KIND => super::alligator_snapping_turtle::travel(mob),
+        super::alligator_snapping_turtle::KIND => {
+            super::alligator_snapping_turtle::travel_input(mob)
+        }
         super::laviathan::KIND => super::laviathan::travel(world, mob),
         super::gelada_monkey::KIND => super::gelada_monkey::travel(mob),
         super::caiman::KIND => super::caiman::travel(mob),

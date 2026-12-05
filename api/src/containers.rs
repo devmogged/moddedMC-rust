@@ -5,6 +5,94 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 
 pub use abi::{FurnaceHeat, NO_FACE};
 
+/// Exact native block inventory debit coupled to a durable mod mob state change.
+#[derive(Clone, Copy)]
+pub struct MobExtract(&'static abi::ContainerMobExtractV1);
+
+/// Exact entity inventory debit coupled to durable mod mob state.
+#[derive(Clone, Copy)]
+pub struct EntityMobExtract(&'static abi::EntityContainerMobExtractV1);
+
+pub fn require_entity_mob_extract() -> Result<EntityMobExtract, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::ENTITY_CONTAINER_MOB_EXTRACT, 1) }.map(EntityMobExtract)
+}
+
+impl EntityMobExtract {
+    /// Zero for an unavailable or unsupported inventory.
+    pub fn slots(self, source: crate::entities::Entity<'_>) -> u32 {
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { (self.0.slots)(source.raw()) }
+    }
+
+    pub fn stack(self, source: crate::entities::Entity<'_>, slot: u32) -> Option<Vec<u8>> {
+        // SAFETY: the entity and output sink are borrowed for the call.
+        collect(|out| unsafe { (self.0.stack)(source.raw(), slot, out) })
+    }
+
+    /// Debit only if the complete source stack and destination state still match.
+    #[allow(clippy::too_many_arguments)]
+    pub fn extract(
+        self,
+        mob: crate::entities::Entity<'_>,
+        source: crate::entities::Entity<'_>,
+        slot: u32,
+        stack: &[u8],
+        amount: u32,
+        before: &[u8],
+        after: &[u8],
+    ) -> bool {
+        // SAFETY: both entities and all byte slices are borrowed for this call.
+        unsafe {
+            (self.0.extract)(
+                mob.raw(),
+                source.raw(),
+                slot,
+                abi::Str::new(stack),
+                amount,
+                abi::Str::new(before),
+                abi::Str::new(after),
+            )
+        }
+    }
+}
+
+pub fn require_mob_extract() -> Result<MobExtract, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_MOB_EXTRACT, 1) }.map(MobExtract)
+}
+
+impl MobExtract {
+    /// The caller owns the opaque destination state and must account for the
+    /// exact number of items removed, including their components.
+    #[allow(clippy::too_many_arguments)]
+    pub fn extract(
+        self,
+        mob: crate::entities::Entity<'_>,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        stack: &[u8],
+        amount: u32,
+        before: &[u8],
+        after: &[u8],
+    ) -> bool {
+        // SAFETY: the entity and all byte slices are borrowed for this call.
+        unsafe {
+            (self.0.extract)(
+                mob.raw(),
+                position,
+                face,
+                slot,
+                abi::Str::new(stack),
+                amount,
+                abi::Str::new(before),
+                abi::Str::new(after),
+            )
+        }
+    }
+}
+
 /// Opt-in durable extraction into a registered saved-data stack key.
 #[derive(Clone, Copy)]
 pub struct JournaledExtract(&'static abi::JournaledContainerExtractV1);
@@ -305,6 +393,19 @@ fn collect(call: impl FnOnce(abi::Sink) -> bool) -> Option<Vec<u8>> {
 }
 
 impl Containers {
+    /// Present a native chest as open without creating a player menu. Older
+    /// hosts and unsupported or unloaded containers return false.
+    pub fn open_chest_for(self, world: World<'_>, position: Pos, ticks: u16) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainersV1, open_chest_for))
+        else {
+            return false;
+        };
+        // SAFETY: the table extension and the live world borrow are checked.
+        unsafe { ((*api).open_chest_for)(world.raw(), position, ticks) }
+    }
+
     pub fn require_pages(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ContainersV1, page))

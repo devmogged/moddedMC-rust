@@ -379,6 +379,144 @@ mod tests {
     }
 
     #[test]
+    fn recipe_menus_share_primary_storage_and_reject_detached_endpoints() {
+        let mut store = Store::default();
+        let primary = store.reserve(0).unwrap();
+        let secondary = store.reserve(2).unwrap();
+        link(&mut store, primary, marker(LINKER));
+        let token = store.bags.get_mut(&primary).unwrap().items[0].take();
+        link(&mut store, secondary, token);
+        let view = store.group_view(secondary, 2).unwrap();
+        let ctx = Context {
+            bag: secondary,
+            owner: Owner {
+                entity: 1,
+                uuid: [1; 16],
+            },
+            tier: 0,
+            page: processing::CRAFT_FIRST_PAGE,
+            menu: 1,
+            slots: 9,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: Some(view),
+            placed: None,
+        };
+        let ingredient = marker("minecraft:stone").unwrap();
+        assert_eq!(ctx.carrier_tier(), 2);
+        assert!(accepts_item(
+            ctx,
+            processing::GRID_SLOTS[0] as u8,
+            &ingredient
+        ));
+        let upgrade = marker("sophisticatedbackpacks:crafting_upgrade");
+        store.recipe_bag_mut(ctx).unwrap().upgrades[0] = upgrade.clone();
+        assert_eq!(store.bags[&primary].upgrades[0], upgrade);
+        assert!(store.bags[&secondary].upgrades[0].is_none());
+        store.unlink_secondary(view, secondary).unwrap();
+        assert!(store.recipe_bag_mut(ctx).is_none());
+        assert_eq!(store.bags[&primary].upgrades[0], upgrade);
+    }
+
+    #[test]
+    fn linked_live_tabs_resolve_the_primary_archive() {
+        let mut store = Store::default();
+        let primary = store.reserve(3).unwrap();
+        let secondary = store.reserve(0).unwrap();
+        link(&mut store, primary, marker(LINKER));
+        let token = store.bags.get_mut(&primary).unwrap().items[0].take();
+        link(&mut store, secondary, token);
+        let view = store.group_view(secondary, 0).unwrap();
+        let mut ctx = Context {
+            bag: secondary,
+            owner: Owner {
+                entity: 1,
+                uuid: [1; 16],
+            },
+            tier: 3,
+            page: tank::FIRST_PAGE,
+            menu: 1,
+            slots: 4,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: Some(view),
+            placed: None,
+        };
+        assert!(linked_live_page(ctx.page));
+        let upgrade = marker(tank::ID);
+        store.recipe_bag_mut(ctx).unwrap().upgrades[0] = upgrade.clone();
+        ctx.page = battery::FIRST_PAGE;
+        ctx.slots = 2;
+        assert!(linked_live_page(ctx.page));
+        let battery = marker(battery::ID);
+        store.recipe_bag_mut(ctx).unwrap().upgrades[1] = battery.clone();
+        ctx.page = processing::cooking_tab(crafting::CookingKind::Smelting).0;
+        ctx.slots = 3;
+        assert!(linked_live_page(ctx.page));
+        assert!(accepts_item(ctx, 0, &marker("minecraft:iron_ore").unwrap()));
+        assert!(!accepts_item(
+            ctx,
+            2,
+            &marker("minecraft:iron_ingot").unwrap()
+        ));
+        let smelting = marker("sophisticatedbackpacks:smelting_upgrade");
+        store.recipe_bag_mut(ctx).unwrap().upgrades[2] = smelting.clone();
+        assert_eq!(store.bags[&primary].upgrades[0], upgrade);
+        assert_eq!(store.bags[&primary].upgrades[1], battery);
+        assert_eq!(store.bags[&primary].upgrades[2], smelting);
+        assert!(store.bags[&secondary].upgrades.iter().all(Option::is_none));
+        assert!(exclusive_linked_cooking_view(
+            &store,
+            secondary,
+            ctx.owner,
+            view,
+            [ctx]
+        ));
+        ctx.page = 0;
+        ctx.slots = store.bags[&primary].count(0);
+        assert!(exclusive_linked_cooking_view(
+            &store,
+            secondary,
+            ctx.owner,
+            view,
+            [ctx]
+        ));
+        let mut other = ctx;
+        other.bag = primary;
+        other.link = store.group_view(primary, 3);
+        assert!(!exclusive_linked_cooking_view(
+            &store,
+            secondary,
+            ctx.owner,
+            view,
+            [ctx, other]
+        ));
+        store.unlink_secondary(view, secondary).unwrap();
+        assert!(store.recipe_bag_mut(ctx).is_none());
+    }
+
+    #[test]
+    fn everlasting_follows_canonical_upgrade_until_unlinked() {
+        let mut store = Store::default();
+        let primary = store.reserve(0).unwrap();
+        let secondary = store.reserve(0).unwrap();
+        link(&mut store, primary, marker(LINKER));
+        let token = store.bags.get_mut(&primary).unwrap().items[0].take();
+        link(&mut store, secondary, token);
+        store.bags.get_mut(&primary).unwrap().upgrades[0] =
+            marker("sophisticatedbackpacks:everlasting_upgrade");
+        assert!(everlasting_upgrade(&store, secondary));
+        let view = store.group_view(secondary, 0).unwrap();
+        store.unlink_secondary(view, secondary).unwrap();
+        assert!(!everlasting_upgrade(&store, secondary));
+        assert!(everlasting_upgrade(&store, primary));
+    }
+
+    #[test]
     fn clear_preserves_unrelated_metadata_and_never_reuses_group_identity() {
         let mut store = Store::default();
         let primary = store.reserve(0).unwrap();

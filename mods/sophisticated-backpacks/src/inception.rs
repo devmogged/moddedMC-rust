@@ -84,7 +84,7 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
     let Some(mut store) = read(event.world) else {
         return;
     };
-    if !store.valid_context(ctx) {
+    if !store.live_context(event.world, ctx) {
         return;
     }
     let Some(bag) = store.bags.get_mut(&ctx.bag) else {

@@ -386,6 +386,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: &attributes,
             },
         )?;
+        if matches!(species.name, "raevyx" | "ignivorus") {
+            moddedmc_api::mobs::require_physics()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .configure(registry, &kind, crate::rider_flight::travel)?;
+        }
         mobs.on_death(registry, &kind, taming::death)?;
         if cfg!(feature = "original-assets") && species.name == "nulljaw" {
             // Replace the spider's sounds without muting Nulljaw's teleport.

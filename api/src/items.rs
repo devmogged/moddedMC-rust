@@ -148,6 +148,39 @@ impl Item<'_> {
 }
 
 impl Items {
+    pub fn require_ranged_profile(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, ranged_profile))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    /// Use the native bow or crossbow behavior with this item's own draw time and speed.
+    pub fn ranged_profile(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        pull_ticks: i32,
+        projectile_speed: f32,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, ranged_profile))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table prefix was checked; registration and item are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).ranged_profile).read())(
+                reg.reg,
+                s(item),
+                pull_ticks,
+                projectile_speed,
+            )
+        })
+    }
+
     pub fn require_crafting_remainder(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ItemsV1, crafting_remainder))

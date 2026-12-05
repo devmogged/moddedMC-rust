@@ -5,8 +5,9 @@ use std::{
 };
 
 use moddedmc_api::{
-    Pos,
+    Command, Pos,
     abi::heightmap,
+    commands::{Argument, Node},
     content::{ContentEvent, World},
     entities::{ENTITY_ALIVE, Entity},
     mob_ai::goal_phase,
@@ -146,6 +147,96 @@ fn random(seed: &mut u64, bound: u32) -> u32 {
 }
 
 type Member = (Class, bool);
+
+const SPAWN_TAG: u64 = 1260;
+const RECRUIT_SIZES: [(&str, u32); 6] = [
+    ("tiny", 5),
+    ("small", 0),
+    ("medium", 10),
+    ("large", 1),
+    ("huge", 3),
+    ("caravan", 12),
+];
+const ILLAGER_SIZES: [(&str, u32); 4] = [("tiny", 0), ("small", 8), ("medium", 1), ("large", 3)];
+
+pub(crate) fn register_commands(nodes: &mut Vec<Node<'static>>) {
+    let root = nodes.len() as u32;
+    nodes.push(Node {
+        parent: None,
+        name: "spawn",
+        argument: Argument::Literal,
+        tag: None,
+    });
+    for (offset, (kind, sizes)) in [
+        ("recruitPatrol", RECRUIT_SIZES.as_slice()),
+        ("pillagerPatrol", ILLAGER_SIZES.as_slice()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let parent = nodes.len() as u32;
+        nodes.push(Node {
+            parent: Some(root),
+            name: kind,
+            argument: Argument::Literal,
+            tag: None,
+        });
+        for (index, (name, _)) in sizes.iter().enumerate() {
+            nodes.push(Node {
+                parent: Some(parent),
+                name,
+                argument: Argument::Literal,
+                tag: Some(SPAWN_TAG + offset as u64 * 10 + index as u64),
+            });
+        }
+    }
+}
+
+pub(crate) fn handles(tag: u64) -> bool {
+    (SPAWN_TAG..SPAWN_TAG + RECRUIT_SIZES.len() as u64).contains(&tag)
+        || (SPAWN_TAG + 10..SPAWN_TAG + 10 + ILLAGER_SIZES.len() as u64).contains(&tag)
+}
+
+pub(crate) fn command(tag: u64, command: Command<'_>) -> i32 {
+    let Some(player) = command.player else {
+        command.reply("Patrol spawning requires an online player");
+        return 0;
+    };
+    let spawned = player
+        .with_entity_context(|world, entity| {
+            let at = entity.view()?.position;
+            let point = at.map(|n| n.floor() as i32);
+            let mut seed = tick_count() ^ (entity.id() as u64).rotate_left(19);
+            if tag < SPAWN_TAG + 10 {
+                let (_, roll) = RECRUIT_SIZES.get((tag - SPAWN_TAG) as usize)?;
+                Some(spawn_recruits(
+                    world,
+                    point,
+                    &mut seed,
+                    crate::config::patrols().despawn_minutes,
+                    Some(*roll),
+                ))
+            } else {
+                let (_, roll) = ILLAGER_SIZES.get((tag - SPAWN_TAG - 10) as usize)?;
+                Some(spawn_illagers(
+                    world,
+                    point,
+                    at,
+                    entity.id(),
+                    &mut seed,
+                    Some(*roll),
+                ))
+            }
+        })
+        .flatten()
+        .unwrap_or(false);
+    command.reply(if spawned {
+        "Patrol spawned"
+    } else {
+        "Patrol could not spawn"
+    });
+    i32::from(spawned)
+}
 
 fn composition(roll: u32) -> Vec<Member> {
     use Class::{
@@ -365,15 +456,21 @@ fn recruit_state(class: Class, position: [f64; 3], banner: bool, seed: &mut u64)
     state
 }
 
-fn spawn_recruits(world: World<'_>, point: [i32; 3], seed: &mut u64, minutes: u32) {
+fn spawn_recruits(
+    world: World<'_>,
+    point: [i32; 3],
+    seed: &mut u64,
+    minutes: u32,
+    forced_roll: Option<u32>,
+) -> bool {
     let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
-        return;
+        return false;
     };
-    let roll = random(seed, 13);
+    let roll = forced_roll.unwrap_or_else(|| random(seed, 13));
     let position = center(point);
     let route = generate_route(world, point, seed);
     let Some(leader_id) = mobs.spawn(world, Class::PatrolLeader.profile().id, position) else {
-        return;
+        return false;
     };
     let group = entities
         .with_entity(world, leader_id, |leader| {
@@ -401,7 +498,7 @@ fn spawn_recruits(world: World<'_>, point: [i32; 3], seed: &mut u64, minutes: u3
         .flatten();
     let Some(group) = group else {
         let _ = entities.with_entity(world, leader_id, |mob| mob.discard());
-        return;
+        return false;
     };
     for (class, banner) in composition(roll) {
         let Some(id) = mobs.spawn(world, class.profile().id, position) else {
@@ -429,6 +526,7 @@ fn spawn_recruits(world: World<'_>, point: [i32; 3], seed: &mut u64, minutes: u3
             }
         });
     }
+    true
 }
 
 fn initialize(mob: Entity<'_>, state: &Recruit, name: &str) -> bool {
@@ -507,9 +605,10 @@ fn spawn_illagers(
     target: [f64; 3],
     player: i32,
     seed: &mut u64,
-) {
+    forced_roll: Option<u32>,
+) -> bool {
     let (Some(mobs), Some(entities), Some(ai)) = (MOBS.get(), ENTITIES.get(), MOB_AI.get()) else {
-        return;
+        return false;
     };
     let mut position = center(point);
     position[1] += 2.;
@@ -520,8 +619,9 @@ fn spawn_illagers(
         "minecraft:vindicator",
     ]
     .into_iter()
-    .zip(illager_composition(random(seed, 10)))
-    {
+    .zip(illager_composition(
+        forced_roll.unwrap_or_else(|| random(seed, 10)),
+    )) {
         for index in 0..count {
             let Some(id) = mobs.spawn(world, kind, position) else {
                 continue;
@@ -556,6 +656,7 @@ fn spawn_illagers(
             mobs.message(p, "A Pillager Patrol Spawned next to you!", false)
         });
     }
+    spawned
 }
 
 pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
@@ -616,9 +717,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
         }) && distance(center(point), position) > 200.
         {
             if illagers {
-                spawn_illagers(world, point, position, player, &mut seed);
+                spawn_illagers(world, point, position, player, &mut seed, None);
             } else {
-                spawn_recruits(world, point, &mut seed, config.despawn_minutes);
+                spawn_recruits(world, point, &mut seed, config.despawn_minutes, None);
             }
         }
     }
@@ -720,6 +821,21 @@ pub(crate) fn maintain(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn patrol_commands_cover_source_sizes_with_unique_tags() {
+        let mut nodes = Vec::new();
+        register_commands(&mut nodes);
+        let tags: std::collections::HashSet<_> = nodes.iter().filter_map(|node| node.tag).collect();
+        assert_eq!(tags.len(), 10);
+        assert!(tags.iter().all(|&tag| handles(tag)));
+        assert!(!handles(SPAWN_TAG + 6));
+        assert!(!handles(SPAWN_TAG + 14));
+        assert_eq!(
+            RECRUIT_SIZES.map(|(_, roll)| composition(roll).len()),
+            [3, 5, 7, 13, 18, 11]
+        );
+    }
 
     #[test]
     fn upstream_weights_and_group_sizes() {

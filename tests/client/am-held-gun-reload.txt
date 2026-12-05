@@ -1,0 +1,24 @@
+# The companion client holds use through the last round and observes the stock firing cue.
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":-20}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexsmobs:hemolymph_blaster[minecraft:damage=148]
+cmd item replace entity TestClient inventory.3 with alexsmobs:hemolymph_sac 2
+client hotbar_select {"slot":0}
+client-step 14 use {"ticks":8}
+client assert_sound {"id":"minecraft:block.lava.pop","since_tick":0}
+cmd clear TestClient alexsmobs:hemolymph_sac 0
+expect Found 1 matching item
+cmd execute if items entity TestClient weapon.mainhand alexsmobs:hemolymph_blaster[minecraft:damage=0]
+expect Test passed
+client screenshot {"name":"alex-gun-after-reload"}
+stop

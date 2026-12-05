@@ -5,19 +5,59 @@ use crate::model::Class;
 #[derive(Default)]
 struct Settings {
     factions: FactionRules,
+    payment: PaymentRules,
     require_arrows: bool,
     disable_cavalry_horses: bool,
     pause_needs_updates: bool,
     starving: bool,
     noble_without_villagers: bool,
+    disable_noble_spawns: bool,
+    disable_golem_override: bool,
+    max_village_recruits: Option<u16>,
+    profession_block_trades: bool,
     hire_costs: [Option<u16>; 6],
     hire_currency: Option<String>,
     xp_threshold: Option<u32>,
     max_xp_level: Option<u16>,
     food_blacklist: Option<Vec<String>>,
     target_blacklist: Option<Vec<String>>,
+    start_equipment: [Option<Vec<[String; 6]>>; 6],
+    mount_whitelist: Option<Vec<String>>,
     claims: crate::claims::ClaimConfig,
     patrols: crate::patrols::PatrolConfig,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoPaymentAction {
+    MoraleLoss,
+    Disband,
+    DisbandKeepTeam,
+    Despawn,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PaymentRules {
+    pub enabled: bool,
+    pub interval_ticks: u32,
+    pub amount: u16,
+    pub action: NoPaymentAction,
+}
+
+impl Default for PaymentRules {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            interval_ticks: 15 * 1200,
+            amount: 1,
+            action: NoPaymentAction::MoraleLoss,
+        }
+    }
+}
+
+pub(crate) fn payment() -> PaymentRules {
+    SETTINGS
+        .get()
+        .map_or_else(PaymentRules::default, |s| s.payment)
 }
 
 #[derive(Clone, Copy)]
@@ -85,9 +125,74 @@ const HIRE_COST_KEYS: [(Class, &str); 6] = [
     (Class::Nomad, "NomadCost"),
 ];
 
+const EQUIPMENT_KEYS: [(Class, &str); 6] = [
+    (Class::Recruit, "RecruitStartEquipments"),
+    (Class::Bowman, "BowmanStartEquipments"),
+    (Class::Crossbowman, "CrossbowmanStartEquipments"),
+    (Class::Shieldman, "ShieldmanStartEquipments"),
+    (Class::Horseman, "HorsemanStartEquipments"),
+    (Class::Nomad, "NomadStartEquipments"),
+];
+
+const DEFAULT_MOUNTS: [&str; 14] = [
+    "minecraft:camel",
+    "minecraft:mule",
+    "minecraft:donkey",
+    "minecraft:horse",
+    "minecraft:llama",
+    "minecraft:pig",
+    "minecraft:boat",
+    "minecraft:minecart",
+    "smallships:cog",
+    "smallships:brigg",
+    "smallships:galley",
+    "smallships:drakkar",
+    "siegeweapons:catapult",
+    "siegeweapons:ballista",
+];
+
+fn mount_matches(id: &str, kind: &str) -> bool {
+    let id = id.strip_prefix("minecraft:").unwrap_or(id);
+    let kind = kind.strip_prefix("minecraft:").unwrap_or(kind);
+    id == kind
+        || (id == "boat"
+            && [
+                "oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry",
+                "pale_oak", "bamboo",
+            ]
+            .into_iter()
+            .any(|wood| {
+                kind.strip_prefix(wood)
+                    .is_some_and(|suffix| matches!(suffix, "_boat" | "_raft"))
+            }))
+}
+
 static SETTINGS: OnceLock<Settings> = OnceLock::new();
 
 impl Settings {
+    fn equipment_set(&self, class: Class, seed: u64) -> Option<&[String; 6]> {
+        let class = if class == Class::Noble {
+            Class::Shieldman
+        } else {
+            class
+        };
+        let index = EQUIPMENT_KEYS
+            .iter()
+            .position(|(candidate, _)| *candidate == class)?;
+        let sets = self.start_equipment[index].as_ref()?;
+        if sets.is_empty() {
+            return None;
+        }
+        sets.get((seed % sets.len() as u64) as usize)
+    }
+
+    fn mount_allowed(&self, kind: &str) -> bool {
+        self.mount_whitelist.as_ref().map_or_else(
+            || DEFAULT_MOUNTS.iter().any(|id| mount_matches(id, kind)),
+            |list| list.iter().any(|id| mount_matches(id, kind)),
+        )
+    }
+
     fn target_blacklisted(&self, id: &str) -> bool {
         let matches_id = |entry: &str| {
             entry == id || (!id.contains(':') && entry.strip_prefix("minecraft:") == Some(id))
@@ -151,6 +256,18 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => !value.as_bool()?,
             None => false,
         },
+        disable_noble_spawns: match object.get("NobleVillagerSpawns") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
+        disable_golem_override: match object.get("OverrideIronGolemSpawn") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
+        profession_block_trades: match object.get("ShouldProfessionBlocksTrade") {
+            Some(value) => value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     for (key, target) in [
@@ -168,6 +285,10 @@ fn parse(text: &str) -> Option<Settings> {
     }
     if let Some(value) = object.get("ShouldFactionManagingBeAllowed") {
         settings.factions.manage = value.as_bool()?;
+    }
+    if let Some(value) = object.get("MaxSpawnRecruitsInVillage") {
+        settings.max_village_recruits =
+            Some(value.as_u64().filter(|n| (1..=1453).contains(n))? as u16);
     }
     if settings.factions.max_player_npcs == 0 {
         return None;
@@ -192,11 +313,61 @@ fn parse(text: &str) -> Option<Settings> {
             format!("minecraft:{id}")
         });
     }
+    if let Some(value) = object.get("RecruitsPayment") {
+        settings.payment.enabled = value.as_bool()?;
+    }
+    if let Some(value) = object.get("RecruitsPaymentInterval") {
+        settings.payment.interval_ticks =
+            value.as_u64().filter(|n| (1..=1453).contains(n))? as u32 * 1200;
+    }
+    if let Some(value) = object.get("RecruitsPaymentAmount") {
+        settings.payment.amount = value.as_u64().filter(|n| (1..=1453).contains(n))? as u16;
+    }
+    if let Some(value) = object.get("RecruitsNoPaymentAction") {
+        settings.payment.action = match value.as_str()?.to_ascii_uppercase().as_str() {
+            "MORALE_LOSS" => NoPaymentAction::MoraleLoss,
+            "DISBAND" => NoPaymentAction::Disband,
+            "DISBAND_KEEP_TEAM" => NoPaymentAction::DisbandKeepTeam,
+            "DESPAWN" => NoPaymentAction::Despawn,
+            _ => return None,
+        };
+    }
     // RecruitsServerConfig.java:198-244 permits integer prices from 0 to 1453.
     for (index, (_, key)) in HIRE_COST_KEYS.iter().enumerate() {
         if let Some(value) = object.get(*key) {
             settings.hire_costs[index] = Some(value.as_u64().filter(|cost| *cost <= 1453)? as u16);
         }
+    }
+    for (index, (_, key)) in EQUIPMENT_KEYS.iter().enumerate() {
+        if let Some(value) = object.get(*key) {
+            let sets = value
+                .as_array()?
+                .iter()
+                .map(|value| {
+                    let slots = value.as_array()?;
+                    let mut set: [String; 6] = Default::default();
+                    for (slot, value) in set.iter_mut().zip(slots) {
+                        let id = value.as_str()?;
+                        *slot = if id.is_empty() || id.contains(':') {
+                            id.to_owned()
+                        } else {
+                            format!("minecraft:{id}")
+                        };
+                    }
+                    Some(set)
+                })
+                .collect::<Option<Vec<_>>>()?;
+            settings.start_equipment[index] = Some(sets);
+        }
+    }
+    if let Some(value) = object.get("MountWhitelist") {
+        settings.mount_whitelist = Some(
+            value
+                .as_array()?
+                .iter()
+                .map(|entry| entry.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()?,
+        );
     }
     // RecruitsServerConfig.java:148-154: restart-time XP threshold, 50..14530.
     if let Some(value) = object.get("RecruitsMaxXpForLevelUp") {
@@ -281,6 +452,27 @@ pub(crate) fn noble_needs_villagers() -> bool {
         .is_some_and(|settings| settings.noble_without_villagers)
 }
 
+pub(crate) fn noble_spawns() -> bool {
+    !SETTINGS.get().is_some_and(|s| s.disable_noble_spawns)
+}
+
+pub(crate) fn golem_override() -> bool {
+    !SETTINGS.get().is_some_and(|s| s.disable_golem_override)
+}
+
+pub(crate) fn max_village_recruits() -> usize {
+    usize::from(
+        SETTINGS
+            .get()
+            .and_then(|s| s.max_village_recruits)
+            .unwrap_or(1),
+    )
+}
+
+pub(crate) fn profession_block_trades() -> bool {
+    SETTINGS.get().is_some_and(|s| s.profession_block_trades)
+}
+
 pub(crate) fn update_hunger_and_morale() -> bool {
     !SETTINGS
         .get()
@@ -291,6 +483,34 @@ pub(crate) fn hire_cost(class: Class) -> u16 {
     SETTINGS.get().map_or_else(
         || class.profile().hire_cost,
         |settings| settings.hire_cost(class),
+    )
+}
+
+pub(crate) fn starting_equipment(class: Class, seed: u64) -> Option<[Option<Vec<u8>>; 6]> {
+    let settings = SETTINGS.get()?;
+    let class = if class == Class::Noble {
+        Class::Shieldman
+    } else {
+        class
+    };
+    let index = EQUIPMENT_KEYS
+        .iter()
+        .position(|(candidate, _)| *candidate == class)?;
+    settings.start_equipment[index].as_ref()?;
+    let set = settings.equipment_set(class, seed);
+    Some(std::array::from_fn(|index| {
+        let id = &set?[index];
+        if id.is_empty() || !crate::units::registered_item(id) {
+            return None;
+        }
+        crate::model::stack(id)
+    }))
+}
+
+pub(crate) fn mount_allowed(kind: &str) -> bool {
+    SETTINGS.get().map_or_else(
+        || DEFAULT_MOUNTS.iter().any(|id| mount_matches(id, kind)),
+        |settings| settings.mount_allowed(kind),
     )
 }
 
@@ -337,6 +557,57 @@ mod tests {
     use super::*;
 
     #[test]
+    fn payroll_config_uses_source_defaults_and_validates_bounds() {
+        assert_eq!(parse("{}").unwrap().payment, PaymentRules::default());
+        let settings = parse(r#"{"RecruitsPayment":true,"RecruitsPaymentInterval":2,"RecruitsPaymentAmount":3,"RecruitsNoPaymentAction":"DESPAWN"}"#).unwrap();
+        assert_eq!(
+            settings.payment,
+            PaymentRules {
+                enabled: true,
+                interval_ticks: 2400,
+                amount: 3,
+                action: NoPaymentAction::Despawn,
+            }
+        );
+        assert!(parse(r#"{"RecruitsPaymentInterval":0}"#).is_none());
+        assert!(parse(r#"{"RecruitsPaymentAmount":1454}"#).is_none());
+    }
+
+    #[test]
+    fn custom_equipment_sets_pad_empty_slots_and_nobles_share_shieldman_config() {
+        let settings = parse(r#"{"ShieldmanStartEquipments":[["iron_sword","minecraft:shield"],["","", "iron_boots"]],"MountWhitelist":[]}"#).unwrap();
+        let first = settings.equipment_set(Class::Noble, 0).unwrap();
+        assert_eq!(first[0], "minecraft:iron_sword");
+        assert_eq!(first[1], "minecraft:shield");
+        assert!(first[2].is_empty());
+        assert_eq!(
+            settings.equipment_set(Class::Shieldman, 1).unwrap()[2],
+            "minecraft:iron_boots"
+        );
+        assert_eq!(settings.mount_whitelist, Some(vec![]));
+        assert!(parse(r#"{"RecruitStartEquipments":[[12]]}"#).is_none());
+    }
+
+    #[test]
+    fn mount_whitelist_replaces_defaults_and_maps_legacy_boat_id() {
+        let defaults = parse("{}").unwrap();
+        assert!(defaults.mount_allowed("minecraft:oak_boat"));
+        assert!(defaults.mount_allowed("bamboo_raft"));
+        assert!(!defaults.mount_allowed("minecraft:skeleton_horse"));
+        assert!(!defaults.mount_allowed("other:oak_boat"));
+        let custom =
+            parse(r#"{"MountWhitelist":["minecraft:skeleton_horse","smallships:cog"]}"#).unwrap();
+        assert!(custom.mount_allowed("skeleton_horse"));
+        assert!(custom.mount_allowed("smallships:cog"));
+        assert!(!custom.mount_allowed("minecraft:horse"));
+        assert!(
+            !parse(r#"{"MountWhitelist":[]}"#)
+                .unwrap()
+                .mount_allowed("horse")
+        );
+    }
+
+    #[test]
     fn noble_villager_requirement_defaults_on() {
         assert!(!parse("{}").unwrap().noble_without_villagers);
         assert!(
@@ -345,6 +616,19 @@ mod tests {
                 .noble_without_villagers
         );
         assert!(parse(r#"{"NobleVillagerNeedsVillagers":"false"}"#).is_none());
+    }
+
+    #[test]
+    fn village_recruit_limit_uses_source_bounds() {
+        assert_eq!(parse("{}").unwrap().max_village_recruits.unwrap_or(1), 1);
+        assert_eq!(
+            parse(r#"{"MaxSpawnRecruitsInVillage":4}"#)
+                .unwrap()
+                .max_village_recruits,
+            Some(4)
+        );
+        assert!(parse(r#"{"MaxSpawnRecruitsInVillage":0}"#).is_none());
+        assert!(parse(r#"{"MaxSpawnRecruitsInVillage":1454}"#).is_none());
     }
 
     #[test]

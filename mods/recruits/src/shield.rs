@@ -5,7 +5,8 @@ use std::{
 };
 
 use moddedmc_api::{
-    InterfaceUnavailable,
+    InterfaceUnavailable, RegistrationError, Registry,
+    abi::BlockingResolution,
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     equipment::{self, Equipment, Slot},
@@ -43,9 +44,38 @@ pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     stacks.require_damage()?;
     let equipment = equipment::require()?;
     equipment.require_living_actions()?;
+    equipment.require_living_use_details()?;
+    equipment.require_blocking_hit()?;
     let _ = STACKS.set(stacks);
     let _ = EQUIPMENT.set(equipment);
     Ok(())
+}
+
+pub(crate) fn register(reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
+    let Some(equipment) = EQUIPMENT.get() else {
+        return Err(RegistrationError::InvalidDefinition);
+    };
+    equipment.on_blocking_hit(reg, kind, true, blocked_hit)
+}
+
+fn blocked_hit(hit: &equipment::BlockingHit<'_>) -> BlockingResolution {
+    let mut resolution = BlockingResolution {
+        blocked: hit.blocked,
+        wear: hit.wear,
+    };
+    if hit.main_hand || hit.item.trim_start_matches("minecraft:") != "shield" {
+        return resolution;
+    }
+    resolution.wear = WEAR_PER_CALL;
+    if hit.disable_ticks > 0
+        && let Some(state) = ai::state(hit.defender)
+    {
+        shields()
+            .entry(hit.defender.id())
+            .or_default()
+            .disabled_until = tick_count() + u64::from(disable_ticks(state.class));
+    }
+    resolution
 }
 
 /// Observations used by UseShield.java:65-96.
@@ -127,6 +157,9 @@ fn persist(mob: Entity<'_>, state: &Recruit, shield: Option<Vec<u8>>) -> bool {
     if state.equipment[1] != shield {
         let mut updated = state.clone();
         updated.equipment[1].clone_from(&shield);
+        if shield.is_none() {
+            crate::units::reequip_spare(&mut updated, 1);
+        }
         if !MOBS
             .get()
             .is_some_and(|mobs| mobs.set_state(mob, &updated.encode()))
@@ -211,8 +244,8 @@ fn threat(
                 })
                 || (weapon.as_deref() == Some("minecraft:bow")
                     && equipment
-                        .living_use_state(enemy)
-                        .is_some_and(|use_state| use_state.main_hand == Some(true)))
+                        .living_use_details(enemy)
+                        .is_some_and(|use_state| use_state.elapsed > 0))
                 || (weapon.as_deref() == Some("minecraft:crossbow")
                     && equipment
                         .living_held_stack(enemy, true)
@@ -257,9 +290,6 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
     let using = equipment
         .living_use_state(mob)
         .is_some_and(|use_state| use_state.main_hand == Some(false));
-    if shield.raised && !using {
-        shield.disabled_until = now + u64::from(disable_ticks(state.class));
-    }
     if shield.saved.as_deref() == saved && saved.is_some() {
         let native = equipment
             .living_held_stack(mob, false)
@@ -277,7 +307,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
     let wants = !crate::special::delivering(state)
         && shield.saved.is_some()
         && should_raise(
-            false,
+            state.force_shield,
             threat(world, mob, state, equipment),
             state.order == Order::Follow,
             state.move_target.is_some(),
@@ -286,7 +316,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
             now < shield.swinging_until,
         );
     if wants && equipment.start_living_use(mob, false, 0) {
-        if !shield.raised {
+        if !shield.raised || !using {
             let _ = health.set_attribute(mob, "minecraft:movement_speed", 0.12);
             shield.raised = true;
             shield.raised_at = now;
@@ -339,13 +369,11 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
                     {
                         return false;
                     }
-                    if let (Some(a), Some(b), Some(teams)) =
-                        (source.owner, victim.owner, factions::load(world))
-                    {
+                    if let Some(teams) = factions::load(world) {
                         let rules = crate::config::faction_rules();
-                        let allowed = teams.can_harm(
-                            a,
-                            b,
+                        let allowed = teams.can_harm_factions(
+                            teams.recruit_team(&source),
+                            teams.recruit_team(&victim),
                             factions::now_seconds(),
                             rules.global_team.then_some(rules.friendly_fire),
                         );
@@ -353,19 +381,19 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
                             && mobs
                                 .health(mob)
                                 .is_some_and(|(health, max)| health - amount < max * 0.75)
+                            && let (Some(a), Some(b)) = (source.owner, victim.owner)
                         {
                             factions::declare_war(world, a, b);
                         }
                         return allowed;
                     }
                 } else if matches!(attacker.type_id(), "minecraft:player" | "player")
-                    && let (Some(a), Some(b), Some(teams)) =
-                        (mobs.uuid(attacker), victim.owner, factions::load(world))
+                    && let (Some(a), Some(teams)) = (mobs.uuid(attacker), factions::load(world))
                 {
                     let rules = crate::config::faction_rules();
-                    let allowed = teams.can_harm_team(
-                        a,
-                        b,
+                    let allowed = teams.can_harm_factions(
+                        teams.team_of(a),
+                        teams.recruit_team(&victim),
                         factions::now_seconds(),
                         rules.global_team.then_some(rules.friendly_fire),
                     );
@@ -373,6 +401,7 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
                         && mobs
                             .health(mob)
                             .is_some_and(|(health, max)| health - amount < max * 0.75)
+                        && let Some(b) = victim.owner
                     {
                         factions::declare_war(world, a, b);
                     }

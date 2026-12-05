@@ -239,12 +239,27 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NATIVE_ENTITIES).cast()
         }
+        (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE).cast()
+        }
+        (abi::STAGED_ACTOR_SPAWN, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::STAGED_ACTOR_SPAWN).cast()
+        }
         (abi::SERVICES, 1) => ptr::from_ref(&crate::services::SERVICES).cast(),
         (abi::PLAYER_ACTIONS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_actions::PLAYER_ACTIONS).cast()
         }
         (abi::CONTAINER_TRANSFER, 1) => ptr::from_ref(&crate::containers::TRANSFER).cast(),
+        (abi::CONTAINER_MOB_EXTRACT, 1) => {
+            ptr::from_ref(&crate::mobs::CONTAINER_MOB_EXTRACT).cast()
+        }
+        (abi::ENTITY_CONTAINER_MOB_EXTRACT, 1) => {
+            ptr::from_ref(&crate::mobs::ENTITY_CONTAINER_MOB_EXTRACT).cast()
+        }
+        (abi::VILLAGER_REPUTATION, 1) => ptr::from_ref(&crate::mobs::VILLAGER_REPUTATION).cast(),
         (abi::CONTAINER_ARCHIVE_INSERT, 1) => {
             ptr::from_ref(&crate::containers::ARCHIVE_INSERT).cast()
         }
@@ -258,6 +273,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ATOMIC_GIVE, 2) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V2).cast(),
         (abi::ATOMIC_GIVE, 3) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V3).cast(),
         (abi::ATOMIC_GIVE, 4) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V4).cast(),
+        (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS).cast()
@@ -275,6 +291,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CONTAINER_CONVERSION, 1) => {
             ptr::from_ref(&crate::content::CONTAINER_CONVERSION).cast()
         }
+        (abi::PRIVATE_CONTAINERS, 1) => ptr::from_ref(&crate::private_container::TABLE).cast(),
         (abi::CONTAINER_LOOT, 1) => ptr::from_ref(&crate::container_loot::CONTAINER_LOOT).cast(),
         (abi::ITEM_INPUT, 1) => ptr::from_ref(&crate::content::ITEM_INPUT).cast(),
         (abi::TAGS, 1) => ptr::from_ref(&crate::tags::TAGS).cast(),
@@ -288,6 +305,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),
         (abi::SCOREBOARD, 1) => ptr::from_ref(&crate::scoreboard::TABLE).cast(),
         (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
+        (abi::WORLD_POINTS, 1) => ptr::from_ref(&crate::world_points::API).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),
         (abi::WORLDGEN_FEATURES, 1) => {
             native::request_pre_world();
@@ -682,6 +700,10 @@ struct TreeNode {
     level: PermissionLvl,
 }
 
+// Bound registration and packet construction while allowing larger mod
+// command trees (e.g. Recruits orders, formations, routes and administration).
+const MAX_COMMAND_NODES: usize = 256;
+
 fn valid_word(name: &str) -> bool {
     !name.is_empty() && !name.contains(char::is_whitespace)
 }
@@ -711,7 +733,7 @@ unsafe extern "C" fn add_command(
     count: usize,
 ) -> i32 {
     // Bound packet construction and the recursive command-tree walk.
-    if !(1..=128).contains(&count) || nodes.is_null() {
+    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: all definitions are borrowed for the call.
@@ -747,7 +769,7 @@ unsafe extern "C" fn add_branches(
     nodes: *const abi::CommandBranch,
     count: usize,
 ) -> i32 {
-    if !(1..=128).contains(&count) || nodes.is_null() {
+    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: all definitions are borrowed for the call.
