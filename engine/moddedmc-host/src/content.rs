@@ -4845,6 +4845,7 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         || !install_content_behaviour(Arc::new(Behaviour))
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
+        || !crate::private_container::install()
         || (has_collision_callbacks
             && !pumpkin_core::world::install_entity_collision_shape(entity_collision_shape))
         || !pumpkin_core::world::game_event::install_game_event_observer(

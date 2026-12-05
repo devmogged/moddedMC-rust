@@ -862,6 +862,7 @@ mod registration_tests {
             projectile_impact: None,
             inventory_menu: Registration::default(),
             native_actor: None,
+            private_container: None,
             services: Vec::new(),
             player_actions: Vec::new(),
             equipment: Vec::new(),

@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-96 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+97 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -198,6 +198,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_food` | v1 | `eat` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
+| [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | `moddedmc:private_mesh` | v1 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set` |
@@ -2028,6 +2029,26 @@ are persisted together, using stable state names and properties for
 startup recovery. The host emits block-change notifications after releasing
 the player and block fences; the caller owns item accounting and placement
 permissions.
+
+### `moddedmc:private_containers`
+
+Version 1 registers one synchronous native chest-cart/item-frame provider per
+mod. Proposals are read-only and run before entity publication; an accepting
+provider reserves the native source and its persistent owner namespace without
+changing the entity type or UUID. The source is canonical named-root NBT:
+`LootTable` and `LootTableSeed` for carts, or `Item` for frames.
+`inspect(entity, owner, sink)` copies the immutable source only for a matching
+owner, with the family as sink key. Use the existing entity UUID and runtime ID
+to distinguish a persistent identity from a particular loaded incarnation.
+
+The use, damage and viewer callbacks are dispatched to the reserved owner.
+Returning true from use handles interaction; returning true from damage allows
+native destruction without releasing the reserved reference loot. A frame
+viewer callback controls whether that viewer sees the reference item, not
+whether a claim exists. Callbacks must not independently publish private loot
+and mutate its archive; use the existing durable archive transaction authority.
+Without a provider, reserved loot fails closed rather than falling back to a
+vanilla shared inventory.
 
 ### `moddedmc:archive_drops`
 

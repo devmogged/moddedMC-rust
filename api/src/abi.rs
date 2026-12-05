@@ -6495,6 +6495,59 @@ pub struct LootPoolContext {
 pub type LootContextPoolsFn = unsafe extern "C" fn(Str, *const LootPoolContext, LootPoolSink);
 
 pub const CONTAINER_CONVERSION: &str = "moddedmc:container_conversion";
+/// Native entity containers whose immutable source is reserved by a mod.
+pub const PRIVATE_CONTAINERS: &str = "moddedmc:private_containers";
+pub const PRIVATE_CART: u32 = 1;
+pub const PRIVATE_FRAME: u32 = 2;
+pub const PRIVATE_PROPOSE: u32 = 0;
+pub const PRIVATE_USE: u32 = 1;
+pub const PRIVATE_DAMAGE: u32 = 2;
+pub const PRIVATE_VIEW: u32 = 3;
+
+#[repr(C)]
+pub struct PrivateContainerEvent {
+    pub world: WorldRef,
+    pub entity: EntityRef,
+    pub player: EntityRef,
+    pub uuid: [u8; 16],
+    pub entity_id: i32,
+    pub family: u32,
+    pub phase: u32,
+    pub structure: bool,
+    pub held_item: bool,
+    pub sneaking: bool,
+    /// Canonical named-root source NBT (LootTable/LootTableSeed or Item).
+    pub nbt: Str,
+    pub damage_type: Str,
+}
+
+/// Propose: accept ownership. Use: permit frame rotation (cart consumes
+/// interaction). Damage: permit native destruction. View: show reference item.
+pub type PrivateContainerCallback = unsafe extern "C" fn(*const PrivateContainerEvent) -> bool;
+
+#[repr(C)]
+pub struct PrivateContainersV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, PrivateContainerCallback) -> i32,
+    /// Read the unchanged private source of a borrowed live entity owned by
+    /// this namespace. Sink key is its family.
+    pub inspect: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+mod private_container_layout {
+    use super::*;
+    #[test]
+    fn native_container_table_layout() {
+        assert_eq!(size_of::<PrivateContainersV1>(), 24);
+        assert_eq!(std::mem::offset_of!(PrivateContainersV1, inspect), 16);
+        assert_eq!(std::mem::offset_of!(PrivateContainerEvent, uuid), 24);
+        assert_eq!(std::mem::offset_of!(PrivateContainerEvent, entity_id), 40);
+        assert_eq!(std::mem::offset_of!(PrivateContainerEvent, nbt), 56);
+        assert_eq!(size_of::<PrivateContainerEvent>(), 88);
+    }
+}
+
 pub const CONVERSION_PASS: i32 = 0;
 pub const CONVERSION_DEFER: i32 = 1;
 pub const CONVERSION_REPLACE: i32 = 2;

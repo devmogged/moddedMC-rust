@@ -53,6 +53,7 @@ mod player_actions;
 mod player_damage;
 mod player_death;
 mod player_transactions;
+mod private_container;
 mod private_mesh;
 mod projectile_world;
 mod resources;
@@ -201,6 +202,7 @@ pub struct Staging<'a> {
     projectile_impact: Option<abi::ProjectileImpactFn>,
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<native_entity::Registration>,
+    private_container: Option<abi::PrivateContainerCallback>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,
@@ -668,6 +670,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         projectile_impact_callback,
         inventory_menu_kind,
         native_actor_kind,
+        private_container_kind,
         services,
         player_actions,
         equipment_hooks,
@@ -719,6 +722,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             projectile_impact: None,
             inventory_menu: inventory_menu::Registration::default(),
             native_actor: None,
+            private_container: None,
             services: Vec::new(),
             player_actions: Vec::new(),
             equipment: Vec::new(),
@@ -769,6 +773,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.projectile_impact,
             staging.inventory_menu,
             staging.native_actor,
+            staging.private_container,
             staging.services,
             staging.player_actions,
             staging.equipment,
@@ -847,6 +852,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     entities::register_projectile_impact(projectile_impact_callback);
     inventory_menu::register(module.id, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
+    private_container::commit(module.id, private_container_kind);
     services::commit(services);
     player_actions::commit(player_actions);
     equipment::register(equipment_hooks);
