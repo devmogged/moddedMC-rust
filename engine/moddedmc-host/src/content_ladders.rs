@@ -5,7 +5,7 @@ use pumpkin_data::{
 };
 use std::io;
 
-use crate::content::RegisteredState;
+use crate::{content::RegisteredState, content_pack::blockstate_orientation};
 
 pub const CARRIERS: [(&Block, &Block); 3] = [
     (&Block::WAXED_COPPER_TRAPDOOR, &Block::COPPER_TRAPDOOR),
@@ -49,9 +49,7 @@ pub fn allocate(state: &mut RegisteredState, index: usize) -> (BlockStateId, Blo
         visual.rotating_model = std::mem::take(&mut visual.model);
         visual.bounded = true;
         // Match the blockstate baker's rotations for the static item display.
-        let (sx, cx) = (-f32::from(visual.x).to_radians() * 0.5).sin_cos();
-        let (sy, cy) = (-f32::from(visual.y).to_radians() * 0.5).sin_cos();
-        visual.orientation = [cy * sx, sy * cx, -sy * sx, cy * cx];
+        visual.orientation = blockstate_orientation(visual.x, visual.y);
     }
     carrier_state(state.physical.id, slot)
 }
