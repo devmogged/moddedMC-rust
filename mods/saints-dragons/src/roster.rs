@@ -27,6 +27,8 @@ fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64,
             8
         } else if name == "nulljaw" {
             6
+        } else if name == crate::ivy::SPECIES {
+            7
         } else {
             3
         },
@@ -481,6 +483,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 ),
             ]
             .into_iter()
+            .filter(|_| species.name != crate::ivy::SPECIES)
             .chain(crate::breed::breeds(species.name).then_some((
                 crate::breed::GOAL,
                 if species.name == "nulljaw" { 3 } else { 1 },
@@ -786,8 +789,10 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         if species.name == crate::ivy::SPECIES {
             for (key, priority) in [
                 (crate::ivy::SWIM_BREATHE, 1),
+                (crate::ivy::BOARD_OWNER, 2),
                 (crate::ivy::SWIM_TARGET, 3),
                 (crate::ivy::SWIM_FOLLOW, 4),
+                (crate::ivy::FOLLOW, 5),
             ] {
                 ai.add_goal(
                     registry,
@@ -803,6 +808,15 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 registry,
                 &Goal {
                     kind: &kind,
+                    key: crate::ivy::STAY,
+                    priority: 3,
+                    controls: goal_control::MOVE,
+                },
+            )?;
+            ai.add_goal(
+                registry,
+                &Goal {
+                    kind: &kind,
                     key: crate::ivy::TALK,
                     priority: 0,
                     controls: goal_control::MOVE | goal_control::LOOK,
@@ -813,7 +827,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 &Goal {
                     kind: &kind,
                     key: crate::ivy::COMBAT,
-                    priority: 1,
+                    priority: 2,
                     controls: goal_control::MOVE | goal_control::LOOK,
                 },
             )?;

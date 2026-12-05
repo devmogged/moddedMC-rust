@@ -1186,6 +1186,9 @@ pub const TALK: u64 = 171;
 pub const SWIM_BREATHE: u64 = 172;
 pub const SWIM_TARGET: u64 = 173;
 pub const SWIM_FOLLOW: u64 = 174;
+pub const STAY: u64 = 175;
+pub const FOLLOW: u64 = 176;
+pub const BOARD_OWNER: u64 = 177;
 
 /// DialogueTalkGoal (MOVE and LOOK, priority 0) and TradingStillGoal: no target, then stop and
 /// face the speaker; a speaker who walks out of range ends the conversation.
@@ -2598,6 +2601,208 @@ fn chatter_busy(ivy: Entity<'_>, now: u64) -> bool {
         })
 }
 
+fn companion_movement_allowed(ivy: Entity<'_>, order: &str) -> bool {
+    ivy.flags() & ENTITY_ALIVE != 0
+        && taming::is_tamed(ivy)
+        && taming::order_name(ivy) == order
+        && ivy.vehicle().is_none()
+        && !downed_state(ivy).active()
+        && !chatter_busy(ivy, moddedmc_api::tick_count())
+        && MOB_AI.get().is_some_and(|ai| ai.target(ivy).is_none())
+        && FIGHTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&ivy.id())
+            .is_none_or(|fight| !fight.stance && fight.recovery_start.is_none())
+}
+
+fn owner_id(world: World<'_>, ivy: Entity<'_>) -> Option<i32> {
+    MOBS.get()?.by_uuid(world, &taming::owner(ivy)?)
+}
+
+fn owner_vehicle_kind(vehicle: Entity<'_>) -> bool {
+    let kind = vehicle.type_id();
+    MOBS.get()
+        .is_some_and(|mobs| mobs.kind(vehicle) == Some(crate::CINDERVANE))
+        || kind.strip_prefix("minecraft:").is_some_and(|name| {
+            name == "boat"
+                || name == "chest_boat"
+                || name.ends_with("_boat")
+                || name.ends_with("_raft")
+        })
+}
+
+fn owner_vehicle(world: World<'_>, ivy: Entity<'_>) -> Option<i32> {
+    let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
+    let owner = owner_id(world, ivy)?;
+    let (vehicle, uuid) = entities
+        .with_entity(world, owner, |player| {
+            if player.as_player().is_none() || player.flags() & ENTITY_ALIVE == 0 {
+                return None;
+            }
+            Some((player.vehicle()?, mobs.uuid(player)?))
+        })
+        .flatten()?;
+    entities
+        .with_entity(world, vehicle, |entity| {
+            let cindervane = mobs.kind(entity) == Some(crate::CINDERVANE);
+            (owner_vehicle_kind(entity)
+                && (!cindervane || taming::owner(entity) == Some(uuid))
+                && entity.flags() & ENTITY_ALIVE != 0)
+                .then_some(vehicle)
+        })
+        .flatten()
+}
+
+fn owner_vehicle_dismount(world: World<'_>, ivy: Entity<'_>) {
+    let (Some(vehicle), Some(entities), Some(owner)) =
+        (ivy.vehicle(), ENTITIES.get(), owner_id(world, ivy))
+    else {
+        return;
+    };
+    if entities.with_entity(world, vehicle, owner_vehicle_kind) != Some(true) {
+        return;
+    }
+    if entities.with_entity(world, owner, |player| {
+        player.as_player().is_some() && player.vehicle() != Some(vehicle)
+    }) == Some(true)
+    {
+        ivy.stop_riding();
+    }
+}
+
+fn follow_tuning(distance: f64) -> (f64, f64) {
+    if distance > 18.0 {
+        (1.3, 0.28)
+    } else {
+        (1.0, 0.18)
+    }
+}
+
+/// IvyCompanionController's ground follow, stay and shared vehicle goals.
+pub(crate) fn companion_goal(phase: u32, key: u64, world: World<'_>, ivy: Entity<'_>) -> bool {
+    let (Some(ai), Some(entities), Some(mobs), Some(view)) =
+        (MOB_AI.get(), ENTITIES.get(), MOBS.get(), ivy.view())
+    else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        ai.stop(ivy);
+        if key == BOARD_OWNER {
+            crate::swim_route::forget(ivy.id());
+        }
+        return false;
+    }
+    if !companion_movement_allowed(ivy, if key == STAY { "stay" } else { "follow" }) {
+        return false;
+    }
+    if key == STAY {
+        if matches!(phase, goal_phase::START | goal_phase::TICK) {
+            ai.stop(ivy);
+            ivy.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: [0.0, view.motion[1], 0.0],
+                ..Default::default()
+            });
+        }
+        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    }
+    if key == BOARD_OWNER {
+        let Some(vehicle) = owner_vehicle(world, ivy) else {
+            return false;
+        };
+        let Some(target) = entities
+            .with_entity(world, vehicle, |entity| {
+                if mobs.passengers(entity).len() >= 2 {
+                    return None;
+                }
+                entity.view()
+            })
+            .flatten()
+        else {
+            return false;
+        };
+        if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+            return true;
+        }
+        if phase == goal_phase::START {
+            ai.stop(ivy);
+            return false;
+        }
+        if phase == goal_phase::TICK {
+            ai.look_at(ivy, target.position);
+            if flight::length_squared(flight::offset(target.position, view.position)) <= 5.0 {
+                ai.stop(ivy);
+                crate::swim_route::forget(ivy.id());
+                entities.with_entity(world, vehicle, |entity| {
+                    if mobs.kind(entity) == Some(crate::CINDERVANE) {
+                        taming::configure_seats(entity, crate::CINDERVANE, false);
+                        mobs.mount_stable_seat(entity, ivy, 1);
+                    } else {
+                        ivy.start_riding(vehicle, true);
+                    }
+                });
+            } else if underwater(world, ivy) {
+                crate::swim_route::ivy_swim(world, ivy, view, target.position, 0.28, 10.0, 1.5);
+            } else {
+                ai.walk_to(ivy, target.position, 1.3);
+            }
+        }
+        return false;
+    }
+    if underwater(world, ivy) {
+        return false;
+    }
+    let Some(owner) = owner_id(world, ivy).and_then(|id| {
+        entities
+            .with_entity(world, id, |entity| {
+                if entity.flags() & ENTITY_ALIVE == 0 {
+                    return None;
+                }
+                entity.view()
+            })
+            .flatten()
+    }) else {
+        return false;
+    };
+    let delta = flight::offset(owner.position, view.position);
+    let distance = flight::length_squared(delta);
+    match phase {
+        goal_phase::CAN_START => distance >= 10.0,
+        goal_phase::CONTINUE => distance > 5.0,
+        goal_phase::TICK => {
+            ai.look_at(ivy, owner.position);
+            let (speed, direct_speed) = follow_tuning(distance);
+            let pathing = ai.walk_to(ivy, owner.position, speed);
+            let failed_path = distance > 9.0
+                && (!pathing || ivy.navigation_state().is_some_and(|state| state.done));
+            let horizontal = delta[0].hypot(delta[2]);
+            if (delta[1] < -1.5 || owner.motion[1] < -0.35 || failed_path) && horizontal >= 0.01 {
+                ai.stop(ivy);
+                let [x, z] = [delta[0] / horizontal, delta[2] / horizontal];
+                ivy.change(&EntityChange {
+                    mask: SET_MOTION | moddedmc_api::entities::SET_YAW,
+                    motion: [
+                        view.motion[0] * 0.35 + x * direct_speed,
+                        view.motion[1],
+                        view.motion[2] * 0.35 + z * direct_speed,
+                    ],
+                    yaw: (z.atan2(x).to_degrees() - 90.0) as f32,
+                    ..Default::default()
+                });
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn ivy_ground_follow_uses_release_run_threshold() {
+    assert_eq!(follow_tuning(18.0), (1.0, 0.18));
+    assert_eq!(follow_tuning(18.01), (1.3, 0.28));
+}
+
 fn chatter_tick(world: World<'_>, ivy: Entity<'_>) {
     let now = moddedmc_api::tick_count();
     let raw_target = MOB_AI.get().and_then(|ai| ai.target(ivy));
@@ -3412,6 +3617,7 @@ fn nearest_hostile(world: World<'_>, ivy: Entity<'_>) -> Option<i32> {
 
 /// IvyCompanionController.OwnerDefenseGoal: react to a new attacker of Ivy or her owner.
 pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
+    owner_vehicle_dismount(world, ivy);
     water_clutch(world, ivy);
     chatter_tick(world, ivy);
     let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
