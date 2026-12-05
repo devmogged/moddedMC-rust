@@ -181,6 +181,21 @@ struct Growth {
     stunted: bool,
 }
 
+impl Growth {
+    fn stunt(&mut self) {
+        self.remaining = GROW_TICKS;
+        self.stunted = true;
+    }
+
+    fn advance(&mut self, ticks: i32) -> bool {
+        if self.stunted {
+            return false;
+        }
+        self.remaining = self.remaining.saturating_sub(ticks).max(0);
+        self.remaining == 0
+    }
+}
+
 fn properties(species: &Species) -> Vec<String> {
     if species.name == "cindervane" {
         (1..=3)
@@ -406,7 +421,11 @@ fn attributes(mob: Entity<'_>, species: &Species, juvenile: bool) -> bool {
                 health.set_attribute(
                     mob,
                     "minecraft:attack_damage",
-                    if juvenile { 0.0 } else { attack },
+                    if juvenile {
+                        0.0
+                    } else {
+                        crate::dragon_config::ability_number(species.name, "bite", "damage", attack)
+                    },
                 )
             })
         })
@@ -780,24 +799,55 @@ pub fn is_stunted(mob: Entity<'_>) -> bool {
 
 pub fn stunt(mob: Entity<'_>) -> bool {
     growth(mob).is_some_and(|mut growth| {
-        growth.stunted = true;
+        growth.stunt();
         save_growth(mob, &growth)
     })
 }
 
-/// `applyBabyGrowth`: brings a juvenile `ticks` closer to adulthood. `Some(true)` when that
-/// finishes its growth (it matures on its next tick), `None` when it is stunted.
-pub fn feed_growth(mob: Entity<'_>, ticks: i32) -> Option<bool> {
+/// `applyBabyGrowth`: reaching age zero changes the dragon to an adult immediately.
+/// `None` means growth is stunted.
+pub fn feed_growth(world: World<'_>, mob: Entity<'_>, name: &str, ticks: i32) -> Option<bool> {
     let mut growth = growth(mob)?;
     if growth.stunted {
         return None;
     }
-    growth.remaining = (growth.remaining - ticks).max(1);
+    if growth.advance(ticks) && mature(world, mob, name, &growth) {
+        return Some(true);
+    }
     save_growth(mob, &growth);
-    Some(growth.remaining == 1)
+    Some(false)
 }
 
-pub fn grow(mob: Entity<'_>, name: &str) -> bool {
+fn mature(world: World<'_>, mob: Entity<'_>, name: &str, growth: &Growth) -> bool {
+    let applied = if name == "nulljaw" {
+        growth_attributes(
+            mob,
+            crate::dragon_config::attribute(name, "minecraft:max_health", 70.0),
+            crate::dragon_config::attribute(name, "minecraft:armor", 4.0),
+            1.0,
+        )
+    } else {
+        SPECIES
+            .iter()
+            .find(|species| species.name == name)
+            .is_some_and(|species| attributes(mob, species, false))
+    };
+    if !applied
+        || (growth.piebald_on_maturity && !Appearance::mature_with_variant(mob, 2))
+        || (growth.void_kissed_on_maturity && !Appearance::mature_with_variant(mob, 1))
+        || !mob.set_data(AGE, &[])
+    {
+        return false;
+    }
+    crate::visuals::invalidate_appearance(mob.id());
+    taming::feed_particles(world, mob, true);
+    if taming::owner(mob).is_some() {
+        crate::codex::remember(world, mob, None);
+    }
+    true
+}
+
+pub fn grow(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
     let Some(mut growth) = growth(mob) else {
         return false;
     };
@@ -822,29 +872,11 @@ pub fn grow(mob: Entity<'_>, name: &str) -> bool {
     if growth.stunted {
         return true;
     }
-    if growth.remaining <= 0 {
+    if growth.advance(1) && mature(world, mob, name, &growth) {
         return false;
     }
-    growth.remaining -= 1;
-    if growth.remaining == 0
-        && (!(if name == "nulljaw" {
-            growth_attributes(mob, 70.0, 4.0, 1.0)
-        } else {
-            SPECIES
-                .iter()
-                .find(|species| species.name == name)
-                .is_some_and(|species| attributes(mob, species, false))
-        }) || (growth.piebald_on_maturity && !Appearance::mature_with_variant(mob, 2))
-            || (growth.void_kissed_on_maturity && !Appearance::mature_with_variant(mob, 1)))
-    {
-        return true;
-    }
-    if growth.remaining == 0 {
-        mob.set_data(AGE, &[]);
-    } else {
-        save_growth(mob, &growth);
-    }
-    growth.remaining > 0
+    save_growth(mob, &growth);
+    true
 }
 
 fn nearby_lightning(world: World<'_>, pos: Pos) -> bool {
@@ -1192,6 +1224,30 @@ fn cindervane_piebald(female: bool, roll: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feeding_reaches_adulthood_at_zero_and_stunting_resets_age() {
+        let mut growth = Growth {
+            remaining: 2401,
+            piebald_on_maturity: true,
+            void_kissed_on_maturity: false,
+            stunted: false,
+        };
+        assert!(!growth.advance(2400));
+        assert_eq!(growth.remaining, 1);
+        assert!(growth.advance(1));
+        assert!(growth.advance(4800));
+        assert_eq!(growth.remaining, 0);
+        growth.remaining = 120;
+        growth.stunt();
+        assert_eq!(growth.remaining, GROW_TICKS);
+        assert!(!growth.advance(4800));
+        assert_eq!(growth.remaining, GROW_TICKS);
+        let restored: Growth = fastnbt::from_bytes(&fastnbt::to_bytes(&growth).unwrap()).unwrap();
+        assert!(restored.stunted);
+        assert!(restored.piebald_on_maturity);
+        assert_eq!(restored.remaining, GROW_TICKS);
+    }
 
     #[test]
     fn legacy_egg_progress_and_thunder_incubation_match_release() {
