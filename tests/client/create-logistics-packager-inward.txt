@@ -23,7 +23,7 @@ client-step 20 wait_ticks {"ticks":20}
 client look_at {"pos":[0.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client screenshot {"name":"packager-inward-before","hide_hud":true}
-client-step 7 use {"ticks":1}
+client-step 9 use {"ticks":1}
 cmd data get block 0 150 0 AnimationInward
 expect following block data: 1b$
 cmd data get block 0 150 0 AnimationTicks
