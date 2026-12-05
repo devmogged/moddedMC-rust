@@ -522,6 +522,9 @@ impl Bot {
             return Ok(());
         }
         let verb = input.split_whitespace().next().unwrap_or_default();
+        if verb == "respawn" {
+            return self.send_and_wait(input, None);
+        }
         if matches!(
             verb,
             "physics" | "physics-tick" | "expect" | "input" | "fly" | "particles-clear"
