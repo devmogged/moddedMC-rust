@@ -202,6 +202,15 @@ impl Presentation {
         self.status.disabled & bit == 0 && (empty || self.cursor_controls & bit != 0)
     }
 
+    #[cfg(test)]
+    pub(super) fn status(&self) -> (&str, i16, u64) {
+        (
+            &self.status.text,
+            self.status.progress,
+            self.status.disabled,
+        )
+    }
+
     pub(super) fn claim_input(&mut self, token: u64, sequence: u32, slot: u8) -> bool {
         let bit = 1u64.checked_shl(u32::from(slot)).unwrap_or_default();
         if token != self.token || sequence <= self.last_input || self.controls & bit == 0 {
@@ -212,20 +221,25 @@ impl Presentation {
     }
 }
 
-fn with_view(
+fn with_view<T: Default>(
     player: &Player,
     kind: u64,
     inventory: u64,
-    apply: impl FnOnce(&mut ManagedScreen) -> bool,
-) -> bool {
-    let handler = lock(&player.current_screen_handler).clone();
-    let mut handler = lock(&handler);
+    apply: impl FnOnce(&mut ManagedScreen) -> T,
+) -> T {
+    // Keep the current handler installed through mutation and packet enqueue.
+    let current = lock(&player.current_screen_handler);
+    let mut handler = lock(&current);
     let id = (player.world().uuid, kind, inventory);
-    managed::is_open_view(&*handler, id)
-        && handler
-            .as_any_mut()
-            .downcast_mut::<ManagedScreen>()
-            .is_some_and(|menu| menu.can_use(player) && apply(menu))
+    if !managed::is_open_view(&*handler, id) {
+        return T::default();
+    }
+    handler
+        .as_any_mut()
+        .downcast_mut::<ManagedScreen>()
+        .filter(|menu| menu.can_use(player))
+        .map(apply)
+        .unwrap_or_default()
 }
 
 unsafe extern "C" fn show(
@@ -234,23 +248,22 @@ unsafe extern "C" fn show(
     inventory: u64,
     layout: *const NativeScreenLayout,
     status: *const NativeScreenState,
-) -> bool {
+) -> u64 {
     // SAFETY: the mod borrows the layout and status for this call.
     let (Some(player), Some(layout), Some(status)) = (
         open_player(player),
         unsafe { layout.as_ref() }.and_then(Layout::decode),
         unsafe { status.as_ref() }.and_then(Status::decode),
     ) else {
-        return false;
+        return 0;
     };
     with_view(player, kind, inventory, |menu| {
-        if !menu.install_presentation(&layout, status) {
-            return false;
-        }
-        if let Some(presentation) = &menu.presentation {
-            presentation.send(player, menu.sync_id(), Some(&layout));
-        }
-        true
+        let sync_id = menu.sync_id();
+        let Some(presentation) = menu.install_presentation(&layout, status) else {
+            return 0;
+        };
+        presentation.send(player, sync_id, Some(&layout));
+        presentation.token
     })
 }
 
@@ -258,6 +271,7 @@ unsafe extern "C" fn update(
     player: abi::PlayerRef,
     kind: u64,
     inventory: u64,
+    token: u64,
     status: *const NativeScreenState,
 ) -> bool {
     // SAFETY: the mod borrows the status for this call.
@@ -272,7 +286,7 @@ unsafe extern "C" fn update(
         let Some(presentation) = &mut menu.presentation else {
             return false;
         };
-        if status.disabled & !presentation.controls != 0 {
+        if token != presentation.token || status.disabled & !presentation.controls != 0 {
             return false;
         }
         if presentation.status != status {

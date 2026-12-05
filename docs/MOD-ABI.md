@@ -1645,12 +1645,14 @@ late trackers. See the [companion wire format](COMPANION.md#local-fov-and-moving
 ## Managed inventory screens (`moddedmc:native_screen` v1)
 
 Require `native_screen::require()`. After opening any managed menu variant,
-call `Screens::show` with the player, registered kind and inventory ID. The
-function decorates that exact open view once. The layout supplies panel size,
-up to 54 native slot positions and the player inventory and hotbar origins.
-`Screens::update` replaces the status line, optional percent and disabled
-control mask for the same view. Both functions reject stale views, invalid
-layouts or controls that were not registered on the underlying menu.
+call `Screens::show` or `Screens::show_view` with the player, registered kind
+and inventory ID. Either function decorates that exact open view once. The
+layout supplies panel size, up to 54 native slot positions and the player
+inventory and hotbar origins. `Screens::show_view` returns the handle to pass
+to `Screens::update` to replace the status line, optional percent and disabled
+control mask. An update is rejected after the view closes, including when the
+same inventory opens again. The host validates control masks against the
+controls declared in the layout and underlying menu.
 
 Storage, input and equipment roles use the managed menu's ordinary
 admission and stack limits. Equipment roles supply the matching empty

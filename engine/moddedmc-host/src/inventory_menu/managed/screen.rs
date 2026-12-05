@@ -336,20 +336,15 @@ impl ManagedScreen {
         &mut self,
         layout: &Layout,
         status: Status,
-    ) -> bool {
+    ) -> Option<&Presentation> {
         if self.presentation.is_some() {
-            return false;
+            return None;
         }
         let state = lock(&self.view);
-        let Some(presentation) = state
-            .as_ref()
-            .and_then(|state| Presentation::new(layout, status, &state.access, state.controls))
-        else {
-            return false;
-        };
+        let state = state.as_ref()?;
+        let presentation = Presentation::new(layout, status, &state.access, state.controls)?;
         self.results.store(presentation.result, Ordering::Relaxed);
-        self.presentation = Some(presentation);
-        true
+        Some(self.presentation.insert(presentation))
     }
 
     pub(in crate::inventory_menu) fn claim_presentation_input(

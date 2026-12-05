@@ -1,8 +1,18 @@
 //! Presentation and control input for an open managed inventory.
+use std::num::NonZeroU64;
+
 use crate::{InterfaceUnavailable, Player, abi, inventory_menu::MenuKind};
 
 #[derive(Clone, Copy)]
 pub struct Screens(&'static abi::NativeScreenV1);
+
+/// Identifies one open managed inventory presentation.
+#[derive(Clone, Copy)]
+pub struct View {
+    kind: MenuKind,
+    inventory: u64,
+    token: NonZeroU64,
+}
 
 pub fn require() -> Result<Screens, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:native_screen v1.
@@ -71,6 +81,19 @@ impl Screens {
         layout: Layout<'_>,
         state: State<'_>,
     ) -> bool {
+        self.show_view(player, kind, inventory, layout, state)
+            .is_some()
+    }
+
+    /// Decorate the current view and return its handle for later status updates.
+    pub fn show_view(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        layout: Layout<'_>,
+        state: State<'_>,
+    ) -> Option<View> {
         let layout = abi::NativeScreenLayout {
             width: layout.width,
             height: layout.height,
@@ -80,7 +103,7 @@ impl Screens {
         };
         let state = state.raw();
         // SAFETY: C-layout descriptors and all borrowed fields live through this call.
-        unsafe {
+        let token = unsafe {
             (self.0.show)(
                 player.raw,
                 kind.0,
@@ -88,19 +111,26 @@ impl Screens {
                 &raw const layout,
                 &raw const state,
             )
-        }
+        };
+        Some(View {
+            kind,
+            inventory,
+            token: NonZeroU64::new(token)?,
+        })
     }
 
-    /// Replace the status of the same currently open managed view.
-    pub fn update(
-        self,
-        player: &Player<'_>,
-        kind: MenuKind,
-        inventory: u64,
-        state: State<'_>,
-    ) -> bool {
+    /// Replace the status if the view returned by `show_view` is still open.
+    pub fn update(self, player: &Player<'_>, view: View, state: State<'_>) -> bool {
         let state = state.raw();
         // SAFETY: the player and state bytes are borrowed for the synchronous call.
-        unsafe { (self.0.update)(player.raw, kind.0, inventory, &raw const state) }
+        unsafe {
+            (self.0.update)(
+                player.raw,
+                view.kind.0,
+                view.inventory,
+                view.token.get(),
+                &raw const state,
+            )
+        }
     }
 }

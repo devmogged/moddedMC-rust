@@ -1108,10 +1108,11 @@ mod tests {
         };
         let raw_player = abi::PlayerRef(std::ptr::from_ref(player.as_ref()).cast());
         // SAFETY: the live player, layout, slot and status are borrowed for this call.
-        assert!(unsafe {
+        let token = unsafe {
             (presentation::TABLE.show)(raw_player, id.1, id.2, &raw const layout, &raw const status)
-        });
-        let token = lock(&handler).presentation.as_ref().unwrap().token;
+        };
+        assert_ne!(token, 0);
+        assert_eq!(token, lock(&handler).presentation.as_ref().unwrap().token);
         let click = |token: u64, sequence: u32| {
             let mut data = vec![1, 2];
             data.extend_from_slice(&token.to_be_bytes());
@@ -1154,6 +1155,153 @@ mod tests {
         simulated.disconnect().await?;
         lock(&VIEWS).remove(&id);
         drop(simulated);
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    async fn companion_status_requires_the_open_presentation()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use super::super::{Player, presentation};
+        use super::{ManagedScreen, Rule, VIEWS, view};
+        use moddedmc_api::{abi, native_screen::Role};
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::data::VanillaData;
+        use pumpkin_util::{GameMode, math::vector3::Vector3};
+
+        let root = std::env::temp_dir().join(format!("mmc-screen-{}", uuid::Uuid::new_v4()));
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server.worlds.load().first().cloned().ok_or("No world")?;
+        let spawn = |name: &'static str| {
+            server.spawn_simulated_player_with_persistence(
+                &world,
+                name,
+                Vector3::new(0.0, 64.0, 0.0),
+                GameMode::Survival,
+                true,
+            )
+        };
+        let first = spawn("StatusFirst").await?;
+        let second = spawn("StatusSecond").await?;
+        let id = (world.uuid, 1, 1);
+        let shared = view(id);
+        *lock(&shared) = Some(State {
+            stacks: vec![ItemStack::EMPTY.clone(); 9],
+            access: vec![
+                SlotAccess {
+                    take: false,
+                    insert: false
+                };
+                9
+            ],
+            policies: vec![0; 9],
+            controls: 1 << 1,
+            wide: None,
+        });
+        let raw = |player: &Player| abi::PlayerRef(std::ptr::from_ref(player).cast());
+        let slot = abi::NativeScreenSlot {
+            index: 1,
+            role: Role::Control as u8,
+            x: 8,
+            y: 20,
+        };
+        let layout = abi::NativeScreenLayout {
+            width: 176,
+            height: 182,
+            inventory: [8, 100, 160],
+            slots: &raw const slot,
+            count: 1,
+        };
+        let ready = abi::NativeScreenState {
+            text: abi::Str::new(b"Ready"),
+            progress: -1,
+            disabled_controls: 0,
+        };
+        let open = |player: &Player| {
+            let accepts: Arc<Rule> = Arc::new(|_, _| true);
+            let screen = ManagedScreen::new(
+                1,
+                player,
+                shared.clone(),
+                Arc::new(|_| true),
+                vec![(1, Arc::new(|_| {}))],
+                &accepts,
+                Arc::new(|_| 0),
+                &[0; 9],
+                Arc::new(|_, _, _, _| true),
+                Arc::new(|_, _| true),
+                None,
+            )
+            .unwrap();
+            let handler = Arc::new(Mutex::new(screen));
+            *lock(&player.current_screen_handler) = handler.clone();
+            // SAFETY: the live player, layout, slot and status are borrowed for this call.
+            let token = unsafe {
+                (presentation::TABLE.show)(
+                    raw(player),
+                    id.1,
+                    id.2,
+                    &raw const layout,
+                    &raw const ready,
+                )
+            };
+            assert_ne!(token, 0);
+            (handler, token)
+        };
+        let update = |player: &Player, token, status: &abi::NativeScreenState| {
+            // SAFETY: the live player and status are borrowed for this call.
+            unsafe { (presentation::TABLE.update)(raw(player), id.1, id.2, token, status) }
+        };
+        let busy = abi::NativeScreenState {
+            text: abi::Str::new(b"Busy"),
+            progress: 40,
+            disabled_controls: 1 << 1,
+        };
+        let (_, old) = open(first.player());
+        let (other_view, other) = open(second.player());
+        first.player().close_handled_screen();
+        assert!(!update(first.player(), old, &busy));
+        let (current_view, current) = open(first.player());
+        assert_ne!(old, current);
+        assert_ne!(other, current);
+
+        assert!(!update(first.player(), old, &busy));
+        assert!(!update(first.player(), other, &busy));
+        assert!(!update(second.player(), current, &busy));
+        let assert_status = |view: &Mutex<ManagedScreen>, text, progress, disabled| {
+            let view = lock(view);
+            let presentation = view.presentation.as_ref().unwrap();
+            assert_eq!(presentation.status(), (text, progress, disabled));
+            assert_eq!(presentation.permits_control(1, true), disabled == 0);
+        };
+        assert_status(&current_view, "Ready", -1, 0);
+        assert!(update(first.player(), current, &busy));
+        assert!(!update(first.player(), old, &ready));
+        assert_status(&current_view, "Busy", 40, 1 << 1);
+        assert_status(&other_view, "Ready", -1, 0);
+
+        first.disconnect().await?;
+        second.disconnect().await?;
+        lock(&VIEWS).remove(&id);
+        drop(first);
+        drop(second);
         server.shutdown().await;
         drop(world);
         drop(server);

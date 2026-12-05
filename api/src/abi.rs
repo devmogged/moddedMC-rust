@@ -7795,14 +7795,16 @@ pub struct NativeScreenState {
 #[repr(C)]
 pub struct NativeScreenV1 {
     pub size: usize,
+    /// Returns the installed presentation token, or zero on failure.
     pub show: unsafe extern "C" fn(
         PlayerRef,
         u64,
         u64,
         *const NativeScreenLayout,
         *const NativeScreenState,
-    ) -> bool,
-    pub update: unsafe extern "C" fn(PlayerRef, u64, u64, *const NativeScreenState) -> bool,
+    ) -> u64,
+    /// Requires the token returned by `show` for the current presentation.
+    pub update: unsafe extern "C" fn(PlayerRef, u64, u64, u64, *const NativeScreenState) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]

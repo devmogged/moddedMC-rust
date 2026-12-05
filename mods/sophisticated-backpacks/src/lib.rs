@@ -1111,6 +1111,7 @@ static LINKED_PROCESSING: Mutex<(u64, std::collections::BTreeSet<u64>)> =
 static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 struct ActiveView {
     context: Context,
+    screen: Option<moddedmc_api::native_screen::View>,
     selector: Option<Vec<Stack>>,
     bag: Option<Bag>,
     processing_slots: Option<Vec<Stack>>,
@@ -3963,6 +3964,7 @@ fn open(
             root_id,
             ActiveView {
                 context: ctx,
+                screen: None,
                 processing_slots: (page == processing::PAGE || choice_page)
                     .then(|| contents.to_vec()),
                 choices: choices
@@ -4110,7 +4112,7 @@ fn open(
         let status = smelting_state
             .as_ref()
             .map(|(_, state)| state.screen_status());
-        host.screens.show(
+        let screen = host.screens.show_view(
             &player,
             kind,
             ctx.menu,
@@ -4129,6 +4131,11 @@ fn open(
                 ..Default::default()
             },
         );
+        if let Ok(mut active) = ACTIVE.lock()
+            && let Some(view) = active.get_mut(&root_id).filter(|view| view.context == ctx)
+        {
+            view.screen = screen;
+        }
     }
     if result && compacted && storage_view && link.is_none() && !bag.pending_compact.is_empty() {
         queue(
@@ -5185,7 +5192,7 @@ fn tick_cooking(
         return 0;
     }
     let linked = store.group_view(id, tier);
-    let (context, before_projection, contexts) = {
+    let (context, screen, before_projection, contexts) = {
         let Ok(views) = ACTIVE.lock() else { return 0 };
         let Some(view) = views.get(&id) else { return 0 };
         let ctx = view.context;
@@ -5212,6 +5219,7 @@ fn tick_cooking(
         }
         (
             ctx,
+            view.screen,
             view.projection.clone(),
             views.values().map(|view| view.context).collect::<Vec<_>>(),
         )
@@ -5343,14 +5351,13 @@ fn tick_cooking(
     } else {
         persist()
     };
-    if committed && let (Some(text), Some(&kind)) = (&status, KIND.get()) {
+    if committed && let (Some(text), Some(screen)) = (&status, screen) {
         host.entities
             .with_entity_uuid(world, owner.uuid, |_, entity| {
                 if let Some(player) = entity.as_player() {
                     host.screens.update(
                         &player,
-                        kind,
-                        context.menu,
+                        screen,
                         moddedmc_api::native_screen::State {
                             text,
                             ..Default::default()
@@ -7628,6 +7635,7 @@ mod tests {
         };
         let view = ActiveView {
             context: ctx,
+            screen: None,
             selector: Some(store.bags[&1].items.clone()),
             bag: None,
             processing_slots: None,
