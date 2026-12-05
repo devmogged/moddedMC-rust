@@ -25,6 +25,13 @@ pub fn require_context() -> Result<ProjectileContext, InterfaceUnavailable> {
 }
 
 impl ProjectileContext {
+    /// Apply native block-specific effects and the land event for an accepted
+    /// non-border block contact from a controlled sweep with effects disabled.
+    pub fn block_impact(self, projectile: Entity<'_>, block: Pos, point: [f64; 3]) -> bool {
+        // SAFETY: the projectile is borrowed for the call.
+        unsafe { (self.0.block_impact)(projectile.raw(), block, abi::Vec3(point)) }
+    }
+
     /// Read the original native arrow's saved ammunition and optional weapon.
     pub fn arrow_stacks(self, arrow: Entity<'_>) -> Option<ArrowStacks> {
         unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {

@@ -627,6 +627,11 @@ pub unsafe extern "C" fn spawn_controlled_arrow(
     {
         return -1;
     }
+    if (ammunition.len != 0 && ammunition.ptr.is_null())
+        || (weapon.len != 0 && weapon.ptr.is_null())
+    {
+        return -1;
+    }
     let ammunition = if ammunition.len == 0 {
         ItemStack::new(1, &Item::ARROW)
     } else {
@@ -634,7 +639,12 @@ pub unsafe extern "C" fn spawn_controlled_arrow(
             return -1;
         };
         if stack.is_empty()
-            || !(matches!(stack.item.id, id if id == Item::ARROW.id || id == Item::SPECTRAL_ARROW.id || id == Item::TIPPED_ARROW.id)
+            || !([
+                Item::ARROW.id,
+                Item::SPECTRAL_ARROW.id,
+                Item::TIPPED_ARROW.id,
+            ]
+            .contains(&stack.item.id)
                 || custom_arrow_ammo(stack.item).is_some())
         {
             return -1;

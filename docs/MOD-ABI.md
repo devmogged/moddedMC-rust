@@ -203,7 +203,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | `moddedmc:private_mesh` | v1 | `show` |
-| `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt` |
+| `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
@@ -1072,6 +1072,12 @@ applies the native tipped, spectral and registered ammunition effects to a
 living target in the same world after the mod has accepted and applied its
 own damage. Requires a live controlled arrow; never call it for a canceled
 or rejected hit. It does not repeat base damage or discard the projectile.
+
+`block_impact(projectile, block, point)` dispatches native block-specific
+projectile effects and the land game event after an accepted non-border
+controlled sweep contact. The projectile must still have a live lease and
+be at the reported contact point. Use only once for an accepted contact
+when the sweep itself did not apply block effects.
 
 The pre-world interface `moddedmc:block_physics` v1 appends
 `set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table

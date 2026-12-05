@@ -23,7 +23,37 @@ pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 = abi::ProjectileWorldV2 {
     spawn_controlled_arrow: crate::entities::spawn_controlled_arrow,
     arrow_stacks,
     arrow_post_hurt,
+    block_impact,
 };
+
+unsafe extern "C" fn block_impact(raw: abi::EntityRef, block: abi::Pos, point: abi::Vec3) -> bool {
+    use pumpkin_core::entity::projectile::controlled_block_impact_at;
+    use pumpkin_util::math::vector3::Vector3;
+    use std::sync::atomic::Ordering;
+
+    // SAFETY: the projectile is borrowed for the call.
+    let Some(projectile) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    let base = projectile.get_entity();
+    let [x, y, z] = point.0;
+    let point = Vector3::new(x, y, z);
+    let block = crate::content::block_pos(block);
+    if base.is_removed()
+        || base.controlled_projectile_lease.load(Ordering::Relaxed) <= 0
+        || ![x, y, z].iter().all(|n| n.is_finite())
+        || (base.pos.load() - point).length_squared() > 1.0e-8
+    {
+        return false;
+    }
+    if (block.0.x as f64 - x).abs() > 1.000001
+        || (block.0.y as f64 - y).abs() > 1.000001
+        || (block.0.z as f64 - z).abs() > 1.000001
+    {
+        return false;
+    }
+    controlled_block_impact_at(projectile, &block, &point)
+}
 
 unsafe extern "C" fn arrow_stacks(raw: abi::EntityRef, out: abi::Sink) -> bool {
     use pumpkin_core::entity::projectile::arrow::ArrowEntity;
@@ -76,7 +106,7 @@ unsafe extern "C" fn arrow_post_hurt(raw: abi::EntityRef, target: abi::EntityRef
         .entity
         .controlled_projectile_lease
         .load(Ordering::Relaxed)
-        == 0
+        <= 0
         || arrow.entity.is_removed()
         || !Arc::ptr_eq(
             &arrow.entity.world.load(),

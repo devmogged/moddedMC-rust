@@ -4833,6 +4833,8 @@ pub struct ProjectileWorldV2 {
     pub arrow_stacks: unsafe extern "C" fn(EntityRef, Sink) -> bool,
     /// Call only after the caller has applied and confirmed an accepted hit.
     pub arrow_post_hurt: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Dispatch the confirmed controlled block contact after caller arbitration.
+    pub block_impact: unsafe extern "C" fn(EntityRef, Pos, Vec3) -> bool,
 }
 
 const _: () = {
