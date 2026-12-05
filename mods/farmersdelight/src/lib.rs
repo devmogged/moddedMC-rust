@@ -13,6 +13,7 @@ mod drinks;
 pub mod food_values;
 mod knives;
 mod pot;
+mod skillet;
 mod stove;
 mod trades;
 
@@ -36,6 +37,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
     match name.split('[').next()? {
         board::ID => board::place(context),
         pot::ID => pot::place(context),
+        skillet::ID => skillet::place(context),
         stove::ID => stove::place(context),
         crops::ropes::ID => crops::ropes::place(context),
         decor::RICE => decor::place_rice(context),
@@ -48,6 +50,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
 fn replaced(world: World<'_>, event: &ContentEvent) {
     board::replaced(world, event);
     pot::replaced(world, event);
+    skillet::replaced(world, event);
     stove::replaced(world, event);
     cabinet::replaced(world, event);
 }
@@ -249,6 +252,7 @@ impl Mod for FarmersDelight {
         cabinet::start()?;
         comfort::start()?;
         pot::start()?;
+        skillet::start()?;
         stove::start(content)?;
         decor::start()?;
         drinks::start()?;
@@ -368,6 +372,7 @@ impl Mod for FarmersDelight {
         cabinet::register(*content, registry)?;
         comfort::register(registry)?;
         pot::register(*content, registry)?;
+        skillet::register(*content, registry)?;
         stove::register(*content, registry)?;
         content.on_replaced(registry, replaced)?;
         let automation = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
