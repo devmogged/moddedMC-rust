@@ -6640,7 +6640,7 @@ unsafe extern "C" fn compare_content_entity(
         (Some(world), Some(state), Some(expected), Some(replacement))
             if !world.level.cancel_token.is_cancelled() =>
         {
-            if let Some((checkpoint, committed)) = saved_data::external_checkpoint() {
+            if let Some((checkpoint, committed)) = crate::saved_data::external_checkpoint() {
                 return !committed
                     && crate::player_transactions::compare_managed_block(
                         world,
