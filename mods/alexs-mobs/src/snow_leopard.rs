@@ -171,6 +171,7 @@ struct State {
     rest_ticks: u16,
     hunt: Hunt,
     sneaking: bool,
+    slowed: bool,
     vantage: Option<[f64; 3]>,
     jump_cooldown: u8,
     swipe: u8,
@@ -189,6 +190,7 @@ impl Default for State {
             rest_ticks: 0,
             hunt: Hunt::Direct,
             sneaking: false,
+            slowed: false,
             vantage: None,
             jump_cooldown: 0,
             swipe: 0,
@@ -218,6 +220,11 @@ impl State {
     fn wake(&mut self) {
         self.rest = Rest::Awake;
         self.rest_ticks = 0;
+    }
+    fn update_sneak_speed(&mut self, sneaking: bool, set_speed: impl FnOnce(f64) -> bool) {
+        if sneaking != self.slowed && set_speed(if sneaking { SNEAK } else { WALK }) {
+            self.slowed = sneaking;
+        }
     }
     fn begin_rest(&mut self, sitting: bool, roll: u16) {
         self.rest = if sitting {
@@ -909,14 +916,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     let sneaking = s.sneaking && s.target.is_some();
     if let Ok(h) = mobs::require_health() {
-        let speed = if sneaking { SNEAK } else { WALK };
-        if mobs::require_lifecycle()
-            .ok()
-            .and_then(|l| l.attribute_base(mob, "minecraft:movement_speed"))
-            != Some(speed)
-        {
-            h.set_attribute(mob, "minecraft:movement_speed", speed);
-        }
+        s.update_sneak_speed(sneaking, |speed| {
+            h.set_attribute(mob, "minecraft:movement_speed", speed)
+        });
     }
     if let Ok(p) = mobs::require_presentation() {
         let pose = match (s.rest, s.hunt, s.swipe) {
@@ -954,6 +956,23 @@ pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sneak_speed_changes_only_on_transitions_and_retries_failed_writes() {
+        let mut s = State::default();
+        let mut writes = Vec::new();
+        s.update_sneak_speed(false, |_| panic!("idle must preserve the base speed"));
+        s.update_sneak_speed(true, |speed| {
+            assert_eq!(speed, SNEAK);
+            false
+        });
+        for sneaking in [true, true, false, false] {
+            s.update_sneak_speed(sneaking, |speed| {
+                writes.push(speed);
+                true
+            });
+        }
+        assert_eq!(writes, [SNEAK, WALK]);
+    }
     #[test]
     fn bubble_columns_prevent_and_interrupt_rest() {
         let mut s = State::default();
