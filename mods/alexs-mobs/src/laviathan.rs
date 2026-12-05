@@ -526,19 +526,22 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
             let Some(pv) = player.view() else {
                 return UseResult::Fail;
             };
-            let hit = m.clicked_hit(mob).unwrap_or_else(|| {
-                rider_ray(
-                    pv.position,
-                    player.eye_height().unwrap_or(1.62),
-                    pv.yaw,
-                    pv.pitch,
-                    v.position,
-                )
-            });
+            let ray = rider_ray(
+                pv.position,
+                player.previous_position().unwrap_or(pv.position),
+                player.eye_height().unwrap_or(1.62),
+                pv.yaw,
+                pv.pitch,
+                v.position,
+            );
             let occupied = riders
                 .iter()
                 .filter_map(|&id| m.stable_passenger_seat(mob, id));
-            let Some(seat) = closest_open_seat(hit, v.yaw, occupied) else {
+            // The release picks blocks along the rider's look ray, not the
+            // entity-interaction packet hit. A miss uses the ray endpoint.
+            let Some(seat) = seat_from_ray(ray, v.position, v.yaw, occupied, |from, to| {
+                click.world.outline(from, to).map(|hit| hit.location.0)
+            }) else {
                 return UseResult::Fail;
             };
             return if m.mount_stable_seat(mob, player, seat) {
@@ -587,15 +590,56 @@ fn closest_open_seat(
         .map(|(i, _)| i)
 }
 
-fn rider_ray(position: [f64; 3], eye: f64, yaw: f32, pitch: f32, mob: [f64; 3]) -> [f64; 3] {
+fn rider_ray(
+    position: [f64; 3],
+    previous: [f64; 3],
+    eye: f64,
+    yaw: f32,
+    pitch: f32,
+    mob: [f64; 3],
+) -> ([f64; 3], [f64; 3]) {
     let distance = items::distance(position, mob);
     let (yaw_sin, yaw_cos) = f64::from(yaw).to_radians().sin_cos();
     let (pitch_sin, pitch_cos) = f64::from(pitch).to_radians().sin_cos();
-    [
-        position[0] - mob[0] - yaw_sin * pitch_cos * distance,
-        position[1] + eye - mob[1] - pitch_sin * distance,
-        position[2] - mob[2] + yaw_cos * pitch_cos * distance,
-    ]
+    let from = [previous[0], previous[1] + eye, previous[2]];
+    let to = [
+        from[0] - yaw_sin * pitch_cos * distance,
+        from[1] - pitch_sin * distance,
+        from[2] + yaw_cos * pitch_cos * distance,
+    ];
+    (from, to)
+}
+
+fn seat_from_ray(
+    (from, to): ([f64; 3], [f64; 3]),
+    mob: [f64; 3],
+    yaw: f32,
+    occupied: impl IntoIterator<Item = usize>,
+    trace: impl FnOnce([f64; 3], [f64; 3]) -> Option<[f64; 3]>,
+) -> Option<usize> {
+    let hit = trace(from, to)?;
+    closest_open_seat(std::array::from_fn(|i| hit[i] - mob[i]), yaw, occupied)
+}
+
+fn lowest_player_seat(players: impl IntoIterator<Item = (i32, Option<usize>)>) -> Option<i32> {
+    players
+        .into_iter()
+        .filter_map(|(id, seat)| seat.filter(|&seat| seat < 4).map(|seat| (id, seat)))
+        .min_by_key(|&(_, seat)| seat)
+        .map(|(id, _)| id)
+}
+
+fn controlling_player(world: World<'_>, mob: Entity<'_>, passengers: &[i32]) -> Option<i32> {
+    let (m, es) = (mobs::require().ok()?, entities::require().ok()?);
+    lowest_player_seat(
+        passengers
+            .iter()
+            .copied()
+            .filter(|&id| {
+                es.with_entity(world, id, |e| e.type_id() == "minecraft:player") == Some(true)
+            })
+            .map(|id| (id, m.stable_passenger_seat(mob, id))),
+    )
 }
 
 fn ridden_input(
@@ -645,39 +689,33 @@ pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     let (water, _, lava) = mob.water_contact().unwrap_or_default();
     let swimming = water || lava || liquid(world, pos(v.position));
     let height = mob.body().map_or(HEIGHT, |b| b.max[1] - b.min[1]);
-    for rider in m.passengers(mob) {
-        if let Some(input) = es
-            .with_entity(world, rider, |player| {
-                if player.type_id() != "minecraft:player" {
-                    return None;
-                }
-                let pv = player.view()?;
-                let input = player.body()?.input;
-                mob.change(&EntityChange {
-                    mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
-                    yaw: pv.yaw,
-                    body_yaw: pv.yaw,
-                    head_yaw: pv.head_yaw,
-                    ..Default::default()
-                });
-                mob.set_pitch(pv.pitch * 0.5);
-                ai.stop(mob);
-                ai.set_target(world, mob, None);
-                Some(ridden_input(
-                    input,
-                    pv.pitch,
-                    swimming,
-                    fluid_depth(world, v.position),
-                    height,
-                    mob.horizontal_collision() == Some(true),
-                ))
-            })
-            .flatten()
-        {
-            return Some(input);
+    let rider = controlling_player(world, mob, &m.passengers(mob))?;
+    es.with_entity(world, rider, |player| {
+        if player.type_id() != "minecraft:player" {
+            return None;
         }
-    }
-    None
+        let pv = player.view()?;
+        let input = player.body()?.input;
+        mob.change(&EntityChange {
+            mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
+            yaw: pv.yaw,
+            body_yaw: pv.yaw,
+            head_yaw: pv.head_yaw,
+            ..Default::default()
+        });
+        mob.set_pitch(pv.pitch * 0.5);
+        ai.stop(mob);
+        ai.set_target(world, mob, None);
+        Some(ridden_input(
+            input,
+            pv.pitch,
+            swimming,
+            fluid_depth(world, v.position),
+            height,
+            mob.horizontal_collision() == Some(true),
+        ))
+    })
+    .flatten()
 }
 
 fn float_speed(depth: f64, height: f64) -> f64 {
@@ -822,18 +860,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     // disappeared rider on the next lifecycle tick.
     s.detect_dismount(&passengers, random(40) as u8);
     let ridden = !passengers.is_empty();
-    let controlled = s.steerable()
-        && entities::require().is_ok_and(|es| {
-            passengers.iter().any(|&id| {
-                es.with_entity(world, id, |e| e.type_id() == "minecraft:player") == Some(true)
-            })
-        });
     if s.body_gear
         && mob.age() == Some(1)
         && let Ok(m) = mobs::require()
     {
         configure_seats(m, mob);
     }
+    let controlled = s.steerable() && controlling_player(world, mob, &passengers).is_some();
     if mass_transit_due(mob.age().unwrap_or_default(), passengers.len())
         && let (Ok(m), Ok(es)) = (mobs::require(), entities::require())
     {
@@ -880,6 +913,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
     content::require()?.require_extension(WorldExtension::FluidId)?;
     content::require()?.require_extension(WorldExtension::DescribeState)?;
+    content::require()?.require_extension(WorldExtension::Outline)?;
+    entities::require()?.require_extension(EntitiesExtension::PreviousPosition)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(MobsExtension::PetsSeats)?;
@@ -1064,9 +1099,32 @@ mod tests {
         }
         assert_eq!(closest_open_seat(seats[0], 0., [0, 1, 2, 3]), None);
         assert_eq!(
-            rider_ray([0., 0., -3.], 1.62, 0., 0., [0.; 3]),
-            [0., 1.62, 0.]
+            rider_ray([0., 0., -3.], [0., 0., -4.], 1.62, 0., 0., [0.; 3]),
+            ([0., 1.62, -4.], [0., 1.62, -1.])
         );
+    }
+    #[test]
+    fn block_outline_hit_selects_seat_instead_of_packet_hit_or_endpoint() {
+        let mob = [10., 64., 20.];
+        let ray = ([10.5, 66., 17.], [10.5, 66., 21.]);
+        assert_eq!(seat_from_ray(ray, mob, 0., [], |_, to| Some(to)), Some(0));
+        assert_eq!(
+            seat_from_ray(ray, mob, 0., [], |from, to| {
+                assert_eq!((from, to), ray);
+                Some([10.5, 66., 19.])
+            }),
+            Some(2)
+        );
+        assert_eq!(seat_from_ray(ray, mob, 0., [], |_, _| None), None);
+    }
+    #[test]
+    fn lowest_occupied_player_seat_controls_independent_of_mount_order() {
+        assert_eq!(
+            lowest_player_seat([(7, Some(3)), (8, Some(1)), (9, Some(2))]),
+            Some(8)
+        );
+        assert_eq!(lowest_player_seat([(7, Some(3)), (9, Some(2))]), Some(9));
+        assert_eq!(lowest_player_seat([(7, None), (8, Some(4))]), None);
     }
     #[test]
     fn obsidian_conversion_accumulates_water_exposure_and_persists() {
