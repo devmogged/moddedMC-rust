@@ -135,8 +135,8 @@ tools, network exchange/cradle adapters and cross-dimension receiver, full searc
 query semantics, item rotation and cosmetics. Ordinary processing draws each required item
 from one matching source slot per tick. Virtual crafting that consumes multiple linked storage
 slots and publishes a result as one durable operation still needs a multi-slot host contract. The
-drawer supports a saved item imprint, held-stack deposit, network amount display, and
-one/stack extraction through stock menu controls.
+drawer supports a saved item imprint, held-stack deposit, and network amount display; withdrawal
+controls remain fail-closed until #2043 provides durable cursor or player-inventory delivery.
 The 30 registered block/item inventory models and nine non-cable block models now refer to
 the released artwork. The 94 imported MIT-licensed model/texture files match the pinned
 reference byte for byte; existing upstream model credit is preserved. Cable world models are
