@@ -1,0 +1,70 @@
+# Release Wire.render: the bound preview must use the client's actual lightmap,
+# including changing light without a change in aim or lease geometry (#1981).
+# The generic completed-frame probe is supplied by #2007. Paired-strip light
+# alone is not proof of the release's one sample per section; the final SDK
+# and probe must also verify all eight vertices share that preceding-sag sample.
+seed 576
+area -6 96 -6 8 112 9
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 99 -6 8 99 9 minecraft:smooth_stone
+cmd fill -6 100 -6 8 112 9 minecraft:air
+cmd setblock 0 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 4 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 2.5 100 1.5
+client camera {"pos":[2.5,100,1.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.0 with create_new_age:copper_wire 1
+cmd item replace entity TestClient hotbar.1 with minecraft:stick
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,4]}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied","since_tick":0}
+live 60000
+client look_at {"pos":[4.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,4]}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","origin":[0.5,100.5,4.5],"quads":80,"world_light":true},"max_sky_light":15,"max_block_light":0,"paired_strip_light":true}}
+client assert_private_mesh {"key":"create_new_age:held_wire_1","count":0}
+client screenshot {"name":"new-age-private-wire-day","hide_hud":true,"wait_chunks":false}
+freeze
+# Build a closed opaque shell without replacing the connectors or changing aim.
+cmd fill -6 106 -6 8 106 9 minecraft:stone
+cmd fill -6 100 -6 -6 105 9 minecraft:stone
+cmd fill 8 100 -6 8 105 9 minecraft:stone
+cmd fill -5 100 -6 7 105 -6 minecraft:stone
+cmd fill -5 100 9 7 105 9 minecraft:stone
+live 60000
+client wait_ticks {"ticks":60}
+client wait_chunks
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"max_sky_light":0,"max_block_light":0,"paired_strip_light":true}}
+freeze
+cmd setblock 2 100 5 minecraft:torch
+live 60000
+client wait_ticks {"ticks":40}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"max_sky_light":0,"varying_light":true,"paired_strip_light":true}}
+client screenshot {"name":"new-age-private-wire-torch","hide_hud":true,"wait_chunks":false}
+client key_press {"mapping":"key.togglePerspective"}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client key_press {"mapping":"key.togglePerspective"}
+client key_press {"mapping":"key.togglePerspective"}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1}
+client hotbar_select {"slot":1}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client hotbar_select {"slot":0}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1}
+freeze
+cmd clear TestClient create_new_age:copper_wire 0
+expect Found 1 matching
+cmd data get block 0 100 4 connections
+expect Found no elements matching connections
+client assert_no_render_errors
+client disconnect
+stop
