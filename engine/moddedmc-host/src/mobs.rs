@@ -1403,11 +1403,11 @@ fn reidentify_preserves_snapshot_except_for_entity_uuid() {
     saved.put_uuid("UUID", original);
     saved.put_string("CustomName", "Test".into());
     let bytes = Nbt::from(saved.clone()).write_canonical();
-    let cloned = reidentify_snapshot(&bytes, original, new, &EntityType::VILLAGER).unwrap();
+    let cloned = reidentify_snapshot(&bytes, original, new, &EntityType::VILLAGER);
     saved.put_uuid("UUID", new);
     assert_eq!(
-        cloned.as_slice(),
-        Nbt::from(saved).write_canonical().as_ref()
+        cloned.as_deref(),
+        Some(Nbt::from(saved).write_canonical().as_ref())
     );
     assert!(reidentify_snapshot(&bytes, new, original, &EntityType::VILLAGER).is_none());
     assert!(reidentify_snapshot(&bytes, original, original, &EntityType::VILLAGER).is_none());
@@ -1442,8 +1442,8 @@ unsafe extern "C" fn clone_mob_snapshot(
     // SAFETY: the UUID output and sink are valid for this synchronous call.
     unsafe {
         uuid.write(*new.as_bytes());
-        (out.put)(out.ctx, 0, Str::new(&bytes));
-    }
+        (out.put)(out.ctx, 0, Str::new(&bytes))
+    };
     true
 }
 

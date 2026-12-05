@@ -267,7 +267,8 @@ fn dispatch_recipe_taken(player: &Player, stack: &ItemStack, dropped: Option<i32
     if let Some(item) = dropped.and_then(|id| world.get_entity_by_id(id)) {
         let item: &dyn EntityBase = item.as_ref();
         if item.get_item_entity().is_some() {
-            for callback in crate::lock(&RECIPE_DROPPED_CALLBACKS).clone() {
+            let callbacks = crate::lock(&RECIPE_DROPPED_CALLBACKS).clone();
+            for callback in callbacks {
                 // SAFETY: world, player, item and stack are borrowed during the callback.
                 unsafe {
                     callback(
@@ -514,7 +515,7 @@ unsafe extern "C" fn on_pre_attack(reg: abi::Reg, callback: abi::PreAttackFn) ->
     abi::code::OK
 }
 
-pub fn register_pre_actions(actions: &PreActions) {
+fn register_recipe_actions(actions: &PreActions) {
     if let Some(callback) = actions.recipe_permission {
         let mut callbacks = crate::lock(&RECIPE_PERMISSIONS);
         if callbacks.is_empty()
@@ -545,6 +546,10 @@ pub fn register_pre_actions(actions: &PreActions) {
             tracing::error!("moddedmc: recipe take hook is already installed");
         }
     }
+}
+
+pub fn register_pre_actions(actions: &PreActions) {
+    register_recipe_actions(actions);
     if let Some(callback) = actions.explosion_resistance {
         let mut callbacks = crate::lock(&EXPLOSION_RESISTANCE_CALLBACKS);
         if callbacks.is_empty()
