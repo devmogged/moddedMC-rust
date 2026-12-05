@@ -4296,7 +4296,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut overflowed = 0usize;
     let mut dry_leaves = reserve_dry_leaves();
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
-    let mut ladder_carriers = crate::content_ladders::CARRIERS.into_iter();
+    let mut ladder_carriers = 0..;
     let mut scaffolding_carriers = crate::content_ladders::CARRIERS.into_iter();
     let mut door_carriers = content_doors::CARRIERS
         .into_iter()
@@ -4326,11 +4326,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     for index in order {
         let block = &mut blocks[index].1;
         let ladder_carrier = if crate::content_ladders::has_ladder_shape(&block.states) {
-            Some(
-                ladder_carriers
-                    .next()
-                    .ok_or_else(|| io::Error::other("custom ladder carrier slots exhausted"))?,
-            )
+            ladder_carriers.next()
         } else {
             None
         };
@@ -4394,7 +4390,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     .next()
                     .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?
             } else if let Some(carrier) = ladder_carrier {
-                crate::content_ladders::allocate(state.physical.id, carrier)
+                crate::content_ladders::allocate(state, carrier)
             } else if let Some(carrier) = scaffold_carrier {
                 let (carrier, replacement, bottom) =
                     crate::content_scaffolding::allocate(state.physical.id, carrier);
