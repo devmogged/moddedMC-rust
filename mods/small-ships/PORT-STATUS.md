@@ -86,9 +86,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   migrate to consecutive anchors. A stock-menu modification batch now combines
   distinct upgrades, cannon slots, shield anchors, banners and dye into one
   timed job, with aggregated debit and separately journaled exact refunds.
-  Repairs remain separate. Fittings still use the currently selected inventory
-  slot, so selecting different component-bearing item types in one batch
-  requires further menu support. Sail banner rendering, arbitrary text input
+  Repairs remain separate. The batch menu selects each fitting's physical
+  main-inventory slot independently, including different component-bearing
+  stacks, and aggregates repeated uses of the same slot into one exact debit.
+  An expired service lease remains reserved while its yard is unloaded or
+  still holds the matching unfinished job. Sail banner rendering, arbitrary text input
   and cross-mod shield registration remain unavailable.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
@@ -1192,6 +1194,12 @@ in one guarded transaction. Each returned stack is then published using the
 existing journaled block-output operation; a rejected publication leaves the
 intent intact. Tests cover conflicting row selections, repeated cost
 aggregation, legacy save decoding and the persisted multi-step refund queue.
-The selected-slot fitting UI is narrower than the upstream per-row inventory
-selection, and exact three-participant crash recovery and live menu behavior
-remain unverified.
+Each fitting row now selects its own main-inventory slot. The final plan
+validates the live stack, reserves its exact preimage once and checks the
+combined count before any debit. A missing or out-of-range slot rejects the
+whole batch. Quick single-item fitting buttons still use the held slot.
+Lease expiry no longer lets a second yard replace a paid job while the
+original yard is unloaded or retains the matching unfinished service record.
+The original job can resume when its yard and actor load again; a malformed
+yard record fails closed. Exact three-participant crash recovery and live
+menu behavior remain unverified.
