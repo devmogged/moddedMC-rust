@@ -952,7 +952,14 @@ static CHEST_VIEWERS: Mutex<Vec<(Arc<dyn Inventory>, u16)>> = Mutex::new(Vec::ne
 
 // Resolve only loaded, reciprocal native chest halves, in vanilla RIGHT/LEFT order.
 fn chest_positions(world: &World, pos: BlockPos) -> Option<Vec<BlockPos>> {
-    let state = world.get_block_state_id_if_loaded(&pos)?;
+    chest_positions_with(pos, |pos| world.get_block_state_id_if_loaded(&pos))
+}
+
+fn chest_positions_with(
+    pos: BlockPos,
+    mut read: impl FnMut(BlockPos) -> Option<BlockStateId>,
+) -> Option<Vec<BlockPos>> {
+    let state = read(pos)?;
     let block = Block::from_state_id(state);
     if block.id != Block::CHEST.id && block.id != Block::TRAPPED_CHEST.id {
         return None;
@@ -964,7 +971,7 @@ fn chest_positions(world: &World, pos: BlockPos) -> Option<Vec<BlockPos>> {
         ChestType::Right => (props.facing.rotate_counter_clockwise(), ChestType::Left),
     };
     let other = pos.offset(direction.to_offset());
-    let other_state = world.get_block_state_id_if_loaded(&other)?;
+    let other_state = read(other)?;
     if Block::from_state_id(other_state).id != block.id {
         return None;
     }

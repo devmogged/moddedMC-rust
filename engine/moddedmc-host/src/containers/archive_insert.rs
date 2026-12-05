@@ -162,7 +162,7 @@ fn stacked_trial(
     None
 }
 
-fn extract_trial(
+pub(super) fn extract_trial(
     handler: &Handler,
     slot: usize,
     expected: &ItemStack,

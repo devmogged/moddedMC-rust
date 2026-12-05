@@ -1,8 +1,7 @@
 //! Exact native inventory deltas paired with registered content entity edits.
 use super::{
     Handler,
-    archive_insert::{NativeStorage, insert_trial, items, supported},
-    same_stack,
+    archive_insert::{self, NativeStorage, insert_trial, supported},
 };
 use crate::{
     content::{block_pos, world},
@@ -15,12 +14,8 @@ use crate::{
 };
 use moddedmc_api::abi::{self, NO_FACE, Pos, Str, WorldRef};
 use pumpkin_core::{block::entities::BlockEntity, world::World};
-use pumpkin_data::{
-    BlockDirection, BlockStateId,
-    block_properties::{BlockProperties, ChestLikeProperties, ChestType},
-    item_stack::ItemStack,
-};
-use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
+use pumpkin_data::{Block, BlockDirection, BlockStateId, item_stack::ItemStack};
+use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::level::SyncChunk;
 use std::sync::Arc;
@@ -39,26 +34,18 @@ fn extract_trial(
     current: &[ItemStack],
     trial: &mut [ItemStack],
 ) -> Option<NbtCompound> {
-    let stack = current.get(slot)?;
-    if !supported(before)
-        || before.get_list("Items") != Some(items(current).as_slice())
-        || !same_stack(stack, expected)
-        || stack.is_empty()
-        || moved.is_empty()
-        || !stack.are_items_and_components_equal(moved)
-        || moved.item_count > stack.item_count
-        || handler.face().is_some_and(|face| {
-            !handler
-                .container
-                .can_take_item_through_face(slot, stack, face)
-        })
-    {
+    if moved.is_empty() || !expected.are_items_and_components_equal(moved) {
         return None;
     }
-    trial.get_mut(slot)?.decrement(moved.item_count);
-    let mut after = before.clone();
-    after.put("Items", NbtTag::List(items(trial)));
-    Some(after)
+    archive_insert::extract_trial(
+        handler,
+        slot,
+        expected,
+        moved.item_count,
+        before,
+        current,
+        trial,
+    )
 }
 
 struct NativeCell {
@@ -130,32 +117,19 @@ fn resolve(
     }
     let block = first.state.to_block();
     let mut cells = vec![first];
-    if ChestLikeProperties::handles_block_id(block.id) {
-        let props = ChestLikeProperties::from_state_id(cells[0].state);
-        let direction = match props.r#type {
-            ChestType::Single => None,
-            ChestType::Left => Some(props.facing.rotate_clockwise()),
-            ChestType::Right => Some(props.facing.rotate_counter_clockwise()),
-        };
-        if let Some(direction) = direction {
-            let other = NativeCell::capture(world, position.offset(direction.to_offset()))?;
-            if other.state.to_block().id != block.id {
-                return None;
+    if block.id == Block::CHEST.id || block.id == Block::TRAPPED_CHEST.id {
+        let order = super::chest_positions_with(position, |pos| {
+            if pos == position {
+                return Some(cells[0].state);
             }
-            let other_props = ChestLikeProperties::from_state_id(other.state);
-            if other_props.facing != props.facing
-                || !matches!(
-                    (props.r#type, other_props.r#type),
-                    (ChestType::Left, ChestType::Right) | (ChestType::Right, ChestType::Left)
-                )
-            {
-                return None;
-            }
-            cells.push(other);
-            // Both halves remain pinned, even when only one is being edited.
-            if props.r#type == ChestType::Left {
-                cells.swap(0, 1);
-            }
+            let cell = NativeCell::capture(world, pos)?;
+            let state = cell.state;
+            cells.push(cell);
+            Some(state)
+        })?;
+        // Both captured halves remain pinned, even when only one is edited.
+        if order[0] != position {
+            cells.swap(0, 1);
         }
     }
     let mut logical = logical;
@@ -301,6 +275,7 @@ unsafe extern "C" fn compare(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::containers::{archive_insert::items, same_stack};
     use pumpkin_core::block::entities::chest::ChestBlockEntity;
     use pumpkin_data::{data_component_impl::CustomNameImpl, item::Item};
     use pumpkin_inventory::inventory::Inventory;
