@@ -1717,13 +1717,14 @@ fn item_explosion_immunity(world: World<'_>, raw: &[u8]) -> bool {
     read(world).is_some_and(|store| everlasting(&store, raw))
 }
 
-fn protect_placed_explosion(event: &mut interaction::ExplosionBlocks<'_>) {
-    let world = event.world;
+fn everlasting_placements(world: World<'_>) -> Vec<[i32; 3]> {
     let Some(dimension) = world.dimension_id() else {
-        return;
+        return Vec::new();
     };
-    let Some(store) = read(world) else { return };
-    let protected: Vec<_> = store
+    let Some(store) = read(world) else {
+        return Vec::new();
+    };
+    store
         .placed
         .iter()
         .filter(|(id, placement)| {
@@ -1732,8 +1733,21 @@ fn protect_placed_explosion(event: &mut interaction::ExplosionBlocks<'_>) {
                 && pump::live_endpoint(world, &store, **id, placement)
         })
         .map(|(_, placement)| placement.position)
-        .collect();
+        .collect()
+}
+
+fn protect_placed_explosion(event: &mut interaction::ExplosionBlocks<'_>) {
+    let protected = everlasting_placements(event.world);
     event.retain(|pos| !protected.contains(&[pos.x, pos.y, pos.z]));
+}
+
+fn placed_explosion_resistance(world: World<'_>) -> Vec<(moddedmc_api::Pos, f32)> {
+    // BackpackBlock.BEDROCK_RESISTANCE in the source release.
+    const BEDROCK_RESISTANCE: f32 = 3_600_000.0;
+    everlasting_placements(world)
+        .into_iter()
+        .map(|[x, y, z]| (moddedmc_api::Pos { x, y, z }, BEDROCK_RESISTANCE))
+        .collect()
 }
 fn unique_carrier(stacks: impl IntoIterator<Item = Vec<u8>>, id: u64, tier: u8) -> bool {
     // Count even malformed duplicates, but never authorize one as the carrier.
@@ -5560,9 +5574,15 @@ fn complete_held_tier(
         return None;
     }
     let snapshot = host.transfers.snapshot(entity)?;
-    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
-        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
-        || !store.complete_carrier_tier(id, tier)
+    if !unique_carrier(
+        snapshot
+            .slots
+            .iter()
+            .chain(std::iter::once(&snapshot.cursor))
+            .cloned(),
+        id,
+        tier,
+    ) || !store.complete_carrier_tier(id, tier)
     {
         return None;
     }
@@ -5578,6 +5598,15 @@ fn complete_held_tier(
         None,
         None,
     )
+}
+
+fn recipe_taken(world: World<'_>, player: Entity<'_>, raw: &[u8]) {
+    let (Some(host), Some((id, tier))) = (HOST.get(), single_bag(raw)) else {
+        return;
+    };
+    if no_foreign_carrier(world, Some(player.id()), id) {
+        let _ = complete_held_tier(world, host, player, id, tier);
+    }
 }
 
 fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
@@ -6283,6 +6312,8 @@ impl Mod for Backpacks {
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
         interaction::require()?.require_extension(InteractionExtension::ExplosionBlocks)?;
+        interaction::require()?.require_extension(InteractionExtension::RecipeTaken)?;
+        interaction::require()?.require_extension(InteractionExtension::ExplosionResistance)?;
         mob_catcher::configure()?;
         moddedmc_api::containers::require()?;
         items::require_defaults()?;
@@ -6399,6 +6430,8 @@ impl Mod for Backpacks {
         interaction.on_pre_mine(reg, tool_swapper::pre_mine)?;
         interaction.on_pre_attack(reg, tool_swapper::pre_attack)?;
         interaction.on_explosion_blocks(reg, protect_placed_explosion)?;
+        interaction.on_recipe_taken(reg, recipe_taken)?;
+        interaction.on_explosion_resistance(reg, placed_explosion_resistance)?;
         let _ = KIND.set(
             host.menus
                 .register(reg, changed, action, valid, accepts, route)?,
