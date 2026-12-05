@@ -1,0 +1,68 @@
+# Native hold, preview, release and cancellation using the released atlas.
+seed 576
+area -6 145 -6 6 158 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 create:creative_motor[facing=north]
+cmd fill 0 149 1 0 150 2 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.1 with create:wrench
+client hotbar_select {"slot":1}
+cmd tp TestClient 0.5 151 1.5
+client camera {"pos":[0.5,151,1.5],"yaw":180,"pitch":65}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,149.78125,0.5625]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+cmd kinetics 0 149 0 16
+# A short use does not change the setting or open the board.
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 0 149 0 ScrollValue
+expect block data: 16$
+# Holding opens the board. Moving to the far right of the reverse row
+# previews its maximum, but the server still holds the original value.
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client assert_result {"pointer":"/title","equals":"Rotation speed"}
+client screen_move {"dx":180,"dy":-6}
+client assert_sound {"id":"create:scroll_value","since_tick":0}
+client screenshot {"name":"create-value-board-reverse-preview"}
+cmd data get block 0 149 0 ScrollValue
+expect block data: 16$
+client-step 8 use {"phase":"release"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 0 149 0 ScrollValue
+expect block data: -256$
+client assert_sound {"id":"minecraft:entity.item_frame.add_item","since_tick":0}
+client assert_sound {"id":"minecraft:block.note_block.iron_xylophone","since_tick":0}
+# Moving the cursor then closing without releasing cancels.
+client-step 10 wait_ticks {"ticks":10}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
+client screen_move {"dx":-180,"dy":5}
+client close_screen
+client-step 8 use {"phase":"release"}
+cmd data get block 0 149 0 ScrollValue
+expect block data: -256$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 149 0 ScrollValue
+expect block data: -256$
+client disconnect
+stop
