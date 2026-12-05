@@ -116,8 +116,8 @@ mod tests {
             // SAFETY: the world remains live and borrowed throughout both calls.
             unsafe {
                 assert_eq!(raid_environment_allows_start(raw, pos), expected);
-                assert_eq!(raid_environment_allows_start(raw, Pos { x: 80, ..pos }), -1);
-            }
+                assert_eq!(raid_environment_allows_start(raw, Pos { x: 80, ..pos }), -1)
+            };
             world.level.shutdown().await;
             drop(world);
             std::fs::remove_dir_all(root)?;
@@ -130,7 +130,7 @@ mod tests {
         use crate::mobs::{mob_sleeping, start_bed_sleep, stop_bed_sleep};
         use pumpkin_core::entity::r#type::from_type;
         use pumpkin_data::{
-            Block, HorizontalFacingExt,
+            Block,
             block_properties::{BedPart, WhiteBedLikeProperties},
         };
         use pumpkin_world::world::BlockFlags;
@@ -178,8 +178,8 @@ mod tests {
             assert!(stop_bed_sleep(first));
             assert!(!occupied(head) && !occupied(foot));
             assert!(start_bed_sleep(second, bed));
-            assert!(stop_bed_sleep(second));
-        }
+            assert!(stop_bed_sleep(second))
+        };
 
         world.level.shutdown().await;
         drop(world);
@@ -224,21 +224,22 @@ mod tests {
             assert!(!raid_wave_leader(raw));
             assert_eq!(close_to_village(raw_world, center, 2), 0);
             assert_eq!(close_to_village(raw_world, destination, 2), -1);
-            assert_eq!(close_to_village(raw_world, center, u32::MAX), -1);
-        }
+            assert_eq!(close_to_village(raw_world, center, u32::MAX), -1)
+        };
         assert!(raider.is_patrol_leader() && raider.is_patrolling() && raider.can_join_raid());
         assert_eq!(raider.get_patrol_target(), Some(BlockPos::new(100, 64, 8)));
-        let equipment = raider
-            .get_mob_entity()
-            .living_entity
-            .entity_equipment
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
         assert_eq!(
-            equipment.get(&EquipmentSlot::HEAD).item.id,
+            raider
+                .get_mob_entity()
+                .living_entity
+                .entity_equipment
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&EquipmentSlot::HEAD)
+                .item
+                .id,
             Item::WHITE_BANNER.id
         );
-        drop(equipment);
 
         let uuid = entity.get_entity().entity_uuid;
         let mut raid = Raid::new(1, BlockPos::new(8, 64, 8), Difficulty::Normal);
@@ -255,19 +256,20 @@ mod tests {
             .insert(1, raid);
 
         let home = BlockPos::new(6, 64, 7);
-        let mut pois = world
-            .portal_poi
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        assert!(pois.add_poi(home, PoiType::Home));
-        drop(pois);
+        assert!(
+            world
+                .portal_poi
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .add_poi(home, PoiType::Home)
+        );
         // SAFETY: the world and entity handles remain live for every call.
         unsafe {
             assert_eq!(close_to_village(raw_world, center, 2), 0);
             assert!(raid_member(raw_world, raw));
             assert!(raid_wave_leader(raw));
-            assert!(!configure_raider_patrol(raw, center, false, false));
-        }
+            assert!(!configure_raider_patrol(raw, center, false, false))
+        };
         assert!(
             world
                 .portal_poi
@@ -290,8 +292,8 @@ mod tests {
         // SAFETY: the world and entity remain borrowed during both calls.
         unsafe {
             assert!(!raid_member(raw_world, raw));
-            assert!(!raid_wave_leader(raw));
-        }
+            assert!(!raid_wave_leader(raw))
+        };
 
         drop(base);
         world.level.shutdown().await;
@@ -338,8 +340,8 @@ mod tests {
                 &raw mut out
             ));
             assert!(!villager_poi(raw, u8::MAX, &raw mut out));
-            assert!(set_villager_alarm(raw, true));
-        }
+            assert!(set_villager_alarm(raw, true))
+        };
         villager
             .get_mob_entity()
             .with_brain(villager.as_ref(), |brain| {
