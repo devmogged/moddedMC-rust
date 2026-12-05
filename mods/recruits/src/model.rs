@@ -372,6 +372,8 @@ pub struct Recruit {
     pub owner: Option<[u8; 16]>,
     /// Changes when an ownership tenure ends, even if the same owner returns.
     pub(crate) ownership_epoch: u64,
+    /// Applied companion assignment, reconciled against the authored army archive.
+    pub(crate) army_leader: Option<([u8; 16], u64)>,
     /// Former faction after an unpaid dismissal with DISBAND_KEEP_TEAM.
     pub(crate) retained_faction: Option<String>,
     pub group: Option<[u8; 16]>,
@@ -460,6 +462,7 @@ impl Recruit {
             class,
             owner: None,
             ownership_epoch: 0,
+            army_leader: None,
             retained_faction: None,
             group: None,
             order: Order::Wander,
@@ -613,6 +616,7 @@ impl Recruit {
             return false;
         }
         self.owner = Some(owner);
+        self.army_leader = None;
         self.village_guard = false;
         self.retained_faction = None;
         self.force_shield = false;
@@ -643,6 +647,7 @@ impl Recruit {
         };
         self.ownership_epoch = epoch;
         self.owner = Some(recipient);
+        self.army_leader = None;
         self.retained_faction = None;
         self.force_shield = false;
         self.mission = None;
@@ -679,6 +684,7 @@ impl Recruit {
         self.ownership_epoch = epoch;
         self.recalculate_cost();
         self.owner = None;
+        self.army_leader = None;
         self.upkeep = None;
         self.retained_faction = faction;
         self.force_shield = false;
@@ -1202,14 +1208,32 @@ impl Recruit {
             bytes.extend_from_slice(&self.ownership_epoch.to_le_bytes());
             bytes[2] = 22;
         }
+        if let Some((leader, epoch)) = self.army_leader {
+            bytes.push(bytes[2]);
+            bytes.extend_from_slice(&leader);
+            bytes.extend_from_slice(&epoch.to_le_bytes());
+            bytes[2] = 23;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=22) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=23) {
             return None;
         }
-        let (raw, version, ownership_epoch) = if raw[2] == 22 {
+        let (raw, version, army_leader) = if raw[2] == 23 {
+            let (base, trailer) = raw.split_at(raw.len().checked_sub(25)?);
+            let version = trailer[0];
+            if base.len() < 85 || !matches!(version, 2..=22) {
+                return None;
+            }
+            let leader = trailer[1..17].try_into().ok()?;
+            let epoch = u64::from_le_bytes(trailer[17..25].try_into().ok()?);
+            (base, version, Some((leader, epoch)))
+        } else {
+            (raw, raw[2], None)
+        };
+        let (raw, version, ownership_epoch) = if version == 22 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(9)?);
             let version = trailer[0];
             let epoch = u64::from_le_bytes(trailer[1..].try_into().ok()?);
@@ -1218,7 +1242,7 @@ impl Recruit {
             }
             (base, version, epoch)
         } else {
-            (raw, raw[2], 0)
+            (raw, version, 0)
         };
         let (raw, version, upkeep) = if version == 21 {
             let end = raw.len().checked_sub(2)?;
@@ -1400,6 +1424,9 @@ impl Recruit {
         if owner.is_some() && retained_faction.is_some() {
             return None;
         }
+        if army_leader.is_some() && owner.is_none() {
+            return None;
+        }
         if village_guard
             && (owner.is_some()
                 || !matches!(
@@ -1577,6 +1604,7 @@ impl Recruit {
             class,
             owner,
             ownership_epoch,
+            army_leader,
             retained_faction,
             group,
             order,

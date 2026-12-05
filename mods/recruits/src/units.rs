@@ -238,6 +238,9 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             clear_banner_group(&mut recruit);
                             return Some((class, write_state(mob, &recruit)));
                         }
+                        if requested != "status" && recruit.army_leader.is_some() {
+                            return Some((class, false));
+                        }
                         if matches!(requested, "shields-up" | "shields-down") {
                             recruit.force_shield = requested == "shields-up";
                             return Some((class, write_state(mob, &recruit)));
@@ -1554,6 +1557,7 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                 };
                 if other.owner != Some(owner)
                     || !selection.matches(&other, owner)
+                    || other.army_leader.is_some()
                     || crate::special::delivering(&other)
                 {
                     return false;
@@ -1857,6 +1861,13 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Fail;
         }
         if id == "minecraft:compass" {
+            if state.army_leader.is_some() {
+                notify(
+                    Some(player),
+                    "Release the recruit from its patrol army before issuing movement orders",
+                );
+                return UseResult::Success;
+            }
             state.route = None;
             state.formation = None;
             state.target_order = None;
@@ -1871,6 +1882,13 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         if id == "minecraft:map"
             && let Some(at) = player.view().map(|view| view.position)
         {
+            if state.army_leader.is_some() {
+                notify(
+                    Some(player),
+                    "Release the recruit from its patrol army before issuing movement orders",
+                );
+                return UseResult::Success;
+            }
             state.route = None;
             state.formation = None;
             state.target_order = None;
@@ -1883,6 +1901,10 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             notify(Some(player), "Unit holding the new position");
             return UseResult::Success;
         }
+    }
+    if state.army_leader.is_some() {
+        notify(Some(player), "Recruit follows its assigned patrol leader");
+        return UseResult::Success;
     }
     if ctx.sneaking {
         let clear_target = state.set_aggression(state.aggression.cycle());
@@ -2187,6 +2209,7 @@ pub fn formation_command(
                         let state = read_state(mob)?;
                         if state.owner != Some(owner)
                             || crate::special::delivering(&state)
+                            || state.army_leader.is_some()
                             || group
                                 .as_ref()
                                 .is_some_and(|selection| !selection.matches(&state, owner))
@@ -2297,6 +2320,7 @@ pub fn formation_command(
                         };
                         if state.owner != Some(owner)
                             || crate::special::delivering(&state)
+                            || state.army_leader.is_some()
                             || group
                                 .as_ref()
                                 .is_some_and(|selection| !selection.matches(&state, owner))

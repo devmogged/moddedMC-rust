@@ -224,8 +224,124 @@ fn member_matches(
 ) -> bool {
     actual == Some(expected)
         && selection.matches(state, owner)
+        && state.class != Class::PatrolLeader
         && state.route.is_none()
         && !crate::special::delivering(state)
+}
+
+// A loaded leader must still own the same roster tenure. An unloaded leader
+// is not a different entity: keep the member's saved assignment but do not
+// issue navigation toward an unrelated or recycled runtime identity.
+pub(crate) fn companion_leader(
+    world: World<'_>,
+    owner: Id,
+    leader: Id,
+    epoch: u64,
+) -> Option<Recruit> {
+    let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
+    entities.with_entity(world, mobs.by_uuid(world, &leader)?, |entity| {
+        let state = ai::state(entity)?;
+        (entity.flags() & ENTITY_ALIVE != 0
+            && mobs.uuid(entity) == Some(leader)
+            && state.owner == Some(owner)
+            && state.ownership_epoch == epoch
+            && state.class == Class::PatrolLeader)
+            .then_some(state)
+    })?
+}
+
+fn set_companion_order(member: &mut Recruit, leader: Id, epoch: u64, leader_state: &Recruit) {
+    let newly_assigned = member.army_leader != Some((leader, epoch));
+    member.army_leader = Some((leader, epoch));
+    if newly_assigned {
+        member.set_aggression(leader_state.aggression);
+        if let Some(upkeep) = &leader_state.upkeep {
+            member.upkeep = Some(upkeep.clone());
+        }
+    }
+    // Forced supply visits take precedence over protection, then members
+    // automatically rejoin their commander when the visit finishes.
+    if member.upkeep.as_ref().is_some_and(|upkeep| upkeep.forced) {
+        member.order = Order::Wander;
+        member.target_order = None;
+    } else {
+        member.order = Order::Protect;
+        member.target_order = Some(crate::orders::TargetOrder::Protect(leader));
+    }
+    member.move_target = None;
+    member.formation = None;
+}
+
+fn clear_companion_order(member: &mut Recruit, at: [f64; 3]) {
+    if member.army_leader.take().is_some() {
+        member.order = Order::Hold;
+        member.anchor = at;
+        member.target_order = None;
+        member.move_target = None;
+        member.formation = None;
+        if let Some(upkeep) = &mut member.upkeep {
+            upkeep.finish_visit();
+        }
+    }
+}
+
+/// The archive is authoritative across chunk reloads; reconcile the member
+/// on its loaded guard tick instead of relying on all members being loaded
+/// when a player assigns or removes the army.
+pub(crate) fn reconcile_companion(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+) -> Option<Recruit> {
+    let owner = state.owner?;
+    if state.class == Class::PatrolLeader
+        || state.route.is_some()
+        || crate::special::delivering(state)
+    {
+        return None;
+    }
+    if state.army_leader.is_none() && state.group.is_none_or(|group| group == owner) {
+        return None;
+    }
+    let mobs = MOBS.get()?;
+    let uuid = mobs.uuid(mob)?;
+    let routes = load(world)?;
+    let mut next = state.clone();
+    let army = state.group.and_then(|group| {
+        let selection = crate::groups::resolve_id(world, owner, group);
+        routes.armies.iter().find(|army| {
+            army.owner == owner
+                && army.leader != uuid
+                && selection.contains(army.group)
+                && army
+                    .members
+                    .iter()
+                    .any(|member| member.id() == uuid && member.epoch() == state.ownership_epoch)
+        })
+    });
+    if let Some(army) = army {
+        if let Some(leader) = companion_leader(world, owner, army.leader, army.leader_epoch) {
+            let selection = crate::groups::resolve_id(world, owner, army.group);
+            if selection.matches(&leader, owner) {
+                set_companion_order(&mut next, army.leader, army.leader_epoch, &leader);
+            } else {
+                clear_companion_order(&mut next, mob.view()?.position);
+            }
+        } else if mobs.by_uuid(world, &army.leader).is_some() {
+            // Loaded, but no longer the owned leader (dead, replaced or transferred).
+            clear_companion_order(&mut next, mob.view()?.position);
+        }
+    } else {
+        clear_companion_order(&mut next, mob.view()?.position);
+    }
+    if next == *state || !mobs.set_state(mob, &next.encode()) {
+        return None;
+    }
+    if let Some(ai) = MOB_AI.get() {
+        ai.stop(mob);
+        let _ = ai.set_target(world, mob, None);
+    }
+    Some(next)
 }
 
 fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 3]) -> bool {
@@ -933,12 +1049,15 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     let Some((group, leader_epoch)) =
                         owned_leader_group(world, sender, owner, selected)
                     else {
-                        return Some(Err(
-                            "Select your own nearby living patrol leader with a group",
-                        ));
+                        return Some(Err("Select your own nearby living patrol leader"));
                     };
                     match tag - FIRST {
                         13 => {
+                            let Some(group) = group else {
+                                return Some(Err(
+                                    "Assign the patrol leader to a named or banner group first",
+                                ));
+                            };
                             let members = nearby_members(world, sender, owner, group, selected)?;
                             if !routes.assign_army(owner, selected, leader_epoch, group, members) {
                                 return Some(Err(
@@ -950,6 +1069,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         15 => {
                             let count = routes
                                 .army(owner, selected)
+                                .filter(|army| army.leader_epoch == leader_epoch)
                                 .map_or(0, |army| army.members.len());
                             command
                                 .reply(&format!("Assigned army: {count} saved recruit identities"));
@@ -998,7 +1118,7 @@ fn owned_leader_group(
     sender: Entity<'_>,
     owner: Id,
     selected: Id,
-) -> Option<(Id, u64)> {
+) -> Option<(Option<Id>, u64)> {
     let (mobs, entities, body) = (MOBS.get()?, ENTITIES.get()?, sender.body()?);
     let id = mobs.by_uuid(world, &selected)?;
     if !entities
@@ -1023,7 +1143,7 @@ fn owned_leader_group(
             {
                 return None;
             }
-            Some((state.group?, state.ownership_epoch))
+            Some((state.group, state.ownership_epoch))
         })
         .flatten()
 }
@@ -1053,6 +1173,7 @@ fn nearby_members(
                         let uuid = mobs.uuid(mob)?;
                         let state = ai::state(mob)?;
                         (uuid != leader
+                            && state.class != Class::PatrolLeader
                             && mob.flags() & ENTITY_ALIVE != 0
                             && member_matches(&selection, owner, uuid, Some(uuid), &state))
                         .then_some(Member::Current {
@@ -1132,6 +1253,37 @@ fn assign(
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn companion_protects_leader_after_reload_and_holds_after_release() {
+        let owner = [1; 16];
+        let leader_id = [2; 16];
+        let mut leader = Recruit::new(Class::PatrolLeader, [1.; 3]);
+        assert!(leader.hire(owner, [1.; 3]));
+        leader.aggression = crate::model::Aggression::Aggressive;
+        let mut member = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(member.hire(owner, [0.; 3]));
+        member.formation = Some([2., 3.]);
+        set_companion_order(&mut member, leader_id, 0, &leader);
+        assert_eq!(member.army_leader, Some((leader_id, 0)));
+        assert_eq!(member.order, Order::Protect);
+        assert_eq!(
+            member.target_order,
+            Some(crate::orders::TargetOrder::Protect(leader_id))
+        );
+        assert_eq!(member.aggression, leader.aggression);
+        assert!(member.formation.is_none());
+        let mut member = Recruit::decode(&member.encode()).unwrap();
+        let previous = member.clone();
+        set_companion_order(&mut member, leader_id, 0, &leader);
+        assert_eq!(member, previous);
+        clear_companion_order(&mut member, [8., 64., 9.]);
+        assert_eq!(member.order, Order::Hold);
+        assert_eq!(member.anchor, [8., 64., 9.]);
+        assert!(member.army_leader.is_none());
+        assert!(member.target_order.is_none());
+        assert_eq!(Recruit::decode(&member.encode()), Some(member));
+    }
 
     #[test]
     fn army_roster_survives_unloaded_members_and_reassignment_is_owner_scoped() {

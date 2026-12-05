@@ -1145,6 +1145,12 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         Some(crate::orders::TargetOrder::Protect(target)) => target,
         _ => owner,
     };
+    if let Some((leader, epoch)) = state.army_leader
+        && (leader != follow_target
+            || crate::routes::companion_leader(world, owner, leader, epoch).is_none())
+    {
+        return false;
+    }
     let Some((owner_pos, yaw)) = owner_pose(world, follow_target) else {
         return false;
     };
@@ -2163,9 +2169,16 @@ fn move_to(phase: u32, mob: Entity<'_>, state: &Recruit) -> bool {
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    let Some(state) = state(mob) else {
+    let Some(mut state) = state(mob) else {
         return false;
     };
+    if key == GUARD_TARGET
+        && phase == goal_phase::TICK
+        && tick_count().is_multiple_of(20)
+        && let Some(next) = crate::routes::reconcile_companion(world, mob, &state)
+    {
+        state = next;
+    }
     if key == PROVISION_HORSE {
         return provision_horse(phase, world, mob, &state);
     }
