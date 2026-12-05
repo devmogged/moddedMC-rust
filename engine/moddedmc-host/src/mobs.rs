@@ -1391,7 +1391,7 @@ fn reidentify_snapshot(
     }
     saved.put_uuid("UUID", new);
     let bytes = Nbt::from(saved).write_canonical();
-    (bytes.len() <= abi::MAX_STACK_BYTES).then_some(bytes)
+    (bytes.len() <= abi::MAX_STACK_BYTES).then(|| bytes.to_vec())
 }
 
 #[test]
@@ -1405,7 +1405,10 @@ fn reidentify_preserves_snapshot_except_for_entity_uuid() {
     let bytes = Nbt::from(saved.clone()).write_canonical();
     let cloned = reidentify_snapshot(&bytes, original, new, &EntityType::VILLAGER).unwrap();
     saved.put_uuid("UUID", new);
-    assert_eq!(cloned, Nbt::from(saved).write_canonical());
+    assert_eq!(
+        cloned.as_slice(),
+        Nbt::from(saved).write_canonical().as_ref()
+    );
     assert!(reidentify_snapshot(&bytes, new, original, &EntityType::VILLAGER).is_none());
     assert!(reidentify_snapshot(&bytes, original, original, &EntityType::VILLAGER).is_none());
 }
