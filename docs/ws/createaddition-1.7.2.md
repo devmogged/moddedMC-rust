@@ -2080,6 +2080,15 @@ Report `cache/ca-render-final/report-cake-spout-lighting-v1.json`;
 run `c7fbc2c98afa7e4e58613c08a118de4e/run-000001a243557e69-656423bd10174c79bb04a06a09b17d02`,
 compact evidence `cache/ca-render-final/evidence/cake-spout-lighting-v1/`.
 
+Combined camera and lighting rerun (v4): merged scenario #1961 passes
+114/114 using the same retained artifacts and the corrected camera. All
+four frames inspected: both copper bodies and continuous floor visible in
+insufficient, active and completed frames, both outputs recovered. The
+nozzle and visible fluid/filling motion are absent (#1960). Report
+`cache/ca-render-final/report-cake-spout-lighting-v4.json`, compact evidence
+`cache/ca-render-final/evidence/cake-spout-lighting-v4/`. Full run removed
+after evidence was recorded. #1961 merged at `1665ad5b0`.
+
 Electrical machine goggles: the release's inherited generator/stress rows
 and machine energy usage/generated rows are read from the live machine
 and Create kinetic network without holding the machine cache lock across
