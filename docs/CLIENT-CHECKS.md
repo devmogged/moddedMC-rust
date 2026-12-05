@@ -405,9 +405,12 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   and stock/promise indicators, addressed ingredient packages and restart. The
   backend multi-network shortage/debit/promise scenario passes. Storage
   satisfaction plays the two confirmation sound packets, without replay
-  at zero demand, steady satisfaction or restart. Listen for both released
-  pitches and volumes on a real client, then remove and replenish stock.
-  [Scenario](../tests/scenarios/create-logistics-factory-confirmation.txt).
+  at zero demand, steady satisfaction or restart. The real-client fixture
+  observes exactly one of each event before and after restart, then exactly
+  two of each after replenishment (64/64 steps passed). Subjective pitch and
+  volume comparison remains separate.
+  [Server scenario](../tests/scenarios/create-logistics-factory-confirmation.txt);
+  [client fixture](../tests/client/create-logistics-factory-confirmation.txt).
   Bot-driven editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
   network/local promise clearing pass across restart. Verify the controls and
   status feedback visually, including a restocker with a pending delivery.

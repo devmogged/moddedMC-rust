@@ -543,8 +543,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `create-logistics-factory-confirmation.txt` passed on SHA-256
   `A90CDA1D6972C6E3BF36657B6711A184A3724D1627E1838833E75C485FE4375B`;
   the baseline failed all four sound assertions while its storage assertions
-  passed. No replay during stable satisfaction or restart; actual audio
-  perception remains a client check.
+  passed. No replay during stable satisfaction or restart. The real-client
+  fixture passed 64/64 on archive SHA-256
+  `9807B8EEF3143E64BD2635C3E9D5D15A7C67BB0EAFADD6540A25B44E2E1F84E4`
+  (including the Packager lighting candidate) and server SHA-256
+  `4FBA2053C7D7B48E41E124110F4ECC912F4A4EA54609C68750EE5E67381E1945`.
+  It observed one of each released sound event across restart, then a second
+  of each after replenishment. Report:
+  `cache/70-factory-confirmation-current-v2/1637e724582aef57469140570290f082/run-000001a24464f02c-66fe06845173459e8f4bd1b9683d148e/report.json`.
+  Subjective pitch/volume comparison and the visibly dark machine bodies
+  remain outside this sound-event acceptance.
   The editor now exposes the released promise expiration range (never, 30 seconds,
   1–30 minutes) and force-clearing of exact-filter network and local promises.
   Fresh/restart `create-logistics-factory-promises.txt` passed on SHA-256
