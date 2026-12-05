@@ -128,7 +128,7 @@ impl Visual {
         if self.frame.as_ref() == Some(&frame) && !time.is_multiple_of(20) {
             return;
         }
-        self.hatch.show(
+        self.hatch.show_exterior(
             world,
             if hatch_open(data) {
                 HATCH_OPEN
@@ -139,14 +139,14 @@ impl Visual {
         );
         let rotation = tray_rotation(facing);
         let mut position = at(pos, facing, tray_offset(data, 0.));
-        self.tray.show(
+        self.tray.show_exterior(
             world,
             if state.repack { REPACKAGER_TRAY } else { TRAY },
             &transform(position, rotation, 1., 0),
         );
         if let Some(id) = package.and_then(|id| id.strip_prefix("create:")) {
             position[1] += 2. / 16.;
-            self.package.show(
+            self.package.show_exterior(
                 world,
                 &format!("create:moddedmc/parts/logistics/package/{id}"),
                 &transform(position, rotation, 1.49, 8),

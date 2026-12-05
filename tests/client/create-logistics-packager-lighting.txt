@@ -1,0 +1,54 @@
+# Verify actual extracted light, not just model IDs. Packager body and the
+# hatch/tray are visible exterior geometry anchored inside an opaque carrier.
+seed 12345
+area -8 145 -8 8 155 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 155 8 minecraft:air
+cmd setblock 0 150 -1 minecraft:chest
+cmd setblock 0 150 0 create:packager[facing=south,powered=false]
+tick 20
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/display/packager/12","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/packager/hatch_closed","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/packager/tray","count":1,"min_sky_light":14}
+client screenshot {"name":"packager-daylight","hide_hud":true}
+cmd fill -8 154 -8 8 154 8 minecraft:stone
+cmd fill -8 150 -8 -8 153 8 minecraft:stone
+cmd fill 8 150 -8 8 153 8 minecraft:stone
+cmd fill -7 150 -8 7 153 -8 minecraft:stone
+cmd fill -7 150 8 7 153 8 minecraft:stone
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/display/packager/12","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/packager/hatch_closed","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/packager/tray","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+cmd fill -8 154 -8 8 154 8 minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/display/packager/12","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/packager/tray","count":1,"min_sky_light":14}
+client disconnect
+restart
+cmd time set noon
+cmd weather clear
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/display/packager/12","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/packager/hatch_closed","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/packager/tray","count":1,"min_sky_light":14}
+client screenshot {"name":"packager-daylight-restart","hide_hud":true}
+client assert_no_render_errors
+stop
