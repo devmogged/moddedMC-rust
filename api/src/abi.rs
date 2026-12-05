@@ -231,6 +231,7 @@ pub mod native_goal_kind {
     pub const ZOMBIE_ATTACK: u32 = 11;
     pub const LOOK_AT_ENTITY: u32 = 12;
     pub const WATER_AVOIDING_WANDER: u32 = 13;
+    pub const OPEN_DOOR: u32 = 14;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.

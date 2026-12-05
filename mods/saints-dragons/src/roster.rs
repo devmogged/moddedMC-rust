@@ -787,6 +787,16 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             }
         }
         if species.name == crate::ivy::SPECIES {
+            for (native, priority, speed) in [
+                (moddedmc_api::mob_ai::native_goal_kind::OPEN_DOOR, 2, 1.0),
+                (
+                    moddedmc_api::mob_ai::native_goal_kind::MOVE_TOWARDS_RESTRICTION,
+                    6,
+                    0.8,
+                ),
+            ] {
+                ai.add_navigation_goal(registry, &kind, native, priority, speed)?;
+            }
             for (key, priority) in [
                 (crate::ivy::SWIM_BREATHE, 1),
                 (crate::ivy::BOARD_OWNER, 2),
