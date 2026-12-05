@@ -519,6 +519,21 @@ impl Mod for Recruits {
         noble::register_admin(&mut nodes, admin);
         factions::register_admin(&mut nodes, admin);
         claim_commands::register_admin(&mut nodes, admin);
+        let teleport = nodes.len() as u32;
+        nodes.extend([
+            Node {
+                parent: Some(admin),
+                name: "tpRecruitsToOwner",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(teleport),
+                name: "Owner",
+                argument: Argument::Players,
+                tag: Some(units::ADMIN_TELEPORT),
+            },
+        ]);
         let branches: Vec<_> = nodes
             .into_iter()
             .enumerate()
@@ -538,6 +553,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if tag == units::ADMIN_TELEPORT {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| units::admin_teleport(command, *commands));
+        }
         if factions::handles_admin(tag) {
             return COMMANDS.get().map_or(0, |commands| {
                 factions::admin_command(tag, command, *commands)

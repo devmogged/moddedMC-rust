@@ -60,6 +60,7 @@ pub(crate) fn register_admin(nodes: &mut Vec<Node<'static>>, root: u32) {
         (7, "setBlockBreaking", Some("enabled")),
         (8, "setBlockPlacing", Some("enabled")),
         (9, "setBlockInteraction", Some("enabled")),
+        (10, "setSiege", Some("siege")),
     ] {
         let index = nodes.len() as u32;
         let tag = POSITION_ADMIN + offset;
@@ -123,7 +124,8 @@ fn position_admin(
         }
         1 => {
             c.admin = flag("isAdmin")?;
-            if c.admin && c.main_attacker.take().is_some() {
+            if c.admin && c.under_siege() {
+                c.set_siege(false);
                 c.health = 60 * crate::config::claims().conquer_minutes;
             }
         }
@@ -141,14 +143,14 @@ fn position_admin(
             let team = factions.teams.get(&id).ok_or("Unknown faction")?;
             c.team = format!("faction:{id}");
             c.owner = team.leader;
-            c.main_attacker = None;
+            c.set_siege(false);
         }
         5 => {
             c.owner = recipient.ok_or("Select an online player")?;
             c.team = factions
                 .team_of(c.owner)
                 .map_or_else(|| team_key(None, c.owner), |id| format!("faction:{id}"));
-            c.main_attacker = None;
+            c.set_siege(false);
         }
         6 => {
             claims.territories.remove(index);
@@ -157,6 +159,13 @@ fn position_admin(
         7 => c.breaking = flag("enabled")?,
         8 => c.placement = flag("enabled")?,
         9 => c.interaction = flag("enabled")?,
+        10 => {
+            let enabled = flag("siege")?;
+            if enabled && (c.admin || c.faction_id().is_none()) {
+                return Err("Only non-admin faction claims can be besieged".into());
+            }
+            c.set_siege(enabled);
+        }
         _ => return Err("Unknown admin claim command".into()),
     }
     Ok(("Claim updated".into(), true))
@@ -335,7 +344,7 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
                 .read(world, key)
                 .ok_or("Claim storage unavailable")?;
             let mut claims = decode(before.as_deref())?;
-            if (POSITION_ADMIN..POSITION_ADMIN + 10).contains(&tag) {
+            if (POSITION_ADMIN..POSITION_ADMIN + 11).contains(&tag) {
                 let (message, changed) = position_admin(&mut claims, &factions, chunk, tag, commands, command, recipient)?;
                 if changed {
                     let bytes = serde_json::to_vec(&claims).map_err(|_| "Cannot encode claims")?;
@@ -415,7 +424,7 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
                 TRANSFER => {
                     let id = id()?;
                     let claim = claims.territories.iter_mut().find(|c| c.id == id).ok_or("Unknown claim")?;
-                    if !claim.can_manage(owner, &factions) || claim.main_attacker.is_some() {
+                    if !claim.can_manage(owner, &factions) || claim.under_siege() {
                         return Err("Only the claim or faction leader may transfer a claim outside a siege".into());
                     }
                     let target = recipient.ok_or("Missing recipient")?;
@@ -435,7 +444,7 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
                         if !creative {
                             return Err("Admin deletion requires creative mode".into());
                         }
-                    } else if !c.can_manage(owner, &factions) || c.main_attacker.is_some() {
+                    } else if !c.can_manage(owner, &factions) || c.under_siege() {
                         return Err("Only the owner can abandon a non-admin claim".into());
                     }
                     claims.territories.retain(|c| c.id != id);
@@ -450,7 +459,8 @@ fn run(tag: u64, command: &Command<'_>) -> Result<String, String> {
                         .ok_or("Unknown claim")?;
                     if tag == ADMIN_MARK {
                         c.admin = commands.integer(command, "admin") == Some(1);
-                        if c.admin && c.main_attacker.take().is_some() {
+                        if c.admin && c.under_siege() {
+                            c.set_siege(false);
                             c.health = 60 * cfg.conquer_minutes;
                         }
                     } else if tag == ADMIN_HEALTH {
@@ -581,7 +591,7 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
             }
         }
         for claim in &mut claims.territories {
-            if claim.admin || (!detection && claim.main_attacker.is_none()) {
+            if claim.admin || (!detection && !claim.under_siege()) {
                 continue;
             }
             let Some(defender) = claim.faction_id() else {

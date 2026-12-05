@@ -25,6 +25,61 @@ use crate::{
 // MessageMovement.java:45 inflates the player's bounding box by 100 blocks.
 const ARMY_COMMAND_RANGE: f64 = 100.0;
 
+pub(crate) const ADMIN_TELEPORT: u64 = 1310;
+
+pub(crate) fn admin_teleport(command: moddedmc_api::Command<'_>, commands: Commands) -> i32 {
+    let (Some(player), Some(mobs), Some(entities)) = (command.player, MOBS.get(), ENTITIES.get())
+    else {
+        command.reply("Teleport requires an online operator");
+        return 0;
+    };
+    let mut owners = HashMap::new();
+    if !commands.select(&command, "Owner", Argument::Players, |world, entity, _| {
+        if world.dimension_id() == Some(player.dimension())
+            && let (Some(uuid), Some(view)) = (mobs.uuid(entity), entity.view())
+        {
+            owners.insert(uuid, view.position);
+        }
+    }) || owners.is_empty()
+    {
+        command.reply("Select an online owner in this dimension");
+        return 0;
+    }
+    let count = player.with_entity_context(|world, _| {
+        let mut count = 0;
+        for id in entities.entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0) {
+            let moved = entities
+                .with_entity(world, id, |mob| {
+                    let Some(destination) =
+                        read_state(mob).and_then(|state| owners.get(&state.owner?).copied())
+                    else {
+                        return false;
+                    };
+                    if mob.flags() & ENTITY_ALIVE == 0 {
+                        return false;
+                    }
+                    mob.set_position(destination);
+                    if let Some(ai) = MOB_AI.get() {
+                        ai.stop(mob);
+                    }
+                    true
+                })
+                .unwrap_or(false);
+            count += usize::from(moved);
+        }
+        count
+    });
+    match count {
+        Some(count) => {
+            command.reply(&format!(
+                "Teleported {count} loaded recruits to their owners"
+            ));
+            1
+        }
+        None => 0,
+    }
+}
+
 /// Stock-client equivalent of MessageAssignRecruitToPlayer.java:37-46.
 pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -> i32 {
     let (Some(player), Some(mobs), Some(entities), Some(ai)) =
