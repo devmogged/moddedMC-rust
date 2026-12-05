@@ -787,17 +787,49 @@ unsafe extern "C" fn eat_food(
     true
 }
 
-pub static PLAYER_EXPERIENCE: abi::PlayerExperienceV3 = abi::PlayerExperienceV3 {
-    base: abi::PlayerExperienceV2 {
-        base: abi::PlayerExperienceV1 {
-            size: size_of::<abi::PlayerExperienceV3>(),
-            balance: experience_balance,
-            compare: compare_experience_balance,
+pub static PLAYER_EXPERIENCE: abi::PlayerExperienceV4 = abi::PlayerExperienceV4 {
+    base: abi::PlayerExperienceV3 {
+        base: abi::PlayerExperienceV2 {
+            base: abi::PlayerExperienceV1 {
+                size: size_of::<abi::PlayerExperienceV4>(),
+                balance: experience_balance,
+                compare: compare_experience_balance,
+            },
+            compare_with: compare_experience_with,
         },
-        compare_with: compare_experience_with,
+        compare_archive: compare_experience_archive,
     },
-    compare_archive: compare_experience_archive,
+    award: award_experience_mending,
 };
+
+unsafe extern "C" fn award_experience_mending(raw: abi::PlayerRef, points: i32) -> bool {
+    // SAFETY: the player is borrowed for this synchronous call.
+    let Some(player) = (unsafe { crate::native::player(raw) }) else {
+        return false;
+    };
+    if points <= 0 || !has_staged_hand_use(player) {
+        return player
+            .try_award_experience_mending(points, None, |_| {})
+            .is_some();
+    }
+    // A block callback may have already edited its local copy. The award
+    // must see that replacement, while validating the original live slot.
+    let Ok(TransactionAccess::Block(hand)) = transaction_hand(player) else {
+        return false;
+    };
+    let Some(original) = HAND_USE.get().and_then(|used| used.original) else {
+        return false;
+    };
+    // SAFETY: both pointers belong to this active synchronous block callback.
+    // Clone before publishing, since mirror writes to the staged copy.
+    let (staged, original) = unsafe { ((&*hand.stack).clone(), (&*original).clone()) };
+    let expected = if hand.committed() { &staged } else { &original };
+    player
+        .try_award_experience_mending(points, Some((hand.slot, expected, &staged)), |stack| {
+            hand.mirror(hand.slot, stack);
+        })
+        .is_some()
+}
 
 unsafe extern "C" fn compare_experience_archive(
     raw: abi::PlayerRef,
@@ -1695,6 +1727,7 @@ struct HandUse {
     player: *const Player,
     hand: Hand,
     stack: *mut ItemStack,
+    original: Option<*const ItemStack>,
     transaction: Option<TransactionHand>,
 }
 
@@ -2179,12 +2212,14 @@ pub fn use_block(
 ) -> (i32, bool) {
     let entity: &dyn EntityBase = player;
     let committed = Cell::new(false);
+    let original = hand.map(|_| stack.clone());
     let stack = ptr::from_mut(stack);
     let _guard = hand.map(|_| BorrowedHandGuard::new(player));
     let previous = HAND_USE.replace(hand.map(|hand| HandUse {
         player: ptr::from_ref(player),
         hand,
         stack,
+        original: original.as_ref().map(ptr::from_ref),
         transaction: Some(TransactionHand {
             slot: match hand {
                 Hand::Right => usize::from(player.inventory().get_selected_slot()),
@@ -2232,6 +2267,7 @@ pub fn use_mob(
         player: ptr::from_ref(player),
         hand,
         stack,
+        original: None,
         transaction: slot.map(|slot| TransactionHand {
             slot,
             hand,
