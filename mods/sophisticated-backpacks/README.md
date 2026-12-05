@@ -143,10 +143,10 @@ processing control. The first three slots hold the template, base and
 addition on the upgrade item itself; the fifth slot previews the native
 smithing result. Click the result to consume one of each input and deposit
 the output into backpack storage. If the output does not fit, the inputs
-are unchanged. The host does not yet expose per-role ingredient predicates,
-shift-click on result controls or transactional result pickup into the
-cursor/player inventory. Input slots accept safe stacks and only valid
-complete recipes produce a result.
+are unchanged. Input changes are checked against the live recipe manager's
+template, base and addition predicates. Existing inputs can be removed even
+after recipes change. Result controls do not yet support shift-click or
+transactional result pickup into the cursor/player inventory.
 
 The anvil upgrade has a separate managed page, also accessible from its
 upgrade slot. Put the base item and optional addition in the first two slots;

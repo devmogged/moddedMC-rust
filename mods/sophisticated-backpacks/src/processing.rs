@@ -752,7 +752,12 @@ impl Smithing {
         )
     }
 
-    pub fn replace_inputs(&mut self, before: &[Stack], slots: &[Stack]) -> bool {
+    pub fn replace_inputs(
+        &mut self,
+        before: &[Stack],
+        slots: &[Stack],
+        accepts: impl Fn(crafting::SmithingRole, &[u8]) -> bool,
+    ) -> bool {
         if before.len() != 3
             || slots.len() != 3
             || before
@@ -765,6 +770,22 @@ impl Smithing {
                 .any(|raw| !safe_stack(raw) || amount(raw).is_none())
         {
             return false;
+        }
+        use crafting::SmithingRole::{Addition, Base, Template};
+        for ((old, new), role) in before.iter().zip(slots).zip([Template, Base, Addition]) {
+            let Some(raw) = new.as_deref() else {
+                continue;
+            };
+            // Permit removal of inputs saved before role validation or a recipe reload.
+            if old
+                .as_deref()
+                .is_some_and(|old| same_item(old, raw) && amount(raw) <= amount(old))
+            {
+                continue;
+            }
+            if !accepts(role, raw) {
+                return false;
+            }
         }
         self.slots.clone_from_slice(slots);
         true
@@ -3340,8 +3361,8 @@ mod tests {
                 .preview_with(|_, _, _| panic!("empty input"))
                 .is_none()
         );
-        assert!(smith.replace_inputs(&[None, None, None], &inputs));
-        assert!(!smith.replace_inputs(&[None, None, None], &inputs));
+        assert!(smith.replace_inputs(&[None, None, None], &inputs, |_, _| true));
+        assert!(!smith.replace_inputs(&[None, None, None], &inputs, |_, _| true));
         let saved = smith.encode(&raw).unwrap();
         assert_eq!(Smithing::decode(&saved), Some(smith.clone()));
         assert!(Smithing::decode(&stack("sophisticatedbackpacks:crafting_upgrade", 1)).is_none());
@@ -3378,6 +3399,39 @@ mod tests {
         );
         assert!(next.take(&preview, &[None], |_| Some(1), 64).is_none());
         assert_eq!(Smithing::decode(&next.encode(&raw).unwrap()), Some(next));
+    }
+
+    #[test]
+    fn smithing_admission_checks_roles_and_allows_legacy_extraction() {
+        use crafting::SmithingRole::{Addition, Base, Template};
+        let mut state = Smithing::default();
+        let inputs = [
+            Some(stack("minecraft:netherite_upgrade_smithing_template", 2)),
+            Some(stack("minecraft:diamond_sword", 1)),
+            Some(stack("minecraft:netherite_ingot", 3)),
+        ];
+        let accepts = |role, raw: &[u8]| {
+            item_id(raw).as_deref()
+                == Some(match role {
+                    Template => "minecraft:netherite_upgrade_smithing_template",
+                    Base => "minecraft:diamond_sword",
+                    Addition => "minecraft:netherite_ingot",
+                })
+        };
+        let mut swapped = inputs.clone();
+        swapped.swap(0, 2);
+        assert!(!state.replace_inputs(&[None, None, None], &swapped, accepts));
+        assert_eq!(state.slots, [None, None, None]);
+        assert!(state.replace_inputs(&[None, None, None], &inputs, accepts));
+        let mut increased = inputs.clone();
+        increased[0] = Some(stack("minecraft:netherite_upgrade_smithing_template", 3));
+        assert!(!state.replace_inputs(&inputs, &increased, |_, _| false));
+        assert_eq!(state.slots, inputs);
+        let mut reduced = inputs.clone();
+        reduced[0] = Some(stack("minecraft:netherite_upgrade_smithing_template", 1));
+        reduced[1] = None;
+        assert!(state.replace_inputs(&inputs, &reduced, |_, _| false));
+        assert_eq!(state.slots, reduced);
     }
 
     #[test]

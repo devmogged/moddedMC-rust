@@ -1739,7 +1739,7 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 }
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if processing::smith_index(ctx.page).is_some() {
-        // shortcut: needs host smithing ingredient predicates for each input role.
+        // The live recipe predicate is checked during the managed change.
         return ctx.parent.is_none() && slot < 3 && processing::safe_stack(stack);
     }
     if processing::stone_index(ctx.page).is_some() {
@@ -1964,7 +1964,12 @@ fn changed(mut event: ManagedChange<'_>) {
         let Some(mut state) = processing::Smithing::decode(raw) else {
             return;
         };
-        if !state.replace_inputs(&before, &slots) {
+        let Ok(craft) = crafting::require() else {
+            return;
+        };
+        if !state.replace_inputs(&before, &slots, |role, raw| {
+            craft.smithing_ingredient(world, role, raw)
+        }) {
             return;
         }
         let Some(replacement) = state.encode(raw) else {
