@@ -6604,6 +6604,8 @@ mod tests {
         std::fs::create_dir_all(&root)?;
         let path = root.join("data.nbt");
         let key = "fixture:craft_job";
+        let player = uuid::Uuid::new_v4();
+        let (journal, _) = crate::menu_checkpoint::fixture_journal(player, key, b"1");
         let transfer = Transfer {
             id: uuid::Uuid::new_v4(),
             edits: vec![
@@ -6621,7 +6623,12 @@ mod tests {
                         pos: [17, 64, 2],
                     },
                     before: Some(vec![2]),
-                    after: Some(vec![7]),
+                    after: Some(vec![3]),
+                },
+                TransferEdit {
+                    target: Target::Player(player),
+                    before: Some(journal.pending.before),
+                    after: Some(journal.pending.after),
                 },
                 TransferEdit {
                     target: Target::Archive(key.into()),
@@ -6652,26 +6659,26 @@ mod tests {
             Transfer::decode(transfer.id, &staged[&super::transfer_key(transfer.id)]),
             Some(transfer.clone())
         );
-        let cells = &transfer.edits[..2];
-        for boundary in 0..=cells.len() {
+        let external = &transfer.edits[..3];
+        for boundary in 0..=external.len() {
             persist(&path, &staged)?;
             saves().remove(&path);
             let mut disk = DiskImages {
-                values: cells
+                values: external
                     .iter()
                     .map(|edit| (edit.target.clone(), edit.before.clone().unwrap()))
                     .collect(),
                 ..DiskImages::default()
             };
-            for edit in &cells[..boundary] {
+            for edit in &external[..boundary] {
                 disk.apply(edit).unwrap();
             }
             for _ in 0..2 {
                 assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
                 saves().remove(&path);
             }
-            assert_eq!(disk.writes, 2);
-            for edit in cells {
+            assert_eq!(disk.writes, 3);
+            for edit in external {
                 assert_eq!(disk.read(&edit.target).unwrap(), edit.after);
             }
             assert_eq!(

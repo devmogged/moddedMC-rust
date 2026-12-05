@@ -1843,6 +1843,14 @@ and share a save root. A rejected decision leaves both inventories unchanged;
 an interrupted committed decision is recovered before admission. Do not write
 the backing record separately or perform another backing CAS in the same callback.
 Outside a native menu checkpoint, the existing live compare behavior is retained.
+For multi-cell backing storage, call `MultiEntityCas::compare` or
+`MultiEntityArchiveCas::compare_archive` once inside
+`ManagedChange::commit_external`. On hosts with managed multi-cell checkpoint
+support, the same decision includes the proposed player inventory and cursor
+image, all changed cells and, when supplied, the changed archive. Unchanged
+cells guard the decision. The player and cells must share a save root;
+repeated or stale commits are rejected. Older hosts reject this nested call.
+The caller accounts for resources across every backing record.
 `Managed::mutate` accepts a world, kind, inventory ID, complete replacement
 slot NBT and access arrays, and a synchronous persistence closure. It
 serializes with clicks and updates shared state only after successful
