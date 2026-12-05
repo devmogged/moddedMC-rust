@@ -1,0 +1,77 @@
+# Alex's Caves 2.0.2. Render Galena construction pieces from the verified local JAR.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 155 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -5 150 0 alexscaves:galena_bricks
+cmd setblock -3 150 0 alexscaves:galena_slab[type=bottom,waterlogged=false]
+cmd setblock -2 150 0 alexscaves:galena_brick_slab[type=top,waterlogged=false]
+cmd setblock -1 150 0 alexscaves:galena_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 0 150 0 alexscaves:galena_brick_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 4 150 0 alexscaves:galena_pillar[axis=y,shape=0]
+cmd setblock 4 151 0 alexscaves:galena_pillar[axis=y,shape=0]
+cmd setblock 4 152 0 alexscaves:galena_pillar[axis=y,shape=2]
+cmd setblock -1 150 2 minecraft:crafting_table
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":6}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-5,150,0],"expected":"alexscaves:block/galena_bricks"}
+client assert_model {"pos":[-3,150,0],"expected":"alexscaves:block/galena_slab"}
+client assert_model {"pos":[-2,150,0],"expected":"alexscaves:block/galena_brick_slab_top"}
+client assert_model {"pos":[-1,150,0],"expected":"alexscaves:block/galena_stairs"}
+client assert_model {"pos":[0,150,0],"expected":"alexscaves:block/galena_brick_stairs"}
+cmd execute if block 4 151 0 alexscaves:galena_pillar[axis=y,shape=3]
+expect ^Test passed
+client assert_model {"pos":[4,150,0],"expected":"alexscaves:block/galena_pillar_start"}
+client assert_model {"pos":[4,151,0],"expected":"alexscaves:block/galena_pillar_middle"}
+client assert_model {"pos":[4,152,0],"expected":"alexscaves:block/galena_pillar_end"}
+client screenshot {"name":"galena-construction","hide_hud":true}
+client assert_no_render_errors
+# Craft Galena Brick Slabs in the normal Crafting screen.
+cmd item replace entity TestClient hotbar.0 with alexscaves:galena_bricks 3
+client camera {"pos":[-0.5,150,1.3],"yaw":0,"pitch":56}
+client wait_chunks
+live 30000
+client look_at {"pos":[-0.5,150.45,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,2]}
+client use {"ticks":3}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Galena Brick Slab"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client screenshot {"name":"galena-brick-slab-recipe"}
+client slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+client wait_ticks {"ticks":10}
+cmd clear TestClient alexscaves:galena_brick_slab 0
+expect Found 6 matching item
+freeze
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd clear TestClient alexscaves:galena_brick_slab 0
+expect Found 6 matching item
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":6}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block 4 151 0 alexscaves:galena_pillar[axis=y,shape=3]
+expect ^Test passed
+client assert_model {"pos":[4,151,0],"expected":"alexscaves:block/galena_pillar_middle"}
+stop
