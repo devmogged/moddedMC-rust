@@ -30,7 +30,8 @@ expect following block data: [789]$
 cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.99999,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/packager/hatch_open"}}}]
 expect ^Test passed\. Count: 1$
 client assert_model {"pos":[0,150,0],"expected":"create:moddedmc/parts/logistics/packager/hatch_open"}
-cmd data get entity @e[type=minecraft:item_display,x=0.5,y=150.625,z=1.3,distance=..0.25,limit=1] item.components."minecraft:item_model"
+# The moving tray is only 2/16 below the box, so exclude its model explicitly.
+cmd data get entity @e[type=minecraft:item_display,x=0.5,y=150.625,z=1.3,distance=..0.25,nbt=!{item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/packager/tray"}}},sort=nearest,limit=1] item.components."minecraft:item_model"
 expect following entity data: "create:moddedmc/parts/logistics/package/.*"
 client assert_sound {"id":"create:packager","since_tick":0}
 client assert_result {"pointer":"/count","equals":1}
