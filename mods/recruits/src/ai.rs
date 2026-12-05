@@ -2212,6 +2212,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if key == GUARD_TARGET && phase == goal_phase::TICK {
         crate::chunk_loading::refresh(world, mob, state.class, tick_count());
+        if mob.flags() & ENTITY_ALIVE != 0
+            && tick_count()
+                .wrapping_add(mob.id() as u64)
+                .is_multiple_of(100)
+        {
+            factions::sync_recruit_team(world, mob, &state);
+        }
     }
     if key == GUARD_TARGET
         && phase == goal_phase::TICK

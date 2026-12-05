@@ -127,4 +127,81 @@ impl Scoreboard {
             )
         }
     }
+
+    pub fn require_team_membership(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ScoreboardV1, remove_team))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:scoreboard.team_membership",
+                version: 1,
+            })
+    }
+
+    pub fn team_exists(self, team: &str) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ScoreboardV1, team_exists))?;
+        // SAFETY: the appended slot is size checked and the team name is borrowed.
+        match unsafe { ((&raw const (*api).team_exists).read())(crate::s(team)) } {
+            abi::SCOREBOARD_FOUND => Some(true),
+            abi::SCOREBOARD_MISSING => Some(false),
+            _ => None,
+        }
+    }
+
+    /// Reconcile a team's metadata and player names, retaining non-player UUID holders.
+    pub fn sync_team(
+        self,
+        team: &str,
+        display_name: &str,
+        color: u8,
+        friendly_fire: bool,
+        friendly_invisibles: bool,
+        players: &[&str],
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ScoreboardV1, sync_team))
+        else {
+            return false;
+        };
+        let players: Vec<_> = players.iter().map(|name| crate::s(name)).collect();
+        let options = u8::from(friendly_fire) | (u8::from(friendly_invisibles) << 1);
+        // SAFETY: the slot is size checked; strings and array remain live until return.
+        unsafe {
+            ((&raw const (*api).sync_team).read())(
+                crate::s(team),
+                crate::s(display_name),
+                color,
+                options,
+                players.as_ptr(),
+                players.len(),
+            )
+        }
+    }
+
+    pub fn set_team_member(self, team: &str, holder: &str, present: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ScoreboardV1, set_team_member))
+        else {
+            return false;
+        };
+        // SAFETY: the slot is size checked and both strings are borrowed.
+        unsafe {
+            ((&raw const (*api).set_team_member).read())(crate::s(team), crate::s(holder), present)
+        }
+    }
+
+    pub fn remove_team(self, team: &str) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ScoreboardV1, remove_team))
+        else {
+            return false;
+        };
+        // SAFETY: the slot is size checked and the team name is borrowed.
+        unsafe { ((&raw const (*api).remove_team).read())(crate::s(team)) }
+    }
 }

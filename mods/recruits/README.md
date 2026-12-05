@@ -326,7 +326,9 @@ faction screens and packets:
   leaving disbands the faction. Leaders can promote another member first.
 - `rename <name>`, `unit-color <0-15>`, `team-color <0-15>`,
   `banner` (hold a banner), `friendly-fire <true|false>` (when server
-  override is disabled). Appearance is stored, not rendered by a scoreboard.
+  override is disabled). Faction display names, team colors, player membership
+  and friendly-fire settings are synchronized to native scoreboard teams;
+  unit colors and banners remain stored faction metadata.
 - `relation <id> <ally|neutral|enemy>`, `diplomacy`,
   `treaty-offer <id> <hours>`, `treaty-accept <id>`, `treaty-reject <id>`.
   Relations are directional; accepted treaties reset both directions to
@@ -342,6 +344,14 @@ holds at most five players (including the leader). Set
 configuration. NPC caps are recorded by `MaxNPCsInFaction`,
 `MaxRecruitsForPlayer` and `unit-limit <number>`, but are not enforced
 without an unloaded-entity ownership ledger.
+
+The faction ID is the native team name; creation rejects an existing native
+team of the same name. Saved players are reconciled after membership changes
+and periodically, including offline members and profile-name updates on login.
+Loaded recruits join their owner's current faction (or their retained faction
+after a keep-team dismissal) by UUID. Unloaded recruits reconcile when they
+next tick. Disbanding removes the native team; normal scoreboard saves persist
+its members across restarts.
 
 Owned recruits respect same-owner/group protection, allied factions, friendly
 fire settings and treaties. Neutral recruits seek enemy factions or defend

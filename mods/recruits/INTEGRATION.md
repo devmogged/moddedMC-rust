@@ -272,8 +272,11 @@ Do not report any tests run until their actual output is inspected.
    enforce treaties on player-to-player damage and declare war on player
    victims. Recruit target acquisition, melee/controlled arrow damage and
    incoming recruit damage now consult Recruits' persisted faction policy.
-   Native scoreboard team presentation and merchant embargo enforcement
-   still require host support.
+   Native scoreboard team names, colors, player rosters and loaded recruit
+   UUID membership are reconciled using the appended scoreboard interface.
+   Faction archive and native scoreboard writes are not a cross-file
+   crash-atomic transaction. Merchant embargo enforcement still requires
+   host support.
 4. Add generic **villager trade generation and registration**, unlock new
    source profession worksite sales and native recruitment UI.
 5. Add **durable player-to-mob equipment transactions**, visible armor/weapon

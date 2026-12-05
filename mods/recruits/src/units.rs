@@ -1082,6 +1082,7 @@ fn disband_with_faction(
         if !released || !write_state(mob, &dismissed) {
             return false;
         }
+        crate::factions::sync_recruit_team(world, mob, &dismissed);
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
         }
@@ -1102,6 +1103,7 @@ fn disband_with_faction(
         return false;
     };
     if mob.discard() {
+        crate::factions::remove_recruit_holder(world, mob);
         ai::clear(mob.id());
         if let Some(stacks) = STACKS.get() {
             for item in state
@@ -1175,6 +1177,7 @@ pub(crate) fn tick_payment(
             crate::config::NoPaymentAction::Despawn => {
                 removed = mob.discard();
                 if removed {
+                    crate::factions::remove_recruit_holder(world, mob);
                     ai::clear(mob.id());
                 }
                 removed
@@ -1990,6 +1993,7 @@ fn death_inventory_drops_enabled(entity_drops: Option<bool>) -> bool {
 /// Recover material inventories of a conscripted vanilla villager if the
 /// recruit dies. The former villager is not restored alive after NPC death.
 pub fn died(world: World<'_>, mob: Entity<'_>) {
+    crate::factions::remove_recruit_holder(world, mob);
     crate::chunk_loading::release(mob);
     if mob.vehicle().is_some() {
         if let Some(ai) = crate::MOB_AI.get() {

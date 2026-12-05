@@ -207,7 +207,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
-| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles` |
+| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1 | `compare_spawn` |
@@ -234,7 +234,7 @@ The Rust SDK checks the host's size before reading `get_interface` and checks th
 
 ### Native scoreboard (`moddedmc:scoreboard` v1)
 
-The table begins with the byte size, then four C function pointers. The SDK is
+The table begins with the byte size, then append-only C function pointers. The SDK is
 `moddedmc_api::scoreboard::require()`. Operations target the native main-save
 scoreboard shared by the normal dimensions. A row is a borrowed UTF-8 holder
 name plus a signed 32-bit score. Visitors run synchronously on a copied,
@@ -250,6 +250,18 @@ offline or fake score holders; they are not entity handles.
   only an existing dummy, preserves row metadata and does not broadcast an
   unchanged value.
 * `set_friendly_invisibles` (appended at byte 40) changes only the friendly-invisibility flag on an existing team, or all existing teams for an empty name; older hosts still support the original 40-byte scoreboard prefix.
+* `team_exists` (48), `sync_team` (56), `set_team_member` (64) and
+  `remove_team` (72) extend the table to 80 bytes on 64-bit hosts. Require
+  `Scoreboard::require_team_membership()` before using them. Team existence
+  returns the same three status codes as `rows`. Synchronization creates a
+  missing team or updates its plain-text display name, vanilla color (0–15),
+  friendly-fire and friendly-invisibility flags (bits 0–1). It reconciles
+  the borrowed array of player holder names, retaining UUID holders for
+  independently managed entities and preserving other native team metadata.
+  Joining a holder moves it from its previous team; leaving removes it only
+  from the specified team. Both leaving and deleting a missing team are
+  idempotent. Native scoreboard packets and normal scoreboard persistence
+  are used; unchanged membership and metadata do not rebroadcast.
 * `online_statistics` reads an existing vanilla statistic by category and ID,
   for example `minecraft:custom` / `minecraft:deaths`, for each online player
   using their scoreboard name. Unknown IDs and unavailable servers fail; zero

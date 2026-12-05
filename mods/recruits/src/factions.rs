@@ -9,7 +9,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Mutex, OnceLock},
 };
 
@@ -66,6 +66,9 @@ impl Relation {
 #[derive(Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Factions {
     pub teams: BTreeMap<String, Faction>,
+    /// Deletions are retried against the native scoreboard after saving.
+    #[serde(default)]
+    retired_teams: BTreeSet<String>,
     #[serde(default)]
     pub relations: BTreeMap<String, BTreeMap<String, Relation>>,
     #[serde(default)]
@@ -111,6 +114,7 @@ impl Factions {
             return Err("You already have a faction or that ID is taken");
         }
         let leader = member.uuid;
+        self.retired_teams.remove(id);
         self.teams.insert(
             id.to_owned(),
             Faction {
@@ -219,6 +223,7 @@ impl Factions {
             .to_owned();
         if self.teams[&id].leader == player {
             self.teams.remove(&id);
+            self.retired_teams.insert(id.clone());
             self.relations.remove(&id);
             self.relations.values_mut().for_each(|relations| {
                 relations.remove(&id);
@@ -454,6 +459,7 @@ pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     let _ = DATA.set(saved_data::require()?);
     let scoreboard = moddedmc_api::scoreboard::require()?;
     scoreboard.require_friendly_invisibles()?;
+    scoreboard.require_team_membership()?;
     let _ = SCOREBOARD.set(scoreboard);
     player_transactions::require()?.require_archive_compare()?;
     Ok(())
@@ -465,17 +471,133 @@ pub(crate) fn tick_team_options(world: World<'_>, time: u64) {
     };
     let rules = crate::config::faction_rules();
     let enabled = rules.global_team && rules.see_friendly_invisibles;
-    if let Ok(mut applied) = TEAM_OPTIONS_APPLIED.lock() {
-        if !*applied {
-            *applied = scoreboard.set_friendly_invisibles(None, enabled);
+    if let Ok(mut applied) = TEAM_OPTIONS_APPLIED.lock()
+        && !*applied
+    {
+        *applied = scoreboard.set_friendly_invisibles(None, enabled);
+    }
+    if !time.is_multiple_of(100) {
+        return;
+    }
+    let (Ok(_guard), Some(data), Some(key)) = (EDIT.lock(), DATA.get(), KEY.get()) else {
+        return;
+    };
+    let Ok(mut factions) = decode(data.read(&world, *key).as_deref()) else {
+        return;
+    };
+    // UUIDs are the persistent identity; a player's current profile name is
+    // the native scoreboard holder and may have changed since their last login.
+    let mut changed = false;
+    if let (Some(entities), Some(mobs)) = (crate::ENTITIES.get(), crate::MOBS.get()) {
+        for id in entities.players(world) {
+            let _ = entities.with_entity(world, id, |entity| {
+                if let (Some(uuid), Some(player)) = (mobs.uuid(entity), entity.as_player())
+                    && let Some(member) = factions
+                        .teams
+                        .values_mut()
+                        .flat_map(|team| team.members.iter_mut())
+                        .find(|member| member.uuid == uuid)
+                    && member.name != player.name()
+                {
+                    member.name = player.name().to_owned();
+                    changed = true;
+                }
+            });
         }
     }
-    if time.is_multiple_of(100)
-        && let Some(factions) = load(world)
+    // Do not publish renamed membership until its authoritative save succeeds.
+    if changed && !serde_json::to_vec(&factions).is_ok_and(|bytes| data.write(&world, *key, &bytes))
     {
-        for team in factions.teams.keys() {
-            let _ = scoreboard.set_friendly_invisibles(Some(team), enabled);
+        return;
+    }
+    sync_native_teams(world, &mut factions);
+}
+
+fn sync_native_teams(world: World<'_>, factions: &mut Factions) {
+    let (Some(scoreboard), Some(data), Some(key)) = (SCOREBOARD.get(), DATA.get(), KEY.get())
+    else {
+        return;
+    };
+    let rules = crate::config::faction_rules();
+    let old_count = factions.retired_teams.len();
+    factions
+        .retired_teams
+        .retain(|team| !scoreboard.remove_team(team));
+    if old_count != factions.retired_teams.len()
+        && let Ok(bytes) = serde_json::to_vec(factions)
+    {
+        let _ = data.write(&world, *key, &bytes);
+    }
+    for team in factions.teams.values() {
+        let players: Vec<_> = team
+            .members
+            .iter()
+            .map(|member| member.name.as_str())
+            .collect();
+        let friendly_fire = if rules.global_team {
+            rules.friendly_fire
+        } else {
+            team.friendly_fire
+        };
+        let _ = scoreboard.sync_team(
+            &team.id,
+            &team.display_name,
+            team.team_color,
+            friendly_fire,
+            rules.global_team && rules.see_friendly_invisibles,
+            &players,
+        );
+    }
+}
+
+// Vanilla non-player holders are the canonical hyphenated UUID string.
+fn recruit_holder(uuid: PlayerId) -> String {
+    let mut holder = String::with_capacity(36);
+    use std::fmt::Write as _;
+    for (index, byte) in uuid.into_iter().enumerate() {
+        if matches!(index, 4 | 6 | 8 | 10) {
+            holder.push('-');
         }
+        let _ = write!(holder, "{byte:02x}");
+    }
+    holder
+}
+
+pub(crate) fn sync_recruit_team(
+    world: World<'_>,
+    mob: Entity<'_>,
+    recruit: &crate::model::Recruit,
+) {
+    let (Ok(_guard), Some(scoreboard), Some(mobs), Some(factions)) = (
+        EDIT.try_lock(),
+        SCOREBOARD.get(),
+        crate::MOBS.get(),
+        load(world),
+    ) else {
+        return;
+    };
+    let desired = factions.recruit_team(recruit);
+    let current = mobs.team(mob);
+    if current.as_deref() == desired {
+        return;
+    }
+    let Some(uuid) = mobs.uuid(mob) else { return };
+    let holder = recruit_holder(uuid);
+    if let Some(team) = desired {
+        let _ = scoreboard.set_team_member(team, &holder, true);
+    } else if let Some(team) = current.filter(|team| factions.teams.contains_key(team)) {
+        let _ = scoreboard.set_team_member(&team, &holder, false);
+    }
+}
+
+pub(crate) fn remove_recruit_holder(world: World<'_>, mob: Entity<'_>) {
+    let (Some(scoreboard), Some(mobs)) = (SCOREBOARD.get(), crate::MOBS.get()) else {
+        return;
+    };
+    if let (Some(team), Some(uuid), Some(factions)) = (mobs.team(mob), mobs.uuid(mob), load(world))
+        && factions.teams.contains_key(&team)
+    {
+        let _ = scoreboard.set_team_member(&team, &recruit_holder(uuid), false);
     }
 }
 
@@ -734,6 +856,11 @@ pub(crate) fn command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
                     if !crate::claim_commands::faction_id_available(world, id) {
                         return Err("Claim storage unavailable or old faction claims await cleanup");
                     }
+                    match SCOREBOARD.get().and_then(|scoreboard| scoreboard.team_exists(id)) {
+                        Some(false) => {}
+                        Some(true) => return Err("That native scoreboard team already exists"),
+                        None => return Err("Native scoreboard unavailable"),
+                    }
                     state.create(id, member)?;
                     price = rules.creation_cost;
                     "Faction created"
@@ -849,6 +976,7 @@ pub(crate) fn command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
             };
             let new = serde_json::to_vec(&state).map_err(|_| "Could not encode faction data")?;
             pay_and_save(world, entity, price, raw.as_deref(), &new)?;
+            sync_native_teams(world, &mut state);
             Ok(message.to_owned())
         })
         .unwrap_or(Err("Player world unavailable"));
@@ -901,6 +1029,21 @@ mod tests {
         );
         state.leave([2; 16]).unwrap();
         assert!(state.teams.is_empty());
+        assert!(state.retired_teams.contains("red"));
+        assert!(
+            decode(Some(&serde_json::to_vec(&state).unwrap()))
+                .unwrap()
+                .retired_teams
+                .contains("red")
+        );
+    }
+
+    #[test]
+    fn recruit_scoreboard_holder_uses_native_uuid_format() {
+        assert_eq!(
+            recruit_holder([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+            "00010203-0405-0607-0809-0a0b0c0d0e0f"
+        );
     }
 
     #[test]

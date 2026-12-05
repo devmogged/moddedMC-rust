@@ -325,6 +325,15 @@ pub struct ScoreboardV1 {
     pub online_statistics: unsafe extern "C" fn(Str, Str, *mut c_void, ScoreRowVisit) -> bool,
     /// Set only the friendly-invisibility option; an empty team name selects every existing team.
     pub set_friendly_invisibles: unsafe extern "C" fn(Str, bool) -> bool,
+    /// Return FOUND, MISSING or UNAVAILABLE for a native team.
+    pub team_exists: unsafe extern "C" fn(Str) -> i32,
+    /// Create or update a team and reconcile its named player holders. Entity UUID
+    /// holders are retained. The borrowed player array is valid for this call only.
+    pub sync_team: unsafe extern "C" fn(Str, Str, u8, u8, *const Str, usize) -> bool,
+    /// Join a holder to an existing team, or remove it only from that team.
+    pub set_team_member: unsafe extern "C" fn(Str, Str, bool) -> bool,
+    /// Remove a team if present; missing teams are a successful no-op.
+    pub remove_team: unsafe extern "C" fn(Str) -> bool,
 }
 
 pub const CHUNKS: &str = "moddedmc:chunks";
