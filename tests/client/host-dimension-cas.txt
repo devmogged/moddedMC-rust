@@ -1,0 +1,66 @@
+# Real client triggers cross-dimension resource transfers and observes exact inventory.
+seed 12345
+area 1598 95 1598 1608 105 1608
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd forceload add 1600 1600
+cmd execute in minecraft:the_nether run forceload add 1600 1600
+tick 100
+cmd fill 1600 99 1600 1605 99 1605 minecraft:stone
+cmd fill 1600 100 1600 1605 103 1605 minecraft:air
+cmd setblock 1600 100 1600 dimension_cas_probe:ledger
+cmd execute in minecraft:the_nether run setblock 1600 100 1600 dimension_cas_probe:ledger
+cmd data merge block 1600 100 1600 {Stock:{id:"minecraft:diamond",count:10,components:{"minecraft:custom_name":"Dimension Diamond"}}}
+cmd execute in minecraft:the_nether run data merge block 1600 100 1600 {Stock:{id:"minecraft:diamond",count:20,components:{"minecraft:custom_name":"Dimension Diamond"}}}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1602.5 100 1602.5
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_name="Dimension Diamond"] 5
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/dim_send"}
+client-step 20 screen_key {"key":"enter"}
+expect dimension CAS tag=1 passed=true
+cmd data get block 1600 100 1600 Stock.count
+expect block data: 8$
+cmd execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+expect block data: 22$
+client open_screen {"screen":"chat"}
+client type_text {"text":"/dim_return"}
+client-step 20 screen_key {"key":"enter"}
+expect dimension CAS tag=2 passed=true
+cmd data get block 1600 100 1600 Stock.count
+expect block data: 10$
+cmd execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+expect block data: 20$
+client open_screen {"screen":"chat"}
+client type_text {"text":"/dim_deposit"}
+client-step 20 screen_key {"key":"enter"}
+expect dimension CAS tag=7 passed=true
+cmd execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+expect block data: 22$
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/36/count","equals":3}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Dimension Diamond"}
+client screenshot {"name":"dimension-deposit","wait_chunks":false}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/dim_withdraw"}
+client-step 20 screen_key {"key":"enter"}
+expect dimension CAS tag=8 passed=true
+cmd execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+expect block data: 20$
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/36/count","equals":5}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Dimension Diamond"}
+client screenshot {"name":"dimension-withdraw","wait_chunks":false}
+client close_screen
+client assert_no_render_errors
+stop

@@ -186,6 +186,85 @@ pub struct Participant<'a> {
     pub replacement: &'a [u8],
 }
 
+/// An exact cell snapshot from the named dimension, with its full replacement.
+pub struct DimensionParticipant<'a> {
+    pub expected: &'a crate::content::loaded_worlds::ScopedEntitySnapshot,
+    pub replacement: &'a [u8],
+}
+
+#[derive(Clone, Copy)]
+pub struct DimensionCas(&'static abi::DimensionEntityCasV1);
+
+pub fn require_dimensions() -> Result<DimensionCas, InterfaceUnavailable> {
+    // SAFETY: the complete v1 table is required.
+    unsafe { require_interface(abi::DIMENSION_ENTITY_CAS, 1) }.map(DimensionCas)
+}
+
+impl DimensionCas {
+    /// Commit content cell edits across loaded dimensions of one save.
+    pub fn compare(self, anchor: World<'_>, participants: &[DimensionParticipant<'_>]) -> bool {
+        self.compare_inner(anchor, std::ptr::null(), &[], participants)
+    }
+
+    /// Also commit exact local player slots in that same decision.
+    pub fn compare_player(
+        self,
+        anchor: World<'_>,
+        player: crate::entities::Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        participants: &[DimensionParticipant<'_>],
+    ) -> bool {
+        if !(1..=41).contains(&slots.len()) {
+            return false;
+        }
+        self.compare_inner(anchor, player.raw(), slots, participants)
+    }
+
+    fn compare_inner(
+        self,
+        anchor: World<'_>,
+        player: abi::EntityRef,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        participants: &[DimensionParticipant<'_>],
+    ) -> bool {
+        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants.len()) {
+            return false;
+        }
+        let cells = participants
+            .iter()
+            .map(|p| abi::DimensionEntityEdit {
+                dimension: abi::Str::from(p.expected.dimension()),
+                cell: abi::ContentEntityEdit {
+                    position: p.expected.position(),
+                    state: p.expected.entity().state,
+                    incarnation: p.expected.entity().incarnation,
+                    expected: abi::Str::new(&p.expected.entity().nbt),
+                    replacement: abi::Str::new(p.replacement),
+                },
+            })
+            .collect::<Vec<_>>();
+        let slots = slots
+            .iter()
+            .map(|slot| abi::PlayerSlotEdit {
+                slot: slot.slot,
+                expected: abi::Str::new(slot.expected),
+                replacement: abi::Str::new(slot.replacement),
+            })
+            .collect::<Vec<_>>();
+        // SAFETY: all descriptors, handles and slices are borrowed inline.
+        unsafe {
+            (self.0.compare)(
+                anchor.raw(),
+                player,
+                slots.as_ptr(),
+                slots.len(),
+                cells.as_ptr(),
+                cells.len(),
+            )
+        }
+    }
+}
+
 pub fn require() -> Result<MultiEntityCas, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:multi_entity_cas v1.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 1) }.map(MultiEntityCas)

@@ -1646,6 +1646,14 @@ fn parse_stack(data: Str) -> Option<ItemStack> {
 }
 
 fn parse_edits(edits: &[abi::PlayerSlotEdit], armor: bool) -> Option<Vec<Edit>> {
+    parse_edits_with(edits, armor, parse_stack)
+}
+
+fn parse_edits_with(
+    edits: &[abi::PlayerSlotEdit],
+    armor: bool,
+    parse: impl Fn(Str) -> Option<ItemStack>,
+) -> Option<Vec<Edit>> {
     let mut used = 0u64;
     let mut result = Vec::with_capacity(edits.len());
     for edit in edits {
@@ -1658,8 +1666,8 @@ fn parse_edits(edits: &[abi::PlayerSlotEdit], armor: bool) -> Option<Vec<Edit>> 
             return None;
         }
         used |= 1 << slot;
-        let expected = parse_stack(edit.expected)?;
-        let replacement = parse_stack(edit.replacement)?;
+        let expected = parse(edit.expected)?;
+        let replacement = parse(edit.replacement)?;
         if !replacement.is_empty() && replacement.item_count > replacement.get_max_stack_size() {
             return None;
         }
@@ -4377,6 +4385,74 @@ fn settle_player_cells(
     };
     for change in changes {
         change.publish(world);
+    }
+    sync_slot_edits(player, edits);
+    true
+}
+
+/// The dimension plan pins every world before committing the complete player
+/// checkpoint. Keep the same save, equipment and inventory lock order as v2.
+pub unsafe fn compare_dimension_cells(
+    world: &World,
+    player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    slot_count: usize,
+    plan: menu_checkpoint::transfer::block::dimension::Plan,
+) -> bool {
+    // SAFETY: the caller has checked the bounded array and borrows the player.
+    let (Some(player), Some(edits)) = (unsafe {
+        (
+            crate::content::entity(player).and_then(EntityBase::get_player),
+            parse_edits_with(std::slice::from_raw_parts(slots, slot_count), true, |raw| {
+                if raw.len == 0 {
+                    Some(ItemStack::EMPTY.clone())
+                } else {
+                    crate::stacks::read_exact_stack(raw).filter(|stack| !stack.is_empty())
+                }
+            }),
+        )
+    }) else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref()) {
+        return false;
+    }
+    let Ok(staged) = crate::interaction::transaction_hand(player) else {
+        return false;
+    };
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let prepared = prepare(player.inventory(), &edits)?;
+            if edits
+                .iter()
+                .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
+            {
+                return None;
+            }
+            let (checkpoint, metadata) = direct_player_checkpoint(
+                player,
+                &prepared,
+                save,
+                &edits,
+                saved_data::world_save_path(world),
+            )?;
+            plan.settle(world, Some((player, checkpoint)), || {
+                player.menu_checkpoint.store(metadata);
+                prepared.commit(&edits);
+                for edit in &edits {
+                    if !same(&edit.expected, &edit.replacement) {
+                        staged.mirror(edit.slot, &edit.replacement);
+                    }
+                }
+            })
+            .ok()
+        });
+    if result.is_none() {
+        return false;
     }
     sync_slot_edits(player, edits);
     true

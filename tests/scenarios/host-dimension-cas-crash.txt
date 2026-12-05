@@ -1,0 +1,111 @@
+# Crash before the decision, after it, midway through publication, and during recovery.
+mods target/fixtures/host-1988/mods/dimension_cas_probe.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1600 1600
+cmd execute in minecraft:the_nether run forceload add 1600 1600
+await-cmd 45 Test passed && execute if loaded 1600 100 1600
+await-cmd 45 Test passed && execute in minecraft:the_nether if loaded 1600 100 1600
+cmd fill 1600 99 1600 1605 99 1605 minecraft:stone
+cmd fill 1600 100 1600 1605 103 1605 minecraft:air
+cmd setblock 1600 100 1600 dimension_cas_probe:ledger
+cmd execute in minecraft:the_nether run setblock 1600 100 1600 dimension_cas_probe:ledger
+cmd data merge block 1600 100 1600 {Stock:{id:"minecraft:diamond",count:10,components:{"minecraft:custom_name":"Dimension Diamond"}}}
+cmd execute in minecraft:the_nether run data merge block 1600 100 1600 {Stock:{id:"minecraft:diamond",count:20,components:{"minecraft:custom_name":"Dimension Diamond"}}}
+await-cmd 20 block data: 10$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 20$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+stop
+start-crash host_before_transfer_commit
+await-cmd 20 block data: 10$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 20$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+cmd dim_send
+await-crash
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+await-cmd 20 block data: 10$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 20$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+cmd dim_send
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+await-cmd 20 block data: 8$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 22$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+stop
+start-crash host_after_dimension_participant
+await-cmd 20 block data: 8$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 22$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+cmd dim_return
+await-crash
+expect injected process termination at host_after_dimension_participant
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+await-cmd 20 block data: 10$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 20$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1602.5 100 1602.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_name="Dimension Diamond"] 5
+wait 2
+stop
+start-crash host_after_transfer_commit
+await-cmd 20 block data: 10$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 20$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+botstart tester
+await 20 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_name="Dimension Diamond"] 5
+wait 2
+bot cmd dim_deposit
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+await-cmd 20 block data: 10$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 22$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+botstart tester
+await 20 \[bot\] joined as tester
+bot expect slot 36 minecraft:diamond 3
+stop
+start
+cmd data merge block 1600 100 1600 {Stock:{id:"minecraft:diamond",count:10,components:{"minecraft:custom_name":"Dimension Diamond"}}}
+cmd execute in minecraft:the_nether run data merge block 1600 100 1600 {Stock:{id:"minecraft:diamond",count:20,components:{"minecraft:custom_name":"Dimension Diamond"}}}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_name="Dimension Diamond"] 5
+wait 2
+stop
+start-crash host_after_dimension_participant
+await-cmd 20 block data: 10$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 20$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+botstart tester
+await 20 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_name="Dimension Diamond"] 5
+wait 2
+bot cmd dim_deposit
+await-crash
+expect injected process termination at host_after_dimension_participant
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+await-cmd 20 block data: 10$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 22$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+botstart tester
+await 20 \[bot\] joined as tester
+bot expect slot 36 minecraft:diamond 3
+stop
+start
+await-cmd 20 block data: 10$ && data get block 1600 100 1600 Stock.count
+await-cmd 20 block data: 22$ && execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
+botstart tester
+await 20 \[bot\] joined as tester
+bot expect slot 36 minecraft:diamond 3
+reject (?i)panicked|dimension CAS .*passed=false
+stop

@@ -4768,6 +4768,33 @@ pub struct MultiEntityCasV2Replacement {
     pub replace_player: PlayerCellStateCompare,
 }
 
+/// The dimension is a canonical namespaced ID from loaded_worlds, not a
+/// filesystem path or a retained WorldRef.
+#[repr(C)]
+pub struct DimensionEntityEdit {
+    pub dimension: Str,
+    pub cell: ContentEntityEdit,
+}
+
+pub const DIMENSION_ENTITY_CAS: &str = "moddedmc:dimension_entity_cas";
+
+#[repr(C)]
+pub struct DimensionEntityCasV1 {
+    pub size: usize,
+    /// One durable decision for 1–8 distinct registered content cells in
+    /// uniquely loaded dimensions of the anchor's save. An optional live
+    /// player in the anchor world supplies 1–41 exact physical slot edits.
+    /// Null player requires zero slots. False means no committed decision.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const DimensionEntityEdit,
+        usize,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
