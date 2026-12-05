@@ -330,6 +330,10 @@ fn should_dismount(now: i64, until: i64, alive: bool, sneaking: bool) -> bool {
 }
 
 pub fn ride_tick(world: World<'_>, mob: Entity<'_>) {
+    if mob.age() == Some(1) {
+        super::pack3_capuchin_combat::reset_transient(mob);
+        mob.set_data(RIDE, &[]);
+    }
     let (Some(vehicle), Some(owner), Some(now), Ok(mobs), Ok(entities)) = (
         mob.vehicle(),
         super::pack3::owner(mob),
@@ -355,10 +359,13 @@ pub fn ride_tick(world: World<'_>, mob: Entity<'_>) {
             flags & entities::ENTITY_ALIVE != 0,
             flags & entities::ENTITY_SNEAKING != 0,
         ) {
-            mob.stop_riding();
-            mob.set_data(RIDE, &[]);
+            if mob.stop_riding() {
+                mob.set_data(RIDE, &[]);
+                super::pack3_capuchin_combat::set_ranged_decision(mob, false);
+            }
             return;
         }
+        super::pack3_capuchin_combat::set_ranged_decision(mob, true);
         if let Some(view) = player.view() {
             mob.change(&entities::EntityChange {
                 mask: entities::SET_YAW

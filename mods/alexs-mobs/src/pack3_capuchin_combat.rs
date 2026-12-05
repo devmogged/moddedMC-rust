@@ -53,6 +53,24 @@ fn next_ranged_decision(previous: bool, dart: bool, monster: bool) -> bool {
     dart || monster || !previous
 }
 
+fn ranged_decision(mob: Entity<'_>) -> bool {
+    mob.data(DECISION).is_some_and(|bytes| bytes == [1])
+}
+
+pub(super) fn set_ranged_decision(mob: Entity<'_>, ranged: bool) {
+    if ranged_decision(mob) != ranged {
+        mob.set_data(DECISION, &[u8::from(ranged)]);
+    }
+}
+
+pub(super) fn reset_transient(mob: Entity<'_>) {
+    for key in [ATTACK, DECISION, STRAFE] {
+        if mob.data(key).is_some_and(|bytes| !bytes.is_empty()) {
+            mob.set_data(key, &[]);
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct Strafe {
     seen: i32,
@@ -405,7 +423,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let dart = super::pack3_capuchin::has_dart(mob);
     let mounted = mob.vehicle().is_some();
-    let ranged = dart || mounted || mob.data(DECISION).is_some_and(|bytes| bytes == [1]);
+    // Java starts in melee even with a saved dart. A hit or owner riding
+    // changes the decision; equipping a dart alone does not.
+    let ranged = ranged_decision(mob);
     let predicates = goals.target_predicates(mob, target);
     let visible = predicates & predicate::LINE_OF_SIGHT != 0;
     let distance: f64 = view
@@ -461,10 +481,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         .unwrap_or(2.) as f32;
                     ai.attack(world, mob, target, damage);
                 }
-                let previous = mob.data(DECISION).is_some_and(|bytes| bytes == [1]);
-                mob.set_data(
-                    DECISION,
-                    &[u8::from(next_ranged_decision(previous, dart, monster))],
+                set_ranged_decision(
+                    mob,
+                    next_ranged_decision(ranged_decision(mob), dart, monster),
                 );
             }
         }
