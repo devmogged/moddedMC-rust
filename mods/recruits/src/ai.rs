@@ -2241,6 +2241,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
         GUARD_TARGET => {
             let result = guard(phase, world, mob, &state);
+            if mob.flags() & ENTITY_ALIVE == 0 {
+                return false;
+            }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
                 && state.owner.is_some()

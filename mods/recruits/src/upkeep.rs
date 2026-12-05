@@ -526,6 +526,70 @@ fn food_eligible(stack: &[u8], id: &str) -> bool {
             })
 }
 
+// RecruitUpkeepPosGoal.java:195–226 scans the half-open eight-block cube,
+// returning the first inventory containing eligible food. Only if none
+// contains food does it choose an arbitrary other inventory.
+fn find_supply_replacement(
+    origin: Pos,
+    seed: u64,
+    mut inspect: impl FnMut(Pos) -> Option<bool>,
+) -> Option<Pos> {
+    let mut empty = Vec::new();
+    for x in -8..8 {
+        for y in -8..8 {
+            for z in -8..8 {
+                let position = Pos {
+                    x: origin.x + x,
+                    y: origin.y + y,
+                    z: origin.z + z,
+                };
+                if position == origin
+                    || [position.x, position.y, position.z]
+                        .iter()
+                        .any(|value| value.unsigned_abs() >= 30_000_000)
+                {
+                    continue;
+                }
+                match inspect(position) {
+                    Some(true) => return Some(position),
+                    Some(false) => empty.push(position),
+                    None => {}
+                }
+            }
+        }
+    }
+    if empty.is_empty() {
+        None
+    } else {
+        Some(empty[(seed % empty.len() as u64) as usize])
+    }
+}
+
+fn replacement_container(
+    world: World<'_>,
+    origin: Pos,
+    at: [f64; 3],
+    owner: [u8; 16],
+    seed: u64,
+) -> Option<Pos> {
+    let containers = CONTAINERS.get()?;
+    find_supply_replacement(origin, seed, |pos| {
+        if distance(at, center(pos)) > 10000.0
+            || !native_container(world, pos)
+            || !block_upkeep_allowed(world, owner, pos)
+        {
+            return None;
+        }
+        let container = containers.at(world, pos, NO_FACE)?;
+        let slots = container.slots().filter(|slots| *slots != 0)?;
+        Some((0..slots).any(|slot| {
+            container.stack(slot).is_some_and(|stack| {
+                item_id(&stack).is_some_and(|id| food_eligible(&stack, &id))
+            })
+        }))
+    })
+}
+
 #[derive(Clone, Copy)]
 enum Supply {
     Wages(u32),
@@ -751,15 +815,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
                     visit(world, mob, state, &Source::Entity(entity));
                 });
             }
-        } else if !native_container(world, upkeep.position) {
-            if let Some(mobs) = MOBS.get() {
-                let mut state = state.clone();
-                notify_owner(world, mob, state.owner, "The upkeep container is missing");
-                state.upkeep = None;
-                let _ = mobs.set_state(mob, &state.encode());
-            }
         } else if let Some(container) = CONTAINERS
             .get()
+            .filter(|_| native_container(world, upkeep.position))
             .and_then(|api| api.at(world, upkeep.position, NO_FACE))
         {
             visit(
@@ -768,6 +826,20 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
                 state,
                 &Source::Block(upkeep.position, container),
             );
+        } else if let (Some(mobs), Some(owner)) = (MOBS.get(), state.owner) {
+            let mut next = state.clone();
+            let seed = moddedmc_api::tick_count() ^ u64::from(mob.id().unsigned_abs());
+            let replacement = replacement_container(world, upkeep.position, at, owner, seed);
+            if let Some(position) = replacement {
+                if let Some(upkeep) = &mut next.upkeep {
+                    upkeep.position = position;
+                }
+            } else {
+                next.upkeep = None;
+            }
+            if mobs.set_state(mob, &next.encode()) && replacement.is_none() {
+                notify_owner(world, mob, state.owner, "The upkeep container is missing");
+            }
         }
     } else if phase == goal_phase::START || moddedmc_api::tick_count().is_multiple_of(10) {
         let _ = api.walk_to(mob, target, 1.15);
@@ -830,6 +902,35 @@ mod tests {
         assert_eq!(destination.cooldown, COOLDOWN);
         assert!(!destination.forced);
         assert_eq!(destination.entity, Some([9; 16]));
+    }
+
+    #[test]
+    fn replacement_supply_prefers_first_eligible_food_and_excludes_old_source() {
+        let origin = Pos { x: 0, y: 64, z: 0 };
+        let empty = Pos { x: -8, y: 56, z: -8 };
+        let first_food = Pos { x: -8, y: 56, z: -7 };
+        let later_food = Pos { x: 7, y: 71, z: 7 };
+        let outside = Pos { x: 8, y: 64, z: 0 };
+        let mut visits = 0;
+        let result = find_supply_replacement(origin, 0, |pos| {
+            visits += 1;
+            assert_ne!(pos, origin);
+            assert_ne!(pos, outside);
+            if pos == empty {
+                Some(false)
+            } else if pos == first_food || pos == later_food {
+                Some(true)
+            } else {
+                None
+            }
+        });
+        assert_eq!(result, Some(first_food));
+        assert_eq!(visits, 2);
+        assert_eq!(
+            find_supply_replacement(origin, 0, |pos| (pos == empty).then_some(false)),
+            Some(empty)
+        );
+        assert_eq!(find_supply_replacement(origin, 0, |_| None), None);
     }
 
     #[test]

@@ -467,6 +467,13 @@ Do not report any tests run until their actual output is inspected.
   to a valid upkeep visit; recruits face their supply on arrival.
   Owners receive a message when the destination is invalid, missing,
   contains no eligible food, or fails to supply any food.
+  When the assigned block container is unavailable on arrival, the port
+  searches the source's half-open eight-block cube for another loaded,
+  claim-authorized supported inventory, preferring the first containing
+  non-blacklisted food (RecruitUpkeepPosGoal.java:195–226). If only empty
+  or non-food inventories qualify, a tick/entity-seeded choice is used.
+  The port retains its existing supported container types and never forces
+  an unloaded chunk for this search.
   The port uses prepaid credit before collecting the remaining wage
   balance, rather than preferring the chest like the Java code. This
   prevents charging a second time after a journaled debit and interrupted
