@@ -3573,7 +3573,10 @@ mod tests {
     #[test]
     fn converter_requires_real_weakness_potion_and_preserves_owner_reputation() {
         let mut machine = Machine::empty(Kind::Converter);
-        let owner = [17u8; 16];
+        let owner = [
+            0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x10, 0x32, 0x54, 0x76, 0x98, 0xba,
+            0xdc, 0xfe,
+        ];
         machine.owner = Some(owner);
         assert_eq!(
             machine.receive(&make_stack("minecraft:golden_apple", 2).unwrap(), 64),
@@ -3596,10 +3599,44 @@ mod tests {
             ),
         ]))
         .unwrap();
+        // Keep a distinct long-weakness arrow in reserve. The source selects
+        // the last matching potion resource, so this stack must survive
+        // admission, blocked completion, and both saved-state round trips.
+        let mut arrow: Compound = fastnbt::from_bytes(&potion).unwrap();
+        arrow.insert("id".into(), Value::String("minecraft:tipped_arrow".into()));
+        let Some(Value::Compound(components)) = arrow.get_mut("components") else {
+            panic!("missing potion components")
+        };
+        components.insert(
+            "minecraft:potion_contents".into(),
+            Value::Compound(Compound::from([(
+                "potion".into(),
+                Value::String("minecraft:long_weakness".into()),
+            )])),
+        );
+        components.insert(
+            "minecraft:custom_data".into(),
+            Value::Compound(Compound::from([("reserve".into(), Value::Int(42))])),
+        );
+        let reserve = fastnbt::to_bytes(&arrow).unwrap();
+        assert_eq!(machine.receive(&reserve, 64), 1);
+        assert_same_nbt(machine.input[1].as_deref().unwrap(), &reserve);
+        let reserve = machine.input[1].clone().unwrap();
         assert_eq!(machine.receive(&potion, 1), 1);
-        let villager = capsule::encode_item(&capsule::tests::sample()).unwrap();
+        let mut villager: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
+        let unrelated = Value::Compound(Compound::from([
+            (
+                "Target".into(),
+                Value::IntArray(IntArray::new(vec![9, 8, 7, 6])),
+            ),
+            ("Type".into(), Value::String("minor_positive".into())),
+            ("Value".into(), Value::Int(9)),
+        ]));
+        villager.insert("Gossips".into(), Value::List(vec![unrelated.clone()]));
+        let villager = capsule::encode_item(&fastnbt::to_bytes(&villager).unwrap()).unwrap();
         assert_eq!(machine.receive(&villager, 1), 1);
         machine.convert(20, |_| false);
+        assert_eq!(machine.input[1], Some(reserve.clone()));
         assert_eq!(
             machine
                 .input
@@ -3621,6 +3658,7 @@ mod tests {
         machine.output = std::array::from_fn(|_| make_stack("minecraft:stone", 64));
         let before = machine.villagers[0].clone();
         let inputs = machine.input.clone();
+        assert_eq!(inputs[1], Some(reserve));
         machine.convert(20, |candidate| candidate == owner);
         assert_eq!(machine.progress, CONVERSION_TIME);
         assert_eq!(machine.villagers[0], before);
@@ -3632,22 +3670,26 @@ mod tests {
         assert_eq!(machine.input, inputs);
         let cured = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
         let data: Compound = fastnbt::from_bytes(&cured).unwrap();
+        assert_eq!(data.get("Xp"), Some(&Value::Int(144)));
+        assert_eq!(capsule::validate_mob(&cured).unwrap(), [1, 2, 3, 4]);
         let Some(Value::List(gossips)) = data.get("Gossips") else {
             panic!("missing cured gossip")
         };
-        assert!(
-            gossips
-                .iter()
-                .any(|entry| matches!(entry, Value::Compound(gossip)
-            if gossip.get("Type") == Some(&Value::String("major_positive".into()))))
-        );
-        assert!(
-            gossips
-                .iter()
-                .any(|entry| matches!(entry, Value::Compound(gossip)
-            if gossip.get("Type") == Some(&Value::String("minor_positive".into()))
-                && gossip.get("Value") == Some(&Value::Int(25))))
-        );
+        assert_eq!(gossips.len(), 3);
+        assert!(gossips.contains(&unrelated));
+        let target = Value::IntArray(IntArray::new(vec![
+            0x01234567,
+            0x89abcdefu32 as i32,
+            0x10325476,
+            0x98badcfeu32 as i32,
+        ]));
+        for (kind, amount) in [("major_positive", 20), ("minor_positive", 25)] {
+            assert!(gossips.contains(&Value::Compound(Compound::from([
+                ("Target".into(), target.clone()),
+                ("Type".into(), Value::String(kind.into())),
+                ("Value".into(), Value::Int(amount)),
+            ]))));
+        }
     }
 
     #[test]
