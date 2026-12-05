@@ -371,6 +371,18 @@ fn desired_vertical(y: f64, surface: Option<f64>) -> f64 {
     surface.map_or(-0.2, |surface| (surface - y).clamp(-0.2, 0.2))
 }
 
+/// The actor rests at the fluid surface, so sample the immersed strip just
+/// below the origin rather than requiring its origin block to be water.
+/// Water farther below a falling hull must not enable propulsion in midair.
+pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Option<bool> {
+    let bounds = body(ship, position, -0.25, 0.1)?;
+    let inspection =
+        API.get()?
+            .volumes
+            .inspect(world, bounds.min, bounds.max, f64::from(ship.yaw), &[])?;
+    Some(inspection.water_volume > 1e-6)
+}
+
 /// Bounded vertical movement at the actual water surface. Sweep the proposed
 /// displacement and settle at the last unobstructed height rather than
 /// tunnelling through a quay or freezing a hull over a lowered water level.

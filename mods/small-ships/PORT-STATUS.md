@@ -38,6 +38,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   crew damage, decaying shove and the shared rearm distance. The two ship
   records are written independently and this path needs runtime verification. This
   approximates vanilla boat immersion; exact friction remains unavailable.
+  Propulsion and rudder input now require loaded water contact at the
+  waterline, and are suspended while dry, towed or locked for dockyard work.
   Ship leads use named NBT compounds and store fence coordinates. The vanilla
   lead item hook can transfer ships to native fence knots or cast them off
   after the ten-tick delay. Fence moorings survive unloaded posts and restore
