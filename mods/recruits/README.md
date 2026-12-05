@@ -37,6 +37,10 @@ Native raid leadership and continued patrol navigation need host support.
 Set `PillagerFriendlyFire` to false to cancel native illager projectile
 impacts against their allies. The upstream default is true.
 
+By default `AllowArrowCleaning` removes native arrows and tridents which
+cannot be picked up and have been grounded for over 300 ticks. The loaded
+world is checked every 100 ticks; set the option to false to disable it.
+
 Operators (level 2) can explicitly spawn patrols at their location with
 `/recruits spawn recruitPatrol <tiny|small|medium|large|huge|caravan>`
 or `/recruits spawn pillagerPatrol <tiny|small|medium|large>`.

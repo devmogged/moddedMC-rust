@@ -1088,6 +1088,38 @@ pub unsafe extern "C" fn is_projectile(raw: abi::EntityRef) -> bool {
     unsafe { entity(raw) }.is_some_and(|base| base.get_projectile_owner().is_some())
 }
 
+pub unsafe extern "C" fn clean_grounded_arrows(raw: WorldRef, threshold: u32) -> usize {
+    use pumpkin_core::entity::projectile::{
+        arrow::{ArrowEntity, ArrowPickup},
+        trident::TridentEntity,
+    };
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return 0;
+    };
+    // Snapshot the loaded entities before discarding anything from the world.
+    let entities = world.entities.load_full();
+    let mut removed = 0;
+    for entity in entities.iter() {
+        let any = entity.cast_any();
+        let state = if let Some(arrow) = any.downcast_ref::<ArrowEntity>() {
+            Some((arrow.pickup.load(), &arrow.flight))
+        } else {
+            any.downcast_ref::<TridentEntity>()
+                .map(|trident| (trident.pickup.load(), &trident.flight))
+        };
+        if state.is_some_and(|(pickup, flight)| {
+            pickup == ArrowPickup::Disallowed
+                && flight.is_in_ground()
+                && flight.in_ground_time.load(Ordering::Relaxed) > threshold
+        }) && world.discard_entity(entity.as_ref())
+        {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 pub unsafe extern "C" fn previous_position(raw: abi::EntityRef, out: *mut abi::Vec3) -> bool {
     // SAFETY: the entity is borrowed and the output is caller-owned.
     let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {

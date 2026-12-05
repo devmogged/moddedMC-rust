@@ -148,6 +148,7 @@ pub enum EntitiesExtension {
     /// Read the live entity's display name as owned text.
     DisplayName,
     OnGroundSpawnPosition,
+    GroundedArrowCleanup,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -672,12 +673,26 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, on_ground_spawn_position),
                 "moddedmc:entities.on_ground_spawn_position",
             ),
+            EntitiesExtension::GroundedArrowCleanup => (
+                std::mem::offset_of!(abi::EntitiesV1, clean_grounded_arrows),
+                "moddedmc:entities.clean_grounded_arrows",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
         } else {
             Err(InterfaceUnavailable { name, version: 1 })
         }
+    }
+
+    /// Remove loaded native arrows/tridents with disallowed pickup and ground time
+    /// strictly above the threshold. None on older hosts.
+    pub fn clean_grounded_arrows(self, world: World<'_>, threshold: u32) -> Option<usize> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, clean_grounded_arrows))?;
+        // SAFETY: the world is borrowed and the appended slot is size checked.
+        Some(unsafe { ((&raw const (*api).clean_grounded_arrows).read())(world.raw(), threshold) })
     }
 
     /// Check the proposed adult spawn box against loaded blocks, entities and the border.

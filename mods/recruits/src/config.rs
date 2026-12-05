@@ -25,6 +25,7 @@ struct Settings {
     mount_whitelist: Option<Vec<String>>,
     disable_chunk_loading: bool,
     disable_pillager_friendly_fire: bool,
+    disable_arrow_cleaning: bool,
     claims: crate::claims::ClaimConfig,
     patrols: crate::patrols::PatrolConfig,
 }
@@ -278,6 +279,10 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => !value.as_bool()?,
             None => false,
         },
+        disable_arrow_cleaning: match object.get("AllowArrowCleaning") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     for (key, target) in [
@@ -448,6 +453,10 @@ pub(crate) fn pillager_friendly_fire() -> bool {
         .is_none_or(|s| !s.disable_pillager_friendly_fire)
 }
 
+pub(crate) fn arrow_cleaning() -> bool {
+    SETTINGS.get().is_none_or(|s| !s.disable_arrow_cleaning)
+}
+
 pub(crate) fn patrols() -> crate::patrols::PatrolConfig {
     SETTINGS
         .get()
@@ -575,6 +584,17 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arrow_cleanup_defaults_to_enabled() {
+        assert!(!parse("{}").unwrap().disable_arrow_cleaning);
+        assert!(
+            parse(r#"{"AllowArrowCleaning":false}"#)
+                .unwrap()
+                .disable_arrow_cleaning
+        );
+        assert!(parse(r#"{"AllowArrowCleaning":1}"#).is_none());
+    }
 
     #[test]
     fn pillager_friendly_fire_defaults_to_enabled() {

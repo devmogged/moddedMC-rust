@@ -113,9 +113,13 @@ impl Mod for Recruits {
         mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
         if !config::pillager_friendly_fire() {
             mobs.require_extension(MobsExtension::ProjectileImpacts)?;
+            mobs.require_extension(MobsExtension::PetsSeats)?;
         }
         mobs.require_extension(MobsExtension::BedSleep)?;
         let entities = entities::require()?;
+        if config::arrow_cleaning() {
+            entities.require_extension(EntitiesExtension::GroundedArrowCleanup)?;
+        }
         if !config::pillager_friendly_fire() {
             entities.require_extension(EntitiesExtension::Projectiles)?;
         }
@@ -262,6 +266,11 @@ impl Mod for Recruits {
         claim_protection::register(interaction, reg)?;
         content.on_tick(reg, |world, time, events| {
             chunk_loading::sweep(moddedmc_api::tick_count());
+            if config::arrow_cleaning() && moddedmc_api::tick_count().is_multiple_of(100) {
+                if let Some(entities) = ENTITIES.get() {
+                    let _ = entities.clean_grounded_arrows(world, 300);
+                }
+            }
             ranged::tick(world, time, events);
             patrols::tick(world, time, events);
             claim_commands::tick(world, time);
