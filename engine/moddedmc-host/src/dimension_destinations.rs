@@ -28,9 +28,10 @@ unsafe extern "C" fn destination(dimension: Str, out: *mut abi::DimensionDestina
         return false;
     }
     // SAFETY: the identifier is borrowed for the call.
+    let dimension = unsafe { dimension.str() };
     let Some(world) = native::SERVER
         .get()
-        .and_then(|server| exact_active_world(server, unsafe { dimension.str() }))
+        .and_then(|server| exact_active_world(server, dimension))
     else {
         return false;
     };
