@@ -2262,5 +2262,17 @@ Additions DLL `58B7DCDC006DF33ECA7E3952ABA6E9E147CB84954405AFF3300EF0BEFECF2816`
 Report `cache/ca-render-final/report-capacitor-gauge-v1.json`, evidence
 `cache/ca-render-final/evidence/capacitor-gauge-v1/`. Non-default capacity
 verified in host and Java tests; integrated configured client staging needs
-#1991. Main advanced with native ladder allocation during this run; refresh
-against current main before delivery.
+#1991. Integrated refresh v4 at `c55ac67056b06e8144f126d54329083621cdebe9`
+(base `7c5124586`, engine `a6e5734d1b04`) rebuilt the pack and matching DLLs;
+required Root/engine/Check succeeded. Actual client passed 104/104 again, and
+all three inventory frames were inspected: the empty, partial and full bars,
+discharge and restore, and unrelated bars remained correct.
+Server SHA256 `F17479E9FB984AEB3493B30D9B71B06F5D04D85FB895709DF1A70500A13D8243`;
+Create `A03454624F8238B176B9967A11B24063E79F6CCBA75E3C7DB5ECD0CA9DD6EF0A`;
+Additions `28A66710888555148FAB119F551EABE67C97E8921EFF323FAA9178CA48D6EA01`;
+fixture `C1DDDD24EE55B5E42C2F9FBAF8556D0E06736E3D73CADC6B9245A2B75892ED85`;
+companion `22FAE9887E20910040FC7D2B3D8DFC6F32266BC97577136EADCE799DE50961EF`.
+Report and captures: `cache/ca-render-final/evidence/capacitor-gauge-v4/`.
+The subsequent rebase retains the ranged ABI prefix and includes unrelated
+Create Packager/board and Saints Dragons changes; fresh CI is required on
+the rebased branch. The configured client fixture remains open.
