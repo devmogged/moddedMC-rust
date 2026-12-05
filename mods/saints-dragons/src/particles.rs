@@ -36,6 +36,137 @@ fn unit_random() -> f64 {
     crate::ai::random(1_000_000) as f64 / 1_000_000.0
 }
 
+// Vanilla fluid height for an exposed water block: source and falling water
+// have eight ninths of a block, and flowing water decreases with LEVEL.
+fn water_height(selector: &str) -> f64 {
+    let level = selector
+        .split(['[', ',', ']'])
+        .find_map(|property| property.strip_prefix("level=")?.parse::<u32>().ok())
+        .unwrap_or(0);
+    f64::from(8 - if level < 8 { level } else { 0 }) / 9.0
+}
+
+fn wake_sample(
+    water: [f64; 3],
+    width: f64,
+    direction: [f64; 2],
+    random: [f64; 3],
+) -> ([f64; 3], f32) {
+    let radius = (width * 0.35).max(0.85);
+    let lateral = (random[0] - 0.5) * radius * 2.0;
+    let trailing = -random[1] * (width * 0.65).max(1.2);
+    (
+        [
+            water[0] - direction[1] * lateral + direction[0] * trailing,
+            water[1] + 0.025,
+            water[2] + direction[0] * lateral + direction[1] * trailing,
+        ],
+        (width * (0.45 + random[2] * 0.18)).max(1.1) as f32,
+    )
+}
+
+/// RideableFlyingDragon.tickNearWaterFlightSplash: sample exposed water under
+/// the nine body probes and emit the released four-frame wake behind the dragon.
+pub(crate) fn flight_wake(world: World<'_>, mob: Entity<'_>, view: EntityView) {
+    let now = tick_count();
+    let volitans = crate::MOBS
+        .get()
+        .is_some_and(|mobs| mobs.kind(mob) == Some("saintsdragons:volitans"));
+    let aerial = flight::released_active(mob.id())
+        || crate::rider_flight::airborne(mob.id(), now)
+        || (volitans && crate::combat_volitans::rescue_state(mob).1);
+    if !aerial
+        || view.on_ground
+        || flight::landing(mob.id()) == Some(true)
+        || flight::autonomous_takeoff(mob.id())
+        || matches!(
+            crate::rider_flight::visual_clip(mob.id(), now),
+            Some("takeoff" | "landing" | "landed")
+        )
+        || mob
+            .water_contact()
+            .is_some_and(|(water, _, lava)| water || lava)
+        || !(now.wrapping_add(mob.id() as u64)).is_multiple_of(3)
+    {
+        return;
+    }
+    let (Some(body), Some(effects), Some(content)) =
+        (mob.body(), EFFECTS.get(), crate::CONTENT.get())
+    else {
+        return;
+    };
+    let [x, _, z] = view.position;
+    let mut best: Option<[f64; 3]> = None;
+    for x in [x, body.min[0] + 0.35, body.max[0] - 0.35] {
+        for z in [z, body.min[2] + 0.35, body.max[2] - 0.35] {
+            let start = flight::cell([x, body.min[1], z]);
+            for y in (start.y - 10..=start.y).rev() {
+                let pos = Pos { y, ..start };
+                if !crate::eggs::water_at(world, pos)
+                    || crate::eggs::water_at(world, Pos { y: y + 1, ..pos })
+                {
+                    continue;
+                }
+                let mut state = [UNLOADED_STATE];
+                if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
+                    break;
+                }
+                let height = content
+                    .describe_state(state[0])
+                    .map_or(8.0 / 9.0, |selector| water_height(&selector));
+                let surface = f64::from(y) + height;
+                if body.min[1] - surface >= -0.25 && best.is_none_or(|point| surface > point[1]) {
+                    best = Some([x, surface, z]);
+                }
+                break;
+            }
+        }
+    }
+    let Some(water) = best else {
+        return;
+    };
+    let speed = view.motion[0].hypot(view.motion[2]);
+    let direction = if speed * speed > 1.0e-5 {
+        [view.motion[0] / speed, view.motion[2] / speed]
+    } else {
+        let yaw = f64::from(view.yaw).to_radians();
+        [-yaw.sin(), yaw.cos()]
+    };
+    let yaw = (-direction[0]).atan2(direction[1]).to_degrees() as f32;
+    let width = body.max[0] - body.min[0];
+    let count = (width * 0.45).ceil().clamp(1.0, 3.0) as u32;
+    for _ in 0..count {
+        let (at, scale) = wake_sample(
+            water,
+            width,
+            direction,
+            std::array::from_fn(|_| unit_random()),
+        );
+        if !cfg!(feature = "original-assets") || !crate::vfx::water_wake(world, at, yaw, scale) {
+            effects.particles(
+                world,
+                "minecraft:splash",
+                at,
+                [f64::from(scale) * 0.35, 0.02, f64::from(scale) * 0.35],
+                0.0,
+                6,
+            );
+        }
+    }
+}
+
+#[test]
+fn wake_samples_released_water_heights_and_trailing_geometry() {
+    assert_eq!(water_height("minecraft:water[level=0]"), 8.0 / 9.0);
+    assert_eq!(water_height("minecraft:water[level=7]"), 1.0 / 9.0);
+    assert_eq!(water_height("minecraft:water[level=12]"), 8.0 / 9.0);
+    let (at, scale) = wake_sample([0.0, 64.0, 0.0], 4.0, [0.0, 1.0], [1.0, 1.0, 0.0]);
+    assert!((at[0] + 1.4).abs() < 1e-9);
+    assert!((at[1] - 64.025).abs() < 1e-9);
+    assert!((at[2] + 2.6).abs() < 1e-9);
+    assert!((scale - 1.8).abs() < 1e-6);
+}
+
 /// The released oriented 16-tick SonicRingData cue.
 pub fn dive_sonic_ring(world: World<'_>, mob: Entity<'_>, view: EntityView, direction: [f64; 3]) {
     let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
