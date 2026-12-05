@@ -39,10 +39,12 @@ client-step 20 screen_key {"key":"enter"}
 expect abi consume tag=2 passed=true
 cmd clear TestClient abi_consume_effects:fruit 0
 expect Found 1 matching item
-client screenshot {"name":"consumed-fruit"}
+client screenshot {"name":"consumed-fruit","hide_hud":false}
 client open_screen {"screen":"inventory"}
 client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/36/count","equals":0}
 client assert_result {"pointer":"/slots/38/count","equals":1}
+client screenshot {"name":"consume-inventory","hide_hud":false}
 client slot_click {"slot":38,"button":0}
 client slot_click {"slot":37,"button":0}
 client close_screen
@@ -78,6 +80,6 @@ client-step 20 screen_key {"key":"enter"}
 expect abi consume tag=4 passed=true
 cmd clear TestClient minecraft:bucket 0
 expect Found 1 matching item
-client screenshot {"name":"milk-cured"}
+client screenshot {"name":"milk-cured","hide_hud":false}
 client assert_no_render_errors
 stop
