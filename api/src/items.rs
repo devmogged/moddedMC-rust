@@ -31,6 +31,30 @@ pub fn require_block_defaults() -> Result<BlockItemDefaults, InterfaceUnavailabl
     unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(BlockItemDefaults)
 }
 
+#[derive(Clone, Copy)]
+pub struct ItemDefaultsWithRemovals(&'static abi::ItemDefaultsV1Removals);
+
+pub fn require_defaults_with_removals() -> Result<ItemDefaultsWithRemovals, InterfaceUnavailable> {
+    // SAFETY: the appended table is required in full.
+    unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(ItemDefaultsWithRemovals)
+}
+
+impl ItemDefaultsWithRemovals {
+    /// Register a standalone item with explicit default overrides and removals.
+    pub fn add_item(
+        self,
+        reg: &mut Registry<'_>,
+        item: &Item<'_>,
+        defaults: &[u8],
+    ) -> Result<(), RegistrationError> {
+        let def = item.definition();
+        // SAFETY: the definition and bytes are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.add_item_with_removals)(reg.reg, &def, abi::Str::new(defaults))
+        })
+    }
+}
+
 impl BlockItemDefaults {
     /// Override components of an already-staged owned block item using a one-count
     /// paper stack's explicit named-root NBT components. Duplicate calls fail.

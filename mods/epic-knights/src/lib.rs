@@ -13,13 +13,13 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, Content, ContentEvent, World},
     entities::{self, Entities, EntitiesExtension},
-    items::{self, Item, ItemDefaults, Items},
+    items::{self, Item, ItemDefaultsWithRemovals, Items},
     player_transactions::{self, SlotEdit, Transactions},
 };
 use std::{collections::HashMap, sync::OnceLock};
 
 static ITEMS: OnceLock<Items> = OnceLock::new();
-static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
+static DEFAULTS: OnceLock<ItemDefaultsWithRemovals> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
@@ -329,12 +329,7 @@ fn ranged_components(durability: i32, pull_ticks: i32, speed: f32) -> HashMap<St
         ("minecraft:max_damage".into(), Value::Int(durability)),
         ("minecraft:max_stack_size".into(), Value::Int(1)),
         // ModItemsProvider.java:185,194 does not register either weapon as fuel.
-        // shortcut: zero burn time prevents consumption but not slot insertion;
-        // remove the inherited fuel component when item defaults support removal.
-        (
-            "minecraft:cooking_fuel".into(),
-            map([("burn_time", Value::Int(0))]),
-        ),
+        ("!minecraft:cooking_fuel".into(), map([])),
         (
             "minecraft:enchantable".into(),
             map([("value", Value::Int(1))]),
@@ -976,7 +971,7 @@ impl Mod for EpicKnights {
         let items = items::require()?;
         items.require_ranged_profile()?;
         let _ = ITEMS.set(items);
-        let _ = DEFAULTS.set(items::require_defaults()?);
+        let _ = DEFAULTS.set(items::require_defaults_with_removals()?);
         let _ = TRANSACTIONS.set(player_transactions::require()?);
         let entities = entities::require()?;
         for extension in [

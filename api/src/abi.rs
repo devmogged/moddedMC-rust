@@ -1063,6 +1063,12 @@ pub struct ItemDefaultsV1Block {
     /// Named-root one-count paper stack NBT, with explicit overrides only.
     pub set_block: unsafe extern "C" fn(Reg, Str, Str) -> i32,
 }
+#[repr(C)]
+pub struct ItemDefaultsV1Removals {
+    pub base: ItemDefaultsV1Block,
+    /// Like add_item, but explicit component removals are also supported.
+    pub add_item_with_removals: unsafe extern "C" fn(Reg, *const ContentItemDefinition, Str) -> i32,
+}
 
 pub const PLAYER_FOOD: &str = "moddedmc:player_food";
 #[repr(C)]

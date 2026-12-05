@@ -940,6 +940,15 @@ apply, and the Java wire stack includes the default overrides so the client
 receives the same tool and durability values. Use `items::require_defaults()`
 at startup to require the interface.
 
+The appended `add_item_with_removals(Reg, *const ContentItemDefinition, Str)`
+entry additionally accepts explicit component removals (for example,
+`"!minecraft:cooking_fuel": {}` in the stack's components compound).
+Removed carrier defaults are absent from native items and projected as
+removals on the Java wire stack. Explicit per-stack changes still take
+precedence. Item model removal is rejected. Use
+`items::require_defaults_with_removals()` to require this extension;
+the original add-item and block-default entries retain their behavior.
+
 Registered custom status effects can be declared in the native
 `minecraft:consumable` component's `on_consume_effects` list. An `apply_effects`
 compound contains `probability` (float) and an `effects` list of compounds with
