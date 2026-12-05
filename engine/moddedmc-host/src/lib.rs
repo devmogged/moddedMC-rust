@@ -572,8 +572,14 @@ fn valid_mod_id(id: &str) -> bool {
 
 /// `namespace:path`, lowercase resource-location characters, and not the vanilla namespace.
 fn valid_id(id: &str) -> bool {
+    !id.starts_with("minecraft:") && valid_resource_id(id)
+}
+
+/// Resource reference syntax, including the vanilla namespace.
+fn valid_resource_id(id: &str) -> bool {
     id.split_once(':').is_some_and(|(namespace, path)| {
-        valid_namespace(namespace)
+        !namespace.is_empty()
+            && namespace.chars().all(ns_char)
             && !path.is_empty()
             && path.chars().all(|c| ns_char(c) || c == '/')
     })
