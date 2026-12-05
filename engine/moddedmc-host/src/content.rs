@@ -4829,9 +4829,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let fish_buckets: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
-            item.bucket_mob.take().map(|mob| {
-                (item.id.clone(), mob, item.carrier == &Item::LAVA_BUCKET)
-            })
+            item.bucket_mob
+                .take()
+                .map(|mob| (item.id.clone(), mob, item.carrier == &Item::LAVA_BUCKET))
         })
         .collect();
     let spawn_eggs = items
