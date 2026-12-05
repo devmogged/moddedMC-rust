@@ -95,7 +95,7 @@ unsafe extern "C" fn personal_respawn(
             y: point.position.0.y,
             z: point.position.0.z,
         };
-        (sink.put)(sink.ctx, 0, Str::from(dimension))
-    };
-    true
+        (sink.put)(sink.ctx, 0, Str::from(dimension));
+        true
+    }
 }
