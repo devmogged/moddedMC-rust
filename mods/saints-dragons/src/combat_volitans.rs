@@ -1130,7 +1130,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
             if let Some(id) = attacker
                 && entities.with_entity(world, id, |e| enemy(world, mob, e)) == Some(true)
             {
-                ai.set_target(world, mob, Some(id));
+                crate::senses::set_combat_target(ai, world, mob, Some(id));
             }
             true
         } else {
@@ -1279,7 +1279,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if !eligible(mob) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         return false;
     }
     let valid = |id| {
@@ -1294,16 +1294,16 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }) && valid(hurt.0)
         && with_runtime(mob, |s| s.owner_hurt.replace(hurt) != Some(hurt))
     {
-        ai.set_target(world, mob, Some(hurt.0));
+        crate::senses::set_combat_target(ai, world, mob, Some(hurt.0));
         return false;
     }
     if let Some(id) = crate::senses::owner_attack(world, mob, valid) {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
         return false;
     }
     if let Some(threat) = crate::family::defend(world, mob) {
         if let Some(id) = threat.filter(|id| valid(*id)) {
-            ai.set_target(world, mob, Some(id));
+            crate::senses::set_combat_target(ai, world, mob, Some(id));
         }
         return false;
     }
@@ -1311,13 +1311,13 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && valid(hurt.0)
         && with_runtime(mob, |s| s.last_hurt.replace(hurt) != Some(hurt))
     {
-        ai.set_target(world, mob, Some(hurt.0));
+        crate::senses::set_combat_target(ai, world, mob, Some(hurt.0));
         return false;
     }
     if ai.target(mob).is_some_and(valid) {
         return false;
     }
-    ai.set_target(world, mob, None);
+    crate::senses::set_combat_target(ai, world, mob, None);
     if !(tick_count() + mob.id() as u64).is_multiple_of(10) {
         return false;
     }
@@ -1352,7 +1352,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     if let Some((id, _)) = best {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
     }
     false
 }
@@ -3757,7 +3757,7 @@ pub fn ride(
         mobs.set_no_gravity(mob, rt.rider.movement.aerial() || ultimate);
     }
     if let Some(ai) = MOB_AI.get() {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     with_runtime(mob, |s| *s = rt);
 }
