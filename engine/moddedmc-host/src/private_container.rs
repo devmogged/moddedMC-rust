@@ -71,7 +71,7 @@ fn encode(source: &Source) -> Option<(u32, bytes::Bytes)> {
         }
     };
     let bytes = Nbt::from(nbt).write_canonical();
-    (bytes.len() <= abi::MAX_BLOCK_ENTITY_BYTES).then(|| (family, bytes.to_vec()))
+    (bytes.len() <= abi::MAX_BLOCK_ENTITY_BYTES).then_some((family, bytes))
 }
 
 fn owned_source(entity: &dyn EntityBase) -> Option<(String, Source)> {
@@ -87,7 +87,8 @@ fn owned_source(entity: &dyn EntityBase) -> Option<(String, Source)> {
 
 pub(crate) fn matches_frame_source(frame: &ItemFrameEntity, owner: &str, expected: &[u8]) -> bool {
     frame.private_source().is_some_and(|(actual, item)| {
-        actual == owner && encode(&Source::Frame(item)).is_some_and(|(_, bytes)| bytes == expected)
+        actual == owner
+            && encode(&Source::Frame(item)).is_some_and(|(_, bytes)| bytes.as_ref() == expected)
     })
 }
 
