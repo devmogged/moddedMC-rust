@@ -6,6 +6,8 @@ use crate::{
     flight::{add, cell, length_squared, offset},
 };
 use moddedmc_api::{
+    Pos,
+    abi::CollisionBox,
     content::{BlockUpdate, UPDATE_ALL, World},
     effects::{ParticleOption, SOUND_NEUTRAL},
     entities::{
@@ -28,6 +30,7 @@ pub const TARGET: u64 = 130;
 pub const COMBAT: u64 = 131;
 const KEY: &str = "saintsdragons:volitans_combat";
 mod air;
+mod breath;
 mod ridden;
 pub(crate) mod water;
 
@@ -297,6 +300,7 @@ struct Shot {
     display: Option<i32>,
     learning_token: u64,
     breath_stats: Option<crate::dragon_config::VolitansBreathStats>,
+    breath_section: Option<breath::Section>,
 }
 #[derive(Default)]
 struct Runtime {
@@ -305,7 +309,7 @@ struct Runtime {
     movement_animation: Option<TimedClip>,
     slam_impact_animation: Option<TimedClip>,
     shots: Vec<Shot>,
-    breath_hits: HashMap<i32, u64>,
+    breath_hits: HashMap<[u8; 16], i64>,
     last_hurt: Option<(i32, i32)>,
     owner_hurt: Option<(i32, i32)>,
     engagement: u64,
@@ -2503,11 +2507,12 @@ fn run_action(
                             ShotKind::Water
                         },
                         pos: origin,
-                        velocity: unit(offset(center, origin)).map(|x| x * 1.6),
+                        velocity: unit(offset(center, origin)).map(|x| x * breath::SPEED),
                         age: 0,
                         display: None,
                         learning_token: learning::token(mob),
                         breath_stats: Some(crate::dragon_config::volitans_breath_stats(a.poison)),
+                        breath_section: breath::Section::new(offset(center, origin)),
                     });
                 }
             }
@@ -3343,6 +3348,7 @@ fn update_dash(
                 display: None,
                 learning_token: 0,
                 breath_stats: None,
+                breath_section: None,
             });
         }
     }
@@ -3500,11 +3506,12 @@ fn run_rider_action(
                             ShotKind::Water
                         },
                         pos: breath_origin(mob, v, v.head_yaw, v.pitch),
-                        velocity: direction.map(|x| x * 1.6),
+                        velocity: direction.map(|x| x * breath::SPEED),
                         age: 0,
                         display: None,
                         learning_token: 0,
                         breath_stats: Some(crate::dragon_config::volitans_breath_stats(a.poison)),
+                        breath_section: breath::Section::new(direction),
                     });
                 }
             }
@@ -3893,6 +3900,7 @@ fn spine_ring(rt: &mut Runtime, mob: Entity<'_>, v: EntityView, ring: SpineRing)
             display: None,
             learning_token: 0,
             breath_stats: None,
+            breath_section: None,
         });
     }
 }
@@ -3901,30 +3909,81 @@ pub(crate) fn orb_motion(mut velocity: [f64; 3], age: u32) -> [f64; 3] {
     velocity[1] -= 0.05 * (f64::from(age) / 20.0).min(1.0);
     velocity
 }
-fn water_contact(world: World<'_>, mob: Entity<'_>, p: [f64; 3]) {
-    let pos = cell(p);
+fn water_contact(world: World<'_>, pos: Pos) -> bool {
     let mut states = [0];
     if !world.read(&[pos], &mut states) {
-        return;
+        return false;
     }
     let Some(content) = CONTENT.get() else {
-        return;
+        return false;
     };
     let Some(name) = content.describe_state(states[0]) else {
-        return;
+        return false;
     };
-    if world.fluid_id(pos).is_some_and(|s| s.ends_with("lava")) {
-        if let Some(state) = content.state("minecraft:cobblestone") {
-            world.write(&[BlockUpdate {
+    let center = [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    ];
+    if world
+        .fluid_id(pos)
+        .is_some_and(|s| matches!(s.as_str(), "minecraft:lava" | "minecraft:flowing_lava"))
+    {
+        if let Some(state) = content.state("minecraft:cobblestone")
+            && world.write(&[BlockUpdate {
                 position: pos,
                 state,
                 flags: UPDATE_ALL,
-            }]);
+            }]) == 1
+            && let Some(effects) = EFFECTS.get()
+        {
+            effects.play_sound(
+                world,
+                center,
+                "minecraft:block.lava.extinguish",
+                SOUND_NEUTRAL,
+                0.5,
+                2.6,
+            );
         }
-    } else if (name.starts_with("minecraft:fire") || name.starts_with("minecraft:soul_fire"))
-        && world.destroy(pos, false)
-        && let Some(owner) = crate::taming::owner(mob)
+        return false;
+    }
+    if !matches!(
+        name.split('[').next(),
+        Some("minecraft:fire" | "minecraft:soul_fire")
+    ) || !world.destroy(pos, false)
     {
+        return false;
+    }
+    if let Some(effects) = EFFECTS.get() {
+        effects.play_sound(
+            world,
+            center,
+            "minecraft:block.fire.extinguish",
+            SOUND_NEUTRAL,
+            0.5,
+            2.6,
+        );
+    }
+    true
+}
+
+fn award_fire_hydrant(world: World<'_>, mob: Entity<'_>) {
+    let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
+    if let (Some(rider), Some(entities)) = (rider, ENTITIES.get())
+        && entities
+            .with_entity(world, rider, |player| {
+                if !player.view().is_some_and(|v| v.kind & ENTITY_PLAYER != 0) {
+                    return false;
+                }
+                crate::advancements::award(player, "fire_hydrant", "fire_hydrant");
+                true
+            })
+            .unwrap_or(false)
+    {
+        return;
+    }
+    if let Some(owner) = crate::taming::owner(mob) {
         crate::advancements::award_uuid(world, owner, "fire_hydrant", "fire_hydrant");
     }
 }
@@ -4067,12 +4126,20 @@ fn step_spine(world: World<'_>, mob: Entity<'_>, shot: &mut Shot) -> bool {
     true
 }
 
+struct BreathTick<'a> {
+    now: i64,
+    hits: &'a mut HashMap<[u8; 16], i64>,
+    attempted: HashSet<[u8; 16]>,
+    terrain: breath::TerrainCache,
+    water_contacts: HashSet<Pos>,
+}
+
 /// VolitansBreathStream owns gameplay; the legacy WaterBreathEntity is visual only.
 fn step_shot(
     world: World<'_>,
     mob: Entity<'_>,
     shot: &mut Shot,
-    breath_hits: &mut HashMap<i32, u64>,
+    tick: &mut BreathTick<'_>,
 ) -> bool {
     shot.age += 1;
     if matches!(shot.kind, ShotKind::Spine | ShotKind::DashSpine) {
@@ -4082,114 +4149,104 @@ fn step_shot(
         }
         return alive;
     }
-    // The legacy sprite expires before moving on its final tick.
-    if shot.age >= 28 {
+    if shot.age >= breath::LIFETIME || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 {
         return false;
     }
-    let Some(stats) = shot.breath_stats else {
+    let (Some(stats), Some(section), Some(&fluid)) = (
+        shot.breath_stats,
+        shot.breath_section.as_mut(),
+        crate::FLUID_GEOMETRY.get(),
+    ) else {
         return false;
     };
-    let next = add(shot.pos, shot.velocity);
-    let radius = 0.8 + f64::from(shot.age) * 0.16;
-    let block = collider_entry(world, shot.pos, shot.velocity);
-    let n = (length_squared(shot.velocity).sqrt() * 4.0).ceil().max(1.0) as u32;
-    let candidates = ENTITIES
-        .get()
-        .map(|entities| {
-            let min = std::array::from_fn(|i| shot.pos[i].min(next[i]) - radius);
-            let max = std::array::from_fn(|i| shot.pos[i].max(next[i]) + radius);
-            entities.entities_in(world, min, max, mob.id())
-        })
-        .unwrap_or_default();
-    for i in 1..=n {
-        if block.is_some_and(|t| f64::from(i) / f64::from(n) >= t) {
-            return false;
-        }
-        let p = add(
-            shot.pos,
-            shot.velocity.map(|x| x * f64::from(i) / f64::from(n)),
-        );
-        if shot.kind == ShotKind::Water {
-            water_contact(world, mob, p);
-        }
-        if !block_clear(world, p) {
-            return false;
-        }
-        if let Some(entities) = ENTITIES.get() {
-            for &id in &candidates {
-                entities.with_entity(world, id, |t| {
-                    if !enemy(world, mob, t)
-                        || !t.body().is_some_and(|b| {
-                            (0..3).all(|axis| {
-                                (b.min[axis] - radius..=b.max[axis] + radius).contains(&p[axis])
-                            })
-                        })
-                    {
-                        return;
-                    }
-                    let poison_active = !venom_neutralized(mob);
-                    if breath_hits
-                        .get(&id)
-                        .is_none_or(|last| tick_count().saturating_sub(*last) >= 2)
-                    {
-                        breath_hits.insert(id, tick_count());
-                        let mut damaged = false;
-                        if shot.kind == ShotKind::Poison {
-                            if !poison_active || !poison_immune(t) {
-                                damaged = stats.damage > 0.0
-                                    && MOB_AI.get().is_some_and(|ai| {
-                                        ai.attack(world, mob, t.id(), stats.damage)
-                                    });
-                                if poison_active
-                                    && stats.poison_ticks > 0
-                                    && stats.poison_amplifier >= 0
-                                {
-                                    t.add_effect(
-                                        "minecraft:poison",
-                                        stats.poison_ticks,
-                                        stats.poison_amplifier as u8,
-                                        false,
-                                        true,
-                                    );
-                                }
-                            }
-                        } else {
-                            damaged = stats.damage > 0.0
-                                && MOB_AI
-                                    .get()
-                                    .is_some_and(|ai| ai.attack(world, mob, t.id(), stats.damage));
-                            if let Some(v) = t.view() {
-                                let d = unit(offset(v.position, p));
-                                motion(t, add(v.motion, [d[0] * 0.14, 0.04, d[2] * 0.14]));
-                            }
+    let water = shot.kind == ShotKind::Water;
+    let Some((bounds, sweeps)) = section.advance(
+        world,
+        shot.pos,
+        length_squared(shot.velocity).sqrt(),
+        water,
+        fluid,
+        &mut tick.terrain,
+    ) else {
+        return false;
+    };
+    if let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) {
+        for id in entities.entities_in(world, bounds.min, bounds.max, mob.id()) {
+            entities.with_entity(world, id, |target| {
+                if !enemy(world, mob, target) {
+                    return;
+                }
+                let (Some(uuid), Some(body)) = (mobs.uuid(target), target.body()) else {
+                    return;
+                };
+                if tick.attempted.contains(&uuid) || tick.hits.contains_key(&uuid) {
+                    return;
+                }
+                let Some(sweep) = sweeps.iter().find(|s| {
+                    s.hits(CollisionBox {
+                        min: body.min,
+                        max: body.max,
+                    })
+                }) else {
+                    return;
+                };
+                tick.attempted.insert(uuid);
+                let poison_active = !venom_neutralized(mob);
+                if !water && poison_active && poison_immune(target) {
+                    learning::contact_token(mob, shot.learning_token, uuid, false);
+                    return;
+                }
+                let damaged = stats.damage > 0.0
+                    && MOB_AI
+                        .get()
+                        .is_some_and(|ai| ai.attack(world, mob, id, stats.damage));
+                learning::contact_token(mob, shot.learning_token, uuid, damaged);
+                if water {
+                    if let Some(v) = target.view() {
+                        let mut direction = offset(v.position, sweep.start);
+                        if length_squared(direction) < 1e-6 {
+                            direction = sweep.direction();
                         }
-                        if shot.learning_token != 0
-                            && let Some(uuid) = MOBS.get().and_then(|m| m.uuid(t))
-                        {
-                            learning::contact_token(mob, shot.learning_token, uuid, damaged);
-                        }
+                        let d = unit(direction);
+                        motion(target, add(v.motion, [d[0] * 0.14, 0.04, d[2] * 0.14]));
                     }
-                });
-            }
+                } else if poison_active && stats.poison_ticks > 0 && stats.poison_amplifier >= 0 {
+                    target.add_effect(
+                        "minecraft:poison",
+                        stats.poison_ticks,
+                        stats.poison_amplifier as u8,
+                        false,
+                        true,
+                    );
+                }
+                tick.hits.insert(uuid, tick.now + 2);
+            });
         }
     }
-    let visual = match shot.kind {
-        ShotKind::Water => "minecraft:splash",
-        ShotKind::Poison => "minecraft:witch",
-        _ => unreachable!(),
+    if water {
+        for sweep in &sweeps {
+            sweep.water_contacts(&mut tick.water_contacts);
+        }
+    }
+    let next = add(shot.pos, shot.velocity);
+    let visual = if water {
+        "minecraft:splash"
+    } else {
+        "minecraft:witch"
     };
     particle(world, visual, next, 0.15, 2);
     if shot.age % 5 == 1 {
-        let element = if shot.kind == ShotKind::Poison {
-            crate::vfx::Element::Poison
-        } else {
+        let element = if water {
             crate::vfx::Element::Water
+        } else {
+            crate::vfx::Element::Poison
         };
+        let radius = 0.8 + f64::from(shot.age) * 0.16;
         crate::vfx::breath(world, shot.pos, next, element, radius.min(3.0) as f32);
     }
     shot.pos = next;
-    shot.velocity = shot.velocity.map(|x| x * 0.997);
-    true
+    shot.velocity = shot.velocity.map(|x| x * breath::DRAG);
+    !section.finished()
 }
 // VolitansAnimationHandler.java:176-185 selects movement from ground state or
 // animation motion; RideableDragonBase.java:268-297 derives rider ground state
@@ -4439,8 +4496,23 @@ pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
             animation,
         )
     });
-    hits.retain(|_, last| tick_count().saturating_sub(*last) < 2);
-    shots.retain_mut(|shot| step_shot(world, mob, shot, &mut hits));
+    let time = now(world);
+    hits.retain(|_, until| *until > time);
+    let mut breath_tick = BreathTick {
+        now: time,
+        hits: &mut hits,
+        attempted: HashSet::new(),
+        terrain: breath::TerrainCache::default(),
+        water_contacts: HashSet::new(),
+    };
+    shots.retain_mut(|shot| step_shot(world, mob, shot, &mut breath_tick));
+    let mut extinguished = false;
+    for pos in breath_tick.water_contacts {
+        extinguished |= water_contact(world, pos);
+    }
+    if extinguished {
+        award_fire_hydrant(world, mob);
+    }
     with_runtime(mob, |rt| {
         rt.shots = shots;
         rt.breath_hits = hits;
