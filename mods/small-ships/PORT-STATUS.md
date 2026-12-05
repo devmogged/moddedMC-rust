@@ -67,8 +67,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Individual cannon slots now support paid installation and timed removal,
   returning one cannon at the yard. The dockyard supports a free rename
   from the held name tag and reset to the hull name. Arbitrary text entry
-  requires a companion menu text input; the old field mounting path remains
-  temporarily for existing scenario compatibility.
+  requires a companion menu text input. Cannon installation is exclusive to
+  paid dockyard jobs; using a held cannon aboard no longer fits it.
   Individual shield anchors, staff/sail banners and sail dye now support timed
   dockyard work using the selected inventory slot. Removed shields and banners
   retain their exact item components in the saved refund. Legacy shield lists
@@ -216,8 +216,8 @@ hold-first ammo selection, hull/mast-specific ammo impacts, full block-impact pa
 ground cannons, sail banners, heraldry rendering, sails/hull repair,
 leashing, ship upgrades, dockyard jobs, dockyard ship construction, loot,
 sounds and animations remain.
-The release mounts cannons through dockyard work; field installation is a
-temporary shortcut until that system exists. Sail dyeing now uses the held-stack
+The release mounts cannons through dockyard work; the initial field installation
+shortcut has been removed. Sail dyeing now uses the held-stack
 actor interaction; field shields and staff banners now have separate parity slices.
 Hull damage, cannon mast damage, sinking and wreck drops are implemented; native damage callbacks lack the struck region for ordinary mast hits. Shield mitigation and sinking pose animations remain pending; live verification is pending.
 

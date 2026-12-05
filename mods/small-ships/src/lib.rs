@@ -562,7 +562,7 @@ fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
 
 fn item_use(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let kit = parse_item(ctx.item).is_some();
-    if !kit && ctx.item != "smallships:cannon" && Ammo::from_item(ctx.item).is_none() {
+    if !kit && Ammo::from_item(ctx.item).is_none() {
         return ItemUseResult::Pass;
     }
     if ctx.phase != ItemUsePhase::Start || ctx.stack.count() == 0 {
@@ -1330,26 +1330,6 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
             let Some(mut data) = cannons(entity) else {
                 return 0;
             };
-            if ctx.item == "smallships:cannon" {
-                if driver != Some(player.id()) || !data.install(pr.cannons) {
-                    return 0;
-                }
-                let mask = seats::gun_mask(&data);
-                if passengers.iter().any(|&id| {
-                    api.actors
-                        .passenger_seat(entity, id)
-                        .and_then(|seat| seats::by_id(kind, seat))
-                        .is_none()
-                }) {
-                    return 0;
-                }
-                if fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes))
-                {
-                    eject_blocked(api, ctx.world, entity, kind, mask, &passengers);
-                    return 1;
-                }
-                return 0;
-            }
             let Some(ammo) = Ammo::from_item(ctx.item) else {
                 return 0;
             };
