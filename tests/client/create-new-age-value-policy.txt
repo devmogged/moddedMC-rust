@@ -1,6 +1,5 @@
 # New Age 1.2.0: motor and street-light settings require a wrench;
-# extensions allow an empty hand. The actual released scroll board is tracked
-# separately from this provider-dispatch regression.
+# extensions allow an empty hand. Exercise the released hold-and-release board.
 seed 576
 area -8 145 -6 8 158 6
 properties gamemode=survival
@@ -30,17 +29,20 @@ client camera {"pos":[-2.5,151,1.5],"yaw":180,"pitch":65}
 client-step 20 wait_ticks {"ticks":20}
 client look_at {"pos":[-2.5,149.78125,0.5625]}
 client assert_result {"pointer":"/target/block_pos","equals":[-3,149,0]}
-client-step 8 use {"ticks":1}
+client-step 20 use {"phase":"hold","ticks":12}
 client read_screen
 client assert_result {"pointer":"/class","equals":null}
+client-step 8 use {"phase":"release"}
 cmd data get block -3 149 0 ScrollValue
 expect block data: 16$
 client hotbar_select {"slot":1}
-client-step 8 use {"ticks":1}
+client-step 20 use {"phase":"hold","ticks":12}
 client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
 client assert_result {"pointer":"/title","equals":"Rotation speed (RPM)"}
 client screenshot {"name":"new-age-motor-wrench-policy"}
 client close_screen
+client-step 8 use {"phase":"release"}
 client-step 10 wait_ticks {"ticks":10}
 # Extension: open with an empty hand and choose a quantized value.
 cmd tp TestClient 0.5 151 1.5
@@ -49,14 +51,13 @@ client-step 20 wait_ticks {"ticks":20}
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,149.84375,0.4375]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
-client-step 8 use {"ticks":1}
+client-step 20 use {"phase":"hold","ticks":12}
 client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
 client assert_result {"pointer":"/title","equals":"Stress multiplier (%)"}
 client screenshot {"name":"new-age-extension-empty-hand-policy"}
-client screen_key {"key":"tab"}
-client screen_key {"key":"tab"}
-client screen_key {"key":"tab"}
-client-step 8 screen_key {"key":"enter"}
+client screen_move {"dx":-180,"dy":0}
+client-step 8 use {"phase":"release"}
 client read_screen
 client assert_result {"pointer":"/class","equals":null}
 cmd data get block 0 149 0 ScrollValue
@@ -67,17 +68,20 @@ client camera {"pos":[3.5,149,4.5],"yaw":180,"pitch":15.9}
 client-step 20 wait_ticks {"ticks":20}
 client look_at {"pos":[3.5,149.5625,0.78125]}
 client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
-client-step 8 use {"ticks":1}
+client-step 20 use {"phase":"hold","ticks":12}
 client read_screen
 client assert_result {"pointer":"/class","equals":null}
+client-step 8 use {"phase":"release"}
 cmd data get block 3 149 0 ScrollValue
 expect block data: 7$
 client hotbar_select {"slot":1}
-client-step 8 use {"ticks":1}
+client-step 20 use {"phase":"hold","ticks":12}
 client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
 client assert_result {"pointer":"/title","equals":"Light level"}
 client screenshot {"name":"new-age-light-wrench-policy"}
 client close_screen
+client-step 8 use {"phase":"release"}
 client-step 10 wait_ticks {"ticks":10}
 client assert_no_render_errors
 client disconnect

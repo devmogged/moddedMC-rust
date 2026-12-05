@@ -25,14 +25,13 @@ client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
 cmd item replace entity TestClient hotbar.0 with create:wrench
 cmd item replace entity TestClient hotbar.1 with create:clipboard
 client hotbar_select {"slot":0}
-client-step 8 use {"ticks":1}
+client-step 20 use {"phase":"hold","ticks":12}
 client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.RangeBoardScreen"}
 client assert_result {"pointer":"/title","equals":"Light level"}
 client screenshot {"name":"new-age-light-settings"}
-client screen_key {"key":"tab"}
-client screen_key {"key":"tab"}
-client screen_key {"key":"tab"}
-client-step 8 screen_key {"key":"enter"}
+client screen_move {"dx":-180,"dy":0}
+client-step 8 use {"phase":"release"}
 client read_screen
 client assert_result {"pointer":"/class","equals":null}
 cmd data get block 0 149 0 ScrollValue
