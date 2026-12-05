@@ -498,18 +498,21 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     UseResult::Success
 }
+fn search_ring(radius: i32) -> impl Iterator<Item = (i32, i32)> {
+    let axis = move || std::iter::once(0).chain((1..=radius).flat_map(|i| [i, -i]));
+    axis().flat_map(move |x| {
+        axis()
+            .filter(move |z| x.abs().max(z.abs()) == radius)
+            .map(move |z| (x, z))
+    })
+}
 fn search(world: World<'_>, origin: Pos, state: u32) -> Option<[i32; 3]> {
     for y in -6..=4 {
         for r in 0_i32..20 {
-            for x in -r..=r {
-                for z in -r..=r {
-                    if x.abs().max(z.abs()) != r {
-                        continue;
-                    }
-                    let p = offset(origin, x, y, z);
-                    if read(world, p) == Some(state) {
-                        return Some([p.x, p.y, p.z]);
-                    }
+            for (x, z) in search_ring(r) {
+                let p = offset(origin, x, y, z);
+                if read(world, p) == Some(state) {
+                    return Some([p.x, p.y, p.z]);
                 }
             }
         }
@@ -767,6 +770,23 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mushroom_search_checks_positive_offsets_before_negative_ones() {
+        assert_eq!(search_ring(0).collect::<Vec<_>>(), vec![(0, 0)]);
+        assert_eq!(
+            search_ring(1).collect::<Vec<_>>(),
+            vec![
+                (0, 1),
+                (0, -1),
+                (1, 0),
+                (1, 1),
+                (1, -1),
+                (-1, 0),
+                (-1, 1),
+                (-1, -1)
+            ]
+        );
+    }
     #[test]
     fn feeding_and_shearing_preserve_species_and_capacity() {
         let mut s = State {

@@ -48,6 +48,7 @@ impl Attack {
     }
 }
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 struct State {
     attack: Attack,
     tick: u16,
@@ -59,6 +60,8 @@ struct State {
     destination: Option<[f64; 3]>,
     far_target: Option<[f64; 3]>,
     flight_target: bool,
+    player_target: Option<(i32, [u8; 16])>,
+    unseen: u8,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -131,13 +134,22 @@ fn grounding_destination(
     visible(center(Pos { y: p.y + 1, ..p })).then_some(center(p))
 }
 fn over_liquid(world: World<'_>, mut p: Pos) -> bool {
-    while p.y > 2
-        && world.block_solid(p) == Some(false)
-        && world.fluid_id(p).is_none_or(|f| f == "minecraft:empty")
-    {
+    while p.y > 2 && is_air(world, p) {
         p.y -= 1;
     }
     world.fluid_id(p).is_some_and(|f| f != "minecraft:empty")
+}
+fn is_air(world: World<'_>, p: Pos) -> bool {
+    let mut state = [0];
+    world.read(&[p], &mut state)
+        && content::require().is_ok_and(|c| {
+            c.describe_state(state[0]).is_some_and(|id| {
+                matches!(
+                    id.as_str(),
+                    "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                )
+            })
+        })
 }
 fn clear(world: World<'_>, mob: Entity<'_>, to: [f64; 3]) -> bool {
     mob.view().is_some_and(|v| {
@@ -151,13 +163,20 @@ fn clear(world: World<'_>, mob: Entity<'_>, to: [f64; 3]) -> bool {
 fn steer(mob: Entity<'_>, target: [f64; 3], speed: f64) {
     let Some(v) = mob.view() else { return };
     let length = dist2(v.position, target).sqrt();
-    let motion = if length < (WIDTH * 2. + HEIGHT) / 3. {
-        v.motion.map(|x| x * 0.5)
-    } else {
-        std::array::from_fn(|i| {
-            v.motion[i] + (target[i] - v.position[i]) * speed * 0.7 * 0.05 / length
-        })
-    };
+    let size = mob.body().map_or((WIDTH * 2. + HEIGHT) / 3., |b| {
+        (0..3).map(|i| b.max[i] - b.min[i]).sum::<f64>() / 3.
+    });
+    if length < size {
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion: v.motion.map(|x| x * 0.5),
+            ..Default::default()
+        });
+        return;
+    }
+    let motion = std::array::from_fn(|i| {
+        v.motion[i] + (target[i] - v.position[i]) * speed * f64::from(0.7_f32) * 0.05 / length
+    });
     let yaw = -motion[0].atan2(motion[2]).to_degrees() as f32;
     mob.change(&EntityChange {
         mask: entities::SET_MOTION | entities::SET_YAW | entities::SET_BODY_YAW,
@@ -197,6 +216,14 @@ fn knockback(mob: Entity<'_>, target: Entity<'_>, power: f64, slam: bool) {
                 motion[1] = (motion[1] * 0.5 + p).min(0.4);
             }
         }
+        // The extra lift uses the Mosco's resistance, not the victim's.
+        motion[1] += (1.
+            - mob
+                .attribute_value("minecraft:knockback_resistance")
+                .unwrap_or(1.))
+        .clamp(0., 1.)
+            * power
+            * f64::from(0.45_f32);
     }
     target.change(&EntityChange {
         mask: entities::SET_MOTION,
@@ -224,6 +251,33 @@ fn targetable(m: mobs::Mobs, e: Entity<'_>) -> bool {
     tags::require()
         .is_ok_and(|t| t.contains("entity_type", "alexsmobs:crimson_mosquito_targets", kind))
 }
+
+fn slam_effects(world: World<'_>, mob: Entity<'_>) {
+    let (Some(v), Ok(fx)) = (mob.view(), effects::require()) else {
+        return;
+    };
+    for _ in 0..4 {
+        for i in 0..(20 + random(12)) {
+            let angle = f64::from(v.body_yaw).to_radians() + i as f64;
+            let x = v.position[0] - 2.3 * angle.sin();
+            let z = v.position[2] + 2.3 * angle.cos();
+            let p = ground(world, pos([x, v.position[1], z]));
+            let mut state = [0];
+            if world.block_solid(p) == Some(true) && world.read(&[p], &mut state) {
+                fx.particles_with_options(
+                    world,
+                    "minecraft:block",
+                    [x, f64::from(p.y) + 0.8, z],
+                    [gaussian() * 0.07, gaussian() * 0.07, gaussian() * 0.07],
+                    1.,
+                    0,
+                    effects::ParticleOption::Block(state[0]),
+                    None,
+                );
+            }
+        }
+    }
+}
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(es), Ok(ai), Some(v)) = (
         mobs::require(),
@@ -241,13 +295,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         g.add(mob, native_goal_kind::REVENGE, 1, 1., "");
         g.add(
             mob,
-            native_goal_kind::ACTIVE_TARGET,
-            2,
-            1.,
-            "minecraft:player",
-        );
-        g.add(
-            mob,
             native_goal_kind::LOOK_AT_ENTITY,
             4,
             32.,
@@ -255,8 +302,45 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         );
         g.add(mob, native_goal_kind::LOOK_AROUND, 5, 1., "");
     }
+    if let Some((id, uuid)) = s.player_target {
+        if ai.target(mob) == Some(id) {
+            let keep = es
+                .with_entity(world, id, |e| {
+                    if m.uuid(e) != Some(uuid)
+                        || e.flags() & entities::ENTITY_ALIVE == 0
+                        || matches!(m.game_mode(e), Some(1 | 3))
+                        || !e
+                            .view()
+                            .is_some_and(|t| dist2(v.position, t.position) <= 128_f64.powi(2))
+                    {
+                        return false;
+                    }
+                    if let Ok(g) = mob_ai::require_goal_control() {
+                        let flags = g.target_predicates(mob, id);
+                        if flags & mob_ai::native_target_predicate::CAN_ATTACK == 0 {
+                            return false;
+                        }
+                        if flags & mob_ai::native_target_predicate::LINE_OF_SIGHT != 0 {
+                            s.unseen = 0;
+                        } else {
+                            s.unseen = s.unseen.saturating_add(1);
+                        }
+                    }
+                    s.unseen <= 60
+                })
+                .unwrap_or(false);
+            if !keep {
+                ai.set_target(world, mob, None);
+                s.player_target = None;
+            }
+        } else {
+            s.player_target = None;
+        }
+    }
+    let player_roll = random(10) == 0;
+    let tagged_roll = random(50) == 0;
     if ai.target(mob).is_none()
-        && random(50) == 0
+        && (player_roll || tagged_roll)
         && let Ok(g) = mob_ai::require_goal_control()
     {
         let nearest = es
@@ -270,21 +354,35 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             .into_iter()
             .filter_map(|id| {
                 es.with_entity(world, id, |e| {
+                    let player = e.type_id() == "minecraft:player";
+                    let flags = g.target_predicates(mob, id);
                     (e.flags() & entities::ENTITY_ALIVE != 0
-                        && targetable(m, e)
+                        && ((player
+                            && player_roll
+                            && !matches!(m.game_mode(e), Some(1 | 3))
+                            && flags & mob_ai::native_target_predicate::LINE_OF_SIGHT != 0)
+                            || (!player && tagged_roll && targetable(m, e)))
                         && !m.allied(mob, e)
-                        && g.target_predicates(mob, id)
-                            & mob_ai::native_target_predicate::CAN_ATTACK
-                            != 0)
-                        .then(|| e.view().map(|a| (id, dist2(a.position, v.position))))
+                        && flags & mob_ai::native_target_predicate::CAN_ATTACK != 0)
+                        .then(|| {
+                            Some((
+                                id,
+                                player,
+                                dist2(e.view()?.position, v.position),
+                                m.uuid(e)?,
+                            ))
+                        })
                         .flatten()
                 })
                 .flatten()
             })
-            .filter(|(_, d)| *d <= 128_f64.powi(2))
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some((id, _)) = nearest {
-            ai.set_target(world, mob, Some(id));
+            .filter(|(_, _, d, _)| *d <= 128_f64.powi(2))
+            .min_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.total_cmp(&b.2)));
+        if let Some((id, player, _, uuid)) = nearest
+            && ai.set_target(world, mob, Some(id))
+        {
+            s.player_target = player.then_some((id, uuid));
+            s.unseen = 0;
         }
     }
     if let Some(id) = ai.target(mob) {
@@ -408,11 +506,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             }
         });
     }
-    if matches!(s.attack, Attack::Suck | Attack::Slam) && s.tick > 8 {
+    if s.attack == Attack::Slam && s.tick == 19 {
+        slam_effects(world, mob);
+    }
+    if movement_locked(s.attack, s.tick) {
         ai.stop(mob);
     }
     s.advance();
     s.save(mob);
+}
+fn movement_locked(attack: Attack, tick: u16) -> bool {
+    matches!(attack, Attack::Suck | Attack::Slam) && tick > 8
+}
+pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+    let s = State::load(mob);
+    movement_locked(s.attack, s.tick).then_some([0.; 3])
 }
 pub fn owns(key: u64) -> bool {
     matches!(key, MELEE | WANDER)
@@ -471,10 +579,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                             Some(if dist2(v.position, p) > 30. && clear(world, mob, p) {
                                 p
                             } else {
-                                v.position
+                                center(pos(v.position))
                             });
                     }
                     if let Some(mut p) = s.far_target {
+                        p = p.map(|v| v - 0.5);
                         p[1] += e.eye_height().unwrap_or(1.6) * 0.6;
                         steer(mob, p, 3.);
                     }
@@ -624,6 +733,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
+    effects::require()?.require_particle_options()?;
     super::hemolymph::require()?;
     Ok(())
 }
@@ -649,7 +759,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     entities::require().map_err(missing)?.mob_geometry(
         reg,
         KIND,
-        [WIDTH as f32, HEIGHT as f32, 1.],
+        [WIDTH as f32, HEIGHT as f32, (HEIGHT * 0.85) as f32],
         false,
         "",
     )?;
@@ -682,7 +792,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         KIND,
         0,
         Some(super::pack5::lifecycle_tick),
-        None,
+        Some(super::pack5::lifecycle_travel),
     )?;
     let defaults = fastnbt::to_bytes(&super::MobNbt::from([
         (
@@ -753,6 +863,13 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32) {
         return;
     };
     let yaw = -(at[0] - v.position[0]).atan2(at[2] - v.position[2]);
+    mob.change(&EntityChange {
+        mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
+        yaw: yaw.to_degrees() as f32,
+        body_yaw: yaw.to_degrees() as f32,
+        head_yaw: yaw.to_degrees() as f32,
+        ..Default::default()
+    });
     let offset = (WIDTH + 1.) * 0.35;
     let from = [
         v.position[0] - offset * yaw.sin(),
@@ -1350,6 +1467,10 @@ mod tests {
         assert!(Attack::melee(3, false) == Attack::Suck);
         assert!(!ranged(25., 100.));
         assert!(ranged(24.99, 100.));
+        assert!(!movement_locked(Attack::Slam, 8));
+        assert!(movement_locked(Attack::Slam, 9));
+        assert!(movement_locked(Attack::Suck, 59));
+        assert!(!movement_locked(Attack::Spit, 20));
     }
     #[test]
     fn projectile_arc() {

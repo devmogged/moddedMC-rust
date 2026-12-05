@@ -333,7 +333,10 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 id: def.id,
                 display_name: def.label,
                 entity: def.id,
-                item_model: "minecraft:item/barrel",
+                // The vanilla barrel item definition points to the block model;
+                // there is no baked `minecraft:item/barrel` model in Java 26.3.
+                // Keep the existing placeholder until released item artwork is ported.
+                item_model: "minecraft:block/barrel",
                 states: &states,
             },
             Some(placed),

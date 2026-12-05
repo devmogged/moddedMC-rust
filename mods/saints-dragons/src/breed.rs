@@ -548,6 +548,17 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some(ai) = MOB_AI.get() {
                 ai.stop(mob);
             }
+            // VolitansUnderwaterBreedBehaviour.stop damps residual swim motion.
+            if breeder.name == "volitans"
+                && mob.water_contact().is_some_and(|(water, _, _)| water)
+                && let Some(view) = mob.view()
+            {
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: view.motion.map(|v| v * 0.8),
+                    ..EntityChange::default()
+                });
+            }
             false
         }
         _ => false,
@@ -591,7 +602,17 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
         } else {
             1.42 * 0.20
         };
-        let delta = crate::flight::offset(other, at);
+        // Nulljaw courts toward the middle of its partner's body, not its feet.
+        let destination = if breeder.name == "nulljaw" {
+            [
+                other[0],
+                other[1] + (other_body.max[1] - other_body.min[1]) * 0.5,
+                other[2],
+            ]
+        } else {
+            other
+        };
+        let delta = crate::flight::offset(destination, at);
         let motion =
             delta.map(|v| v * speed / crate::flight::length_squared(delta).sqrt().max(speed));
         if mob
@@ -651,8 +672,12 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
     let Some(mother_at) = position(mother) else {
         return;
     };
-    let midpoint = if matches!(breeder.name, "volitans" | "nulljaw") {
+    let midpoint = if breeder.name == "nulljaw" {
         std::array::from_fn(|i| (at[i] + other[i]) * 0.5)
+    } else if breeder.name == "volitans" {
+        // Like ground breeding, the release searches from the female and
+        // the coordinating dragon's stored partner, even if both are her.
+        std::array::from_fn(|i| (mother_at[i] + other[i]) * 0.5)
     } else {
         ground_egg_center(mother_at, other)
     };

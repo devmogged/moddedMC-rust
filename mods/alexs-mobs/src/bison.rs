@@ -2,7 +2,7 @@
 use super::{pack2_items, random};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    content::{self, World},
+    content::{self, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
     interaction::{self, UseMob, UseResult},
@@ -48,6 +48,7 @@ struct State {
     sheared: bool,
     snowy: bool,
     permanent_snow: bool,
+    snow_checked: bool,
     feedings: u8,
     cooldown: u16,
     charging: bool,
@@ -101,6 +102,16 @@ impl State {
     fn shear(&mut self) {
         self.sheared = true;
         self.feedings = 0;
+    }
+    fn check_snow(&mut self, snowing: bool, wet: bool) {
+        self.snow_checked = true;
+        if self.snowy {
+            if !self.permanent_snow && (wet || !snowing) {
+                self.snowy = false;
+            }
+        } else {
+            self.snowy = snowing;
+        }
     }
     fn reset_spar(&mut self) {
         self.charging = false;
@@ -528,6 +539,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 fn snow_layer(state: &str) -> bool {
     matches!(state, "minecraft:snow" | "minecraft:snow[layers=1]")
 }
+fn snowing_at(world: World<'_>, p: Pos) -> bool {
+    // Biome tags approximate the release's position-dependent precipitation.
+    world.weather_state().is_some_and(|w| w.raining)
+        && world.can_see_sky(p)
+        && world.surface_height(p.x, p.z, abi::heightmap::MOTION_BLOCKING).is_some_and(|y| y <= p.y)
+        && world.in_biome(p, "#forge:is_snowy|minecraft:snowy_plains|minecraft:ice_spikes|minecraft:snowy_taiga|minecraft:grove|minecraft:snowy_slopes|minecraft:frozen_peaks|minecraft:jagged_peaks") == Some(true)
+}
 fn clear_snow(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     if s.snow_break > 0 {
         s.snow_break -= 1;
@@ -626,8 +644,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     {
         s.graze();
     }
-    if s.snowy && !s.permanent_snow && wet(mob) {
-        s.snowy = false;
+    // In 1.22.9 snowTimer is set but never decremented; check once per entity load.
+    if !s.snow_checked || mob.age() == Some(1) {
+        let snow_pos = if s.snowy { Pos { y: p.y + 1, ..p } } else { p };
+        s.check_snow(snowing_at(world, snow_pos), wet(mob));
     }
     let speed = if s.charging { 0.65_f32 as f64 } else { 0.25 };
     if let (Ok(lifecycle), Ok(health)) = (mobs::require_lifecycle(), mobs::require_health())
@@ -728,6 +748,8 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(WorldExtension::WeatherState)?;
+    content::require()?.require_extension(WorldExtension::Surface)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_health()?.require_attributes()?;
     stacks::require()?.require_damage()?;
@@ -816,6 +838,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn natural_snow_can_melt_but_applied_snow_stays() {
+        let mut s = State::default();
+        s.check_snow(true, false);
+        assert!(s.snow_checked && s.snowy);
+        s.check_snow(true, true);
+        assert!(!s.snowy);
+        s.check_snow(true, false);
+        s.check_snow(false, false);
+        assert!(!s.snowy);
+        s.snowy = true;
+        s.permanent_snow = true;
+        s.check_snow(false, true);
+        assert!(s.snowy);
+    }
     #[test]
     fn shearing_and_five_grazes_regrow_fur() {
         let mut s = State::default();

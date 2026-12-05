@@ -24,13 +24,15 @@ use moddedmc_api::{
     block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
     effects::{self, Effects},
-    entities::{self, Entities, EntitiesExtension},
+    entities::{self, Entities, EntitiesExtension, Entity},
+    fluid_world::{self, FluidGeometry},
     interaction::{
-        self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, UseOnBlock,
-        UseResult,
+        self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, Stack,
+        UseOnBlock, UseResult,
     },
     inventory_menu::{self, Managed, MenuKind},
     items::{self, Item, Items},
+    lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn, Transactions},
     saved_data::{self, Key, SavedData},
@@ -65,6 +67,7 @@ static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new()
 struct Apis {
     content: Content,
     effects: Effects,
+    fluid: FluidGeometry,
     interaction: Interaction,
     items: Items,
     mobs: Mobs,
@@ -75,14 +78,16 @@ struct Apis {
     displays: BlockDisplays,
     saved: SavedData,
     stacks: ItemStacks,
+    archive_spawn: stacks::ArchiveSpawn,
     cart_menus: Managed,
     table_transactions: moddedmc_api::player_transactions::Transactions,
+    bolt_pickup: moddedmc_api::player_transactions::DurableGive,
+    lifecycle: Lifecycle,
 }
 
 #[derive(Clone, Copy)]
 struct Runtime {
     apis: Apis,
-    config: config::Config,
     actor_kind: ActorKind,
     machine_index: Key,
     cart_inventory_key: Key,
@@ -125,10 +130,11 @@ impl Mod for SiegeWeapons {
             WorldExtension::ContentEntityTransaction,
             WorldExtension::DescribeState,
             WorldExtension::Dimension,
-            WorldExtension::FaceSturdy,
+            WorldExtension::SolidRender,
             WorldExtension::FluidId,
             WorldExtension::GameTime,
             WorldExtension::MovementProperties,
+            WorldExtension::Outline,
             WorldExtension::Survival,
         ] {
             content.require_extension(extension)?;
@@ -143,6 +149,7 @@ impl Mod for SiegeWeapons {
         let entities = entities::require()?;
         for extension in [
             EntitiesExtension::Movement,
+            EntitiesExtension::MobGeometry,
             EntitiesExtension::Carriers,
             EntitiesExtension::Player,
             EntitiesExtension::MayBuild,
@@ -153,6 +160,7 @@ impl Mod for SiegeWeapons {
             entities.require_extension(extension)?;
         }
         let actors = native_entity::require()?;
+        actors.require_journaled_spawn()?;
         actors.require_damage_details()?;
         actors.require_seats()?;
         let displays = block_displays::require()?;
@@ -165,6 +173,7 @@ impl Mod for SiegeWeapons {
         let _ = APIS.set(Apis {
             content,
             effects,
+            fluid: fluid_world::require_geometry()?,
             interaction,
             items: items::require()?,
             mobs,
@@ -175,14 +184,19 @@ impl Mod for SiegeWeapons {
             displays,
             saved,
             stacks: stacks::require()?,
+            archive_spawn: stacks::require_archive_spawn()?,
             cart_menus: inventory_menu::require_managed()?,
             table_transactions: moddedmc_api::player_transactions::require()?,
+            bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
+            lifecycle: lifecycle::require()?.require_config_reload()?,
         });
         Ok(())
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let apis = *APIS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let _ = config::get();
+        apis.lifecycle.on_config_reload(registry, config::reload)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
         apis.actors
             .on_damage(registry, vehicle_interactions::damage_vehicle)?;
@@ -309,7 +323,6 @@ impl Mod for SiegeWeapons {
         apis.interaction.on_item_use(registry, use_siege_item)?;
         let _ = RUNTIME.set(Runtime {
             apis,
-            config: config::Config::load(),
             actor_kind,
             machine_index,
             cart_inventory_key,
@@ -406,7 +419,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         {
                             machine = record.machine.clone();
                         }
-                        machine.apply_health_config(runtime.config);
+                        machine.apply_health_config(config::get());
                         machine.restore_level_catapult();
                         vehicle_interactions::configure_machine_seat(event.actor, &machine);
                         if let Some(name) = &machine.custom_name {
@@ -445,6 +458,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         machine = cached.expect("checked cached record").machine;
                     }
                     let previous_revision = machine.revision;
+                    machine.apply_health_config(config::get());
                     machine.restore_level_catapult();
                     if machine.health <= 0.0 {
                         event.actor.entity.discard();
@@ -670,12 +684,12 @@ fn on_actor(event: Event<'_>) -> bool {
                     true
                 }
                 ActorData::Projectile(mut projectile) => {
-                    if !projectile.validate() {
+                    if !projectile.validate() || projectile.recovered {
                         event.actor.entity.discard();
                         return true;
                     }
                     if event.phase == Phase::Loaded {
-                        if projectile.on_actor_loaded(runtime.config)
+                        if projectile.on_actor_loaded(config::get())
                             && let Some(data) =
                                 encode_actor(&ActorData::Projectile(projectile.clone()))
                         {
@@ -836,7 +850,107 @@ fn on_actor(event: Event<'_>) -> bool {
 }
 
 fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
-    let placement = match ctx.item {
+    if !matches!(
+        ctx.item,
+        CATAPULT_ITEM | BALLISTA_ITEM | TRANSPORT_CART_ITEM | SMALL_HORSE_CART_ITEM
+    ) {
+        return UseResult::Pass;
+    }
+    let Some(runtime) = RUNTIME.get().copied() else {
+        return UseResult::Fail;
+    };
+    let Some(player) = ctx.player else {
+        return UseResult::Fail;
+    };
+    let Some((mut hit, _)) = placement_position(ctx.position, ctx.hit) else {
+        return UseResult::Fail;
+    };
+    if matches!(
+        ctx.item,
+        CATAPULT_ITEM | BALLISTA_ITEM | SMALL_HORSE_CART_ITEM
+    ) && let Some(mut eye) = player.view().map(|view| view.position)
+        && let Some(height) = player.eye_height()
+    {
+        eye[1] += height;
+        hit = nearest_fluid(runtime, ctx.world, eye, hit).unwrap_or(hit);
+    }
+    if !place_vehicle(
+        runtime,
+        ctx.world,
+        player,
+        ctx.item,
+        &mut ctx.stack,
+        ctx.creative,
+        hit,
+    ) {
+        return UseResult::Fail;
+    }
+    ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
+    UseResult::Consume
+}
+
+fn nearest_fluid(
+    runtime: Runtime,
+    world: World<'_>,
+    from: [f64; 3],
+    to: [f64; 3],
+) -> Option<[f64; 3]> {
+    // Item use has a short, bounded reach; inspect only the swept cell box.
+    if !from.iter().chain(&to).all(|v| v.is_finite()) || squared_distance(from, to) > 64.0 {
+        return None;
+    }
+    let min: [i32; 3] = std::array::from_fn(|i| from[i].min(to[i]).floor() as i32);
+    let max: [i32; 3] = std::array::from_fn(|i| from[i].max(to[i]).floor() as i32);
+    let mut closest = squared_distance(from, to);
+    let mut hit = None;
+    for x in min[0]..=max[0] {
+        for y in min[1]..=max[1] {
+            for z in min[2]..=max[2] {
+                let Some(point) = runtime.apis.fluid.clip(world, Pos { x, y, z }, from, to) else {
+                    continue;
+                };
+                let distance = squared_distance(from, point);
+                if distance < closest {
+                    hit = Some(point);
+                    closest = distance;
+                }
+            }
+        }
+    }
+    hit
+}
+
+fn item_placement_hit(runtime: Runtime, world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
+    let view = player.view()?;
+    let mut eye = view.position;
+    eye[1] += player.eye_height()?;
+    let yaw = f64::from(view.yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
+    // 1.20.1 Item.getPlayerPOVHitResult uses the player's block reach.
+    let reach = player
+        .attribute_value("minecraft:block_interaction_range")
+        .unwrap_or(5.0)
+        .clamp(0.0, 8.0);
+    let end = [
+        eye[0] - yaw.sin() * pitch.cos() * reach,
+        eye[1] - pitch.sin() * reach,
+        eye[2] + yaw.cos() * pitch.cos() * reach,
+    ];
+    let outline = world.outline(eye, end)?;
+    nearest_fluid(runtime, world, eye, outline.location.0)
+        .or_else(|| outline.hit.then_some(outline.location.0))
+}
+
+fn place_vehicle(
+    runtime: Runtime,
+    world: World<'_>,
+    player: Entity<'_>,
+    item: &str,
+    stack: &mut Stack<'_>,
+    creative: bool,
+    hit: [f64; 3],
+) -> bool {
+    let placement = match item {
         CATAPULT_ITEM => {
             let (width, height) = WeaponKind::Catapult.dimensions();
             (Some(WeaponKind::Catapult), None, width, height)
@@ -847,30 +961,21 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
         }
         TRANSPORT_CART_ITEM => (None, Some(CartKind::Transport), 3.0, 3.0),
         SMALL_HORSE_CART_ITEM => (None, Some(CartKind::SmallHorse), 2.5, 1.5),
-        _ => return UseResult::Pass,
+        _ => return false,
     };
-    let Some(runtime) = RUNTIME.get().copied() else {
-        return UseResult::Fail;
+    let Some(owner) = runtime.apis.mobs.uuid(player) else {
+        return false;
     };
-    let (Some(player), Some(owner)) = (
-        ctx.player,
-        ctx.player.and_then(|p| runtime.apis.mobs.uuid(p)),
-    ) else {
-        return UseResult::Fail;
-    };
-    if ctx.stack.count() == 0 || !player.may_build() {
-        return UseResult::Fail;
+    if stack.count() == 0 || !player.may_build() {
+        return false;
     }
     let Some(view) = player.view() else {
-        return UseResult::Fail;
+        return false;
     };
-    let Some((hit, position)) = placement_position(ctx.position, ctx.hit) else {
-        return UseResult::Fail;
-    };
+    let position = [hit[0], hit[1] + 1.0, hit[2]];
     let actor_data = if let Some(kind) = placement.0 {
         // Both release placement items deploy a drawn weapon rotated 90 degrees.
-        Machine::new_configured(kind, owner, view.yaw + 90.0, runtime.config)
-            .map(ActorData::Machine)
+        Machine::new_configured(kind, owner, view.yaw + 90.0, config::get()).map(ActorData::Machine)
     } else {
         placement
             .1
@@ -878,22 +983,20 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
             .map(ActorData::Cart)
     };
     let Some(actor_data) = actor_data else {
-        return UseResult::Fail;
+        return false;
     };
     let Some(data) = encode_actor(&actor_data) else {
-        return UseResult::Fail;
+        return false;
     };
     let uuid = new_actor_uuid();
     let key = uuid_key(&uuid);
     let mut records = cache_snapshot();
     if let ActorData::Machine(machine) = &actor_data {
-        records.extend(read_machines(runtime, ctx.world));
+        records.extend(read_machines(runtime, world));
         if records.len() >= MAX_MACHINES {
-            ctx.action_bar("Too many active siege weapons in this world.");
-            return UseResult::Fail;
+            return false;
         }
-        let dimension = ctx
-            .world
+        let dimension = world
             .dimension_id()
             .unwrap_or("minecraft:overworld")
             .to_owned();
@@ -905,8 +1008,8 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
                 machine: machine.clone(),
             },
         );
-        if !write_machines(runtime, ctx.world, &records) {
-            return UseResult::Fail;
+        if !write_machines(runtime, world, &records) {
+            return false;
         }
         cache_replace(records.clone());
     }
@@ -921,26 +1024,25 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if !runtime
         .apis
         .actors
-        .spawn(&ctx.world, runtime.actor_kind, &spawn)
+        .spawn(&world, runtime.actor_kind, &spawn)
     {
         if matches!(actor_data, ActorData::Machine(_)) {
             records.remove(&key);
-            let _ = write_machines(runtime, ctx.world, &records);
+            let _ = write_machines(runtime, world, &records);
             cache_replace(records);
         }
-        return UseResult::Fail;
+        return false;
     }
-    if !ctx.creative {
-        ctx.stack.shrink(1);
+    if !creative {
+        stack.shrink(1);
     }
     let _ = runtime.apis.effects.emit_game_event(
-        ctx.world,
+        world,
         "minecraft:entity_place",
         hit,
         Some(player.id()),
     );
-    ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
-    UseResult::Consume
+    true
 }
 
 /// The release uses the ray's actual block hit, offset one block upward,
@@ -1102,6 +1204,24 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     };
     if ctx.item == BALLISTA_BOLT {
         return vehicle_interactions::load_mounted_bolt(ctx, runtime);
+    }
+    if matches!(
+        ctx.item,
+        CATAPULT_ITEM | BALLISTA_ITEM | SMALL_HORSE_CART_ITEM
+    ) && let Some(player) = ctx.player
+        && let Some(hit) = item_placement_hit(runtime, ctx.world, player)
+        && place_vehicle(
+            runtime,
+            ctx.world,
+            player,
+            ctx.item,
+            &mut ctx.stack,
+            ctx.creative,
+            hit,
+        )
+    {
+        ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
+        return ItemUseResult::Handled;
     }
     ItemUseResult::Pass
 }
@@ -1517,18 +1637,10 @@ fn projectile_team_allows(runtime: Runtime, world: World<'_>, owner: i32, target
             })
         })
         .flatten();
-    // Comparing the owner with itself exposes its team's friendly-fire
-    // policy, even when the target is allied through something other than
-    // direct scoreboard membership (for example a tameable relationship).
-    checked.is_none_or(|id| {
-        runtime.apis.effects.teams_allow_damage(world, owner, owner)
-            || !entities
-                .with_entity(world, owner, |source| {
-                    entities.with_entity(world, id, |other| runtime.apis.mobs.allied(source, other))
-                })
-                .flatten()
-                .unwrap_or(false)
-    })
+    // The release checks the owner's scoreboard team against the actual
+    // target (or its controlling passenger). Generic mob alliances alone
+    // must not confer immunity to a projectile.
+    checked.is_none_or(|id| runtime.apis.effects.teams_allow_damage(world, owner, id))
 }
 
 fn tick_projectile(
@@ -1552,7 +1664,7 @@ fn tick_projectile(
             (0..3).all(|i| local[i] >= bounds.min[i] - 1e-7 && local[i] <= bounds.max[i] + 1e-7)
         });
         if !projectile.tick_embedded(supported)
-            || (supported && recover_bolt(runtime, world, actor, projectile.position))
+            || (supported && recover_bolt(runtime, world, actor, projectile))
         {
             actor.entity.discard();
             return false;
@@ -1693,13 +1805,32 @@ fn tick_projectile(
                                     rand::random_range(0.8..1.2),
                                 );
                             }
-                            runtime.apis.mobs.hurt_from(
+                            let accepted = runtime.apis.mobs.hurt_from(
                                 target,
                                 actor.entity,
                                 owner,
                                 damage_type,
                                 projectile.impact_damage(speed),
-                            )
+                            );
+                            if accepted == Some(true)
+                                && projectile.ammunition == Ammunition::BallistaBolt
+                                && let Some(view) = target.view()
+                                && view.kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0
+                                && let Some(motion) = bolt_knockback(
+                                    view.motion,
+                                    incoming,
+                                    target
+                                        .attribute_value("minecraft:knockback_resistance")
+                                        .unwrap_or(0.0),
+                                )
+                            {
+                                let _ = target.change(&moddedmc_api::abi::EntityChange {
+                                    mask: moddedmc_api::abi::SET_MOTION,
+                                    motion,
+                                    ..Default::default()
+                                });
+                            }
+                            accepted
                         })
                     })
                     .flatten()
@@ -1797,6 +1928,31 @@ fn tick_projectile(
     true
 }
 
+// Release bolts have vanilla Punch I. Apply the inherited arrow impulse only
+// after an accepted living-entity hit, using the pre-impact horizontal heading.
+fn bolt_knockback(motion: [f64; 3], incoming: [f64; 3], resistance: f64) -> Option<[f64; 3]> {
+    let strength = 0.6 * (1.0 - resistance.clamp(0.0, 1.0));
+    let horizontal = incoming[0].hypot(incoming[2]);
+    if strength <= 0.0 || horizontal < 1e-4 {
+        return None;
+    }
+    Some([
+        motion[0] + incoming[0] / horizontal * strength,
+        motion[1] + 0.1,
+        motion[2] + incoming[2] / horizontal * strength,
+    ])
+}
+
+#[test]
+fn bolt_punch_respects_resistance_and_preserves_existing_motion() {
+    let motion = bolt_knockback([0.2, -0.1, 0.4], [3.0, -8.0, 4.0], 0.5).unwrap();
+    for (actual, expected) in motion.into_iter().zip([0.38, 0.0, 0.64]) {
+        assert!((actual - expected).abs() < 1e-9);
+    }
+    assert!(bolt_knockback([0.0; 3], [3.0, 0.0, 4.0], 1.0).is_none());
+    assert!(bolt_knockback([0.0; 3], [0.0, 4.0, 0.0], 0.0).is_none());
+}
+
 fn catapult_impact_sound(ammunition: Ammunition) -> Option<&'static str> {
     match ammunition {
         Ammunition::Cobble => Some("minecraft:block.stone.break"),
@@ -1837,34 +1993,25 @@ fn bolt_stack() -> Option<Vec<u8>> {
     .ok()
 }
 
-/// The recovered bolt carries no component patch. Only a plain stack of the
-/// same registered item can accept it; use the host's decoded stack limit.
-fn plain_bolt_merge_room(bytes: &[u8], info: moddedmc_api::stacks::StackInfo) -> bool {
-    use fastnbt::Value;
-
-    if info.count == 0 || info.count >= info.max_count {
-        return false;
-    }
-    let Ok(nbt) = fastnbt::from_bytes::<BTreeMap<String, Value>>(bytes) else {
-        return false;
-    };
-    matches!(nbt.get("id"), Some(Value::String(id)) if id == BALLISTA_BOLT)
-        && nbt
-            .get("components")
-            .is_none_or(|value| matches!(value, Value::Compound(map) if map.is_empty()))
-}
-
 fn recover_bolt(
     runtime: Runtime,
     world: World<'_>,
     actor: native_entity::Actor<'_>,
-    position: [f64; 3],
+    projectile: &Projectile,
 ) -> bool {
     let Some(stack) = bolt_stack() else {
         return false;
     };
-    let min = position.map(|v| v - 0.25);
-    let max = position.map(|v| v + 0.25);
+    let Some(expected) = actor.data() else {
+        return false;
+    };
+    let mut recovered = projectile.clone();
+    recovered.recovered = true;
+    let Some(replacement) = encode_actor(&ActorData::Projectile(recovered)) else {
+        return false;
+    };
+    let min = projectile.position.map(|v| v - 0.25);
+    let max = projectile.position.map(|v| v + 0.25);
     runtime
         .apis
         .entities
@@ -1889,27 +2036,17 @@ fn recover_bolt(
                     {
                         return false;
                     }
-                    // Vanilla insertion may merge into an occupied matching offhand,
-                    // but an empty offhand is not an available main-inventory slot.
-                    // shortcut: the host's give is offer-or-drop, not atomic
-                    // no-overflow insertion; a concurrent inventory change can race
-                    // this preflight until the host exposes the latter operation.
-                    let room = (0..36).chain(std::iter::once(40)).any(|slot| {
-                        match target.player_inventory_item(slot) {
-                            None => slot < 36,
-                            Some(id) if id == BALLISTA_BOLT => {
-                                target.player_inventory_stack(slot).is_some_and(|bytes| {
-                                    runtime
-                                        .apis
-                                        .stacks
-                                        .info(&bytes)
-                                        .is_some_and(|info| plain_bolt_merge_room(&bytes, info))
-                                })
-                            }
-                            _ => false,
-                        }
-                    });
-                    room && runtime.apis.interaction.give(target, &stack)
+                    // Credit the entire stack and checkpoint the consumed marker
+                    // together. A restart before discard cannot award it twice.
+                    runtime.apis.bolt_pickup.give_actor(
+                        world,
+                        target,
+                        &stack,
+                        actor.entity,
+                        &actor.uuid,
+                        &expected,
+                        &replacement,
+                    )
                 })
                 .unwrap_or(false)
         })
@@ -2110,7 +2247,7 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
                         properties.replaceable && !properties.has_block_entity
                     })
                     && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
-                    && world.face_sturdy(below, 1)
+                    && world.block_solid_render(below) == Some(true)
                     && world.can_survive(pos, fire) == Some(true)
                 {
                     let _ = runtime.apis.effects.ignite_at(world, pos, 1.0);
@@ -2169,7 +2306,7 @@ fn segment_aabb_hit(
 }
 
 fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16]) -> bool {
-    let Some(mut projectile) = Projectile::new_configured(shot, runtime.config) else {
+    let Some(mut projectile) = Projectile::new_configured(shot, config::get()) else {
         return false;
     };
     projectile.source_machine = Some(parent);
@@ -2470,57 +2607,6 @@ mod tests {
             Some(true)
         );
         assert_eq!(damage_calls, 1);
-    }
-
-    #[test]
-    fn recovered_bolt_merges_only_with_plain_nonfull_bolt_stacks() {
-        use fastnbt::Value;
-        use moddedmc_api::stacks::StackInfo;
-
-        let stack = bolt_stack().unwrap();
-        let info = StackInfo {
-            count: 1,
-            max_count: 16,
-            block: false,
-        };
-        assert!(plain_bolt_merge_room(&stack, info));
-        assert!(!plain_bolt_merge_room(
-            &stack,
-            StackInfo { count: 16, ..info }
-        ));
-        assert!(!plain_bolt_merge_room(
-            &stack,
-            StackInfo { count: 0, ..info }
-        ));
-        assert!(!plain_bolt_merge_room(&[0xff], info));
-
-        let mut nbt: BTreeMap<String, Value> = fastnbt::from_bytes(&stack).unwrap();
-        nbt.insert("components".into(), Value::Compound(Default::default()));
-        assert!(plain_bolt_merge_room(
-            &fastnbt::to_bytes(&nbt).unwrap(),
-            info
-        ));
-        nbt.insert(
-            "components".into(),
-            Value::Compound(
-                [(
-                    "minecraft:custom_name".into(),
-                    Value::String("Named bolt".into()),
-                )]
-                .into_iter()
-                .collect(),
-            ),
-        );
-        assert!(!plain_bolt_merge_room(
-            &fastnbt::to_bytes(&nbt).unwrap(),
-            info
-        ));
-        nbt.remove("components");
-        nbt.insert("id".into(), Value::String("minecraft:arrow".into()));
-        assert!(!plain_bolt_merge_room(
-            &fastnbt::to_bytes(&nbt).unwrap(),
-            info
-        ));
     }
 
     #[test]

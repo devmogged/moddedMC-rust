@@ -298,7 +298,7 @@ pub fn tick(world: World<'_>) {
     };
     let weather = world.weather_state().unwrap_or_default();
     states.entry(dim.to_owned()).or_default().tick(
-        c,
+        &c,
         weather.raining,
         weather.thundering,
         &mut rand::rng(),

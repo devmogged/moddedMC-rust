@@ -1835,6 +1835,20 @@ occupied; the committed scenario is the tested v4. Report
 `cache/ca-render-final/report-cake-spout-v4.json`; archived evidence
 `cache/ca-render-final/evidence/cake-spout-v4/`.
 
+Cake spout camera follow-up: v7 passed 114/114 with the same retained
+Create/Additions/server package hashes recorded above. V6 was blocked by
+the graphical slot; v7 uses its prepared three-step reconnect camera
+correction. Four frames inspected: both spouts are now visible during
+insufficient, active and completed states, and the recovered cake icons
+are visible in the hotbar. Both spout bodies remain dark (#1472);
+no nozzle motion or fluid stream is visible. Core Create spout only
+registers the static block model and lacks the released renderer's
+partial/animation/fluid submission; shared dependency #1960.
+Report `cache/ca-render-final/report-cake-spout-v7.json`, run
+`8b32e1e5a6d24231ff9f7627aba5d55c/run-000001a242c8d550-24cf3ce8c2694c20a38b5740293838e0`;
+compact evidence `cache/ca-render-final/evidence/cake-spout-v7/`.
+No new production changes or full visual acceptance claimed.
+
 Tesla discharge lifecycle: on the retained seed-oil-world packages the
 existing `ws4-createaddition-tesla-armor.txt` failed four checks (fresh
 discharge, FE debit and exposed mob health; the post-restart health was
@@ -1878,3 +1892,289 @@ on the depot during restart. Item energy tooltip and bar are not established.
 Report `cache/ca-render-final/report-tesla-capacitor-v3.json`, run
 `f1dd8f8debbb148dff071697458d1849/run-000001a2428f3e30-9b40ba40426a4c598769b5e6ee212959`;
 compact evidence `cache/ca-render-final/evidence/tesla-capacitor-v3/`.
+
+Liquid burner scrolling flame: the exact Create 6.0.10 `blaze_flame.obj`
+(SHA-256 `002c953ad970f54518334a4be78da6a4edb38ae5f3c54e97f321b147dee511dc`)
+converts to 24 quads for each of the fading, kindled and seething meshes.
+The generator's check passes; the released 32x32 scrolling textures repeat
+each 16x16 quadrant. Full-bright descriptors preserve source UV geometry
+and heat-dependent scrolling rates. The stationary projection uses the
+existing discrete basin/tank activation and facing rather than the source
+viewer-local animation chaser. Fresh/two-restart
+`ws4-createaddition-liquid-burner-visuals.txt` passes the kindled-to-seething
+switch, removal/restoration of the machine above, restart reconstruction
+and flame cleanup, with the existing head/hat/rod checks intact.
+Create SHA-256 `DB2F4B5E04CF6455D4087FC34C04C7F219A6FD9E47E90FE5F5DFED824624EFD3`;
+Additions SHA-256 `19B786F85F7FB06462D8A86FD0250EE1A14E8D39661985171B11AFC2533ED841`;
+packed DLL SHA-256 `20AC3503A1FD276EF99B2419262A8967023859CFB986DA1B16DC2E0BCD76CD99`.
+Source base `c9a237e2a`, shared server `63e5c645faa7`, port 25610,
+seed 20261126. Log `run/ca-burner-flame-v1/scenario.log`.
+The cached server emits the three fallback item definitions but omits the
+mesh descriptors from pack `9301f1e2e4235c6c8c912ff8f1e7c9df194d6d36`;
+actual geometry, UV animation, full brightness and texture sampling are
+therefore not verified. Await a shared artifact with #926 and the strict
+client mesh probe requested in #1259. No new block states.
+
+Rebased follow-up at `7cd0fe167` (base `b5a45fe22`): changed-package
+gate passed all 103 Additions tests, and the source generator check passed
+all three descriptors. Fresh Additions package with embedded DLL hash
+`614AA5CE565FE1BBD322CD8FAE654B82C7FF013BC2DBE179C328B382FC9BA867`
+passed `ws4-createaddition-liquid-burner-visuals.txt` through two restarts,
+including flame model switches, machine-above removal/restoration and final
+cleanup. Log `run/ca-burner-flame-current-v1/scenario.log`. Retained shared
+server `eba4423bfc1c` now emits all three mesh descriptors and both original
+scrolling textures, verified in generated pack `444084b88f8baed75af56f2fe2f78ba0d18b93eb`.
+Create SHA256 `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+Additions `D7B8B4906F9AB8A709F63D5DDB97F0FD279E699C94C48F782D0AD7CF5DC59D40`,
+server `1E9CFC4A30CD629BA346B56160C322B89FC14274745A76854A6966FB92A71EA3`,
+companion `9C2957BE329638CBB2CDEA7729A3957151FA5134F26B5C8C017883A546CDBF90`,
+generated pack `D597DC6DBB34C109F9B58DA689C0B96B5E062B45F6DC653D3C42040B48BE82C7`.
+Framebuffer scenario `createaddition-burner-flame.txt` passed 70/70 steps:
+three active heat variants, machine-above removal/restoration, restart and
+all flame entities removed with the burners. Six screenshots inspected:
+orange and blue burner appearance, changed frames at the same pose, and
+removal/restoration visible; existing floor gaps remain. The frames also
+include moving heads and ambient particles, so their changes alone cannot
+prove exact UV animation or full-bright submitted geometry. Strict #1259
+probe remains required before final acceptance. Report
+`cache/ca-render-final/report-burner-flame-current-v1.json`, run
+`4d6ae7ef0e8a002db97cfcbd063f8a03/run-000001a24248f960-de4f964ac5e2417aa5b87b2681c10ae9`.
+
+Strict active-frame validation (same retained Create/Additions/server hashes
+above, W5 #1259 probe from tested tree `2f31e6c5e`): scenario v2 passes
+102/102 steps, seven positive and four absence mesh checks. Actual submitted
+geometry is exactly 24 quads per heat variant; all positive observations
+have one matching carrier and mesh, correct normal/superheated release
+texture and packed light 15728880. Example same-UUID adjacent-client-tick
+UV changes: fading [0.6540626, 0.3081253] to [0.6696876, 0.3393753];
+kindled [0.8769533, 0.7539066] to [0.8968752, 0.79375035];
+seething [0.12406272, 0.24812543] to [0.14750022, 0.29500043].
+All three repeat after restart; kindled deactivation and final removal
+show zero submitted meshes and zero carriers. Six frames inspected:
+orange/blue animated burners, machine removal and restoration, restart and
+empty burner positions. Shared carrier floor gaps are still visible;
+viewer-local head tracking and full reference framebuffer parity remain open.
+The first invocation was blocked by the W5 launcher's cache-root guard;
+v2 runs from its own root with W1's isolated scenario/report/port.
+Harness SHA256 `FE27026D8BF7326791C5AA9C4B0DDAE1E314DEB14D207E8E4ED207CCEE300ACF`,
+companion `5C3DD5C94D2E9BE9C499A278083AE57609EC87EF179FFA093724EE34F3B770E7`,
+testkit `7385D4258E33C10879A80B3B327617C5722A6366E704FCCF80E7DAAA24628994`.
+Report `cache/ca-render-final/report-burner-flame-strict-v2.json`, run
+`4d6ae7ef0e8a002db97cfcbd063f8a03/run-000001a242c3eefa-5dbc0106b0d245fa8560436112b4813c`;
+compact evidence `cache/ca-render-final/evidence/burner-flame-strict-v2/`.
+This proves the flame slice on the retained compatible artifacts; it is
+not a fresh integrated build of every current main component.
+
+Fresh Additions follow-up at `53d477994` (after the #1956 probe merge):
+103/103 scoped tests passed and the newly packaged Additions ran the
+two-restart burner lifecycle scenario (`run/ca-burner-flame-rebased-v1/scenario.log`,
+all checks passed). The subsequent strict client v3 passed 102/102 steps,
+including seven positive and four zero-count mesh assertions, restart,
+correct textures, 24 quads per active mesh, packed light 15728880 and
+same-UUID UV motion. The copied packages in the actual client run hash to
+Create `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`
+and Additions `82B0D517637B48EA6CE4E71C144800A5432DF8DDB024D076C34AC11EAD9D9220`.
+All six v3 screenshots inspected: orange and blue flames, removal and
+restoration of the center machine, restart restoration and burner removal;
+the known floor occlusion gaps remain visible. This is a compatible
+retained Create/server run with freshly built Additions, not a new engine build.
+Report `cache/ca-render-final/report-burner-flame-strict-v3.json`, run
+`4d6ae7ef0e8a002db97cfcbd063f8a03/run-000001a242d207e6-a514062829674bceb8cd9d3df3736b29`;
+compact evidence `cache/ca-render-final/evidence/burner-flame-strict-v3/`.
+Rebased onto `4bdb21d5c` with unchanged Create/Additions, API, engine and
+burner scenario sources relative to `53d477994`. No new states.
+
+Handheld diamond grit sandpaper: `tests/client/createaddition-sandpaper.txt`
+passed 60/60 actual-client steps, with saved player inventory enabled. Early
+release returns one raw quartz without damage; full use converts it and
+advances damage from 1022 to 1023. Restart retains the damage and one
+polished quartz; the last use produces the second quartz and breaks the tool.
+All three screenshots inspected: held diamond grit and raw quartz textures,
+the first polished quartz in the hotbar, and an empty hand with two polished
+quartz after breakage. No render diagnostics. Active polishing animation and
+deployer client presentation are not proven by these still frames.
+V1 stopped at the first held-use reply deadline during an 18.5-second
+server tick stall. V2 adds an empty-hand input warm-up and explicit 60-second
+held-use deadlines without changing the inventory assertions.
+Create SHA256 `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+Additions `82B0D517637B48EA6CE4E71C144800A5432DF8DDB024D076C34AC11EAD9D9220`,
+retained compatible server `BEEBC9894B736A643E1BE718046A09F6C24EE2E390F0AE54AA22AFB31B05CC72`,
+harness `FE27026D8BF7326791C5AA9C4B0DDAE1E314DEB14D207E8E4ED207CCEE300ACF`.
+Report `cache/ca-render-final/report-sandpaper-client-v2.json`, run
+`8681b05dec4499b7a690df8efa38dd8e/run-000001a242e95fb1-e4234be0c91d419c80baf9ed8a4cd082`;
+compact evidence `cache/ca-render-final/evidence/sandpaper-client-v2/`.
+The newer shared goggles service was not part of these artifacts.
+
+Stationary accumulator goggles (shared service #1932, closing #563):
+the exact 1.7.2 `addToGoggleTooltip` and `Util.format` implementations
+were inspected in the release JAR. The Additions provider reads the
+canonical live controller and emits the released labels, colors, indentation,
+and K/M/G energy formatting. Scoped tests passed 105/105, strict Clippy
+and a fresh Additions dev-library build passed. The real-client scenario
+`tests/client/createaddition-accumulator-goggles.txt` passed 63/63 steps,
+including controller/member agreement, 1,250 FE live update, unequipped
+absence, reconnect, split, and exact 2,000,000 FE/capacity in each of three
+survivors. All three screenshots inspected: 7.5M/8.0M, 1.3K/8.0M and
+2.0M/2.0M with correct cyan values and goggles icon. Dark block carriers
+remain #1472; configured capacity and moving-contraption readouts are open.
+Create SHA256 `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+fresh Additions `5F57A9284ABCD5B7BE590725716EEC9B9D119D581DE5C3BB56E48EA4EAAD489B`,
+server `9FD4E46A07C37DCCF5351FD39D2327E2A09801D009CD98289C725E6F623AF21D`,
+harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
+Report `cache/ca-render-final/report-accumulator-goggles-v3.json`, run
+`49d9841176201b2377c04132c2652417/run-000001a243139a4a-81b0b0696b004f1f9aac6f2e9cd4688e`;
+compact evidence `cache/ca-render-final/evidence/accumulator-goggles-v3/`.
+The first headless split run returned two inconsistent early reads; the
+same saved world reopened with the correct 2,000,000 FE at all three
+positions, and the pre-provider control passed. This does not establish
+the cause of the initial failure. The stronger client regression checks
+all survivors, not just the displayed member.
+The strengthened headless scenario explicitly awaits loaded chunks after
+restart and polls the exact energy value at each coordinate. Its fresh v2
+run passed all checks (`run/ca-accumulator-goggles-settled-v2/scenario.log`).
+The diagnostic v1 polling run matched the values at all three positions in
+the raw log but failed its regex because it omitted coordinate commas;
+the committed checks correct that test error.
+
+Liquid burner goggles: read-only tank/clock provider implements the exact
+1.7.2 liquid burner tooltip and Create 6.0.10 contained-fluid rows. Duration
+uses the release's strict 20/1200 tick boundaries; creative clocks are read
+only from the matching live incarnation. Scoped 107/107 tests, strict
+Clippy and fresh Additions build passed. The actual-client scenario
+`tests/client/createaddition-burner-goggles.txt` passed 43/43 steps (v2):
+empty capacity, controlled NBT water/ordinary fuel fixtures, 750/1000 and
+500/1000 mB readouts, 4m and 49s clock changes, restored readout after
+restart, omitted clock at expiry, unequipped absence and no render errors.
+All three screenshots inspected: filled, restart (500 mB and 4m), empty.
+V1 passed 41/41 but its immediate restart screenshot missed the HUD;
+v2 adds a live capture window without weakening assertions. The water
+fixture isolates display logic; it is not evidence of water burning.
+Create SHA256 `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+Additions `32DB4E1E2911AED95A434FF1F7481304483AF123848F567D113395670F53AE2D`,
+server `9FD4E46A07C37DCCF5351FD39D2327E2A09801D009CD98289C725E6F623AF21D`,
+harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
+Report `cache/ca-render-final/report-burner-goggles-v2.json`, run
+`6ea854c8f6b34a5cc3cb82a3ca3f1eb1/run-000001a2433ca5d8-2542bcd0449e4251b54fdc6f511e9771`;
+compact evidence `cache/ca-render-final/evidence/burner-goggles-v2/`.
+Rebased on `5bf84d831` with unchanged Create, Additions and SDK sources.
+This run precedes the merged #1947 server/companion lighting fix and
+still shows dark cages/floor holes. Integrated rendering, configured
+capacity and live creative refueling readouts remain to be accepted.
+
+Post-#1947 cake-spout lighting regression: the unchanged committed
+`tests/client/createaddition-cake-spout.txt` passes 111/111 with both
+survival inserts, refusal at 499 mB, exact 500 mB consumption from 501 mB,
+two restarts and both cakes recovered. Four screenshots inspected: the
+first shows normally lit copper spout bodies and continuous floor; the
+last shows the recovered cakes and continuous floor under the depot.
+The active screenshot is misframed after reconnect and the completion
+frame is too close; nozzle/fluid/animation remains #1960, not accepted.
+Server engine tree `2914a49d452cf9fe54f6c7af096b99dbea0570b3` matches
+the merged #1947 source at `5bf84d831`; server SHA256
+`D0067E8C261982602DFF0D34A4ECE4A3F7E7E5BBF5DCE2AA95C28B9E4CFC5F12`,
+Create `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+Additions `32DB4E1E2911AED95A434FF1F7481304483AF123848F567D113395670F53AE2D`,
+companion `573A35ADBF0A5F6D62CBD04D9D1B7379752D26F46B9271005BAB7F5F31817432`,
+harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
+Report `cache/ca-render-final/report-cake-spout-lighting-v1.json`;
+run `c7fbc2c98afa7e4e58613c08a118de4e/run-000001a243557e69-656423bd10174c79bb04a06a09b17d02`,
+compact evidence `cache/ca-render-final/evidence/cake-spout-lighting-v1/`.
+
+Combined camera and lighting rerun (v4): merged scenario #1961 passes
+114/114 using the same retained artifacts and the corrected camera. All
+four frames inspected: both copper bodies and continuous floor visible in
+insufficient, active and completed frames, both outputs recovered. The
+nozzle and visible fluid/filling motion are absent (#1960). Report
+`cache/ca-render-final/report-cake-spout-lighting-v4.json`, compact evidence
+`cache/ca-render-final/evidence/cake-spout-lighting-v4/`. Full run removed
+after evidence was recorded. #1961 merged at `1665ad5b0`.
+
+Electrical machine goggles: the release's inherited generator/stress rows
+and machine energy usage/generated rows are read from the live machine
+and Create kinetic network without holding the machine cache lock across
+the cross-mod lookup. The motor uses configured RPM even when redstone
+inhibits it; alternator output uses effective RPM and stress uses theoretical
+RPM. The pump uses its release minimum and zero-speed exception. No ABI or
+block-state changes. Scoped rustfmt, Clippy with warnings denied, 108/108
+unit tests and DLL build passed. `tests/client/createaddition-power-goggles.txt`
+passes 59/59: motor 2048/60 and 4096/120 SU and FE/t, inhibited 0/120;
+alternator 4096/90 and 8192/180; pump 15, 60 and 0 FE/t. Restart preserves
+all three final readouts; unequipped viewers see no tooltip. Four frames
+inspected: HUD text is visible, the pump body is textured and floor continuous,
+but motor/alternator bodies appear missing with dark partials (#1992).
+This does not establish full model parity. Servo, non-default config and
+contraption readouts remain open.
+Build base `882d7853f`, retained compatible server engine tree `2914a49d452c`,
+server SHA256 `D0067E8C261982602DFF0D34A4ECE4A3F7E7E5BBF5DCE2AA95C28B9E4CFC5F12`,
+Create `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+fresh Additions `6DAD29A3AF283A16D30D780A469C8D1C3B77F4F906684FBD116EA75C192680A4`,
+matching packed DLL `8E6C054064C3A5EA4391CF13D6C612EF2A0EB7964B6DE3BFC11FAA0F46AE22D6`,
+companion `573A35ADBF0A5F6D62CBD04D9D1B7379752D26F46B9271005BAB7F5F31817432`,
+harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
+Report `cache/ca-render-final/report-power-goggles-v1.json`, run
+`fc017e6e468a69f2738b00c03c245e0e/run-000001a24375d182-7d465746aa0b456a96975de43264c0ca`;
+compact evidence `cache/ca-render-final/evidence/power-goggles-v1/`.
+
+Servo goggles extension: the released generator inheritance reports capacity
+from active generated speed and the configured consumption even while idle.
+The same scenario now passes 69/69 with the additional servo: unpowered
+0 SU/60 FE/t, powered 2048 SU/60 FE/t, signed -128 RPM 8192 SU/240 FE/t,
+and the final readout after reconnect/restart. All five screenshots inspected;
+servo and pump bodies textured, floor continuous, motor and alternator body
+defect unchanged (#1992). Changed-package gate selected only createaddition
+and passed all 108 tests and strict Clippy. Scoped DLL build and package:
+Additions SHA256 `61912BD76EC033050CF60E98C71238E1B9244BD871CD8A77B46470656C5700E4`,
+DLL `13F951D69888D5CA95C00436976DCFF945F792044B13825CB71560B3824FDFBF`;
+other retained artifacts as above. Base `bf6295e7d`, no new states.
+Report `cache/ca-render-final/report-servo-goggles-v1.json`, compact evidence
+`cache/ca-render-final/evidence/servo-goggles-v1/`; run
+`fc017e6e468a69f2738b00c03c245e0e/run-000001a2438dea0d-ec4de140da1243d4a544ce935ed494ae`
+was removed after preserving its evidence. Current-main integration and
+non-default configuration still need their own runs.
+
+Tesla recipe goggles: the 1.7.2 observation clock uses the integer average
+of the last twenty recipe debits, including zero samples. Store the bounded
+history alongside the proposed debit and validate process epoch, block
+incarnation and recipe generation before displaying. No added states or
+ABI changes. Changed-package gate selects createaddition, 108/108 tests
+and strict Clippy passed. `tests/client/createaddition-tesla-goggles.txt`
+passes 52/52: actual survival book insertion, absent idle tooltip, stalled
+infinity, active 2m, exhausted infinity, exactly 36,000 FE consumed, reset
+progress on restart and no tooltip when unequipped. All three screenshots
+inspected: textured coil, cyan clock and powered spark geometry. Exact
+selection shape and full animation parity remain open. Base `1665ad5b0`;
+fresh Additions SHA256 `CDBF5213CB9A688A5FC5D11DBFA1A0B50928A29801E3FEA5B285F2903E1183AA`,
+DLL `D4BB73B27D0EE6F647C235062815FE0AF0BE4C8C89FB4A3E75D2CD12655EA0FB`,
+other retained server/Create/companion/harness artifacts as above. Report
+`cache/ca-render-final/report-tesla-goggles-v1.json`, compact evidence
+`cache/ca-render-final/evidence/tesla-goggles-v1/`. Full run removed after
+archiving. Current integrated main refresh remains outstanding.
+
+Stationary connector goggles: the 1.7.2 connector, large connector and
+small light connector expose the release's mode and actual shared network
+pushed FE for the current tick, using read-only graph inspection. The
+provider refuses a stale endpoint/topology rather than rebuilding it.
+Changed-package gate passed all 108 tests and strict Clippy. Actual-client
+`tests/client/createaddition-connector-goggles.txt` v8 passed 71/71: all
+three unlinked providers, survival copper spool linking, zero usage before
+charging, powered light and pull connector each reporting 1 FE/t, passive
+and push modes, restart, source removal returning to zero and unequipped
+absence. Earlier v1-v4 failed HUD assertions; v5-v7 could not acquire the
+graphical slot. V8 adds separate unlinked/linked observations and waits for
+the actual powered block state before asserting the active readout; the
+run does not isolate the earlier failure's cause from the server change.
+All four frames inspected: correct live rows and textured connectors on a
+continuous floor, but cube outlines and detached wire tips remain (#1370).
+Relay bank selection requires the shared hit-position extension #1996.
+No new block states or ABI changes. Source `8b5e44e9a` with the strengthened
+scenario, retained server tree `90a39ee29555` SHA256
+`F97813ED9E16274A25E7B93B92B3FB3A76B4495ADB8954BB80322D6D44324653`,
+Create `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+Additions `90D8D5104230FD066B0006AC32BC00F080B71E70EC0A0E12B6088C2855A5C945`,
+matching packed DLL `F4EA21B91904F4CCD9BEE1FAEB41132A431260C648CF6F149C7EBA3470CE5CA7`,
+harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`.
+Report `cache/ca-render-final/report-connector-goggles-v8.json`, run
+`6be51fde547c2106f2dab7515bf1b5f3/run-000001a243c56500-269d6e46d00944729ceca1bb694094a2`;
+compact evidence `cache/ca-render-final/evidence/connector-goggles-v8/`.
+This is compatible retained-artifact acceptance, not the final integrated
+current-main release run.

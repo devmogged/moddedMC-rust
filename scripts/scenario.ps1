@@ -7,7 +7,8 @@
 #   datapack <path> <name>   copy an existing fixture directory into world/datapacks before start
 #   start                    start the server and wait until it is ready
 #   start-crash <boundary>   start with an opt-in host crash injection point
-#   await-crash              require the injected process to exit unsuccessfully
+#   recover-crash <boundary> start and require a crash during startup recovery
+#   await-crash [seconds]    require the injected process to exit unsuccessfully (default 15s)
 #   cmd <console line>       send a console line
 #   wait <seconds>
 #   expect <regex>           fail unless a log line since the previous expect/start matches
@@ -100,7 +101,7 @@ function Resolve-RepoPath([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
 }
 
-function Start-Server([string]$CrashBoundary = '') {
+function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery) {
     $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $Exe), $ExeArgs)
     $psi.WorkingDirectory = $RunDir
     $psi.UseShellExecute = $false
@@ -122,8 +123,33 @@ function Start-Server([string]$CrashBoundary = '') {
     # Expectations after a start search from its first line: mods may register before "Started server".
     $first = $script:all.Count
     $script:cursor = $first
-    $script:p.Start() | Out-Null
+    if ($CrashBoundary -and [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+        # Windows normally shows a crash-reporting dialog after abort(). An
+        # injected crash must exit unattended. The child inherits the error
+        # mode; restore the runner's mode immediately after spawning it.
+        if (-not ('ScenarioCrashErrorMode' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System.Runtime.InteropServices;
+public static class ScenarioCrashErrorMode {
+    [DllImport("kernel32.dll")]
+    public static extern uint GetErrorMode();
+    [DllImport("kernel32.dll")]
+    public static extern uint SetErrorMode(uint mode);
+}
+'@
+        }
+        $previousMode = [ScenarioCrashErrorMode]::GetErrorMode()
+        try {
+            [void][ScenarioCrashErrorMode]::SetErrorMode($previousMode -bor 0x0002) # SEM_NOGPFAULTERRORBOX
+            $script:p.Start() | Out-Null
+        } finally {
+            [void][ScenarioCrashErrorMode]::SetErrorMode($previousMode)
+        }
+    } else {
+        $script:p.Start() | Out-Null
+    }
     $script:p.BeginOutputReadLine(); $script:p.BeginErrorReadLine()
+    if ($DuringRecovery) { return }
     $deadline = (Get-Date).AddSeconds(600)  # a new .jar in mods/ is converted on the first start
     while ((Get-Date) -lt $deadline -and -not $script:p.HasExited) {
         Start-Sleep -Milliseconds 100
@@ -207,11 +233,11 @@ try {
                 Copy-Item -LiteralPath $sourcePath -Destination $destination -Recurse
             }
             'start' { Start-Server }
-            'start-crash' {
-                if ($arg -notmatch '^(host_before_durable_commit|host_after_durable_commit|player_before_save_replace|host_before_checkpoint_retirement|host_before_drop_entity_persist|host_after_drop_entity_persist|host_after_drop_retirement)$') {
+            { $_ -in 'start-crash', 'recover-crash' } {
+                if ($arg -notmatch '^(host_before_durable_commit|host_after_durable_commit|player_before_save_replace|host_before_checkpoint_retirement|host_before_drop_entity_persist|host_after_drop_entity_persist|host_after_drop_retirement|host_before_transfer_commit|host_after_transfer_commit|host_before_transfer_retirement)$') {
                     throw "unknown crash boundary: $arg"
                 }
-                Start-Server $arg
+                Start-Server $arg -DuringRecovery:($_ -eq 'recover-crash')
             }
             'cmd' { $script:p.StandardInput.WriteLine($arg) }
             'botstart' {
@@ -304,12 +330,20 @@ try {
             }
             { $_ -in 'crash', 'await-crash' } {
                 if (-not $script:p) { throw 'no scenario server' }
+                $exitSeconds = 15
+                if ($_ -eq 'await-crash' -and $arg) {
+                    if (-not [int]::TryParse($arg, [ref]$exitSeconds) -or $exitSeconds -lt 1 -or $exitSeconds -gt 300) {
+                        throw 'await-crash timeout must be an integer from 1 to 300 seconds'
+                    }
+                }
                 if ($_ -eq 'crash') {
                     if ($script:p.HasExited) { throw 'cannot crash a stopped server' }
                     $script:p.Kill()
                 }
-                if (-not $script:p.WaitForExit(15000)) { throw 'crashed server did not exit' }
+                if (-not $script:p.WaitForExit($exitSeconds * 1000)) { throw 'crashed server did not exit' }
+                $script:p.WaitForExit() # drain asynchronous output, including the injection marker
                 if ($_ -eq 'await-crash' -and $script:p.ExitCode -eq 0) { throw 'server exited normally instead of crashing' }
+                Write-Host "  server exited with $($script:p.ExitCode)"
                 foreach ($bot in $bots.Values) {
                     if (-not $bot.HasExited) { $bot.Kill() }
                     if (-not $bot.WaitForExit(10000)) { throw 'disconnected bot did not exit' }

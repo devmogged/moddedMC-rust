@@ -1,32 +1,144 @@
+# Quark 4.1-489: real crosshair, bead variants and measurement path.
 seed 12345
-area -2 145 -1 5 155 7
+area -8 145 -8 12 158 12
+properties gamemode=creative
+properties save-player-data=true
 start
 cmd difficulty peaceful
 cmd time set noon
 cmd weather clear
-cmd fill -2 149 -1 5 155 7 minecraft:air
-cmd fill -2 148 -1 5 148 7 minecraft:smooth_stone
+cmd fill -8 149 -8 12 157 12 minecraft:air
+cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
 cmd setblock 0 151 4 minecraft:stone
 cmd setblock 2 151 4 minecraft:stone
-
+cmd setblock 2 152 3 minecraft:stone
 client join
 client wait_resource_pack
-cmd give TestClient quark:abacus 1
-client wait_ticks {"ticks":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with quark:abacus
+cmd item replace entity TestClient hotbar.1 with quark:abacus
+cmd item replace entity TestClient hotbar.2 with minecraft:stone
+client-step 10 wait_ticks {"ticks":10}
 client hotbar_select {"slot":0}
 client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":-14.5}
-client use
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,4]}}
+client assert_measurement {"expected":{"label":"","model":"","outline":false},"held_model":"quark:abacus"}
+client-step 10 use {"ticks":1}
+client-step 10 assert_measurement {"expected":{"label":"1","model":"quark:moddedmc/measurement/abacus/0","outline":true},"held_model":"quark:moddedmc/measurement/abacus/0"}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
-client wait_ticks {"ticks":5}
-client wait_ticks {"ticks":2}
-client screenshot {"name":"abacus-bound","hide_hud":false}
-
-client camera {"pos":[0.5,149,0.5],"yaw":-26.565,"pitch":-12.7}
-client use
+expect \[I;\s*0,\s*151,\s*4\]
+client look_at {"pos":[2.5,151.5,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[2,151,4]}}
+client assert_measurement {"expected":{"label":"3","model":"quark:moddedmc/measurement/abacus/2","outline":true},"held_model":"quark:moddedmc/measurement/abacus/2"}
+live 60000
+client screenshot {"name":"abacus-live-horizontal","hide_hud":false}
+freeze
+client look_at {"pos":[2.5,152.5,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[2,152,3]}}
+client assert_measurement {"expected":{"label":"5","model":"quark:moddedmc/measurement/abacus/4","outline":true},"held_model":"quark:moddedmc/measurement/abacus/4"}
+live 60000
+client screenshot {"name":"abacus-live-three-axis","hide_hud":false}
+freeze
+# A separate unbound stack must never inherit the first stack's anchor.
+client hotbar_select {"slot":1}
+client assert_measurement {"expected":{"label":"","model":"","outline":false},"held_model":"quark:abacus"}
+client hotbar_select {"slot":0}
+client assert_measurement {"expected":{"label":"5","outline":true}}
+client look_at {"yaw":180,"pitch":0}
+client assert_pick {"expected":null}
+client assert_measurement {"expected":{"label":"","model":"","outline":false},"held_model":"quark:abacus"}
+# Real block reach: the same target is a miss with reduced reach.
+client look_at {"pos":[0.5,151.5,4.5]}
+cmd gamemode survival TestClient
+cmd attribute TestClient minecraft:block_interaction_range base set 2
+client-step 20 wait_ticks {"ticks":20}
+client assert_pick {"expected":null}
+client assert_measurement {"expected":{"label":"","model":"","outline":false}}
+cmd attribute TestClient minecraft:block_interaction_range base set 8
+client-step 20 wait_ticks {"ticks":20}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,4]}}
+client assert_measurement {"expected":{"label":"1","outline":true}}
+# Torch has an outline but no collision box.
+cmd setblock 0 150 2 minecraft:stone
+cmd setblock 0 151 2 minecraft:torch
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,151.3,2.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,2]}}
+client assert_measurement {"expected":{"label":"3","outline":true},"held_model":"quark:moddedmc/measurement/abacus/2"}
+cmd setblock 0 151 2 minecraft:air
+cmd setblock 0 150 2 minecraft:air
+cmd difficulty normal
+cmd summon minecraft:ravager 0.5 149 2.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1026]}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,151.0,2.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client assert_measurement {"expected":{"label":"","model":"","outline":false},"held_model":"quark:abacus"}
+cmd kill @e[type=minecraft:ravager]
+cmd difficulty peaceful
+cmd gamemode creative TestClient
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,151.5,4.5]}
+client assert_measurement {"expected":{"label":"1","outline":true}}
+# Main hand wins, including an unbound measurement tool.
+cmd item replace entity TestClient weapon.offhand with quark:abacus[minecraft:custom_data={"quark:bounds_pos":[I;0,151,4]}]
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":1}
+client assert_measurement {"expected":{"label":"","model":"","outline":false}}
+client hotbar_select {"slot":2}
+client assert_measurement {"expected":{"label":"1","outline":true},"held_model":"quark:moddedmc/measurement/abacus/0","offhand":true}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+client assert_measurement {"expected":{"label":"","model":"","outline":false}}
+# Boundary and over-limit values select distinct released variants.
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with quark:abacus[minecraft:custom_data={"quark:bounds_pos":[I;-47,151,4]}]
+client-step 10 assert_measurement {"expected":{"label":"48","outline":true},"held_model":"quark:moddedmc/measurement/abacus/47"}
+cmd item replace entity TestClient hotbar.0 with quark:abacus[minecraft:custom_data={"quark:bounds_pos":[I;-50,151,4]}]
+client-step 10 assert_measurement {"expected":{"label":"48+","outline":true},"held_model":"quark:moddedmc/measurement/abacus/48"}
+live 60000
+client screenshot {"name":"abacus-capped","hide_hud":false}
+freeze
+# Release second click clears the persistent anchor and all presentation.
+client-step 10 use {"ticks":1}
+client-step 10 assert_measurement {"expected":{"label":"","model":"","outline":false},"held_model":"quark:abacus"}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
-client wait_ticks {"ticks":5}
-client wait_ticks {"ticks":2}
-client screenshot {"name":"abacus-measured","hide_hud":false}
-client assert_model {"pos":[0,151,4],"expected":"minecraft:block/stone"}
-client assert_model {"pos":[2,151,4],"expected":"minecraft:block/stone"}
+expect \[I;\s*0,\s*-999,\s*0\]
+client-step 10 use {"ticks":1}
+client-step 10 assert_measurement {"expected":{"label":"1","outline":true}}
+# A different dimension must discard the previous frame.
+cmd execute in minecraft:the_nether run forceload add 0 0
+tick 60
+cmd execute in minecraft:the_nether run fill 0 100 0 6 105 6 minecraft:air
+cmd execute in minecraft:the_nether run fill 0 99 0 6 99 6 minecraft:stone
+cmd execute in minecraft:the_nether run tp TestClient 0.5 100 0.5 0 0
+client wait_position {"pos":[0.5,100,0.5],"tolerance":0.2,"timeout_ms":60000}
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client wait_chunks
+client look_at {"yaw":0,"pitch":0}
+client assert_pick {"expected":null}
+client assert_measurement {"expected":{"label":"","model":"","outline":false},"held_model":"quark:abacus"}
+cmd execute in minecraft:overworld run tp TestClient 0.5 149 0.5 180 0
+client wait_position {"pos":[0.5,149,0.5],"tolerance":0.2,"timeout_ms":60000}
+client wait_chunks
+client look_at {"pos":[0.5,151.5,4.5]}
+client assert_measurement {"expected":{"label":"1","outline":true}}
+live 120000
+client disconnect
+client assert_measurement {"expected":{"label":"","model":"","outline":false}}
+client wait_ticks {"ticks":800,"timeout_ms":100000}
+expect TestClient left the game
+freeze
+client reconnect
+client wait_resource_pack
+live 60000
+client camera {"pos":[0.5,149,0.5],"yaw":180,"pitch":0}
+freeze
+client hotbar_select {"slot":0}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
+expect \[I;\s*0,\s*151,\s*4\]
+client assert_measurement {"expected":{"label":"","model":"","outline":false},"held_model":"quark:abacus"}
+client look_at {"pos":[0.5,151.5,4.5]}
+client assert_measurement {"expected":{"label":"1","outline":true},"held_model":"quark:moddedmc/measurement/abacus/0"}
+client assert_no_render_errors
 stop

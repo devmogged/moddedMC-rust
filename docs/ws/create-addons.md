@@ -57,7 +57,7 @@ restart. Native scenario and generated resource pack audit pass. The cage
 now has a 38-face conversion of the released OBJ, and all three heat-state
 cage display IDs resolve in the real client. After #1384 and #1487 the
 46-step client scenario passes, including restart and render diagnostics.
-Shared carrier shape gaps (#1370), scrolling flames and local tracking remain.
+Shared carrier shape gaps (#1370) and local tracking remain.
 The two rod groups
 now use converted release cuboids and heat textures with the source bobbing
 offsets. Fresh/restart scenario verifies animated position, heat changes and
@@ -286,6 +286,15 @@ and after restart; both screenshots show its name and held item. Cage and
 texture parity remain separate work.
 Shared heat/pipe interfaces, arm integration, extra fluids and client checks
 remain pending.
+
+W1 liquid burner scrolling flame: 24 released OBJ quads per heat variant,
+full-bright mesh descriptors and source UV scroll rates. Fresh/two-restart
+visual-entity scenario passes flame activation, heat transition, removal,
+restoration and cleanup. The updated retained host emits the descriptors,
+and the strict #1259 real-client probe passes 102/102 with actual 24-quad
+full-bright submissions, release textures, changing UVs and cleanup.
+All six frames inspected; carrier gaps and viewer-local tracking remain.
+No new states; see release ledger.
 
 W1 shared heat: Create's `create:heat` v1 table accepts exact heater state
 declarations. Liquid burners drive real heated/superheated basin recipes and
@@ -879,3 +888,5 @@ W3 printer configuration (#69, #1710): fresh CEI debug package built at 4595dddc
 W3 CMR cooler fuel effects (#69): released 1.2.1-fix1 regular/special fuel bursts emit 20 snowflakes/50 snowballs to the interacting player only, with released sound choices, pitch and ambient dust/cold particle behavior. Integrated v1 caught a timing race in the random ambient-particle probe; v2 retains the exact assertions and observes ambient packets for three seconds. Fresh/restart fuel effects and cooler-head scenarios both passed (run/cmr-cooler-fuel-effects-integrated-v2/scenario.log and run/cmr-cooler-head-integrated-v2/scenario.log). Real client 39/39, all three frames inspected: regular snowflake burst around the lit white head, special ice burst around the lit orange head, and restored lit freezing head/ambient particles after restart. Report target/client-runs/28d477ec08b35c5cae74e0464dfb91cc/run-000001a24138430e-b9a6af0b41424894aba10c06615c7980/report.json. CMR 556428 bytes SHA256 6E2A2A6B883189EDE4F75501C32BF3F9AABB8FBAD5062EB43CEC86215AC895BB; Create 412E41601FAB2C5C7AD469239177F4BDAFBF79ED76C14D8129E86FF6E7D3D59F; server 357c113fa37b SHA256 BEEBC9894B736A643E1BE718046A09F6C24EE2E390F0AE54AA22AFB31B05CC72. No new states; viewer-local facing, contraption projection and scrolling flame remain open.
 
 W3 CMR Block Spout nozzle (#69): release 1.2.1-fix1 BlockSpoutRenderer stationary top, middle and moving bottom partials, squeeze curve and cleanup; no new states. Negative scenario on pre-change package fails the three-display and bottom-position probes. Positive first run proved the nozzle motion but serialized 100d rather than 100.0d; corrected assertion accepts both exact representations. Full server scenario passed run/cmr-spout-visuals-server-v2/scenario.log, including pump fill/drain, exact cost, restart and cleanup. Actual client 75/75 passed, all four frames inspected: stationary nozzle, extension and water splash, grass result and retracted nozzle after restart. Dark nozzle parts and absent tank fluid box remain visual gaps (#1472 and #926). Report target/client-runs/e84316dc2993af47cda1d5f734ac6a81/run-000001a2414634fc-cb0ff69d0fba4d0688e408c9b967ec75/report.json. CMR SHA256 8C617AF91946562D51D383758E18638E0F7AFCFEC09F349856E4CBA60BDBC5F6, Create 412E41601FAB2C5C7AD469239177F4BDAFBF79ED76C14D8129E86FF6E7D3D59F, server 357c113fa37b SHA256 BEEBC9894B736A643E1BE718046A09F6C24EE2E390F0AE54AA22AFB31B05CC72.
+
+W3 overflow display lighting (#1472, #1947): the real client passed 47/47 steps on the d6eea6aea Windows preview, with the final test at 49038eae6. Server SHA256 4C9BE39B514CD5644736F2B6325015D5EA52F0B0DB89C83C43F85F5EC64364BF, Create 94DE259708B91747C87DF32D174D73630E8A61AA95FF9EEA0DDA77B2CE88798E, CEI 4408D1B9417B2D4C1E951E1D291E675F48349544C0DD7A3FB4105DF70C307068; harness 3EEB61743B1C09103AA3F4FCD4D1692D60C147045E439ED5164313D1CE5C51FD. All three exact display models report skylight 15 outdoors, 0 in a sealed room, and 15 after reopening/restart. Inspected both terrain-ready screenshots: printer, drain and grinder textured, smooth-stone floor continuous beneath and around them. No renderer errors. Report cache/cei-reference/cei-overflow-d6eea6a-client-v2.json, run-000001a242d89779-883e4d7c29244aeabd317fafe7b87532. The enclosed screenshot was rejected by the blank-frame guard in v1; v2 preserves the numeric zero-light assertions and captures after reopening. Rebased onto 872e8db65; production fix and fixture unchanged, upstream adds unrelated host content registration. Final integrated preview/CI remains pending. Quark slab and other overflow variants need their own targeted regression.

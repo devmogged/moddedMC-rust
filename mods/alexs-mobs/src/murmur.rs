@@ -124,7 +124,6 @@ struct State {
     extended: bool,
     angry: bool,
     emerge: [f64; 3],
-    orphan_ticks: u8,
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
@@ -194,6 +193,9 @@ fn toward(from: [f64; 3], to: [f64; 3], speed: f64) -> [f64; 3] {
 }
 fn alive(e: Entity<'_>) -> bool {
     e.flags() & entities::ENTITY_ALIVE != 0
+}
+fn orphan_expired(age: Option<i32>) -> bool {
+    age.is_some_and(|age| age > 20)
 }
 fn partner(world: World<'_>, e: Entity<'_>, s: &State, kind: &str) -> Option<i32> {
     let m = mobs::require().ok()?;
@@ -330,7 +332,6 @@ fn head_tick(world: World<'_>, e: Entity<'_>) {
     let linked = partner(world, e, &s, KIND);
     choose_target(world, e, linked);
     if let Some(id) = linked {
-        s.orphan_ticks = 0;
         es.with_entity(world, id, |body| {
             if !alive(body) {
                 ai.set_target(world, e, None);
@@ -371,12 +372,9 @@ fn head_tick(world: World<'_>, e: Entity<'_>) {
                 });
             }
         });
-    } else {
-        s.orphan_ticks = s.orphan_ticks.saturating_add(1);
-        if s.orphan_ticks > 20 {
-            e.discard();
-            return;
-        }
+    } else if orphan_expired(e.age()) {
+        e.discard();
+        return;
     }
     if let Ok(p) = mobs::require_presentation() {
         p.set(
@@ -786,6 +784,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn orphaned_head_grace_period_uses_entity_age() {
+        assert!(!orphan_expired(Some(0)));
+        assert!(!orphan_expired(Some(20)));
+        assert!(orphan_expired(Some(21)));
+        assert!(orphan_expired(Some(200)));
+        assert!(!orphan_expired(None));
+    }
     #[test]
     fn kimono_adds_two_blocks_of_both_reach_attributes_when_worn() {
         use fastnbt::Value;

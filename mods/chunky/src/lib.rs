@@ -300,6 +300,9 @@ enum Event {
 }
 
 fn launch(chunks: Chunks, world: &str, selection: Selection, skip: u64) -> bool {
+    let Ok(tickets) = chunks::require_tickets(env!("CARGO_PKG_NAME")) else {
+        return false;
+    };
     let mut tasks = lock(&TASKS);
     if tasks.stopping || tasks.running.contains_key(world) {
         return false;
@@ -322,7 +325,7 @@ fn launch(chunks: Chunks, world: &str, selection: Selection, skip: u64) -> bool 
     let worker = task.clone();
     if let Err(err) = thread::Builder::new().name("chunky".into()).spawn(move || {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run(chunks, &worker, &receive)
+            run(chunks, tickets, &worker, &receive)
         }))
         .is_err()
         {
@@ -502,7 +505,7 @@ fn save_task(task: &Task, prefix: u64) {
     }
 }
 
-fn run(chunks: Chunks, task: &Task, receive: &Receiver<Event>) {
+fn run(chunks: Chunks, tickets: chunks::ChunkTickets, task: &Task, receive: &Receiver<Event>) {
     let total = task.total.load(Relaxed);
     let mut sent = task.resumed_at.min(total);
     task.done.store(sent, Relaxed);
@@ -530,7 +533,12 @@ fn run(chunks: Chunks, task: &Task, receive: &Receiver<Event>) {
                 continue;
             }
             let events = task.events.clone();
+            let Some(ticket) = tickets.acquire(&task.world, pos.0, pos.1, 0, false) else {
+                task.stopping.store(true, Relaxed);
+                break;
+            };
             if !chunks.ensure_generated(&task.world, pos.0, pos.1, move |generated| {
+                drop(ticket);
                 let _ = events.send(Event::Chunk { index, generated });
             }) {
                 task.stopping.store(true, Relaxed);
@@ -647,6 +655,7 @@ struct Chunky(OnceLock<Interfaces>);
 
 impl Mod for Chunky {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        chunks::require_tickets(env!("CARGO_PKG_NAME"))?;
         let interfaces = Interfaces {
             world: world::require()?,
             chunks: chunks::require()?,

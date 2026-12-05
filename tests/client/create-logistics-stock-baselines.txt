@@ -1,0 +1,80 @@
+# Factory promises survive loss of the last live inventory observer; a subsequent observed arrival clears them.
+seed 12345
+area -9 97 -9 10 110 10
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -9 97 -9 10 110 10 minecraft:air
+cmd fill -9 99 -9 10 99 10 minecraft:stone
+cmd setblock -5 100 -5 minecraft:chest
+cmd setblock -5 100 -4 create:packager[facing=south,powered=false]
+cmd setblock -5 101 -4 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 0 100 -5 minecraft:chest
+cmd setblock 0 100 -4 create:packager[facing=south,powered=false]
+cmd setblock 0 101 -4 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 5 100 -5 minecraft:chest
+cmd setblock 5 100 -4 create:packager[facing=south,powered=false]
+cmd setblock 5 101 -4 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 8 100 -5 minecraft:chest
+cmd setblock 8 100 -4 create:packager[facing=south,powered=false]
+cmd setblock 8 101 -4 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd item replace block -5 100 -5 container.0 with minecraft:iron_ingot 10
+cmd item replace block 0 100 -5 container.0 with minecraft:gold_ingot 2
+cmd setblock -5 100 0 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock -3 100 0 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock -1 100 0 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+tick 20
+cmd data merge block -5 101 -4 {Freq:[I;1,2,3,4]}
+cmd data merge block 0 101 -4 {Freq:[I;5,6,7,8]}
+cmd data merge block 5 101 -4 {Freq:[I;9,10,11,12]}
+cmd data merge block 8 101 -4 {Freq:[I;9,10,11,12]}
+cmd data merge block -5 100 0 {bottom_left:{Freq:[I;1,2,3,4],Filter:{id:"minecraft:iron_ingot",count:1},UpTo:1b,FilterAmount:0,Targeting:[{pos:[I;-1,100,0],slot:"bottom_left"}]}}
+cmd data merge block -3 100 0 {bottom_left:{Freq:[I;5,6,7,8],Filter:{id:"minecraft:gold_ingot",count:1},UpTo:1b,FilterAmount:0,Targeting:[{pos:[I;-1,100,0],slot:"bottom_left"}]}}
+cmd data merge block -1 100 0 {bottom_left:{Freq:[I;9,10,11,12],Filter:{id:"minecraft:diamond",count:1},UpTo:1b,FilterAmount:1,RecipeOutput:1,RecipeAddress:"Factory",Timer:0,TargetedBy:[{position:{pos:[I;-5,100,0],slot:"bottom_left"},amount:2,arrow_bending:-1},{position:{pos:[I;-3,100,0],slot:"bottom_left"},amount:3,arrow_bending:-1}]}}
+tick 40
+cmd data get block -1 100 0 bottom_left.LastPromised
+expect following block data: 0$
+cmd item replace block 0 100 -5 container.0 with minecraft:gold_ingot 10
+cmd data merge block -1 100 0 {bottom_left:{Timer:0}}
+tick 120
+cmd data get block -1 100 0 bottom_left.LastPromised
+expect following block data: 1$
+client join
+client wait_resource_pack
+client camera {"pos":[-1.5,100,4.5],"yaw":180,"pitch":12}
+client wait_chunks
+client screenshot {"name":"factory-promise-before-restart","hide_hud":true}
+client disconnect
+restart
+cmd time set noon
+cmd weather clear
+client reconnect
+client wait_resource_pack
+client camera {"pos":[-1.5,100,4.5],"yaw":180,"pitch":12}
+client wait_chunks
+tick 60
+cmd data get block -1 100 0 bottom_left.LastPromised
+expect following block data: 1$
+cmd setblock 5 100 -4 minecraft:air
+tick 40
+cmd data get block 5 101 -4 Freq
+expect following block data:.*9, 10, 11, 12
+cmd item replace block 5 100 -5 container.0 with minecraft:diamond 1
+cmd setblock 5 100 -4 create:packager[facing=south,powered=false]
+tick 80
+cmd data get block -1 100 0 bottom_left.LastLevel
+expect following block data: 1$
+cmd data get block -1 100 0 bottom_left.LastPromised
+expect following block data: 1$
+client screenshot {"name":"factory-promise-retained","hide_hud":true}
+cmd item replace block 5 100 -5 container.0 with minecraft:diamond 2
+tick 80
+cmd data get block -1 100 0 bottom_left.LastPromised
+expect following block data: 0$
+cmd data get block -1 100 0 bottom_left.Satisfied
+expect following block data: 1b$
+client screenshot {"name":"factory-promise-observed-arrival","hide_hud":true}
+client assert_no_render_errors
+stop

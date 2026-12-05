@@ -1,0 +1,60 @@
+use std::{ptr, sync::Arc};
+
+use moddedmc_api::abi::{self, Str, WorldRef};
+use pumpkin_core::{block::blocks::tnt::TNTBlock, entity::EntityBase, world::World};
+use pumpkin_data::{FacingExt, block_properties::Facing, item_stack::ItemStack};
+use pumpkin_nbt::Nbt;
+use pumpkin_util::math::position::BlockPos;
+
+pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
+    size: size_of::<abi::ProjectileWorldV1>(),
+    register_dispense: crate::content::register_dispense,
+    prime_tnt,
+    spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
+};
+
+pub fn dispense(world: &Arc<World>, position: &BlockPos, facing: Facing, stack: &ItemStack) -> u8 {
+    let Some(callback) = crate::content::dispenser_callback(stack.item.id) else {
+        return 0;
+    };
+    let Some(saved) = stack.to_nbt() else {
+        return 0;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return 0;
+    }
+    // SAFETY: world and saved stack are borrowed for the synchronous callback.
+    unsafe {
+        callback(
+            ptr::from_ref(world.as_ref()).cast(),
+            crate::native::pos(*position),
+            facing.to_block_direction() as u8,
+            Str::new(&bytes),
+        )
+    }
+}
+
+unsafe extern "C" fn prime_tnt(raw: WorldRef, position: abi::Pos, fuse: u32, igniter: i32) -> bool {
+    // SAFETY: world is borrowed for the call.
+    let Some(world) = (unsafe { crate::content::world(raw) }).and_then(crate::content::shared)
+    else {
+        return false;
+    };
+    let position = crate::content::block_pos(position);
+    if !(1..=i16::MAX as u32).contains(&fuse)
+        || world.get_block_state_id_if_loaded(&position).is_none()
+    {
+        return false;
+    }
+    let owner = world.get_entity_by_id(igniter);
+    if igniter != -1 && owner.is_none() {
+        return false;
+    }
+    TNTBlock::prime_by_with_fuse(
+        &world,
+        &position,
+        fuse,
+        owner.as_deref().map(EntityBase::get_entity),
+    )
+}

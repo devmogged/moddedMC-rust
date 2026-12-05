@@ -1,0 +1,352 @@
+# CLIENT-CHECKS #270: fixed-camera stone palette model/state/restart subset.
+# Shape assertions use exact generated item-display identities for states projected through empty carriers.
+# Model IDs derive from mods/quark/src/stone_palette.rs and host wall_item.
+# Supply permitted Quark 4.1-489 assets. These fixtures intentionally provision
+# states by console; crafting/stonecutter, mining, placement and visual parity
+# remain independent acceptance checks. Inspect the captured images.
+seed 12345
+area -10 145 -10 10 158 66
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -9 150 -10 9 155 66 minecraft:air
+cmd fill -9 149 -10 9 149 66 minecraft:stone
+# Keep the wet sample rows isolated from the dry camera paths. Invisible
+# barriers two blocks away preserve the sample's immediate neighbors.
+cmd fill -9 150 10 9 150 10 minecraft:barrier
+cmd fill -9 150 14 9 150 14 minecraft:barrier
+cmd fill -9 150 11 -9 150 13 minecraft:barrier
+cmd fill 9 150 11 9 150 13 minecraft:barrier
+cmd fill -9 150 22 9 150 22 minecraft:barrier
+cmd fill -9 150 26 9 150 26 minecraft:barrier
+cmd fill -9 150 23 -9 150 25 minecraft:barrier
+cmd fill 9 150 23 9 150 25 minecraft:barrier
+cmd fill -9 150 46 9 150 46 minecraft:barrier
+cmd fill -9 150 50 9 150 50 minecraft:barrier
+cmd fill -9 150 47 -9 150 49 minecraft:barrier
+cmd fill 9 150 47 9 150 49 minecraft:barrier
+cmd fill -9 150 58 9 150 58 minecraft:barrier
+cmd fill -9 150 62 9 150 62 minecraft:barrier
+cmd fill -9 150 59 -9 150 61 minecraft:barrier
+cmd fill 9 150 59 9 150 61 minecraft:barrier
+
+# calcite-bricks
+cmd setblock -7 150 0 quark:calcite_bricks
+cmd setblock -5 150 0 quark:chiseled_calcite_bricks
+cmd setblock -3 150 0 quark:calcite_pillar[axis=y]
+cmd setblock -1 150 0 quark:calcite_pillar[axis=x]
+cmd setblock 1 150 0 quark:calcite_pillar[axis=z]
+cmd setblock 3 150 0 quark:calcite_bricks_slab[type=bottom,waterlogged=false]
+cmd setblock 5 150 0 quark:calcite_bricks_slab[type=top,waterlogged=false]
+cmd setblock 7 150 0 quark:calcite_bricks_slab[type=double,waterlogged=false]
+
+# calcite-shapes
+cmd setblock -7 150 12 quark:calcite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock -5 150 12 quark:calcite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock -4 150 12 minecraft:cobblestone_wall
+cmd setblock -2 150 12 minecraft:stone
+cmd setblock -3 150 12 quark:calcite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+
+# calcite-raw-polished
+cmd setblock -7 150 24 quark:polished_calcite
+cmd setblock -5 150 24 quark:calcite_slab[type=bottom,waterlogged=false]
+cmd setblock -3 150 24 quark:calcite_slab[type=double,waterlogged=false]
+cmd setblock -1 150 24 quark:calcite_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 1 150 24 quark:polished_calcite_slab[type=top,waterlogged=false]
+cmd setblock 3 150 24 quark:polished_calcite_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock 4 150 24 minecraft:cobblestone_wall
+cmd setblock 6 150 24 minecraft:stone
+cmd setblock 5 150 24 quark:calcite_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+
+# dripstone-bricks
+cmd setblock -7 150 36 quark:dripstone_bricks
+cmd setblock -5 150 36 quark:chiseled_dripstone_bricks
+cmd setblock -3 150 36 quark:dripstone_pillar[axis=y]
+cmd setblock -1 150 36 quark:dripstone_pillar[axis=x]
+cmd setblock 1 150 36 quark:dripstone_pillar[axis=z]
+cmd setblock 3 150 36 quark:dripstone_bricks_slab[type=bottom,waterlogged=false]
+cmd setblock 5 150 36 quark:dripstone_bricks_slab[type=top,waterlogged=false]
+cmd setblock 7 150 36 quark:dripstone_bricks_slab[type=double,waterlogged=false]
+
+# dripstone-shapes
+cmd setblock -7 150 48 quark:dripstone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock -5 150 48 quark:dripstone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock -4 150 48 minecraft:cobblestone_wall
+cmd setblock -2 150 48 minecraft:stone
+cmd setblock -3 150 48 quark:dripstone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+
+# dripstone-raw-polished
+cmd setblock -7 150 60 quark:polished_dripstone
+cmd setblock -5 150 60 quark:dripstone_block_slab[type=bottom,waterlogged=false]
+cmd setblock -3 150 60 quark:dripstone_block_slab[type=double,waterlogged=false]
+cmd setblock -1 150 60 quark:dripstone_block_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 1 150 60 quark:polished_dripstone_slab[type=top,waterlogged=false]
+cmd setblock 3 150 60 quark:polished_dripstone_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+cmd setblock 4 150 60 minecraft:cobblestone_wall
+cmd setblock 6 150 60 minecraft:stone
+cmd setblock 5 150 60 quark:dripstone_block_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,0],"expected":"quark:block/calcite_bricks"}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/chiseled_calcite_bricks"}
+cmd execute if block -3 150 0 quark:calcite_pillar[axis=y]
+expect ^Test passed
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block -1 150 0 quark:calcite_pillar[axis=x]
+expect ^Test passed
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block 1 150 0 quark:calcite_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[1,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block 3 150 0 quark:calcite_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,0],"expected":"quark:moddedmc/display/calcite_bricks_slab/0"}
+cmd execute if block 5 150 0 quark:calcite_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,0],"expected":"quark:moddedmc/display/calcite_bricks_slab/2"}
+cmd execute if block 7 150 0 quark:calcite_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[7,150,0],"expected":"quark:block/calcite_bricks"}
+client screenshot {"name":"calcite-bricks-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 12 quark:calcite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,12],"expected":"quark:moddedmc/display/calcite_bricks_stairs/0"}
+cmd execute if block -5 150 12 quark:calcite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,12],"expected":"quark:moddedmc/display/calcite_bricks_stairs/31"}
+cmd execute if block -3 150 12 quark:calcite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-3,150,12],"expected":"quark:moddedmc/wall/calcite_bricks_wall"}
+client screenshot {"name":"calcite-shapes-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,15.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,24],"expected":"quark:block/polished_calcite"}
+cmd execute if block -5 150 24 quark:calcite_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-5,150,24],"expected":"quark:moddedmc/display/calcite_slab/0"}
+cmd execute if block -3 150 24 quark:calcite_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-3,150,24],"expected":"quark:moddedmc/display/calcite_slab/4"}
+cmd execute if block -1 150 24 quark:calcite_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-1,150,24],"expected":"quark:moddedmc/display/calcite_stairs/0"}
+cmd execute if block 1 150 24 quark:polished_calcite_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[1,150,24],"expected":"quark:moddedmc/display/polished_calcite_slab/2"}
+cmd execute if block 3 150 24 quark:polished_calcite_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[3,150,24],"expected":"quark:moddedmc/display/polished_calcite_stairs/31"}
+cmd execute if block 5 150 24 quark:calcite_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[5,150,24],"expected":"quark:moddedmc/wall/calcite_wall"}
+client screenshot {"name":"calcite-raw-polished-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,27.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,36],"expected":"quark:block/dripstone_bricks"}
+client assert_model {"pos":[-5,150,36],"expected":"quark:block/chiseled_dripstone_bricks"}
+cmd execute if block -3 150 36 quark:dripstone_pillar[axis=y]
+expect ^Test passed
+client assert_model {"pos":[-3,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block -1 150 36 quark:dripstone_pillar[axis=x]
+expect ^Test passed
+client assert_model {"pos":[-1,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block 1 150 36 quark:dripstone_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[1,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block 3 150 36 quark:dripstone_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,36],"expected":"quark:moddedmc/display/dripstone_bricks_slab/0"}
+cmd execute if block 5 150 36 quark:dripstone_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,36],"expected":"quark:moddedmc/display/dripstone_bricks_slab/2"}
+cmd execute if block 7 150 36 quark:dripstone_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[7,150,36],"expected":"quark:block/dripstone_bricks"}
+client screenshot {"name":"dripstone-bricks-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,39.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 48 quark:dripstone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,48],"expected":"quark:moddedmc/display/dripstone_bricks_stairs/0"}
+cmd execute if block -5 150 48 quark:dripstone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,48],"expected":"quark:moddedmc/display/dripstone_bricks_stairs/31"}
+cmd execute if block -3 150 48 quark:dripstone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-3,150,48],"expected":"quark:moddedmc/wall/dripstone_bricks_wall"}
+client screenshot {"name":"dripstone-shapes-initial","hide_hud":true}
+
+client camera {"pos":[0.5,150,51.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,60],"expected":"quark:block/polished_dripstone"}
+cmd execute if block -5 150 60 quark:dripstone_block_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-5,150,60],"expected":"quark:moddedmc/display/dripstone_block_slab/0"}
+cmd execute if block -3 150 60 quark:dripstone_block_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-3,150,60],"expected":"quark:moddedmc/display/dripstone_block_slab/4"}
+cmd execute if block -1 150 60 quark:dripstone_block_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-1,150,60],"expected":"quark:moddedmc/display/dripstone_block_stairs/0"}
+cmd execute if block 1 150 60 quark:polished_dripstone_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[1,150,60],"expected":"quark:moddedmc/display/polished_dripstone_slab/2"}
+cmd execute if block 3 150 60 quark:polished_dripstone_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[3,150,60],"expected":"quark:moddedmc/display/polished_dripstone_stairs/31"}
+cmd execute if block 5 150 60 quark:dripstone_block_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[5,150,60],"expected":"quark:moddedmc/wall/dripstone_block_wall"}
+client screenshot {"name":"dripstone-raw-polished-initial","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+
+client camera {"pos":[0.5,150,-8.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,0],"expected":"quark:block/calcite_bricks"}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/chiseled_calcite_bricks"}
+cmd execute if block -3 150 0 quark:calcite_pillar[axis=y]
+expect ^Test passed
+client assert_model {"pos":[-3,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block -1 150 0 quark:calcite_pillar[axis=x]
+expect ^Test passed
+client assert_model {"pos":[-1,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block 1 150 0 quark:calcite_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[1,150,0],"expected":"quark:block/calcite_pillar"}
+cmd execute if block 3 150 0 quark:calcite_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,0],"expected":"quark:moddedmc/display/calcite_bricks_slab/0"}
+cmd execute if block 5 150 0 quark:calcite_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,0],"expected":"quark:moddedmc/display/calcite_bricks_slab/2"}
+cmd execute if block 7 150 0 quark:calcite_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[7,150,0],"expected":"quark:block/calcite_bricks"}
+client screenshot {"name":"calcite-bricks-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,3.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 12 quark:calcite_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,12],"expected":"quark:moddedmc/display/calcite_bricks_stairs/0"}
+cmd execute if block -5 150 12 quark:calcite_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,12],"expected":"quark:moddedmc/display/calcite_bricks_stairs/31"}
+cmd execute if block -3 150 12 quark:calcite_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-3,150,12],"expected":"quark:moddedmc/wall/calcite_bricks_wall"}
+client screenshot {"name":"calcite-shapes-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,15.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,24],"expected":"quark:block/polished_calcite"}
+cmd execute if block -5 150 24 quark:calcite_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-5,150,24],"expected":"quark:moddedmc/display/calcite_slab/0"}
+cmd execute if block -3 150 24 quark:calcite_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-3,150,24],"expected":"quark:moddedmc/display/calcite_slab/4"}
+cmd execute if block -1 150 24 quark:calcite_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-1,150,24],"expected":"quark:moddedmc/display/calcite_stairs/0"}
+cmd execute if block 1 150 24 quark:polished_calcite_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[1,150,24],"expected":"quark:moddedmc/display/polished_calcite_slab/2"}
+cmd execute if block 3 150 24 quark:polished_calcite_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[3,150,24],"expected":"quark:moddedmc/display/polished_calcite_stairs/31"}
+cmd execute if block 5 150 24 quark:calcite_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[5,150,24],"expected":"quark:moddedmc/wall/calcite_wall"}
+client screenshot {"name":"calcite-raw-polished-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,27.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,36],"expected":"quark:block/dripstone_bricks"}
+client assert_model {"pos":[-5,150,36],"expected":"quark:block/chiseled_dripstone_bricks"}
+cmd execute if block -3 150 36 quark:dripstone_pillar[axis=y]
+expect ^Test passed
+client assert_model {"pos":[-3,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block -1 150 36 quark:dripstone_pillar[axis=x]
+expect ^Test passed
+client assert_model {"pos":[-1,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block 1 150 36 quark:dripstone_pillar[axis=z]
+expect ^Test passed
+client assert_model {"pos":[1,150,36],"expected":"quark:block/dripstone_pillar"}
+cmd execute if block 3 150 36 quark:dripstone_bricks_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[3,150,36],"expected":"quark:moddedmc/display/dripstone_bricks_slab/0"}
+cmd execute if block 5 150 36 quark:dripstone_bricks_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[5,150,36],"expected":"quark:moddedmc/display/dripstone_bricks_slab/2"}
+cmd execute if block 7 150 36 quark:dripstone_bricks_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[7,150,36],"expected":"quark:block/dripstone_bricks"}
+client screenshot {"name":"dripstone-bricks-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,39.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block -7 150 48 quark:dripstone_bricks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-7,150,48],"expected":"quark:moddedmc/display/dripstone_bricks_stairs/0"}
+cmd execute if block -5 150 48 quark:dripstone_bricks_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[-5,150,48],"expected":"quark:moddedmc/display/dripstone_bricks_stairs/31"}
+cmd execute if block -3 150 48 quark:dripstone_bricks_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[-3,150,48],"expected":"quark:moddedmc/wall/dripstone_bricks_wall"}
+client screenshot {"name":"dripstone-shapes-restart","hide_hud":true}
+
+client camera {"pos":[0.5,150,51.5],"yaw":0,"pitch":7.5}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-7,150,60],"expected":"quark:block/polished_dripstone"}
+cmd execute if block -5 150 60 quark:dripstone_block_slab[type=bottom,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-5,150,60],"expected":"quark:moddedmc/display/dripstone_block_slab/0"}
+cmd execute if block -3 150 60 quark:dripstone_block_slab[type=double,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-3,150,60],"expected":"quark:moddedmc/display/dripstone_block_slab/4"}
+cmd execute if block -1 150 60 quark:dripstone_block_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[-1,150,60],"expected":"quark:moddedmc/display/dripstone_block_stairs/0"}
+cmd execute if block 1 150 60 quark:polished_dripstone_slab[type=top,waterlogged=false]
+expect ^Test passed
+client assert_model {"pos":[1,150,60],"expected":"quark:moddedmc/display/polished_dripstone_slab/2"}
+cmd execute if block 3 150 60 quark:polished_dripstone_stairs[facing=east,half=top,shape=straight,waterlogged=true]
+expect ^Test passed
+client assert_model {"pos":[3,150,60],"expected":"quark:moddedmc/display/polished_dripstone_stairs/31"}
+cmd execute if block 5 150 60 quark:dripstone_block_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+expect ^Test passed
+client assert_model {"pos":[5,150,60],"expected":"quark:moddedmc/wall/dripstone_block_wall"}
+client screenshot {"name":"dripstone-raw-polished-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

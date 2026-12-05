@@ -1,9 +1,13 @@
 //! Lootr per-player inventory storage.
+mod admin;
 pub mod journal;
 mod lifecycle;
+mod notifications;
+mod progression;
 mod scheduler;
 mod shards;
 pub mod state;
+mod structures;
 mod variants;
 
 use moddedmc_api::{
@@ -34,11 +38,13 @@ struct Interfaces {
     physics: moddedmc_api::block_physics::BlockPhysics,
     interaction: Interaction,
     menus: Validated,
+    admin_menus: inventory_menu::Managed,
     mobs: Mobs,
     saved: SavedData,
     loot: ContainerLoot,
     stacks: ItemStacks,
     tags: Tags,
+    status: moddedmc_api::lifecycle::Lifecycle,
 }
 #[derive(Clone, Copy)]
 struct Runtime {
@@ -46,7 +52,9 @@ struct Runtime {
     legacy: Key,
     manifest: Key,
     keys: [Key; shards::COUNT],
+    score_keys: [Key; progression::SCORE_SHARDS],
     menu: MenuKind,
+    admin_menu: MenuKind,
     randomise_seed: bool,
 }
 static API: OnceLock<Interfaces> = OnceLock::new();
@@ -85,16 +93,23 @@ impl Mod for Lootr {
         content.require_extension(WorldExtension::BlockEntities)?;
         content.require_extension(WorldExtension::FluidId)?;
         content.require_extension(WorldExtension::ChestObstruction)?;
+        content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
+        content.require_extension(WorldExtension::CompareTransition)?;
         content.require_extension(WorldExtension::GameTime)?;
+        content.require_extension(WorldExtension::StructureBounds)?;
         content.require_block_material()?;
         content.require_comparator_output()?;
+        moddedmc_api::block_light::require()?;
+        moddedmc_api::items::require_block_defaults()?;
+        moddedmc_api::block_physics::require()?.require_state_predicates()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::CriterionTriggers)?;
         // Require the joint archive/player/cursor checkpoint, including the
         // authoritative pre-click image. No archive-only fallback is safe.
         inventory_menu::require_durable_checkpoint()?;
@@ -104,11 +119,13 @@ impl Mod for Lootr {
             physics: moddedmc_api::block_physics::require()?,
             interaction,
             menus: inventory_menu::require_validity()?,
+            admin_menus: inventory_menu::require_managed()?,
             mobs,
             saved: saved_data::require()?,
             loot: container_loot::require()?,
             stacks: stacks::require()?,
             tags: tags::require()?,
+            status: moddedmc_api::lifecycle::require()?.require_components()?,
         });
         Ok(())
     }
@@ -121,6 +138,7 @@ impl Mod for Lootr {
         let policy = refresh_config(std::fs::read_to_string(
             moddedmc_api::data_dir().join("lifecycle.txt"),
         ))?;
+        let randomise_seed = policy.randomise_seed.unwrap_or(randomise_seed);
         if policy.team_loot {
             api.mobs
                 .require_extension(MobsExtension::PetsSeats)
@@ -143,6 +161,9 @@ impl Mod for Lootr {
                 .register(registry, &format!("inventories/v2/{i:02x}"))?;
         }
         let menu = api.menus.register(registry, changed, valid)?;
+        let admin_menu = admin::register(api.admin_menus, registry)?;
+        progression::register(api.mobs, registry)?;
+        let score_keys = progression::register_scores(api.saved, registry)?;
         variants::register(
             api.content,
             registry,
@@ -151,58 +172,111 @@ impl Mod for Lootr {
             policy.blast_resistance,
         )?;
         api.content.on_tick(registry, lifecycle_tick)?;
+        let mut command_nodes = vec![
+            Node {
+                parent: None,
+                name: "id",
+                argument: Argument::Literal,
+                tag: Some(1),
+            },
+            Node {
+                parent: None,
+                name: "clear",
+                argument: Argument::Literal,
+                tag: Some(2),
+            },
+            Node {
+                parent: None,
+                name: "refresh",
+                argument: Argument::Literal,
+                tag: Some(3),
+            },
+            Node {
+                parent: None,
+                name: "decay",
+                argument: Argument::Literal,
+                tag: Some(4),
+            },
+            Node {
+                parent: None,
+                name: "cclear",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(4),
+                name: "entities",
+                argument: Argument::Entities,
+                tag: Some(5),
+            },
+            Node {
+                parent: Some(1),
+                name: "profile",
+                argument: Argument::String,
+                tag: Some(6),
+            },
+            Node {
+                parent: None,
+                name: "openers",
+                argument: Argument::Literal,
+                tag: None,
+            },
+            Node {
+                parent: Some(7),
+                name: "x",
+                argument: Argument::Integer {
+                    min: i32::MIN,
+                    max: i32::MAX,
+                },
+                tag: None,
+            },
+            Node {
+                parent: Some(8),
+                name: "y",
+                argument: Argument::Integer {
+                    min: i32::MIN,
+                    max: i32::MAX,
+                },
+                tag: None,
+            },
+            Node {
+                parent: Some(9),
+                name: "z",
+                argument: Argument::Integer {
+                    min: i32::MIN,
+                    max: i32::MAX,
+                },
+                tag: Some(7),
+            },
+            Node {
+                parent: None,
+                name: "open_as",
+                argument: Argument::Literal,
+                tag: Some(8),
+            },
+            Node {
+                parent: Some(11),
+                name: "player",
+                argument: Argument::String,
+                tag: Some(9),
+            },
+            Node {
+                parent: None,
+                name: "open_as_uuid",
+                argument: Argument::Literal,
+                tag: Some(10),
+            },
+            Node {
+                parent: Some(13),
+                name: "uuid",
+                argument: Argument::String,
+                tag: Some(11),
+            },
+        ];
+        admin::add_creation_nodes(&mut command_nodes);
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .add(
-                registry,
-                "lootr",
-                "Lootr administration",
-                2,
-                &[
-                    Node {
-                        parent: None,
-                        name: "id",
-                        argument: Argument::Literal,
-                        tag: Some(1),
-                    },
-                    Node {
-                        parent: None,
-                        name: "clear",
-                        argument: Argument::Literal,
-                        tag: Some(2),
-                    },
-                    Node {
-                        parent: None,
-                        name: "refresh",
-                        argument: Argument::Literal,
-                        tag: Some(3),
-                    },
-                    Node {
-                        parent: None,
-                        name: "decay",
-                        argument: Argument::Literal,
-                        tag: Some(4),
-                    },
-                    Node {
-                        parent: None,
-                        name: "cclear",
-                        argument: Argument::Literal,
-                        tag: None,
-                    },
-                    Node {
-                        parent: Some(4),
-                        name: "entities",
-                        argument: Argument::Entities,
-                        tag: Some(5),
-                    },
-                    Node {
-                        parent: Some(1),
-                        name: "profile",
-                        argument: Argument::String,
-                        tag: Some(6),
-                    },
-                ],
-            )?;
+            .add(registry, "lootr", "Lootr administration", 2, &command_nodes)?;
         api.interaction.on_use_block(registry, used)?;
         api.interaction
             .on_player_block_permission(registry, block_permission)?;
@@ -215,13 +289,21 @@ impl Mod for Lootr {
             legacy,
             manifest,
             keys,
+            score_keys,
             menu,
+            admin_menu,
             randomise_seed,
         });
         Ok(())
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if admin::is_creation_tag(tag) {
+            return admin::create(tag, &command);
+        }
+        if (7..=11).contains(&tag) {
+            return admin::command(tag, &command);
+        }
         if tag == 2 {
             command.reply("Must provide player name.");
             return 1;
@@ -338,6 +420,15 @@ fn clear_profile(command: &moddedmc_api::Command<'_>) -> i32 {
     let Some(profile) = commands.string(command, "profile") else {
         return 0;
     };
+    if let Some(owner) = admin::uuid(&profile) {
+        let Some(world) = runtime.api.content.command_world(command) else {
+            commands.failure(command, "A world is required to clear an offline UUID.");
+            return 0;
+        };
+        return i32::from(clear_owner(
+            runtime, world, owner, &profile, command, commands,
+        ));
+    }
     let mut success = false;
     // The host can resolve live profiles only; never guess an offline UUID.
     let found = commands.online_player(command, &profile, |world, entity, name| {
@@ -348,7 +439,7 @@ fn clear_profile(command: &moddedmc_api::Command<'_>) -> i32 {
     if !found {
         commands.failure(
             command,
-            &format!("Invalid player name: {profile}, online profile not found."),
+            &format!("Invalid player name: {profile}, online profile not found. Supply the owner's UUID for offline players."),
         );
     }
     i32::from(found && success)
@@ -568,25 +659,58 @@ fn next_probe(
     id: &str,
     config: &lifecycle::Config,
     now: i64,
+    tagged: lifecycle::StructureMatches,
 ) -> Option<i64> {
     if let Some(deadline) = next_refresh(archive, id, config) {
-        return Some(deadline);
+        return scheduler::next_check(deadline, id, config.tick_delay);
     }
     // A block-entity table may be changed without a block state event.
     // Only the opt-in start-while-ticking policy needs occasional probes
     // of already-opened, currently unscheduled containers.
-    if ((config.refresh.start_while_ticking && config.refresh.enabled())
+    if ((config.refresh.start_while_ticking && (config.refresh.enabled() || tagged.refresh))
         || (config.replace_when_decayed
             && config.decay.start_while_ticking
-            && config.decay.enabled()))
+            && (config.decay.enabled() || tagged.decay)))
         && archive.has_claims(id)
         && archive
             .schedule(id)
             .is_none_or(|s| s.refresh_at.is_none() && s.decay_at.is_none())
     {
-        return now.checked_add(200);
+        return scheduler::next_check(now.checked_add(1)?, id, config.tick_delay);
     }
     None
+}
+
+fn tagged_policies(tags: Tags) -> lifecycle::StructureMatches {
+    lifecycle::StructureMatches {
+        refresh: structures::enabled(tags, structures::REFRESH),
+        decay: structures::enabled(tags, structures::DECAY),
+    }
+}
+
+fn structure_policies(
+    tags: Tags,
+    world: World<'_>,
+    pos: moddedmc_api::Pos,
+    config: &lifecycle::Config,
+) -> lifecycle::StructureMatches {
+    lifecycle::StructureMatches {
+        refresh: structures::matches(
+            tags,
+            world,
+            pos,
+            structures::REFRESH,
+            config.perform_piecewise_check,
+        ),
+        decay: config.replace_when_decayed
+            && structures::matches(
+                tags,
+                world,
+                pos,
+                structures::DECAY,
+                config.perform_piecewise_check,
+            ),
+    }
 }
 
 /// Source /lootr refresh resets the deadline even if a timer already exists.
@@ -643,7 +767,13 @@ fn begin_manual_timer(
         );
         q.schedule(
             site.position,
-            next_refresh(&shard.archive, &chest.id, config),
+            next_probe(
+                &shard.archive,
+                &chest.id,
+                config,
+                now,
+                tagged_policies(runtime.api.tags),
+            ),
         )
     })?;
     Some(ticks)
@@ -758,25 +888,33 @@ fn probe_loaded(
         return None;
     }
     let previous = shard.archive.schedule(&chest.id).cloned();
+    let structure_matches = structure_policies(runtime.api.tags, world, pos, config);
+    let tagged = tagged_policies(runtime.api.tags);
     // Nothing to do for an ordinary container with no running deadline
     // and no enabled start-on-tick filter.
     if previous.is_none()
         && !(config.refresh.start_while_ticking
-            && config.refresh.matches(chest.table.as_deref(), dimension))
+            && (config.refresh.matches(chest.table.as_deref(), dimension)
+                || structure_matches.refresh))
         && !(config.replace_when_decayed
             && config.decay.start_while_ticking
-            && config.decay.matches(chest.table.as_deref(), dimension))
+            && (config.decay.matches(chest.table.as_deref(), dimension) || structure_matches.decay))
     {
         let _ = with_queue(dimension, |q| q.set_menu_expiry(position, None));
-        return next_probe(&shard.archive, &chest.id, config, now).map(LoadedProbe::Deadline);
+        return next_probe(&shard.archive, &chest.id, config, now, tagged)
+            .map(LoadedProbe::Deadline);
     }
     if !shard.archive.bind_site(&chest.id, &site) {
         return None;
     }
-    let action =
-        shard
-            .archive
-            .advance_lifecycle(&chest.id, config, now, chest.table.as_deref(), true)?;
+    let action = shard.archive.advance_lifecycle(
+        &chest.id,
+        config,
+        now,
+        chest.table.as_deref(),
+        true,
+        structure_matches,
+    )?;
     if action == lifecycle::Action::Decay {
         if !config.replace_when_decayed {
             return None;
@@ -804,7 +942,7 @@ fn probe_loaded(
         .schedule(&chest.id)
         .and_then(|s| s.active_menu_deadline(config));
     let _ = with_queue(dimension, |q| q.set_menu_expiry(position, expiry));
-    next_probe(&shard.archive, &chest.id, config, now).map(LoadedProbe::Deadline)
+    next_probe(&shard.archive, &chest.id, config, now, tagged).map(LoadedProbe::Deadline)
 }
 
 #[derive(Default, serde::Deserialize)]
@@ -848,7 +986,13 @@ impl ChestData {
     }
 
     fn title(&self, kind: variants::Variant) -> String {
-        let default = if kind.barrel() { "Barrel" } else { "Chest" };
+        let default = if kind.barrel() {
+            "Barrel"
+        } else if kind.shulker() {
+            "Shulker Box"
+        } else {
+            "Chest"
+        };
         let text = match self.name.as_ref() {
             Some(fastnbt::Value::String(text)) => Some(text),
             Some(fastnbt::Value::Compound(fields)) => match fields.get("text") {
@@ -951,16 +1095,7 @@ fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
         return true;
     }
     if let Some(player) = ctx.player.as_player() {
-        if config.break_mode == lifecycle::BreakMode::Never {
-            player.send_message(if ctx.creative {
-                "While in creative mode, you must sneak to break or destroy Lootr blocks and entities."
-            } else {
-                "Lootr blocks and entities cannot be broken or destroyed."
-            });
-        } else {
-            player.send_message("Breaking this block will prevent others from obtaining loot! Only break if really needed.");
-            player.send_message("To break the block anyway, sneak while breaking.");
-        }
+        notifications::break_denied(api.status, player, config, ctx.creative);
     }
     false
 }
@@ -1015,6 +1150,16 @@ fn convert(candidate: Candidate<'_>) -> Decision {
     if policy.restrictions.dimension_blocked(dimension) || policy.restrictions.table_blocked(table)
     {
         return Decision::Pass;
+    }
+    match structures::conversion_allowed(
+        api.tags,
+        candidate.world,
+        candidate.position,
+        policy.perform_piecewise_check,
+    ) {
+        Some(true) => {}
+        Some(false) => return Decision::Pass,
+        None => return Decision::Defer,
     }
     let Some(nbt) = assign_chest_id(candidate.nbt, &format!("{:032x}", rand::random::<u128>()))
     else {
@@ -1151,22 +1296,26 @@ fn valid(view: Validity<'_>) -> bool {
         trace("validity context decode failed");
         return false;
     };
-    if !within_reach(&view.player, &context.site) {
+    valid_context(view.player, view.world, &context)
+}
+
+fn valid_context(player: Player<'_>, world: World<'_>, context: &ViewContext) -> bool {
+    if !within_reach(&player, &context.site) {
         trace("validity reach failed");
         return false;
     }
-    if let Some(expected) = context.team_owner {
+    if let Some(expected) = &context.team_owner {
         let Some(runtime) = RUNTIME.get() else {
             return false;
         };
-        let current = view.player.with_entity_context(|_, entity| {
+        let current = player.with_entity_context(|_, entity| {
             inventory_owner(runtime.api.mobs, entity, true).map(owner_hex)
         });
         if current.flatten().as_deref() != Some(expected.as_str()) {
             return false;
         }
     }
-    let Some(now) = clock(view.world) else {
+    let Some(now) = clock(world) else {
         return false;
     };
     if with_queue(&context.site.dimension, |q| {
@@ -1181,7 +1330,7 @@ fn valid(view: Validity<'_>) -> bool {
         return false;
     }
     if !chest_matches(
-        view.world,
+        world,
         &context.site,
         &context.container,
         Some(context.incarnation as u64),
@@ -1231,15 +1380,18 @@ fn mark_unopened(
 }
 
 fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
+    let Some(runtime) = RUNTIME.get().copied() else {
+        return failed("runtime missing");
+    };
+    if variants::is_trophy(runtime.api.content, context.state) {
+        return BlockUseResult::Pass;
+    }
     // LootrChestBlock overrides useWithoutItem only. Vanilla runs that
     // fallback for the main hand and does not open a menu from off-hand use.
     if context.with_item {
         return BlockUseResult::TryEmptyHand;
     }
     trace("block use hook entered");
-    let Some(runtime) = RUNTIME.get().copied() else {
-        return failed("runtime missing");
-    };
     let Some(entity) = context.player else {
         return failed("use context has no player");
     };
@@ -1285,14 +1437,20 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     }
     // The Java chest handles sneak-use before checking overhead obstruction.
+    // The shulker checks its own lid clearance before either kind of use.
+    if kind.shulker()
+        && !variants::shulker_lid_clear(runtime.api.content, world, pos, context.state)
+    {
+        return BlockUseResult::Pass;
+    }
     if context.sneaking {
         mark_unopened(runtime, world, pos, &site, owner);
         return BlockUseResult::Success;
     }
-    if !kind.barrel() && world.chest_blocked(pos) != Some(false) {
+    if !kind.barrel() && !kind.shulker() && world.chest_blocked(pos) != Some(false) {
         return BlockUseResult::Success;
     }
-    let (index, id, inventory, validity_context, title) = {
+    let (index, id, inventory, validity_context, title, first_open, statuses) = {
         let Ok(guard) = LOCK.lock() else {
             return failed("archive lock poisoned");
         };
@@ -1328,11 +1486,20 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         if !data.bind_site(&chest.id, &site) {
             return failed("site binding failed");
         }
-        let Some(action) =
-            data.advance_lifecycle(&chest.id, policy, now, chest.table.as_deref(), false)
-        else {
+        let before_schedule = data.schedule(&chest.id).cloned().unwrap_or_default();
+        let Some(action) = data.advance_lifecycle(
+            &chest.id,
+            policy,
+            now,
+            chest.table.as_deref(),
+            false,
+            structure_policies(runtime.api.tags, world, pos, policy),
+        ) else {
             return failed("lifecycle site missing");
         };
+        let after_schedule = data.schedule(&chest.id).cloned().unwrap_or_default();
+        let mut statuses =
+            notifications::transition(&before_schedule, &after_schedule, action, now);
         if action == lifecycle::Action::Decay {
             if !policy.replace_when_decayed {
                 return failed("container decay due; guarded destruction unavailable");
@@ -1352,6 +1519,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             };
             drop(guard);
             return if execute_decay(runtime, world, pos, &snapshot, reservation) {
+                notifications::send(runtime.api.status, player, policy, &statuses);
                 BlockUseResult::Success
             } else {
                 failed("guarded decay failed")
@@ -1365,12 +1533,15 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             if !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
                 return failed("refresh save failed");
             }
+            notifications::send(runtime.api.status, player, policy, &statuses);
+            statuses.clear();
             if with_queue(dimension, |q| q.invalidate(site.position)).is_none() {
                 return failed("view invalidation failed");
             }
         }
         let data = &mut shard.archive;
         let mut table_failure = false;
+        let first_open = !data.has_owner_claim(&chest.id, owner);
         let Some(id) = data.open_bounded(&chest.id, owner, SIZE, shards::MAX_ID, || {
             let slots = if chest.reference != 0 {
                 chest.reference_slots()
@@ -1435,7 +1606,13 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let expires_at = data
             .schedule(&chest.id)
             .and_then(|schedule| schedule.active_menu_deadline(policy));
-        let deadline = next_probe(data, &chest.id, policy, now);
+        let deadline = next_probe(
+            data,
+            &chest.id,
+            policy,
+            now,
+            tagged_policies(runtime.api.tags),
+        );
         let Some(Some(epoch)) = with_queue(dimension, |q| q.epoch(site.position)) else {
             return failed("view epoch unavailable");
         };
@@ -1462,8 +1639,17 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             q.set_menu_expiry(site.position, expires_at);
             q.schedule(site.position, deadline);
         });
-        (index, id, inventory, validity_context, title)
+        (
+            index,
+            id,
+            inventory,
+            validity_context,
+            title,
+            first_open,
+            statuses,
+        )
     };
+    notifications::send(runtime.api.status, player, policy, &statuses);
     if runtime.api.menus.open(
         &player,
         runtime.menu,
@@ -1485,6 +1671,17 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             site_matches(world, record).then(|| record.slots())
         },
     ) {
+        if kind.shulker() {
+            runtime.api.mobs.award_stat(
+                entity,
+                "minecraft:custom",
+                "minecraft:open_shulker_box",
+                1,
+            );
+        }
+        if first_open {
+            progression::opened(runtime, world, entity, kind);
+        }
         trace("menu opened");
         BlockUseResult::Success
     } else {
@@ -1492,7 +1689,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     }
 }
 
-fn changed(mut change: Change<'_>) {
+fn changed(change: Change<'_>) {
     let Some(runtime) = RUNTIME.get().copied() else {
         return;
     };
@@ -1515,6 +1712,16 @@ fn changed(mut change: Change<'_>) {
     } else {
         change.player_uuid
     };
+    changed_owner(runtime, policy, change, owner, None);
+}
+
+fn changed_owner(
+    runtime: Runtime,
+    policy: &lifecycle::Config,
+    mut change: Change<'_>,
+    owner: [u8; 16],
+    expected: Option<&ViewContext>,
+) {
     let Ok(_guard) = LOCK.lock() else { return };
     let Some(now) = clock(change.world) else {
         return;
@@ -1528,6 +1735,26 @@ fn changed(mut change: Change<'_>) {
     let Some(record) = shard.archive.get(id, owner) else {
         return;
     };
+    if expected.is_some_and(|context| {
+        record.container != context.container
+            || record.site.as_ref() != Some(&context.site)
+            || with_queue(&context.site.dimension, |queue| {
+                queue.valid_at(
+                    context.site.position,
+                    context.epoch,
+                    now,
+                    context.expires_at,
+                )
+            }) != Some(true)
+            || !chest_matches(
+                change.world,
+                &context.site,
+                &context.container,
+                Some(context.incarnation as u64),
+            )
+    }) {
+        return;
+    }
     // The budgeted scheduler may not yet have serviced a due claim. Also
     // reject a click while an identity-bound decay replacement is in flight.
     if shard.archive.claim_due(&record.container, policy, now)
@@ -1889,6 +2116,15 @@ mod tests {
         config.refresh.all = true;
         config.refresh.start_while_ticking = true;
         assert!(archive.set_schedule(id, lifecycle::Schedule::default()));
-        assert_eq!(next_probe(&archive, id, &config, 100), Some(300));
+        assert_eq!(
+            next_probe(
+                &archive,
+                id,
+                &config,
+                100,
+                lifecycle::StructureMatches::default()
+            ),
+            Some(120)
+        );
     }
 }

@@ -473,7 +473,6 @@ fn apply_creative_meal(click: &UseMob<'_>) -> UseResult {
     if mobs.health(mob).is_none_or(|(health, _)| health <= 0.0) {
         return UseResult::Fail;
     }
-    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(state) = tamed(mob) {
         let message = if state.owner == owner {
             "This dragon is already yours."
@@ -483,11 +482,21 @@ fn apply_creative_meal(click: &UseMob<'_>) -> UseResult {
         mobs.message(player, message, true);
         return UseResult::Consume;
     }
-    if !tame_with_order(click.world, mob, owner, Order::Follow) {
+    if !admin_tame(click.world, mob, owner) {
         return UseResult::Fail;
     }
     mobs.message(player, "Dragon tamed.", true);
     UseResult::Success
+}
+
+pub(crate) fn admin_tame(world: World<'_>, mob: Entity<'_>, owner: [u8; 16]) -> bool {
+    let _guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+    tamed(mob).is_none()
+        && MOBS
+            .get()
+            .and_then(|mobs| mobs.health(mob))
+            .is_some_and(|(hp, _)| hp > 0.0)
+        && tame_with_order(world, mob, owner, Order::Follow)
 }
 
 /// Grooming loot tables in 0.9.88 each contain one guaranteed species scale.

@@ -1,0 +1,67 @@
+# Survival handheld diamond grit polishing: early release returns raw item,
+# then full use wears exactly once and last use breaks after reconnect.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20,"timeout_ms":60000}
+client-step 12 use {"ticks":5,"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with createaddition:diamond_grit_sandpaper[minecraft:damage=1022]
+cmd item replace entity TestClient weapon.offhand with create:rose_quartz
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client-step 12 use {"ticks":5,"timeout_ms":60000}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient create:rose_quartz 0
+expect Found 1 matching item
+cmd clear TestClient create:polished_rose_quartz 0
+expect No items were found
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 1022$
+cmd clear TestClient create:rose_quartz
+cmd item replace entity TestClient weapon.offhand with create:rose_quartz
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"sandpaper-before"}
+client-step 50 use {"ticks":40,"timeout_ms":60000}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient create:polished_rose_quartz 0
+expect Found 1 matching item
+cmd clear TestClient create:rose_quartz 0
+expect No items were found
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 1023$
+client screenshot {"name":"sandpaper-first"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 1023$
+cmd clear TestClient create:polished_rose_quartz 0
+expect Found 1 matching item
+cmd item replace entity TestClient weapon.offhand with create:rose_quartz
+client hotbar_select {"slot":0}
+client-step 20 wait_ticks {"ticks":20}
+client-step 50 use {"ticks":40,"timeout_ms":60000}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient create:polished_rose_quartz 0
+expect Found 2 matching item
+cmd clear TestClient createaddition:diamond_grit_sandpaper 0
+expect No items were found
+cmd clear TestClient create:rose_quartz 0
+expect No items were found
+client screenshot {"name":"sandpaper-broken"}
+client assert_no_render_errors
+stop

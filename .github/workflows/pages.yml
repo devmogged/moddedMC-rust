@@ -1,7 +1,7 @@
 name: Progress site
 
 # Builds the progress page (site/) from docs/BACKLOG.md, docs/perf.json, the test tree and the
-# GitHub API, then publishes it to GitHub Pages. Runs hourly, on pushes to main and on demand.
+# GitHub API, and the README's port chart (site/progress.svg), then publishes it to GitHub Pages. Runs hourly, on pushes to main and on demand.
 on:
   push:
     branches: [main]
@@ -35,6 +35,9 @@ jobs:
             docs/perf.json
             tests
             mods/*/Cargo.toml
+            mods/*/src
+            mods/*/resources/data
+            scripts/port-progress.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -42,6 +45,12 @@ jobs:
       - run: node scripts/site-data.mjs --out site/data.js
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      # The original mod jars the README chart is measured against (downloaded from Modrinth).
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: cache/port-jars
+          key: port-jars-${{ hashFiles('scripts/port-progress.py') }}
+      - run: python3 scripts/port-progress.py site/progress.svg
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

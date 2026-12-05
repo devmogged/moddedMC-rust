@@ -1,0 +1,27 @@
+# The isolated graphical client initiates the same atomic source debit.
+seed 12345
+area 0 145 -2 8 155 3
+start
+cmd difficulty peaceful
+cmd fill 0 149 0 8 149 3 minecraft:stone
+cmd fill 0 150 0 8 152 3 minecraft:air
+cmd setblock 1 150 1 playerless_placement_probe:ledger
+cmd data merge block 1 150 1 {Count:3}
+cmd setblock 5 150 1 minecraft:glass
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp @a 4.5 150 3.5
+client open_screen {"screen":"chat"}
+client type_text {"text":"/playerless_placement_debit"}
+client-step 20 screen_key {"key":"enter"}
+expect playerless placement probe tag=2 passed=true
+cmd data get block 1 150 1 Count
+expect block data: 2$
+cmd execute if block 2 150 1 minecraft:stone if block 3 150 1 minecraft:air if block 6 150 1 minecraft:air
+expect Test passed
+client assert_model {"pos":[2,150,1],"expected":"minecraft:block/stone"}
+cmd gamemode spectator @a
+client camera {"pos":[4.5,153,3.5],"yaw":135,"pitch":30}
+client screenshot {"name":"playerless-placement-journal","hide_hud":true}
+client assert_no_render_errors
+stop

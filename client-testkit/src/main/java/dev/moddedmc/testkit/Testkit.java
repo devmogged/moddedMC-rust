@@ -47,7 +47,7 @@ public final class Testkit implements FabricClientGameTest {
         "close_screen", "read_screen", "screen_key", "screen_click", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_fluid_boxes",
+        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_block_tooltip", "assert_measurement",
         "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -196,6 +196,13 @@ public final class Testkit implements FabricClientGameTest {
         requireConnected();
         String id = Wire.string(r.args(), "id");
         net.minecraft.resources.Identifier.parse(id);
+        if (kind.equals("particle") && r.args().has("item_stack")) {
+            if (!id.equals("minecraft:item")) throw new IllegalArgumentException("item_stack requires minecraft:item");
+            var stack = r.args().getAsJsonObject("item_stack");
+            kind = "item_particle";
+            id = Observations.itemParticleKey(Wire.string(stack, "item"), Wire.string(stack, "model"),
+                    Wire.integer(stack, "count", 1, 99), Wire.string(stack, "name"), Wire.string(stack, "sprite"));
+        }
         long since = r.args().has("since_tick")
             ? Wire.integer(r.args(), "since_tick", 0, Integer.MAX_VALUE) : sincePreviousCommand;
         if (since > Observations.clientTick()) throw new IllegalArgumentException("Future observation tick");
@@ -582,6 +589,165 @@ public final class Testkit implements FabricClientGameTest {
         });
     }
 
+    private JsonObject assertDisplayMesh(Wire.Request r) {
+        requireConnected();
+        var a = r.args();
+        Vec3 v = position(a);
+        if (v.x != Math.floor(v.x) || v.y != Math.floor(v.y) || v.z != Math.floor(v.z))
+            throw new IllegalArgumentException("Block coordinates must be integers");
+        BlockPos pos = BlockPos.containing(v);
+        Identifier model = Identifier.parse(Wire.string(a, "model"));
+        int count = Wire.integer(a, "count", 0, 512);
+        int uvTicks = integer(a, "uv_ticks", 0, 200, 0);
+        JsonArray layers = a.has("layers") ? a.getAsJsonArray("layers") : null;
+        if (count == 0 ? layers != null || uvTicks != 0 :
+                layers == null || layers.isEmpty() || layers.size() > 32)
+            throw new IllegalArgumentException("Expected layers required for a present mesh");
+        if (layers != null) for (var value : layers) {
+            var layer = value.getAsJsonObject();
+            Wire.integer(layer, "quads", 1, 8192);
+            Identifier.parse(Wire.string(layer, "texture"));
+            if (!layer.has("full_bright") || !layer.get("full_bright").isJsonPrimitive()
+                    || !layer.get("full_bright").getAsJsonPrimitive().isBoolean())
+                throw new IllegalArgumentException("Expected layer full_bright boolean");
+        }
+        ctx.runOnClient(mc -> {
+            if (!DisplayMeshProbe.installed()) throw blocked("UNSUPPORTED", "Companion mesh submission probe unavailable");
+            if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
+            DisplayMeshProbe.start(pos, model);
+        });
+        try {
+            JsonObject before = null, observed = null;
+            while (before == null) {
+                checkActive(r);
+                observed = ctx.computeOnClient(mc -> DisplayMeshProbe.sample());
+                if (observed != null && meshMatches(observed, count, layers)) {
+                    before = observed;
+                } else {
+                    if (System.nanoTime() >= r.deadline())
+                        throw fail("ASSERTION", "Expected " + count + " submitted meshes with layers " + layers
+                            + "; observed " + observed);
+                    tick();
+                }
+            }
+            if (uvTicks == 0) return before;
+            for (int i = 0; i < uvTicks; i++) {
+                waitTicks(r, 1);
+                observed = ctx.computeOnClient(mc -> DisplayMeshProbe.sample());
+                if (observed != null && meshMatches(observed, count, layers)
+                        && DisplayMeshProbe.uvChanged(before, observed)) {
+                    return Wire.object("model", model.toString(), "count", count, "before", before,
+                        "after", observed, "observed_change", true);
+                }
+            }
+            throw fail("ASSERTION", "No UV change for the same submitted mesh across client ticks: "
+                + before + " -> " + observed);
+        } finally {
+            ctx.runOnClient(mc -> DisplayMeshProbe.stop());
+        }
+    }
+
+    static boolean meshMatches(JsonObject observed, int count, JsonArray expectedLayers) {
+        if (observed.get("count").getAsInt() != count || observed.get("carriers").getAsInt() != count)
+            return false;
+        if (count == 0) return true;
+        for (var entry : observed.getAsJsonObject("meshes").entrySet()) {
+            var layers = entry.getValue().getAsJsonArray();
+            if (layers.size() != expectedLayers.size()) return false;
+            for (int i = 0; i < layers.size(); i++) {
+                var actual = layers.get(i).getAsJsonObject();
+                var expected = expectedLayers.get(i).getAsJsonObject();
+                for (var field : expected.entrySet())
+                    if (!field.getValue().equals(actual.get(field.getKey()))) return false;
+                if (actual.get("full_bright").getAsBoolean()
+                        && actual.get("packed_light").getAsInt() != 0xF000F0) return false;
+            }
+        }
+        return true;
+    }
+
+    private JsonObject assertBlockTooltip(Wire.Request r) {
+        if (r.args().has("sneaking") && r.args().get("sneaking").getAsBoolean()) {
+            KeyMapping key = ctx.computeOnClient(mc -> mc.options.keyShift);
+            ctx.getInput().holdKey(key);
+            try { return awaitBlockTooltip(r); }
+            finally { ctx.getInput().releaseKey(key); }
+        }
+        return awaitBlockTooltip(r);
+    }
+
+    private JsonObject awaitBlockTooltip(Wire.Request r) {
+        JsonArray expected = r.args().getAsJsonArray("rows");
+        if (expected == null) throw new IllegalArgumentException("rows required");
+        while (true) {
+            var actual = ctx.computeOnClient(mc -> {
+                try {
+                    Class<?> type = Class.forName("dev.moddedmc.companion.BlockTooltips");
+                    var rows = (List<?>) type.getMethod("drawnRows").invoke(null);
+                    return Wire.object("rows", rows);
+                } catch (ReflectiveOperationException e) {
+                    throw blocked("UNSUPPORTED", "Companion block tooltip observation unavailable");
+                }
+            });
+            if (expected.equals(actual.get("rows"))) return actual;
+            checkActive(r);
+            if (System.nanoTime() >= r.deadline())
+                throw fail("ASSERTION", "Expected HUD rows " + expected + "; observed " + actual);
+            tick();
+        }
+    }
+
+    private JsonObject assertMeasurement(Wire.Request r) {
+        JsonObject expected = r.args().getAsJsonObject("expected");
+        if (expected == null) throw new IllegalArgumentException("expected measurement required");
+        while (true) {
+            var actual = ctx.computeOnClient(mc -> {
+                try {
+                    Class<?> type = Class.forName("dev.moddedmc.companion.MeasurementTools");
+                    JsonObject result = Wire.GSON.toJsonTree(type.getMethod("observation").invoke(null)).getAsJsonObject();
+                    if (r.args().has("held_model")) {
+                        if (mc.player == null || mc.level == null)
+                            throw blocked("NOT_CONNECTED", "No play connection");
+                        ItemStack stack = r.args().has("offhand") && r.args().get("offhand").getAsBoolean()
+                                ? mc.player.getOffhandItem() : mc.player.getMainHandItem();
+                        var reference = stack.copy();
+                        reference.set(net.minecraft.core.component.DataComponents.ITEM_MODEL,
+                                Identifier.parse(r.args().get("held_model").getAsString()));
+                        var resolved = itemModelIdentity(mc, stack, mc.player);
+                        var model = itemModelIdentity(mc, reference, null);
+                        var fallback = itemModelIdentity(mc, stack, null);
+                        var original = stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
+                        // The local player's model must resolve to the supplied baked variant;
+                        // the same stack without its local owner must keep its original model.
+                        result.addProperty("held_model_matches", !stack.isEmpty() && resolved != null
+                                && model != null && resolved.equals(model));
+                        result.addProperty("nonlocal_base_model", original != null
+                                && (original.equals(reference.get(net.minecraft.core.component.DataComponents.ITEM_MODEL))
+                                    ? Objects.equals(resolved, fallback)
+                                    : fallback != null && !fallback.equals(model)));
+                    }
+                    return result;
+                } catch (ReflectiveOperationException e) {
+                    throw blocked("UNSUPPORTED", "Companion measurement observation unavailable");
+                }
+            });
+            if (expected.entrySet().stream().allMatch(field -> field.getValue().equals(actual.get(field.getKey())))
+                    && (!r.args().has("held_model") || (actual.get("held_model_matches").getAsBoolean()
+                    && actual.get("nonlocal_base_model").getAsBoolean()))) return actual;
+            checkActive(r);
+            if (System.nanoTime() >= r.deadline())
+                throw fail("ASSERTION", "Expected measurement " + expected + "; observed " + actual);
+            tick();
+        }
+    }
+
+    private static Object itemModelIdentity(Minecraft mc, ItemStack stack, net.minecraft.world.entity.ItemOwner owner) {
+        var state = new net.minecraft.client.renderer.item.TrackingItemStackRenderState();
+        mc.getItemModelResolver().updateForTopItem(state, stack, net.minecraft.world.item.ItemDisplayContext.GUI,
+                mc.level, owner, 0);
+        return state.getModelIdentity();
+    }
+
     private JsonObject assertFluidBoxes(JsonObject a) {
         requireConnected();
         BlockPos pos = BlockPos.containing(position(a));
@@ -938,6 +1104,9 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_model" -> model(a);
             case "assert_item_displays" -> assertItemDisplays(a);
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
+            case "assert_display_mesh" -> assertDisplayMesh(r);
+            case "assert_block_tooltip" -> assertBlockTooltip(r);
+            case "assert_measurement" -> assertMeasurement(r);
             case "assert_item_tint" -> itemTint(a);
             case "assert_renderer" -> assertRenderer(r);
             case "entity_presentation" -> entityPresentation(r);

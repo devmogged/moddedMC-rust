@@ -311,7 +311,37 @@ pub(crate) struct Boilers {
     exhaust: HashMap<(Pos, u8), ExhaustSoundPool>,
 }
 
+pub(crate) struct BoilerTooltip {
+    pub levels: [u32; 3],
+    pub passive: bool,
+    pub engines: u32,
+    pub supply: f32,
+    pub capacity: f32,
+}
+
 impl Boilers {
+    pub(crate) fn tooltip(&self, world: World<'_>, pos: Pos) -> Option<BoilerTooltip> {
+        let owner = tank_runtime::controller(world, pos)?;
+        let tank = tank_runtime::load(world, owner)?;
+        let boiler = self.loaded.get(&owner)?;
+        let volume = tank.capacity() / tank_runtime::CAPACITY_PER_BLOCK;
+        let (size, water) = boiler.limits(volume);
+        let heat = if boiler.passive_heat {
+            1
+        } else {
+            boiler.active_heat
+        };
+        Some(BoilerTooltip {
+            levels: [size, water, heat.min(MAX_LEVEL)],
+            passive: boiler.is_passive(size, water),
+            engines: boiler.engines,
+            supply: boiler.supply,
+            capacity: boiler.engine_efficiency(volume)
+                * MINIMUM_SPEED as f32
+                * boiler.actual_heat(size, water).max(boiler.engines) as f32
+                * STEAM_ENGINE_CAPACITY,
+        })
+    }
     /// Live controller limits for the Boiler Status display source.
     pub(crate) fn display_levels(&self, world: World<'_>, pos: Pos) -> Option<([u32; 3], bool)> {
         let owner = tank_runtime::controller(world, pos)?;

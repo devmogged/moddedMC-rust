@@ -18,6 +18,92 @@ spec.loader.exec_module(prepare)
 
 
 class PrepareResourcesTest(unittest.TestCase):
+    def test_banner_pattern_tag_uses_pattern_ids_not_item_ids(self):
+        path = "data/magistuarmory/tags/banner_pattern/pattern_item/lion1.json"
+        pattern = {"values": ["magistuarmory:lion1"]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / "fixture.jar"
+            with ZipFile(jar, "w") as archive:
+                archive.writestr(path, json.dumps(pattern))
+            with patch.multiple(
+                prepare, ROOT=root, SHA1=hashlib.sha1(jar.read_bytes()).hexdigest()
+            ), patch.object(prepare, "registered_ids", return_value=set()), patch.object(
+                prepare, "add_heraldry"
+            ):
+                prepare.main(jar)
+            self.assertEqual(json.loads((root / "resources" / path).read_text()), pattern)
+
+    def test_empty_decoration_tag_removes_stale_generated_recipe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / "fixture.jar"
+            with ZipFile(jar, "w"):
+                pass
+            recipe_path = root / "resources/data/epic-knights/recipe/armor_decoration_recipes.json"
+            recipe_path.parent.mkdir(parents=True)
+            recipe_path.write_text("{}")
+            def empty_decoration(resources, known):
+                resources["data/magistuarmory/tags/item/native_decoration_items.json"] = {
+                    "values": []
+                }
+                resources["data/epic-knights/recipe/armor_decoration_recipes.json"] = {
+                    "ingredients": [{"tag": "magistuarmory:native_decoration_items"}]
+                }
+            with patch.multiple(
+                prepare, ROOT=root, SHA1=hashlib.sha1(jar.read_bytes()).hexdigest()
+            ), patch.object(prepare, "registered_ids", return_value=set()), patch.object(
+                prepare, "add_heraldry", side_effect=empty_decoration
+            ):
+                prepare.main(jar)
+            self.assertFalse(recipe_path.exists())
+
+    def test_disabled_loot_is_empty_with_original_weight(self):
+        table = {"pools": [{"rolls": 3, "entries": [
+            {"type": "minecraft:item", "name": "magistuarmory:barding", "weight": 3},
+            {"type": "minecraft:item", "name": "magistuarmory:chainmail_horse_armor", "weight": 5},
+            {"type": "empty", "weight": 92},
+        ]}]}
+        prepare.filter_loot(table, {"magistuarmory:chainmail_horse_armor"})
+        pool = table["pools"][0]
+        self.assertEqual(pool["rolls"], 3)
+        self.assertEqual(pool["entries"], [
+            {"type": "minecraft:empty", "weight": 3},
+            {"type": "minecraft:item", "name": "magistuarmory:chainmail_horse_armor", "weight": 5},
+            {"type": "empty", "weight": 92},
+        ])
+
+    def test_profile_family_and_exact_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profiles = Path(directory) / "profiles.txt"
+            profiles.write_text("pike.enabled=false\niron_pike.enabled=true\nchainmail.enabled=false\nheavy_crossbow.enabled=false\nrustedCrusader.enabled=false\nrustedgreathelm.enabled=true\nmaximilianHelmet.enabled=false\n")
+            known = prepare.registered_ids(profiles)
+            self.assertIn("magistuarmory:iron_pike", known)
+            self.assertNotIn("magistuarmory:wood_pike", known)
+            self.assertNotIn("magistuarmory:chainmail_helmet", known)
+            self.assertNotIn("magistuarmory:heavy_crossbow", known)
+            self.assertNotIn("magistuarmory:rustedcrusader_boots", known)
+            self.assertIn("magistuarmory:rustedgreathelm", known)
+            self.assertNotIn("magistuarmory:maximilian_helmet", known)
+            self.assertIn("magistuarmory:maximilian_boots", known)
+            self.assertIn("magistuarmory:medieval_bag", known)
+            resources = {}
+            prepare.add_heraldry(resources, known)
+            for path, data in resources.items():
+                if "/tags/item/" in path:
+                    self.assertTrue(all(not item.startswith("magistuarmory:") or item in known
+                                        for item in data["values"]))
+
+    def test_release_weapon_and_shield_profile_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profiles = Path(directory) / "profiles.txt"
+            profiles.write_text("stiletto.enabled=false\niron_stylet.enabled=true\npavise.enabled=false\nheavyCrossbow.enabled=false\n")
+            known = prepare.registered_ids(profiles)
+            self.assertNotIn("magistuarmory:wood_stylet", known)
+            self.assertIn("magistuarmory:iron_stylet", known)
+            self.assertNotIn("magistuarmory:iron_pavese", known)
+            self.assertNotIn("magistuarmory:heavy_crossbow", known)
+
     def test_iron_nugget_recipe_survives_without_forge_tags(self):
         # Synthetic recipe exercising the dependency in 10.18's
         # data/magistuarmory/recipe/messer_sword.json:8.

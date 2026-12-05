@@ -8,12 +8,14 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{ENTITY_LIVING, ENTITY_NO_PHYSICS},
     content::{self, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects},
-    entities::{self, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
+    entities::{self, ENTITY_ALIVE, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidGeometry},
     interaction::Stack,
-    mobs::{self, Mobs, MobsExtension, ProjectileStep},
+    mobs::{self, Mobs, MobsExtension, ProjectileContact, ProjectileStep},
+    projectile_world::{self, DispenseBehaviour, ProjectileWorld},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
@@ -31,6 +33,7 @@ struct Host {
     stacks: ItemStacks,
     tags: Tags,
     fluid: FluidGeometry,
+    projectile_world: ProjectileWorld,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -41,6 +44,7 @@ struct Bullet {
     dimension: &'static str,
     id: i32,
     owner: i32,
+    left_owner: bool,
     flight: Flight,
     flame: bool,
     impact_roll: f64,
@@ -89,7 +93,6 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     for extension in [
         WorldExtension::Dimension,
         WorldExtension::FluidId,
-        WorldExtension::Raycast,
         WorldExtension::DescribeState,
         WorldExtension::Destroy,
     ] {
@@ -100,7 +103,6 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Movement,
         EntitiesExtension::Carriers,
         EntitiesExtension::MobGeometry,
-        EntitiesExtension::Attackable,
         EntitiesExtension::PreviousPosition,
     ] {
         entities.require_extension(extension)?;
@@ -109,7 +111,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     for extension in [
         MobsExtension::Taming,
         MobsExtension::ControlledProjectiles,
-        MobsExtension::ControlledProjectileHit,
+        MobsExtension::ControlledProjectileContact,
     ] {
         mobs.require_extension(extension)?;
     }
@@ -118,6 +120,8 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     let effects = effects::require()?;
     effects.require_mob_explosion()?;
     effects.require_pvp()?;
+    effects.require_projectile_owner()?;
+    effects.require_game_events()?;
     let _ = HOST.set(Host {
         content,
         entities,
@@ -126,15 +130,73 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         effects,
         tags: tags::require()?,
         fluid: fluid_world::require_geometry()?,
+        projectile_world: projectile_world::require()?,
     });
     Ok(())
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    HOST.get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .content
-        .on_tick(reg, tick)
+    let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    host.projectile_world
+        .register_dispense::<Cartridge>(reg, crate::CARTRIDGE)?;
+    host.content.on_tick(reg, tick)
+}
+
+struct Cartridge;
+
+impl DispenseBehaviour for Cartridge {
+    fn dispense(world: World<'_>, position: Pos, facing: u8, _: &[u8]) -> u8 {
+        u8::from(fire_dispenser(world, position, facing).is_some())
+    }
+}
+
+fn fire_dispenser(world: World<'_>, position: Pos, facing: u8) -> Option<()> {
+    let host = HOST.get()?;
+    let dimension = world.dimension_id()?;
+    let direction = Vec3(match facing {
+        0 => [0.0, -1.0, 0.0],
+        1 => [0.0, 1.0, 0.0],
+        2 => [0.0, 0.0, -1.0],
+        3 => [0.0, 0.0, 1.0],
+        4 => [-1.0, 0.0, 0.0],
+        5 => [1.0, 0.0, 0.0],
+        _ => return None,
+    });
+    let origin = Vec3([
+        f64::from(position.x) + 0.5,
+        f64::from(position.y) + 0.5,
+        f64::from(position.z) + 0.5,
+    ])
+    .plus(direction.scale(0.7));
+    let profile = ballistics::dispenser_profile();
+    let mut seed = SEED.fetch_add(1, Ordering::Relaxed);
+    let direction = ballistics::spread(direction, profile.spread_degrees, &mut seed)?;
+    let flight = Flight::new(origin, direction, profile)?;
+    let id = host.projectile_world.spawn_ownerless_controlled(
+        world,
+        "minecraft:snowball",
+        origin.0,
+        flight.velocity.0,
+    )?;
+    ACTIVE
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .push(Bullet {
+            dimension,
+            id,
+            owner: -1,
+            left_owner: true,
+            flight,
+            flame: false,
+            impact_roll: ballistics::random_unit(&mut seed),
+        });
+    host.effects
+        .play_sound(world, origin.0, "musketmod:dispenser_fire", 4, 2.5, 1.0);
+    for (position, velocity) in ballistics::muzzle_puffs(origin, direction, &mut seed) {
+        host.effects
+            .particles(world, "minecraft:poof", position.0, velocity.0, 1.0, 0);
+    }
+    Some(())
 }
 
 pub fn can_use(world: World<'_>, player: Entity<'_>, creative: bool) -> bool {
@@ -263,6 +325,7 @@ pub(super) fn fire_with(
             dimension,
             id,
             owner: shooter.id(),
+            left_owner: false,
             flight,
             flame,
             impact_roll: ballistics::random_unit(&mut seed),
@@ -276,10 +339,15 @@ pub(super) fn fire_with(
         .lock()
         .unwrap_or_else(|err| err.into_inner())
         .extend(bullets);
-    play_shot_sound(item, flame, |sound, source, volume, pitch| {
-        host.effects
-            .play_sound(world, view.position, sound, source, volume, pitch);
-    });
+    play_shot_sound(
+        item,
+        flame,
+        sound_category(view.kind),
+        |sound, source, volume, pitch| {
+            host.effects
+                .play_sound(world, view.position, sound, source, volume, pitch);
+        },
+    );
     // A zero-count vanilla particle packet uses its offset as a velocity
     // vector (scaled by speed), rather than spawning a Gaussian cloud.
     for (position, velocity) in ballistics::muzzle_puffs(Vec3(origin), direction, &mut seed) {
@@ -289,15 +357,20 @@ pub(super) fn fire_with(
     Some(())
 }
 
-fn play_shot_sound(item: &str, flame: bool, play: impl FnOnce(&str, u8, f32, f32)) {
-    // GunItem.java:170: player sound at volume 3.5 and pitch 1.
+fn sound_category(kind: u8) -> u8 {
+    // The only non-player gun users are hostile skeletons and pillagers.
+    if kind & ENTITY_PLAYER != 0 { 7 } else { 5 }
+}
+
+fn play_shot_sound(item: &str, flame: bool, category: u8, play: impl FnOnce(&str, u8, f32, f32)) {
+    // GunItem.java:170,287: shooter sound at volume 3.5 and pitch 1.
     let sound = match item.trim_start_matches("musketmod:") {
         "blunderbuss" if flame => "musketmod:blunderbuss_fire_flame",
         "blunderbuss" => "musketmod:blunderbuss_fire",
         "pistol" => "musketmod:pistol_fire",
         _ => "musketmod:musket_fire",
     };
-    play(sound, 7, 3.5, 1.0);
+    play(sound, category, 3.5, 1.0);
 }
 
 fn reload_sound_id(cue: crate::ReloadCue) -> &'static str {
@@ -311,8 +384,14 @@ fn reload_sound_id(cue: crate::ReloadCue) -> &'static str {
 
 pub(super) fn reload_sound(world: World<'_>, player: Entity<'_>, cue: crate::ReloadCue) {
     if let (Some(host), Some(view)) = (HOST.get(), player.view()) {
-        host.effects
-            .play_sound(world, view.position, reload_sound_id(cue), 7, 0.8, 1.0);
+        host.effects.play_sound(
+            world,
+            view.position,
+            reload_sound_id(cue),
+            sound_category(view.kind),
+            0.8,
+            1.0,
+        );
     }
 }
 
@@ -416,22 +495,46 @@ fn step(
         return false;
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
-    let Some((mut hit, mut target)) =
+    if !b.left_owner {
+        let min = std::array::from_fn(|i| {
+            segment.from.0[i].min(segment.to.0[i]) - if i == 1 { 1.0 } else { 1.25 }
+        });
+        let max = std::array::from_fn(|i| {
+            segment.from.0[i].max(segment.to.0[i]) + if i == 1 { 1.5 } else { 1.25 }
+        });
+        b.left_owner = host.effects.projectile_left_owner(world, b.owner, min, max);
+    }
+    let Some(contact) =
         host.mobs
-            .step_controlled_projectile_hit(carrier, movement.0, |entity| {
-                entity.id() != b.owner && entity.is_attackable().unwrap_or(false)
+            .step_controlled_projectile_contact(carrier, movement.0, false, |entity| {
+                bullet_target(host, world, b.owner, b.left_owner, entity)
             })
     else {
         return false;
     };
-    let previous_bounds = previous_entity_hit(host, world, carrier, b.owner, segment, hit).map(
-        |(id, position, bounds)| {
+    let (mut hit, mut target, block) = match contact {
+        ProjectileContact::Miss(position) => (ProjectileStep::Miss(position), None, None),
+        ProjectileContact::Block { position, block } => {
+            (ProjectileStep::Block(position), None, block)
+        }
+        ProjectileContact::Entity {
+            position,
+            target,
+            multiplier,
+            ..
+        } => (
+            ProjectileStep::Entity(position),
+            Some((target, multiplier)),
+            None,
+        ),
+    };
+    let previous_bounds =
+        previous_entity_hit(host, world, carrier, b, segment, hit).map(|(id, position, bounds)| {
             carrier.set_position(position);
             hit = ProjectileStep::Entity(position);
             target = Some((id, 1.0));
             bounds
-        },
-    );
+        });
     if !water && !apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit) {
         return false;
     }
@@ -444,10 +547,24 @@ fn step(
         ProjectileStep::Block(position) => {
             host.effects
                 .particles(world, "minecraft:smoke", position, [0.05; 3], 0.02, 3);
-            impact_block(host, world, b, segment, position);
+            if let Some(block) = block {
+                let _ = host.effects.emit_game_event(
+                    world,
+                    "minecraft:projectile_land",
+                    position,
+                    Some(carrier.id()),
+                );
+                impact_block(host, world, b, segment, block);
+            }
             false
         }
-        ProjectileStep::Entity(_) => {
+        ProjectileStep::Entity(position) => {
+            let _ = host.effects.emit_game_event(
+                world,
+                "minecraft:projectile_land",
+                position,
+                Some(carrier.id()),
+            );
             if let Some((target_id, multiplier)) = target {
                 with_damage_owner(host, world, b.owner, carrier, |owner, has_owner| {
                     host.entities.with_entity(world, target_id, |target| {
@@ -510,6 +627,23 @@ fn step(
     }
 }
 
+// Native physical actors (siege machines, vehicles, etc.) opt into
+// projectile damage through their host callback. Invisible effect carriers
+// and ordinary interaction markers must not intercept bullets.
+fn bullet_target(
+    host: &Host,
+    world: World<'_>,
+    owner: i32,
+    left_owner: bool,
+    entity: Entity<'_>,
+) -> bool {
+    (left_owner || entity.id() != owner)
+        && entity.flags() & (ENTITY_ALIVE | ENTITY_NO_PHYSICS) == ENTITY_ALIVE
+        && host
+            .effects
+            .projectile_can_hit(world, owner, entity.id(), left_owner)
+}
+
 /// BulletEntity.java:356-385: query current nearby boxes and, on a miss,
 /// test the same box translated to the entity's previous position. Keep
 /// native multipart hits and terrain occlusion ahead of any fallback.
@@ -517,7 +651,7 @@ fn previous_entity_hit(
     host: &Host,
     world: World<'_>,
     carrier: Entity<'_>,
-    owner: i32,
+    bullet: &Bullet,
     segment: Segment,
     hit: ProjectileStep,
 ) -> Option<(i32, [f64; 3], Bounds)> {
@@ -536,23 +670,30 @@ fn previous_entity_hit(
     let mut closest = stop.plus(segment.from.scale(-1.0)).length();
     let mut result = None;
     for id in host.entities.entities_in(world, min, max, carrier.id()) {
-        if id == owner {
-            continue;
-        }
         let candidate = host
             .entities
             .with_entity(world, id, |entity| {
-                if !entity.is_attackable().unwrap_or(false) {
+                if !bullet_target(host, world, bullet.owner, bullet.left_owner, entity) {
                     return None;
                 }
                 let body = entity.body()?;
-                Bounds {
+                let bounds = Bounds {
                     min: Vec3(body.min),
                     max: Vec3(body.max),
+                };
+                let view = entity.view()?;
+                // The controlled contact ABI covers living entities and native
+                // actor hit regions, but not ordinary vehicles and other pickable
+                // nonliving entities. Test their current uninflated box as well.
+                if view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0
+                    && entity.type_id() != "minecraft:interaction"
+                    && let Some(fraction) = bounds.clip(segment)
+                {
+                    return Some((fraction, bounds));
                 }
-                .previous_hit(
+                bounds.previous_hit(
                     segment,
-                    Vec3(entity.view()?.position),
+                    Vec3(view.position),
                     Vec3(entity.previous_position()?),
                 )
             })
@@ -773,18 +914,9 @@ fn water_speed(speed: f64, entry: f64, hit: Option<f64>) -> (f64, bool) {
     }
 }
 
-fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment, hit: [f64; 3]) {
-    // The controlled step reports a hit point, not a block coordinate. Clip
-    // again only on a confirmed block hit, stopping at the same surface
-    // (with a small tolerance for a hit exactly on a voxel boundary).
+fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment, pos: Pos) {
+    // Use the exact cell from the native sweep, never re-raycast the boundary.
     let movement = segment.to.plus(segment.from.scale(-1.0));
-    let Some(direction) = movement.normalized() else {
-        return;
-    };
-    let end = Vec3(hit).plus(direction.scale(1e-6));
-    let Some((Some(pos), _)) = world.raycast(segment.from.0, end.0, Some(bullet.id)) else {
-        return;
-    };
     let mut state = [moddedmc_api::content::UNLOADED_STATE];
     if !world.read(&[pos], &mut state) {
         return;
@@ -811,8 +943,11 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
         BlockEffect::DropResources => {
             world.destroy(pos, true);
         }
-        // shortcut: the host has no native TNT priming operation.
-        BlockEffect::IgniteTnt | BlockEffect::None => {}
+        BlockEffect::IgniteTnt => {
+            // Source calls TntBlock.explode without an igniter.
+            host.projectile_world.prime_tnt(world, pos, 80, None);
+        }
+        BlockEffect::None => {}
     }
 }
 
@@ -833,13 +968,20 @@ mod tests {
             ("blunderbuss", false, "blunderbuss_fire"),
             ("blunderbuss", true, "blunderbuss_fire_flame"),
         ] {
-            play_shot_sound(item, flame, |sound, source, volume, pitch| {
-                assert_eq!(sound, format!("musketmod:{expected}"));
-                assert!(aliases[expected].is_object());
-                assert_eq!(source, 7);
-                assert!((volume - 3.5).abs() < f32::EPSILON);
-                assert!((pitch - 1.0).abs() < f32::EPSILON);
-            });
+            for (kind, category) in [(ENTITY_PLAYER, 7), (0, 5)] {
+                play_shot_sound(
+                    item,
+                    flame,
+                    sound_category(kind),
+                    |sound, source, volume, pitch| {
+                        assert_eq!(sound, format!("musketmod:{expected}"));
+                        assert!(aliases[expected].is_object());
+                        assert_eq!(source, category);
+                        assert!((volume - 3.5).abs() < f32::EPSILON);
+                        assert!((pitch - 1.0).abs() < f32::EPSILON);
+                    },
+                );
+            }
         }
         for (cue, expected) in [
             (crate::ReloadCue::Insert, "musket_load0"),

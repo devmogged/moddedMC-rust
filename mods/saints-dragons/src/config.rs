@@ -1,5 +1,5 @@
-//! Server-side settings from SaintsDragonsConfig, read at server startup.
-use std::sync::OnceLock;
+//! Server-side settings from SaintsDragonsConfig, read at startup and on operator reload.
+use std::sync::{OnceLock, PoisonError, RwLock};
 use toml::Value;
 
 #[derive(Default)]
@@ -9,42 +9,79 @@ struct Settings {
     tools_armor: Option<Value>,
 }
 
-static SETTINGS: OnceLock<Settings> = OnceLock::new();
+static SETTINGS: OnceLock<RwLock<Settings>> = OnceLock::new();
 
-fn read(name: &str) -> Option<Value> {
+fn with_settings<T>(f: impl FnOnce(Option<&Settings>) -> T) -> T {
+    match SETTINGS.get() {
+        Some(settings) => f(Some(
+            &settings.read().unwrap_or_else(PoisonError::into_inner),
+        )),
+        None => f(None),
+    }
+}
+
+fn read_checked(name: &str) -> Result<Option<Value>, ()> {
     let path = moddedmc_api::data_dir().join("server").join(name);
     match std::fs::read_to_string(&path) {
         Ok(text) => match toml::from_str(&text) {
-            Ok(value) => Some(value),
+            Ok(value) => Ok(Some(value)),
             Err(err) => {
                 moddedmc_api::warn(&format!(
                     "Saint's Dragons: invalid {}: {err}",
                     path.display()
                 ));
-                None
+                Err(())
             }
         },
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => {
             moddedmc_api::warn(&format!(
                 "Saint's Dragons: cannot read {}: {err}",
                 path.display()
             ));
-            None
+            Err(())
         }
     }
 }
 
+fn read(name: &str) -> Option<Value> {
+    read_checked(name).ok().flatten()
+}
+
 pub fn load() {
-    SETTINGS.get_or_init(|| Settings {
-        spawning: read("spawning.toml"),
-        server: read("servercommon.toml"),
-        tools_armor: read_tools_armor(read),
+    SETTINGS.get_or_init(|| {
+        RwLock::new(Settings {
+            spawning: read("spawning.toml"),
+            server: read("servercommon.toml"),
+            tools_armor: read_tools_armor(read),
+        })
     });
 }
 
-pub(crate) fn armor_settings(section: &str) -> Option<&'static Value> {
-    SETTINGS.get()?.tools_armor.as_ref()?.get(section)
+fn candidate(mut read: impl FnMut(&str) -> Result<Option<Value>, ()>) -> Result<Settings, ()> {
+    let spawning = read("spawning.toml")?;
+    let server = read("servercommon.toml")?;
+    let tools_armor = match read("tools_and_armor.toml")? {
+        Some(value) => Some(value),
+        None => read("tools_armor.toml")?,
+    };
+    Ok(Settings {
+        spawning,
+        server,
+        tools_armor,
+    })
+}
+
+pub fn reload() -> bool {
+    let (Some(settings), Ok(next)) = (SETTINGS.get(), candidate(read_checked)) else {
+        return false;
+    };
+    *settings.write().unwrap_or_else(PoisonError::into_inner) = next;
+    true
+}
+
+pub(crate) fn with_armor_settings<T>(section: &str, f: impl FnOnce(Option<&Value>) -> T) -> T {
+    with_settings(|s| f(s.and_then(|s| s.tools_armor.as_ref()?.get(section))))
 }
 
 fn read_tools_armor(mut read: impl FnMut(&str) -> Option<Value>) -> Option<Value> {
@@ -67,25 +104,25 @@ fn number(root: Option<&Value>, key: &str, default: i32, min: i32, max: i32) -> 
         .unwrap_or(default)
 }
 
-fn spawning() -> Option<&'static Value> {
-    SETTINGS.get()?.spawning.as_ref()?.get("spawning")
+fn with_spawning<T>(f: impl FnOnce(Option<&Value>) -> T) -> T {
+    with_settings(|s| f(s.and_then(|s| s.spawning.as_ref()?.get("spawning"))))
 }
 
 pub fn custom_spawning(kind: &str) -> bool {
     let name = kind.strip_prefix("saintsdragons:").unwrap_or(kind);
-    boolean(spawning(), &format!("{name}CustomSpawningEnabled"), true)
+    with_spawning(|root| boolean(root, &format!("{name}CustomSpawningEnabled"), true))
 }
 
 pub fn spawning_enabled(kind: &str) -> bool {
-    boolean(spawning(), &format!("{kind}SpawningEnabled"), true)
+    with_spawning(|root| boolean(root, &format!("{kind}SpawningEnabled"), true))
 }
 
 pub fn gameplay(key: &str) -> bool {
-    boolean(gameplay_settings(), key, true)
+    with_gameplay(|root| boolean(root, key, true))
 }
 
-fn gameplay_settings() -> Option<&'static Value> {
-    SETTINGS.get()?.server.as_ref()?.get("gameplay")
+fn with_gameplay<T>(f: impl FnOnce(Option<&Value>) -> T) -> T {
+    with_settings(|s| f(s.and_then(|s| s.server.as_ref()?.get("gameplay"))))
 }
 
 // DragonEntity.java:1242-1260 clears both instantaneous and held shakes
@@ -99,7 +136,7 @@ pub(crate) fn screen_shake(
     hold: u32,
     decay: f32,
 ) {
-    let (intensity, hold) = screen_shake_from(gameplay_settings(), intensity, hold);
+    let (intensity, hold) = with_gameplay(|root| screen_shake_from(root, intensity, hold));
     effects.screen_shake(world, entity, radius, intensity, hold, decay);
 }
 
@@ -113,19 +150,11 @@ fn screen_shake_from(root: Option<&Value>, intensity: f32, hold: u32) -> (f32, u
 
 /// Released Dragonlord ground fissure settings, sampled when the actor is created.
 pub fn fissure_settings() -> Option<(f32, f64, u32)> {
-    fissure_settings_from(
-        SETTINGS
-            .get()
-            .and_then(|s| s.tools_armor.as_ref()?.get("dragonlord")),
-    )
+    with_armor_settings("dragonlord", fissure_settings_from)
 }
 
 pub fn dragonlord_flight_enabled() -> bool {
-    dragonlord_flight_enabled_from(
-        SETTINGS
-            .get()
-            .and_then(|s| s.tools_armor.as_ref()?.get("dragonlord")),
-    )
+    with_armor_settings("dragonlord", dragonlord_flight_enabled_from)
 }
 
 fn dragonlord_flight_enabled_from(root: Option<&Value>) -> bool {
@@ -133,11 +162,7 @@ fn dragonlord_flight_enabled_from(root: Option<&Value>) -> bool {
 }
 
 pub fn dragonlord_jump_velocity() -> f64 {
-    dragonlord_jump_velocity_from(
-        SETTINGS
-            .get()
-            .and_then(|s| s.tools_armor.as_ref()?.get("dragonlord")),
-    )
+    with_armor_settings("dragonlord", dragonlord_jump_velocity_from)
 }
 
 fn dragonlord_jump_velocity_from(root: Option<&Value>) -> f64 {
@@ -156,11 +181,7 @@ pub struct DragonlordLanding {
 }
 
 pub fn dragonlord_landing() -> DragonlordLanding {
-    dragonlord_landing_from(
-        SETTINGS
-            .get()
-            .and_then(|s| s.tools_armor.as_ref()?.get("dragonlord")),
-    )
+    with_armor_settings("dragonlord", dragonlord_landing_from)
 }
 
 fn dragonlord_landing_from(root: Option<&Value>) -> DragonlordLanding {
@@ -198,11 +219,7 @@ impl DragonlordSword {
 }
 
 pub fn dragonlord_sword() -> Option<DragonlordSword> {
-    dragonlord_sword_from(
-        SETTINGS
-            .get()
-            .and_then(|s| s.tools_armor.as_ref()?.get("dragonlord")),
-    )
+    with_armor_settings("dragonlord", dragonlord_sword_from)
 }
 
 fn dragonlord_sword_from(root: Option<&Value>) -> Option<DragonlordSword> {
@@ -242,17 +259,19 @@ fn fissure_settings_from(root: Option<&Value>) -> Option<(f32, f64, u32)> {
 }
 
 pub fn restock_interval() -> i64 {
-    i64::from(number(
-        SETTINGS.get().and_then(|s| s.server.as_ref()?.get("ivy")),
-        "ivyRestockInterval",
-        24000,
-        20,
-        72000,
-    ))
+    with_settings(|s| {
+        i64::from(number(
+            s.and_then(|s| s.server.as_ref()?.get("ivy")),
+            "ivyRestockInterval",
+            24000,
+            20,
+            72000,
+        ))
+    })
 }
 
 pub fn spawn_settings(kind: &str, weight: i32, min: i32, max: i32) -> Option<(i32, i32, i32)> {
-    spawn_settings_from(spawning(), kind, weight, min, max)
+    with_spawning(|root| spawn_settings_from(root, kind, weight, min, max))
 }
 
 fn spawn_settings_from(
@@ -283,6 +302,26 @@ fn spawn_settings_from(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reload_candidate_rejects_any_unreadable_file() {
+        let valid: Value = toml::from_str("[gameplay]\nwikiReminderEnabled = false").unwrap();
+        assert!(
+            candidate(|name| match name {
+                "servercommon.toml" => Ok(Some(valid.clone())),
+                "tools_and_armor.toml" => Err(()),
+                _ => Ok(None),
+            })
+            .is_err()
+        );
+        let next =
+            candidate(|name| Ok((name == "servercommon.toml").then(|| valid.clone()))).unwrap();
+        assert!(!boolean(
+            next.server.as_ref().and_then(|v| v.get("gameplay")),
+            "wikiReminderEnabled",
+            true
+        ));
+    }
 
     #[test]
     fn server_screen_shake_switch_clears_instant_and_held_shakes() {

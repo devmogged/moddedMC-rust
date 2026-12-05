@@ -97,15 +97,20 @@ impl RecipeSelection {
 }
 
 impl Pattern {
-    /// The host reports its first match. Never apply its metadata to a
-    /// different recipe selected through the conflict chooser.
+    /// Resolve the selected live definition, including a non-first conflict
+    /// choice. An unnamed built-in can only use the matching first placement.
     pub fn placement(
         &self,
         crafting: Crafting,
         world: World<'_>,
         selected: &RecipeMatch,
     ) -> Option<PlacementMatch> {
-        let placement = crafting.match_placement(world, 3, 3, &self.grid())?;
+        let grid = self.grid();
+        let placement = if selected.id.is_some() {
+            crafting.match_selected_placement(world, 3, 3, &grid, selected)?
+        } else {
+            crafting.match_placement(world, 3, 3, &grid)?
+        };
         RecipeSelection::from_match(selected)?
             .matches(&placement.recipe)
             .then_some(placement)
@@ -153,23 +158,6 @@ impl Pattern {
             .iter()
             .map(|slot| slot.as_ref().map_or_else(Vec::new, |item| item.raw.clone()))
             .collect()
-    }
-
-    /// Resolve the host's effective item remainders once per occupied recipe
-    /// cell. Repeated ingredients in separate cells must produce separate
-    /// remainders, and the returned stack NBT (including count/components)
-    /// must be kept intact for the storage transaction.
-    pub fn remainders(
-        &self,
-        mut remainder: impl FnMut(&[u8]) -> Option<Vec<u8>>,
-    ) -> Option<Vec<Stack>> {
-        let mut outputs = Vec::new();
-        for ingredient in self.slots.iter().flatten() {
-            if let Some(raw) = remainder(&ingredient.raw) {
-                outputs.push(Stack::parse(&raw)?);
-            }
-        }
-        Some(outputs)
     }
 
     /// Resolve a saved Polymorph choice against the current live recipe list.
@@ -382,40 +370,37 @@ mod tests {
 
     #[test]
     fn effective_remainders_are_resolved_per_cell_and_keep_components_and_counts() {
-        let bucket = item("minecraft:milk_bucket");
-        let mut pattern = Pattern::default();
-        assert!(pattern.set(0, Some(&bucket)));
-        assert!(pattern.set(4, Some(&bucket)));
-
-        let outputs = pattern
-            .remainders(|ingredient| {
-                let parsed = Stack::parse(ingredient)?;
-                (parsed.id == "minecraft:milk_bucket").then(|| {
-                    fastnbt::to_bytes(&Compound::from([
-                        ("id".into(), Value::String("minecraft:bucket".into())),
-                        ("count".into(), Value::Int(2)),
-                        (
-                            "components".into(),
-                            Value::Compound(Compound::from([(
-                                "minecraft:custom_data".into(),
-                                Value::Compound(Compound::from([(
-                                    "source".into(),
-                                    Value::String("recipe-remainder".into()),
-                                )])),
-                            )])),
-                        ),
-                    ]))
-                    .unwrap()
-                })
-            })
-            .unwrap();
-
-        assert_eq!(outputs.len(), 2);
-        assert!(outputs.iter().all(|stack| {
+        let remainder = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:bucket".into())),
+            ("count".into(), Value::Int(2)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([(
+                        "source".into(),
+                        Value::String("recipe-remainder".into()),
+                    )])),
+                )])),
+            ),
+        ]))
+        .unwrap();
+        let mut placement = PlacementMatch {
+            recipe: RecipeMatch::default(),
+            cells: vec![moddedmc_api::crafting::PlacementCell::default(); 9],
+        };
+        placement.cells[0].remainder = Some(remainder.clone());
+        placement.cells[4].remainder = Some(remainder);
+        let outputs = Pattern::placement_remainders(&placement).unwrap();
+        assert!(outputs[0].is_some() && outputs[4].is_some());
+        assert_eq!(outputs.iter().flatten().count(), 2);
+        assert!(outputs.iter().flatten().all(|stack| {
             stack.id == "minecraft:bucket"
                 && stack.count == 2
                 && stack.key.contains_key("components")
         }));
+        placement.cells[4].remainder = Some(vec![0]);
+        assert!(Pattern::placement_remainders(&placement).is_none());
     }
 
     #[test]

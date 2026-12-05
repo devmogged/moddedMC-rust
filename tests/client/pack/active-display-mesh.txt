@@ -1,0 +1,45 @@
+# Run with the mesh variant of fixtures/model-probe/pack.ps1.
+# The good (vanilla fallback only) variant must fail the first positive mesh assertion.
+seed 1259
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":10}
+client assert_display_mesh {"pos":[0,150,0],"model":"client_model_probe:moddedmc/parts/probe","count":0}
+cmd summon minecraft:item_display 0.5 150.5 0.5 {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"client_model_probe:moddedmc/parts/probe"}},UUID:[I;0,0,0,1259]}
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[0,150,0],"expected":"client_model_probe:moddedmc/parts/probe"}
+live 15000
+client assert_display_mesh {"pos":[0,150,0],"model":"client_model_probe:moddedmc/parts/probe","count":1,"layers":[{"texture":"minecraft:textures/block/emerald_block.png","quads":2,"full_bright":true}],"uv_ticks":20}
+freeze
+client assert_result {"pointer":"/observed_change","equals":true}
+client screenshot {"name":"mesh-present","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":10}
+live 15000
+client assert_display_mesh {"pos":[0,150,0],"model":"client_model_probe:moddedmc/parts/probe","count":1,"layers":[{"texture":"minecraft:textures/block/emerald_block.png","quads":2,"full_bright":true}],"uv_ticks":20}
+freeze
+client screenshot {"name":"mesh-restarted","hide_hud":true}
+cmd kill @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..1]
+client-step 10 wait_ticks {"ticks":10}
+client assert_display_mesh {"pos":[0,150,0],"model":"client_model_probe:moddedmc/parts/probe","count":0}
+client screenshot {"name":"mesh-removed","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":10}
+client assert_display_mesh {"pos":[0,150,0],"model":"client_model_probe:moddedmc/parts/probe","count":0}
+client assert_no_render_errors
+client disconnect
+stop

@@ -20,6 +20,26 @@ unregistered item references, and adds vanilla equivalents for common material
 tags. Output is ignored by Git. Pack only for authorized local use. The
 coordinator owns packaging and live scenario execution.
 
+## Release inventory audit
+
+The SHA-1-checked NeoForge 26.3 release contains 453 recipes: 366 shaped,
+47 smithing transforms, 33 dye recipes, four blasting recipes and three
+custom recipes. The default-profile importer emits 453 recipes (including
+the three native finishers), eight loot tables and 41 item tags (including
+local aliases). It also retains the 18 banner pattern definitions and their
+18 tags; the server still needs dynamic banner pattern support to use them.
+The 32 merchant offers are registered natively rather than imported.
+
+The release does not ship advancement definitions or armor set bonuses.
+Its decorative block registrations are the eleven material-specific pavises
+and their shared upper collision block. The native port registers enabled
+material variants with 16 rotations, release-sized collision, and saved
+single-stack shield recovery when either half breaks. Tin,
+silver and bronze ingots are Fabric-only registrations in the release
+(`ModItems.java`), not missing NeoForge items. Better Combat capabilities
+and weapon attribute metadata are external compatibility data, not native
+recipes or additional equipment.
+
 ## Coverage and limitations
 
 - Registered weapon and shield variants for all eleven material tiers, special
@@ -131,7 +151,10 @@ coordinator owns packaging and live scenario execution.
   Native equipment synchronization applies the changed damage/speed and
   exposes them in stock attribute tooltips. The active penalty also adds two
   red warning lines, clearing them on restoration.
-  Nonplayer inventory ticks and live multiplayer verification remain pending.
+  Both held weapon stacks on nonplayer living entities use the same penalty
+  transition during the once-per-second equipment scan, preserving other
+  components and native drop chances. Per-tick nonplayer timing and live
+  multiplayer verification remain pending.
   Player melee hooks implement release armor piercing, silver undead bonuses
   (which take precedence over piercing), halberd dismount rolls, and flameblade
   laceration with a server-side max-health modifier. Bonus calculations
@@ -201,9 +224,11 @@ coordinator owns packaging and live scenario execution.
   a crafting finisher transfers the banner base color and layers onto eligible
   paintable shields, chest equipment and body-slot equipment while retaining
   other saved components. Plain banners can be replaced; patterned equipment
-  must be stripped first. The default release configuration is used, and
+  must be stripped first. General configuration can restrict surcoats to
+  the mod's own armor, and
   surcoat/caparison names use English suffixes on stock clients.
-  The stock recipe-book entry uses a representative shield; live crafting
+  The stock recipe-book entry uses the always-registered medieval bag as a
+  placeholder; the finisher replaces it with the actual decorated item. Live crafting
   and rendering still need coordinator verification. Decoration attachment
   stores source slot-compatible entries, opaque tint and same-kind replacement
   in namespaced custom data without discarding existing armor components.
@@ -231,19 +256,74 @@ coordinator owns packaging and live scenario execution.
   registry/loom lookup still needs support for custom patterns. Pattern items
   display their release English names, including the distinct lion designs,
   and use a stock banner-pattern icon rather than ordinary paper
-  (en_us.json:568-585; ModItems.java:207-224). Custom armor,
-  shield and decoration rendering, pavise block heraldry, configuration
-  overrides, and live verification remain pending; no custom blocks are added.
+  (en_us.json:568-585; ModItems.java:207-224). Placed pavises persist the
+  shield stack including paint, pattern, enchantment and damage components.
+  Their transient item displays are rebuilt on chunk load. Custom armor,
+  shield and decoration rendering, exact pavise renderer and pick-block
+  behavior, and live verification remain pending.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
   remains required; no original loot JSON is committed. Coordinator must
   verify active datapacks and runtime loot.
+  Disabled loot items become empty weighted entries during preparation, so
+  disabling barding does not increase the chance of chainmail horse armor.
 - The release's 18 novice shepherd pattern offers and 14 common wandering
   trader decoration offers are appended through native merchant pools, with
   release emerald prices, use limits, experience and reputation discount.
   Native offer sampling and existing saved offers are preserved; live merchant
   verification remains pending.
+- New zombies and skeletons in the Overworld, piglin brutes, zombified
+  piglins and wither skeletons receive the release's default equipment pools
+  on Hard difficulty. Each slot rolls separately, with half chance for
+  shields; duplicate entries retain their weighting and missed rolls preserve
+  native gear. The reason-aware vanilla spawn callback skips saved mobs
+  and dimension transfers, and supplies the world RNG for every draw.
+  The generated `mobs_equipment.txt` accepts custom pools. Each line is
+  `mob[,mob] dimension[,dimension] chance | head | chest | legs | feet | main | off`.
+  Use full vanilla mob IDs, `*` for all dimensions or the default chance,
+  and space-separated item IDs in each slot. Unqualified items refer to
+  Epic Knights. Duplicate entries increase weight; empty slots are allowed.
+  Disabled items are removed from the weighted pools before sampling, as in
+  the release's registry lookup. Disabled items are also omitted from new
+  shepherd and wandering trader offers.
+  One matching pool is selected uniformly per spawn. Restart to apply edits.
+  Live verification remains pending.
+- The native mod data directory's `general.txt` is created with the release
+  defaults on first startup. It accepts the original general option names as
+  key=value lines: monster equipment enablement, hard-only restriction, default
+  chance, replacement of native equipment, surcoat eligibility, and switches
+  disabling attack reach, lance collision, armor piercing, laceration,
+  two-handed penalties, and weapon blocking. Changes require a restart.
+- The same directory contains `profiles.txt`, with optional
+  `catalog_id.field=value` overrides. Melee and shield IDs are shared
+  across materials (for example `pike` or `pavese`);
+  the original Java weapon and shield keys also work (for example
+  `stiletto`, `giantLance`, `pavise` and `heavyCrossbow`).
+  Armor profiles accept
+  release family names (including `rustedCrusader` and `maximilianHelmet`)
+  and exact piece IDs (for example `knight_chestplate`). Exact piece
+  overrides take precedence over family statistics.
+  Melee fields: `baseAttackDamage`, `baseAttackSpeed`, `bonusAttackReach`,
+  `sizeFactor`, `weight`, `armorPiercing`, `twoHanded`, `maxBlockDamage`,
+  `canBlock`, `isFlamebladed`, `isHalberd`.
+  Shield fields: `baseDurability`, `materialFactor`, `weight`,
+  `maxBlockDamage`, `repairable`.
+  Armor fields: `toughness`, `knockbackResistance`, `enchantmentValue`,
+  and slot-specific durability/defense (e.g. `chestplateDefense`).
+  Ranged fields: `durability`, `pullTime`, `projectileSpeed` (the latter
+  two currently affect lore only). Unspecified or invalid values preserve
+  defaults. Item profiles also accept `enabled=false` to omit
+  registration after a restart: `pike.enabled=false` disables every material
+  variant, and `iron_pike.enabled=true` overrides that family for one item.
+  Armor type keys (such as `chainmail`) apply to the matching pieces, with
+  exact item overrides taking precedence. Ingredients, horse armor, standalone
+  decorations and banner pattern items accept exact IDs. The medieval bag remains
+  available because the crafting finishers depend on it. Prepare the local resources with
+  `prepare-resources.py <jar> --profiles <server config>/profiles.txt` before
+  packaging; this filters recipes and tags using the same enabled catalog.
+  Rebuild the pack after changing enable flags. Automatic filtering of already
+  packaged resources at server startup requires a host resource hook.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and

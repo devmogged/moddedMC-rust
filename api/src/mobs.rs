@@ -599,6 +599,8 @@ pub enum MobsExtension {
     JournaledState,
     BedSleep,
     VillagerWork,
+    CriterionTriggers,
+    DeathSource,
 }
 
 pub type VillagerWorkHandler = fn(World<'_>, Entity<'_>, bool);
@@ -618,6 +620,14 @@ unsafe extern "C" fn villager_work(
             callback(world, villager, restocked);
         }
     });
+}
+
+/// The killing blow, available only within the mob's death callback.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeathSource {
+    pub damage_type: String,
+    pub direct: Option<i32>,
+    pub causing: Option<i32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1234,6 +1244,14 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, on_villager_work),
                 "moddedmc:mobs.villager_work",
             ),
+            MobsExtension::CriterionTriggers => (
+                std::mem::offset_of!(abi::MobsV1, fire_criterion_trigger),
+                "moddedmc:mobs.criterion_triggers",
+            ),
+            MobsExtension::DeathSource => (
+                std::mem::offset_of!(abi::MobsV1, death_source),
+                "moddedmc:mobs.death_source",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1408,6 +1426,69 @@ impl Mobs {
                 abi::Str::new(criterion.as_bytes()),
             )
         }
+    }
+
+    /// Register a non-vanilla criterion trigger ID during mod registration.
+    pub fn register_criterion_trigger(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            register_criterion_trigger
+        )) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: the table field is present and the registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_criterion_trigger).read())(reg.reg, s(id))
+        })
+    }
+
+    /// Fire a registered criterion with a JSON object payload (use "{}" for
+    /// an event without arguments). True means the event was accepted.
+    pub fn fire_criterion_trigger(self, player: Entity<'_>, id: &str, payload: &str) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, fire_criterion_trigger))
+        else {
+            return false;
+        };
+        // SAFETY: the entity and strings are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).fire_criterion_trigger).read())(player.raw(), s(id), s(payload))
+        }
+    }
+
+    /// Inspect the lethal hit within the mob's registered death callback.
+    pub fn death_source(self, mob: Entity<'_>) -> Option<DeathSource> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, death_source))?;
+        let mut data = Vec::new();
+        let mut direct = -1;
+        let mut causing = -1;
+        let sink = abi::Sink {
+            ctx: (&raw mut data).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: entity and writable outputs are borrowed for the call.
+        if !unsafe {
+            ((&raw const (*api).death_source).read())(
+                mob.raw(),
+                &raw mut direct,
+                &raw mut causing,
+                sink,
+            )
+        } {
+            return None;
+        }
+        Some(DeathSource {
+            damage_type: String::from_utf8(data).ok()?,
+            direct: (direct != -1).then_some(direct),
+            causing: (causing != -1).then_some(causing),
+        })
     }
 
     /// Last living target damaged by this entity, as (entity id, game time).

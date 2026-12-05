@@ -345,6 +345,27 @@ pub struct ChunksV1 {
     pub ensure_generated: ChunkRequest,
 }
 
+pub const CHUNK_TICKETS: &str = "moddedmc:chunk_tickets";
+
+#[repr(C)]
+pub struct ChunkTicketsV1 {
+    pub size: usize,
+    /// Retain the square of chunks around the center. Zero means rejected.
+    pub acquire: unsafe extern "C" fn(Str, Str, i32, i32, u8, bool) -> u64,
+    pub release: unsafe extern "C" fn(Str, u64) -> bool,
+    pub count: unsafe extern "C" fn(Str) -> usize,
+}
+
+pub const DIMENSION_TRAVEL: &str = "moddedmc:dimension_travel";
+
+#[repr(C)]
+pub struct DimensionTravelV1 {
+    pub size: usize,
+    /// Submit a dimension transfer. Accepted requests complete exactly once.
+    pub teleport:
+        unsafe extern "C" fn(EntityRef, Str, Vec3, f32, f32, *mut c_void, ChunkCompletion) -> bool,
+}
+
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
 pub const SAVED_CHUNK_MAX_IN_FLIGHT: usize = 16;
 pub const SAVED_CHUNK_MAX_POSITIONS: usize = 256;
@@ -606,6 +627,12 @@ mod layout {
         assert_eq!(offset_of!(ChunksV1, is_generated), 8);
         assert_eq!(offset_of!(ChunksV1, ensure_generated), 16);
         assert!(size_of::<ChunksV1>() >= 24);
+        assert_eq!(offset_of!(ChunkTicketsV1, acquire), 8);
+        assert_eq!(offset_of!(ChunkTicketsV1, release), 16);
+        assert_eq!(offset_of!(ChunkTicketsV1, count), 24);
+        assert_eq!(size_of::<ChunkTicketsV1>(), 32);
+        assert_eq!(offset_of!(DimensionTravelV1, teleport), 8);
+        assert_eq!(size_of::<DimensionTravelV1>(), 16);
 
         assert_eq!(offset_of!(CommandsV1, size), 0);
         assert_eq!(offset_of!(CommandsV1, add), 8);
@@ -694,6 +721,20 @@ mod layout {
             offset_of!(ItemStacksV1Match, registry_name),
             offset_of!(ItemStacksV1Match, registry_id) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(GroundEntitiesV1, query), size_of::<usize>());
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, pickup_delay),
+            2 * size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, take_items),
+            3 * size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, on_void),
+            4 * size_of::<usize>()
+        );
+        assert_eq!(size_of::<GroundEntitiesV1>(), 5 * size_of::<usize>());
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -1672,6 +1713,23 @@ pub struct BlockWorldV1 {
     /// Compare the live sign identity and exact raw/filtered row, then write literal text.
     pub compare_native_sign_line:
         unsafe extern "C" fn(WorldRef, Pos, u32, u64, bool, u8, Str, Str, Str) -> bool,
+    /// Place one exact block item at this loaded cell using a non-connected actor.
+    /// Face uses the vanilla packet direction; hit is relative to the cell.
+    /// Does not debit an inventory; returns false when placement is rejected.
+    pub place_block_item: unsafe extern "C" fn(WorldRef, Pos, u8, Vec3, f32, f32, Str) -> bool,
+    /// Native placement and exact source-entity debit in one durable decision.
+    /// Unsupported placement behaviours reject without changing any participant.
+    pub place_block_item_journaled: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        Vec3,
+        f32,
+        f32,
+        Str,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1809,7 +1867,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, compare_native_sign_line) + size_of::<usize>()
+            offset_of!(BlockWorldV1, place_block_item_journaled) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1839,6 +1897,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_native_block_metadata), 624);
         assert_eq!(offset_of!(BlockWorldV1, native_sign_line_snapshot), 632);
         assert_eq!(offset_of!(BlockWorldV1, compare_native_sign_line), 640);
+        assert_eq!(offset_of!(BlockWorldV1, place_block_item), 648);
+        assert_eq!(offset_of!(BlockWorldV1, place_block_item_journaled), 656);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -3105,6 +3165,10 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(EntityRef, *mut ExperienceOrbSnapshot) -> bool,
     /// Debit exact XP only if the entire live snapshot still matches.
     pub debit_experience_orb: unsafe extern "C" fn(EntityRef, ExperienceOrbSnapshot, u64) -> bool,
+    /// Emit a native item particle using canonical named-root saved stack NBT.
+    /// Viewer -1 broadcasts; otherwise only the specified live player receives it.
+    pub item_stack_particles:
+        unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, i32) -> bool,
 }
 
 #[repr(C)]
@@ -3240,7 +3304,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, debit_experience_orb),
         projectile_prefix + 12 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 13 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, item_stack_particles),
+        projectile_prefix + 13 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 14 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
@@ -3255,6 +3323,24 @@ fn effects_v1_layout() {
 pub const MAX_STACK_DATA: usize = 1024;
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
+
+pub const GROUND_ENTITIES: &str = "moddedmc:ground_entities";
+
+/// Ground item and experience-orb access. IDs are resolved with Entities::with_entity.
+#[repr(C)]
+pub struct GroundEntitiesV1 {
+    pub size: usize,
+    /// Live intersecting item or XP orb IDs; returns the total before truncation.
+    pub query: unsafe extern "C" fn(WorldRef, Vec3, Vec3, bool, *mut i32, usize) -> usize,
+    /// Exact vanilla pickup delay, including 32767 (never pickup).
+    pub pickup_delay: unsafe extern "C" fn(EntityRef, *mut i32) -> bool,
+    /// Debit count from the exact saved item stack, never from a never-pickup item.
+    pub take_items: unsafe extern "C" fn(EntityRef, Str, u32, bool) -> bool,
+    /// Called before native void removal. True vetoes removal for this tick.
+    pub on_void: unsafe extern "C" fn(Reg, GroundVoidFn) -> i32,
+}
+
+pub type GroundVoidFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
@@ -4357,6 +4443,29 @@ pub struct BlockLightV1 {
 
 pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 
+pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
+
+/// The saved stack is borrowed for the callback; return the exact count consumed.
+pub type DispenseItemFn = unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> u8;
+
+#[repr(C)]
+pub struct ProjectileWorldV1 {
+    pub size: usize,
+    pub register_dispense: unsafe extern "C" fn(Reg, Str, DispenseItemFn) -> i32,
+    pub prime_tnt: unsafe extern "C" fn(WorldRef, Pos, u32, i32) -> bool,
+    pub spawn_ownerless_controlled: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ProjectileWorldV1, register_dispense) == size_of::<usize>());
+    assert!(std::mem::offset_of!(ProjectileWorldV1, prime_tnt) == 2 * size_of::<usize>());
+    assert!(
+        std::mem::offset_of!(ProjectileWorldV1, spawn_ownerless_controlled)
+            == 3 * size_of::<usize>()
+    );
+    assert!(size_of::<ProjectileWorldV1>() == 4 * size_of::<usize>());
+};
+
 #[repr(C)]
 pub struct BlockFireV1 {
     pub size: usize,
@@ -4842,6 +4951,13 @@ pub struct MobsV1 {
     pub mob_sleeping: unsafe extern "C" fn(EntityRef) -> i32,
     /// Observe native villager work; true means offers were restocked.
     pub on_villager_work: unsafe extern "C" fn(Reg, VillagerWorkFn) -> i32,
+    /// Register a custom criterion trigger during mod registration.
+    pub register_criterion_trigger: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Fire a registered custom trigger with a JSON object payload.
+    pub fire_criterion_trigger: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
+    /// Read the lethal source during this mob's death callback. IDs of absent
+    /// entities are -1; the damage type is written into the sink.
+    pub death_source: unsafe extern "C" fn(EntityRef, *mut i32, *mut i32, Sink) -> bool,
 }
 
 #[repr(C)]
@@ -5257,8 +5373,20 @@ mod mobs_layout {
             offset_of!(MobsV1, mob_sleeping) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, register_criterion_trigger),
             offset_of!(MobsV1, on_villager_work) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, fire_criterion_trigger),
+            offset_of!(MobsV1, register_criterion_trigger) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, death_source),
+            offset_of!(MobsV1, fire_criterion_trigger) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, death_source) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

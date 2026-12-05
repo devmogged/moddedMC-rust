@@ -9,7 +9,8 @@ cmd fill 1020 101 1020 1030 108 1038 minecraft:air
 cmd fill 1020 100 1020 1030 100 1038 minecraft:stone
 cmd gamemode survival flint
 cmd item replace entity flint hotbar.0 with musketmod:musket
-cmd item replace entity flint weapon.offhand with musketmod:cartridge 3
+cmd item replace entity flint weapon.offhand with musketmod:cartridge 1
+cmd item replace entity flint inventory.0 with musketmod:cartridge 2
 bot hotbar 0
 wait 1
 bot use-item main
@@ -39,6 +40,13 @@ await-cmd 5 following entity data: 1$ && data get entity flint Inventory[{Slot:0
 await-cmd 5 Found no elements matching && data get entity flint Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 await-cmd 5 Found 2 matching item && clear flint musketmod:cartridge 0
 await-cmd 5 following entity data: [0-9](?:\.\d+)?f && data get entity @e[tag=musket_target,limit=1] Health
+# Offhand has been consumed first; the next reload must debit inventory.0.
+await-cmd 5 following entity data: 2$ && data get entity flint Inventory[{Slot:9b}].count
+bot use-item main
+wait 2.2
+await-cmd 5 Found 1 matching item && clear flint musketmod:cartridge 0
+await-cmd 5 following entity data: 1$ && data get entity flint Inventory[{Slot:9b}].count
+await-cmd 5 following entity data: \[B; 1B\] && data get entity flint Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 reject (?i)panic|panicked|failed to register|\[bot\] error
 bot quit
 stop

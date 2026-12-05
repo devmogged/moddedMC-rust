@@ -29,6 +29,7 @@ use moddedmc_api::{
     items::{self, Item, ItemDefaults},
     mobs::{self, MobStorage, Mobs, MobsExtension},
     player_transactions::{self, Transactions},
+    projectile_world::{self, DispenseBehaviour, ProjectileWorld},
     stacks::{self, ItemStacks},
     worldgen_lookup::{self, WorldgenLookup},
 };
@@ -53,6 +54,8 @@ struct Runtime {
     worldgen: Option<WorldgenLookup>,
     effects: moddedmc_api::effects::Effects,
     presentation: moddedmc_api::block_entity_presentation::Presentation,
+    lifecycle: moddedmc_api::lifecycle::Lifecycle,
+    projectile_world: ProjectileWorld,
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -111,6 +114,7 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::PlayerFlight)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::VillagerSavedMerchant)?;
         let input = item_input::require()?;
         input.require_output()?;
         let menus = inventory_menu::require_managed()?;
@@ -142,6 +146,8 @@ impl Mod for EasyVillagers {
             worldgen: worldgen_lookup::require().ok(),
             effects,
             presentation: moddedmc_api::block_entity_presentation::require()?,
+            lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
+            projectile_world: projectile_world::require()?,
         };
         let _ = RUNTIME.set(runtime);
         Ok(())
@@ -153,6 +159,9 @@ impl Mod for EasyVillagers {
             RegistrationError::InvalidDefinition
         })?;
         let runtime = RUNTIME.get().ok_or(RegistrationError::InvalidDefinition)?;
+        runtime
+            .lifecycle
+            .on_config_reload(registry, config::reload)?;
         // This carrier can render on a stock client without redistributing
         // Easy Villagers' copyrighted item textures or requiring a client mod.
         let defaults = fastnbt::to_bytes(&HashMap::<String, Value>::from([
@@ -181,6 +190,9 @@ impl Mod for EasyVillagers {
             .interaction
             .on_use_mob(registry, VILLAGER, pick_up)?;
         runtime.interaction.on_use_on_block(registry, release)?;
+        runtime
+            .projectile_world
+            .register_dispense::<VillagerDispense>(registry, ITEM)?;
         station::register(runtime.content, registry)?;
         utility::register(runtime.content, registry)?;
         utility::register_viewer_menu(runtime.menus, registry)?;
@@ -411,19 +423,62 @@ fn face_offset(face: u8) -> Option<[i32; 3]> {
     }
 }
 
-fn target_position(ctx: &UseOnBlock<'_>) -> Option<[f64; 3]> {
-    let mut pos: Pos = ctx.position;
-    if !ctx.world.collision_shape(pos)?.is_empty() {
-        let delta = face_offset(ctx.face)?;
-        pos.x = pos.x.checked_add(delta[0])?;
-        pos.y = pos.y.checked_add(delta[1])?;
-        pos.z = pos.z.checked_add(delta[2])?;
-    }
-    Some([
+fn adjacent(mut pos: Pos, face: u8) -> Option<Pos> {
+    let delta = face_offset(face)?;
+    pos.x = pos.x.checked_add(delta[0])?;
+    pos.y = pos.y.checked_add(delta[1])?;
+    pos.z = pos.z.checked_add(delta[2])?;
+    Some(pos)
+}
+
+fn feet(pos: Pos) -> [f64; 3] {
+    [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),
         f64::from(pos.z) + 0.5,
-    ])
+    ]
+}
+
+fn target_position(ctx: &UseOnBlock<'_>) -> Option<[f64; 3]> {
+    let pos = if ctx.world.collision_shape(ctx.position)?.is_empty() {
+        ctx.position
+    } else {
+        adjacent(ctx.position, ctx.face)?
+    };
+    Some(feet(pos))
+}
+
+struct VillagerDispense;
+
+impl DispenseBehaviour for VillagerDispense {
+    fn dispense(world: content::World<'_>, position: Pos, facing: u8, stack: &[u8]) -> u8 {
+        u8::from(dispense_villager(world, position, facing, stack).is_some())
+    }
+}
+
+fn dispense_villager(
+    world: content::World<'_>,
+    position: Pos,
+    facing: u8,
+    stack: &[u8],
+) -> Option<()> {
+    // The callback owns neither the dispenser inventory nor a mutable stack.
+    // Returning one is the only debit, and only after native restore succeeds.
+    let at = feet(adjacent(position, facing)?);
+    let runtime = RUNTIME.get()?;
+    let mut captured = CAPTURED.try_lock().ok()?;
+    let mob = capsule::decode_item(stack).ok()?;
+    let identity = capsule::validate_mob(&mob).ok()?;
+    let payload = capsule::dispenser_payload(&mob, facing).ok()?;
+    if runtime
+        .mobs
+        .is_some_and(|mobs| mobs.by_uuid(world, &uuid_bytes(identity)).is_some())
+    {
+        return None;
+    }
+    runtime.storage.restore(world, VILLAGER, &payload, at)?;
+    captured.remove(&identity);
+    Some(())
 }
 
 fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
@@ -546,5 +601,9 @@ mod tests {
         assert_eq!(face_offset(4), Some([-1, 0, 0]));
         assert_eq!(face_offset(5), Some([1, 0, 0]));
         assert_eq!(face_offset(6), None);
+        let pos = Pos { x: 4, y: 64, z: -3 };
+        assert_eq!(feet(adjacent(pos, 0).unwrap()), [4.5, 63.0, -2.5]);
+        assert_eq!(feet(adjacent(pos, 5).unwrap()), [5.5, 64.0, -2.5]);
+        assert!(adjacent(Pos { x: i32::MAX, ..pos }, 5).is_none());
     }
 }

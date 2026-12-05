@@ -409,7 +409,8 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     if m.kind(mob) == Some(VOID)
         && let Some(uuid) = m.uuid(mob)
     {
-        super::void_worm::split(world, part.head, uuid, at.position);
+        let causing = m.death_source(mob).and_then(|source| source.causing);
+        super::void_worm::split(world, part.head, uuid, at.position, causing);
     }
 }
 

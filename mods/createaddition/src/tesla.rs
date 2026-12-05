@@ -19,7 +19,7 @@ use std::{
     sync::{Mutex, OnceLock, PoisonError},
 };
 
-const ID: &str = "createaddition:tesla_coil";
+pub(crate) const ID: &str = "createaddition:tesla_coil";
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const OFFSETS: [[i32; 3]; 6] = [
     [0, -1, 0],
@@ -256,6 +256,10 @@ fn snapshot(world: World<'_>, p: Pos) -> Option<(EntitySnapshot, Spec, Tag, Ener
 pub fn is_coil(world: World<'_>, p: Pos) -> bool {
     let mut state = [content::UNLOADED_STATE];
     world.read(&[p], &mut state) && states().contains_key(&state[0])
+}
+pub(crate) fn display_remaining(world: World<'_>, p: Pos) -> Option<i32> {
+    let (s, _, tag, _) = snapshot(world, p)?;
+    crate::charging::display_remaining(&tag, s.incarnation)
 }
 pub(crate) fn energy_quote(world: World<'_>, p: Pos) -> Option<i64> {
     let (_, _, _, store) = snapshot(world, p)?;

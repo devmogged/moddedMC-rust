@@ -234,7 +234,7 @@ struct ItemDebit<'a> {
 }
 
 const fn pickup_delay_allowed(delay: i16, allow_finite_delay: bool) -> bool {
-    delay <= 0 || (allow_finite_delay && delay != i16::MAX)
+    delay == 0 || (allow_finite_delay && delay != i16::MAX)
 }
 
 fn valid_debit(before: &ItemStack, after: &ItemStack) -> bool {
@@ -596,7 +596,10 @@ fn commit_archive_items(
             || base.get_vehicle().is_some()
             || !std::ptr::eq(world, base.world.load().as_ref())
             || base.entity_uuid != source.id
-            || (!source.allow_finite_delay && source.item.get_pickup_delay() != 0)
+            || !pickup_delay_allowed(
+                i16::try_from(source.item.pickup_delay_ticks()).ok()?,
+                source.allow_finite_delay,
+            )
         {
             return None;
         }
@@ -1607,7 +1610,9 @@ fn parse_edits(edits: &[abi::PlayerSlotEdit], armor: bool) -> Option<Vec<Edit>> 
     Some(result)
 }
 
-fn same(a: &ItemStack, b: &ItemStack) -> bool {
+/// Compare saved item preimages, including order-independent enchantment maps.
+/// Shared with the durable inventory journal.
+pub fn same(a: &ItemStack, b: &ItemStack) -> bool {
     if (a.is_empty() && b.is_empty()) || a.are_equal(b) {
         return true;
     }
@@ -3395,6 +3400,7 @@ fn compare_block(
     edits: &[Edit],
     staged: &crate::interaction::TransactionAccess,
 ) -> Option<()> {
+    tracing::debug!(slots = edits.len(), "player block compare requested");
     let block = actor_block_edit(block)?;
     let server = world.server.upgrade()?;
     if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
@@ -3403,14 +3409,19 @@ fn compare_block(
     {
         return None;
     }
-    server
+    let mut stage = "player save fence";
+    let result = server
         .player_data_storage
         .with_transfer_save(player, |save| {
+            stage = "world checkpoint gate";
             let gate = world.try_entity_checkpoint()?;
+            stage = "player world";
             if player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref()) {
                 return None;
             }
+            stage = "inventory preimage";
             let prepared = prepare(player.inventory(), edits)?;
+            stage = "staged hand preimage";
             if edits
                 .iter()
                 .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
@@ -3418,8 +3429,10 @@ fn compare_block(
                 return None;
             }
             let path = saved_data::world_save_path(world);
+            stage = "player checkpoint image";
             let (checkpoint, metadata) =
                 direct_player_checkpoint(player, &prepared, save, edits, path.clone())?;
+            stage = "persist player preimage";
             let persisted = server
                 .player_data_storage
                 .save_menu_preimage(
@@ -3428,14 +3441,18 @@ fn compare_block(
                     checkpoint.before_nbt,
                 )
                 .ok()?;
+            stage = "persisted player image";
             if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
                 return None;
             }
+            stage = "dimension key";
             let dimension = menu_checkpoint::dimension_key(world)?;
             let position = block.position;
             let pos = [position.0.x, position.0.y, position.0.z];
             let state = block.before.state;
+            stage = "block checkpoint";
             let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
+                stage = "cell preimage";
                 let (mut storage, cell_edit) = LiveCellStorage::prepare(
                     &server,
                     cell,
@@ -3452,8 +3469,12 @@ fn compare_block(
                     checkpoint.after,
                     cell_edit,
                 );
+                stage = "durable transfer";
                 match saved_data::commit_transfer(&path, &transfer, &mut storage) {
-                    TransferOutcome::Rejected(_) => return None,
+                    TransferOutcome::Rejected(error) => {
+                        tracing::debug!(?error, "player block transfer rejected");
+                        return None;
+                    }
                     TransferOutcome::CommittedPending(_) => {
                         saved_data::fail_stop("player block compare requires recovery")
                     }
@@ -3470,7 +3491,13 @@ fn compare_block(
             })?;
             debug_assert!(change.is_none());
             Some(())
-        })
+        });
+    if result.is_none() {
+        tracing::debug!(stage, "player block compare rejected");
+    } else {
+        tracing::debug!("player block compare applied");
+    }
+    result
 }
 
 fn hand_block_edit(slot: usize, expected: Str, replacement: Str) -> Option<Edit> {

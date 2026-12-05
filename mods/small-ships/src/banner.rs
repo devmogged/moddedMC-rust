@@ -20,7 +20,7 @@ fn is_banner(item: &str) -> bool {
 
 // Bannerable.java:37-45 fits a banner and returns the previous one as a
 // single item. Preserve all stack components, including custom patterns.
-fn single_banner(mut stack: Banner) -> Option<Banner> {
+pub(crate) fn single_banner(mut stack: Banner) -> Option<Banner> {
     if !matches!(stack.get("id"), Some(Value::String(id)) if is_banner(id))
         || !matches!(stack.get("count"), Some(Value::Int(count)) if *count > 0)
     {

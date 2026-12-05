@@ -1,0 +1,86 @@
+# Actual Pattern Grid conflict controls and fuzzy selection; only birch is
+# stored, while the ghost is oak. The non-first recipe must yield emerald.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+world-file ../fixtures/refinedstorage-selected-placement/pack.mcmeta datapacks/selected/pack.mcmeta
+world-file ../fixtures/refinedstorage-selected-placement/data/refinedstorage_test/recipe/01_exact_diamond.json datapacks/selected/data/refinedstorage_test/recipe/01_exact_diamond.json
+world-file ../fixtures/refinedstorage-selected-placement/data/refinedstorage_test/recipe/02_fuzzy_emerald.json datapacks/selected/data/refinedstorage_test/recipe/02_fuzzy_emerald.json
+start
+cmd datapack enable "file/selected" last
+tick 20
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:pattern_grid
+cmd setblock -1 150 0 refinedstorage:1k_storage_block
+cmd setblock 0 150 1 refinedstorage:autocrafter
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:birch_planks",count:1},amount:1L}]}}
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_planks 1
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":36,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:oak_button"}
+client-step 10 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:diamond"}
+client-step 10 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":35,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:lime_dye"}
+client screenshot {"name":"selected-fuzzy-pattern"}
+client close_screen
+cmd item replace entity TestClient hotbar.1 with minecraft:air
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern 1
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client screenshot {"name":"selected-pattern-after-restart"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 200
+cmd data get block -1 150 0 refinedstorage_storage_block.items[0].item.id
+expect following block data: "minecraft:emerald"$
+cmd data get block -1 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 1L$
+client assert_no_render_errors
+client disconnect
+stop

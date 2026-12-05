@@ -21,6 +21,9 @@ pub const WATER: u64 = 0x5445_0001;
 pub const TEMPT: u64 = 0x5445_0002;
 pub const WANDER: u64 = 0x5445_0003;
 pub const MATE: u64 = 0x5445_0004;
+pub const LAY_EGG: u64 = 0x5445_0005;
+pub const LAND_WANDER: u64 = 0x5445_0006;
+pub const BREATHE: u64 = 0x5445_0007;
 const COLORS: [i32; 6] = [0xab4935, 0xc2a629, 0x363533, 0xebe9e1, 0x60a372, 0xc29b72];
 const VARIANTS: [&str; 7] = [
     "green",
@@ -61,6 +64,16 @@ struct State {
     from_bucket: bool,
     courtship: u32,
     destination: Option<[f64; 3]>,
+    #[serde(default)]
+    swim_progress: u8,
+    #[serde(default)]
+    lay_destination: Option<[f64; 3]>,
+    #[serde(default)]
+    wander_destination: Option<[f64; 3]>,
+    #[serde(default)]
+    land_destination: Option<[f64; 3]>,
+    #[serde(default)]
+    tempt_cooldown: u8,
 }
 impl Default for State {
     fn default() -> Self {
@@ -81,6 +94,11 @@ impl Default for State {
             from_bucket: false,
             courtship: 0,
             destination: None,
+            swim_progress: 0,
+            lay_destination: None,
+            wander_destination: None,
+            land_destination: None,
+            tempt_cooldown: 0,
         }
     }
 }
@@ -102,6 +120,14 @@ impl State {
             self.swim.saturating_sub(1).min(0)
         };
     }
+    fn step_height(&mut self, wet: bool) -> f64 {
+        self.swim_progress = if wet {
+            (self.swim_progress + 1).min(5)
+        } else {
+            self.swim_progress.saturating_sub(1)
+        };
+        if self.swim_progress > 0 { 1. } else { 0.6 }
+    }
     fn enter(&self) -> bool {
         !self.egg && self.swim <= -1000
     }
@@ -111,9 +137,16 @@ impl State {
     fn stopped(&self) -> bool {
         self.hide > 0 || self.limit > 0 || self.roll > 0
     }
-    fn stomp(&mut self, player: i32, yaw: f32, duration: u64) {
-        if self.hide == 0 && self.limit == 0 {
-            self.hide = 40 + duration as u32 % 40;
+    fn destination(&mut self, key: u64) -> &mut Option<[f64; 3]> {
+        match key {
+            WANDER => &mut self.wander_destination,
+            LAND_WANDER => &mut self.land_destination,
+            _ => &mut self.destination,
+        }
+    }
+    fn stomp(&mut self, player: i32, yaw: f32, duration: u64, retreated: bool) {
+        if !retreated {
+            self.hide += 40 + duration as u32 % 40;
         } else if self.limit == 0 && self.roll == 0 {
             self.limit = 100 + duration as i32 % 100;
             self.hide = self.limit as u32;
@@ -275,7 +308,8 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         e.set_air_supply(4800);
     }
     s.swim_tick(wet);
-    e.set_step_height(if wet { 1. } else { 0.6 });
+    s.tempt_cooldown = s.tempt_cooldown.saturating_sub(1);
+    e.set_step_height(s.step_height(wet));
     if s.limit != 0 || s.roll != 0 {
         ai.stop(e);
         if s.spin_tick(random(30)) {
@@ -345,6 +379,8 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         }
     }
     if !wet {
+        // The synchronized retreat flag is updated only after processing all players.
+        let retreated = s.hide > 0 && s.limit == 0 && s.roll == 0;
         let mut max = body.max;
         max[1] += 0.15;
         let mut min = body.min;
@@ -360,7 +396,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                 })
                 .flatten()
             {
-                s.stomp(id, yaw, random(100));
+                s.stomp(id, yaw, random(100), retreated);
             }
         }
     }
@@ -384,7 +420,13 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
             } else {
                 ""
             },
-            VARIANTS[s.variant.min(VARIANTS.len() - 1)],
+            if e.display_name()
+                .is_some_and(|name| name.to_lowercase().contains("koopa"))
+            {
+                "koopa"
+            } else {
+                VARIANTS[s.variant.min(VARIANTS.len() - 1)]
+            },
         );
     }
     // shortcut: the carrier keeps its native swimming navigation and travel; the
@@ -393,7 +435,10 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
 }
 
 pub fn owns(key: u64) -> bool {
-    matches!(key, WATER | TEMPT | WANDER | MATE)
+    matches!(
+        key,
+        WATER | TEMPT | WANDER | MATE | LAY_EGG | LAND_WANDER | BREATHE
+    )
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
@@ -410,12 +455,49 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     if s.stopped() && phase != goal_phase::STOP {
         return false;
     }
+    if key == BREATHE {
+        return match phase {
+            goal_phase::CAN_START | goal_phase::CONTINUE => {
+                e.air_supply().is_some_and(|air| air < 140)
+            }
+            goal_phase::START | goal_phase::TICK => {
+                let mut destination = None;
+                'scan: for y in p.y..=p.y + 8 {
+                    for x in p.x - 1..=p.x + 1 {
+                        for z in p.z - 1..=p.z + 1 {
+                            if air(world, Pos { x, y, z }) {
+                                destination = Some([x as f64 + 0.5, y as f64 + 1., z as f64 + 0.5]);
+                                break 'scan;
+                            }
+                        }
+                    }
+                }
+                ai.walk_to(
+                    e,
+                    destination.unwrap_or([v.position[0], v.position[1] + 8., v.position[2]]),
+                    1.,
+                );
+                false
+            }
+            goal_phase::STOP => {
+                ai.stop(e);
+                false
+            }
+            _ => false,
+        };
+    }
     if key == TEMPT || key == MATE {
         let target = if key == TEMPT {
             nearest(world, e, 10., |o| {
-                o.player_selected_slot()
-                    .and_then(|slot| o.player_inventory_item(slot))
-                    .is_some_and(|id| tagged("item", BREED, &id))
+                o.type_id() == "minecraft:player"
+                    && o.flags() & entities::ENTITY_ALIVE != 0
+                    && m.game_mode(o) != Some(3)
+                    && moddedmc_api::equipment::require().is_ok_and(|eq| {
+                        [true, false].into_iter().any(|hand| {
+                            eq.living_held_item(o, hand)
+                                .is_some_and(|id| tagged("item", BREED, &id))
+                        })
+                    })
             })
         } else if !s.egg && m.age(e) == Some(0) && m.is_in_love(e) == Some(true) {
             nearest(world, e, 8., |o| {
@@ -428,7 +510,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             None
         };
         match phase {
-            goal_phase::CAN_START | goal_phase::CONTINUE => target.is_some(),
+            goal_phase::CAN_START => target.is_some() && (key != TEMPT || s.tempt_cooldown == 0),
+            goal_phase::CONTINUE => target.is_some(),
             goal_phase::TICK => {
                 if let Some((id, at)) = target {
                     ai.look_at(e, at);
@@ -460,21 +543,79 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             goal_phase::STOP => {
                 if key == MATE {
                     s.courtship = 0;
-                    s.save(m, e);
+                } else {
+                    s.tempt_cooldown = 100;
                 }
+                s.save(m, e);
                 ai.stop(e);
                 false
             }
             _ => false,
         }
     } else {
-        let wants_water = !wet && s.enter() && v.on_ground;
-        let wants_land = wet && s.leave();
+        let in_water_block = water(world, p);
+        let wants_water = !in_water_block && s.enter() && v.on_ground && ai.target(e).is_none();
+        let wants_land = in_water_block && s.leave();
+        if key == LAY_EGG {
+            let result = match phase {
+                goal_phase::CAN_START => {
+                    s.lay_destination = if s.egg {
+                        seek(p, 16, 4, |q| air(world, q) && habitat(world, q)).map(center)
+                    } else {
+                        None
+                    };
+                    s.lay_destination.is_some()
+                }
+                goal_phase::CONTINUE => s.egg && s.lay_destination.is_some(),
+                goal_phase::START | goal_phase::TICK => {
+                    if let Some(at) = s.lay_destination {
+                        s.swim = 1000;
+                        let reach = e.body().map_or(0.75, |b| b.max[0] - b.min[0]) + 0.5;
+                        if !wet
+                            && dist(v.position, at) < reach.powi(2)
+                            && air(world, pos(at))
+                            && habitat(world, pos(at))
+                            && let Ok(c) = content::require()
+                            && let Some(state) = c.state("alexsmobs:terrapin_egg[eggs=3,hatch=0]")
+                            && write(world, pos(at), state)
+                        {
+                            s.egg = false;
+                            s.lay_destination = None;
+                            m.set_love_ticks(e, 600);
+                            sound(
+                                world,
+                                v.position,
+                                "minecraft:entity.turtle.lay_egg",
+                                0.3,
+                                0.9 + random(200) as f32 / 1000.,
+                            );
+                            if let Ok(fx) = effects::require() {
+                                fx.emit_game_event(
+                                    world,
+                                    "minecraft:block_place",
+                                    v.position,
+                                    Some(e.id()),
+                                );
+                            }
+                        } else {
+                            ai.walk_to(e, at, 1.);
+                        }
+                    }
+                    false
+                }
+                goal_phase::STOP => {
+                    s.lay_destination = None;
+                    ai.stop(e);
+                    false
+                }
+                _ => false,
+            };
+            s.save(m, e);
+            return result;
+        }
         match phase {
             goal_phase::CAN_START => {
-                let site = if key == WATER && s.egg && !wet {
-                    seek(p, 16, 4, |q| air(world, q) && habitat(world, q))
-                } else if key == WATER && wants_water && random(30) == 0 {
+                let site = if key == WATER && wants_water && random(30) == 0 {
                     // AnimalAIFindWater samples offsets -5 through 4 and scans down from y+3.
                     let mut site = None;
                     for _ in 0..15 {
@@ -510,7 +651,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                                 })
                             })
                     })
-                } else if key == WANDER && random(if wet { 30 } else { 60 }) == 0 {
+                } else if key == WANDER
+                    && (wet || s.enter())
+                    && ai.target(e).is_none()
+                    && m.passengers(e).is_empty()
+                    && random(30) == 0
+                {
                     if wet && random(10) < 3 {
                         let mut q = p;
                         while q.y < p.y + 64 && water(world, q) {
@@ -535,50 +681,48 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                             }
                         })
                     }
+                } else if key == LAND_WANDER && !wet && random(60) == 0 {
+                    seek(p, 7, 3, |q| {
+                        air(world, q) && world.block_solid(Pos { y: q.y - 1, ..q }) == Some(true)
+                    })
                 } else {
                     None
                 };
-                s.destination = site.map(center);
+                *s.destination(key) = site.map(|p| {
+                    if key == WATER {
+                        [p.x as f64, p.y as f64, p.z as f64]
+                    } else {
+                        center(p)
+                    }
+                });
                 s.save(m, e);
-                s.destination.is_some()
+                s.destination(key).is_some()
             }
             goal_phase::CONTINUE => {
-                s.destination.is_some()
-                    && (ai.navigating(e) || (key == WATER && s.egg))
-                    && (key == WANDER || wants_water || wants_land || s.egg)
+                s.destination(key).is_some()
+                    && ai.navigating(e)
+                    && (key != WATER || wants_water || wants_land)
             }
             goal_phase::START | goal_phase::TICK => {
-                if let Some(at) = s.destination {
-                    if key == WATER
-                        && s.egg
-                        && !wet
-                        && dist(v.position, at) < 1.25_f64.powi(2)
-                        && air(world, pos(at))
-                        && habitat(world, pos(at))
-                        && let Ok(c) = content::require()
-                        && let Some(state) = c.state("alexsmobs:terrapin_egg[eggs=3,hatch=0]")
-                        && write(world, pos(at), state)
-                    {
-                        s.egg = false;
-                        s.swim = 1000;
-                        s.destination = None;
-                        m.set_love_ticks(e, 600);
-                        sound(
-                            world,
-                            v.position,
-                            "minecraft:entity.turtle.lay_egg",
-                            0.3,
-                            0.9 + random(200) as f32 / 1000.,
-                        );
-                        s.save(m, e);
-                    } else {
-                        ai.walk_to(e, at, 1.);
+                if let Some(at) = *s.destination(key) {
+                    ai.walk_to(e, at, 1.);
+                    if key == WATER && wants_land && wet && m.movement_collided(e) == Some(true) {
+                        let yaw = f64::from(v.yaw).to_radians();
+                        e.change(&abi::EntityChange {
+                            mask: abi::SET_MOTION,
+                            motion: [
+                                v.motion[0] - yaw.sin() * 0.2,
+                                v.motion[1] + 0.1,
+                                v.motion[2] + yaw.cos() * 0.2,
+                            ],
+                            ..Default::default()
+                        });
                     }
                 }
                 false
             }
             goal_phase::STOP => {
-                s.destination = None;
+                *s.destination(key) = None;
                 s.save(m, e);
                 ai.stop(e);
                 false
@@ -607,6 +751,11 @@ fn bucket_bytes(s: &State) -> Option<Vec<u8>> {
     stored.launcher = None;
     stored.swim = -1000;
     stored.destination = None;
+    stored.lay_destination = None;
+    stored.wander_destination = None;
+    stored.land_destination = None;
+    stored.swim_progress = 0;
+    stored.tempt_cooldown = 0;
     stored.courtship = 0;
     n.insert(
         "components".into(),
@@ -852,6 +1001,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
+    moddedmc_api::equipment::require()?.require_living_hands()?;
     effects::require()?.require_mob_sounds()?;
     mob_ai::require_goal_control()?;
     tags::require()?;
@@ -899,10 +1049,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
+        (BREATHE, 0, goal_control::MOVE | goal_control::LOOK),
         (MATE, 1, goal_control::MOVE | goal_control::LOOK),
+        (LAY_EGG, 1, goal_control::MOVE | goal_control::LOOK),
         (TEMPT, 2, goal_control::MOVE | goal_control::LOOK),
         (WATER, 3, goal_control::MOVE | goal_control::LOOK),
         (WANDER, 4, goal_control::MOVE),
+        (LAND_WANDER, 7, goal_control::MOVE),
     ] {
         ai.add_goal(
             reg,
@@ -1015,10 +1168,10 @@ mod tests {
     #[test]
     fn stomp_spin_and_bounce_timers() {
         let mut s = State::default();
-        s.stomp(7, 90., 39);
+        s.stomp(7, 90., 39, false);
         assert_eq!(s.hide, 79);
         assert_eq!(s.limit, 0);
-        s.stomp(7, 90., 99);
+        s.stomp(7, 90., 99, true);
         assert_eq!(s.limit, 199);
         assert_eq!(s.launcher, Some(7));
         assert!(s.spin_tick(0));
@@ -1036,6 +1189,23 @@ mod tests {
         assert_eq!(s.launcher, None);
         assert_eq!(spin_damage(0), 4.);
         assert!(spin_damage(3999) < 8.);
+    }
+    #[test]
+    fn retreat_is_not_launched_by_a_second_player_in_the_same_tick() {
+        let mut s = State::default();
+        s.stomp(1, 0., 0, false);
+        s.stomp(2, 90., 0, false);
+        assert_eq!(s.hide, 80);
+        assert_eq!(s.limit, 0);
+        s.stomp(2, 90., 0, true);
+        assert_eq!(s.launcher, Some(2));
+        for _ in 0..5 {
+            assert_eq!(s.step_height(true), 1.);
+        }
+        for _ in 0..4 {
+            assert_eq!(s.step_height(false), 1.);
+        }
+        assert_eq!(s.step_height(false), 0.6);
     }
     #[test]
     fn egg_growth_uses_night_window_or_random_roll() {

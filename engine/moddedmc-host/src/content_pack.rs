@@ -131,6 +131,17 @@ pub struct ItemAssets {
     pub model: String,
 }
 
+/// Opt-in client presentation of an item carrying a block-position anchor.
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct MeasurementTool {
+    version: u8,
+    anchor_key: String,
+    unset_y: i32,
+    max_distance: u16,
+    model_prefix: String,
+}
+
 pub struct FluidAssets<'a> {
     pub block: &'a str,
     pub still: &'a str,
@@ -1545,9 +1556,47 @@ impl Pack {
                 )?;
                 self.rig(namespace, path);
                 self.mesh(namespace, path);
+                self.measurement_tool(namespace, path)?;
             }
         }
         Ok(())
+    }
+
+    fn measurement_tool(&mut self, namespace: &str, item: &str) -> io::Result<()> {
+        let descriptor = format!("assets/{namespace}/moddedmc/measurement_tools/{item}.json");
+        let Some(bytes) = shipped_asset(&descriptor).and_then(|file| read_shipped_asset(&file))
+        else {
+            return Ok(());
+        };
+        if bytes.len() > 4096 {
+            tracing::warn!("moddedmc: oversized measurement tool {descriptor}");
+            return Ok(());
+        }
+        let Ok(tool) = serde_json::from_slice::<MeasurementTool>(&bytes) else {
+            tracing::warn!("moddedmc: invalid measurement tool {descriptor}");
+            return Ok(());
+        };
+        if tool.version != 1
+            || !(1..=128).contains(&tool.max_distance)
+            || !valid_model(&tool.anchor_key)
+            || !valid_model(&tool.model_prefix)
+            || !tool.anchor_key.starts_with(&format!("{namespace}:"))
+            || !tool.model_prefix.starts_with(&format!("{namespace}:"))
+        {
+            tracing::warn!("moddedmc: invalid measurement tool {descriptor}");
+            return Ok(());
+        }
+        for distance in 0..=tool.max_distance {
+            let model = format!("{}{distance}", tool.model_prefix);
+            let path =
+                format!("assets/{namespace}/items/moddedmc/measurement/{item}/{distance}.json");
+            if self.model(&model) != model {
+                tracing::warn!("moddedmc: missing measurement tool model {model}");
+                return Ok(());
+            }
+            self.item(&path, &model)?;
+        }
+        self.json(&descriptor, &serde_json::to_value(tool)?)
     }
 
     fn model_tint_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
@@ -2131,12 +2180,9 @@ impl Pack {
     /// Partial-cube blocks drawn on a full-cube carrier: the companion uses these boxes so the
     /// carrier neither hides neighboring faces nor blocks light or movement beyond the real shape.
     fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
-        let pool = [
-            &Block::NOTE_BLOCK,
-            &Block::TARGET,
-            &Block::BEEHIVE,
-            &Block::BEE_NEST,
-        ];
+        let pool: HashSet<_> = crate::content::full_cube_carriers()
+            .map(|(carrier, _)| carrier)
+            .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut liquids = Vec::new();
         for block in blocks
@@ -2147,8 +2193,7 @@ impl Pack {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
                 };
-                let carrier = entry.carrier.vanilla_view().to_block();
-                if !pool.contains(&carrier) {
+                if !pool.contains(&entry.carrier) {
                     continue;
                 }
                 if pumpkin_data::content::fluid_at_state(state.id).is_some() {

@@ -126,7 +126,10 @@ jobs:
           sparse-checkout: |
             .github
             scripts
+            api/src
+            docs
       - run: node --test .github/scripts/*.test.mjs scripts/*.test.mjs
+      - run: python3 scripts/abi-index.py --check
 
   # This is the required check. Cancellation or an unexplained skip must fail.
   # Add every new job to needs.

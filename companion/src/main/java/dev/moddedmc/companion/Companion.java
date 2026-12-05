@@ -51,6 +51,7 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
         private volatile Map<Identifier, Map<Integer, ModelTints.PositionNoise>> itemModelTints = Map.of();
+        private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
         private Session(Protocol.Offer offer) {
             this.offer = offer;
@@ -80,6 +81,7 @@ public final class Companion implements ClientModInitializer {
         DragonDebug.register();
         PlayerAfterimages.register();
         PrivateMeshes.register();
+        BlockTooltips.register();
         dev.moddedmc.companion.rig.DragonCamera.register();
         dev.moddedmc.companion.rig.ShipCamera.register();
         ArmorCatalog.register();
@@ -109,6 +111,7 @@ public final class Companion implements ClientModInitializer {
         session = null;
         negotiated = false;
         capabilities = 0;
+        MeasurementTools.clear();
     }
 
     public static boolean negotiated() {
@@ -169,6 +172,11 @@ public final class Companion implements ClientModInitializer {
         if (tints == null) return null;
         var tint = tints.get(index);
         return tint == null ? null : ModelTints.itemColor(tint);
+    }
+
+    static MeasurementTools.Tool measurementTool(Identifier id) {
+        var current = session;
+        return current == null || id == null ? null : current.measurementTools.get(id);
     }
 
     public static Integer beaconColor(BlockState state) {
@@ -238,6 +246,7 @@ public final class Companion implements ClientModInitializer {
         current.beaconColors = BeaconColors.load(local);
         current.modelTints = ModelTints.load(local);
         current.itemModelTints = ModelTints.loadItems(local);
+        current.measurementTools = MeasurementTools.load(local);
     }
 
     private static InputStream open(URI uri, Proxy proxy) throws IOException {
