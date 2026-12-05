@@ -1066,6 +1066,7 @@ struct Host {
     stacks: moddedmc_api::stacks::ItemStacks,
     ground: moddedmc_api::stacks::GroundEntities,
     ground_archive: moddedmc_api::stacks::JournaledGroundArchive,
+    ground_experience: moddedmc_api::stacks::JournaledGroundExperience,
     magnet_transfers: player_transactions::MagnetTransfers,
     tags: moddedmc_api::tags::Tags,
     saved: SavedData,
@@ -5726,6 +5727,7 @@ impl Mod for Backpacks {
         entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         let mobs = mobs::require()?;
         let effects = effects::require()?;
+        effects.require_orb_debit()?;
         effects.require_entity_audio()?;
         mobs.require_extension(MobsExtension::Taming)?;
         interaction::require()?.require_extension(InteractionExtension::ImmediateItemUse)?;
@@ -5755,6 +5757,7 @@ impl Mod for Backpacks {
             stacks,
             ground: moddedmc_api::stacks::require_ground_entities()?,
             ground_archive: moddedmc_api::stacks::require_journaled_ground_archive()?,
+            ground_experience: moddedmc_api::stacks::require_journaled_ground_experience()?,
             magnet_transfers: player_transactions::require_magnet_transfers()?,
             tags,
             saved: saved_data::require()?,

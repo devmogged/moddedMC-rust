@@ -110,6 +110,15 @@ pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
 #[derive(Clone, Copy)]
 pub struct JournaledGroundArchive(&'static abi::JournaledGroundTakeV1Archive);
 
+#[derive(Clone, Copy)]
+pub struct JournaledGroundExperience(&'static abi::JournaledGroundTakeV1Experience);
+
+pub fn require_journaled_ground_experience()
+-> Result<JournaledGroundExperience, InterfaceUnavailable> {
+    // SAFETY: the complete appended experience table is required.
+    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundExperience)
+}
+
 pub fn require_journaled_ground_archive() -> Result<JournaledGroundArchive, InterfaceUnavailable> {
     // SAFETY: the complete appended table is required.
     unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundArchive)
@@ -133,6 +142,31 @@ impl JournaledGroundArchive {
                 key.0,
                 abi::Str::new(stack),
                 count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
+
+impl JournaledGroundExperience {
+    /// Journal an exact orb debit and the archive replacement together.
+    pub fn compare_experience(
+        self,
+        entity: Entity<'_>,
+        key: crate::saved_data::Key,
+        orb: abi::ExperienceOrbSnapshot,
+        amount: u64,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        // SAFETY: all borrowed inputs remain valid for this call.
+        unsafe {
+            (self.0.compare_experience)(
+                entity.raw(),
+                key.0,
+                orb,
+                amount,
                 abi::Str::new(expected),
                 abi::Str::new(replacement),
             )

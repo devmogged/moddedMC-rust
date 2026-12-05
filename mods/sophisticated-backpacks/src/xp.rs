@@ -245,6 +245,11 @@ fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
     if requested < 0 { -moved } else { moved }
 }
 
+/// Magnets insert into the same XP fluid handler without the XP pump's rate cap.
+pub(super) fn fill_from_orb(bag: &mut Bag, points: u32) -> u32 {
+    plan(bag, -(points.min(i32::MAX as u32) as i32), false).unsigned_abs()
+}
+
 fn plan_next_exchange(
     store: &mut Store,
     members: &[u64],
@@ -896,6 +901,27 @@ mod tests {
         .encode(&raw);
         assert_eq!(plan(&mut bag, -5, false), 0);
         assert_eq!(plan(&mut bag, 5, false), 0);
+    }
+
+    #[test]
+    fn orb_fill_uses_whole_points_and_bypasses_pump_rate() {
+        let mut bag = Bag::new(0);
+        assert_eq!(fill_from_orb(&mut bag, 100), 0);
+        let raw = marker(tank::ID).unwrap();
+        bag.upgrades[0] = Some(raw.clone());
+        assert_eq!(fill_from_orb(&mut bag, 100), 100);
+        let cap = tank::capacity(&bag, &bag.upgrades);
+        bag.upgrades[0] = tank::Tank {
+            fluid: Some(FLUID.into()),
+            amount: cap - 39,
+            slots: Default::default(),
+            last_transfer: None,
+        }
+        .encode(&raw);
+        assert_eq!(fill_from_orb(&mut bag, 100), 1);
+        assert_eq!(fill_from_orb(&mut bag, 1), 0);
+        let saved = tank::Tank::decode(bag.upgrades[0].as_deref().unwrap()).unwrap();
+        assert_eq!(saved.amount, cap - 19);
     }
 
     #[test]

@@ -619,6 +619,14 @@ fn magnet_range(bag: &Bag, slot: usize) -> Option<u8> {
         .then(|| magnet::range(advanced))
 }
 
+fn magnet_xp_range(bag: &Bag, slot: usize) -> Option<u8> {
+    let raw = bag.upgrades.get(slot)?.as_deref()?;
+    let (kind, advanced, _) = filters::kind(raw)?;
+    let filter = filters::Filter::read(raw)?;
+    (kind == filters::Kind::Magnet && filter.enabled && filter.magnet.xp)
+        .then(|| magnet::range(advanced))
+}
+
 fn magnet_bounds(position: [f64; 3], range: u8) -> ([f64; 3], [f64; 3]) {
     let r = f64::from(range);
     (
@@ -1171,7 +1179,7 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
         }
         let bag = store.bags.get(&id)?;
         for slot in 0..bag.upgrades.len() {
-            if let Some(range) = magnet_range(bag, slot) {
+            if let Some(range) = magnet_range(bag, slot).or_else(|| magnet_xp_range(bag, slot)) {
                 jobs.push((id, slot, range));
             }
         }
@@ -1198,6 +1206,11 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
                         }
                     });
                 }
+                for id in host.ground.query(world, min, max, true) {
+                    host.entities.with_entity(world, id, |entity| {
+                        magnet_xp_take(world, host, entity, Some(player), None, (bag, slot));
+                    });
+                }
             }
             Some(())
         });
@@ -1222,6 +1235,95 @@ fn placed_magnet_members(world: World<'_>, store: &Store, root: u64) -> Option<V
     drop(views);
     members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
     Some(members)
+}
+
+fn fill_orb_points(store: &mut Store, targets: &[u64], points: u32) -> Option<u32> {
+    let mut remaining = points;
+    for target in targets {
+        remaining -= xp::fill_from_orb(store.bags.get_mut(target)?, remaining);
+        if remaining == 0 {
+            break;
+        }
+    }
+    Some(points - remaining)
+}
+
+fn magnet_xp_take(
+    world: World<'_>,
+    host: &Host,
+    entity: Entity<'_>,
+    player: Option<Entity<'_>>,
+    root: Option<u64>,
+    target: (u64, usize),
+) -> Option<bool> {
+    let (id, slot) = target;
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let key = *KEY.get()?;
+    let before = host.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    let (members, position, snapshot) = if let Some(player) = player {
+        if !remote_allowed(entity) || (!inception::upgrades_enabled() && store.nested(id)) {
+            return Some(false);
+        }
+        let snapshot = host.transfers.snapshot(player)?;
+        let members = candidates(world, player, &store, &snapshot)?;
+        (members, player.view()?.position, Some(snapshot))
+    } else {
+        let root = root?;
+        if !machine_remote_allowed(entity) {
+            return Some(false);
+        }
+        let members = placed_magnet_members(world, &store, root)?;
+        if !inception::upgrade_bags(&members).any(|member| member == id) {
+            return Some(false);
+        }
+        (
+            members,
+            store.placed.get(&root)?.position.map(f64::from),
+            None,
+        )
+    };
+    if !members.contains(&id) {
+        return Some(false);
+    }
+    let range = magnet_xp_range(store.bags.get(&id)?, slot)?;
+    let (min, max) = magnet_bounds(position, range);
+    let body = entity.body()?;
+    if !(0..3).all(|i| body.max[i] > min[i] && body.min[i] < max[i]) {
+        return Some(false);
+    }
+    let orb = host.effects.experience_orb_snapshot(entity)?;
+    if orb.value == 0 || orb.count == 0 {
+        return Some(false);
+    }
+    let targets = inception::ordered(&store, id, &members, inception::upgrades_enabled());
+    let requested = orb.total.min(u64::from(u32::MAX)) as u32;
+    let mut moved = fill_orb_points(&mut store, &targets, requested)?;
+    let left = orb.total.checked_sub(u64::from(moved))?;
+    // A multi-unit orb with a large fractional remainder needs a second
+    // entity record. Until that is supported, take only complete units.
+    if left > i16::MAX as u64 && !left.is_multiple_of(u64::from(orb.value)) {
+        let whole = moved / orb.value * orb.value;
+        store = Store::decode(&before)?;
+        moved = fill_orb_points(&mut store, &targets, whole)?;
+    }
+    if moved == 0 {
+        return Some(false);
+    }
+    if let (Some(player), Some(snapshot)) = (player, snapshot) {
+        let current = host.transfers.snapshot(player)?;
+        if current.slots != snapshot.slots || current.cursor != snapshot.cursor {
+            return Some(false);
+        }
+    }
+    Some(host.ground_experience.compare_experience(
+        entity,
+        key,
+        orb,
+        u64::from(moved),
+        &before,
+        &store.encode()?,
+    ))
 }
 
 fn placed_magnet_take(
@@ -1297,13 +1399,19 @@ fn tick_placed_magnets(world: World<'_>, host: &Host) {
                 continue;
             };
             for slot in 0..bag.upgrades.len() {
-                let Some(range) = magnet_range(bag, slot) else {
+                let Some(range) = magnet_range(bag, slot).or_else(|| magnet_xp_range(bag, slot))
+                else {
                     continue;
                 };
                 let (min, max) = magnet_bounds(placement.position.map(f64::from), range);
                 for entity in host.ground.query(world, min, max, false) {
                     host.entities.with_entity(world, entity, |entity| {
                         placed_magnet_take(world, host, entity, root, (id, slot));
+                    });
+                }
+                for entity in host.ground.query(world, min, max, true) {
+                    host.entities.with_entity(world, entity, |entity| {
+                        magnet_xp_take(world, host, entity, None, Some(root), (id, slot));
                     });
                 }
             }

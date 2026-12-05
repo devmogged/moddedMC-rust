@@ -744,6 +744,11 @@ mod layout {
             size_of::<JournaledGroundTakeV1Archive>(),
             size_of::<JournaledGroundTakeV1>() + size_of::<usize>()
         );
+        assert_eq!(offset_of!(JournaledGroundTakeV1Experience, base), 0);
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Experience, compare_experience),
+            size_of::<JournaledGroundTakeV1Archive>()
+        );
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -3368,6 +3373,15 @@ pub struct JournaledGroundTakeV1Archive {
     /// archive preimage and replacement alongside the entity. The mod accounts
     /// for the credited items inside its archive.
     pub compare_archive: unsafe extern "C" fn(EntityRef, u64, Str, u32, Str, Str) -> bool,
+}
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1Experience {
+    pub base: JournaledGroundTakeV1Archive,
+    /// Debit an exact amount of experience and journal an opaque archive credit.
+    /// The remainder must fit in one vanilla orb record.
+    pub compare_experience:
+        unsafe extern "C" fn(EntityRef, u64, ExperienceOrbSnapshot, u64, Str, Str) -> bool,
 }
 
 /// Longest saved stack the host accepts.

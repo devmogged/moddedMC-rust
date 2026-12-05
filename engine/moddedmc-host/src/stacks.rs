@@ -737,13 +737,195 @@ unsafe extern "C" fn compare_ground_archive(
     .is_some()
 }
 
-pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1Archive = abi::JournaledGroundTakeV1Archive {
-    base: abi::JournaledGroundTakeV1 {
-        size: size_of::<abi::JournaledGroundTakeV1Archive>(),
-        take_one: take_one_journaled,
-    },
-    compare_archive: compare_ground_archive,
-};
+/// Preserve the original unit denomination where possible. For a fractional
+/// remainder, use a single orb if its value fits vanilla's signed short.
+fn experience_remainder(snapshot: abi::ExperienceOrbSnapshot, amount: u64) -> Option<(u32, u32)> {
+    let value = u64::from(snapshot.value);
+    if value == 0
+        || snapshot.count == 0
+        || value > i16::MAX as u64
+        || snapshot.count > i32::MAX as u32
+        || snapshot.total != value * u64::from(snapshot.count)
+        || amount == 0
+        || amount > snapshot.total
+    {
+        return None;
+    }
+    let left = snapshot.total - amount;
+    if left.is_multiple_of(value) {
+        Some((snapshot.value, (left / value) as u32))
+    } else if left <= i16::MAX as u64 {
+        Some((left as u32, 1))
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn experience_remainder_preserves_total_and_rejects_unrepresentable_records() {
+    let orb = abi::ExperienceOrbSnapshot {
+        value: 7,
+        count: 3,
+        total: 21,
+    };
+    assert_eq!(experience_remainder(orb, 7), Some((7, 2)));
+    assert_eq!(experience_remainder(orb, 5), Some((16, 1)));
+    assert_eq!(experience_remainder(orb, 21), Some((7, 0)));
+    assert_eq!(experience_remainder(orb, 22), None);
+    assert_eq!(experience_remainder(orb, 0), None);
+    let large = abi::ExperienceOrbSnapshot {
+        value: 2477,
+        count: 100,
+        total: 247700,
+    };
+    assert_eq!(experience_remainder(large, 1), None);
+    assert_eq!(experience_remainder(large, 2477), Some((2477, 99)));
+}
+
+fn journal_experience(
+    raw: EntityRef,
+    key: u64,
+    snapshot: abi::ExperienceOrbSnapshot,
+    amount: u64,
+    archive: (&[u8], &[u8]),
+) -> Option<()> {
+    use pumpkin_core::entity::experience_orb::ExperienceOrbEntity;
+    let remainder = experience_remainder(snapshot, amount)?;
+    let owner = saved_data::output_archive_key(key)?;
+    // SAFETY: the entity is borrowed for this call.
+    let orb = unsafe { entity(raw) }?
+        .cast_any()
+        .downcast_ref::<ExperienceOrbEntity>()?;
+    let base = orb.get_entity();
+    let world = base.world.load_full();
+    let server = world.server.upgrade()?;
+    let root = &world.level.level_folder.root_folder;
+    let gate = world.try_entity_checkpoint()?;
+    let mutation = base.try_checkpoint_mutation()?;
+    let id = base.entity_uuid;
+    let pos = base.chunk_pos.load();
+    if base.is_removed()
+        || base.get_vehicle().is_some()
+        || !std::ptr::eq(world.as_ref(), base.world.load().as_ref())
+        || orb.experience_snapshot()? != (snapshot.value, snapshot.count)
+    {
+        return None;
+    }
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    wait(&server, world.flush_entity_checkpoint(&gate, pos)).ok()?;
+    let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    if record.get_string("id")? != "minecraft:experience_orb"
+        || u32::try_from(record.get_short("Value")?).ok()? != snapshot.value
+        || u32::try_from(record.get_int("Count")?).ok()? != snapshot.count
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(&world)?;
+    let mut after = record.clone();
+    after.put_short("Value", remainder.0 as i16);
+    after.put_int("Count", remainder.1 as i32);
+    let entity_after = if remainder.1 == 0 {
+        None
+    } else {
+        Some(records::encode(&dimension, id, &after)?)
+    };
+    let transfer = Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits: vec![
+            Edit {
+                target: Target::Entity(id),
+                before: Some(records::encode(&dimension, id, &record)?),
+                after: entity_after,
+            },
+            Edit {
+                target: Target::Archive(owner),
+                before: Some(archive.0.to_vec()),
+                after: Some(archive.1.to_vec()),
+            },
+        ],
+    };
+    let mut storage = records::LiveEntityStorage {
+        server: &server,
+        world: &world,
+        gate: &gate,
+        pos,
+        id,
+        dimension,
+    };
+    match commit_ground_take(
+        &saved_data::world_save_path(&world),
+        &transfer,
+        &mut storage,
+    ) {
+        TransferOutcome::Rejected(_) => return None,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("experience orb collection requires recovery")
+        }
+        TransferOutcome::Applied => {}
+    }
+    if remainder.1 == 0 {
+        drop(mutation);
+        base.remove();
+    } else {
+        // The checkpoint gate excludes other orb debits. Apply the exact saved
+        // remainder to the live orb before releasing either fence.
+        orb.read_custom_nbt(&after);
+        drop(mutation);
+    }
+    drop(gate);
+    Some(())
+}
+
+unsafe extern "C" fn compare_ground_experience(
+    raw: EntityRef,
+    key: u64,
+    snapshot: abi::ExperienceOrbSnapshot,
+    amount: u64,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    if expected.len == 0
+        || expected.len > abi::MAX_SAVED_DATA_BYTES
+        || expected.ptr.is_null()
+        || replacement.len == 0
+        || replacement.len > abi::MAX_SAVED_DATA_BYTES
+        || replacement.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: both nonempty bounded inputs were checked above.
+    let archive = unsafe { (expected.bytes(), replacement.bytes()) };
+    journal_experience(raw, key, snapshot, amount, archive).is_some()
+}
+
+pub static JOURNALED_TAKE: abi::JournaledGroundTakeV1Experience =
+    abi::JournaledGroundTakeV1Experience {
+        base: abi::JournaledGroundTakeV1Archive {
+            base: abi::JournaledGroundTakeV1 {
+                size: size_of::<abi::JournaledGroundTakeV1Experience>(),
+                take_one: take_one_journaled,
+            },
+            compare_archive: compare_ground_archive,
+        },
+        compare_experience: compare_ground_experience,
+    };
 
 fn effective_components_equal(a: &ItemStack, b: &ItemStack) -> bool {
     // Compare the effective maps, not the serialized patches. Explicit removal
