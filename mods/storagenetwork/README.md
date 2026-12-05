@@ -165,7 +165,8 @@ the source debit and destination insertion. This source-only slice has not yet b
 run: #47's issue gate currently forbids Cargo, packaging and server runs until the integration
 owner releases it. `tests/client/storagenetwork-processing-menu.txt` covers real-client recipe
 configuration, queue display and the resulting furnace transfer; it is also pending execution.
-No runtime or client pass is claimed for these new processing checks.
+The focused regression also checks partial escrow delivery preserves item components and advances
+only by the count accepted. No runtime or client pass is claimed for these new processing checks.
 
 Chunkload upgrade: the changed-package gate selected only Storage Network and passed formatting,
 strict Clippy, 71/71 unit tests and doc tests. The dedicated server scenario

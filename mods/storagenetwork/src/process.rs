@@ -434,6 +434,19 @@ mod tests {
         .unwrap()
     }
 
+    fn item_with_marker(id: &str, count: i32, marker: i32) -> Vec<u8> {
+        let components = HashMap::from([(
+            "minecraft:custom_data".to_owned(),
+            Value::Compound(HashMap::from([("Marker".to_owned(), Value::Int(marker))])),
+        )]);
+        fastnbt::to_bytes(&HashMap::from([
+            ("id".to_owned(), Value::String(id.into())),
+            ("count".to_owned(), Value::Int(count)),
+            ("components".to_owned(), Value::Compound(components)),
+        ]))
+        .unwrap()
+    }
+
     #[derive(Default)]
     struct Machine {
         bins: HashMap<(Pos, u8), Vec<Option<Vec<u8>>>>,
@@ -695,6 +708,86 @@ mod tests {
             "minecraft:iron_ingot"
         );
         net.order_endpoints();
+    }
+
+    #[test]
+    fn partial_escrow_delivery_preserves_components_and_advances_only_accepted_count() {
+        let map = HashMap::from([
+            (
+                p(0, 0),
+                Node {
+                    role: Role::Root,
+                    face: 1,
+                },
+            ),
+            (
+                p(1, 0),
+                Node {
+                    role: Role::Link,
+                    face: 5,
+                },
+            ),
+            (
+                p(0, 1),
+                Node {
+                    role: Role::Process,
+                    face: 3,
+                },
+            ),
+        ]);
+        let net = discover(|pos| map.get(&pos).copied(), p(0, 0)).unwrap();
+        let process = net
+            .endpoints
+            .iter()
+            .find(|endpoint| endpoint.role == Role::Process)
+            .copied()
+            .unwrap();
+        let link = net
+            .endpoints
+            .iter()
+            .find(|endpoint| endpoint.role == Role::Link)
+            .copied()
+            .unwrap();
+        let mut machine = Machine::default();
+        machine.bins.insert(
+            (process.target, 1),
+            vec![Some(item_with_marker("minecraft:iron_ore", 63, 47)), None],
+        );
+        let configured = Stack::parse(&item_with_marker("minecraft:iron_ore", 2, 47)).unwrap();
+        let escrow = configured.with_count(2).unwrap();
+        let mut policy = Filter::defaults("storagenetwork:process_kabel");
+        policy.patterns.push(configured);
+        policy
+            .process
+            .outputs
+            .push(Stack::parse(&item("minecraft:iron_ingot", 1)).unwrap());
+        policy.process.pending = 1;
+        policy.process.escrow = Some(Stack::parse(&escrow).unwrap());
+        policy.process.escrow_source = Some((link.target, link.face));
+
+        // The first slot accepts one of two escrowed items; no stage progress
+        // may be recorded for the still-unaccepted item.
+        assert_eq!(step(&mut machine, &net, process, &policy), 1);
+        policy = machine.checkpoints.remove(&process.cable).unwrap();
+        assert_eq!(policy.process.progress, 1);
+        let remaining = policy.process.escrow.as_ref().unwrap();
+        assert_eq!(remaining.count, 1);
+        assert!(remaining.same_item(&policy.patterns[0]));
+
+        // Recovery delivers the last item into the next slot exactly once.
+        assert_eq!(step(&mut machine, &net, process, &policy), 1);
+        policy = machine.checkpoints.remove(&process.cable).unwrap();
+        assert!(policy.process.escrow.is_none());
+        assert_eq!(policy.process.phase, ProcessPhase::Importing);
+        assert_eq!(policy.process.pending, 1);
+        for slot in 0..2 {
+            let saved = machine.bins[&(process.target, 1)][slot]
+                .as_ref()
+                .and_then(|bytes| Stack::parse(bytes))
+                .unwrap();
+            assert_eq!(saved.count, if slot == 0 { 64 } else { 1 });
+            assert!(saved.same_item(&policy.patterns[0]));
+        }
     }
 
     #[test]
