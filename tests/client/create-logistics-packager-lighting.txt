@@ -17,9 +17,18 @@ client wait_resource_pack
 client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
 client wait_chunks
 client-step 40 wait_ticks {"ticks":40}
-client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/display/packager/12","count":1,"min_sky_light":14}
+# Verify each carrier actually publishes the exterior-light opt-in before
+# testing the extracted render state, so a stale host can be distinguished
+# from a companion sampling defect.
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/packager/hatch_closed","minecraft:custom_data":{"moddedmc:display_light_exterior":1b}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/packager/tray","minecraft:custom_data":{"moddedmc:display_light_exterior":1b}}}}]
+expect ^Test passed\. Count: 1$
 client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/packager/hatch_closed","count":1,"min_sky_light":14}
 client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/parts/logistics/packager/tray","count":1,"min_sky_light":14}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150.5,z=0.5,distance=..1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/display/packager/12","minecraft:custom_data":{"moddedmc:display_light_exterior":1b}}}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[0,150,0],"model":"create:moddedmc/display/packager/12","count":1,"min_sky_light":14}
 client screenshot {"name":"packager-daylight","hide_hud":true}
 cmd fill -8 154 -8 8 154 8 minecraft:stone
 cmd fill -8 150 -8 -8 153 8 minecraft:stone
