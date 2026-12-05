@@ -161,10 +161,12 @@ configuration is saved.
 Ordinary processing escrow is implemented with `moddedmc:mixed_item_transfer` and has unit
 coverage for persisted escrow identity and the two-step machine cycle. The new
 `tests/scenarios/storagenetwork-processing-mixed-crash.txt` injects process termination after
-the source debit and destination insertion. This source-only slice has not yet been compiled or
-run: #47's issue gate currently forbids Cargo, packaging and server runs until the integration
-owner releases it. `tests/client/storagenetwork-processing-menu.txt` covers real-client recipe
-configuration, queue display and the resulting furnace transfer; it is also pending execution.
+the source debit and destination insertion, then repeats a clean cold start before smelting and
+asserts the source count, machine input and progress cursor again. This source-only slice has not
+yet passed its changed-package check or runtime: #47's issue gate currently forbids Cargo,
+packaging and server runs until the integration owner releases it.
+`tests/client/storagenetwork-processing-menu.txt` covers real-client recipe configuration,
+queue display and the resulting furnace transfer; it is also pending execution.
 The focused regression also checks partial escrow delivery preserves item components and advances
 only by the count accepted. No runtime or client pass is claimed for these new processing checks.
 
