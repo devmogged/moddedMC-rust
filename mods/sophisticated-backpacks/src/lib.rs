@@ -5643,6 +5643,18 @@ fn recipe_taken(world: World<'_>, player: Entity<'_>, raw: &[u8]) {
     }
 }
 
+fn tier_recipe_source(input: &[u8], output: &[u8]) -> Option<u64> {
+    let (id, tier) = single_bag(input)?;
+    let (output_id, output_tier) = single_bag(output)?;
+    (id == output_id && output_tier > tier).then_some(id)
+}
+
+fn recipe_permission(world: World<'_>, _player: Entity<'_>, input: &[u8], output: &[u8]) -> bool {
+    tier_recipe_source(input, output).is_none_or(|id| {
+        read(world).is_some_and(|store| store.canonical(id) == id && store.bags.contains_key(&id))
+    })
+}
+
 fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
     let mut carriers = HashMap::<u64, Option<(Owner, u8)>>::new();
     for entity_id in host.entities.players(world) {
@@ -6351,6 +6363,7 @@ impl Mod for Backpacks {
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
         interaction::require()?.require_extension(InteractionExtension::ExplosionBlocks)?;
         interaction::require()?.require_extension(InteractionExtension::RecipeTaken)?;
+        interaction::require()?.require_extension(InteractionExtension::RecipePermission)?;
         interaction::require()?.require_extension(InteractionExtension::ExplosionResistance)?;
         mob_catcher::configure()?;
         moddedmc_api::containers::require()?;
@@ -6469,6 +6482,7 @@ impl Mod for Backpacks {
         interaction.on_pre_attack(reg, tool_swapper::pre_attack)?;
         interaction.on_explosion_blocks(reg, protect_placed_explosion)?;
         interaction.on_recipe_taken(reg, recipe_taken)?;
+        interaction.on_recipe_permission(reg, recipe_permission)?;
         interaction.on_explosion_resistance(reg, placed_explosion_resistance)?;
         let _ = KIND.set(
             host.menus

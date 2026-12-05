@@ -89,6 +89,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_item_use_control: crate::content::on_item_use_control,
     on_recipe_taken,
     on_explosion_resistance,
+    on_recipe_permission,
 };
 
 fn timed_use_matches(
@@ -148,11 +149,13 @@ pub struct PreActions {
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
     recipe_taken: Option<abi::RecipeTakenFn>,
     explosion_resistance: Option<abi::ExplosionResistanceFn>,
+    recipe_permission: Option<abi::RecipePermissionFn>,
 }
 
 static GLOBAL_BLOCK_PERMISSIONS: Mutex<Vec<abi::GlobalBlockPermissionFn>> = Mutex::new(Vec::new());
 static EXPLOSION_BLOCK_FILTERS: Mutex<Vec<abi::ExplosionBlocksFn>> = Mutex::new(Vec::new());
 static RECIPE_TAKEN_CALLBACKS: Mutex<Vec<abi::RecipeTakenFn>> = Mutex::new(Vec::new());
+static RECIPE_PERMISSIONS: Mutex<Vec<abi::RecipePermissionFn>> = Mutex::new(Vec::new());
 static EXPLOSION_RESISTANCE_CALLBACKS: Mutex<Vec<abi::ExplosionResistanceFn>> =
     Mutex::new(Vec::new());
 
@@ -166,6 +169,48 @@ unsafe extern "C" fn on_recipe_taken(reg: abi::Reg, callback: abi::RecipeTakenFn
     }
     *slot = Some(callback);
     abi::code::OK
+}
+
+unsafe extern "C" fn on_recipe_permission(reg: abi::Reg, callback: abi::RecipePermissionFn) -> i32 {
+    // SAFETY: reg is the active registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }
+        .pre_actions
+        .recipe_permission;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+fn dispatch_recipe_permission(player: &Player, inputs: &[ItemStack], result: &ItemStack) -> bool {
+    let callbacks = crate::lock(&RECIPE_PERMISSIONS).clone();
+    let Some(result) = result.to_nbt() else {
+        return true;
+    };
+    let result = pumpkin_nbt::Nbt::from(result).write_canonical();
+    let world = player.world();
+    let player: &dyn EntityBase = player;
+    inputs
+        .iter()
+        .filter(|stack| !stack.is_empty())
+        .all(|input| {
+            let Some(saved) = input.to_nbt() else {
+                return false;
+            };
+            let saved = pumpkin_nbt::Nbt::from(saved).write_canonical();
+            callbacks.iter().all(|callback| {
+                // SAFETY: world, player and both saved stacks are borrowed synchronously.
+                unsafe {
+                    callback(
+                        Arc::as_ptr(&world).cast(),
+                        (&raw const player).cast(),
+                        Str::new(&saved),
+                        Str::new(&result),
+                    )
+                }
+            })
+        })
 }
 
 unsafe extern "C" fn on_explosion_resistance(
@@ -200,7 +245,7 @@ fn dispatch_recipe_taken(player: &Player, stack: &ItemStack) {
                 Arc::as_ptr(&world).cast(),
                 (&raw const player).cast(),
                 Str::new(&saved),
-            )
+            );
         };
     }
 }
@@ -228,7 +273,7 @@ fn gather_explosion_resistance(world: &World) -> Vec<(BlockPos, f32)> {
                 ptr::from_ref(world).cast(),
                 (&raw mut output).cast(),
                 put_resistance,
-            )
+            );
         };
     }
     output
@@ -438,6 +483,18 @@ unsafe extern "C" fn on_pre_attack(reg: abi::Reg, callback: abi::PreAttackFn) ->
 }
 
 pub fn register_pre_actions(actions: &PreActions) {
+    if let Some(callback) = actions.recipe_permission {
+        let mut callbacks = crate::lock(&RECIPE_PERMISSIONS);
+        if callbacks.is_empty()
+            && !pumpkin_core::entity::player::install_recipe_permission_hook(
+                dispatch_recipe_permission,
+            )
+        {
+            tracing::error!("moddedmc: recipe permission hook is already installed");
+        } else {
+            callbacks.push(callback);
+        }
+    }
     if let Some(callback) = actions.recipe_taken {
         let mut callbacks = crate::lock(&RECIPE_TAKEN_CALLBACKS);
         if callbacks.is_empty()

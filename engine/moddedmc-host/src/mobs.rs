@@ -449,7 +449,7 @@ unsafe extern "C" fn ready_for_shearing(raw: EntityRef) -> bool {
     (unsafe { entity(raw) })
         .and_then(EntityBase::get_mob)
         .and_then(|mob| mob.as_shearable())
-        .is_some_and(|mob| mob.ready_for_shearing())
+        .is_some_and(pumpkin_core::entity::shearable::Shearable::ready_for_shearing)
 }
 
 unsafe extern "C" fn love_ticks(raw: EntityRef, out: *mut i32) -> bool {

@@ -918,7 +918,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_item_use_control), 352);
         assert_eq!(offset_of!(InteractionV1, on_recipe_taken), 360);
         assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 368);
-        assert_eq!(size_of::<InteractionV1>(), 376);
+        assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 376);
+        assert_eq!(size_of::<InteractionV1>(), 384);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -2809,9 +2810,12 @@ pub struct InteractionV1 {
     pub on_recipe_taken: unsafe extern "C" fn(Reg, RecipeTakenFn) -> i32,
     /// Supply additional cell resistance once before explosion rays are traced.
     pub on_explosion_resistance: unsafe extern "C" fn(Reg, ExplosionResistanceFn) -> i32,
+    /// Read-only crafting/smithing admission for each nonempty input and the result.
+    pub on_recipe_permission: unsafe extern "C" fn(Reg, RecipePermissionFn) -> i32,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
+pub type RecipePermissionFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool;
 pub type ExplosionResistanceFn = unsafe extern "C" fn(
     WorldRef,
     *mut std::ffi::c_void,

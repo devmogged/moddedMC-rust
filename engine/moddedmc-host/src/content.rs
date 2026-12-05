@@ -277,13 +277,13 @@ unsafe extern "C" fn can_transform_block(raw: WorldRef, pos: Pos, face: u8, stac
     let unavailable = std::cell::Cell::new(false);
     let get_block = |dx: i8, dy: i8, dz: i8| {
         let offset = BlockPos(pos.0 + Vector3::new(i32::from(dx), i32::from(dy), i32::from(dz)));
-        match world.get_block_state_id_if_loaded(&offset) {
-            Some(state) => state.to_block(),
-            None => {
+        world.get_block_state_id_if_loaded(&offset).map_or_else(
+            || {
                 unavailable.set(true);
                 state.to_block()
-            }
-        }
+            },
+            |state| state.to_block(),
+        )
     };
     let matches = transformer
         .transform(state.to_block(), state, face, &get_block)
