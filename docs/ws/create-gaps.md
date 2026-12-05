@@ -539,13 +539,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `2ACCF13CAFEAF85BD3D2EBD0A74F227FFEC10DB05558E9DFB987F8720B5C67F2`
   reproduces exactly the same four failures on the same server and fixture,
   and passes the same endpoint/loop checks. No new riding failure was observed
-  relative to that baseline. Final client rerun remains pending the occupied
-  graphical slot.
+  relative to that baseline. Final background fixture passes 119/119 on the
+  final archive above, with all four screenshots inspected: selection and
+  disconnect action bars, offhand wrench, exact refund, and removed strands
+  remain correct. No render errors reported.
   Evidence: `run/70-chain-background-client-v1.json`,
   `run/70-ray-final-v2-create-logistics-chain-target.log`,
   `run/70-ray-final-v2-create-logistics-chain-pickup.log`, and
   `run/70-ray-final-v2-create-logistics-chain-riding.log`; baseline
-  `run/70-ray-baseline-create-logistics-chain-riding.log`.
+  `run/70-ray-baseline-create-logistics-chain-riding.log`; final actual client
+  `run/70-chain-background-ray-final-v4.json`.
   The actual-client `tests/client/create-logistics-chain-cost.txt` also passes
   91/91 on the same archive, DLL and server. One main-inventory chain, one
   selected chain and one of three component-marked offhand chains buy the
