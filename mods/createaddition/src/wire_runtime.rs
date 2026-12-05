@@ -39,6 +39,7 @@ const IDS: [&str; 4] = [
     "createaddition:large_connector",
     "createaddition:redstone_relay",
 ];
+pub(crate) const CONNECTOR_IDS: [&str; 3] = [IDS[0], IDS[1], IDS[2]];
 const NAMES: [&str; 4] = [
     "Connector",
     "Small Light Connector",
@@ -665,6 +666,26 @@ fn with_runtime<T>(world: World<'_>, f: impl FnOnce(&mut Runtime) -> T) -> T {
         .get_or_insert_with(HashMap::new)
         .entry(world.id())
         .or_insert_with(|| new_runtime(world)))
+}
+
+/// The release reports this network's actual pushed FE for the current tick,
+/// not its stored buffer or the connector's configured transfer limit.
+pub(crate) fn connector_readout(world: World<'_>, position: Pos) -> Option<(&'static str, i32)> {
+    let p = bp(position);
+    let ep = endpoint(world, p)?;
+    if ep.spec.block == 3 {
+        return None;
+    }
+    let all = WORLDS.try_lock().ok()?;
+    let r = all.as_ref()?.get(&world.id())?;
+    if !r.healthy
+        || r.loaded.get(&p) != Some(&ep.spec)
+        || r.graph.vertex(p)?.slots != ep.vertex.slots
+    {
+        return None;
+    }
+    let (_, net) = r.graph.inspect_network(Port(p, 0))?;
+    Some((MODES[ep.spec.mode as usize], net.pushed))
 }
 impl Runtime {
     fn observe(&mut self, p: BlockPos, ep: &Endpoint) {

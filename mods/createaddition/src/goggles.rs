@@ -34,6 +34,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         tooltips.register(registry, id, power_machine)?;
     }
     tooltips.register(registry, crate::tesla::ID, tesla)?;
+    for id in crate::wire_runtime::CONNECTOR_IDS {
+        tooltips.register(registry, id, connector)?;
+    }
     tooltips.register(registry, crate::liquid_burner::ID, burner)
 }
 
@@ -179,6 +182,33 @@ unsafe extern "C" fn power_machine(context: *const Context, sink: abi::Sink) -> 
     unsafe {
         read_rows(context, sink, |world, pos| {
             crate::machines::power_readout(world, pos).map(power_rows)
+        })
+    }
+}
+
+fn connector_rows(mode: &str, pushed: i32) -> Option<Value> {
+    let fallback = match mode {
+        "none" => "None",
+        "pull" => "Pull",
+        "push" => "Push",
+        "passive" => "Passive",
+        _ => return None,
+    };
+    Some(json!({"lines": [
+        label("createaddition.tooltip.connector.info", "Connector Info:", WHITE),
+        label("createaddition.tooltip.energy.mode", "Mode:", GRAY),
+        row(vec![translated(&format!("createaddition.tooltip.energy.{mode}"), fallback, AQUA)]),
+        label("createaddition.tooltip.energy.usage", "Network Usage:", GRAY),
+        row(vec![text(&format!("{}/t", energy_text(pushed)), AQUA)]),
+    ]}))
+}
+
+unsafe extern "C" fn connector(context: *const Context, sink: abi::Sink) -> bool {
+    // SAFETY: forwarding the live synchronous provider context and sink.
+    unsafe {
+        read_rows(context, sink, |world, pos| {
+            let (mode, pushed) = crate::wire_runtime::connector_readout(world, pos)?;
+            connector_rows(mode, pushed)
         })
     }
 }
