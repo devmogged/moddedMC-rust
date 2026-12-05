@@ -692,7 +692,8 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, match_placement), 120);
         assert_eq!(offset_of!(CraftingV1, smithing_ingredient), 128);
         assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
-        assert_eq!(size_of::<CraftingV1>(), 144);
+        assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
+        assert_eq!(size_of::<CraftingV1>(), 152);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -3701,6 +3702,15 @@ pub struct CraftingV1 {
     /// Uses the same positioned sink as match_placement; emits nothing on failure.
     pub match_selected_placement:
         unsafe extern "C" fn(WorldRef, u8, u8, *const Str, Str, Str, Str, Sink) -> bool,
+    /// Discover a live shaped/shapeless recipe for an output item ID and 1..=9
+    /// candidate saved stacks (templates, not quantities). First matching
+    /// candidate per ingredient wins; every distinct input item must be used.
+    /// Optional serializer tag and recipe ID suffix exclude automation recipes.
+    /// Keys 0..=2 are the saved result, recipe ID and serializer; key 3 contains
+    /// [width, height, shaped (0/1)]. Keys 4+i contain the exact candidate bytes
+    /// for cell i (empty cells emit nothing). False emits nothing.
+    pub discover_recipe:
+        unsafe extern "C" fn(WorldRef, Str, u8, *const Str, Str, Str, Sink) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
