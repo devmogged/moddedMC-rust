@@ -12,6 +12,7 @@ use moddedmc_api::{
     interaction::{BlockUseResult, UseBlock},
 };
 use moddedmc_api::{
+    block_output::CellEdit,
     content::{ContentEvent, EntitySnapshot},
     native_entity::{DataEdit, PayloadEdit, Spawn, SpawnSource},
     player_transactions::{self, BlockEntityEdit},
@@ -496,37 +497,28 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
     let (fields, _) = job(&snapshot)?;
     let mut pending = service_job(&fields)?;
     if pending.finished {
-        // Return at most one legal stack per tick. If the live compare fails,
-        // retract the just-spawned drop; crash atomicity requires a host journal.
-        let bytes = if let Some(stack) = pending.refund_stack.take() {
-            stack
-        } else {
-            let (item, amount) = pending.refund.as_mut()?;
-            let count = (*amount).min(64);
-            let stack = Compound::from([
-                ("id".into(), fastnbt::Value::String(item.clone())),
-                ("count".into(), fastnbt::Value::Int(count as i32)),
-            ]);
-            *amount -= count;
-            fastnbt::to_bytes(&stack).ok()?
-        };
-        let [x, y, z] = center(yard);
-        let id = api
-            .stacks
-            .spawn(world, [x, y + 0.5, z], [0., 0.1, 0.], &bytes)?;
-        let replacement = service_image(
-            fields,
-            (pending.refund_stack.is_some()
-                || pending
-                    .refund
-                    .as_ref()
-                    .is_some_and(|(_, amount)| *amount > 0))
-            .then_some(&pending),
-        );
-        if !replacement.is_some_and(|bytes| world.compare_entity(yard, &snapshot, &bytes)) {
-            api.entities.with_entity(world, id, |item| item.discard());
-        }
-        return Some(());
+        // The host durably replaces the exact yard record and queues the
+        // matching item together. Rejection leaves the refund for a later tick.
+        let bytes = take_refund(&mut pending, |stack| {
+            api.stacks.info(stack).map(|info| info.max_count)
+        })?;
+        let replacement = service_image(fields, has_refund(&pending).then_some(&pending))?;
+        return api
+            .block_outputs
+            .item(
+                world,
+                CellEdit {
+                    position: yard,
+                    state: snapshot.state,
+                    incarnation: snapshot.incarnation,
+                    expected: Some(&snapshot.nbt),
+                    replacement_state: snapshot.state,
+                    replacement: Some(&replacement),
+                },
+                None,
+                &bytes,
+            )
+            .then_some(());
     }
     let id = api.mobs.by_uuid(world, &pending.target)?;
     api.entities.with_entity(world, id, |actor| {
@@ -679,6 +671,34 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         }
         Some(())
     })?
+}
+
+fn has_refund(job: &ServiceJob) -> bool {
+    job.refund_stack.is_some() || job.refund.as_ref().is_some_and(|(_, amount)| *amount > 0)
+}
+
+fn take_refund(
+    job: &mut ServiceJob,
+    max_count: impl FnOnce(&[u8]) -> Option<u32>,
+) -> Option<Vec<u8>> {
+    if let Some(stack) = job.refund_stack.take() {
+        return Some(stack);
+    }
+    let (item, amount) = job.refund.as_mut()?;
+    if *amount == 0 {
+        return None;
+    }
+    let mut stack = Compound::from([
+        ("id".into(), fastnbt::Value::String(item.clone())),
+        ("count".into(), fastnbt::Value::Int(1)),
+    ]);
+    let count = (*amount).min(max_count(&fastnbt::to_bytes(&stack).ok()?)?);
+    if count == 0 || count > i32::MAX as u32 {
+        return None;
+    }
+    stack.insert("count".into(), fastnbt::Value::Int(count as i32));
+    *amount -= count;
+    fastnbt::to_bytes(&stack).ok()
 }
 
 fn start_build(
@@ -2022,6 +2042,35 @@ mod tests {
         assert_eq!(ship.health, max);
         assert_eq!(ship.hull_damage, Some(0.));
         assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
+    }
+
+    #[test]
+    fn refunds_preserve_components_and_split_to_native_stack_limit() {
+        let mut job = ServiceJob {
+            target: [7; 16],
+            claim: [1, 2, 3, 4],
+            remaining: 0,
+            operation: Service::Upgrade {
+                index: 0,
+                install: false,
+            },
+            refund: Some(("smallships:iron_scantlings".into(), 3)),
+            refund_stack: Some(vec![1, 2, 3]),
+            fitted: None,
+            finished: true,
+        };
+        assert_eq!(
+            take_refund(&mut job, |_| panic!("saved stack is preserved")),
+            Some(vec![1, 2, 3])
+        );
+        for remaining in (0..3).rev() {
+            let bytes = take_refund(&mut job, |_| Some(1)).unwrap();
+            let stack: Compound = fastnbt::from_bytes(&bytes).unwrap();
+            assert_eq!(stack["count"], fastnbt::Value::Int(1));
+            assert_eq!(job.refund.as_ref().unwrap().1, remaining);
+        }
+        assert!(!has_refund(&job));
+        assert!(take_refund(&mut job, |_| Some(1)).is_none());
     }
 
     #[test]
