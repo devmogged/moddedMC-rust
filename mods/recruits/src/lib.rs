@@ -517,6 +517,8 @@ impl Mod for Recruits {
             tag: None,
         });
         noble::register_admin(&mut nodes, admin);
+        factions::register_admin(&mut nodes, admin);
+        claim_commands::register_admin(&mut nodes, admin);
         let branches: Vec<_> = nodes
             .into_iter()
             .enumerate()
@@ -536,6 +538,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if factions::handles_admin(tag) {
+            return COMMANDS.get().map_or(0, |commands| {
+                factions::admin_command(tag, command, *commands)
+            });
+        }
         if noble::handles_admin(tag) {
             return COMMANDS
                 .get()

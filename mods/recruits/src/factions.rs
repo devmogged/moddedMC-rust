@@ -998,6 +998,250 @@ pub(crate) fn handles(tag: u64) -> bool {
     (BASE..BASE + 100).contains(&tag)
 }
 
+const ADMIN_BASE: u64 = 1300;
+
+pub(crate) fn register_admin(nodes: &mut Vec<Node<'static>>, root: u32) {
+    for (manager, actions) in [
+        (
+            "factionManager",
+            &[
+                ("getLeader", 0, &["Faction"][..]),
+                ("setLeader", 1, &["Faction", "Player"][..]),
+                ("delete", 2, &["Faction"][..]),
+            ][..],
+        ),
+        (
+            "diplomacyManager",
+            &[
+                ("setRelations", 3, &["Faction1", "Faction2", "Relation"][..]),
+                ("getTreatyTime", 4, &["Faction1", "Faction2"][..]),
+                ("setTreatyTime", 5, &["Faction1", "Faction2", "Minutes"][..]),
+            ][..],
+        ),
+    ] {
+        let parent = nodes.len() as u32;
+        nodes.push(Node {
+            parent: Some(root),
+            name: manager,
+            argument: Argument::Literal,
+            tag: None,
+        });
+        for &(name, offset, args) in actions {
+            let mut current = nodes.len() as u32;
+            nodes.push(Node {
+                parent: Some(parent),
+                name,
+                argument: Argument::Literal,
+                tag: None,
+            });
+            for (index, &arg) in args.iter().enumerate() {
+                let next = nodes.len() as u32;
+                nodes.push(Node {
+                    parent: Some(current),
+                    name: arg,
+                    argument: match arg {
+                        "Player" => Argument::Player,
+                        "Minutes" => Argument::Integer {
+                            min: 0,
+                            max: i32::MAX,
+                        },
+                        _ => Argument::String,
+                    },
+                    tag: (index + 1 == args.len()).then_some(ADMIN_BASE + offset),
+                });
+                current = next;
+            }
+        }
+    }
+}
+
+pub(crate) fn handles_admin(tag: u64) -> bool {
+    (ADMIN_BASE..ADMIN_BASE + 6).contains(&tag)
+}
+
+struct AdminRequest<'a> {
+    offset: u64,
+    faction: &'a str,
+    other: Option<&'a str>,
+    relation: Option<Relation>,
+    minutes: Option<u32>,
+    target: Option<Member>,
+}
+
+fn administer(
+    state: &mut Factions,
+    request: AdminRequest<'_>,
+    now: u64,
+) -> Result<(String, bool), &'static str> {
+    let AdminRequest {
+        offset,
+        faction,
+        other,
+        relation,
+        minutes,
+        target,
+    } = request;
+    let leader = state.teams.get(faction).ok_or("Unknown faction")?.leader;
+    match offset {
+        0 => Ok((
+            state.teams[faction]
+                .members
+                .iter()
+                .find(|member| member.uuid == leader)
+                .ok_or("Unknown faction leader")?
+                .name
+                .clone(),
+            false,
+        )),
+        1 => {
+            let target = target.ok_or("Select an online player")?;
+            if state
+                .teams
+                .values()
+                .any(|team| team.id != faction && team.leader == target.uuid)
+            {
+                return Err("Player already leads another faction");
+            }
+            if let Some(previous) = state
+                .team_of(target.uuid)
+                .filter(|id| *id != faction)
+                .map(str::to_owned)
+            {
+                state
+                    .teams
+                    .get_mut(&previous)
+                    .ok_or("Unknown faction")?
+                    .members
+                    .retain(|member| member.uuid != target.uuid);
+            }
+            state.clear_pending(target.uuid);
+            let team = state.teams.get_mut(faction).ok_or("Unknown faction")?;
+            if !team.members.iter().any(|member| member.uuid == target.uuid) {
+                team.members.push(target.clone());
+            }
+            team.leader = target.uuid;
+            Ok((format!("Faction leader is now {}", target.name), true))
+        }
+        2 => {
+            state.leave(leader)?;
+            Ok(("Faction deleted".into(), true))
+        }
+        3..=5 => {
+            let other = other
+                .filter(|id| *id != faction && state.teams.contains_key(*id))
+                .ok_or("Choose a different existing faction")?;
+            let key = treaty_key(faction, other);
+            match offset {
+                3 => {
+                    let relation = relation.ok_or("Use ally, neutral or enemy")?;
+                    state
+                        .relations
+                        .entry(faction.to_owned())
+                        .or_default()
+                        .insert(other.to_owned(), relation);
+                    state
+                        .relations
+                        .entry(other.to_owned())
+                        .or_default()
+                        .insert(faction.to_owned(), relation);
+                    Ok(("Diplomatic relations updated".into(), true))
+                }
+                4 => {
+                    let seconds = state
+                        .treaties
+                        .get(&key)
+                        .copied()
+                        .unwrap_or_default()
+                        .saturating_sub(now);
+                    Ok((format!("Treaty time: {} minutes", seconds / 60), false))
+                }
+                _ => {
+                    let minutes = minutes.ok_or("Missing treaty duration")?;
+                    if minutes == 0 {
+                        state.treaties.remove(&key);
+                    } else {
+                        state
+                            .treaties
+                            .insert(key, now.saturating_add(u64::from(minutes) * 60));
+                    }
+                    Ok(("Treaty time updated".into(), true))
+                }
+            }
+        }
+        _ => Err("Unknown admin faction command"),
+    }
+}
+
+pub(crate) fn admin_command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
+    let Some(player) = cmd.player.as_ref() else {
+        cmd.reply("Faction administration requires an online operator");
+        return 0;
+    };
+    let faction = commands
+        .string(&cmd, "Faction")
+        .or_else(|| commands.string(&cmd, "Faction1"));
+    let other = commands.string(&cmd, "Faction2");
+    let relation = commands
+        .string(&cmd, "Relation")
+        .and_then(|s| Relation::parse(&s.to_ascii_lowercase()));
+    let minutes = commands
+        .integer(&cmd, "Minutes")
+        .and_then(|n| u32::try_from(n).ok());
+    let mut target = None;
+    if tag == ADMIN_BASE + 1
+        && !commands.select(&cmd, "Player", Argument::Player, |_, entity, name| {
+            target = crate::MOBS
+                .get()
+                .and_then(|mobs| mobs.uuid(entity))
+                .map(|uuid| Member {
+                    uuid,
+                    name: name.to_owned(),
+                });
+        })
+    {
+        return 0;
+    }
+    let result = player
+        .with_entity_context(|world, _| {
+            let _guard = EDIT.lock().map_err(|_| "Faction storage unavailable")?;
+            let data = DATA.get().ok_or("Faction storage unavailable")?;
+            let key = *KEY.get().ok_or("Faction storage unavailable")?;
+            let mut state = decode(data.read(&world, key).as_deref())?;
+            let (message, changed) = administer(
+                &mut state,
+                AdminRequest {
+                    offset: tag - ADMIN_BASE,
+                    faction: faction.as_deref().ok_or("Missing faction ID")?,
+                    other: other.as_deref(),
+                    relation,
+                    minutes,
+                    target,
+                },
+                now_seconds(),
+            )?;
+            if changed {
+                let bytes =
+                    serde_json::to_vec(&state).map_err(|_| "Could not encode faction data")?;
+                if !data.write(&world, key, &bytes) {
+                    return Err("Could not save faction");
+                }
+                sync_native_teams(world, &mut state);
+            }
+            Ok(message)
+        })
+        .unwrap_or(Err("Player world unavailable"));
+    match result {
+        Ok(message) => {
+            cmd.reply(&message);
+            1
+        }
+        Err(error) => {
+            cmd.reply(error);
+            0
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
