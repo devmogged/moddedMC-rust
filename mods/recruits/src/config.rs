@@ -24,6 +24,7 @@ struct Settings {
     start_equipment: [Option<Vec<[String; 6]>>; 6],
     mount_whitelist: Option<Vec<String>>,
     disable_chunk_loading: bool,
+    disable_pillager_friendly_fire: bool,
     claims: crate::claims::ClaimConfig,
     patrols: crate::patrols::PatrolConfig,
 }
@@ -273,6 +274,10 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => !value.as_bool()?,
             None => false,
         },
+        disable_pillager_friendly_fire: match object.get("PillagerFriendlyFire") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     for (key, target) in [
@@ -437,6 +442,12 @@ pub(crate) fn chunk_loading() -> bool {
     SETTINGS.get().is_none_or(|s| !s.disable_chunk_loading)
 }
 
+pub(crate) fn pillager_friendly_fire() -> bool {
+    SETTINGS
+        .get()
+        .is_none_or(|s| !s.disable_pillager_friendly_fire)
+}
+
 pub(crate) fn patrols() -> crate::patrols::PatrolConfig {
     SETTINGS
         .get()
@@ -564,6 +575,17 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pillager_friendly_fire_defaults_to_enabled() {
+        assert!(!parse("{}").unwrap().disable_pillager_friendly_fire);
+        assert!(
+            parse(r#"{"PillagerFriendlyFire":false}"#)
+                .unwrap()
+                .disable_pillager_friendly_fire
+        );
+        assert!(parse(r#"{"PillagerFriendlyFire":1}"#).is_none());
+    }
 
     #[test]
     fn companion_chunk_loading_is_enabled_by_default() {

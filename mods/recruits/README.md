@@ -34,6 +34,8 @@ The optional pillager patrol spawner is disabled by default. Enable
 groups of pillagers, witches and vindicators in the overworld, warns the
 selected player with a raid horn, and sends the group toward their position.
 Native raid leadership and continued patrol navigation need host support.
+Set `PillagerFriendlyFire` to false to cancel native illager projectile
+impacts against their allies. The upstream default is true.
 
 Operators (level 2) can explicitly spawn patrols at their location with
 `/recruits spawn recruitPatrol <tiny|small|medium|large|huge|caravan>`

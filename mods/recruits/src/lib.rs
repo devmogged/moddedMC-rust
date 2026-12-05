@@ -21,6 +21,7 @@ pub mod model;
 mod noble;
 mod orders;
 mod patrols;
+mod projectile_policy;
 mod ranged;
 mod routes;
 pub mod shield;
@@ -110,8 +111,14 @@ impl Mod for Recruits {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
         mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
+        if !config::pillager_friendly_fire() {
+            mobs.require_extension(MobsExtension::ProjectileImpacts)?;
+        }
         mobs.require_extension(MobsExtension::BedSleep)?;
         let entities = entities::require()?;
+        if !config::pillager_friendly_fire() {
+            entities.require_extension(EntitiesExtension::Projectiles)?;
+        }
         for extension in [
             EntitiesExtension::Movement,
             EntitiesExtension::Carriers,
@@ -178,6 +185,9 @@ impl Mod for Recruits {
             return Err(RegistrationError::InvalidDefinition);
         };
         ai.on_goal(ai::goal)?;
+        if !config::pillager_friendly_fire() {
+            mobs.on_projectile_impact(reg, projectile_policy::impact)?;
+        }
         for class in CLASSES {
             let profile = class.profile();
             mobs.add_mob(
