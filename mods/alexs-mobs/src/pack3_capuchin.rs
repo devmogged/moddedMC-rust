@@ -32,13 +32,50 @@ impl Tricks {
         }
     }
     fn load(mob: Entity<'_>) -> Self {
-        Self::decode(&mob.data(STATE).unwrap_or_default())
+        mobs::require()
+            .ok()
+            .and_then(|m| Self::read(m, mob))
+            .map_or_else(Self::default, |(_, tricks)| tricks)
+    }
+    fn read(mobs: mobs::Mobs, mob: Entity<'_>) -> Option<(Vec<u8>, Self)> {
+        let before = mobs.state(mob)?;
+        let tricks = if before.is_empty() {
+            Self::decode(&mob.data(STATE).unwrap_or_default())
+        } else {
+            match before.as_slice() {
+                [0..=2, 0..=1] => Self::decode(&before),
+                _ => return None,
+            }
+        };
+        Some((before, tricks))
+    }
+    fn encode(self) -> [u8; 2] {
+        [self.command, u8::from(self.dart)]
     }
     fn save(self, mob: Entity<'_>) -> bool {
-        mob.set_data(STATE, &[self.command, u8::from(self.dart)])
+        mobs::require().is_ok_and(|m| m.set_state(mob, &self.encode()))
     }
     fn next_command(self) -> u8 {
         (self.command + 1) % 3
+    }
+}
+
+fn dart_remainder(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut stack: super::MobNbt = fastnbt::from_bytes(bytes).ok()?;
+    if !matches!(stack.get("id"), Some(fastnbt::Value::String(id)) if id == "alexsmobs:ancient_dart")
+    {
+        return None;
+    }
+    let fastnbt::Value::Int(count) = stack.get_mut("count")? else {
+        return None;
+    };
+    match *count {
+        1 => Some(Vec::new()),
+        2.. => {
+            *count -= 1;
+            fastnbt::to_bytes(&stack).ok()
+        }
+        _ => None,
     }
 }
 
@@ -206,22 +243,33 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
     {
         return UseResult::Pass;
     }
-    let mut state = Tricks::load(mob);
+    let Some((before, mut state)) = Tricks::read(mobs, mob) else {
+        return UseResult::Fail;
+    };
     if !state.dart && item == "alexsmobs:ancient_dart" {
         if click.stack.count() == 0 {
             return UseResult::Fail;
         }
         state.dart = true;
-        if !state.save(mob) {
-            return UseResult::Fail;
-        }
-        if !click.creative {
-            click.stack.shrink(1);
-        }
+        let committed = if click.creative {
+            state.save(mob)
+        } else {
+            click.stack.read().is_some_and(|held| {
+                dart_remainder(&held).is_some_and(|after| {
+                    click.compare_hand_entity(&held, &after, &before, &state.encode())
+                })
+            })
+        };
+        return if committed {
+            UseResult::Consume
+        } else {
+            UseResult::Fail
+        };
     } else if state.dart
         && (item == "minecraft:shears" || tags.contains("item", "c:tools/shear", item))
     {
-        if !click.creative {
+        state.dart = false;
+        let committed = if !click.creative {
             let Some(bytes) = click.stack.read() else {
                 return UseResult::Fail;
             };
@@ -231,12 +279,16 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
             else {
                 return UseResult::Fail;
             };
-            if !click.stack.write(&damaged) {
-                return UseResult::Fail;
+            if damaged == bytes {
+                // Unbreaking can leave the tool untouched.
+                state.save(mob)
+            } else {
+                click.compare_hand_entity(&bytes, &damaged, &before, &state.encode())
             }
-        }
-        state.dart = false;
-        if !state.save(mob) {
+        } else {
+            state.save(mob)
+        };
+        if !committed {
             return UseResult::Fail;
         }
     } else {
@@ -523,6 +575,31 @@ mod tests {
         }
         assert_eq!(Tricks::decode(&[3, 1]).command, 0);
         assert!(!Tricks::decode(&[1, 2]).dart);
+    }
+
+    #[test]
+    fn dart_debit_retains_stack_components_and_command() {
+        use fastnbt::Value;
+        let mut stack = super::super::MobNbt::from([
+            ("id".into(), Value::String("alexsmobs:ancient_dart".into())),
+            ("count".into(), Value::Int(2)),
+            ("components".into(), Value::Compound(Default::default())),
+        ]);
+        let remainder = dart_remainder(&fastnbt::to_bytes(&stack).unwrap()).unwrap();
+        stack.insert("count".into(), Value::Int(1));
+        let decoded: super::super::MobNbt = fastnbt::from_bytes(&remainder).unwrap();
+        assert_eq!(decoded, stack);
+        assert!(dart_remainder(&remainder).unwrap().is_empty());
+        stack.insert("count".into(), Value::Int(0));
+        assert!(dart_remainder(&fastnbt::to_bytes(&stack).unwrap()).is_none());
+        assert_eq!(
+            Tricks {
+                command: 2,
+                dart: true
+            }
+            .encode(),
+            [2, 1]
+        );
     }
 
     #[test]
