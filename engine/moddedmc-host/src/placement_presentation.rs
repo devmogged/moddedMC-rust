@@ -17,6 +17,11 @@ fn valid_id(id: &str) -> bool {
     id.len() <= MAX_KEY && id.contains(':') && crate::content_pack::valid_model(id)
 }
 
+#[allow(clippy::case_sensitive_file_extension_comparisons)] // Minecraft resource locations are case-sensitive.
+fn valid_texture_path(path: &str) -> bool {
+    path.starts_with("textures/") && path.ends_with(".png")
+}
+
 #[allow(clippy::too_many_arguments)] // Mirrors the wire payload fields in protocol order.
 fn encode(
     key: &str,
@@ -59,7 +64,7 @@ fn encode(
             || !valid_id(texture)
             || !texture
                 .split_once(':')
-                .is_some_and(|(_, path)| path.starts_with("textures/") && path.ends_with(".png"))
+                .is_some_and(|(_, path)| valid_texture_path(path))
         {
             return None;
         }
@@ -108,6 +113,7 @@ unsafe extern "C" fn show(
     let Some(player) = world.get_player_by_id(player_id) else {
         return false;
     };
+    // SAFETY: ABI string pointers are borrowed for this call and their lengths were bounded above.
     let (key, texture) = unsafe { (key.str(), texture.str()) };
     if ttl != 0 {
         let pos = player.position();
@@ -143,20 +149,25 @@ unsafe extern "C" fn show(
 mod tests {
     use super::*;
 
-    #[test]
-    fn encodes_refresh_and_clear_and_rejects_invalid_contracts() {
-        let encoded = encode(
+    fn update(target: [f64; 3], ttl: u8, cue: u8, texture: &str, opacity: f32) -> Option<Vec<u8>> {
+        encode(
             "test:ghost",
             "minecraft:overworld",
-            [1.0, 2.0, 3.0],
-            4,
+            target,
+            ttl,
             true,
-            2,
-            "test:textures/placement.png",
-            0.75,
+            cue,
+            texture,
+            opacity,
             true,
         )
-        .expect("valid placement update");
+    }
+
+    #[test]
+    fn encodes_refresh_and_periodic_flag() {
+        let encoded = update([1.0, 2.0, 3.0], 4, 2, "test:textures/placement.png", 0.75);
+        assert!(encoded.is_some());
+        let encoded = encoded.unwrap_or_default();
         assert_eq!(encoded[0], 1);
         let pulse_offset = 1 + 2 + "test:ghost".len() + 2 + "minecraft:overworld".len() + 3 + 4;
         assert_eq!(encoded[pulse_offset], 1);
@@ -167,6 +178,10 @@ mod tests {
                 0,
             ]
         );
+    }
+
+    #[test]
+    fn encodes_clear_without_live_fields() {
         let clear = encode(
             "test:ghost",
             "minecraft:overworld",
@@ -177,78 +192,30 @@ mod tests {
             "",
             0.0,
             false,
-        )
-        .expect("clear packet");
+        );
+        assert!(clear.is_some());
+        let clear = clear.unwrap_or_default();
         assert_eq!(clear.last(), Some(&0));
-        assert!(
-            encode(
-                "test:ghost",
-                "minecraft:overworld",
-                [f64::NAN, 0.0, 0.0],
-                1,
-                true,
-                0,
-                "",
-                1.5,
-                true
-            )
-            .is_none()
+        assert_eq!(
+            clear.len(),
+            1 + 2 + "test:ghost".len() + 2 + "minecraft:overworld".len() + 1
         );
-        assert!(
-            encode(
-                "test:ghost",
-                "minecraft:overworld",
-                [0.0; 3],
-                41,
-                true,
-                0,
-                "",
-                0.75,
-                true
-            )
-            .is_none()
-        );
-        assert!(
-            encode(
-                "test:ghost",
-                "minecraft:overworld",
-                [0.0; 3],
-                1,
-                true,
-                2,
-                "test:foo.png",
-                0.75,
-                true
-            )
-            .is_none()
-        );
-        assert!(
-            encode(
-                "test:ghost",
-                "minecraft:overworld",
-                [0.0; 3],
-                1,
-                true,
-                0,
-                "",
-                f32::NAN,
-                true
-            )
-            .is_none()
-        );
-        assert!(
-            encode(
-                "test:ghost",
-                "minecraft:overworld",
-                [0.0; 3],
-                1,
-                true,
-                3,
-                "",
-                0.75,
-                true
-            )
-            .is_none()
-        );
+    }
+
+    #[test]
+    fn rejects_invalid_targets_ttl_opacity_and_cue() {
+        assert!(update([f64::NAN, 0.0, 0.0], 1, 0, "", 0.75).is_none());
+        assert!(update([0.0; 3], 41, 0, "", 0.75).is_none());
+        assert!(update([0.0; 3], 1, 0, "", 1.5).is_none());
+        assert!(update([0.0; 3], 1, 0, "", f32::NAN).is_none());
+        assert!(update([0.0; 3], 1, 3, "", 0.75).is_none());
+    }
+
+    #[test]
+    fn rejects_texture_cue_without_a_textures_png_path() {
+        assert!(update([0.0; 3], 1, 2, "test:foo.png", 0.75).is_none());
+        assert!(update([0.0; 3], 1, 2, "test:textures/placement.jpg", 0.75).is_none());
+        assert!(valid_texture_path("textures/placement.png"));
+        assert!(!valid_texture_path("textures/placement.PNG"));
     }
 }
