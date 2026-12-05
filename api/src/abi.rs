@@ -4516,6 +4516,19 @@ pub struct MultiEntityCasV1 {
 
 pub const MIXED_ITEM_TRANSFER: &str = "moddedmc:mixed_item_transfer";
 
+pub type MixedItemCompare = unsafe extern "C" fn(
+    world: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    expected_state: u32,
+    expected: Str,
+    moved: Str,
+    insert: bool,
+    entities: *const ContentEntityEdit,
+    count: usize,
+) -> bool;
+
 #[repr(C)]
 pub struct MixedItemTransferV1 {
     pub size: usize,
@@ -4523,18 +4536,14 @@ pub struct MixedItemTransferV1 {
     /// entity edits in one world. Empty expected bytes mean an empty slot.
     /// The nonempty moved stack specifies the exact accepted count/components;
     /// partial acceptance is never silently substituted. False means rejected.
-    pub compare: unsafe extern "C" fn(
-        world: WorldRef,
-        position: Pos,
-        face: u8,
-        slot: u32,
-        expected_state: u32,
-        expected: Str,
-        moved: Str,
-        insert: bool,
-        entities: *const ContentEntityEdit,
-        count: usize,
-    ) -> bool,
+    pub compare: MixedItemCompare,
+}
+
+#[repr(C)]
+pub struct MixedItemTransferV2 {
+    pub size: usize,
+    /// Version 1 semantics, with journaled furnace-family and hopper inventory.
+    pub compare: MixedItemCompare,
 }
 
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";

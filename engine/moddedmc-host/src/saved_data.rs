@@ -6857,6 +6857,124 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn ticking_furnace_transfer_recovers_exact_items_and_saved_cooking_fields()
+    -> std::io::Result<()> {
+        use pumpkin_core::block::entities::{
+            BlockEntity, furnace::FurnaceBlockEntity,
+            furnace_like_block_entity::CookingBlockEntityBase,
+        };
+        use pumpkin_inventory::Inventory;
+        use pumpkin_util::math::position::BlockPos;
+
+        let furnace = FurnaceBlockEntity::new(BlockPos::new(1, 64, 2));
+        furnace.set_cooking_time_spent(37);
+        furnace.set_lit_time_remaining(152);
+        let mut original = ItemStack::new(7, &Item::IRON_INGOT);
+        original.set_data_component(pumpkin_data::data_component_impl::CustomNameImpl {
+            name: pumpkin_util::text::TextComponent::text("journal fixture"),
+        });
+        furnace.set_stack(2, original.clone());
+        let mut native = None;
+        assert!(furnace.try_inventory_checkpoint(
+            &mut |_, trial| {
+                trial[2].decrement(4);
+                true
+            },
+            &mut |before, after| {
+                native = Some(TransferEdit {
+                    target: Target::Block {
+                        dimension: "world".into(),
+                        pos: [1, 64, 2],
+                    },
+                    before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
+                    after: Some(Nbt::from(after.clone()).write_canonical().to_vec()),
+                });
+                true
+            },
+        ));
+        let digital_stack = |count| {
+            let mut tag = NbtCompound::new();
+            tag.put_compound("stack", original.copy_with_count(count).to_nbt().unwrap());
+            Nbt::from(tag).write_canonical().to_vec()
+        };
+        let digital = TransferEdit {
+            target: Target::Cell {
+                dimension: "world".into(),
+                pos: [2, 64, 2],
+            },
+            before: Some(digital_stack(2)),
+            after: Some(digital_stack(6)),
+        };
+        let transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![digital.clone(), native.unwrap()],
+        };
+        for (boundary, committed) in [
+            ("host_before_transfer_commit", false),
+            ("host_after_transfer_commit", true),
+            ("host_before_transfer_retirement", true),
+        ] {
+            let root =
+                std::env::temp_dir().join(format!("mmc-ticking-inventory-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            persist(&path, &HashMap::new())?;
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let child = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::multi_cell_decision_abort_child",
+                ])
+                .env("MODDEDMC_TEST_CELL_ROOT", &root)
+                .env("MODDEDMC_TEST_CELL_ID", transfer.id.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(!child.status.success(), "{boundary}: {child:?}");
+            assert_ne!(child.status.code(), Some(101), "{boundary}: {child:?}");
+            for applied in 0..=if committed { transfer.edits.len() } else { 0 } {
+                let staged = std::fs::read(&path)?;
+                let mut disk = DiskImages {
+                    values: transfer
+                        .edits
+                        .iter()
+                        .map(|edit| (edit.target.clone(), edit.before.clone().unwrap()))
+                        .collect(),
+                    ..DiskImages::default()
+                };
+                for edit in &transfer.edits[..applied] {
+                    disk.apply(edit).unwrap();
+                }
+                for _ in 0..2 {
+                    saves().remove(&path);
+                    super::recover_transfers(&path, &mut disk).unwrap();
+                }
+                assert_eq!(disk.writes, if committed { 2 } else { 0 });
+                assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+                let block =
+                    crate::content::read_nbt(&disk.values[&transfer.edits[1].target]).unwrap();
+                assert_eq!(block.get_short("cooking_time_spent"), Some(37));
+                assert_eq!(block.get_short("lit_time_remaining"), Some(152));
+                let loaded = FurnaceBlockEntity::from_nbt(&block, BlockPos::new(1, 64, 2));
+                let output = loaded.get_stack(2);
+                let cell = crate::content::read_nbt(&disk.values[&digital.target]).unwrap();
+                let stored =
+                    ItemStack::read_item_stack(cell.get_compound("stack").unwrap()).unwrap();
+                assert!(output.are_items_and_components_equal(&original));
+                assert!(stored.are_items_and_components_equal(&original));
+                assert_eq!(output.item_count + stored.item_count, 9);
+                assert_eq!(stored.item_count, if committed { 6 } else { 2 });
+                std::fs::write(&path, staged)?;
+            }
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
     #[ignore = "subprocess for multi-cell crash injection"]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn multi_cell_decision_abort_child() {
