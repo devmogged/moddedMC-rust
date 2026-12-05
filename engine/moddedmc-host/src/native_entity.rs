@@ -429,6 +429,7 @@ unsafe extern "C" fn stage_named_projectile(
     }
     // SAFETY: the name and registration are borrowed through the call.
     let name = unsafe { name.str() };
+    // SAFETY: the registration is borrowed through the call.
     let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
         return code::INVALID_DEFINITION;
     };
