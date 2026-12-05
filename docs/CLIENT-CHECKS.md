@@ -246,8 +246,12 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   The integrated host carrying #2014 and recipe discovery now passes the full
   fixture 55/55, repeated on the rebuilt current-base archive: body, hatch and
   tray extract skylight 15 in daylight, 0 enclosed, and 15 after reopening
-  and restart. Both captured frames show textured machine geometry. Animated
-  inward/outward captures on the integrated host are still to be refreshed.
+  and restart. Both captured frames show textured machine geometry. Refreshed
+  outward (93/93) and inward (68/68) real-client scenarios also pass on the
+  same rebuilt archive. The inward active frame clearly shows the package,
+  open hatch and tray; the outward camera shows lit frames and the retained
+  Re-Packager box, with adjacent chests partly obscuring the moving box.
+  Exact release reference-video comparison remains separate.
 
 - **[review]** Place Packagers facing a chest from each of the six directions and power them.
   Expect the correct model orientation, a package appearing at the front after

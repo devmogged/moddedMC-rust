@@ -262,8 +262,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   lifecycle all pass. The extracted body, hatch and tray skylight is 15
   in daylight, zero enclosed and 15 reopened/restarted. Both frames show
   textured geometry. Report: `cache/70-packager-rebased-light-v1/01a5aef708d35546f4c271629db5ecf5/run-000001a244cd026c-ef30ff6d51a44adc9ce5da22d7457c2c/report.json`.
-  Headless log: `run/70-packager-rebased-headless-v1.log`. Integrated
-  animation captures remain pending; the earlier captures were dark.
+  Headless log: `run/70-packager-rebased-headless-v1.log`. The same rebuilt
+  archive and integrated server pass outward 93/93 and inward 68/68.
+  Outward report: `cache/70-packager-rebased-outward-v3/ba0f84f2c344c4f46a0c6ee08e7fb2d0/run-000001a244d1dbcf-f9114a53739f43f99fc3a698a947cafc/report.json`.
+  Inward report: `cache/70-packager-rebased-inward-v2/cfab3480aca78b0aa0e90f6161286dca/run-000001a244d780e4-ccb81fc27be0469994ce24800a87e08e/report.json`.
+  Ten animation screenshots inspected: the bodies are textured, the inward
+  box and open hatch are visible, and cleanup is verified; the outward
+  camera is partially occluded by the chests. Exact audiovisual comparison
+  against the release remains separate. No Create, API, companion or host
+  production paths changed between 629708595 and rebase a3562851b.
 - Port inventory slice: 257 additional states (one Frogport and 16 states
   per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
   address-aware automation insertion and Frogport extraction, managed inventory
