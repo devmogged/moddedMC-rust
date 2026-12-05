@@ -5266,8 +5266,11 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
             feeding::tick(world, entity, id, tier, now);
             alchemy::tick(world, entity, id, tier, now);
             pump::tick(world, entity, id, tier, now);
-            tick_closed_containers(world, host, entity, id, tier, now);
-            let xp = if cooking {
+            let closed = closed_root(host, entity, id);
+            if closed == Some(true) {
+                tick_closed_containers(world, host, entity, id, tier, now);
+            }
+            let xp = if cooking && closed == Some(false) {
                 tick_cooking(world, host, owner, id, tier, None)
             } else {
                 0
@@ -5318,6 +5321,7 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
                         .is_ok_and(|views| !views.contains_key(&member)))
         });
         for member in inception::upgrade_bags(&members) {
+            let mut cook = false;
             if let Some(bag) = store.bags.get_mut(&member) {
                 let page = (member == id).then_some(active_page).flatten();
                 changed |= battery::process_bag_except(bag, page.and_then(battery::index))
@@ -5325,10 +5329,14 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
                 if member != id || active_page.is_none() {
                     changed |= processing::automatic_compaction(world, bag);
                     if now.is_multiple_of(20) && bag.infinity() == 0 {
-                        changed |= processing::filtered_void(bag)
-                            | processing::smelting_tick(world, bag, 20);
+                        changed |= processing::filtered_void(bag);
+                        cook = true;
                     }
                 }
+            }
+            if cook {
+                changed |=
+                    processing::smelting_tick_ordered(world, &mut store, member, &members, 20);
             }
         }
     }
@@ -5351,9 +5359,6 @@ fn tick_closed_containers(
     tier: u8,
     now: u64,
 ) -> Option<bool> {
-    if !closed_root(host, entity, id)? {
-        return None;
-    }
     let _lock = STORE_LOCK.try_lock().ok()?;
     if ACTIVE.lock().ok()?.contains_key(&id) {
         return None;
@@ -5410,11 +5415,22 @@ fn tick_closed_containers(
         changed |= battery::process_bag(bag)
             | tank::process_bag(bag, now)
             | processing::automatic_compaction(world, bag);
-        if (member != id || linked.is_some()) && now.is_multiple_of(20) && bag.infinity() == 0 {
-            changed |= processing::filtered_void(bag) | processing::smelting_tick(world, bag, 20);
-            let (cooked, earned) = processing::cooking_tick(world, bag, 20);
+        if now.is_multiple_of(20) && bag.infinity() == 0 {
+            changed |= processing::filtered_void(bag);
+            let (cooked, earned) = if member == id && linked.is_none() {
+                processing::cooking_tick(world, bag, 20)
+            } else {
+                (false, 0)
+            };
             changed |= cooked;
             xp = xp.saturating_add(earned);
+            changed |= processing::smelting_tick_ordered(world, &mut store, member, &members, 20);
+            if member != id || linked.is_some() {
+                let (cooked, earned) =
+                    processing::cooking_tick(world, store.bags.get_mut(&member)?, 20);
+                changed |= cooked;
+                xp = xp.saturating_add(earned);
+            }
         }
     }
     let committed = changed && write(world, &store);

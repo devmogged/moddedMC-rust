@@ -33,7 +33,7 @@ fn admissible(raw: &[u8]) -> bool {
     ordinary(raw) && item_id(raw).is_some_and(|id| storage_config::allows(&id))
 }
 
-fn insert(
+pub(super) fn insert(
     bag: &mut Bag,
     raw: &[u8],
     remaining: u32,
@@ -302,7 +302,12 @@ fn insert_pickup(
     insert(bag, raw, remaining, limit, native)
 }
 
-fn extract(bag: &mut Bag, raw: &[u8], limit: u32, native: &impl filters::Native) -> Option<u32> {
+pub(super) fn extract(
+    bag: &mut Bag,
+    raw: &[u8],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<u32> {
     if !ordinary(raw) {
         return Some(0);
     }
