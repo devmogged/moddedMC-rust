@@ -191,7 +191,25 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 })
                 .collect(),
         };
-        let states: Vec<_> = definitions
+        let colored: Vec<_> = if storage.family == Family::Shulker {
+            shulkers::COLORS
+                .iter()
+                .flat_map(|color| {
+                    FACES.map(|(face, x, y)| {
+                        (
+                            format!("color={color},facing={face}"),
+                            format!("minecraft:{color}_shulker_box[facing={face}]"),
+                            format!("sophisticatedstorage:block/{color}_shulker_box"),
+                            x,
+                            y,
+                        )
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let mut states: Vec<_> = definitions
             .iter()
             .map(|(properties, physical, x, y)| State {
                 properties,
@@ -204,6 +222,20 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 shape,
             })
             .collect();
+        states.extend(
+            colored
+                .iter()
+                .map(|(properties, physical, model, x, y)| State {
+                    properties,
+                    physical,
+                    model,
+                    rotating_model: "",
+                    x: *x,
+                    y: *y,
+                    orientation: [0.0, 0.0, 0.0, 1.0],
+                    shape,
+                }),
+        );
         content.add_block(
             reg,
             &Block {
