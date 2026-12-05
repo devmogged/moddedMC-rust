@@ -1014,12 +1014,12 @@ fn first_fluid_entry(
     });
     loop {
         let [x, y, z] = cell;
-        let cell = Pos { x, y, z };
-        if let Some((position, lava)) = clip(cell) {
+        let block = Pos { x, y, z };
+        if let Some((position, lava)) = clip(block) {
             return Some(FluidContact {
                 distance: position.plus(segment.from.scale(-1.0)).length(),
                 position,
-                cell,
+                cell: block,
                 lava,
             });
         }

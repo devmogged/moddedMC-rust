@@ -383,8 +383,8 @@ fn finish_reload(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) {
         return;
     }
     let capsule = next.encode();
-    let bytes = if next.ready {
-        &[LOADED][..]
+    let bytes: &[u8] = if next.ready {
+        &[LOADED]
     } else if next == reload::Progress::empty() {
         &[]
     } else {
