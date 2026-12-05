@@ -304,6 +304,164 @@ fn run(
 }
 
 type MiningTargetKey = (usize, u64);
+#[derive(Clone, Default)]
+struct KeyCycle {
+    target: String,
+    given: std::collections::VecDeque<String>,
+}
+
+impl KeyCycle {
+    fn select(
+        &mut self,
+        target: &str,
+        held: &[u8],
+        inventory: &[Stack],
+        valid: impl Fn(&[u8]) -> bool,
+    ) -> Option<usize> {
+        if self.target != target {
+            self.target = target.to_owned();
+            self.given.clear();
+        }
+        if let Some(id) = item_id(held)
+            && valid(held)
+            && !self.given.contains(&id)
+        {
+            self.given.push_back(id);
+        }
+        let candidates: Vec<_> = inventory
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, raw)| {
+                let raw = raw.as_deref()?;
+                valid(raw)
+                    .then(|| item_id(raw).map(|id| (slot, id)))
+                    .flatten()
+            })
+            .collect();
+        let next = candidates
+            .iter()
+            .find(|(_, id)| !self.given.contains(id))
+            .cloned()
+            .or_else(|| {
+                while let Some(old) = self.given.pop_front() {
+                    if let Some(candidate) = candidates.iter().find(|(_, id)| *id == old) {
+                        return Some(candidate.clone());
+                    }
+                }
+                None
+            })?;
+        self.given.push_back(next.1);
+        Some(next.0)
+    }
+}
+
+static KEY_CYCLES: LazyLock<Mutex<HashMap<MiningTargetKey, KeyCycle>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn swap_for_target(
+    world: World<'_>,
+    player: Entity<'_>,
+    target: &str,
+    valid: impl Fn(&Host, &[u8]) -> bool,
+) -> bool {
+    let pending = std::cell::RefCell::new(None);
+    let swapped = run(world, player, true, |host, id, bag, _, held, inventory| {
+        if !bag.upgrades.iter().flatten().any(|raw| {
+            single_item_id(raw).as_deref() == Some(ADVANCED)
+                && filters::Filter::read(raw).is_some_and(|f| f.enabled)
+        }) {
+            return Decision::Pass;
+        }
+        let key = (world.id(), id);
+        let Some(mut cycle) = KEY_CYCLES
+            .lock()
+            .ok()
+            .map(|cycles| cycles.get(&key).cloned().unwrap_or_default())
+        else {
+            return Decision::Pass;
+        };
+        let Some(slot) = cycle.select(target, held, inventory, |raw| valid(host, raw)) else {
+            return Decision::Pass;
+        };
+        *pending.borrow_mut() = Some((key, cycle));
+        Decision::Swap(slot)
+    })
+    .unwrap_or(false);
+    if swapped
+        && let Some((key, cycle)) = pending.into_inner()
+        && let Ok(mut cycles) = KEY_CYCLES.lock()
+    {
+        if cycles.len() >= 4096 && !cycles.contains_key(&key) {
+            cycles.clear();
+        }
+        cycles.insert(key, cycle);
+    }
+    swapped
+}
+
+pub(super) fn key_swap(world: World<'_>, player: Entity<'_>) {
+    let Some(host) = HOST.get() else { return };
+    let (Some(view), Some(eye_height)) = (player.view(), player.eye_height()) else {
+        return;
+    };
+    let mut from = view.position;
+    from[1] += eye_height;
+    let yaw = f64::from(view.yaw).to_radians();
+    let pitch = f64::from(view.pitch).to_radians();
+    let end = |range: f64| {
+        let range = range.clamp(0.0, 64.0);
+        [
+            from[0] - yaw.sin() * pitch.cos() * range,
+            from[1] - pitch.sin() * range,
+            from[2] + yaw.cos() * pitch.cos() * range,
+        ]
+    };
+    let entity_end = end(player
+        .attribute_value("minecraft:entity_interaction_range")
+        .unwrap_or(3.0));
+    if let Some((_, Some(id))) = world.raycast(from, entity_end, Some(player.id())) {
+        host.entities.with_entity(world, id, |mob| {
+            let kind = mob.type_id();
+            let animal = host.mobs.love_ticks(mob).is_some();
+            let shearable = host.mobs.ready_for_shearing(mob);
+            swap_for_target(world, player, kind, |_, raw| {
+                match item_id(raw).as_deref() {
+                    Some("minecraft:bucket") => kind == "minecraft:cow",
+                    Some("minecraft:lead") => animal,
+                    Some("minecraft:shears") => shearable,
+                    _ => false,
+                }
+            });
+        });
+        return;
+    }
+    let block_end = end(player
+        .attribute_value("minecraft:block_interaction_range")
+        .unwrap_or(4.5));
+    let Some(hit) = world.outline(from, block_end).filter(|hit| hit.hit) else {
+        return;
+    };
+    let mut state = [0];
+    if !world.read(&[hit.block], &mut state) {
+        return;
+    }
+    let Some(description) = content::require()
+        .ok()
+        .and_then(|api| api.describe_state(state[0]))
+    else {
+        return;
+    };
+    let block = description.split('[').next().unwrap_or(&description);
+    swap_for_target(world, player, block, |_, raw| {
+        world.can_transform_block(hit.block, 1, raw) == Some(true)
+            || (item_id(raw).as_deref() == Some("minecraft:shears")
+                && matches!(
+                    block,
+                    "minecraft:beehive" | "minecraft:bee_nest" | "minecraft:pumpkin"
+                ))
+    });
+}
+
 static LAST_BLOCK: LazyLock<Mutex<HashMap<MiningTargetKey, String>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -458,6 +616,46 @@ pub fn on_attack(world: World<'_>, entity: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn key_cycle_rotates_available_items_and_resets_for_new_target() {
+        let axe = marker("minecraft:iron_axe").unwrap();
+        let hoe = marker("minecraft:iron_hoe").unwrap();
+        let shovel = marker("minecraft:iron_shovel").unwrap();
+        let mut cycle = KeyCycle::default();
+        let valid = |_: &[u8]| true;
+        assert_eq!(
+            cycle.select(
+                "block:a",
+                &axe,
+                &[Some(hoe.clone()), Some(shovel.clone())],
+                valid
+            ),
+            Some(0)
+        );
+        assert_eq!(
+            cycle.select(
+                "block:a",
+                &hoe,
+                &[Some(axe.clone()), Some(shovel.clone())],
+                valid
+            ),
+            Some(1)
+        );
+        assert_eq!(
+            cycle.select(
+                "block:a",
+                &shovel,
+                &[Some(axe.clone()), Some(hoe.clone())],
+                valid
+            ),
+            Some(0)
+        );
+        assert_eq!(
+            cycle.select("block:b", &axe, &[Some(hoe), Some(shovel)], valid),
+            Some(0)
+        );
+    }
 
     #[test]
     fn child_installed_swappers_follow_eligible_upgrade_members() {
