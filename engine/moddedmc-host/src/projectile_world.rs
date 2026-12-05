@@ -21,7 +21,73 @@ pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 = abi::ProjectileWorldV2 {
         spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
     },
     spawn_controlled_arrow: crate::entities::spawn_controlled_arrow,
+    arrow_stacks,
+    arrow_post_hurt,
 };
+
+unsafe extern "C" fn arrow_stacks(raw: abi::EntityRef, out: abi::Sink) -> bool {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    // SAFETY: the arrow and output sink are borrowed for this call.
+    let Some(arrow) = (unsafe { crate::content::entity(raw) })
+        .and_then(|base| base.cast_any().downcast_ref::<ArrowEntity>())
+    else {
+        return false;
+    };
+    let Some(ammunition) = arrow.get_ammunition_item().to_nbt() else {
+        return false;
+    };
+    let ammunition = Nbt::from(ammunition).write_canonical();
+    let weapon = arrow
+        .get_weapon_item()
+        .and_then(|stack| stack.to_nbt())
+        .map(|stack| Nbt::from(stack).write_canonical());
+    if ammunition.len() > abi::MAX_STACK_BYTES
+        || weapon
+            .as_ref()
+            .is_some_and(|bytes| bytes.len() > abi::MAX_STACK_BYTES)
+    {
+        return false;
+    }
+    // SAFETY: the output copies these temporary byte buffers synchronously.
+    unsafe {
+        (out.put)(out.ctx, 0, Str::new(&ammunition));
+        if let Some(weapon) = weapon {
+            (out.put)(out.ctx, 1, Str::new(&weapon));
+        }
+    }
+    true
+}
+
+unsafe extern "C" fn arrow_post_hurt(raw: abi::EntityRef, target: abi::EntityRef) -> bool {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    use std::sync::atomic::Ordering;
+    // SAFETY: both handles are borrowed for this call.
+    let (Some(arrow), Some(target)) = (
+        (unsafe { crate::content::entity(raw) })
+            .and_then(|base| base.cast_any().downcast_ref::<ArrowEntity>()),
+        unsafe { crate::content::entity(target) },
+    ) else {
+        return false;
+    };
+    let Some(living) = target.get_living_entity() else {
+        return false;
+    };
+    if arrow
+        .entity
+        .controlled_projectile_lease
+        .load(Ordering::Relaxed)
+        == 0
+        || arrow.entity.is_removed()
+        || !Arc::ptr_eq(
+            &arrow.entity.world.load(),
+            &target.get_entity().world.load(),
+        )
+    {
+        return false;
+    }
+    arrow.do_post_hurt_effects(living, target);
+    true
+}
 
 pub fn dispense(world: &Arc<World>, position: &BlockPos, facing: Facing, stack: &ItemStack) -> u8 {
     let Some(callback) = crate::content::dispenser_callback(stack.item.id) else {

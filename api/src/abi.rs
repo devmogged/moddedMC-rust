@@ -4829,6 +4829,10 @@ pub struct ProjectileWorldV2 {
     pub base: ProjectileWorldV1,
     /// Empty ammunition means a plain arrow; empty weapon means no weapon.
     pub spawn_controlled_arrow: unsafe extern "C" fn(WorldRef, i32, Vec3, Vec3, Str, Str) -> i32,
+    /// Complete saved ammunition (key 0) and optional weapon (key 1).
+    pub arrow_stacks: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    /// Call only after the caller has applied and confirmed an accepted hit.
+    pub arrow_post_hurt: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 const _: () = {

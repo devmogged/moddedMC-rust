@@ -2,6 +2,7 @@
 use crate::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, World},
+    entities::Entity,
     require_interface, s,
 };
 
@@ -11,6 +12,12 @@ pub struct ProjectileWorld(&'static abi::ProjectileWorldV1);
 #[derive(Clone, Copy)]
 pub struct ProjectileContext(&'static abi::ProjectileWorldV2);
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct ArrowStacks {
+    pub ammunition: Vec<u8>,
+    pub weapon: Option<Vec<u8>>,
+}
+
 pub fn require_context() -> Result<ProjectileContext, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: this is the published version-two table.
@@ -18,6 +25,37 @@ pub fn require_context() -> Result<ProjectileContext, InterfaceUnavailable> {
 }
 
 impl ProjectileContext {
+    /// Read the original native arrow's saved ammunition and optional weapon.
+    pub fn arrow_stacks(self, arrow: Entity<'_>) -> Option<ArrowStacks> {
+        unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+            // SAFETY: the output and bytes are borrowed during this synchronous call.
+            let fields = unsafe { &mut *ctx.cast::<[Option<Vec<u8>>; 2]>() };
+            if let Some(field) = usize::try_from(key).ok().and_then(|i| fields.get_mut(i)) {
+                *field = Some(unsafe { value.bytes() }.to_vec());
+            }
+        }
+        let mut fields: [Option<Vec<u8>>; 2] = [None, None];
+        let sink = abi::Sink {
+            ctx: (&raw mut fields).cast(),
+            put: collect,
+        };
+        // SAFETY: the arrow and sink are borrowed for the call.
+        if !unsafe { (self.0.arrow_stacks)(arrow.raw(), sink) } {
+            return None;
+        }
+        let [ammunition, weapon] = fields;
+        Some(ArrowStacks {
+            ammunition: ammunition?,
+            weapon,
+        })
+    }
+
+    /// Apply native ammunition effects after an accepted controlled-arrow hit.
+    /// This does not inflict the base damage, dispatch a second impact or remove the arrow.
+    pub fn arrow_post_hurt(self, arrow: Entity<'_>, target: Entity<'_>) -> bool {
+        // SAFETY: both entities are borrowed for the call.
+        unsafe { (self.0.arrow_post_hurt)(arrow.raw(), target.raw()) }
+    }
     /// Spawn a leased arrow from native saved ammunition and weapon stacks.
     /// Empty ammunition selects a plain arrow. The caller still owns the inventory debit.
     pub fn spawn_controlled_arrow(
