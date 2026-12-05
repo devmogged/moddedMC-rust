@@ -864,7 +864,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_pre_use_ray), 328);
         assert_eq!(offset_of!(InteractionV1, on_global_block_permission), 336);
         assert_eq!(offset_of!(InteractionV1, on_explosion_blocks), 344);
-        assert_eq!(size_of::<InteractionV1>(), 352);
+        assert_eq!(offset_of!(InteractionV1, on_item_use_control), 352);
+        assert_eq!(size_of::<InteractionV1>(), 360);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -1019,6 +1020,22 @@ pub struct PlayerFoodV1 {
     /// Native food acceptance, hunger and saturation, plus an optional custom stat.
     /// saturation_modifier is multiplied by twice nutrition. Empty stat means none.
     pub eat: unsafe extern "C" fn(EntityRef, u8, f32, bool, Str) -> bool,
+}
+
+#[repr(C)]
+pub struct PlayerFoodV2 {
+    pub base: PlayerFoodV1,
+    /// Complete a detached one-count consumable on a living entity.
+    /// Return its canonical remainder at sink key zero (empty means none).
+    pub finish_consumable: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn player_food_layout() {
+    assert_eq!(size_of::<PlayerFoodV1>(), 16);
+    assert_eq!(std::mem::offset_of!(PlayerFoodV2, finish_consumable), 16);
+    assert_eq!(size_of::<PlayerFoodV2>(), 24);
 }
 
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";
@@ -2529,6 +2546,8 @@ pub const ITEM_USE_FINISH: u8 = 1;
 pub const ITEM_USE_RELEASE: u8 = 2;
 pub const ITEM_USE_TICK: u8 = 3;
 
+pub const ITEM_USE_STOP: i32 = -2;
+
 /// The held item and ray hit from a normal item-use action.
 #[repr(C)]
 pub struct ItemUseContext {
@@ -2557,6 +2576,16 @@ pub type ItemUseStagesFn = unsafe extern "C" fn(
     other_hand: StackRef,
     context: *const ItemUseContext,
     elapsed_ticks: u16,
+) -> i32;
+
+/// Like staged item use, with full elapsed ticks and an explicit stop result.
+pub type ItemUseControlFn = unsafe extern "C" fn(
+    world: WorldRef,
+    player: EntityRef,
+    stack: StackRef,
+    other_hand: StackRef,
+    context: *const ItemUseContext,
+    elapsed_ticks: u32,
 ) -> i32;
 
 #[repr(C)]
@@ -2683,6 +2712,7 @@ pub struct InteractionV1 {
     pub on_global_block_permission: unsafe extern "C" fn(Reg, GlobalBlockPermissionFn) -> i32,
     /// Filter affected explosion positions before block effects and fire.
     pub on_explosion_blocks: unsafe extern "C" fn(Reg, ExplosionBlocksFn) -> i32,
+    pub on_item_use_control: unsafe extern "C" fn(Reg, ItemUseControlFn) -> i32,
 }
 
 /// Borrowed synchronous, read-only placement or destruction decision.
@@ -4156,6 +4186,17 @@ pub struct MultiEntityCasV1 {
     ) -> bool,
 }
 
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn player_item_transaction_layout() {
+    use std::mem::{offset_of, size_of};
+    assert_eq!(offset_of!(PlayerItemTransactionV1, compare), 8);
+    assert_eq!(offset_of!(PlayerItemTransactionV1, compare_equipped), 16);
+    assert_eq!(offset_of!(PlayerItemTransactionV1, compare_archive), 24);
+    assert_eq!(offset_of!(PlayerItemTransactionV1, compare_item_use), 32);
+    assert_eq!(size_of::<PlayerItemTransactionV1>(), 40);
+}
+
 #[repr(C)]
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
@@ -4186,6 +4227,9 @@ pub struct PlayerItemTransactionV1 {
         count: usize,
         archive: *const OutputArchiveEdit,
     ) -> bool,
+    /// Live CAS of the original borrowed item-use hands and other inventory slots.
+    pub compare_item_use:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerSlotEdit, usize) -> bool,
 }
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
@@ -6685,6 +6729,45 @@ pub struct EquipmentV1 {
     pub roll_spawn_equipment: unsafe extern "C" fn(WorldRef, EntityRef, Str, Sink) -> bool,
     /// Register a callback for fresh spawns of one vanilla mob type.
     pub on_vanilla_spawn: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
+    /// Read active-hand flags, timers and dominant arm from a live living entity.
+    pub living_use_details: unsafe extern "C" fn(EntityRef, *mut LivingUseDetails) -> bool,
+    /// Register for an owned blocking item or an owned defending mob.
+    pub on_blocking_hit: unsafe extern "C" fn(Reg, Str, bool, BlockingHitFn) -> i32,
+    /// Native zero-partial-tick attack strength, or -1 for an invalid player.
+    pub attack_strength: unsafe extern "C" fn(EntityRef) -> f64,
+}
+
+pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
+
+#[repr(C)]
+pub struct BlockingHit {
+    pub defender: EntityRef,
+    pub attacker: EntityRef,
+    pub direct: EntityRef,
+    pub item: Str,
+    pub damage_type: Str,
+    pub incoming: f32,
+    pub blocked: f32,
+    pub wear: i32,
+    pub disable_ticks: i32,
+    pub main_hand: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct BlockingResolution {
+    pub blocked: f32,
+    pub wear: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LivingUseDetails {
+    /// Same flags as EquipmentV1::living_use_state.
+    pub state: i32,
+    pub elapsed: i32,
+    pub remaining: i32,
+    pub left_dominant: bool,
 }
 
 pub type SpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, f32);
@@ -6745,7 +6828,13 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, on_spawn_equipment), 120);
         assert_eq!(offset_of!(EquipmentV1, roll_spawn_equipment), 128);
         assert_eq!(offset_of!(EquipmentV1, on_vanilla_spawn), 136);
-        assert_eq!(size_of::<EquipmentV1>(), 144);
+        assert_eq!(offset_of!(EquipmentV1, living_use_details), 144);
+        assert_eq!(offset_of!(EquipmentV1, on_blocking_hit), 152);
+        assert_eq!(offset_of!(EquipmentV1, attack_strength), 160);
+        assert_eq!(size_of::<EquipmentV1>(), 168);
+        assert_eq!(size_of::<BlockingHit>(), 80);
+        assert_eq!(size_of::<BlockingResolution>(), 8);
+        assert_eq!(size_of::<LivingUseDetails>(), 16);
         assert_eq!(offset_of!(SpawnRandom, next_u64), 8);
         assert_eq!(size_of::<SpawnRandom>(), 16);
     }

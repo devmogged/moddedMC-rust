@@ -380,7 +380,7 @@ Stink Bottle multiface placement: extend a clicked incomplete spray block or try
 
 Maraca: successful use requests the item-used statistic in addition to the existing non-consuming sound, game event and three-tick cooldown (ItemMaraca.java:24–30). The pinned engine now resolves custom item IDs (the host stack registry regression covers this lookup); the existing maraca scenario covers survival use and feedback, but live statistic verification remains pending.
 
-Chorus fruit treatment: non-player, non-Endergrade living targets with Ender Flu accept chorus fruit, consume one outside creative, emit EAT and generic eat audio, and have the release's 40% cure probability (ServerEvents.java:382–397). The native chorus-fruit finish-use teleport on successful treatment still requires host support. Regression coverage checks target eligibility and the 24-bit chance boundary; live verification remains pending.
+Chorus fruit treatment: non-player, non-Endergrade living targets with Ender Flu accept chorus fruit, consume one outside creative, emit EAT and generic eat audio, and have the release's 40% cure probability (ServerEvents.java:382–397). Successful treatment runs the native chorus-fruit finish-use path, including its safe random teleport attempts. Regression coverage checks target eligibility and the 24-bit chance boundary; live verification remains pending.
 
 Endolocator: successful stronghold lookup now preserves creative durability, requires a successful survival durability write before feedback, and emits ITEM_INTERACT_START from the player. Portal-frame POI targeting and travelling echo remain approximate; live verification pending.
 
@@ -406,7 +406,7 @@ The combat flight path now approaches a victim for feeding or selects a clear fi
 
 ### Item abilities batch 2
 
-Native staged item use replaces ad-hoc charging state for Stink Ray, Vine Lasso and Squid Grapple; the lasso swings with the release seven-tick cadence and throws only on release. Hemolymph Blaster and Blood Sprayer fire every other held-use tick while usable, using their released speed/spread and durability. Pocket Sand's use statistic and fresh-use reload cooldown correction are retained. Automatic stop/reload on exhaustion and 20-tick reload cooldown still need a safe host stop-use path; the host use duration is capped at u16 and dominant arm is not exposed.
+Native staged item use replaces ad-hoc charging state for Stink Ray, Vine Lasso and Squid Grapple; the lasso swings with the release seven-tick cadence and throws only on release. Hemolymph Blaster and Blood Sprayer fire every other held-use tick while usable, using their released speed/spread and durability. Pocket Sand's use statistic and fresh-use reload cooldown correction are retained. Both guns use the full release duration while loaded, use the dominant arm for muzzle position, and stop on exhaustion. They atomically debit one matching sac and reset wear when ammunition is available, or reset wear without spending ammunition in creative. The 20-tick cooldown applies only to a successful reload during a held burst.
 
 The existing Maraca statistic, Fish Oil crafting remainder and Mosquito Repellent Stew registration are retained from main. Native staged use still dispatches the stew effect only on completed consumption. Tiger's Blessing now rallies nearby adult living tigers when a blessed player attacks a non-allied non-tiger living target; the source asymmetric AABB coordinates are intentionally retained.
 

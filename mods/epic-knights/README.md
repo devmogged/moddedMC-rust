@@ -108,29 +108,17 @@ recipes or additional equipment.
   shields are fire resistant. Shields retain the native shield carrier's lack
   of enchanting-table enchantability (MedievalShieldItem.java:46-48,63-71;
   ShieldsSupply.java:26-28). Excess damage remains part of the original hit
-  rather than being dealt as a separate release damage source. Native wear
-  uses the blocked amount; the release's additional attacker-dependent wear
-  and weight-dependent maximum use duration require host support.
-  Block-capable melee weapons use native directional blocking, five-tick
-  activation and their material-independent release damage caps. They also use
-  the shield break sound when the item breaks, as the release shares the shield
-  properties with blocking weapons (MedievalWeaponItem.java:46-48;
-  MedievalShieldItem.java:63-71). Other melee weapons retain their carrier's
-  break sound. The native damage-type filter allows ordinary melee attacks
-  (including mace and spear)
-  but excludes projectiles and explosions. This approximates the release's
-  direct-hit check; unusual or custom direct damage types are not covered.
-  The server rejects weapon blocking when a vanilla or Epic Knights shield
-  is held in either hand. Client selection of the shield over the weapon
-  and shields supplied by unrelated mods are not reproduced.
-  Blocking weapons also reject use after an observed direct player attack
-  until a full attack period has elapsed at the player's current attack speed
-  (MedievalWeaponItem.java:203-205). The host does not expose the native attack
-  timer, so this uses server ticks and a 1,200-tick history; unobserved resets,
-  rejected attack attempts, initial join state and very slow custom attack
-  speeds are not exact. Shields are unaffected. Random parry checks,
-  weight-dependent use duration, separate overflow damage and custom wear
-  remain pending.
+  rather than being dealt as a separate release damage source. A resolved
+  shield hit adds the release's attacker-dependent wear. Its use timer
+  starts at 12,000 ticks per unit of weight.
+  Block-capable melee weapons share native directional blocking, five-tick
+  activation and shield break sounds. They use the native attack cooldown,
+  require both hands to be free of recognized shields, and start a timer
+  of 500 ticks divided by weight. Eligible direct hits use the release
+  parry roll and material-independent damage caps. The native weapon damage
+  filter covers the ordinary melee types. Exact wear for excluded hit types
+  and the separate damage source for failed parries and overflow remain
+  pending. Client shield preference and live verification remain pending.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs, one-item stack limits and blue italic
   attachment-slot hints (ArmorDecorationItem.java:99-104; en_us.json:425-426),

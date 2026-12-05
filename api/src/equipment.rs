@@ -31,6 +31,51 @@ pub type WeaponHit = fn(
     amount: f32,
 ) -> f32;
 
+pub struct BlockingHit<'a> {
+    pub defender: Entity<'a>,
+    pub attacker: Option<Entity<'a>>,
+    pub direct: Option<Entity<'a>>,
+    pub item: &'a str,
+    pub damage_type: &'a str,
+    pub incoming: f32,
+    pub blocked: f32,
+    pub wear: i32,
+    pub disable_ticks: i32,
+    pub main_hand: bool,
+}
+
+pub type BlockingHitFn = fn(&BlockingHit<'_>) -> abi::BlockingResolution;
+static BLOCKING_HIT: OnceLock<BlockingHitFn> = OnceLock::new();
+
+unsafe extern "C" fn blocking_hit(hit: *const abi::BlockingHit, out: *mut abi::BlockingResolution) {
+    guard("equipment blocking hit", (), || {
+        // SAFETY: the context and writable result are borrowed by the host.
+        let (Some(hit), Some(out), Some(handler)) = (
+            unsafe { hit.as_ref() },
+            unsafe { out.as_mut() },
+            BLOCKING_HIT.get(),
+        ) else {
+            return;
+        };
+        let Some(defender) = Entity::borrowed(hit.defender) else {
+            return;
+        };
+        *out = handler(&BlockingHit {
+            defender,
+            attacker: Entity::borrowed(hit.attacker),
+            direct: Entity::borrowed(hit.direct),
+            // SAFETY: both strings live for the synchronous callback.
+            item: unsafe { hit.item.str() },
+            damage_type: unsafe { hit.damage_type.str() },
+            incoming: hit.incoming,
+            blocked: hit.blocked,
+            wear: hit.wear,
+            disable_ticks: hit.disable_ticks,
+            main_hand: hit.main_hand,
+        });
+    });
+}
+
 static WORN: OnceLock<WornHurt> = OnceLock::new();
 static WEAPON: OnceLock<WeaponHit> = OnceLock::new();
 pub type SuccessfulWeaponHit = fn(World<'_>, &str, Entity<'_>, Entity<'_>, f32);
@@ -365,6 +410,86 @@ impl Equipment {
             },
             blocking: state & 4 != 0,
         })
+    }
+
+    /// Require use timers and dominant arm observations.
+    pub fn require_living_use_details(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_use_details))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.living_use_details",
+                version: 1,
+            })
+    }
+
+    pub fn living_use_details(self, entity: Entity<'_>) -> Option<abi::LivingUseDetails> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, living_use_details))?;
+        let mut details = abi::LivingUseDetails::default();
+        // SAFETY: the field is size checked, and the output and entity live for the call.
+        unsafe { ((&raw const (*api).living_use_details).read())(entity.raw(), &mut details) }
+            .then_some(details)
+    }
+
+    pub fn require_blocking_hit(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_blocking_hit))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_blocking_hit",
+                version: 1,
+            })
+    }
+
+    /// Observe and adjust a native block for an owned item or defending mob.
+    /// Called before wear and disable. The handler may update its own policy
+    /// state, but must leave the live equipment and damage pipeline untouched.
+    pub fn on_blocking_hit(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        defending_mob: bool,
+        handler: BlockingHitFn,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_blocking_hit))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !same(&BLOCKING_HIT, handler, std::ptr::fn_addr_eq) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the checked table, registration context and name live for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_blocking_hit).read())(
+                reg.reg,
+                s(id),
+                defending_mob,
+                blocking_hit,
+            )
+        })
+    }
+
+    pub fn require_attack_strength(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, attack_strength))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.attack_strength",
+                version: 1,
+            })
+    }
+
+    pub fn attack_strength(self, player: Entity<'_>) -> Option<f64> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, attack_strength))?;
+        // SAFETY: the checked function borrows the player during this call.
+        let strength = unsafe { ((&raw const (*api).attack_strength).read())(player.raw()) };
+        (0.0..=1.0).contains(&strength).then_some(strength)
     }
 
     pub fn require_spawn_equipment(self) -> Result<(), InterfaceUnavailable> {

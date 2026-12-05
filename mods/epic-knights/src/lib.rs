@@ -13,6 +13,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, Content, ContentEvent, World},
     entities::{self, Entities, EntitiesExtension},
+    equipment,
     items::{self, Item, ItemDefaults, Items},
     player_transactions::{self, SlotEdit, Transactions},
 };
@@ -360,7 +361,15 @@ fn shield(
         name,
         "shield",
         shield_components(config::shield(profile), tier),
-    )
+    )?;
+    equipment::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_blocking_hit(
+            reg,
+            &format!("magistuarmory:{path}"),
+            false,
+            combat::blocking_hit,
+        )
 }
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
@@ -404,7 +413,7 @@ fn shield_components_with_repair(
 fn blocking_component(limit: f32, weapon: bool) -> Value {
     // The release blocks normally, then deals a separate hit for damage above
     // its limit. The native component instead leaves that excess in the original hit.
-    // shortcut: exact additional damage and attacker-dependent wear need a block callback.
+    // shortcut: preserve the original damage source for overflow until the host can retype it.
     let mut reduction = HashMap::from([
         ("horizontal_blocking_angle".into(), Value::Float(90.0)),
         ("base".into(), Value::Float(limit)),
