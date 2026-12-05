@@ -92,7 +92,9 @@ unsafe extern "C" fn inspect(raw: abi::EntityRef, owner: Str, out: abi::Sink) ->
     let Some((actual, source)) = owned_source(entity) else {
         return false;
     };
-    if entity.get_entity().is_removed() || actual != unsafe { owner.str() } {
+    // SAFETY: owner is borrowed for the duration of this callback.
+    let owner = unsafe { owner.str() };
+    if entity.get_entity().is_removed() || actual != owner {
         return false;
     }
     let Some((family, bytes)) = encode(&source) else {
@@ -103,6 +105,7 @@ unsafe extern "C" fn inspect(raw: abi::EntityRef, owner: Str, out: abi::Sink) ->
     true
 }
 
+#[derive(Clone, Copy)]
 struct Dispatch<'a> {
     phase: u32,
     player: Option<&'a Player>,
@@ -112,7 +115,7 @@ struct Dispatch<'a> {
 }
 
 impl Dispatch<'_> {
-    fn phase(phase: u32) -> Self {
+    const fn phase(phase: u32) -> Self {
         Self {
             phase,
             player: None,
