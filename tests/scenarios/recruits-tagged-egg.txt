@@ -1,0 +1,39 @@
+# Operator egg copy, occupied-hand rejection, and restored recruit ownership.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+wait 2
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1023.5
+cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 1
+bot hotbar 0
+bot use 1025 101 1025
+await 15 Recruited a recruits:recruit for 4 emeralds
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate
+wait 1
+bot interact villager 1026.5 101 1025.5 main
+await 15 Equipped minecraft:iron_chestplate
+bot cmd recruits admin debugManager writeSpawnEgg @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+await 15 Wrote recruit to spawn egg
+bot cmd recruits admin debugManager writeSpawnEgg @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+await 15 Select a nearby living recruit and empty your main hand
+bot cmd recruits admin debugManager spawnFromEgg 1
+await 15 Spawned 1 recruits from egg
+bot cmd recruits status
+await 15 Your 2 loaded recruits
+cmd data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},sort=nearest,limit=1] attributes
+await 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\}
+bot quit
+stop

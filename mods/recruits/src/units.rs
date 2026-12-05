@@ -991,7 +991,7 @@ fn held_id(stack: &moddedmc_api::interaction::Stack<'_>) -> Option<String> {
     item_id(&stack.read()?)
 }
 
-fn read_state(mob: Entity<'_>) -> Option<Recruit> {
+pub(crate) fn read_state(mob: Entity<'_>) -> Option<Recruit> {
     let mobs = MOBS.get()?;
     let class = Class::from_id(mobs.kind(mob)?)?;
     let encoded = mobs.state(mob)?;

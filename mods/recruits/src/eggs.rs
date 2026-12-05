@@ -2,8 +2,10 @@
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     commands::{Argument, Commands, Node},
+    entities::ENTITY_ALIVE,
     interaction::{Interaction, UseOnBlock, UseResult},
     items::{self, Item},
+    player_transactions::{self, SlotEdit},
 };
 
 use crate::model::{Aggression, Class, MAX_EQUIPMENT_ITEM_BYTES, Order, Recruit};
@@ -24,6 +26,7 @@ fn number(value: &Value) -> Option<f64> {
         Value::Byte(n) => f64::from(*n),
         Value::Short(n) => f64::from(*n),
         Value::Int(n) => f64::from(*n),
+        Value::Long(n) => *n as f64,
         Value::Float(n) => f64::from(*n),
         Value::Double(n) => *n,
         _ => return None,
@@ -210,6 +213,7 @@ fn restored(
 }
 
 pub(crate) const ADMIN_SPAWN: u64 = 1313;
+pub(crate) const ADMIN_WRITE: u64 = 1314;
 const EGGS: [(Class, &str); 7] = [
     (Class::Recruit, "Recruit Spawn Egg"),
     (Class::Shieldman, "Recruit Shieldman Spawn Egg"),
@@ -223,6 +227,155 @@ const EGGS: [(Class, &str); 7] = [
 fn class(id: &str) -> Option<Class> {
     let kind = Class::from_id(id.strip_suffix("_spawn_egg")?)?;
     EGGS.iter().any(|(class, _)| *class == kind).then_some(kind)
+}
+
+// MessageWriteSpawnEgg copies the six ordinary soldier classes into an
+// operator's empty hand. It does not despawn or transfer the original.
+fn written_egg(state: &Recruit, name: String, team: Option<String>) -> Option<Vec<u8>> {
+    let id = format!("{}_spawn_egg", state.class.profile().id);
+    if state.class == Class::Noble || class(&id).is_none() {
+        return None;
+    }
+    let mut tag = Nbt::from([
+        ("id".into(), Value::String(state.class.profile().id.into())),
+        ("Name".into(), Value::String(name)),
+        (
+            "FollowState".into(),
+            Value::Int(i32::from(state.order.encode())),
+        ),
+        (
+            "AggroState".into(),
+            Value::Int(i32::from(state.aggression.encode())),
+        ),
+        ("Level".into(), Value::Int(i32::from(state.level))),
+        ("Xp".into(), Value::Int(i32::try_from(state.xp).ok()?)),
+        ("Kills".into(), Value::Long(i64::from(state.kills))),
+        ("Hunger".into(), Value::Float(state.hunger_value())),
+        ("Moral".into(), Value::Float(state.morale_value())),
+        ("Cost".into(), Value::Int(i32::from(state.cost))),
+        ("Color".into(), Value::Int(i32::from(state.color))),
+        (
+            "isOwned".into(),
+            Value::Byte(i8::from(state.owner.is_some())),
+        ),
+        (
+            "ShouldFollow".into(),
+            Value::Byte(i8::from(state.order == Order::Follow)),
+        ),
+        (
+            "ShouldBlock".into(),
+            Value::Byte(i8::from(state.force_shield)),
+        ),
+    ]);
+    let mut put_uuid = |key: &str, value: Option<[u8; 16]>| {
+        if let Some(value) = value {
+            tag.insert(
+                key.into(),
+                Value::IntArray(fastnbt::IntArray::new(
+                    value
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| i32::from_be_bytes(*word))
+                        .collect(),
+                )),
+            );
+        }
+    };
+    put_uuid("OwnerUUID", state.owner);
+    put_uuid("Group", state.group);
+    use crate::orders::TargetOrder;
+    match state.target_order {
+        Some(TargetOrder::Protect(target)) => {
+            put_uuid("ProtectUUID", Some(target));
+        }
+        Some(TargetOrder::Mount(target, _)) => {
+            put_uuid("MountUUID", Some(target));
+        }
+        _ => {}
+    }
+    put_uuid(
+        "UpkeepUUID",
+        state.upkeep.as_ref().and_then(|upkeep| upkeep.entity),
+    );
+    if let Some(team) = team.or_else(|| state.retained_faction.clone()) {
+        tag.insert("Team".into(), Value::String(team));
+    }
+    tag.insert(
+        "ShouldProtect".into(),
+        Value::Byte(i8::from(matches!(
+            state.target_order,
+            Some(TargetOrder::Protect(_))
+        ))),
+    );
+    tag.insert(
+        "ShouldMount".into(),
+        Value::Byte(i8::from(matches!(
+            state.target_order,
+            Some(TargetOrder::Mount(..))
+        ))),
+    );
+    tag.insert(
+        "ShouldMovePos".into(),
+        Value::Byte(i8::from(state.move_target.is_some())),
+    );
+    for (prefix, pos) in [
+        ("MovePos", state.move_target),
+        (
+            "UpkeepPos",
+            state
+                .upkeep
+                .as_ref()
+                .map(|u| [u.position.x, u.position.y, u.position.z]),
+        ),
+    ] {
+        if let Some(pos) = pos {
+            for (axis, coordinate) in ["X", "Y", "Z"].into_iter().zip(pos) {
+                tag.insert(format!("{prefix}{axis}"), Value::Int(coordinate));
+            }
+        }
+    }
+    if let Some(upkeep) = &state.upkeep {
+        tag.insert("upkeepTimer".into(), Value::Int(i32::from(upkeep.cooldown)));
+    }
+    let mut items = Vec::new();
+    let mut append = |slot: usize, raw: &[u8]| -> Option<()> {
+        let mut fields: Nbt = fastnbt::from_bytes(raw).ok()?;
+        fields.insert("Slot".into(), Value::Byte(i8::try_from(slot).ok()?));
+        items.push(Value::Compound(fields));
+        Some(())
+    };
+    for (slot, raw) in state.equipment.iter().rev().enumerate() {
+        if let Some(raw) = raw {
+            append(slot, raw)?;
+        }
+    }
+    let arrows = state.arrow_stack();
+    let reserve = state
+        .food_reserve
+        .iter()
+        .chain(&state.spare_equipment)
+        .chain(arrows.iter());
+    for (slot, raw) in reserve.enumerate() {
+        // Never silently omit a native reserve that exceeds the Java layout.
+        if slot >= 9 {
+            return None;
+        }
+        append(slot + 6, raw)?;
+    }
+    tag.insert("Items".into(), Value::List(items));
+    fastnbt::to_bytes(&Nbt::from([
+        ("id".into(), Value::String(id)),
+        ("count".into(), Value::Int(1)),
+        (
+            "components".into(),
+            Value::Compound(Nbt::from([(
+                "minecraft:entity_data".into(),
+                Value::Compound(tag),
+            )])),
+        ),
+    ]))
+    .ok()
 }
 
 pub(crate) fn register(
@@ -322,7 +475,80 @@ pub(crate) fn register_admin(nodes: &mut Vec<Node<'static>>, root: u32) {
             argument: Argument::Integer { min: 0, max: 1024 },
             tag: Some(ADMIN_SPAWN),
         },
+        Node {
+            parent: Some(parent),
+            name: "writeSpawnEgg",
+            argument: Argument::Literal,
+            tag: None,
+        },
+        Node {
+            parent: Some(parent + 3),
+            name: "recruit",
+            argument: Argument::Entity,
+            tag: Some(ADMIN_WRITE),
+        },
     ]);
+}
+
+pub(crate) fn write_command(command: moddedmc_api::Command<'_>, commands: Commands) -> i32 {
+    let (Some(player), Some(mobs), Some(entities)) =
+        (command.player, crate::MOBS.get(), crate::ENTITIES.get())
+    else {
+        return 0;
+    };
+    let mut target = None;
+    if !commands.select(&command, "recruit", Argument::Entity, |_, mob, _| {
+        target = mobs.uuid(mob);
+    }) {
+        return 0;
+    }
+    let Some(target) = target else { return 0 };
+    let written = player
+        .with_entity_context(|world, sender| {
+            let slot = sender.player_selected_slot()?;
+            if sender.player_inventory_stack(slot).is_some() {
+                return None;
+            }
+            let id = mobs.by_uuid(world, &target)?;
+            let body = sender.body()?;
+            if !entities
+                .entities_matching(
+                    world,
+                    body.min.map(|v| v - 64.0),
+                    body.max.map(|v| v + 64.0),
+                    -1,
+                    0,
+                )
+                .contains(&id)
+            {
+                return None;
+            }
+            let egg = entities.with_entity(world, id, |mob| {
+                if mob.flags() & ENTITY_ALIVE == 0 {
+                    return None;
+                }
+                let state = crate::units::read_state(mob)?;
+                written_egg(&state, mob.display_name()?, mobs.team(mob))
+            })??;
+            Some(player_transactions::require().ok()?.compare(
+                world,
+                sender,
+                &[SlotEdit {
+                    slot,
+                    expected: &[],
+                    replacement: &egg,
+                }],
+                None,
+            ))
+        })
+        .flatten()
+        .unwrap_or(false);
+    command.reply(if written {
+        "Wrote recruit to spawn egg"
+    } else {
+        "Select a nearby living recruit and empty your main hand"
+    });
+    i32::from(written)
 }
 
 pub(crate) fn command(command: moddedmc_api::Command<'_>, commands: Commands) -> i32 {
@@ -419,15 +645,22 @@ mod tests {
             ("Hunger".into(), Value::Float(50.5)),
             ("Moral".into(), Value::Float(39.75)),
             ("Items".into(), Value::List(vec![Value::Compound(boots)])),
-            ("ArmorItems".into(), Value::List(vec![Value::Compound(Nbt::new())])),
+            (
+                "ArmorItems".into(),
+                Value::List(vec![Value::Compound(Nbt::new())]),
+            ),
         ]);
-        let raw = fastnbt::to_bytes(&Nbt::from([("EntityTag".into(), Value::Compound(tag))])).unwrap();
+        let raw =
+            fastnbt::to_bytes(&Nbt::from([("EntityTag".into(), Value::Compound(tag))])).unwrap();
         let (state, _) = restored(Class::Recruit, [0.; 3], &raw, None);
         let state = Recruit::decode(&state.encode()).unwrap();
         assert_eq!(state.morale_value(), 39.75);
         assert!(!state.needs_to_eat(20., 20., false));
         assert!(state.equipment[0].is_none());
-        assert_eq!(crate::model::item_id(state.equipment[2].as_ref().unwrap()).as_deref(), Some("minecraft:iron_boots"));
+        assert_eq!(
+            crate::model::item_id(state.equipment[2].as_ref().unwrap()).as_deref(),
+            Some("minecraft:iron_boots")
+        );
 
         let (plain, _) = restored(Class::Recruit, [0.; 3], &[], None);
         assert!(plain.equipment[0].is_some());
@@ -443,5 +676,41 @@ mod tests {
         }
         assert_eq!(class("recruits:captain_spawn_egg"), None);
         assert_eq!(class("minecraft:villager_spawn_egg"), None);
+    }
+
+    #[test]
+    fn written_egg_restores_owner_equipment_and_fractional_needs() {
+        let mut source = Recruit::new(Class::Shieldman, [0.; 3]);
+        source.owner = Some([0x81; 16]);
+        source.group = Some([0x42; 16]);
+        source.order = Order::Follow;
+        source.aggression = Aggression::Raid;
+        source.level = 5;
+        source.xp = 50;
+        source.kills = 37;
+        source.restore_needs(Some(61.5), Some(87.75));
+        source.add_arrows(16);
+        let raw = written_egg(&source, "Veteran".into(), None).unwrap();
+        let (restored, name) = restored(Class::Recruit, [10.; 3], &raw, None);
+        assert_eq!(name.as_deref(), Some("Veteran"));
+        assert_eq!(restored.class, source.class);
+        assert_eq!(restored.owner, source.owner);
+        assert_eq!(restored.group, source.group);
+        assert_eq!(restored.order, source.order);
+        assert_eq!(restored.aggression, source.aggression);
+        assert_eq!(restored.level, source.level);
+        assert_eq!(restored.xp, source.xp);
+        assert_eq!(restored.kills, source.kills);
+        assert_eq!(restored.hunger_value(), source.hunger_value());
+        assert_eq!(restored.morale_value(), source.morale_value());
+        for (actual, expected) in restored.equipment.iter().zip(&source.equipment) {
+            assert_eq!(
+                actual.as_deref().and_then(crate::model::item_id),
+                expected.as_deref().and_then(crate::model::item_id)
+            );
+        }
+        assert_eq!(restored.arrows, source.arrows);
+        assert_eq!(restored.anchor, [10.; 3]);
+        assert!(written_egg(&Recruit::new(Class::Noble, [0.; 3]), String::new(), None).is_none());
     }
 }

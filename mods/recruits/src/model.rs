@@ -846,6 +846,10 @@ impl Recruit {
         f32::from(self.morale) + f32::from(self.morale_quarters) * 0.25
     }
 
+    pub(crate) fn hunger_value(&self) -> f32 {
+        f32::from(self.hunger) + f32::from(self.hunger_sixtieths) / 60.0
+    }
+
     pub(crate) fn restore_needs(&mut self, hunger: Option<f64>, morale: Option<f64>) {
         if let Some(hunger) = hunger.filter(|value| value.is_finite()) {
             let units = (hunger.clamp(0.0, 100.0) * 60.0).round() as u16;

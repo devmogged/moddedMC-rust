@@ -16,6 +16,12 @@ The source module contains:
   while explicit empty hand entries do (`RecruitsSpawnEgg.java:115–116,187–211`).
   Untagged eggs keep the normal starting equipment. Unit regression coverage
   exercises legacy `EntityTag` restoration and the persistent record.
+  The stock-client operator command `/recruits admin debugManager writeSpawnEgg <recruit>`
+  copies the six supported soldier classes within the source's 64-block query
+  into an empty selected hand. It preserves native fields represented by
+  `EntityTag` and does not remove the original recruit. Extra native reserves
+  that cannot fit the source's nine reserve slots are rejected rather than lost.
+  Custom client appearance and transient AI flags are not represented.
 
 Special class audit: the pinned `ModEntityTypes.java:101–118` comments out
 both assassin registrations. The twelve active IDs therefore remain
