@@ -5,6 +5,7 @@ mod menus;
 mod records;
 pub mod rules;
 mod settings;
+mod smoke;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -19,6 +20,7 @@ use moddedmc_api::{
     block_output::{self, ArchiveDiscard, ArchiveDrops, ArchiveEdit},
     commands::{self, Argument, Branch, Commands, Node},
     content::{self, Content, ContentEvent, World},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, EntityChange, SET_MOTION},
     fluid_world::{self, FluidGeometry},
     inventory_menu::{self, Actions, MenuKind},
@@ -53,6 +55,7 @@ struct Interfaces {
     content: Content,
     actors: Actors,
     entities: Entities,
+    effects: Effects,
     mobs: Mobs,
     menus: Actions,
     player_actions: Option<PlayerActions>,
@@ -103,6 +106,9 @@ impl Mod for Corpse {
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Movement)?;
+        entities.require_extension(EntitiesExtension::Players)?;
+        let effects = effects::require()?;
+        effects.require_particle_options()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         let actors = native_entity::require()?;
@@ -120,6 +126,7 @@ impl Mod for Corpse {
             content: content::require()?,
             actors,
             entities,
+            effects,
             mobs,
             menus: inventory_menu::require_actions()?,
             player_actions: player_actions::require().ok(),
@@ -707,12 +714,7 @@ fn advance_motion(actor: Actor<'_>, world: World<'_>) -> bool {
 }
 
 fn min_height(world: World<'_>) -> Option<f64> {
-    // shortcut: clamp only vanilla dimensions until the world interface exposes build height.
-    match world.dimension_id()? {
-        "minecraft:overworld" => Some(-64.0),
-        "minecraft:the_nether" | "minecraft:the_end" => Some(0.0),
-        _ => None,
-    }
+    world.min_y().map(f64::from)
 }
 
 #[derive(Deserialize)]
@@ -901,6 +903,7 @@ fn expire(
     if !grave.is_empty() && !removal.forced && !force_expiry(runtime, entity) {
         return None;
     }
+    let yaw = grave.yaw;
     let stacks = grave.take_expiry_drops();
     let retire = grave.is_empty();
     if retire {
@@ -940,6 +943,16 @@ fn expire(
     };
     if applied {
         INVENTORY_REVISION.fetch_add(1, Ordering::Release);
+    }
+    drop(_archive);
+    if applied && retire {
+        smoke::emit(
+            runtime.interfaces.effects,
+            runtime.interfaces.entities,
+            world,
+            position,
+            yaw,
+        );
     }
     applied.then_some(retire)
 }
@@ -1000,6 +1013,7 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
     let Some((_spill, mut grave)) = started else {
         return;
     };
+    let yaw = grave.yaw;
     let failed = |bytes: &[u8]| {
         runtime
             .interfaces
@@ -1047,6 +1061,13 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
             }
         }
     });
+    smoke::emit(
+        runtime.interfaces.effects,
+        runtime.interfaces.entities,
+        event.world,
+        view.position,
+        yaw,
+    );
 }
 
 moddedmc_api::export_mod!(Corpse);
