@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "alexscaves:energized_galena_scarlet",
+    "alexscaves:energized_galena_azure"
+  ],
+  "result": {
+    "id": "alexscaves:energized_galena_neutral",
+    "count": 2
+  }
+}
