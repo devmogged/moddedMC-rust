@@ -56,7 +56,7 @@ pub fn install() -> bool {
         })
 }
 
-fn encode(source: &Source) -> Option<(u32, Vec<u8>)> {
+fn encode(source: &Source) -> Option<(u32, bytes::Bytes)> {
     let mut nbt = NbtCompound::new();
     let family = match source {
         Source::Cart { table, seed } => {

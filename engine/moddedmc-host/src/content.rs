@@ -77,7 +77,7 @@ use uuid::Uuid;
 
 use crate::{
     MAX_STATE_BYTES, content_doors, content_pack, content_panes, content_walls, interaction,
-    load_mods, lock, native,
+    load_mods, lock, native, saved_data,
 };
 
 const MAX_STATES_PER_BLOCK: usize = 1_024;
