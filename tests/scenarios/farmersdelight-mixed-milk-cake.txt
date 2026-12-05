@@ -1,0 +1,62 @@
+# The mixed-milk cake must return each ingredient's own container.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd setblock 1025 105 1027 minecraft:crafting_table
+cmd item replace entity tester hotbar.0 with minecraft:milk_bucket
+cmd item replace entity tester hotbar.1 with farmersdelight:milk_bottle 2
+cmd item replace entity tester hotbar.2 with minecraft:milk_bucket
+cmd item replace entity tester hotbar.3 with minecraft:sugar 2
+cmd item replace entity tester hotbar.4 with minecraft:egg
+cmd item replace entity tester hotbar.5 with minecraft:wheat 3
+wait 0.5
+bot use 1025 105 1027
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 2 right
+bot inventory-click 38 left
+bot inventory-click 39 left
+bot inventory-click 3 left
+bot inventory-click 40 left
+bot inventory-click 4 right
+bot inventory-click 6 left
+bot inventory-click 41 left
+bot inventory-click 5 left
+bot inventory-click 42 left
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 left
+wait 0.5
+bot expect slot 0 minecraft:cake 1
+bot inventory-click 0 left
+bot inventory-click 43 left
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester minecraft:cake 0
+await-cmd 5 Found 2 matching item && clear tester minecraft:bucket 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:milk_bottle 0
+await-cmd 5 No items were found && clear tester minecraft:milk_bucket 0
+await-cmd 5 No items were found && clear tester minecraft:wheat 0
+await-cmd 5 No items were found && clear tester minecraft:sugar 0
+await-cmd 5 No items were found && clear tester minecraft:egg 0
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Found 1 matching item && clear tester minecraft:cake 0
+await-cmd 5 Found 2 matching item && clear tester minecraft:bucket 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:milk_bottle 0
+bot quit
+stop
