@@ -1,0 +1,71 @@
+# Build tests/fixtures/host-xp-award/Cargo.toml; copy the fresh DLL to target/fixtures/.
+mods target/fixtures/host_xp_award_fixture.dll
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+botstart observer
+await 15 \[bot\] joined as observer
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd tp tester 0.5 150 0.5
+cmd tp observer 1.5 150 0.5
+cmd gamemode survival tester
+cmd gamemode survival observer
+cmd clear tester
+cmd clear observer
+cmd xp set tester 0 levels
+cmd xp set tester 0 points
+cmd xp set observer 0 levels
+cmd xp set observer 0 points
+cmd item replace entity observer hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=5,minecraft:enchantments={"minecraft:mending":1}]
+bot hotbar 0
+botselect tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=3,minecraft:enchantments={"minecraft:mending":1}]
+bot hotbar 0
+wait 1
+bot cmd abi_award_partial
+await abi xp award tag=0 passed=true
+bot cmd abi_award_odd
+await abi xp award tag=1 passed=true
+cmd xp set tester 0 points
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=3,minecraft:enchantments={"minecraft:mending":1}]
+cmd item replace entity tester hotbar.1 with minecraft:diamond_pickaxe[minecraft:damage=7,minecraft:enchantments={"minecraft:mending":1}]
+cmd item replace entity tester armor.head with minecraft:iron_helmet[minecraft:damage=4,minecraft:enchantments={"minecraft:mending":1}]
+cmd item replace entity tester armor.chest with minecraft:iron_chestplate[minecraft:damage=9]
+cmd item replace entity tester weapon.offhand with minecraft:diamond_shovel[minecraft:damage=1,minecraft:enchantments={"minecraft:mending":1}]
+wait 1
+bot cmd abi_award_multiple
+await abi xp award tag=2 passed=true
+botselect observer
+bot cmd abi_award_observer
+await abi xp award tag=6 passed=true
+botselect tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=3,minecraft:enchantments={"minecraft:mending":1}]
+wait 1
+bot cmd abi_award_noop
+await abi xp award tag=3 passed=true
+bot cmd abi_award_overflow
+await abi xp award tag=4 passed=true
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=9,minecraft:enchantments={"minecraft:mending":1}]
+cmd setblock 0 150 2 abi_xp_award:probe
+wait 1
+bot use 0 150 2 north main 0.5 0.5 0.5
+await abi xp award staged passed=true
+bot cmd abi_award_plain
+await abi xp award tag=7 passed=true
+bot cmd abi_award_saved
+await abi xp award tag=5 passed=true
+bot quit
+botselect observer
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+wait 2
+bot cmd abi_award_saved
+await abi xp award tag=5 passed=true
+reject (?i)panicked|trapped|registration failed|failed to register
+bot quit
+stop
