@@ -179,6 +179,13 @@ mod tests {
         }
     }
 
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn set_cursor(player: &Player, stack: ItemStack) {
+        let screen = player.current_screen_handler.lock().unwrap().clone();
+        let screen = screen.lock().unwrap();
+        *screen.get_behaviour().cursor_stack.lock().unwrap() = stack;
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     #[allow(clippy::too_many_lines)]
@@ -238,12 +245,7 @@ mod tests {
             .set_held_item(ItemStack::new(1, &Item::DIAMOND));
         reject(token);
         let token = capture();
-        let screen = player.current_screen_handler.lock().unwrap().clone();
-        let screen_guard = screen.lock().unwrap();
-        *screen_guard.get_behaviour().cursor_stack.lock().unwrap() =
-            ItemStack::new(2, &Item::GOLD_INGOT);
-        drop(screen_guard);
-        drop(screen);
+        set_cursor(player, ItemStack::new(2, &Item::GOLD_INGOT));
         reject(token);
         let token = capture();
         let previous = player.current_screen_handler.lock().unwrap().clone();
