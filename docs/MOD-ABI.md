@@ -206,6 +206,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1 | `compare_spawn` |
+| [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
@@ -2061,6 +2062,23 @@ actor for publication after retirement. Use a fresh actor UUID per action
 and perform any associated effects only after success. False leaves the
 stack and actor uncommitted. A committed pending decision requires startup
 recovery. This interface leaves reload and item-use control to the caller.
+
+### `moddedmc:managed_mob_transactions`
+
+Require `inventory_menu::require_managed_mob_transactions()`. Version 1
+has a 16-byte table with `commit` at byte 8. Within a managed menu callback,
+commit the opaque registered mob state and the host's proposed player
+inventory and cursor checkpoint as one durable decision. The 72-byte
+`ManagedMobStateEdit` carries the mob UUID, exact position, expected state
+and replacement state at offsets 0, 16, 40 and 56 respectively.
+The mob must be alive, registered to the menu's namespace, present in the
+same world and uniquely indexed as a root entity. Its state and position
+must still match. Unavailable checkpoints, stale state, unchanged state,
+world drops and repeated commits are rejected. The mod validates menu
+ownership, the backing slot mapping and opaque state accounting; the
+host validates the proposed menu transfer and journals the exact player
+and entity images before publishing either. False means no decision was
+committed; incomplete committed decisions require startup recovery.
 
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full

@@ -6033,6 +6033,33 @@ pub struct InventoryMenuManagedChange {
         unsafe extern "C" fn(*mut c_void, *mut c_void, InventoryMenuPersist) -> bool,
 }
 
+pub const MANAGED_MOB_TRANSACTIONS: &str = "moddedmc:managed_mob_transactions";
+
+#[repr(C)]
+pub struct ManagedMobStateEdit {
+    pub uuid: [u8; 16],
+    pub position: Vec3,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct ManagedMobTransactionsV1 {
+    pub size: usize,
+    pub commit: unsafe extern "C" fn(*mut c_void, EntityRef, *const ManagedMobStateEdit) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn managed_mob_transactions_v1_layout() {
+    assert_eq!(std::mem::offset_of!(ManagedMobStateEdit, position), 16);
+    assert_eq!(std::mem::offset_of!(ManagedMobStateEdit, expected), 40);
+    assert_eq!(std::mem::offset_of!(ManagedMobStateEdit, replacement), 56);
+    assert_eq!(size_of::<ManagedMobStateEdit>(), 72);
+    assert_eq!(std::mem::offset_of!(ManagedMobTransactionsV1, commit), 8);
+    assert_eq!(size_of::<ManagedMobTransactionsV1>(), 16);
+}
+
 pub type InventoryMenuManagedCallback = unsafe extern "C" fn(*const InventoryMenuManagedChange);
 
 #[repr(C)]

@@ -81,6 +81,19 @@ pub struct ExternalCheckpoint {
     pub after: Vec<u8>,
 }
 
+impl ExternalCheckpoint {
+    fn from_pending(world: WorldRef, pending: &Pending) -> Option<Self> {
+        Some(Self {
+            path: data_path(world)?,
+            player: pending.player,
+            before_order: pending.before_order,
+            before_nbt: pending.before_nbt.clone()?,
+            before: pending.before.clone(),
+            after: pending.after.clone(),
+        })
+    }
+}
+
 thread_local! {
     static EXTERNAL_CHECKPOINT: std::cell::RefCell<Option<(ExternalCheckpoint, bool)>> =
         const { std::cell::RefCell::new(None) };
@@ -118,18 +131,8 @@ impl Transaction {
             return false;
         }
         if let Some(pending) = &self.checkpoint {
-            let (Some(path), Some(before_nbt)) =
-                (data_path(self.world), pending.before_nbt.clone())
-            else {
+            let Some(checkpoint) = ExternalCheckpoint::from_pending(self.world, pending) else {
                 return false;
-            };
-            let checkpoint = ExternalCheckpoint {
-                path,
-                player: pending.player,
-                before_order: pending.before_order,
-                before_nbt,
-                before: pending.before.clone(),
-                after: pending.after.clone(),
             };
             EXTERNAL_CHECKPOINT.with(|slot| *slot.borrow_mut() = Some((checkpoint, false)));
             let scope = ExternalScope;
@@ -152,6 +155,38 @@ impl Transaction {
             self.committed = !self.checkpoint_required && persist();
         }
         self.committed
+    }
+
+    pub fn persist_journaled_external(
+        &mut self,
+        persist: impl FnOnce(WorldRef, &str, ExternalCheckpoint) -> bool,
+    ) -> bool {
+        if self.committed || self.has_world_drops() || external_checkpoint().is_some() {
+            return false;
+        }
+        let Some(checkpoint) = self
+            .checkpoint
+            .as_ref()
+            .and_then(|pending| ExternalCheckpoint::from_pending(self.world, pending))
+        else {
+            return false;
+        };
+        EXTERNAL_CHECKPOINT.with(|slot| *slot.borrow_mut() = Some((checkpoint.clone(), false)));
+        let scope = ExternalScope;
+        let success = persist(self.world, self.owner, checkpoint);
+        let Some((_, committed)) = EXTERNAL_CHECKPOINT.with(|slot| slot.borrow_mut().take()) else {
+            fail_stop("journaled external callback lost its checkpoint");
+        };
+        drop(scope);
+        if success != committed {
+            fail_stop("journaled external callback disagreed with its durable decision");
+        }
+        if !committed {
+            return false;
+        }
+        self.committed = true;
+        self.checkpoint_committed = true;
+        true
     }
 
     pub const fn new(world: WorldRef, owner: &'static str) -> Self {
@@ -4278,7 +4313,7 @@ mod tests {
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     #[allow(clippy::too_many_lines)]
     fn hand_entity_compare_crash_restart_conserves_inventory() -> std::io::Result<()> {
-        use moddedmc_api::abi::{ActorPayloadEdit, Str};
+        use moddedmc_api::abi::{ActorPayloadEdit, ManagedMobStateEdit, Str, Vec3};
 
         let stack_bytes = |count| {
             if count == 0 {
@@ -4289,7 +4324,7 @@ mod tests {
                     .to_vec()
             }
         };
-        for mob in [false, true] {
+        for (mob, managed) in [(false, false), (true, false), (true, true)] {
             for (slot, hand_old, actor_old, hand_new, actor_new) in
                 [(0, 7, 2, 0, 9), (40, 0, 9, 7, 2)]
             {
@@ -4350,15 +4385,37 @@ mod tests {
                         expected: Str::new(&payload_before),
                         replacement: Str::new(&payload_after),
                     };
-                    let transfer = crate::player_transactions::fixture_hand_entity_transfer(
-                        image,
-                        slot,
-                        Str::new(&hand_before),
-                        Str::new(&hand_after),
-                        &payload,
-                        &record,
-                        mob,
-                    )
+                    let transfer = if managed {
+                        let mut after = Image::decode(player, &image.encode().unwrap()).unwrap();
+                        after.slots[slot] = if hand_new == 0 {
+                            ItemStack::EMPTY.clone()
+                        } else {
+                            ItemStack::new(hand_new, &Item::DIAMOND)
+                        };
+                        after.revision += 1;
+                        crate::player_transactions::fixture_managed_mob_transfer(
+                            &image,
+                            &after,
+                            &record,
+                            &ManagedMobStateEdit {
+                                uuid: *actor.as_bytes(),
+                                position: Vec3([0.0; 3]),
+                                expected: payload.expected,
+                                replacement: payload.replacement,
+                            },
+                            "fixture:inventory",
+                        )
+                    } else {
+                        crate::player_transactions::fixture_hand_entity_transfer(
+                            image,
+                            slot,
+                            Str::new(&hand_before),
+                            Str::new(&hand_after),
+                            &payload,
+                            &record,
+                            mob,
+                        )
+                    }
                     .unwrap();
                     persist(&path, &HashMap::new())?;
                     std::fs::write(root.join("actor.nbt"), &actor_before)?;

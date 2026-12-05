@@ -179,6 +179,42 @@ pub struct ManagedChange<'a> {
     raw: &'a abi::InventoryMenuManagedChange,
 }
 
+#[derive(Clone, Copy)]
+pub struct ManagedMobTransactions(&'static abi::ManagedMobTransactionsV1);
+
+pub struct MobStateEdit<'a> {
+    pub uuid: [u8; 16],
+    pub position: [f64; 3],
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+pub fn require_managed_mob_transactions() -> Result<ManagedMobTransactions, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:managed_mob_transactions v1.
+    unsafe { require_interface(abi::MANAGED_MOB_TRANSACTIONS, 1) }.map(ManagedMobTransactions)
+}
+
+impl ManagedMobTransactions {
+    /// Commit the proposed menu click and exact registered mob state together.
+    /// The caller validates menu ownership and maps its backing slot images to
+    /// the opaque state. Supply the current mob UUID and position alongside it.
+    pub fn commit(
+        self,
+        change: &mut ManagedChange<'_>,
+        mob: crate::entities::Entity<'_>,
+        edit: MobStateEdit<'_>,
+    ) -> bool {
+        let edit = abi::ManagedMobStateEdit {
+            uuid: edit.uuid,
+            position: abi::Vec3(edit.position),
+            expected: abi::Str::new(edit.expected),
+            replacement: abi::Str::new(edit.replacement),
+        };
+        // SAFETY: the managed change, mob and edit are borrowed for this call.
+        unsafe { (self.0.commit)(change.change.raw.transaction, mob.raw(), &raw const edit) }
+    }
+}
+
 impl ManagedChange<'_> {
     /// Commit block entity data under the menu transaction lock. The snapshot must
     /// belong to this view's original incarnation, and its decoded slots must
