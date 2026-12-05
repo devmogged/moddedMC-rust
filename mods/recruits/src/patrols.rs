@@ -577,26 +577,12 @@ fn illager_composition(roll: u32) -> [usize; 3] {
     }
 }
 
-fn near_villagers(world: World<'_>, point: [i32; 3]) -> bool {
-    let Some(entities) = ENTITIES.get() else {
-        return true;
-    };
-    let position = center(point);
-    // The host has no village POI-distance query. Avoid loaded villagers as
-    // a conservative local proxy, including villages without a structure piece.
-    entities
-        .entities_in(
-            world,
-            position.map(|x| x - 32.),
-            position.map(|x| x + 32.),
-            -1,
-        )
-        .into_iter()
-        .any(|id| {
-            entities.with_entity(world, id, |e| {
-                e.type_id() == "minecraft:villager" && e.flags() & ENTITY_ALIVE != 0
-            }) == Some(true)
-        })
+fn outside_village(
+    [x, y, z]: [i32; 3],
+    close_to_village: impl FnOnce(Pos, u32) -> Option<bool>,
+) -> bool {
+    // An unavailable query cannot establish that the candidate is outside a village.
+    close_to_village(Pos { x, y, z }, 2) == Some(false)
 }
 
 fn spawn_illagers(
@@ -712,8 +698,12 @@ pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
         };
         let origin = position.map(|n| n.floor() as i32);
         if let Some(point) = (0..10).find_map(|_| {
-            surface(world, origin, 90, &mut seed)
-                .filter(|point| !illagers || !near_villagers(world, *point))
+            surface(world, origin, 90, &mut seed).filter(|point| {
+                !illagers
+                    || outside_village(*point, |pos, sections| {
+                        mobs.close_to_village(world, pos, sections)
+                    })
+            })
         }) && distance(center(point), position) > 200.
         {
             if illagers {
@@ -821,6 +811,25 @@ pub(crate) fn maintain(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn illager_patrol_requires_confirmed_distance_from_village() {
+        for (proximity, allowed) in [(Some(true), false), (Some(false), true), (None, false)] {
+            let outside = outside_village([-17, 70, 33], |pos, sections| {
+                assert_eq!(
+                    pos,
+                    Pos {
+                        x: -17,
+                        y: 70,
+                        z: 33
+                    }
+                );
+                assert_eq!(sections, 2);
+                proximity
+            });
+            assert_eq!(outside, allowed);
+        }
+    }
 
     #[test]
     fn patrol_commands_cover_source_sizes_with_unique_tags() {
