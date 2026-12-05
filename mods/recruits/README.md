@@ -85,6 +85,7 @@ and receive the parcel. Faction leaders can send a treaty with
 right-clicks to accept or sneak-right-clicks to reject.
 `/recruits messenger <recruit> cancel` recalls the messenger.
 Dispatch and recall require the owner within 64 blocks. Missions persist on reload.
+On arrival, the messenger sounds the second vanilla goat-horn variant once.
 Messenger travel uses safe loaded landing positions and ordinary navigation;
 unloaded chunks, cross-dimension travel and custom screens are not supported.
 

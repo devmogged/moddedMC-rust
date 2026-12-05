@@ -23,7 +23,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   Reports share combat's faction, treaty and aggression policy, including
   Neutral enemy factions, and use faction names for player reports. Forced
   chunk loading remains unavailable. Messenger missions wait ten seconds, use loaded safe
-  landing columns and then path to the recipient, notify once and wait 75
+  landing columns and then path to the recipient, notify and sound the second
+  vanilla goat-horn variant once, and wait 75
   seconds for acknowledgement. Arrival and return use squared-distance
   thresholds 60 and 50, with five seconds before return travel. Timeout and
   cancellation return without parcel delivery. Active
@@ -467,6 +468,8 @@ Do not report any tests run until their actual output is inspected.
   to a valid upkeep visit; recruits face their supply on arrival.
   Owners receive a message when the destination is invalid, missing,
   contains no eligible food, or fails to supply any food.
+  An inaccessible inventory resolves any due wage attempt and ends the visit
+  with a cooldown instead of monopolizing the upkeep goal.
   When the assigned block container is unavailable on arrival, the port
   searches the source's half-open eight-block cube for another loaded,
   claim-authorized supported inventory, preferring the first containing
