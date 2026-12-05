@@ -1,0 +1,72 @@
+# Dough keeps each water bucket full. A picked-up pot serves one meal per bowl.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd setblock 1025 105 1027 minecraft:crafting_table
+cmd item replace entity tester hotbar.0 with minecraft:wheat
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+cmd item replace entity tester hotbar.2 with minecraft:water_bucket
+wait 0.5
+bot use 1025 105 1027 north
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot inventory-click 39 left
+bot inventory-click 3 left
+bot inventory-click 0 shift-left
+bot inventory-close
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:wheat_dough 0
+await-cmd 8 Found 2 matching item && clear tester minecraft:water_bucket 0
+await-cmd 8 No items were found && clear tester minecraft:bucket 0
+cmd clear tester
+
+cmd setblock 1027 105 1027 minecraft:magma_block
+cmd setblock 1027 106 1027 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
+cmd tp tester 1027.5 105 1025.5
+cmd item replace entity tester hotbar.0 with farmersdelight:rice 2
+wait 0.5
+bot use 1027 106 1027 north
+wait 0.5
+bot inventory-click 36 shift-left
+bot inventory-close
+await-cmd 25 has the following block data: 2$ && data get block 1027 106 1027 Inventory.Items[{Slot:6L}].count
+cmd setblock 1027 106 1027 minecraft:air destroy
+cmd execute as @e[type=minecraft:item,x=1027.5,y=106,z=1027.5,distance=..6] run tp @s tester
+await-cmd 12 Found 1 matching item && clear tester farmersdelight:cooking_pot 0
+await-cmd 5 has the following entity data: 2$ && data get entity tester Inventory[{id:"farmersdelight:cooking_pot"}].components."minecraft:custom_data"."farmersdelight:cooking_pot".meal.count
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 has the following entity data: 2$ && data get entity tester Inventory[{id:"farmersdelight:cooking_pot"}].components."minecraft:custom_data"."farmersdelight:cooking_pot".meal.count
+cmd tp tester 1025.5 105 1025.5
+cmd item replace entity tester hotbar.1 with minecraft:bowl
+wait 0.5
+bot use 1025 105 1027 north
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot inventory-click 0 shift-left
+bot inventory-close
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:cooked_rice 0
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:cooking_pot 0
+await-cmd 8 has the following entity data: 1$ && data get entity tester Inventory[{id:"farmersdelight:cooking_pot"}].components."minecraft:custom_data"."farmersdelight:cooking_pot".meal.count
+await-cmd 8 No items were found && clear tester minecraft:bowl 0
+reject (?i)panicked|trapped|invalid definition|\[bot\] error
+bot quit
+stop

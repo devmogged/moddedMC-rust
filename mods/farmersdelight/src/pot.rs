@@ -1112,6 +1112,25 @@ struct PortableMeal {
     container: Option<Stack>,
 }
 
+pub(super) fn serve_portable(mut pot: Stack, container: &str) -> Option<(Vec<u8>, Vec<u8>)> {
+    if pot.id != ID {
+        return None;
+    }
+    let mut saved: PortableMeal = fastnbt::from_value(pot.custom_field(DATA_KEY)?).ok()?;
+    if saved.container.as_ref()?.id != container || saved.meal.count == 0 {
+        return None;
+    }
+    let serving = saved.meal.clone().with_count(1).bytes()?;
+    saved.meal.count -= 1;
+    if saved.meal.count == 0 {
+        pot.clear_custom_fields(&[DATA_KEY])?;
+    } else {
+        pot.custom_fields_mut()?
+            .insert(DATA_KEY.into(), fastnbt::to_value(saved).ok()?);
+    }
+    Some((serving, pot.with_count(1).bytes()?))
+}
+
 fn pot_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
     if let Some(result) = crate::skillet::dropped(&drop) {
         return result;

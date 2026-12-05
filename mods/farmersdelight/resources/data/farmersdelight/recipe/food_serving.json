@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "farmersdelight:cooking_pot"
+    },
+    {
+      "tag": "farmersdelight:cooking_pot_serving_containers"
+    }
+  ],
+  "result": {
+    "id": "farmersdelight:cooking_pot"
+  }
+}
