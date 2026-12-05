@@ -1,0 +1,79 @@
+# Actual survival placement and paid processing with released data maps.
+seed 69
+properties save-player-data=true
+area -8 145 -8 8 158 8
+gamerules deterministic
+world-file ../fixtures/cei-processing-rules/pack.mcmeta datapacks/cei-processing-rules/pack.mcmeta
+world-file ../fixtures/cei-processing-rules/data/create_enchantment_industry/data_maps/enchantment/enchantment_processing/rules.json datapacks/cei-processing-rules/data/create_enchantment_industry/data_maps/enchantment/enchantment_processing/rules.json
+world-file ../fixtures/cei-processing-rules/data/create_enchantment_industry/data_maps/enchantment/forging/cost_multiplier.json datapacks/cei-processing-rules/data/create_enchantment_industry/data_maps/enchantment/forging/cost_multiplier.json
+world-file ../fixtures/cei-processing-rules/data/create_enchantment_industry/data_maps/enchantment/forging/split_enchantment_cost_multiplier.json datapacks/cei-processing-rules/data/create_enchantment_industry/data_maps/enchantment/forging/split_enchantment_cost_multiplier.json
+world-file ../fixtures/cei-processing-rules/data/create_enchantment_industry/data_maps/enchantment/super_enchanting/custom_level_extension.json datapacks/cei-processing-rules/data/create_enchantment_industry/data_maps/enchantment/super_enchanting/custom_level_extension.json
+world-file ../fixtures/cei-processing-rules/data/create_enchantment_industry/tags/enchantment/blaze_enchanter/enchanting.json datapacks/cei-processing-rules/data/create_enchantment_industry/tags/enchantment/blaze_enchanter/enchanting.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create_enchantment_industry:blaze_enchanter
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[0.5,149,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,148,0]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 149 0 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+expect Test passed
+cmd data merge block 0 149 0 {Seed:0L,EnchantingLevel:30,HeldItem:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:69}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:641}}},{TankContent:{}}]}
+tick 20
+cmd data get block 0 149 0 ActiveEnchanting
+expect Found no elements matching ActiveEnchanting
+cmd data merge block 0 149 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:643}}},{TankContent:{}}]}
+tick 15
+cmd data get block 0 149 0 ActiveEnchanting.Cost
+expect block data: 642$
+cmd data merge block 0 149 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:641}}},{TankContent:{}}]}
+cmd setblock 3 149 0 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=north]
+cmd data merge block 3 149 0 {ForgingMode:1,Input0:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:enchantments":{"minecraft:efficiency":4},"minecraft:custom_data":{Marker:70}}},Input1:{id:"create_enchantment_industry:enchanting_template",count:1,components:{"minecraft:stored_enchantments":{"minecraft:efficiency":4}}},Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:314}}},{TankContent:{}}]}
+tick 20
+cmd data get block 3 149 0 ActiveForging
+expect Found no elements matching ActiveForging
+cmd data merge block 3 149 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:316}}},{TankContent:{}}]}
+tick 15
+cmd data get block 3 149 0 ActiveForging.Cost
+expect block data: 315$
+cmd data merge block 3 149 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:314}}},{TankContent:{}}]}
+cmd datapack disable "file/cei-processing-rules"
+tick 40
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 149 0 ActiveEnchanting.Cost
+expect block data: 642$
+cmd data get block 3 149 0 ActiveForging.Cost
+expect block data: 315$
+cmd data merge block 0 149 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:643}}},{TankContent:{}}]}
+cmd data merge block 3 149 0 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:316}}},{TankContent:{}}]}
+client-step 100 wait_ticks {"ticks":100}
+client-step 100 wait_ticks {"ticks":100}
+client-step 100 wait_ticks {"ticks":100}
+cmd data get block 0 149 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 1$
+cmd data get block 3 149 0 Tanks[0].TankContent.Fluid.amount
+expect block data: 1$
+cmd data get block 0 149 0 HeldItem.components
+expect minecraft:efficiency: 4
+cmd data get block 0 149 0 HeldItem.components
+expect Marker: 69
+cmd data get block 3 149 0 Output0.components
+expect minecraft:efficiency: 5
+cmd data get block 3 149 0 Output0.components
+expect Marker: 70
+client camera {"pos":[2.5,149,-5.5],"yaw":0,"pitch":12}
+client screenshot {"name":"cei-processing-rules-paid","hide_hud":true}
+client assert_no_render_errors
+stop

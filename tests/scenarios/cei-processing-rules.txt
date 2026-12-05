@@ -1,0 +1,90 @@
+# Active operations freeze their rule-derived price across a datapack reload
+# and a restart. Apply's explicit 1.5 replaces the legacy 4; Extract uses legacy 2.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+datapack tests/fixtures/cei-processing-rules cei-processing-rules
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1029.5 105 1026.5
+await-cmd 30 Test passed && execute if loaded 1021 99 1021 if loaded 1034 106 1032
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd tp tester 1029.5 100 1026.5
+cmd gamemode survival tester
+cmd clear tester
+cmd setblock 1031 100 1026 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd data merge block 1031 100 1026 {Seed:0L,EnchantingLevel:30,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:641}}},{TankContent:{}}]}
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:custom_data={Marker:69}]
+bot hotbar 0
+wait 1
+bot use 1031 100 1026 up main 0.5 0.875 0.5
+await-cmd 5 Marker: 69 && data get block 1031 100 1026 HeldItem.components
+await-cmd 5 Found no elements matching ActiveEnchanting && data get block 1031 100 1026 ActiveEnchanting
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:643}}},{TankContent:{}}]}
+await-cmd 5 block data: 642$ && data get block 1031 100 1026 ActiveEnchanting.Cost
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:641}}},{TankContent:{}}]}
+cmd setblock 1031 100 1028 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+cmd data merge block 1031 100 1028 {ForgingMode:1,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:314}}},{TankContent:{}}]}
+cmd tp tester 1029.5 100 1028.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:efficiency":4},minecraft:custom_data={Marker:70}]
+wait 1
+bot use 1031 100 1028 up main 0.5 0.875 0.5
+await-cmd 5 Marker: 70 && data get block 1031 100 1028 Input0.components
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:enchanting_template[minecraft:stored_enchantments={"minecraft:efficiency":4}]
+wait 1
+bot use 1031 100 1028 up main 0.5 0.875 0.5
+await-cmd 5 minecraft:efficiency: 4 && data get block 1031 100 1028 Input1.components
+await-cmd 5 Found no elements matching ActiveForging && data get block 1031 100 1028 ActiveForging
+cmd data merge block 1031 100 1028 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:316}}},{TankContent:{}}]}
+await-cmd 5 block data: 315$ && data get block 1031 100 1028 ActiveForging.Cost
+cmd data merge block 1031 100 1028 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:314}}},{TankContent:{}}]}
+cmd datapack disable "file/cei-processing-rules"
+wait 3
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1029.5 100 1028.5
+await-cmd 5 block data: 642$ && data get block 1031 100 1026 ActiveEnchanting.Cost
+await-cmd 5 block data: 315$ && data get block 1031 100 1028 ActiveForging.Cost
+cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:643}}},{TankContent:{}}]}
+cmd data merge block 1031 100 1028 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:316}}},{TankContent:{}}]}
+await-cmd 20 block data: 1$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 20 block data: 1$ && data get block 1031 100 1028 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Marker: 69 && data get block 1031 100 1026 HeldItem.components
+await-cmd 5 minecraft:efficiency: 4 && data get block 1031 100 1026 HeldItem.components
+await-cmd 5 Marker: 70 && data get block 1031 100 1028 Output0.components
+await-cmd 5 minecraft:efficiency: 5 && data get block 1031 100 1028 Output0.components
+cmd datapack enable "file/cei-processing-rules" last
+wait 3
+cmd setblock 1031 100 1030 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+cmd data merge block 1031 100 1030 {ForgingMode:2,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:551}}},{TankContent:{}}]}
+cmd tp tester 1029.5 100 1030.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:efficiency":6},minecraft:custom_data={Marker:71}]
+bot hotbar 0
+wait 1
+bot use 1031 100 1030 up main 0.5 0.875 0.5
+await-cmd 5 Marker: 71 && data get block 1031 100 1030 Input0.components
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:enchanting_template
+wait 1
+bot use 1031 100 1030 up main 0.5 0.875 0.5
+await-cmd 5 block data: 550$ && data get block 1031 100 1030 ActiveForging.Cost
+await-cmd 20 block data: 1$ && data get block 1031 100 1030 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:efficiency: 5 && data get block 1031 100 1030 Output1.components
+await-cmd 5 Marker: 71 && data get block 1031 100 1030 Output0.components
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1029.5 100 1028.5
+await-cmd 5 block data: 1$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 1$ && data get block 1031 100 1028 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: 1$ && data get block 1031 100 1030 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 minecraft:efficiency: 5 && data get block 1031 100 1030 Output1.components
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed|Invalid CEI data map
+bot quit
+stop

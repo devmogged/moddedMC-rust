@@ -217,6 +217,7 @@ fn calculate_with_registry(
     let mut conflicting = false;
     let mut over_cap = false;
     let multiplier = settings.forger_multiplier(special, mode);
+    let rules = crate::data_maps::processing_rules()?;
     match mode {
         Mode::Extract => {
             if !template(b) || !right.is_empty() {
@@ -232,7 +233,7 @@ fn calculate_with_registry(
             let (cap, anvil) = (metadata.max_level, metadata.anvil_cost);
             let level = int(left.remove(&chosen).as_ref())?;
             let extended = if settings.extract_extension {
-                settings.extension(&chosen, true)
+                rules.extension(&chosen, true, settings.default_extension(true))
             } else {
                 0
             };
@@ -241,7 +242,11 @@ fn calculate_with_registry(
             } else {
                 level.min(cap.saturating_add(extended).min(255))
             };
-            levels = level_cost(anvil, level, multiplier);
+            levels = level_cost(
+                anvil,
+                level,
+                rules.forger_multiplier(&chosen, special, mode, multiplier),
+            );
             if a == ENCHANTED_BOOK && left.is_empty() {
                 primary = HashMap::from([
                     ("id".into(), Value::String(BOOK.into())),
@@ -308,7 +313,9 @@ fn calculate_with_registry(
                 conflicting |= conflicts > 0;
                 let old = int(left.get(enchant)).unwrap_or(0);
                 let extension = if special {
-                    settings.extension(enchant, true).min((255 - cap).max(0))
+                    rules
+                        .extension(enchant, true, settings.default_extension(true))
+                        .min((255 - cap).max(0))
                 } else {
                     0
                 };
@@ -330,7 +337,11 @@ fn calculate_with_registry(
                 changed = true;
                 levels = levels
                     .wrapping_add(conflicts.wrapping_mul(settings.conflict_cost))
-                    .wrapping_add(level_cost(anvil, proposed, multiplier));
+                    .wrapping_add(level_cost(
+                        anvil,
+                        proposed,
+                        rules.forger_multiplier(enchant, special, mode, multiplier),
+                    ));
             }
             if !changed {
                 return None;

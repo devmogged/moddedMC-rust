@@ -255,6 +255,7 @@ fn choices_with_registry<'a>(
         .map(|i| experience::get_experience_for_next_level(level - i))
         .sum();
     let mut choices = Vec::new();
+    let rules = crate::data_maps::processing_rules()?;
     for entry in entries {
         let Some((name, value)) = template.get_key_value(&entry.id) else {
             continue;
@@ -280,8 +281,12 @@ fn choices_with_registry<'a>(
             *template_level
         };
         let extension = if special {
-            crate::processing_config::settings()
-                .extension(name, false)
+            rules
+                .extension(
+                    name,
+                    false,
+                    crate::processing_config::settings().default_extension(false),
+                )
                 .min(255 - maximum)
         } else {
             0

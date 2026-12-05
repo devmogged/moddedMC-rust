@@ -169,8 +169,14 @@ fn result(data: &Tag, input: &Tag, seed: i64, special: bool, blocked: bool) -> O
     if selected.is_empty() {
         return None;
     }
-    let cost = enchanting::experience_cost(level, &candidates, &selected, |_| {
-        settings.enchanter_multiplier(special, template)
+    let rules = crate::data_maps::processing_rules()?;
+    let cost = enchanting::experience_cost(level, &candidates, &selected, |id| {
+        rules.enchanter_multiplier(
+            id,
+            special,
+            template,
+            settings.enchanter_multiplier(special, template),
+        )
     });
     if cost <= 0 {
         return None;
