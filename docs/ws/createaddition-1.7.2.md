@@ -171,6 +171,22 @@ restart on the reduced Create diagnostic (SHA-256
 Log: run/additions-digital-diagnostic-v1/scenario.log, shared server tree
 fe0f15903b14, port 25610. At that checkpoint full-pack acceptance was blocked by #170.
 
+Digital adapter actual-client follow-up: `tests/client/createaddition-digital-adapter.txt`
+v5 passed 54/54 using the verified relay v2 full Create/Additions artifacts
+(source `47942296e`, engine `c4f6caecc510`). Survival placement consumes one
+item, reconnect preserves the model, sustained diamond pickaxe input removes
+the block and movement recovers exactly one adapter. All three captures inspected:
+textured cube, continuous floor and matching inventory icon; restart daylight
+differs. Zero render diagnostics. The 45-tick mining attempt failed; the longer
+retry exceeded the default request deadline. A 170-tick input with 60-second
+request timeout passed without changing the block or drop assertions. Exact
+mining duration, Display Link glyphs and optional ComputerCraft remain open.
+Server SHA256 `BC49111FEA7B9C43706E3A7A2721E3677C105B00FB395D8F7389F952B4204DDF`,
+Create `15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A`,
+Additions `524A36B229695FF46CCF8E10737F68005EDE722002B0F68BC56F397A575C8536`.
+Report and captures `cache/ca-render-final/evidence/digital-adapter-v5/`;
+run `237073b15ac7bef00b3e94503f515c65/run-000001a244fc40da-ca8bf478151841bb98d8bc2c2ec85802`.
+
 Full-package servo crafting checkpoint: the exact 1.7.2 JAR recipe uses a
 mechanical bearing, electric motor and electron tube. On a6e76c6c, the gated
 workspace library tests, Additions strict Clippy and development packaging passed.
