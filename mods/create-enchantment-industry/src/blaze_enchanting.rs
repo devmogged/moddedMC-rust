@@ -42,6 +42,17 @@ fn id(stack: &Tag) -> Option<&str> {
         None
     }
 }
+pub(super) fn award_completion(world: World<'_>, data: &Tag) {
+    let Some(item) = compound(data.get(HELD)).and_then(id) else {
+        return;
+    };
+    let criterion = if matches!(item, NORMAL_TEMPLATE | SUPER_TEMPLATE) {
+        crate::advancements::SIGIL
+    } else {
+        crate::advancements::ENCHANT
+    };
+    crate::advancements::fire_owner(world, data, criterion);
+}
 fn int(data: &Tag, key: &str) -> Option<i32> {
     if let Some(Value::Int(n)) = data.get(key) {
         Some(*n)

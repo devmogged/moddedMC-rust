@@ -671,6 +671,9 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
             if committed
                 && matches!(outcome, blaze_cues::TickOutcome::Completed | blaze_cues::TickOutcome::Strike)
             {
+                if machine == Machine::Enchanter {
+                    crate::blaze_enchanting::award_completion(world, &data);
+                }
                 blaze_cues::completed(world, pos, machine);
             }
             if viewers && committed {

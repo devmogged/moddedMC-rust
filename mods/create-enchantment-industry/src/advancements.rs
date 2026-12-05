@@ -1,4 +1,4 @@
-//! Fabric's named criteria and persistent drain placer ownership.
+//! Fabric's named criteria and persistent machine placer ownership.
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -10,6 +10,8 @@ use std::{collections::HashMap, sync::OnceLock};
 
 pub const POLISH: &str = "create_enchantment_industry:grind_to_polish";
 pub const GRIND: &str = "create_enchantment_industry:gone_with_the_foil";
+pub const ENCHANT: &str = "create_enchantment_industry:blazing_enchantment";
+pub const SIGIL: &str = "create_enchantment_industry:sigil_forging";
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 type Tag = HashMap<String, Value>;
 
@@ -23,7 +25,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let mobs = MOBS.get().ok_or(RegistrationError::InvalidDefinition)?;
-    for criterion in [POLISH, GRIND] {
+    for criterion in [POLISH, GRIND, ENCHANT, SIGIL] {
         mobs.register_criterion_trigger(reg, criterion)?;
     }
     Ok(())
@@ -60,7 +62,10 @@ fn owner(data: &Tag) -> Option<[u8; 16]> {
 }
 
 pub fn placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
-    if crate::grindstone_machine::drain_kind(state).is_none() || player.as_player().is_none() {
+    if (crate::grindstone_machine::drain_kind(state).is_none()
+        && !crate::blaze_fuel::is_state(state))
+        || player.as_player().is_none()
+    {
         return;
     }
     let Some(uuid) = MOBS.get().and_then(|m| m.uuid(player)) else {
