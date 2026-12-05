@@ -230,6 +230,28 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   finished package to transfer intact only after the outward animation, with
   its address and payload unchanged. Repeat after restart and with a full
   receiving inventory. Compare the released animation in a real client.
+  Packager/Re-Packager hatch, tray and package projection now follows the
+  release animation curves and reconstructs transient displays from saved
+  block data. Headless lifecycle scenario passed; graphical fixture
+  [packager visuals](../tests/client/create-logistics-packager-visuals.txt)
+  checks actual redstone output, partial models, sounds, restart and cleanup.
+  Corrected outward fixture passed 93/93 actual-client steps, including
+  both timed sounds, exact package extraction, restart and display cleanup.
+  Inspected captures show moving/settled package projection but near-black
+  machine bodies in daylight; visual acceptance remains open (#1978, #2014).
+  [Strict lighting fixture](../tests/client/create-logistics-packager-lighting.txt)
+  verifies the actual exterior-light marker and extracted skylight of each
+  part and body. The independent mod-part diagnostic passed 48/48: hatch and
+  tray sample 15 in daylight, 0 enclosed, 15 after reopening and restart.
+  The integrated host carrying #2014 and recipe discovery now passes the full
+  fixture 55/55, repeated on the rebuilt current-base archive: body, hatch and
+  tray extract skylight 15 in daylight, 0 enclosed, and 15 after reopening
+  and restart. Both captured frames show textured machine geometry. Refreshed
+  outward (93/93) and inward (68/68) real-client scenarios also pass on the
+  same rebuilt archive. The inward active frame clearly shows the package,
+  open hatch and tray; the outward camera shows lit frames and the retained
+  Re-Packager box, with adjacent chests partly obscuring the moving box.
+  Exact release reference-video comparison remains separate.
 
 - **[review]** Place Packagers facing a chest from each of the six directions and power them.
   Expect the correct model orientation, a package appearing at the front after
@@ -237,6 +259,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
 - **[review]** Use an addressed package on a second Packager with a destination chest.
   Expect the inward animation, the original item components and counts in the
   chest, and no duplicate package. Restart before pickup and repeat.
+  Dedicated [inward animation fixture](../tests/client/create-logistics-packager-inward.txt)
+  exercises survival interaction, the visible inserted box, exact payload,
+  both sounds, settled display state and restart. Actual client passed 68/68
+  steps, including exact diamond/emerald payload and no duplicate package.
+  Inspected active/restart captures still show a near-black machine body.
 - **[auto]** Send fragmented orders through a Re-Packager. Expect incomplete orders to remain
   in the input chest, completed orders to emerge in packages with their original
   destination, and recipe packages to preserve their grid layout.
@@ -1177,7 +1204,9 @@ sounds; native fresh/restart tests verify four-item debit and FE conservation.
 
 **[passed]** Tesla recipe goggles: [client scenario](../tests/client/createaddition-tesla-goggles.txt) passed 52/52 steps: actual survival book insertion, absent idle tooltip, stalled infinity, active 2m estimate, exhausted infinity, 36,000 FE debit, reset transient progress on restart and unequipped absence. Three inspected frames show the textured coil and expected HUD, including powered spark geometry. Exact selection shape and full animation parity remain open.
 
-**[passed]** Stationary connector goggles: [client scenario](../tests/client/createaddition-connector-goggles.txt) passed 71/71 on compatible retained artifacts, including all three connector types, four modes, live 1 FE/t and zero usage, restart, source removal and unequipped absence. Four inspected frames confirm the live rows; cube outlines and detached wire tips remain #1370. Relay bank selection still needs #1996 and integrated current-main acceptance remains open.
+**[passed]** Stationary connector goggles: [client scenario](../tests/client/createaddition-connector-goggles.txt) passed 71/71 on compatible retained artifacts, including all three connector types, four modes, live 1 FE/t and zero usage, restart, source removal and unequipped absence. Four inspected frames confirm the live rows; cube outlines and detached wire tips remain #1370. Integrated current-main acceptance remains open.
+
+**[passed]** Relay goggles: [client scenario](../tests/client/createaddition-relay-goggles.txt) passed 73/73 on the #1996 hit-location host and again on the freshly built integrated #2044 artifacts. Both floor and wall banks select the correct network, including actual survival links, separate 1 and 0 FE/t readings, restart, source removal and unequipped absence. All three refresh screenshots inspected: correct localized HUD rows and textured relay; exact selection outlines and wire endpoints still need their separate fixes. Exact artifacts and report are recorded in the release ledger.
 
 **[passed]** Rolling input particles: [client scenario](../tests/client/createaddition-rolling-particles.txt) passed 51/51 on the full-stack particle host, including real hopper insertion, both signed drives, matching native and vanilla input model/count/name/sprite, restart and exact 14 electrum rods and six copper rods. Two inspected frames show the native yellow fragments before and after restart. Static mill body and shaft lighting remain open; this does not establish complete machinery animation parity.
 
@@ -1453,6 +1482,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 - **[review]** Refined Storage Network Transmitter: bind a Network Card to a Receiver, install it in a Transmitter connected to a Controller and open a Grid in the separated receiver network. Check the card's coordinates and dimension, transmitter status, redstone mode icons and inventory synchronization on install/eject. Disconnect with redstone and remove/replace the Receiver; reconnect after restart. Expect the placeholder model to change from lapis (inactive) to redstone (powered without a reachable receiver) to emerald (active). Keep the transmitter menu open across a receiver removal and confirm its controls remain usable. The survival scenario passed paid installation, exact ejection, remote Grid insertion and restart with host fix #614. Interdimensional links and original artwork remain outstanding. [Topology scenario](../tests/scenarios/refinedstorage-network-bridge-topology.txt), [survival scenario](../tests/scenarios/refinedstorage-network-bridge.txt).
 - **[review]** Refined Storage Controller: check charge-dependent models at 1%, 30%, and 40% of capacity, then connect a second Controller and check the invalid network turns off. Remove it and check the charge display recovers. The [real-client scenario](../tests/client/refinedstorage/controller-state.txt) passed 54/54 steps on engine 3d5cfacd4, including legacy state migration, all four charge thresholds, conflicting controller shutdown, recovery and both ordinary and Creative Controller models after restart with 400 FE preserved. Five screenshots were inspected: redstone, gold, diamond, conflict coal and restored diamond/netherite. These remain placeholder models; original artwork and wireless views across display changes remain pending. [Server scenario](../tests/scenarios/refinedstorage-controller-state.txt)
+- **[auto]** Refined Storage Controller item charge: mine an ordinary Controller with 731 FE in survival, collect the actual block item, place it elsewhere and verify the menu and native state retain exactly 731 FE, including after restart. Check a fresh Controller starts empty. The native scenario and the 60/60-step actual-client scenario passed with engine feb69a5cb; both inventory and restored-menu screenshots were inspected. Original item artwork remains part of the Controller presentation review above. [Server scenario](../tests/scenarios/refinedstorage-controller-charge-item.txt), [client scenario](../tests/client/refinedstorage/controller-charge-item.txt).
 - **[review]** Refined Storage Storage Monitor: configure an exact tagged iron ingot with the ghost slot, enable fuzzy display, and verify the cursor remains intact. Deposit matching ingots by using the block, reject a different component variant, and withdraw one or a stack via slots 46/45. Disable both directions with the high-redstone mode, restart and provide a signal to resume. Use slot 47 to select the fluid alternative, verify a water bucket ghost changes from an item to a fluid key, and test whole-bucket transfer and restart. Repeat a successful deposit with an empty hand within 500 ms: only matching component variants should leave the other inventory slots, and only matching filled buckets should be drained. After 500 ms or restart, empty-hand use opens the stock settings menu without depositing. All three protocol scenarios passed fresh and through restart on engine c2093b1b8cd1, including offhand and exact-component conservation, redstone and fluid quantities. For an empty craftable item, withdraw one to open the crafting request at amount one; disable redstone before Start, verify refusal, restore signal, start crafting and withdraw the crafted result after restart. Protocol acceptance passed on engine eb9e79095841. Front-face attack passed the native regression (side unchanged; 64 then one exact tagged ingot, pickup sound) on engine 3d5cfacd4. The 74/74-step real-client attack scenario verifies item withdrawal and restart, missing-bucket refusal, exact 1000 mB fluid withdrawal and pickup sound. The 75/75-step real-client crafting attack scenario verifies the settings ghost, real pattern encoding and installation, the amount-one request and successful withdrawal of four crafted planks. All six screenshots were inspected. Block-face rendering and released menu artwork remain unverified. [Crafting attack scenario](../tests/client/refinedstorage/storage-monitor-attack-crafting.txt). [Attack scenario](../tests/client/refinedstorage/storage-monitor-attack.txt), [Native attack scenario](../tests/scenarios/refinedstorage-storage-monitor-attack.txt). [Autocrafting scenario](../tests/scenarios/refinedstorage-storage-monitor-autocrafting.txt), [Item scenario](../tests/scenarios/refinedstorage-storage-monitor.txt), [fluid scenario](../tests/scenarios/refinedstorage-storage-monitor-fluid.txt), [repeat scenario](../tests/scenarios/refinedstorage-storage-monitor-repeat.txt).
 
 ## Nature's Compass 26.3-3.3.1 and Explorer's Compass 26.3-3.3.2 (#34; pending graphical client)

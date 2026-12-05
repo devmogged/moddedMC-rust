@@ -9,8 +9,10 @@ use crate::{
 };
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError,
-    content::World,
+    Pos, RegistrationError, Registry,
+    content::{Content, NativeBlockDrop, NativeBlockLootResult, World},
+    interaction::{BlockItemPlaced, Interaction},
+    items,
     services::stationary_energy::{self, RECEIVE, StoreQuote},
 };
 use std::{
@@ -547,6 +549,113 @@ fn ordinary_state(api: Runtime, state: u32) -> bool {
     blocks::kind(api.content, state).is_some_and(|(definition, _)| definition.id == CONTROLLER)
 }
 
+// v3.2.1 ItemBlockEnergyStorage persists charge in BLOCK_ENTITY_DATA, not
+// the custom_data component used by wireless energy items.
+const BLOCK_ENTITY_DATA: &str = "minecraft:block_entity_data";
+
+fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
+    if stack.id != CONTROLLER || limit <= 0 {
+        return None;
+    }
+    let Some(Value::Compound(components)) = stack.key.get("components") else {
+        return Some(0);
+    };
+    let Some(data) = components.get(BLOCK_ENTITY_DATA) else {
+        return Some(0);
+    };
+    let Value::Compound(data) = data else {
+        return None;
+    };
+    if data.get("id") != Some(&Value::String(CONTROLLER.into())) {
+        return None;
+    }
+    match data.get("stored") {
+        None => Some(0),
+        Some(Value::Long(stored)) if *stored >= 0 => Some((*stored).min(limit)),
+        _ => None,
+    }
+}
+
+fn charged_drop(stack: &Stack, stored: i64) -> Option<Vec<u8>> {
+    if stack.id != CONTROLLER || stack.count != 1 || stored < 0 {
+        return None;
+    }
+    let mut root = stack.key.clone();
+    root.insert("count".into(), Value::Int(1));
+    let Value::Compound(parts) = root
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    parts.insert(
+        BLOCK_ENTITY_DATA.into(),
+        fastnbt::nbt!({"id": CONTROLLER, "stored": stored}),
+    );
+    fastnbt::to_bytes(&root).ok()
+}
+
+fn controller_drop(context: NativeBlockDrop<'_>) -> NativeBlockLootResult {
+    let Some(api) = RUNTIME.get().copied() else {
+        return NativeBlockLootResult::Keep;
+    };
+    if !ordinary_state(api, context.state) {
+        return NativeBlockLootResult::Keep;
+    }
+    let replacement = (|| {
+        let root = fastnbt::from_bytes::<Compound>(context.block_entity?).ok()?;
+        let buffer = Buffer::decode(&root)?;
+        let stack = Stack::parse(context.stack)?;
+        charged_drop(&stack, buffer.stored)
+    })();
+    replacement.map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
+}
+
+fn controller_placed(context: &mut BlockItemPlaced<'_>) {
+    let Some(api) = RUNTIME.get().copied() else {
+        return;
+    };
+    if !ordinary_state(api, context.state) {
+        return;
+    }
+    let Some(charge) =
+        Stack::parse(context.original).and_then(|stack| item_charge(&stack, capacity()))
+    else {
+        return;
+    };
+    let Some((before, replacement, ())) =
+        settings::prepare::<Buffer, _>(context.world, context.position, |buffer| {
+            buffer.stored = charge;
+            Some(())
+        })
+    else {
+        return;
+    };
+    if ordinary_state(api, before.state) {
+        context
+            .world
+            .compare_entity(context.position, &before, &replacement);
+    }
+}
+
+pub fn register_controller_items(
+    content: Content,
+    interaction: Interaction,
+    reg: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let defaults = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "count": 1i32,
+        "components": {"minecraft:max_stack_size": 1i32}
+    }))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_block_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, CONTROLLER, &defaults)?;
+    content.on_native_block_loot(reg, controller_drop)?;
+    interaction.on_block_item_placed(reg, controller_placed)
+}
+
 /// Source CreativeEnergyStorage is infinite and does not expose an external
 /// capability. Keep its energy independent of any ordinary-controller NBT.
 pub fn status(api: Runtime, world: World<'_>, site: Pos) -> Option<(i64, i64)> {
@@ -642,6 +751,29 @@ pub fn register() -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charged_controller_item_round_trip_and_capacity_clamp() {
+        let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": CONTROLLER, "count": 1i32,
+            "components": {"minecraft:custom_name": "Charged"}
+        }))
+        .unwrap();
+        let plain = Stack::parse(&raw).unwrap();
+        assert_eq!(item_charge(&plain, 1000), Some(0));
+        let charged = Stack::parse(&charged_drop(&plain, 731).unwrap()).unwrap();
+        assert_eq!(item_charge(&charged, 1000), Some(731));
+        assert_eq!(item_charge(&charged, 500), Some(500));
+        let Value::Compound(parts) = &charged.key["components"] else {
+            panic!("missing components")
+        };
+        assert_eq!(
+            parts["minecraft:custom_name"],
+            Value::String("Charged".into())
+        );
+        assert_eq!(item_charge(&Stack::of(CREATIVE).unwrap(), 1000), None);
+        assert!(charged_drop(&plain, -1).is_none());
+    }
 
     #[test]
     fn released_charge_display_thresholds_and_inactive_override() {

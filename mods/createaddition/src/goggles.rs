@@ -37,6 +37,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     for id in crate::wire_runtime::CONNECTOR_IDS {
         tooltips.register(registry, id, connector)?;
     }
+    tooltips.register(registry, "createaddition:redstone_relay", relay)?;
     tooltips.register(registry, crate::liquid_burner::ID, burner)
 }
 
@@ -209,6 +210,35 @@ unsafe extern "C" fn connector(context: *const Context, sink: abi::Sink) -> bool
         read_rows(context, sink, |world, pos| {
             let (mode, pushed) = crate::wire_runtime::connector_readout(world, pos)?;
             connector_rows(mode, pushed)
+        })
+    }
+}
+
+fn relay_rows(mode: &str, pushed: i32) -> Option<Value> {
+    let fallback = match mode {
+        "push" => "Push",
+        "pull" => "Pull",
+        _ => return None,
+    };
+    Some(json!({"lines": [
+        label("createaddition.tooltip.relay.info", "Relay Info:", WHITE),
+        label("createaddition.tooltip.energy.selected", "Focused Connector:", GRAY),
+        row(vec![translated(&format!("createaddition.tooltip.energy.{mode}"), fallback, AQUA)]),
+        label("createaddition.tooltip.energy.usage", "Network Usage:", GRAY),
+        row(vec![text(&format!("{}/t", energy_text(pushed)), AQUA)]),
+    ]}))
+}
+
+unsafe extern "C" fn relay(context: *const Context, sink: abi::Sink) -> bool {
+    // SAFETY: host lends the original callback pointer and sink synchronously.
+    let Some(hit) = (unsafe { block_tooltips::hit_location(context) }) else {
+        return false;
+    };
+    // SAFETY: forwarding the live synchronous provider context and sink.
+    unsafe {
+        read_rows(context, sink, |world, pos| {
+            let (mode, pushed) = crate::wire_runtime::relay_readout(world, pos, hit.0)?;
+            relay_rows(mode, pushed)
         })
     }
 }
