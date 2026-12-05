@@ -221,7 +221,7 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
                 && !transfer.compare_at(
                     world,
                     shulker,
-                    6,
+                    NO_FACE + 1,
                     0,
                     shulker_state,
                     &[],

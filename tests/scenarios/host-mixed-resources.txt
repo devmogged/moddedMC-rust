@@ -16,7 +16,8 @@ cmd setblock 5 150 3 minecraft:cauldron
 cmd setblock 6 150 3 mixed_resource_probe:tank
 cmd data merge block 6 150 3 {Amount:0}
 cmd setblock 7 150 3 minecraft:barrel
-cmd data merge block 7 150 3 {Items:[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_name":"Durable Diamond"}}]}
+cmd item replace block 7 150 3 container.0 with minecraft:diamond[minecraft:custom_name="Durable Diamond"] 64
+await-cmd 10 block data: 64$ && data get block 7 150 3 Items[0].count
 cmd setblock 8 150 3 minecraft:shulker_box
 cmd mixed_reject
 await 30 mixed resource probe tag=8 passed=true
