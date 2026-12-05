@@ -188,7 +188,7 @@ impl Mod for SmallShips {
             mobs.require_extension(extension)?;
         }
         let actors = native_entity::require()?;
-        actors.require_damage_details()?;
+        actors.require_damage_region()?;
         let effects = effects::require()?;
         effects.require_game_events()?;
         effects.require_mob_explosion()?;

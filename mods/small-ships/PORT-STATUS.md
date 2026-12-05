@@ -232,7 +232,7 @@ sounds and animations remain.
 The release mounts cannons through dockyard work; the initial field installation
 shortcut has been removed. Sail dyeing now uses the held-stack
 actor interaction; field shields and staff banners now have separate parity slices.
-Hull damage, cannon mast damage, sinking and wreck drops are implemented; native damage callbacks lack the struck region for ordinary mast hits. Shield mitigation and sinking pose animations remain pending; live verification is pending.
+Hull damage, cannon mast damage, sinking and wreck drops are implemented. Native ordinary multipart damage now routes a struck mast to remaining canvas when sail damage is enabled, otherwise to the hull; own crew is rejected. Region-aware ABI and engine dependency are implemented; compilation, focused test execution, and live verification of this new path are pending. Sinking pose animations remain pending.
 
 ## December 1 static verification slice
 
