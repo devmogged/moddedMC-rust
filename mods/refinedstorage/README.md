@@ -389,12 +389,14 @@ storage changes crash-atomic. External sources are refused until their
 ownership can be transferred safely. Drop position and triangular velocity
 follow the released vanilla dispenser behavior for all six directions, with
 an independent deterministic random stream per work tick. Block placement in
-an air cell uses the journaled playerless placement operation (#542), consuming
+an air cell uses the durable playerless placement plan (#542, #1986), consuming
 exactly one digital resource even with a stack upgrade. Occupied targets do
 not debit storage; unsupported placement plans fail without consuming an item.
 The placement and crash scenarios cover repeated placement, restart and all
-three transfer journal crash boundaries. Complex placement remains #1986;
-fluid placement and fireworks are still pending. Constructor task results
+three transfer journal crash boundaries, including both halves of a door.
+The host also supports exact component-bearing barrel and shulker placement;
+the Constructor graphical component-bearing regression remains to be run.
+Fluid placement and fireworks are still pending. Constructor task results
 have separate stock-menu indicators for resource missing, autocrafting started
 or already running, and autocrafting missing resources. Only attempted filters
 change their last result; unchanged compact filter indices retain it, while
@@ -550,8 +552,9 @@ manager-specific owner override, and placement after manager removal. Operator
 bypass still needs #43; the port is not yet complete network security. The host's
 immediate-use callback does not identify the hand, so two identical held cards
 are refused rather than risk editing the wrong one.
-The Constructor uses the host's journaled playerless placement for supported
-single-cell blocks; complex placement and external storage remain pending.
+The Constructor uses the host's journaled playerless placement plans for
+supported blocks, including paired doors. Unsupported callbacks fail closed;
+external storage remains pending.
 The Destructor breaks through the host's `destroyBlock`, so it
 shows break particles that the source's `removeBlock` does not, and it runs no
 `playerWillDestroy` or break permission check for its fake player.
