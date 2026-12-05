@@ -60,7 +60,7 @@ client-step 20 screen_key {"key":"enter"}
 expect mixed resource probe tag=4 passed=true
 cmd execute if block 5 150 3 minecraft:water_cauldron[level=1]
 expect Test passed
-client camera {"pos":[5.5,151.5,1.5],"yaw":0,"pitch":40}
+client camera {"pos":[5.5,150,1.5],"yaw":0,"pitch":40}
 client look_at {"pos":[5.5,150.5,3.5]}
 client screenshot {"name":"mixed-filled-cauldron","wait_chunks":false}
 client open_screen {"screen":"chat"}
