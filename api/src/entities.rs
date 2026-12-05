@@ -153,6 +153,9 @@ pub enum EntitiesExtension {
     VillagerPoiRelease,
     BurningRaidBanner,
     Pickable,
+    AnimalClass,
+    EnemyClass,
+    CrouchingPose,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -736,6 +739,18 @@ impl Entities {
             EntitiesExtension::Pickable => (
                 std::mem::offset_of!(abi::EntitiesV1, is_pickable),
                 "moddedmc:entities.is_pickable",
+            ),
+            EntitiesExtension::AnimalClass => (
+                std::mem::offset_of!(abi::EntitiesV1, is_animal),
+                "moddedmc:entities.is_animal",
+            ),
+            EntitiesExtension::EnemyClass => (
+                std::mem::offset_of!(abi::EntitiesV1, is_enemy),
+                "moddedmc:entities.is_enemy",
+            ),
+            EntitiesExtension::CrouchingPose => (
+                std::mem::offset_of!(abi::EntitiesV1, is_crouching),
+                "moddedmc:entities.is_crouching",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1398,6 +1413,45 @@ impl Entity<'_> {
                 abi::Str::new(archive_expected),
                 abi::Str::new(archive_replacement),
             )
+        }
+    }
+
+    /// Native Animal class of the carrier. None on older hosts.
+    pub fn is_animal(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_animal))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_animal).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Native Enemy classification of the carrier. None on older hosts.
+    pub fn is_enemy(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_enemy))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_enemy).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Actual crouching pose, independent of sneak input. None on older hosts.
+    pub fn is_crouching(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_crouching))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_crouching).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
         }
     }
 

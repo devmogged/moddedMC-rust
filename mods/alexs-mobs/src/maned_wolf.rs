@@ -9,7 +9,7 @@ use moddedmc_api::{
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnLocation},
-    stacks, tags,
+    stacks,
 };
 
 pub const KIND: &str = "alexsmobs:maned_wolf";
@@ -334,12 +334,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 fn attract(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(es), Ok(ai), Ok(m), Ok(tags), Ok(life), Some(v)) = (
+    let (Ok(es), Ok(ai), Ok(m), Some(v)) = (
         entities::require(),
         mob_ai::require(),
         mobs::require(),
-        tags::require(),
-        mobs::require_lifecycle(),
         mob.view(),
     ) else {
         return;
@@ -359,12 +357,7 @@ fn attract(world: World<'_>, mob: Entity<'_>) {
             if kind == KIND || e.flags() & entities::ENTITY_ALIVE == 0 {
                 return;
             }
-            // shortcut: the ABI has no Animal class predicate; ageable animals and
-            // the release's passive animal tag cover the available carriers.
-            if !tags.contains("entity_type", "alexsmobs:passive_land_animals", kind)
-                && (life.age(e).is_none()
-                    || matches!(kind, "minecraft:villager" | "minecraft:wandering_trader"))
-            {
+            if e.is_animal() != Some(true) {
                 return;
             }
             if super::mob_nbt(e)
@@ -470,7 +463,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_particle_options()?;
     stacks::require()?.require_pickup()?;
     equipment::require()?.require_living_hands()?;
-    tags::require()?;
+    entities::require()?.require_extension(EntitiesExtension::AnimalClass)?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {

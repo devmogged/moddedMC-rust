@@ -946,7 +946,10 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, is_pickable), 728);
         assert_eq!(offset_of!(EntitiesV1, player_permission_level), 736);
         assert_eq!(offset_of!(EntitiesV1, player_is_listed_operator), 744);
-        assert_eq!(size_of::<EntitiesV1>(), 752);
+        assert_eq!(offset_of!(EntitiesV1, is_animal), 752);
+        assert_eq!(offset_of!(EntitiesV1, is_enemy), 760);
+        assert_eq!(offset_of!(EntitiesV1, is_crouching), 768);
+        assert_eq!(size_of::<EntitiesV1>(), 776);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2588,6 +2591,12 @@ pub struct EntitiesV1 {
     pub player_permission_level: unsafe extern "C" fn(player: PlayerRef) -> i32,
     /// Operator-list membership (1 or 0), or -1 if unavailable.
     pub player_is_listed_operator: unsafe extern "C" fn(player: PlayerRef) -> i32,
+    /// Native Animal class of the carrier. -1 when unavailable.
+    pub is_animal: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Native Enemy classification of the carrier. -1 when unavailable.
+    pub is_enemy: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Actual crouching pose, independent of sneak input. -1 when unavailable.
+    pub is_crouching: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
