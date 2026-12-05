@@ -27,3 +27,8 @@ separated by the platform path separator. Run
 `tests/client/host-native-ladders-quark.txt` with Create, Quark and the
 release fixture in the isolated subject directory. No release assets are
 committed.
+
+For #2029 build the fixture with `--features=mixed-sound` instead of
+`quark-release`. It registers the released iron ladder's metal break/place/hit
+and ladder step/fall profile and a ladder-sound profile on a shared carrier.
+Run `tests/client/host-mixed-block-sounds.txt` against the three staged packages.

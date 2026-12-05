@@ -22,6 +22,8 @@ const RELEASE_LADDERS: [&str; 11] = [
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        #[cfg(feature = "mixed-sound")]
+        moddedmc_api::block_physics::require()?.require_sound_profile()?;
         content::require().map(|_| ())
     }
 
@@ -74,6 +76,22 @@ impl Mod for Fixture {
                 },
                 None,
             )?;
+            #[cfg(feature = "mixed-sound")]
+            if path == "iron_ladder" || path == "warped_ladder" {
+                use moddedmc_api::block_physics::{self, SoundProfile};
+                let metal = path == "iron_ladder";
+                block_physics::require()
+                    .map_err(|_| RegistrationError::InvalidDefinition)?
+                    .set_sound_profile(registry, &id, SoundProfile {
+                        break_sound: if metal { "block.metal.break" } else { "block.ladder.break" },
+                        step_sound: "block.ladder.step",
+                        place_sound: if metal { "block.metal.place" } else { "block.ladder.place" },
+                        hit_sound: if metal { "block.metal.hit" } else { "block.ladder.hit" },
+                        fall_sound: "block.ladder.fall",
+                        volume: 1.0,
+                        pitch: 1.0,
+                    })?;
+            }
         }
         Ok(())
     }

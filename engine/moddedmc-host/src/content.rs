@@ -1723,6 +1723,7 @@ pub struct Registration {
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     physics: Option<content::BlockPhysics>,
+    sound_profile: Option<pumpkin_data::block_state::SoundType>,
     landing_damage_multiplier: Option<f32>,
     allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
@@ -2298,6 +2299,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_output_candidates: None,
         item_output_view: None,
         physics: None,
+        sound_profile: None,
         landing_damage_multiplier: None,
         allows_sneak_use: false,
         fire: None,
@@ -2615,7 +2617,62 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_landing_damage_multiplier,
     set_state_predicates,
     set_connection_overrides,
+    set_sound_profile,
 };
+
+unsafe extern "C" fn set_sound_profile(
+    reg: Reg,
+    id: Str,
+    break_sound: Str,
+    step_sound: Str,
+    place_sound: Str,
+    hit_sound: Str,
+    fall_sound: Str,
+    volume: f32,
+    pitch: f32,
+) -> i32 {
+    if RUNTIME.get().is_some()
+        || !volume.is_finite()
+        || volume < 0.0
+        || !pitch.is_finite()
+        || pitch < 0.0
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let parse = |value: Str| {
+        // SAFETY: the event identifiers are borrowed for this registration call.
+        let name = unsafe { value.str() };
+        Sound::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
+    };
+    let (Some(break_sound), Some(step_sound), Some(place_sound), Some(hit_sound), Some(fall_sound)) = (
+        parse(break_sound),
+        parse(step_sound),
+        parse(place_sound),
+        parse(hit_sound),
+        parse(fall_sound),
+    ) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: the registration and block identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.sound_profile.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.sound_profile = Some(pumpkin_data::block_state::SoundType {
+        name: "CUSTOM",
+        volume,
+        pitch,
+        break_sound,
+        step_sound,
+        place_sound,
+        hit_sound,
+        fall_sound,
+    });
+    code::OK
+}
 
 unsafe extern "C" fn set_connection_overrides(
     reg: Reg,
@@ -4569,6 +4626,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.y.rem_euclid(360),
                 visual.beacon_color,
                 block.model_tints.clone(),
+                block.sound_profile.as_ref().map(|_| block.id.clone()),
             );
             let (carrier, replacement) = if visual.glass_render.is_some() {
                 // Each native state retains its own model even when its faces cull as a group.
@@ -4746,6 +4804,9 @@ fn open_registry(
         },
     )?;
     for (_, block) in blocks.iter() {
+        if let Some(profile) = &block.sound_profile {
+            registry.set_sound_profile(&block.id, profile.clone())?;
+        }
         let registered = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
@@ -10005,6 +10066,7 @@ mod tests {
             comparator_output: None,
             tooltip: None,
             physics: None,
+            sound_profile: None,
             fire: None,
             landing_damage_multiplier: None,
             allows_sneak_use: false,
@@ -10359,6 +10421,7 @@ mod tests {
             comparator_output: None,
             tooltip: None,
             physics: None,
+            sound_profile: None,
             landing_damage_multiplier: None,
             allows_sneak_use: false,
             fire: None,
