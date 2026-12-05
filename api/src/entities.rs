@@ -85,6 +85,109 @@ impl DimensionTravel {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct GuardedLocalTravel(&'static abi::DimensionTravelV2);
+
+pub fn require_guarded_local_travel() -> Result<GuardedLocalTravel, InterfaceUnavailable> {
+    // SAFETY: request the entire appended table before using its new field.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(GuardedLocalTravel)
+}
+
+impl GuardedLocalTravel {
+    /// Move a player within the current world and deduct exact spendable points.
+    /// The validation callback may be called after native plugins accept the teleport.
+    /// It must only read live state and must never call experience APIs. A false
+    /// result changes neither the player's position nor their points.
+    #[allow(clippy::too_many_arguments)]
+    pub fn teleport<F: FnOnce() -> bool>(
+        self,
+        player: &crate::Player<'_>,
+        position: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        expected_points: i32,
+        cost: i32,
+        validate: F,
+    ) -> bool {
+        let mut callback = Some(validate);
+        // SAFETY: player and callback are borrowed while the synchronous request runs.
+        unsafe {
+            (self.0.guarded_local)(
+                player.raw,
+                abi::Vec3(position),
+                yaw,
+                pitch,
+                expected_points,
+                cost,
+                (&raw mut callback).cast(),
+                validate_travel::<F>,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct GuardedHandTravel(&'static abi::DimensionTravelV3);
+
+pub fn require_guarded_hand_travel() -> Result<GuardedHandTravel, InterfaceUnavailable> {
+    // SAFETY: request the entire appended table before using its new field.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(GuardedHandTravel)
+}
+
+/// The current hand and its exact saved-NBT change. Empty replacement clears the hand.
+pub struct TravelHandEdit<'a> {
+    pub main_hand: bool,
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+impl GuardedHandTravel {
+    /// Apply a local move, exact XP debit and held stack change in one live step.
+    /// Validation runs after native teleport admission and may only read live world data.
+    #[allow(clippy::too_many_arguments)]
+    pub fn teleport<F: FnOnce() -> bool>(
+        self,
+        player: &crate::Player<'_>,
+        position: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        expected_points: i32,
+        cost: i32,
+        hand: TravelHandEdit<'_>,
+        validate: F,
+    ) -> bool {
+        let edit = abi::TravelHandEdit {
+            main_hand: hand.main_hand,
+            expected: abi::Str::new(hand.expected),
+            replacement: abi::Str::new(hand.replacement),
+        };
+        let mut callback = Some(validate);
+        // SAFETY: player, edit and callback are borrowed for the synchronous request.
+        unsafe {
+            (self.0.guarded_local_hand)(
+                player.raw,
+                abi::Vec3(position),
+                yaw,
+                pitch,
+                expected_points,
+                cost,
+                &edit,
+                (&raw mut callback).cast(),
+                validate_travel::<F>,
+            )
+        }
+    }
+}
+
+unsafe extern "C" fn validate_travel<F: FnOnce() -> bool>(ctx: *mut c_void) -> bool {
+    guard("guarded local travel", false, || {
+        // SAFETY: the host invokes the borrowed callback synchronously.
+        unsafe { &mut *ctx.cast::<Option<F>>() }
+            .take()
+            .is_some_and(|f| f())
+    })
+}
+
 /// Entity functions added after the first ABI 1 release. Require the ones a mod uses in
 /// `Mod::start`, so an older server skips the mod instead of running it without them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

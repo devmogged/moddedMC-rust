@@ -406,6 +406,48 @@ pub struct DimensionTravelV1 {
         unsafe extern "C" fn(EntityRef, Str, Vec3, f32, f32, *mut c_void, ChunkCompletion) -> bool,
 }
 
+#[repr(C)]
+pub struct DimensionTravelV2 {
+    pub v1: DimensionTravelV1,
+    /// Move a live player in their current world and debit exact experience points.
+    /// The validation callback runs after the native teleport event and before either change.
+    pub guarded_local: unsafe extern "C" fn(
+        PlayerRef,
+        Vec3,
+        f32,
+        f32,
+        i32,
+        i32,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void) -> bool,
+    ) -> bool,
+}
+
+/// Exact held-stack preimage and replacement for a guarded relocation.
+#[repr(C)]
+pub struct TravelHandEdit {
+    pub main_hand: bool,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct DimensionTravelV3 {
+    pub v2: DimensionTravelV2,
+    /// Commit a guarded local move with the exact XP debit and held stack edit.
+    pub guarded_local_hand: unsafe extern "C" fn(
+        PlayerRef,
+        Vec3,
+        f32,
+        f32,
+        i32,
+        i32,
+        *const TravelHandEdit,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void) -> bool,
+    ) -> bool,
+}
+
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
 pub const SAVED_CHUNK_MAX_IN_FLIGHT: usize = 16;
 pub const SAVED_CHUNK_MAX_POSITIONS: usize = 256;
@@ -688,6 +730,15 @@ mod layout {
         assert_eq!(size_of::<ChunkTicketsV1>(), 32);
         assert_eq!(offset_of!(DimensionTravelV1, teleport), 8);
         assert_eq!(size_of::<DimensionTravelV1>(), 16);
+        assert_eq!(offset_of!(DimensionTravelV2, v1), 0);
+        assert_eq!(offset_of!(DimensionTravelV2, guarded_local), 16);
+        assert_eq!(size_of::<DimensionTravelV2>(), 24);
+        assert_eq!(offset_of!(DimensionTravelV3, v2), 0);
+        assert_eq!(offset_of!(DimensionTravelV3, guarded_local_hand), 24);
+        assert_eq!(size_of::<DimensionTravelV3>(), 32);
+        assert_eq!(offset_of!(BlockPlacementV2, v1), 0);
+        assert_eq!(offset_of!(BlockPlacementV2, set_double_height), 32);
+        assert_eq!(size_of::<BlockPlacementV2>(), 40);
 
         assert_eq!(offset_of!(CommandsV1, size), 0);
         assert_eq!(offset_of!(CommandsV1, add), 8);
@@ -5036,6 +5087,15 @@ pub struct BlockPlacementV1 {
     pub set_face_support: unsafe extern "C" fn(Reg, Str, u8) -> i32,
     /// Override whether a dry exact state can accept a water bucket.
     pub set_water_fill: unsafe extern "C" fn(Reg, Str, bool) -> i32,
+}
+
+/// Select the upper state for a finalized lower state, or UNLOADED_STATE to reject.
+pub type SelectUpperPlacementFn = unsafe extern "C" fn(WorldRef, Pos, u32, u32) -> u32;
+
+#[repr(C)]
+pub struct BlockPlacementV2 {
+    pub v1: BlockPlacementV1,
+    pub set_double_height: unsafe extern "C" fn(Reg, Str, SelectUpperPlacementFn) -> i32,
 }
 
 #[repr(C)]
