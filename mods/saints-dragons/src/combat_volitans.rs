@@ -993,11 +993,11 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
     if amount <= 0.0
         || !mobs.passengers(mob).is_empty()
         || mob.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
-        || medium(world, view) != Medium::Ground
-        || (!crate::taming::is_tamed(mob)
-            && mob
-                .data("saintsdragons:taming_stun")
-                .is_some_and(|d| !d.is_empty()))
+        || mob.water_contact().map_or_else(
+            || wet(world, view.position),
+            |(water, eyes, _)| water || eyes,
+        )
+        || (!crate::taming::is_tamed(mob) && crate::stun::volitans_stunned(mob))
     {
         return false;
     }
@@ -1032,12 +1032,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
         .flatten();
     let tick = tick_count();
     let mut rt = with_runtime(mob, std::mem::take);
-    let controls_locked = rt.rider.movement.locked(tick)
-        || rt.action.as_ref().is_some_and(|action| {
-            matches!(action.kind, Attack::Burrow | Attack::Ultimate)
-                || (action.kind == Attack::Roar && action.medium == Medium::Ground)
-        });
-    let evaded = if tick < rt.reactive_ready || rt.rider.dash_active(tick) || controls_locked {
+    let evaded = if reactive_mobility_blocked(&rt, tick, crate::flight::active(mob.id())) {
         false
     } else {
         let mut selected = None;
@@ -1051,6 +1046,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
                     let [x, _, z] = offset(threat.position, view.position);
                     if x * x + z * z > 1.0e-4 {
                         view.body_yaw = (z.atan2(x).to_degrees() - 90.0) as f32;
+                        view.yaw = view.body_yaw;
                         mob.change(&EntityChange {
                             mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
                             yaw: view.body_yaw,
@@ -1062,7 +1058,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
                 }
                 selected = Some(1);
             } else {
-                let yaw = f64::from(view.body_yaw).to_radians();
+                let yaw = f64::from(view.yaw).to_radians();
                 let side = threat.map_or(0.0, |t| {
                     let d = offset(view.position, t.position);
                     d[0] * yaw.cos() + d[2] * yaw.sin()
@@ -1094,7 +1090,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
                 &mut rt,
                 tick,
                 i,
-                look_dir(view.body_yaw + angle, 0.0).map(|x| x * speed),
+                look_dir(view.yaw + angle, 0.0).map(|x| x * speed),
             );
             rt.rider.dash_ready = tick + DASH_COOLDOWN;
             rt.reactive_ready = tick + if i == 1 { 26 } else { 20 };
@@ -1112,6 +1108,29 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
     };
     with_runtime(mob, |s| *s = rt);
     evaded
+}
+
+// Volitans.java:2287-2340 checks explicit aerial state, active ground
+// mobility and rider locks; a dry falling dragon need not be in flight.
+fn reactive_mobility_blocked(rt: &Runtime, tick: u64, autonomous_flight: bool) -> bool {
+    autonomous_flight
+        || rt.air.active()
+        || rt.rider.movement.aerial()
+        || rt.rider.movement.locked(tick)
+        || tick < rt.reactive_ready
+        || rt.rider.dash_active(tick)
+        || rt
+            .action
+            .iter()
+            .chain(rt.rider.action.iter())
+            .any(|action| match action.kind {
+                Attack::Burrow => {
+                    action.exit.is_some() || tick.saturating_sub(action.start) >= BURROW_STARTUP
+                }
+                Attack::Ultimate => true,
+                Attack::Roar => action.medium == Medium::Ground,
+                _ => false,
+            })
 }
 fn with_runtime<T>(mob: Entity<'_>, f: impl FnOnce(&mut Runtime) -> T) -> T {
     let mut all = RUNTIME.lock().unwrap_or_else(PoisonError::into_inner);
@@ -5404,6 +5423,19 @@ mod tests {
         begin_dash(&mut rt, 105, 2, [0.0, 0.0, 1.0]);
         assert_eq!(rt.rider.takeoff_block, 117);
         assert_eq!(rt.rider.dash.unwrap().direction, 2);
+    }
+
+    #[test]
+    fn reactive_mobility_uses_explicit_flight_and_recovery_state() {
+        let mut rt = Runtime::default();
+        assert!(!reactive_mobility_blocked(&rt, 100, false));
+        assert!(reactive_mobility_blocked(&rt, 100, true));
+        begin_dash(&mut rt, 100, 1, [1.0, 0.0, 0.0]);
+        assert!(reactive_mobility_blocked(&rt, 112, false));
+        assert!(!reactive_mobility_blocked(&rt, 113, false));
+        rt.reactive_ready = 126;
+        assert!(reactive_mobility_blocked(&rt, 125, false));
+        assert!(!reactive_mobility_blocked(&rt, 126, false));
     }
 
     #[test]
