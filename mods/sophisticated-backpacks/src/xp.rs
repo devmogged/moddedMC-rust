@@ -416,8 +416,7 @@ pub(super) fn exchange(
     exchange_at(
         world,
         entity,
-        ctx.bag,
-        ctx.carrier_tier(),
+        (ctx.bag, ctx.carrier_tier()),
         (Some(slot), Some(tag)),
         placement,
         None,
@@ -429,13 +428,13 @@ pub(super) fn exchange(
 fn exchange_at(
     world: World<'_>,
     entity: Entity<'_>,
-    id: u64,
-    tier: u8,
+    carrier: (u64, u8),
     manual: (Option<usize>, Option<u64>),
     placed: Option<&PlacedCarrier>,
     target: Option<(u64, usize)>,
     manual_context: Option<Context>,
 ) -> Option<usize> {
+    let (id, tier) = carrier;
     let (only, tag) = manual;
     let points_api = interaction::require_player_experience().ok()?;
     let transaction = interaction::require_player_experience_transaction().ok()?;
@@ -528,8 +527,7 @@ fn tick_automatic(
             exchange_at(
                 world,
                 entity,
-                id,
-                tier,
+                (id, tier),
                 (None, None),
                 placed,
                 Some(target),
@@ -779,8 +777,7 @@ pub(super) fn tick_placed(world: World<'_>) {
                         && exchange_at(
                             world,
                             entity,
-                            id,
-                            tier,
+                            (id, tier),
                             (None, None),
                             Some(placement),
                             Some(target),
