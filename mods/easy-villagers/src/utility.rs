@@ -1717,7 +1717,21 @@ impl Machine {
             }
         }
         match self.kind {
-            Kind::Breeder => changed |= self.breed(pos, now, biome),
+            Kind::Breeder => {
+                if breeding_boundary(now, crate::config::get().breeding_time)
+                    && self
+                        .villagers
+                        .iter()
+                        .all(|v| v.as_deref().is_some_and(is_adult))
+                    && self.input.iter().any(Option::is_some)
+                {
+                    // Save the sampled game tick even when the birth cannot
+                    // fit. Replaying that tick after restart must not retry
+                    // the attempt, and the food/output remain transactional.
+                    let _ = self.breed(pos, now, biome);
+                    changed = true;
+                }
+            }
             Kind::Incubator => changed |= self.incubate(elapsed as i32),
             Kind::Converter => changed |= self.convert(elapsed, owner_online),
             Kind::Farmer => changed |= self.farm(pos, now, harvest),
@@ -1733,9 +1747,7 @@ impl Machine {
     }
 
     fn breed(&mut self, pos: Pos, now: i64, biome: Option<&str>) -> bool {
-        // The content callback can be phased one tick after game time; any
-        // sample in the first 20 ticks of the cycle still breeds once.
-        if now.rem_euclid(crate::config::get().breeding_time) >= INTERVAL as i64 {
+        if !breeding_boundary(now, crate::config::get().breeding_time) {
             return false;
         }
         let (Some(parent), Some(second)) =
@@ -2119,10 +2131,17 @@ fn queue() -> &'static Mutex<Sites> {
     LOADED.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+fn breeding_boundary(now: i64, period: i64) -> bool {
+    now >= 0 && now.rem_euclid(period) == 0
+}
+
+pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
+    let now = world.game_time().unwrap_or(-1);
+    let regular_tick = breeding_boundary(now, INTERVAL as i64);
+    let breeding_tick = breeding_boundary(now, crate::config::get().breeding_time);
     let sites = {
         let Ok(mut guard) = queue().lock() else {
             return;
@@ -2137,15 +2156,15 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 sites.remove(&event.position);
             }
         }
-        if !tick.is_multiple_of(INTERVAL) {
+        if !regular_tick && !breeding_tick {
             return;
         }
         sites
             .iter()
+            .filter(|(_, kind)| regular_tick || **kind == Kind::Breeder)
             .map(|(pos, kind)| (*pos, *kind))
             .collect::<Vec<_>>()
     };
-    let now = world.game_time().unwrap_or(-1);
     for (pos, kind) in sites {
         let Some(snapshot) = world.entity_snapshot(pos) else {
             continue;
@@ -2165,7 +2184,7 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let previous_crop = machine.crop_age;
         let previous_output = machine.output.iter().flatten().count();
         let occupied = machine.villagers.iter().any(Option::is_some);
-        if occupied {
+        if occupied && regular_tick {
             let ambient = if kind == Kind::Converter {
                 crate::sound::converter_phase(
                     previous_progress,
@@ -2179,9 +2198,7 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::ZOMBIE);
             }
         }
-        let biome = if kind == Kind::Breeder
-            && now.rem_euclid(crate::config::get().breeding_time) < INTERVAL as i64
-        {
+        let biome = if kind == Kind::Breeder && breeding_tick {
             let quart = Pos {
                 x: pos.x.div_euclid(4),
                 y: pos.y.div_euclid(4),
@@ -3235,6 +3252,15 @@ mod tests {
     }
 
     #[test]
+    fn breeding_boundary_uses_exact_world_time_even_with_unaligned_period() {
+        assert!(!breeding_boundary(-1, 37));
+        assert!(breeding_boundary(37, 37));
+        assert!(!breeding_boundary(40, 37));
+        assert!(breeding_boundary(74, 37));
+        assert!(!breeding_boundary(75, 37));
+    }
+
+    #[test]
     fn two_adults_breed_one_distinct_baby_only_after_24_nutrition() {
         let mut machine = saved(Kind::Breeder);
         let mut second: Compound = fastnbt::from_bytes(&capsule::tests::sample()).unwrap();
@@ -3249,7 +3275,7 @@ mod tests {
         first.insert("Age".into(), Value::Int(0));
         machine.villagers[0] = Some(fastnbt::to_bytes(&first).unwrap());
         machine.input[0] = make_stack("minecraft:bread", 5);
-        machine.breed(POS, 1200, None);
+        assert!(machine.tick(POS, 1200, None, &TestHarvest, |_| false));
         assert!(machine.output.iter().all(Option::is_none));
         machine.input[1] = make_stack("minecraft:carrot", 4);
         // A full output bank must not spend either parent's food, even
@@ -3258,15 +3284,17 @@ mod tests {
         let food = machine.input.clone();
         let parents = machine.villagers.clone();
         let full = machine.output.clone();
-        assert!(!machine.breed(POS, 1200, None));
+        assert!(machine.tick(POS, 2400, None, &TestHarvest, |_| false));
         assert_eq!(machine.input, food);
         assert_eq!(machine.villagers, parents);
         assert_eq!(machine.output, full);
         let mut machine = Machine::read(Kind::Breeder, &machine.write(POS).unwrap()).unwrap();
         machine.output[0] = None;
-        assert!(!machine.breed(POS, 1220, None));
+        assert!(!machine.tick(POS, 2400, None, &TestHarvest, |_| false));
+        assert!(!machine.tick(POS, 2401, None, &TestHarvest, |_| false));
+        assert!(!machine.tick(POS, 2420, None, &TestHarvest, |_| false));
         assert_eq!(machine.input, food);
-        assert!(machine.breed(POS, 2400, None));
+        assert!(machine.tick(POS, 3600, None, &TestHarvest, |_| false));
         let baby = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
         assert_eq!(age(&baby), Some(-24000));
         assert_ne!(
@@ -3280,7 +3308,7 @@ mod tests {
         assert_eq!(machine.input[0], None);
         assert_eq!(machine.input[1], None);
         assert_eq!(machine.output[1..], full[1..]);
-        assert!(!machine.breed(POS, 3600, None));
+        assert!(!machine.tick(POS, 4800, None, &TestHarvest, |_| false));
         let loaded = Machine::read(Kind::Breeder, &machine.write(POS).unwrap()).unwrap();
         assert_eq!(loaded.output, machine.output);
     }
