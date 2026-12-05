@@ -13,6 +13,7 @@ expect abi scoreboard tag=0 passed=true
 cmd scoreboard players set Vanilla abi_deaths 12
 cmd execute in minecraft:the_nether run scoreboard players set CrossDim abi_deaths 4
 cmd scoreboard objectives setdisplay sidebar abi_deaths
+expect Set display slot sidebar to show objective Native deaths
 client join
 client wait_resource_pack {"required":false}
 cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone

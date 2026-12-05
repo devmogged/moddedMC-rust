@@ -8,6 +8,7 @@ await abi scoreboard tag=0 passed=true
 cmd scoreboard players set Vanilla abi_deaths 12
 cmd execute in minecraft:the_nether run scoreboard players set CrossDim abi_deaths 4
 cmd scoreboard objectives setdisplay sidebar abi_deaths
+await Set display slot sidebar to show objective Native deaths
 botstart tester
 await 30 \[bot\] joined as tester
 wait 5
