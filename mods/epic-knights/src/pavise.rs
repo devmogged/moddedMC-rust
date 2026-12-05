@@ -7,6 +7,7 @@ use moddedmc_api::{
         self, Block, BlockMaterial, BlockUpdate, CollisionBox, ContentEvent, State, World,
         WorldExtension,
     },
+    effects::{self, SOUND_BLOCKS},
     entities::EntitiesExtension,
     interaction::{self, InteractionExtension, PlayerWillDestroy, UseOnBlock, UseResult},
     stacks::{self, ItemDisplay},
@@ -32,6 +33,8 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     api.require_block_itemless()?;
     api.require_block_material()?;
     api.require_replaced()?;
+    api.require_can_survive()?;
+    effects::require()?;
     for extension in [
         WorldExtension::CompareTransition,
         WorldExtension::DescribeState,
@@ -163,6 +166,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
             .on_replaced(reg, replaced)?;
+        CONTENT
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .on_can_survive(reg, can_survive)?;
         let interaction =
             interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(reg, place)?;
@@ -191,6 +198,14 @@ fn offset(pos: Pos, direction: u8) -> Option<Pos> {
 fn state(world: World<'_>, pos: Pos) -> Option<u32> {
     let mut state = [0];
     world.read(&[pos], &mut state).then_some(state[0])
+}
+
+fn can_survive(world: World<'_>, pos: Pos, candidate: u32) -> bool {
+    // PaviseBlock inherits the standing banner's support requirement.
+    // The upper collision block has no independent support check.
+    kind(candidate).is_none_or(|(upper, _)| {
+        upper || offset(pos, 0).is_some_and(|below| world.face_sturdy(below, 1))
+    })
 }
 
 fn available(state: u32) -> bool {
@@ -338,6 +353,16 @@ fn place(ctx: &mut UseOnBlock<'_>) -> UseResult {
     }
     ctx.world
         .emit_game_event("minecraft:block_place", center(pos), Some(player.id()));
+    if let Ok(effects) = effects::require() {
+        effects.play_sound(
+            ctx.world,
+            center(pos),
+            "minecraft:block.wood.place",
+            SOUND_BLOCKS,
+            1.0,
+            0.8,
+        );
+    }
     show(ctx.world, pos, r);
     UseResult::Success
 }
