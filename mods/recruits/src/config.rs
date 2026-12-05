@@ -240,6 +240,28 @@ impl Settings {
 fn parse(text: &str) -> Option<Settings> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
     let object = value.as_object()?;
+    // Validate the upstream compatibility keys even when their Java implementation
+    // does not exist in the native runtime. Never silently treat a malformed value
+    // as an enabled native feature.
+    for key in [
+        "UpdateCheckerServerside",
+        "PillagerSpawn",
+        "CompatCorpseMod",
+        "UseAsyncPathfinding",
+        "FogOfWarEnabled",
+    ] {
+        if let Some(value) = object.get(key) {
+            value.as_bool()?;
+        }
+    }
+    if let Some(value) = object.get("MaxAssassinCount") {
+        value.as_u64().filter(|n| (1..=64).contains(n))?;
+    }
+    if let Some(value) = object.get("AsyncPathfindingThreadsCount") {
+        value
+            .as_u64()
+            .filter(|n| *n > 0 && *n <= u64::from(u32::MAX))?;
+    }
     let mut settings = Settings {
         pillagers: crate::pillagers::Rules::parse(object)?,
         claims: crate::claims::ClaimConfig::parse(object)?,
@@ -452,10 +474,45 @@ fn parse(text: &str) -> Option<Settings> {
 pub(crate) fn load() {
     let path = moddedmc_api::data_dir().join("server.json");
     let value = match std::fs::read_to_string(path) {
-        Ok(text) => parse(&text).unwrap_or_else(|| {
-            moddedmc_api::warn("Recruits: invalid server.json; using defaults");
-            Settings::default()
-        }),
+        Ok(text) => match parse(&text) {
+            Some(settings) => {
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+                    for (key, reason) in [
+                        (
+                            "UpdateCheckerServerside",
+                            "NeoForge's update checker is not available for native mods",
+                        ),
+                        (
+                            "CompatCorpseMod",
+                            "the native Corpse port does not yet accept recruit inventories",
+                        ),
+                        (
+                            "UseAsyncPathfinding",
+                            "the native host owns path scheduling",
+                        ),
+                        (
+                            "AsyncPathfindingThreadsCount",
+                            "the native host owns path workers",
+                        ),
+                        (
+                            "FogOfWarEnabled",
+                            "the source setting controls the client world map",
+                        ),
+                    ] {
+                        if value.get(key).is_some() {
+                            moddedmc_api::warn(&format!(
+                                "Recruits: {key} has no native effect: {reason}"
+                            ));
+                        }
+                    }
+                }
+                settings
+            }
+            None => {
+                moddedmc_api::warn("Recruits: invalid server.json; using defaults");
+                Settings::default()
+            }
+        },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Settings::default(),
         Err(error) => {
             moddedmc_api::warn(&format!("Recruits: cannot read server.json: {error}"));
@@ -654,6 +711,15 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upstream_compatibility_keys_validate_without_changing_gameplay_defaults() {
+        let settings = parse(r#"{"UpdateCheckerServerside":false,"PillagerSpawn":true,"CompatCorpseMod":false,"UseAsyncPathfinding":false,"AsyncPathfindingThreadsCount":2,"MaxAssassinCount":64,"FogOfWarEnabled":false}"#).unwrap();
+        assert_eq!(settings.payment, PaymentRules::default());
+        assert!(parse(r#"{"MaxAssassinCount":65}"#).is_none());
+        assert!(parse(r#"{"AsyncPathfindingThreadsCount":0}"#).is_none());
+        assert!(parse(r#"{"CompatCorpseMod":1}"#).is_none());
+    }
 
     #[test]
     fn damage_cooldown_uses_source_message_ids_and_replaceable_exemptions() {
