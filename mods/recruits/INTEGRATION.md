@@ -447,7 +447,9 @@ Do not report any tests run until their actual output is inspected.
   checking claim permission and range before each visit. Chest boats,
   container minecarts and chested donkeys and mules expose their existing
   inventory; unresolved loot, passengers and unavailable checkpoints reject.
-  Forced manual visits and chest animation remain separate parity gaps.
+  Assigning an upkeep target forces a visit even with food in reserve and
+  clears the current combat target (CommandEvents.java:710–724). The pending
+  visit survives reload and clears after transfer. Chest animation remains a gap.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the restart-time `FoodBlackList` string
   array in `server.json` (defaults: poisonous potato, spider eye and pufferfish).

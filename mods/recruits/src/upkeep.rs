@@ -19,6 +19,7 @@ use crate::{
 
 const FIRST: u64 = 1270;
 const COOLDOWN: u16 = 3000;
+const FORCED_FLAG: u16 = 1 << 15;
 static CONTAINERS: OnceLock<Containers> = OnceLock::new();
 static EXTRACT: OnceLock<MobExtract> = OnceLock::new();
 static ENTITY_EXTRACT: OnceLock<EntityMobExtract> = OnceLock::new();
@@ -28,6 +29,7 @@ pub(crate) struct Upkeep {
     pub position: Pos,
     pub dimension: String,
     pub cooldown: u16,
+    pub forced: bool,
     pub entity: Option<[u8; 16]>,
 }
 
@@ -36,7 +38,8 @@ impl Upkeep {
         for value in [self.position.x, self.position.y, self.position.z] {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
-        bytes.extend_from_slice(&self.cooldown.to_le_bytes());
+        let flags = self.cooldown | if self.forced { FORCED_FLAG } else { 0 };
+        bytes.extend_from_slice(&flags.to_le_bytes());
         bytes.extend_from_slice(self.dimension.as_bytes());
         if let Some(entity) = self.entity {
             bytes.push(0);
@@ -55,7 +58,8 @@ impl Upkeep {
             y: coordinate(4)?,
             z: coordinate(8)?,
         };
-        let cooldown = u16::from_le_bytes(bytes.get(12..14)?.try_into().ok()?);
+        let flags = u16::from_le_bytes(bytes.get(12..14)?.try_into().ok()?);
+        let cooldown = flags & !FORCED_FLAG;
         let tail = bytes.get(14..)?;
         let (dimension, entity) = match tail.iter().position(|byte| *byte == 0) {
             Some(index) => (
@@ -81,6 +85,7 @@ impl Upkeep {
             position,
             dimension: dimension.to_owned(),
             cooldown,
+            forced: flags & FORCED_FLAG != 0,
             entity,
         })
     }
@@ -268,6 +273,7 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                     position,
                     dimension: world.dimension_id()?.to_owned(),
                     cooldown: 0,
+                    forced: true,
                     entity: None,
                 })
             } else if let Some(uuid) = mobile {
@@ -275,6 +281,7 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                     position: block_at(at),
                     dimension: world.dimension_id()?.to_owned(),
                     cooldown: 0,
+                    forced: true,
                     entity: Some(uuid),
                 };
                 let location = target_position(world, &target)?;
@@ -317,6 +324,9 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                                 return false;
                             }
                             api.stop(mob);
+                            if target.is_some() {
+                                let _ = api.set_target(world, mob, None);
+                            }
                             true
                         })
                         .unwrap_or(false),
@@ -379,7 +389,7 @@ fn needs_visit(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     {
         return false;
     }
-    wages_due(state)
+    target.forced || wages_due(state)
         || (target.cooldown == 0
             && state.food_reserve.is_empty()
             && mobs.health(mob).is_some_and(|(health, maximum)| {
@@ -570,6 +580,7 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
         && let Some(upkeep) = &mut current.upkeep
     {
         upkeep.cooldown = COOLDOWN;
+        upkeep.forced = false;
         let _ = mobs.set_state(mob, &current.encode());
     }
 }
@@ -647,6 +658,7 @@ mod tests {
             },
             dimension: "minecraft:overworld".to_owned(),
             cooldown: COOLDOWN,
+            forced: true,
             entity: None,
         });
         let mut decoded = Recruit::decode(&recruit.encode()).expect("valid upkeep state");
@@ -661,6 +673,7 @@ mod tests {
             position: Pos { x: 0, y: 64, z: 0 },
             dimension: "minecraft:overworld".into(),
             cooldown: 20,
+            forced: false,
             entity: Some([9; 16]),
         };
         let mut bytes = Vec::new();
