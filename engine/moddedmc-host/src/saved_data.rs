@@ -6236,6 +6236,67 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn native_to_native_transfer_replays_each_partial_write() -> std::io::Result<()> {
+        let source = Target::Block {
+            dimension: "world".into(),
+            pos: [1, 64, 2],
+        };
+        let destination = Target::Block {
+            dimension: "world".into(),
+            pos: [33, 64, 2],
+        };
+        let image = |x, count| {
+            let mut tag = NbtCompound::new();
+            tag.put_string("id", "minecraft:chest".into());
+            tag.put_int("x", x);
+            tag.put_int("y", 64);
+            tag.put_int("z", 2);
+            let mut stack = ItemStack::new(count, &Item::DIAMOND).to_nbt().unwrap();
+            stack.put_byte("Slot", 0);
+            tag.put("Items", NbtTag::List(vec![NbtTag::Compound(stack)]));
+            tag
+        };
+        for boundary in 0..2 {
+            let root = std::env::temp_dir().join(format!("mmc-native-move-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let transfer = crate::containers::native_move_decision([
+                (source.clone(), image(1, 9), image(1, 5)),
+                (destination.clone(), image(33, 60), image(33, 64)),
+            ]);
+            let mut disk = DiskImages {
+                values: transfer
+                    .edits
+                    .iter()
+                    .map(|edit| (edit.target.clone(), edit.before.clone().unwrap()))
+                    .collect(),
+                fail_after: Some(boundary),
+                ..DiskImages::default()
+            };
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut disk),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            saves().remove(&path);
+            disk.fail_after = None;
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.writes, 2);
+            for edit in &transfer.edits {
+                assert_eq!(disk.read(&edit.target).unwrap(), edit.after);
+            }
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut disk),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            assert_eq!(9 + 60, 5 + 64);
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn native_container_insert_crash_after_journal_replays_once() -> std::io::Result<()> {
         use pumpkin_data::{item::Item, item_stack::ItemStack};
         use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};

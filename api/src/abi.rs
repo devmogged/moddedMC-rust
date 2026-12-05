@@ -4142,6 +4142,25 @@ pub struct ContainerTransferV1 {
     ) -> u32,
 }
 
+/// Crash-durable transfer of an exact positive count between two native slots.
+/// Both complete stack preimages must match; no partial transfer is allowed.
+#[repr(C)]
+pub struct ContainerTransferV2 {
+    pub size: usize,
+    pub transfer: unsafe extern "C" fn(
+        world: WorldRef,
+        source: Pos,
+        source_face: u8,
+        source_slot: u32,
+        expected: Str,
+        destination: Pos,
+        destination_face: u8,
+        destination_slot: u32,
+        destination_expected: Str,
+        amount: u32,
+    ) -> bool,
+}
+
 pub const CONTAINER_ARCHIVE_STACKED_INSERT: &str = "moddedmc:container_archive_stacked_insert";
 
 /// Durable insertion of an entire offered stack from a registered archive.
