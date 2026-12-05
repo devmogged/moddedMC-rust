@@ -119,8 +119,13 @@ pub const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
 /// Source uses oriented link/import/export cable blocks. Preserve player placement face
 /// so the container capability is queried on the correct side (the opposite face).
-fn placed(ctx: Placement<'_>) -> Option<u32> {
+pub(crate) fn placed(ctx: Placement<'_>) -> Option<u32> {
     let runtime = crate::RUNTIME.get()?;
+    // The SDK registers one placement callback per native mod, so dispatch
+    // cable placement here rather than registering a second function pointer.
+    if crate::cable::is_cable(runtime.content, ctx.state) {
+        return crate::cable::place(ctx);
+    }
     let def = kind(runtime.content, ctx.state)?.0;
     // The Java TileCableWithFacing scans neighboring inventories in Direction.values()
     // order and caches the first capability side. Prefer that over click orientation.

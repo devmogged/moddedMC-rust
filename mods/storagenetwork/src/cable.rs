@@ -128,7 +128,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             item_model: "storagenetwork:item/native_cable",
             states: &states,
         },
-        Some(place),
+        Some(blocks::placed),
     )?;
     content.set_block_material(
         registry,
@@ -189,7 +189,7 @@ fn connections(api: Runtime, world: World<'_>, position: Pos, previous: CableSta
     }
 }
 
-fn place(ctx: Placement<'_>) -> Option<u32> {
+pub(crate) fn place(ctx: Placement<'_>) -> Option<u32> {
     let api = *crate::RUNTIME.get()?;
     let state = CableState {
         wet: ctx.world.fluid_id(ctx.position).as_deref() == Some("minecraft:water"),

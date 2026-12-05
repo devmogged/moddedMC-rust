@@ -160,9 +160,16 @@ The following dedicated scenario fixtures cover real blocks:
 `storagenetwork-copper-double-chest-restart.txt`,
 and `storagenetwork-collector-restart.txt`.
 
-The recovered port and remote binding changes passed 65/65 crate library tests and rustfmt
-on the W7 isolated target at base `4e8f13c4f`. The gameplay and real-client scenarios have not
-yet been accepted. The legacy world-drop withdrawal fixtures also need replacement with
+The recovered port and remote binding changes passed 65/65 crate library tests after rebasing
+onto `c67dc8e3a`. A diagnostic run against W7's older local engine binary initially rejected
+registration: the SDK supports one placement callback per mod. The shared dispatcher fixes this.
+The rebuilt package (`BF22E8C9A93E2D399E2DA6FE151F2D84CD6F63E70FD4322DC7030FBB79BC829B`)
+passed every assertion in `storagenetwork-base-cable.txt`, including survival waterlogging and
+restart, against engine binary SHA-256
+`1AA2C883537E3697FBCDAA49F0E190923630D173743424C90ED8B1EDA15291DC`.
+Logs: `run/w7-ssn-base-a15e/scenario.log` (before), `run/w7-ssn-base-dispatch/scenario.log` (after).
+The graphical run was blocked by the occupied machine-wide client slot; current-engine and
+real-client acceptance remain outstanding. The legacy world-drop withdrawal fixtures also need replacement with
 cursor/inventory delivery checks when #2043 lands. To reproduce the unit and runtime checks:
 
 ```powershell
