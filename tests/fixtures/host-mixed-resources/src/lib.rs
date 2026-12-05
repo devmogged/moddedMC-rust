@@ -34,8 +34,12 @@ fn read(world: World<'_>, at: Pos) -> Option<u32> {
 }
 
 fn stack(count: i32, name: &str) -> Vec<u8> {
+    named_stack("minecraft:diamond", count, name)
+}
+
+fn named_stack(id: &str, count: i32, name: &str) -> Vec<u8> {
     fastnbt::to_bytes(&Tag::from([
-        ("id".into(), Value::String("minecraft:diamond".into())),
+        ("id".into(), Value::String(id.into())),
         ("count".into(), Value::Int(count)),
         (
             "components".into(),
@@ -123,6 +127,8 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
         5 => ("Fluid", 333),
         6 => ("Fluid", -500),
         7 => ("Fluid", 500),
+        8 => ("ItemsCount", -1),
+        9 => ("Fluid", 1000),
         _ => return None,
     };
     let old = value(&nbt, key)?;
@@ -149,6 +155,67 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
         expected: &stale,
         replacement: &replacement,
     }];
+    if operation == 8 {
+        let at = pos(7, 3);
+        let state = read(world, at)?;
+        let c = containers::require().ok()?.at(world, at, NO_FACE)?;
+        let expected = c.stack(0)?;
+        let transfer = containers::require_mixed_item_transfer().ok()?;
+        let shulker = pos(8, 3);
+        let shulker_state = read(world, shulker)?;
+        let unloaded = [Participant {
+            position: pos(1_000_000, 1_000_000),
+            expected: &before,
+            replacement: &replacement,
+        }];
+        return Some(
+            count(Some(expected.clone()))? == 64
+                && !transfer.compare(
+                    &c,
+                    0,
+                    state,
+                    &expected,
+                    &stack(1, "Durable Diamond"),
+                    true,
+                    &edits,
+                )
+                && !transfer.compare_at(
+                    world,
+                    shulker,
+                    1,
+                    0,
+                    shulker_state,
+                    &[],
+                    &named_stack("minecraft:shulker_box", 1, "Invalid nested box"),
+                    true,
+                    &edits,
+                )
+                && !transfer.compare_at(
+                    world,
+                    shulker,
+                    6,
+                    0,
+                    shulker_state,
+                    &[],
+                    &stack(1, "Durable Diamond"),
+                    true,
+                    &edits,
+                )
+                && !transfer.compare_at(
+                    world,
+                    shulker,
+                    1,
+                    0,
+                    shulker_state,
+                    &[],
+                    &stack(1, "Durable Diamond"),
+                    true,
+                    &unloaded,
+                )
+                && c.stack(0) == Some(expected)
+                && world.entity_snapshot(SOURCE)?.nbt == before.nbt,
+        );
+    }
     if operation <= 3 {
         let at = if operation == 3 { pos(4, 3) } else { pos(2, 3) };
         let slot = if operation == 3 { 27 } else { 0 };
@@ -205,9 +272,15 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
             return Some(false);
         }
     } else {
-        let at = if operation >= 6 { pos(6, 3) } else { pos(5, 3) };
+        let at = if operation == 9 {
+            pos(9, 3)
+        } else if operation >= 6 {
+            pos(6, 3)
+        } else {
+            pos(5, 3)
+        };
         let state = read(world, at)?;
-        let provider = if operation >= 6 {
+        let provider = if (6..=7).contains(&operation) {
             Some(world.entity_snapshot(at)?)
         } else {
             None
@@ -392,6 +465,8 @@ impl Mod for Fixture {
             ("mixed_cauldron_drain", 5),
             ("mixed_tank_fill", 6),
             ("mixed_tank_drain", 7),
+            ("mixed_reject", 8),
+            ("mixed_source_drain", 9),
         ] {
             reg.add_command(name, "Mixed resource transaction probe", tag)?;
         }
