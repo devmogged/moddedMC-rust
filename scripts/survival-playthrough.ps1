@@ -5,13 +5,13 @@ param(
     [Parameter(Mandatory)] [string]$Subject,
     [Parameter(Mandatory)] [string]$Bot,
     [string]$Mods,
-    [ValidateSet('mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'villager-job', 'villager-trade',
+    [ValidateSet('mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'villager-job', 'villager-trade', 'villager-breeding',
         'redstone', 'respawn',
         'pack-smoke', 'nether-entry', 'structures', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'smithing', 'grindstone', 'anvil',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city')]
     [string[]]$Stage = @('pack-smoke', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow',
-        'villager-job', 'villager-trade',
+        'villager-job', 'villager-trade', 'villager-breeding',
         'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'nether-entry',
         'structures', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city'),
@@ -54,6 +54,7 @@ $scenarios = @{
     'zombie-combat' = 'survival-zombie-combat.txt'
     'passive-follow' = 'survival-passive-follow.txt'
     'villager-job' = 'survival-villager-job.txt'
+    'villager-breeding' = 'survival-villager-breeding.txt'
     'redstone' = 'repeater-chain.txt'
     'respawn' = 'survival-respawn.txt'
     'smithing' = 'survival-smithing.txt'
