@@ -20,6 +20,7 @@ mod paper_decor;
 mod renewable_spore_blossoms;
 mod stone_palette;
 mod thatch_landing;
+mod utility_items;
 mod vertical_planks;
 mod vertical_slabs;
 
@@ -327,6 +328,7 @@ impl Mod for Quark {
         let physics = block_physics::require()?;
         let items = items::require()?;
         items::require_defaults()?;
+        items::require_vanilla_overrides()?;
         moddedmc_api::block_fire::require()?;
         moddedmc_api::items::require_compostability()?;
         let _ = CONTENT.set(content);
@@ -378,6 +380,7 @@ impl Mod for Quark {
             }
         }
         compressed_properties::register(registry)?;
+        utility_items::register(registry)?;
         vertical_planks::register(content, registry)?;
         stone_palette::register(content, physics, registry)?;
         vertical_slabs::register(content, registry)?;
