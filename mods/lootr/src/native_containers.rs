@@ -86,8 +86,8 @@ pub(super) fn valid(view: Validity<'_>, context: &View) -> bool {
     let Some(runtime) = RUNTIME.get().copied() else {
         return false;
     };
-    if let Some(owner) = &context.team_owner {
-        if view
+    if let Some(owner) = &context.team_owner
+        && view
             .player
             .with_entity_context(|_, entity| {
                 inventory_owner(runtime.api.mobs, entity, true).map(owner_hex)
@@ -95,9 +95,8 @@ pub(super) fn valid(view: Validity<'_>, context: &View) -> bool {
             .flatten()
             .as_ref()
             != Some(owner)
-        {
-            return false;
-        }
+    {
+        return false;
     }
     with_cart(runtime, view.world, &context.native, |actual, entity| {
         entity.id() == context.runtime_id && reachable(&view.player, actual, entity)
