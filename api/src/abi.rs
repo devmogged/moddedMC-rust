@@ -674,7 +674,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_comparator_output), 144);
         assert_eq!(offset_of!(ContentV1, set_model_position_noise_tint), 152);
         assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
-        assert_eq!(size_of::<ContentV1>(), 168);
+        assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
+        assert_eq!(size_of::<ContentV1>(), 176);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -686,6 +687,9 @@ mod layout {
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
+        assert_eq!(offset_of!(ItemsV1, crafting_remainder), 24);
+        assert_eq!(offset_of!(ItemsV1, ranged_profile), 32);
+        assert_eq!(size_of::<ItemsV1>(), 40);
         assert_eq!(offset_of!(ContentItemDefinition, carrier), 32);
         assert_eq!(ITEM_STACKS_V1_BASE_SIZE, 40);
         assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
@@ -1351,6 +1355,16 @@ pub type ContentNeighborShape = unsafe extern "C" fn(query: *const NeighborShape
 /// Inspect the candidate state and its surroundings without mutating the world.
 pub type ContentCanSurvive = unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32) -> bool;
 
+/// Read-only pick-block query: 0 uses the default, 1 emits a saved stack,
+/// 2 suppresses the pick entirely.
+pub type ContentCloneItem = unsafe extern "C" fn(
+    world: WorldRef,
+    pos: Pos,
+    state: u32,
+    include_data: bool,
+    out: Sink,
+) -> u8;
+
 #[repr(C)]
 pub struct ContentMaterialDefinition {
     pub template: Str,
@@ -1447,6 +1461,8 @@ pub struct ContentV1 {
     ) -> i32,
     /// Register the normal content tick with opt-in external NBT invalidation events.
     pub on_tick_with_external_nbt: unsafe extern "C" fn(reg: Reg, callback: ContentTick) -> i32,
+    /// Override the clone stack of a block owned by this mod.
+    pub on_clone_item: unsafe extern "C" fn(reg: Reg, callback: ContentCloneItem) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -1469,6 +1485,9 @@ pub struct ItemsV1 {
     pub item_durability: unsafe extern "C" fn(reg: Reg, item: Str, max_damage: u16) -> i32,
     /// Set the crafting remainder of an already staged standalone item.
     pub crafting_remainder: unsafe extern "C" fn(reg: Reg, item: Str, remainder: Str) -> i32,
+    /// Set native ranged behavior for a staged bow or crossbow carrier.
+    pub ranged_profile:
+        unsafe extern "C" fn(reg: Reg, item: Str, pull_ticks: i32, projectile_speed: f32) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);
@@ -3827,6 +3846,8 @@ pub struct ResourcesV1 {
     /// generation. Key 2*i is the pack ID; key 2*i+1 is its file bytes.
     /// False (no sink calls) for missing IDs, stale generations or exceeded limits.
     pub read_stack: unsafe extern "C" fn(id: Str, generation: u64, out: Sink) -> bool,
+    /// Exclude an item from this mod's packaged recipes, item tags and loot entries.
+    pub disable_pack_item: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 pub const CONTAINERS: &str = "moddedmc:containers";

@@ -109,12 +109,14 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_comparator_output,
     set_model_position_noise_tint,
     on_tick_with_external_nbt,
+    on_clone_item,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
     add_item,
     item_durability,
     crafting_remainder,
+    ranged_profile,
 };
 pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
     base: abi::ItemDefaultsV1 {
@@ -1674,6 +1676,7 @@ pub struct ItemRegistration {
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
     crafting_remainder: Option<String>,
+    ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
     dispense: Option<abi::DispenseItemFn>,
 }
 
@@ -1746,6 +1749,7 @@ struct Runtime {
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     survival: BTreeMap<usize, abi::ContentCanSurvive>,
+    clone_items: BTreeMap<usize, abi::ContentCloneItem>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1779,6 +1783,7 @@ pub struct Hooks {
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub neighbor_shape: Option<abi::ContentNeighborShape>,
     pub survival: Option<abi::ContentCanSurvive>,
+    pub clone_item: Option<abi::ContentCloneItem>,
     pub entity_inside: Option<abi::EntityInside>,
     pub use_on_block: Option<abi::UseOnBlockFn>,
     pub pre_use_on_block: Option<abi::UseOnBlockFn>,
@@ -1810,6 +1815,7 @@ struct Pending {
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     survival: BTreeMap<usize, abi::ContentCanSurvive>,
+    clone_items: BTreeMap<usize, abi::ContentCloneItem>,
     entity_inside: BTreeMap<usize, abi::EntityInside>,
     use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
     pre_use_on_block: BTreeMap<usize, abi::UseOnBlockFn>,
@@ -1839,6 +1845,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     native_block_loot: BTreeMap::new(),
     neighbor_shapes: BTreeMap::new(),
     survival: BTreeMap::new(),
+    clone_items: BTreeMap::new(),
     entity_inside: BTreeMap::new(),
     use_on_block: BTreeMap::new(),
     pre_use_on_block: BTreeMap::new(),
@@ -3184,8 +3191,46 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         egg_mob: None,
         arrow: None,
         crafting_remainder: None,
+        ranged: None,
         dispense: None,
     });
+    code::OK
+}
+
+unsafe extern "C" fn ranged_profile(
+    reg: Reg,
+    item: Str,
+    pull_ticks: i32,
+    projectile_speed: f32,
+) -> i32 {
+    use pumpkin_core::item::items::ranged_profile::RangedProfile;
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and item are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), item.str()) };
+    let Some(entry) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == id)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if !matches!(entry.carrier.id, id if id == Item::BOW.id || id == Item::CROSSBOW.id) {
+        return code::INVALID_DEFINITION;
+    }
+    let profile = RangedProfile {
+        crossbow: entry.carrier.id == Item::CROSSBOW.id,
+        pull_ticks,
+        projectile_speed,
+    };
+    if !profile.valid() {
+        return code::INVALID_DEFINITION;
+    }
+    if entry.ranged.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.ranged = Some(profile);
     code::OK
 }
 
@@ -4010,6 +4055,19 @@ unsafe extern "C" fn on_can_survive(reg: Reg, callback: abi::ContentCanSurvive) 
     code::OK
 }
 
+unsafe extern "C" fn on_clone_item(reg: Reg, callback: abi::ContentCloneItem) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live for the call.
+    let slot = &mut unsafe { native::staging(reg) }.content_hooks.clone_item;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn state(text: Str) -> u32 {
     // SAFETY: the selector is borrowed for this call.
     let text = unsafe { text.str() };
@@ -4063,6 +4121,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.survival {
         pending.survival.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.clone_item {
+        pending.clone_items.insert(owner, callback);
     }
     if let Some(inside) = hooks.entity_inside {
         pending.entity_inside.insert(owner, inside);
@@ -4641,6 +4702,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         native_block_loot,
         neighbor_shapes,
         survival,
+        clone_items,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -4687,6 +4749,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let arrow_ammo = items
         .iter_mut()
         .filter_map(|(_, item)| item.arrow.take().map(|arrow| (item.id.clone(), arrow)))
+        .collect();
+    let ranged_profiles: Vec<_> = items
+        .iter_mut()
+        .filter_map(|(_, item)| item.ranged.take().map(|profile| (item.id.clone(), profile)))
         .collect();
     let fluid_identities: Vec<_> = items
         .iter_mut()
@@ -4735,6 +4801,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         native_block_loot,
         neighbor_shapes,
         survival,
+        clone_items,
         entity_inside,
         use_on_block,
         pre_use_on_block,
@@ -4814,6 +4881,21 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     install_fish_buckets(fish_buckets)?;
     install_spawn_eggs(spawn_eggs)?;
     install_arrow_ammo(arrow_ammo)?;
+    let ranged_profiles = ranged_profiles
+        .into_iter()
+        .map(|(id, profile)| {
+            Item::from_registry_key(&id)
+                .map(|item| (item.id, profile))
+                .ok_or_else(|| io::Error::other("ranged item missing after registration"))
+        })
+        .collect::<io::Result<HashMap<_, _>>>()?;
+    if !ranged_profiles.is_empty()
+        && !pumpkin_core::item::items::ranged_profile::install(ranged_profiles)
+    {
+        return Err(io::Error::other(
+            "invalid or repeated ranged item registration",
+        ));
+    }
     runtime.item_owners = owners
         .into_iter()
         .filter_map(|(id, owner)| Some((Item::from_registry_key(&id)?.id, owner)))
@@ -5166,6 +5248,41 @@ fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
 }
 
 impl BlockBehaviour for Behaviour {
+    fn clone_item(
+        &self,
+        world: &World,
+        position: BlockPos,
+        state: BlockStateId,
+        include_data: bool,
+    ) -> Option<ItemStack> {
+        let owner = runtime_block(Block::from_state_id(state).id)?.owner;
+        let callback = RUNTIME.get()?.clone_items.get(&owner)?;
+        let mut replacement: Result<Option<ItemStack>, ()> = Ok(None);
+        let sink = Sink {
+            ctx: ptr::from_mut(&mut replacement).cast(),
+            put: collect_native_stack,
+        };
+        // SAFETY: the world and sink are borrowed synchronously.
+        match unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                abi_pos(position),
+                state.as_u32(),
+                include_data,
+                sink,
+            )
+        } {
+            0 => None,
+            1 => Some(
+                replacement
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| ItemStack::EMPTY.clone()),
+            ),
+            _ => Some(ItemStack::EMPTY.clone()),
+        }
+    }
+
     fn allows_sneak_use(&self, block: &Block) -> bool {
         runtime_block(block.id).is_some_and(|block| block.allows_sneak_use)
     }

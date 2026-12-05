@@ -27,7 +27,10 @@ The SHA-1-checked NeoForge 26.3 release contains 453 recipes: 366 shaped,
 custom recipes. The default-profile importer emits 453 recipes (including
 the three native finishers), eight loot tables and 41 item tags (including
 local aliases). It also retains the 18 banner pattern definitions and their
-18 tags; the server still needs dynamic banner pattern support to use them.
+18 tags; the engine resolves them through the synchronized banner registry.
+The four release damage-type definitions are imported independently of item
+profiles. This preserves their registry identities for future separate-hit
+combat handling; importing the definitions alone does not implement it.
 The 32 merchant offers are registered natively rather than imported.
 
 The release does not ship advancement definitions or armor set bonuses.
@@ -192,7 +195,11 @@ recipes or additional equipment.
   duplicate recovery from the release's repeated pre-wear break callback;
   ordinary wear and creative immunity are preserved. Fully blocked or rejected
   hits and model animation remain pending. Nonplayer melee, exact weapon parry
-  and shield overflow, and ranged draw/velocity remain pending. The release has no separate blunt
+  and shield overflow remain pending. The longbow now uses the release's 36-tick
+  quadratic draw curve and 4.3 projectile speed, while the heavy crossbow uses
+  a 50-tick charge (modified by Quick Charge), 4.3 arrow speed and 2.15 firework
+  speed. Both use native ammunition, durability and enchantment handling.
+  Client draw animation and live verification remain pending. The release has no separate blunt
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
@@ -239,17 +246,27 @@ recipes or additional equipment.
   (MedievalBagItem.java:35-38). The bag displays the release's blue italic opening hint
   (MedievalBagItem.java:43-48; en_us.json:414).
   All 18 release pattern items and their local recipes,
-  pattern definitions and tags are prepared; the host's static banner pattern
-  registry/loom lookup still needs support for custom patterns. Pattern items
+  pattern definitions and tags are prepared; the engine resolves custom tags
+  in the same order as client loom buttons and preserves layer holder IDs.
+  Pattern items use the vanilla flower-pattern carrier with their own tag.
+  Targeted engine tests and live verification remain pending. Pattern items
   display their release English names, including the distinct lion designs,
   and use a stock banner-pattern icon rather than ordinary paper
   (en_us.json:568-585; ModItems.java:207-224). Placed pavises persist the
   shield stack including paint, pattern, enchantment and damage components.
   Placement honors a saved block-state rotation, plays the wood placement
   sound, and registers the lower half's standing-banner support requirement.
-  Their transient item displays are rebuilt on chunk load. Custom armor,
-  shield and decoration rendering, exact pavise renderer and pick-block
-  behavior, and live verification remain pending.
+  Their transient item displays are rebuilt on chunk load. The local resource
+  preparation generates a tilted pavise plate, supports and material textures
+  with ordered, dye-tinted heraldry (up to 17 patterns) using stock item models.
+  The display carrier is separate from the saved shield. Original textures
+  and generated models are local-only; run preparation before packaging.
+  Baked UV orientation, transparency and depth ordering need live visual
+  verification against the release renderer. Custom armor, handheld shield
+  and decoration rendering remain pending.
+  Pick-block on either half resolves the saved shield, including its components,
+  before native inventory selection; a missing lower block entity yields no item.
+  Live verification remains pending.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
@@ -300,19 +317,20 @@ recipes or additional equipment.
   `maxBlockDamage`, `repairable`.
   Armor fields: `toughness`, `knockbackResistance`, `enchantmentValue`,
   and slot-specific durability/defense (e.g. `chestplateDefense`).
-  Ranged fields: `durability`, `pullTime`, `projectileSpeed` (the latter
-  two currently affect lore only). Unspecified or invalid values preserve
+  Ranged fields: `durability`, `pullTime`, `projectileSpeed` affect native
+  gameplay. Unspecified or invalid values preserve
   defaults. Item profiles also accept `enabled=false` to omit
   registration after a restart: `pike.enabled=false` disables every material
   variant, and `iron_pike.enabled=true` overrides that family for one item.
   Armor type keys (such as `chainmail`) apply to the matching pieces, with
   exact item overrides taking precedence. Ingredients, horse armor, standalone
   decorations and banner pattern items accept exact IDs. The medieval bag remains
-  available because the crafting finishers depend on it. Prepare the local resources with
-  `prepare-resources.py <jar> --profiles <server config>/profiles.txt` before
-  packaging; this filters recipes and tags using the same enabled catalog.
-  Rebuild the pack after changing enable flags. Automatic filtering of already
-  packaged resources at server startup requires a host resource hook.
+  available because the crafting finishers depend on it. Prepare the full local
+  resources with `prepare-resources.py <jar>` before packaging. On startup the
+  host filters the mod's packaged recipe and item-tag references and preserves
+  disabled loot entries as equally weighted empty entries. A restart applies
+  changed enable flags without rebuilding a full package. Resources already
+  omitted by a pack-time profile still require repackaging to restore them.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and

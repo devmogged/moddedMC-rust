@@ -501,6 +501,15 @@ pub type ShapeUpdate = fn(NeighborShape<'_>) -> Option<u32>;
 /// Return false if this candidate state cannot survive at the position.
 pub type CanSurvive = fn(World<'_>, Pos, u32) -> bool;
 
+/// A read-only pick-block result. Replacement bytes are one saved ItemStack.
+pub enum CloneItemResult {
+    Default,
+    Stack(Vec<u8>),
+    Empty,
+}
+
+pub type CloneItem = fn(World<'_>, Pos, u32, bool) -> CloneItemResult;
+
 pub struct State<'a> {
     pub properties: &'a str,
     pub physical: &'a str,
@@ -877,6 +886,7 @@ static REPLACED: OnceLock<Replaced> = OnceLock::new();
 static NATIVE_BLOCK_LOOT: OnceLock<NativeBlockLoot> = OnceLock::new();
 static NEIGHBOR_SHAPE: OnceLock<ShapeUpdate> = OnceLock::new();
 static CAN_SURVIVE: OnceLock<CanSurvive> = OnceLock::new();
+static CLONE_ITEM: OnceLock<CloneItem> = OnceLock::new();
 static PLACE: OnceLock<Place> = OnceLock::new();
 
 pub fn require() -> Result<Content, InterfaceUnavailable> {
@@ -1016,6 +1026,29 @@ unsafe extern "C" fn can_survive(raw: abi::WorldRef, pos: Pos, state: u32) -> bo
         World::borrowed(raw)
             .zip(CAN_SURVIVE.get())
             .is_none_or(|(world, callback)| callback(world, pos, state))
+    })
+}
+
+unsafe extern "C" fn clone_item(
+    raw: abi::WorldRef,
+    pos: Pos,
+    state: u32,
+    include_data: bool,
+    out: abi::Sink,
+) -> u8 {
+    guard("content clone item", 2, || {
+        let Some((world, callback)) = World::borrowed(raw).zip(CLONE_ITEM.get()) else {
+            return 2;
+        };
+        match callback(world, pos, state, include_data) {
+            CloneItemResult::Default => 0,
+            CloneItemResult::Stack(bytes) => {
+                // SAFETY: the sink and bytes are borrowed for this synchronous call.
+                unsafe { (out.put)(out.ctx, 0, abi::Str::new(&bytes)) };
+                1
+            }
+            CloneItemResult::Empty => 2,
+        }
     })
 }
 
@@ -1596,6 +1629,36 @@ impl Content {
                 name: "moddedmc:content.on_can_survive",
                 version: 1,
             })
+    }
+
+    pub fn require_clone_item(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_clone_item))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_clone_item",
+                version: 1,
+            })
+    }
+
+    /// Resolve the requested stack before normal creative/survival pick handling.
+    /// The callback must only read the world.
+    pub fn on_clone_item(
+        self,
+        reg: &mut Registry<'_>,
+        callback: CloneItem,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_clone_item))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        CLONE_ITEM
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the field is size checked and registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_clone_item).read())(reg.reg, clone_item)
+        })
     }
 
     /// Register a read-only predicate for this mod's blocks. False rejects placement

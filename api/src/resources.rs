@@ -37,7 +37,11 @@ fn structure_switch_is_appended() {
         32
     );
     assert_eq!(std::mem::offset_of!(abi::ResourcesV1, read_stack), 40);
-    assert_eq!(std::mem::size_of::<abi::ResourcesV1>(), 48);
+    assert_eq!(
+        std::mem::offset_of!(abi::ResourcesV1, disable_pack_item),
+        48
+    );
+    assert_eq!(std::mem::size_of::<abi::ResourcesV1>(), 56);
 }
 
 #[cfg(test)]
@@ -50,6 +54,16 @@ fn old_resource_prefix_cannot_call_appended_stack_operation() {
     });
     assert!(old.require_resource_stack().is_err());
     assert!(old.read_stack("test:maps/sample.json", 1).is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn resource_stack_prefix_cannot_call_pack_item_filter() {
+    let old = Resources(InterfacePrefix {
+        ptr: std::ptr::null(),
+        size: std::mem::offset_of!(abi::ResourcesV1, disable_pack_item),
+    });
+    assert!(old.require_pack_item_filter().is_err());
 }
 
 unsafe extern "C" fn id(ctx: *mut std::ffi::c_void, _key: u64, value: abi::Str) {
@@ -96,6 +110,32 @@ unsafe extern "C" fn stack_entry(ctx: *mut std::ffi::c_void, key: u64, value: ab
 }
 
 impl Resources {
+    pub fn require_pack_item_filter(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ResourcesV1, disable_pack_item))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::RESOURCES,
+                version: 1,
+            })
+    }
+
+    /// Register a startup exclusion in this mod's own packaged datapack only.
+    pub fn disable_pack_item(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ResourcesV1, disable_pack_item))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: table size checked, registration and id are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((*table).disable_pack_item)(reg.reg, abi::Str::new(id.as_bytes()))
+        })
+    }
+
     /// Vanilla `ResourceManager.listResources`: the sorted `namespace:directory/...` ids of every
     /// file under `data/<namespace>/<directory>/`. `None` before datapacks load.
     pub fn list(self, directory: &str) -> Option<Vec<String>> {

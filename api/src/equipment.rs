@@ -99,6 +99,28 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    /// Require the native melee recovery query.
+    pub fn require_player_attack_strength(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, attack_strength))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.player_attack_strength",
+                version: 1,
+            })
+    }
+
+    /// Native player attack strength at partial tick zero, in 0..=1.
+    /// None for a non-player, invalid handle or older host.
+    pub fn player_attack_strength(self, player: Entity<'_>) -> Option<f64> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, attack_strength))?;
+        // SAFETY: the checked prefix contains this field and the entity is borrowed.
+        let strength = unsafe { ((&raw const (*api).attack_strength).read())(player.raw()) };
+        (strength.is_finite() && (0.0..=1.0).contains(&strength)).then_some(strength)
+    }
+
     pub fn require_successful_weapon_hit(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -826,6 +848,21 @@ mod tests {
         let equipment = Equipment(prefix);
         assert!(equipment.require_successful_weapon_hit().is_ok());
         assert!(equipment.require_living_armor().is_err());
+    }
+
+    #[test]
+    fn attack_strength_is_an_appended_equipment_query() {
+        let older = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::EquipmentV1, attack_strength),
+        });
+        assert!(older.require_vanilla_spawn().is_ok());
+        assert!(older.require_player_attack_strength().is_err());
+        let current = Equipment(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::EquipmentV1>(),
+        });
+        assert!(current.require_player_attack_strength().is_ok());
     }
 
     #[test]
