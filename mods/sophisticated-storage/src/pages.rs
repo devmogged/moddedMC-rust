@@ -15,7 +15,7 @@ use moddedmc_api::{
 
 use crate::{
     MENU, STORAGE_ACCESS, View,
-    blocks::storage,
+    blocks::{Family, storage},
     inventory::{Compound, Inventory},
     open_view,
 };
@@ -203,6 +203,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 position,
                 incarnation: snapshot.incarnation,
                 page: (current_id % ID_STRIDE) as u8,
+                reject_shulkers: storage.family == Family::Shulker,
             };
             let Some(page) = Page::new(storage.slots, current.page) else {
                 return;
