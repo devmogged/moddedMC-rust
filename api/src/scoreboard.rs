@@ -2,10 +2,10 @@
 
 use std::ffi::c_void;
 
-use crate::{InterfaceUnavailable, abi, guard, require_interface};
+use crate::{InterfacePrefix, InterfaceUnavailable, abi, guard};
 
 #[derive(Clone, Copy)]
-pub struct Scoreboard(&'static abi::ScoreboardV1);
+pub struct Scoreboard(InterfacePrefix<abi::ScoreboardV1>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScoreRow {
@@ -22,7 +22,14 @@ pub enum ObjectiveRows {
 
 pub fn require() -> Result<Scoreboard, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:scoreboard v1.
-    unsafe { require_interface(abi::SCOREBOARD, 1) }.map(Scoreboard)
+    unsafe {
+        InterfacePrefix::require(
+            abi::SCOREBOARD,
+            1,
+            std::mem::offset_of!(abi::ScoreboardV1, set_friendly_invisibles),
+        )
+    }
+    .map(Scoreboard)
 }
 
 unsafe extern "C" fn row(ctx: *mut c_void, holder: abi::Str, value: i32) {
@@ -38,7 +45,13 @@ impl Scoreboard {
     pub fn rows(self, objective: &str) -> ObjectiveRows {
         let mut rows = Vec::new();
         // SAFETY: the name and context are borrowed for this synchronous call.
-        let status = unsafe { (self.0.rows)(crate::s(objective), (&raw mut rows).cast(), row) };
+        let status = unsafe {
+            ((&raw const (*self.0.ptr).rows).read())(
+                crate::s(objective),
+                (&raw mut rows).cast(),
+                row,
+            )
+        };
         match status {
             abi::SCOREBOARD_FOUND => ObjectiveRows::Found(rows),
             abi::SCOREBOARD_MISSING => ObjectiveRows::Missing,
@@ -49,13 +62,24 @@ impl Scoreboard {
     /// Create the named dummy objective if absent; never repurpose another criterion.
     pub fn ensure_dummy(self, objective: &str, display_name: &str) -> bool {
         // SAFETY: both strings are borrowed until the call returns.
-        unsafe { (self.0.ensure_dummy)(crate::s(objective), crate::s(display_name)) }
+        unsafe {
+            ((&raw const (*self.0.ptr).ensure_dummy).read())(
+                crate::s(objective),
+                crate::s(display_name),
+            )
+        }
     }
 
     /// Set a score only while the named objective exists and has the dummy criterion.
     pub fn set_dummy_score(self, objective: &str, holder: &str, value: i32) -> bool {
         // SAFETY: both strings are borrowed until the call returns.
-        unsafe { (self.0.set_dummy_score)(crate::s(objective), crate::s(holder), value) }
+        unsafe {
+            ((&raw const (*self.0.ptr).set_dummy_score).read())(
+                crate::s(objective),
+                crate::s(holder),
+                value,
+            )
+        }
     }
 
     /// Current online players' values, using their scoreboard names rather than display names.
@@ -64,7 +88,7 @@ impl Scoreboard {
         let mut rows = Vec::new();
         // SAFETY: both strings and the context are borrowed for the synchronous visitor.
         unsafe {
-            (self.0.online_statistics)(
+            ((&raw const (*self.0.ptr).online_statistics).read())(
                 crate::s(category),
                 crate::s(stat),
                 (&raw mut rows).cast(),
@@ -72,5 +96,35 @@ impl Scoreboard {
             )
         }
         .then_some(rows)
+    }
+
+    pub fn require_friendly_invisibles(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ScoreboardV1,
+                set_friendly_invisibles
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:scoreboard.friendly_invisibles",
+                version: 1,
+            })
+    }
+
+    /// Update one existing team, or all existing teams when None is supplied.
+    pub fn set_friendly_invisibles(self, team: Option<&str>, enabled: bool) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::ScoreboardV1,
+            set_friendly_invisibles
+        )) else {
+            return false;
+        };
+        // SAFETY: the appended slot is size checked and the name is borrowed.
+        unsafe {
+            ((&raw const (*api).set_friendly_invisibles).read())(
+                crate::s(team.unwrap_or_default()),
+                enabled,
+            )
+        }
     }
 }

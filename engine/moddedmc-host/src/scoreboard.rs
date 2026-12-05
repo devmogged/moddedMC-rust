@@ -22,6 +22,7 @@ pub static TABLE: ScoreboardV1 = ScoreboardV1 {
     ensure_dummy,
     set_dummy_score,
     online_statistics,
+    set_friendly_invisibles,
 };
 
 fn server() -> Option<&'static Server> {
@@ -41,6 +42,44 @@ fn target(server: &Server) -> Option<Arc<World>> {
 // Vanilla strings are sent via the protocol's bounded string codec.
 fn valid_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 32_767 && !name.chars().any(char::is_control)
+}
+
+unsafe extern "C" fn set_friendly_invisibles(name: Str, enabled: bool) -> bool {
+    // SAFETY: the name is borrowed for this call.
+    let name = unsafe { name.str() };
+    if !name.is_empty() && !valid_name(name) {
+        return false;
+    }
+    let Some(server) = server() else {
+        return false;
+    };
+    let Some(world) = target(server) else {
+        return false;
+    };
+    let mut board = server
+        .scoreboard
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let teams = if name.is_empty() {
+        board.get_teams().values().cloned().collect::<Vec<_>>()
+    } else {
+        let Some(team) = board.get_team(name) else {
+            return false;
+        };
+        vec![team.clone()]
+    };
+    for mut team in teams {
+        if team.can_see_friendly_invisibles() == enabled {
+            continue;
+        }
+        if enabled {
+            team.options |= 0x02;
+        } else {
+            team.options &= !0x02;
+        }
+        board.update_team(&world, team);
+    }
+    true
 }
 
 fn snapshot(board: &Scoreboard, name: &str) -> Option<Vec<(String, i32)>> {

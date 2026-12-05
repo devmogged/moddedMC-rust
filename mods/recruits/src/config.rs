@@ -75,6 +75,7 @@ pub(crate) struct FactionRules {
     pub edit: bool,
     pub global_team: bool,
     pub friendly_fire: bool,
+    pub see_friendly_invisibles: bool,
     pub max_npcs: u32,
     pub max_player_npcs: u32,
 }
@@ -88,6 +89,7 @@ impl Default for FactionRules {
             edit: true,
             global_team: true,
             friendly_fire: false,
+            see_friendly_invisibles: true,
             max_npcs: 500,
             max_player_npcs: 100,
         }
@@ -324,6 +326,10 @@ fn parse(text: &str) -> Option<Settings> {
     for (key, target) in [
         ("ShouldFactionEditingBeAllowed", &mut settings.factions.edit),
         ("GlobalTeamSetting", &mut settings.factions.global_team),
+        (
+            "GlobalTeamSeeFriendlyInvisibleSetting",
+            &mut settings.factions.see_friendly_invisibles,
+        ),
         (
             "GlobalTeamFriendlyFireSetting",
             &mut settings.factions.friendly_fire,

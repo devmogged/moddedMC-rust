@@ -291,6 +291,7 @@ impl Mod for Recruits {
             patrols::tick(world, time, events);
             claim_commands::tick(world, time);
             villages::tick(world);
+            factions::tick_team_options(world, time);
         })?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
         factions::register(reg, *commands)?;

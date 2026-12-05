@@ -323,6 +323,8 @@ pub struct ScoreboardV1 {
     /// Snapshot online player scoreboard names and a registered vanilla statistic.
     /// False for an unavailable server or unknown category/statistic; zero is a valid value.
     pub online_statistics: unsafe extern "C" fn(Str, Str, *mut c_void, ScoreRowVisit) -> bool,
+    /// Set only the friendly-invisibility option; an empty team name selects every existing team.
+    pub set_friendly_invisibles: unsafe extern "C" fn(Str, bool) -> bool,
 }
 
 pub const CHUNKS: &str = "moddedmc:chunks";

@@ -17,6 +17,8 @@ type PlayerId = [u8; 16];
 const BASE: u64 = 3000;
 static DATA: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
+static SCOREBOARD: OnceLock<moddedmc_api::scoreboard::Scoreboard> = OnceLock::new();
+static TEAM_OPTIONS_APPLIED: Mutex<bool> = Mutex::new(false);
 // Commands may arrive on different threads. Serialize all read/modify/write operations.
 static EDIT: Mutex<()> = Mutex::new(());
 
@@ -450,8 +452,31 @@ pub(crate) fn now_seconds() -> u64 {
 
 pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     let _ = DATA.set(saved_data::require()?);
+    let scoreboard = moddedmc_api::scoreboard::require()?;
+    scoreboard.require_friendly_invisibles()?;
+    let _ = SCOREBOARD.set(scoreboard);
     player_transactions::require()?.require_archive_compare()?;
     Ok(())
+}
+
+pub(crate) fn tick_team_options(world: World<'_>, time: u64) {
+    let Some(scoreboard) = SCOREBOARD.get() else {
+        return;
+    };
+    let rules = crate::config::faction_rules();
+    let enabled = rules.global_team && rules.see_friendly_invisibles;
+    if let Ok(mut applied) = TEAM_OPTIONS_APPLIED.lock() {
+        if !*applied {
+            *applied = scoreboard.set_friendly_invisibles(None, enabled);
+        }
+    }
+    if time.is_multiple_of(100)
+        && let Some(factions) = load(world)
+    {
+        for team in factions.teams.keys() {
+            let _ = scoreboard.set_friendly_invisibles(Some(team), enabled);
+        }
+    }
 }
 
 pub(crate) fn register(
