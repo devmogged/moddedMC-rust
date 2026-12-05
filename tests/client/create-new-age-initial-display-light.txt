@@ -1,0 +1,46 @@
+# #1978: sunlight on a powered coil and Stirling flywheel immediately after join.
+# Keep the live mesh probe and extracted world light assertion independent of
+# the geometry/dense-wall fixture, which also records the actual packed light.
+seed 576
+area -8 145 -8 13 158 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 13 157 12 minecraft:air
+cmd fill -8 148 -8 13 148 12 minecraft:smooth_stone
+cmd setblock -4 150 3 create_new_age:generator_coil[axis=x]
+cmd setblock -5 150 3 create:creative_motor[facing=east]
+cmd setblock 8 150 3 create_new_age:stirling_engine[axis=x]
+cmd data merge block 8 150 3 {heat:9000.0f}
+tick 40
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 149 -5.5
+client camera {"pos":[0.5,149,-5.5],"yaw":0,"pitch":0}
+live 60000
+client assert_display_mesh {"pos":[-4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false}]}
+client assert_item_displays {"pos":[-4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"min_sky_light":12}
+client screenshot {"name":"powered-coil-initial-light","hide_hud":true}
+freeze
+cmd tp TestClient 8.5 149 -2.5
+client camera {"pos":[8.5,149,-2.5],"yaw":0,"pitch":0}
+live 60000
+client assert_display_mesh {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"layers":[{"texture":"create:textures/block/flywheel.png","quads":164,"full_bright":false}]}
+client assert_item_displays {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client screenshot {"name":"flywheel-initial-light","hide_hud":true}
+freeze
+client disconnect
+client reconnect
+client wait_resource_pack
+client wait_chunks
+live 60000
+client assert_display_mesh {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"layers":[{"texture":"create:textures/block/flywheel.png","quads":164,"full_bright":false}]}
+client assert_item_displays {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client assert_no_render_errors
+freeze
+client disconnect
+stop
