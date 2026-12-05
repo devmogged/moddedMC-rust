@@ -159,7 +159,6 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
         .map_err(|_| RegistrationError::InvalidDefinition)?;
         defaults.set(reg, id, &bytes)?;
     }
-    content.on_comparator_output(reg, &[COPPER, NETHERITE], comparator_output)?;
     content.on_native_block_loot(reg, customize_drop)?;
     CRAFTING
         .get()
@@ -276,7 +275,7 @@ fn comparator(data: &Compound) -> u8 {
     (f64::from(fraction) * 14.0 + 1.0).clamp(0.0, 15.0) as u8
 }
 
-fn comparator_output(world: World<'_>, pos: Pos, state: u32) -> u8 {
+pub(crate) fn comparator_output(world: World<'_>, pos: Pos, state: u32) -> u8 {
     if crate::states().and_then(|states| states.kind(state)) != Some(Kind::Backtank) {
         return 0;
     }

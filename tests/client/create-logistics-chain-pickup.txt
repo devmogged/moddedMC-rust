@@ -1,0 +1,65 @@
+# Actual right-click of a package suspended below a stationary conveyor.
+seed 1795489417605656088
+area -5 145 -5 8 155 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 148 -5 8 148 8 minecraft:smooth_stone
+cmd fill -5 149 -5 8 155 8 minecraft:air
+cmd setblock 0 150 0 create:chain_conveyor
+tick 20
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":7}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"ClientLoop",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+client-step 20 wait_ticks {"ticks":20}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 0 150 0 LoopingPackages
+expect following block data:.*ClientLoop.*count: 11.*minecraft:emerald
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":20}
+client screenshot {"name":"chain-loop-package-before","hide_hud":true}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 0 150 0 LoopingPackages
+expect following block data: \[\]
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_address
+expect following entity data: "ClientLoop"
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_contents[0].item.count
+expect following entity data: 11
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Cardboard Package"}
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect following entity data: "create:cardboard_package_10x8"
+client screenshot {"name":"chain-loop-package-inventory"}
+client close_screen
+client screenshot {"name":"chain-loop-package-after","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":20}
+client wait_chunks
+tick 20
+cmd data get block 0 150 0 LoopingPackages
+expect following block data: \[\]
+cmd clear TestClient create:cardboard_package_10x8 0
+expect Found 1 matching item
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_address
+expect following entity data: "ClientLoop"
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_contents[0].item.count
+expect following entity data: 11
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_contents[0].item.id
+expect following entity data: "minecraft:emerald"
+client screenshot {"name":"chain-loop-package-restart","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -77,6 +77,12 @@ public final class Observations {
         events.computeIfAbsent(tick, ignored -> new HashMap<>())
             .merge(new EventKey(kind, id), 1L, Long::sum);
     }
+    public static void itemParticle(String item, String model, int count, String name, String sprite) {
+        event("item_particle", itemParticleKey(item, model, count, name, sprite));
+    }
+    static String itemParticleKey(String item, String model, int count, String name, String sprite) {
+        return Wire.object("item", item, "model", model, "count", count, "name", name, "sprite", sprite).toString();
+    }
     static synchronized JsonObject eventStats(String kind, String id, long since) {
         if (since < tick - HISTORY_TICKS) return null;
         long count = 0, last = -1;

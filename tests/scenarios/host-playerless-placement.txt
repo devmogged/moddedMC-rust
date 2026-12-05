@@ -1,0 +1,39 @@
+# Exercise native block-item placement via a console command, with no client.
+mods target/fixtures/host-542/mods/playerless_placement_probe.mmc
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 0 150 0 if loaded 12 150 3
+cmd difficulty peaceful
+cmd fill 0 149 0 12 149 3 minecraft:stone
+cmd fill 0 150 0 12 152 3 minecraft:air
+cmd setblock 1 150 0 minecraft:glass
+cmd setblock 5 149 0 minecraft:air
+cmd setblock 5 150 2 minecraft:stone
+cmd setblock 7 150 2 minecraft:stone
+cmd setblock 6 150 1 minecraft:stone
+cmd setblock 6 150 3 minecraft:stone
+cmd setblock 6 150 2 minecraft:water
+cmd setblock 4 151 2 minecraft:stone
+cmd setblock 7 150 0 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd summon minecraft:pig 11.5 150 0.5 {NoAI:1b}
+cmd playerless_placement_unloaded
+await 15 playerless placement probe tag=1 passed=true
+cmd worldborder center 0.0 0.0
+await 10 (Set the center of the world border to 0\.00, 0\.00|Nothing changed. The world border is already centered there)
+cmd worldborder set 23.5
+cmd playerless_placement_probe
+await 15 playerless placement probe tag=0 passed=true
+await-cmd 15 Test passed && execute if block 0 150 2 minecraft:oak_door[half=lower] if block 0 151 2 minecraft:oak_door[half=upper] if block 4 150 2 minecraft:air if block 4 151 2 minecraft:stone if block 3 150 2 minecraft:chest
+await-cmd 15 Automation Chest && data get block 3 150 2 CustomName
+cmd save-all flush
+await 15 Saved the game
+stop
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 0 150 0 if loaded 12 150 0
+await-cmd 15 Test passed && execute if block 0 150 0 minecraft:stone if block 1 150 0 minecraft:glass if block 1 151 0 minecraft:air if block 2 150 0 minecraft:oak_log[axis=x] if block 3 150 0 minecraft:oak_log[axis=z] if block 4 150 0 minecraft:torch if block 5 150 0 minecraft:air
+await-cmd 15 Test passed && execute if block 6 150 2 minecraft:oak_slab[type=bottom,waterlogged=true] if block 7 150 0 minecraft:oak_slab[type=double,waterlogged=false] if block 8 150 0 minecraft:air if block 9 150 0 minecraft:air if block 10 150 0 minecraft:air if block 11 150 0 minecraft:air if block 12 150 0 minecraft:air
+await-cmd 15 Test passed && execute if block 0 150 2 minecraft:oak_door[half=lower] if block 0 151 2 minecraft:oak_door[half=upper] if block 4 150 2 minecraft:air if block 4 151 2 minecraft:stone if block 3 150 2 minecraft:chest
+await-cmd 15 Automation Chest && data get block 3 150 2 CustomName
+reject (?i)panicked
+stop

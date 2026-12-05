@@ -1,0 +1,36 @@
+# Complete saved stack -> 26.3 item particle -> actual client sprite.
+# Use the abi_item_particles fixture (docs/CLIENT-HARNESS.md).
+seed 1263
+area -8 145 -8 8 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 157 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:salmon[minecraft:custom_name="Vanilla Particle"] 3
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_item_particles_burst"}
+client-step 2 screen_key {"key":"enter"}
+expect abi item particles tag=0 passed=true
+client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:salmon","model":"minecraft:salmon","count":3,"name":"Vanilla Particle","sprite":"minecraft:item/salmon"}}
+client screenshot {"name":"full-stack-vanilla"}
+cmd item replace entity TestClient hotbar.0 with abi_item_particles:emerald_probe[minecraft:custom_name="Native Particle"] 7
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_item_particles_private"}
+client-step 2 screen_key {"key":"enter"}
+expect abi item particles tag=1 passed=true
+client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"abi_item_particles:emerald_probe","count":7,"name":"Native Particle","sprite":"minecraft:item/emerald"}}
+client screenshot {"name":"full-stack-native"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_item_particles_reject"}
+client-step 2 screen_key {"key":"enter"}
+expect abi item particles tag=2 passed=true
+client assert_no_render_errors
+stop

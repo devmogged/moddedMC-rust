@@ -1,0 +1,77 @@
+# Real goggles on all three connector variants, shared network's actual pushed FE.
+seed 12345
+area -8 96 -8 12 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 12 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 12 112 8 minecraft:air
+cmd setblock 0 100 1 createaddition:modular_accumulator
+cmd setblock 5 100 1 minecraft:stone
+cmd setblock 8 100 1 minecraft:stone
+cmd setblock 1 100 1 createaddition:connector[facing=west,mode=pull,variant=default,rotation=none]
+cmd setblock 4 100 1 createaddition:small_light_connector[facing=east,mode=none,variant=default,rotation=none,powered=false]
+cmd setblock 7 100 1 createaddition:large_connector[facing=east,mode=passive,variant=default,rotation=none]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[1.15,100.5,1.5]}
+client-step 40 assert_block_tooltip {"rows":[]}
+cmd item replace entity TestClient armor.head with create:goggles
+client-step 30 assert_block_tooltip {"rows":["Connector Info:","Mode:","Pull","Network Usage:","0⚡/t"]}
+# Establish the unlinked light's provider before wiring or changing its state.
+client camera {"pos":[4.7,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[4.7,100.5,1.5]}
+client-step 30 assert_block_tooltip {"rows":["Connector Info:","Mode:","None","Network Usage:","0⚡/t"]}
+client camera {"pos":[7.5,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[7.8,100.5,1.5]}
+client-step 30 assert_block_tooltip {"rows":["Connector Info:","Mode:","Passive","Network Usage:","0⚡/t"]}
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[1.15,100.5,1.5]}
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.7,100.5,1.5]}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.note_block.xylophone","since_tick":0}
+cmd createaddition_wire 4 100 1
+expect nodes=1 healthy=true
+client-step 30 assert_block_tooltip {"rows":["Connector Info:","Mode:","None","Network Usage:","0⚡/t"]}
+cmd data merge block 0 100 1 {EnergyContent:{energy:10000}}
+client camera {"pos":[4.7,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[4.7,100.5,1.5]}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 4 100 1 createaddition:small_light_connector[powered=true]
+expect Test passed
+client-step 100 assert_block_tooltip {"rows":["Connector Info:","Mode:","None","Network Usage:","1⚡/t"]}
+client screenshot {"name":"connector-goggles-light","hide_hud":false}
+client camera {"pos":[1.15,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[1.15,100.5,1.5]}
+client-step 20 assert_block_tooltip {"rows":["Connector Info:","Mode:","Pull","Network Usage:","1⚡/t"]}
+client screenshot {"name":"connector-goggles-pull","hide_hud":false}
+client camera {"pos":[7.5,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[7.8,100.5,1.5]}
+client-step 20 assert_block_tooltip {"rows":["Connector Info:","Mode:","Passive","Network Usage:","0⚡/t"]}
+client screenshot {"name":"connector-goggles-passive","hide_hud":false}
+cmd setblock 7 100 1 createaddition:large_connector[facing=east,mode=push,variant=default,rotation=none]
+client-step 20 assert_block_tooltip {"rows":["Connector Info:","Mode:","Push","Network Usage:","0⚡/t"]}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient armor.head with create:goggles
+client camera {"pos":[2.5,100,-1.5],"yaw":0,"pitch":18}
+client look_at {"pos":[1.15,100.5,1.5]}
+client-step 100 assert_block_tooltip {"rows":["Connector Info:","Mode:","Pull","Network Usage:","1⚡/t"]}
+cmd setblock 0 100 1 minecraft:stone
+client-step 30 assert_block_tooltip {"rows":["Connector Info:","Mode:","Pull","Network Usage:","0⚡/t"]}
+client screenshot {"name":"connector-goggles-restart","hide_hud":false}
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 20 assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+stop

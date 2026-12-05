@@ -47,7 +47,7 @@ public final class Testkit implements FabricClientGameTest {
         "close_screen", "read_screen", "screen_key", "screen_click", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_block_tooltip",
+        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_block_tooltip", "assert_measurement",
         "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -196,6 +196,13 @@ public final class Testkit implements FabricClientGameTest {
         requireConnected();
         String id = Wire.string(r.args(), "id");
         net.minecraft.resources.Identifier.parse(id);
+        if (kind.equals("particle") && r.args().has("item_stack")) {
+            if (!id.equals("minecraft:item")) throw new IllegalArgumentException("item_stack requires minecraft:item");
+            var stack = r.args().getAsJsonObject("item_stack");
+            kind = "item_particle";
+            id = Observations.itemParticleKey(Wire.string(stack, "item"), Wire.string(stack, "model"),
+                    Wire.integer(stack, "count", 1, 99), Wire.string(stack, "name"), Wire.string(stack, "sprite"));
+        }
         long since = r.args().has("since_tick")
             ? Wire.integer(r.args(), "since_tick", 0, Integer.MAX_VALUE) : sincePreviousCommand;
         if (since > Observations.clientTick()) throw new IllegalArgumentException("Future observation tick");
@@ -690,6 +697,57 @@ public final class Testkit implements FabricClientGameTest {
         }
     }
 
+    private JsonObject assertMeasurement(Wire.Request r) {
+        JsonObject expected = r.args().getAsJsonObject("expected");
+        if (expected == null) throw new IllegalArgumentException("expected measurement required");
+        while (true) {
+            var actual = ctx.computeOnClient(mc -> {
+                try {
+                    Class<?> type = Class.forName("dev.moddedmc.companion.MeasurementTools");
+                    JsonObject result = Wire.GSON.toJsonTree(type.getMethod("observation").invoke(null)).getAsJsonObject();
+                    if (r.args().has("held_model")) {
+                        if (mc.player == null || mc.level == null)
+                            throw blocked("NOT_CONNECTED", "No play connection");
+                        ItemStack stack = r.args().has("offhand") && r.args().get("offhand").getAsBoolean()
+                                ? mc.player.getOffhandItem() : mc.player.getMainHandItem();
+                        var reference = stack.copy();
+                        reference.set(net.minecraft.core.component.DataComponents.ITEM_MODEL,
+                                Identifier.parse(r.args().get("held_model").getAsString()));
+                        var resolved = itemModelIdentity(mc, stack, mc.player);
+                        var model = itemModelIdentity(mc, reference, null);
+                        var fallback = itemModelIdentity(mc, stack, null);
+                        var original = stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
+                        // The local player's model must resolve to the supplied baked variant;
+                        // the same stack without its local owner must keep its original model.
+                        result.addProperty("held_model_matches", !stack.isEmpty() && resolved != null
+                                && model != null && resolved.equals(model));
+                        result.addProperty("nonlocal_base_model", original != null
+                                && (original.equals(reference.get(net.minecraft.core.component.DataComponents.ITEM_MODEL))
+                                    ? Objects.equals(resolved, fallback)
+                                    : fallback != null && !fallback.equals(model)));
+                    }
+                    return result;
+                } catch (ReflectiveOperationException e) {
+                    throw blocked("UNSUPPORTED", "Companion measurement observation unavailable");
+                }
+            });
+            if (expected.entrySet().stream().allMatch(field -> field.getValue().equals(actual.get(field.getKey())))
+                    && (!r.args().has("held_model") || (actual.get("held_model_matches").getAsBoolean()
+                    && actual.get("nonlocal_base_model").getAsBoolean()))) return actual;
+            checkActive(r);
+            if (System.nanoTime() >= r.deadline())
+                throw fail("ASSERTION", "Expected measurement " + expected + "; observed " + actual);
+            tick();
+        }
+    }
+
+    private static Object itemModelIdentity(Minecraft mc, ItemStack stack, net.minecraft.world.entity.ItemOwner owner) {
+        var state = new net.minecraft.client.renderer.item.TrackingItemStackRenderState();
+        mc.getItemModelResolver().updateForTopItem(state, stack, net.minecraft.world.item.ItemDisplayContext.GUI,
+                mc.level, owner, 0);
+        return state.getModelIdentity();
+    }
+
     private JsonObject assertFluidBoxes(JsonObject a) {
         requireConnected();
         BlockPos pos = BlockPos.containing(position(a));
@@ -1048,6 +1106,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
             case "assert_display_mesh" -> assertDisplayMesh(r);
             case "assert_block_tooltip" -> assertBlockTooltip(r);
+            case "assert_measurement" -> assertMeasurement(r);
             case "assert_item_tint" -> itemTint(a);
             case "assert_renderer" -> assertRenderer(r);
             case "entity_presentation" -> entityPresentation(r);

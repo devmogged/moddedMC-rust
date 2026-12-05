@@ -1,0 +1,41 @@
+# Live graphical client sees native placement without an admitted automation player.
+seed 12345
+area 0 145 -2 12 155 3
+start
+cmd difficulty peaceful
+cmd fill 0 149 0 12 149 3 minecraft:stone
+cmd fill 0 150 0 12 152 3 minecraft:air
+cmd setblock 1 150 0 minecraft:glass
+cmd setblock 5 149 0 minecraft:air
+cmd setblock 5 150 2 minecraft:stone
+cmd setblock 7 150 2 minecraft:stone
+cmd setblock 6 150 1 minecraft:stone
+cmd setblock 6 150 3 minecraft:stone
+cmd setblock 6 150 2 minecraft:water
+cmd setblock 4 151 2 minecraft:stone
+cmd setblock 7 150 0 minecraft:oak_slab[type=bottom,waterlogged=false]
+cmd summon minecraft:pig 11.5 150 0.5 {NoAI:1b}
+client join
+client wait_resource_pack {"required":false}
+cmd tp @a 2.5 151 2.5
+client open_screen {"screen":"chat"}
+client type_text {"text":"/playerless_placement_unloaded"}
+client-step 20 screen_key {"key":"enter"}
+expect playerless placement probe tag=1 passed=true
+cmd worldborder center 0.0 0.0
+expect (Set the center of the world border to 0\.00, 0\.00|Nothing changed. The world border is already centered there)
+cmd worldborder set 23.5
+client open_screen {"screen":"chat"}
+client type_text {"text":"/playerless_placement_probe"}
+client-step 20 screen_key {"key":"enter"}
+expect playerless placement probe tag=0 passed=true
+cmd execute if block 0 150 2 minecraft:oak_door[half=lower] if block 0 151 2 minecraft:oak_door[half=upper] if block 4 150 2 minecraft:air if block 4 151 2 minecraft:stone if block 3 150 2 minecraft:chest
+expect Test passed
+cmd data get block 3 150 2 CustomName
+expect Automation Chest
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/stone"}
+cmd gamemode spectator @a
+client camera {"pos":[6.5,153,3.5],"yaw":135,"pitch":30}
+client screenshot {"name":"playerless-placement","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -139,7 +139,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_output` | v1 | `item` |
 | `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides` |
 | `moddedmc:block_placement` | v1 | `set`, `set_face_support`, `set_water_fill` |
-| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line` |
+| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated` |
 | `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float` |
@@ -154,7 +154,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement` |
 | `moddedmc:dimension_travel` | v1 | `teleport` |
 | `moddedmc:displays` | v1 | `spawn_item`, `update`, `set_item`, `remove` |
-| `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb` |
+| `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles` |
 | `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support` |
 | `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position` |
 | [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn` |
@@ -595,7 +595,8 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `spawn_visual_lightning(world, position)` | Appended at offset 336; table size 344 on 64-bit hosts. Spawn a vanilla lightning entity with its visual-only flag set before admission. Native damage and ignition are suppressed; the native lightning tick still handles rod activation and copper cleaning. False for invalid coordinates, failed spawn or an older host. SDK: `Effects::spawn_visual_lightning`. |
 | | `custom_particles(world, particle, position, spread, speed, count, radius)` | Appended at offset 344; table size 352 on 64-bit hosts. Forced companion-only particle delivery within radius (up to 512 blocks); count zero means one particle with velocity spread times speed; positive counts use Gaussian offsets and velocities (maximum 4096). Define the sprite list in `assets/<namespace>/particles/<name>.json` and rendering parameters in `assets/<namespace>/moddedmc/particles.json`. The optional `radial_quads` value (1 to 8) draws stationary opaque quads around the supplied velocity direction, anchored at the particle origin and using `start_size` and local light. SDK: `Effects::custom_particles`. |
 | | `pvp_allowed(world)` / `can_harm_player(world, attacker, target)` | Appended at offsets 352/360; table size 368 on 64-bit hosts. Effective PvP requires both Pumpkin's server PvP configuration and the live 26.3 world `minecraft:pvp` gamerule. The player query also requires two loaded players in that world and uses the native scoreboard friendly-fire check. Both fail closed on invalid input or older hosts. These are permission queries, not damage or invulnerability checks. SDK: `Effects::require_pvp()`. The raw gamerule remains available through `Mobs::boolean_gamerule(world, "minecraft:pvp")`. |
-| | `experience_orb_snapshot(orb, out)`, `debit_experience_orb(orb, expected, amount)` | Appended at offsets 368 and 376; table size 384 on 64-bit hosts. Read and conditionally debit live orb XP without player pickup grace. Require `Effects::require_orb_debit()`. |
+| | `experience_orb_snapshot(orb, out)`, `debit_experience_orb(orb, expected, amount)` | Appended at offsets 368 and 376 on 64-bit hosts. Read and conditionally debit live orb XP without player pickup grace. Require `Effects::require_orb_debit()`. |
+| | `item_stack_particles(world, stack, position, spread, speed, count, viewer)` | Appended at offset 384; table size 392 on 64-bit hosts. Emit `minecraft:item` from canonical named-root saved stack NBT (same format as `moddedmc:item_stacks`, bounded by `MAX_STACK_BYTES`). The host resolves the registered item and projects its complete stack into the Java 26.3 template codec, including native model identity and components. Empty, malformed or unknown stacks, non-finite inputs and invalid viewers return false. Viewer -1 broadcasts in the world; otherwise only the specified live player receives the packet. Ordinary client particle distance limits and count-zero directional semantics apply. SDK: `Effects::require_item_stack_particles()`, `Effects::item_stack_particles()`. Existing particle options are unchanged. |
 | `moddedmc:resources` v1 | `list(directory, out)` | Vanilla `ResourceManager.listResources`: every file under `data/<namespace>/<directory>/` across mod data, the world's datapacks and Pumpkin's bundled packs, as sorted `namespace:directory/...` ids. Directory packs only. Vanilla cooking and stonecutting recipes, which Pumpkin compiles in, are listed and read under `recipe` as their vanilla JSON when no pack overrides them. |
 | | `disable_structure_set(reg, id)` | Appended at byte 32, size 40. Register a startup exclusion from natural generation without changing structure registry IDs. Requires `Resources::require_structure_switch`. |
 | | `read(id, out)` | The highest-priority pack's bytes for an id, at most 4 MiB. |
@@ -886,6 +887,18 @@ apply, and the Java wire stack includes the default overrides so the client
 receives the same tool and durability values. Use `items::require_defaults()`
 at startup to require the interface.
 
+Registered custom status effects can be declared in the native
+`minecraft:consumable` component's `on_consume_effects` list. An `apply_effects`
+compound contains `probability` (float) and an `effects` list of compounds with
+`id` (registered namespaced string), `duration` (int ticks), `amplifier` (int),
+`ambient`, `show_particles`, and `show_icon` (byte booleans). The server retains
+the full list in persistent item data, applies it on successful native
+consumption, and uses native effect stacking, expiry and removal. A canceled
+use or a mismatched held stack does not apply the effects. Stock Java clients
+receive only vanilla effects and their matching component checksum; groups
+containing exclusively server-only effects are omitted. The full server-side
+stack remains authoritative, including in inventory moves and save/reload.
+
 The appended `set_block(Reg, Str, Str) -> i32` operates on an already
 staged block owned by the caller. Pass a one-count `minecraft:paper`
 named-root stack with explicit persistent components, since native block items
@@ -1039,6 +1052,46 @@ The appended `moddedmc:block_world` v1 field `is_thundering(world)` reads the
 world's thunder state. Require `WorldExtension::Weather` before using it.
 `dimension_id(world)` returns the loaded world's static dimension identifier.
 Require `WorldExtension::DimensionId` before using it.
+
+### Automated block-item placement
+
+`moddedmc:block_world` v1 appends `place_block_item` at byte 648 (64-bit
+prefix size 656). Require `WorldExtension::PlaceBlockItem` at startup.
+The Rust entry point is
+`World::place_block_item(pos, face, hit, yaw, pitch, stack)`.
+Supply exactly one item as named-root saved ItemStack NBT, including its
+components. The face is the vanilla clicked face (down, up, north, south,
+west, east), the hit is relative to the target cell in [0, 1], and angles
+are in degrees. The target must be loaded and inside the build limit and
+world border. It never redirects placement to a neighboring cell.
+
+The engine uses a temporary survival actor that is not admitted to the
+world's player roster, does not watch chunks, and has no connected client.
+Native block selection, replacement, survival, obstruction, component
+application, block placement hooks and neighbor updates still apply.
+Non-block items, fluid buckets and fireworks are not accepted by this
+operation; their native use strategies are separate. There is no player
+advancement or source-inventory decrement.
+
+The return value authorizes settlement of one item from a source the caller
+has already reserved. A rejected operation must release the reservation.
+This API is not a durable cross-storage/world transaction: a mod must not
+perform an unreserved placement followed by a fallible extraction, and must
+not claim crash-atomic settlement without a shared durable transaction.
+
+For a source inventory stored in one to eight registered content block
+entities, `WorldExtension::JournaledBlockItemPlacement` adds
+`place_block_item_journaled` at byte 656 (table size 664). Pass exact
+`multi_entity_cas::Participant` preimages and replacements accounting for
+one item; do not debit separately. Native placement checks select the
+destination state before the shared journal commits source and destination.
+An unsupported operation, stale source, unchanged debit or occupied target
+returns false without a debit. A committed but incomplete transfer requires
+restart recovery. This initial journaled path deliberately admits only an
+empty destination and vanilla blocks without registered placement behaviour
+or block entities. Other placements remain live-only; do not route them
+through this restricted transaction or silently fall back to an unjournaled
+placement for a durable inventory.
 
 The appended `moddedmc:block_world` v1 fields `in_biome(world, pos, biomes)`,
 `surface_height(world, x, z, heightmap)` and `can_see_sky(world, pos)` answer

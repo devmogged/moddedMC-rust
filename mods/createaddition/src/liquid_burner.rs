@@ -547,6 +547,34 @@ fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Spec, Tag, Bu
     let burner = Burner::load(&data)?;
     Some((snapshot, spec, data, burner))
 }
+
+pub(crate) struct DisplayTank {
+    pub fluid: Option<String>,
+    pub amount: i32,
+    pub capacity: i32,
+    pub remaining: i32,
+}
+
+pub(crate) fn display_tank(world: World<'_>, pos: Pos) -> Option<DisplayTank> {
+    let (old, _, _, burner) = snapshot(world, pos)?;
+    let remaining = if burner.creative {
+        let worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        worlds
+            .as_ref()
+            .and_then(|all| all.get(&world.id()))
+            .and_then(|live| live.creative.get(&pos))
+            .filter(|clock| clock.0 == old.incarnation)
+            .map_or(0, |clock| clock.2)
+    } else {
+        burner.remaining
+    };
+    Some(DisplayTank {
+        fluid: burner.fluid_id().map(str::to_owned),
+        amount: burner.amount(),
+        capacity: crate::config::get().burner_capacity,
+        remaining,
+    })
+}
 fn commit(
     world: World<'_>,
     pos: Pos,

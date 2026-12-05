@@ -247,6 +247,25 @@ mod extension_tests {
     }
 
     #[test]
+    fn place_block_item_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, place_block_item),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(!WorldExtension::PlaceBlockItem.available(api));
+        assert!(!world.place_block_item(Pos { x: 0, y: 0, z: 0 }, 1, [0.5; 3], 0., 0., &[]));
+        assert!(WorldExtension::PlaceBlockItem.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
+    }
+
+    #[test]
     fn structure_piece_query_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -372,6 +391,28 @@ mod extension_tests {
             size: size_of::<abi::BlockWorldV1>(),
             ..api
         }));
+    }
+
+    #[test]
+    fn journaled_placement_requires_its_own_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::BlockWorldV1, place_block_item_journaled),
+        };
+        let world = World {
+            raw: std::ptr::null(),
+            api,
+            scope: PhantomData,
+        };
+        assert!(WorldExtension::PlaceBlockItem.available(api));
+        assert!(!WorldExtension::JournaledBlockItemPlacement.available(api));
+        assert!(!world.place_block_item_journaled(Pos::default(), 1, [0.5; 3], 0., 0., &[], &[]));
+        assert!(
+            WorldExtension::JournaledBlockItemPlacement.available(InterfacePrefix {
+                size: size_of::<abi::BlockWorldV1>(),
+                ..api
+            })
+        );
     }
 }
 
@@ -540,6 +581,8 @@ pub enum WorldExtension {
     Outline,
     NativeBlockEntityMetadata,
     NativeSignLines,
+    PlaceBlockItem,
+    JournaledBlockItemPlacement,
 }
 
 /// The world's current Minecraft difficulty.
@@ -777,6 +820,14 @@ impl WorldExtension {
             Self::NativeSignLines => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_native_sign_line),
                 "moddedmc:block_world.compare_native_sign_line",
+            ),
+            Self::PlaceBlockItem => (
+                std::mem::offset_of!(abi::BlockWorldV1, place_block_item),
+                "moddedmc:block_world.place_block_item",
+            ),
+            Self::JournaledBlockItemPlacement => (
+                std::mem::offset_of!(abi::BlockWorldV1, place_block_item_journaled),
+                "moddedmc:block_world.place_block_item_journaled",
             ),
             Self::MobWorldQueries => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
@@ -1720,6 +1771,79 @@ impl World<'_> {
         // SAFETY: the slice and world handle are live.
         unsafe {
             ((&raw const (*self.api.ptr).write).read())(self.raw, updates.as_ptr(), updates.len())
+        }
+    }
+
+    /// Place one saved block item at exactly `pos`, without a connected player.
+    /// `face` is the clicked face (0 down, 1 up, 2 north, 3 south, 4 west, 5 east),
+    /// `hit` is relative to the cell, and yaw/pitch are degrees.
+    /// The source stack remains the caller's responsibility; settle its debit
+    /// only on success. This operation does not make storage and placement atomic.
+    pub fn place_block_item(
+        self,
+        pos: Pos,
+        face: u8,
+        hit: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        stack: &[u8],
+    ) -> bool {
+        WorldExtension::PlaceBlockItem.available(self.api)
+            && unsafe {
+                ((&raw const (*self.api.ptr).place_block_item).read())(
+                    self.raw,
+                    pos,
+                    face,
+                    abi::Vec3(hit),
+                    yaw,
+                    pitch,
+                    abi::Str::new(stack),
+                )
+            }
+    }
+
+    /// Place one item and commit exact source block-entity edits together.
+    /// The caller accounts for one item inside its opaque source NBT.
+    /// Unsupported native behaviours and stale participants reject without debit.
+    #[allow(clippy::too_many_arguments)]
+    pub fn place_block_item_journaled(
+        self,
+        pos: Pos,
+        face: u8,
+        hit: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        stack: &[u8],
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if !WorldExtension::JournaledBlockItemPlacement.available(self.api)
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants.len())
+        {
+            return false;
+        }
+        let edits: Vec<_> = participants
+            .iter()
+            .map(|participant| abi::ContentEntityEdit {
+                position: participant.position,
+                state: participant.expected.state,
+                incarnation: participant.expected.incarnation,
+                expected: abi::Str::new(&participant.expected.nbt),
+                replacement: abi::Str::new(participant.replacement),
+            })
+            .collect();
+        // SAFETY: the size gate includes this entry and all input slices are borrowed.
+        unsafe {
+            ((&raw const (*self.api.ptr).place_block_item_journaled).read())(
+                self.raw,
+                pos,
+                face,
+                abi::Vec3(hit),
+                yaw,
+                pitch,
+                abi::Str::new(stack),
+                edits.as_ptr(),
+                edits.len(),
+            )
         }
     }
 

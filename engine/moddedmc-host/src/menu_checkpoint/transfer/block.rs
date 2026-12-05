@@ -280,7 +280,7 @@ pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1 = abi::MultiEntityCasV1 {
     compare: compare_entities,
 };
 
-fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
+pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
     if edit.incarnation == 0 {
         return None;
     }
@@ -373,7 +373,15 @@ struct MultiCellStorage<'a, 'b> {
     server: &'a Server,
     checkpoints: &'a mut [BlockCellCheckpoint<'b>],
     dimension: &'a str,
-    cells: &'a [ContentEntitySettlement],
+    cells: &'a [CellSettlement],
+}
+
+/// Exact persistent cell transition. The content-entity API maps its
+/// participants to this internal representation without changing their state.
+struct CellSettlement {
+    position: BlockPos,
+    expected: BlockCellSnapshot,
+    replacement: CellImage,
 }
 
 impl MultiCellStorage<'_, '_> {
@@ -420,7 +428,7 @@ impl Storage for MultiCellStorage<'_, '_> {
             .ok_or(ReplayError::Stale)?;
         let expected = &self.cells[index].expected;
         let checkpoint = &mut self.checkpoints[index];
-        if after.state != expected.state
+        if after != self.cells[index].replacement
             || !checkpoint.replace(expected, after.state, after.entity.as_ref())
         {
             return Err(ReplayError::Stale);
@@ -435,14 +443,94 @@ pub fn settle_content_entities(
     world: &World,
     cells: &[ContentEntitySettlement],
 ) -> Result<(), ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let edits = settlement_edits(&dimension, cells)?;
+    let cells = cells
+        .iter()
+        .map(|cell| CellSettlement {
+            position: cell.position,
+            expected: cell.expected.clone(),
+            replacement: CellImage {
+                state: cell.expected.state,
+                entity: Some(cell.replacement.clone()),
+            },
+        })
+        .collect::<Vec<_>>();
+    let changes = settle_cells(world, &dimension, &cells, edits)?;
+    debug_assert!(changes.is_empty());
+    Ok(())
+}
+
+/// Settle a native-selected plain cell and the caller's exact source debit
+/// together. The placement pipeline is responsible for validating and
+/// publishing the selected native state; this function never selects a state.
+pub fn settle_placement(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    position: BlockPos,
+    before: BlockStateId,
+    after: BlockStateId,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = settlement_edits(&dimension, cells)?;
+    if edits.is_empty() || before == after || cells.iter().any(|cell| cell.position == position) {
+        return Err(ReplayError::Stale);
+    }
+    let coordinates = [position.0.x, position.0.y, position.0.z];
+    let replacement = CellImage {
+        state: after,
+        entity: None,
+    };
+    edits.push(Edit {
+        target: Target::Cell {
+            dimension: dimension.clone(),
+            pos: coordinates,
+        },
+        before: Some(
+            CellImage {
+                state: before,
+                entity: None,
+            }
+            .encode(coordinates)
+            .ok_or(ReplayError::Stale)?,
+        ),
+        after: Some(replacement.encode(coordinates).ok_or(ReplayError::Stale)?),
+    });
+    let mut cells = cells
+        .iter()
+        .map(|cell| CellSettlement {
+            position: cell.position,
+            expected: cell.expected.clone(),
+            replacement: CellImage {
+                state: cell.expected.state,
+                entity: Some(cell.replacement.clone()),
+            },
+        })
+        .collect::<Vec<_>>();
+    cells.push(CellSettlement {
+        position,
+        expected: BlockCellSnapshot {
+            state: before,
+            incarnation: 0,
+            entity: None,
+        },
+        replacement,
+    });
+    settle_cells(world, &dimension, &cells, edits)
+}
+
+fn settle_cells(
+    world: &World,
+    dimension: &str,
+    cells: &[CellSettlement],
+    edits: Vec<Edit>,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     use crate::saved_data::{self, TransferOutcome};
 
     if saved_data::external_checkpoint().is_some() {
         return Err(ReplayError::Unavailable);
     }
     let server = world.server.upgrade().ok_or(ReplayError::Unavailable)?;
-    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
-    let edits = settlement_edits(&dimension, cells)?;
     let positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
     let gate = world
         .try_entity_checkpoint()
@@ -470,7 +558,7 @@ pub fn settle_content_entities(
             let mut storage = MultiCellStorage {
                 server: &server,
                 checkpoints,
-                dimension: &dimension,
+                dimension,
                 cells,
             };
             match saved_data::commit_transfer(&path, &transfer, &mut storage) {
@@ -482,8 +570,8 @@ pub fn settle_content_entities(
             }
         })
         .ok_or(ReplayError::Unavailable)?;
-    debug_assert!(changes.is_empty());
-    result
+    drop(gate);
+    result.map(|()| changes)
 }
 
 /// Startup-only storage for physical cell transitions. Never generate an
@@ -502,12 +590,31 @@ impl CellStorage<'_> {
     ) -> Result<(Arc<World>, SyncChunk), ReplayError> {
         let world = world_for(self.server, self.root, dimension)?;
         let chunk_pos = pos.chunk_position();
-        if !world.is_in_build_limit(pos) || world.level.is_chunk_loaded(&chunk_pos) {
+        if !world.is_in_build_limit(pos) {
+            tracing::error!(
+                "transfer recovery cell {pos:?} in {dimension} is outside the build limit"
+            );
+            return Err(ReplayError::Unavailable);
+        }
+        if world.level.is_chunk_loaded(&chunk_pos) {
+            tracing::error!(
+                "transfer recovery cell {pos:?} in {dimension} has already been activated"
+            );
             return Err(ReplayError::Unavailable);
         }
         let chunk = wait(self.server, world.level.fetch_saved_chunk(chunk_pos))
-            .map_err(|_| ReplayError::Unavailable)?
-            .ok_or(ReplayError::Unavailable)?;
+            .map_err(|err| {
+                tracing::error!(
+                    "transfer recovery cannot read {chunk_pos:?} in {dimension}: {err}"
+                );
+                ReplayError::Unavailable
+            })?
+            .ok_or_else(|| {
+                tracing::error!(
+                    "transfer recovery cannot find saved chunk {chunk_pos:?} in {dimension}"
+                );
+                ReplayError::Unavailable
+            })?;
         Ok((world, chunk))
     }
 }
@@ -574,7 +681,10 @@ impl Storage for CellStorage<'_> {
             self.server,
             world.level.write_chunk_durable(chunk_pos, chunk),
         )
-        .map_err(|_| ReplayError::Unavailable)
+        .map_err(|err| {
+            tracing::error!("transfer recovery cannot persist {chunk_pos:?} in {dimension}: {err}");
+            ReplayError::Unavailable
+        })
     }
 }
 
