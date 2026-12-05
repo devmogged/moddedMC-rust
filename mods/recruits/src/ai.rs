@@ -2204,6 +2204,9 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == crate::pillagers::TARGET {
+        return crate::pillagers::goal(phase, world, mob);
+    }
     let Some(mut state) = state(mob) else {
         return false;
     };

@@ -21,6 +21,7 @@ pub mod model;
 mod noble;
 mod orders;
 mod patrols;
+mod pillagers;
 mod projectile_policy;
 mod ranged;
 mod routes;
@@ -156,6 +157,7 @@ impl Mod for Recruits {
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
+        pillagers::initialize(ai)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
         let effects = effects::require()?;
@@ -193,6 +195,7 @@ impl Mod for Recruits {
             return Err(RegistrationError::InvalidDefinition);
         };
         ai.on_goal(ai::goal)?;
+        pillagers::register(ai, reg)?;
         if config::no_damage_immunity() {
             ENTITIES
                 .get()

@@ -265,8 +265,9 @@ use pumpkin_core::entity::ai::{
         follow_parent::FollowParentGoal, leap_at_target::LeapAtTargetGoal,
         look_around::RandomLookAroundGoal, look_at_entity::LookAtEntityGoal,
         melee_attack::MeleeAttackGoal, move_towards_restriction::MoveTowardsRestrictionGoal,
-        random_swimming::RandomSwimmingGoal, revenge::RevengeGoal, swim::SwimGoal,
-        wander_around::WanderAroundGoal, zombie_attack::ZombieAttackGoal,
+        random_swimming::RandomSwimmingGoal, ranged_crossbow_attack::RangedCrossbowAttackGoal,
+        revenge::RevengeGoal, swim::SwimGoal, wander_around::WanderAroundGoal,
+        zombie_attack::ZombieAttackGoal,
     },
     target_match::TargetMatch,
 };
@@ -287,6 +288,12 @@ unsafe extern "C" fn add_native_goal(
     }
     let me = mob.get_mob_entity();
     match kind {
+        native_goal::RANGED_CROSSBOW_ATTACK => {
+            if !speed.is_finite() || speed <= 0.0 || speed > f64::from(f32::MAX) {
+                return false;
+            }
+            me.add_goal(priority, RangedCrossbowAttackGoal::new(1.0, speed as f32));
+        }
         native_goal::SWIM => me.add_goal(priority, SwimGoal::default()),
         native_goal::LOOK_AROUND => me.add_goal(priority, RandomLookAroundGoal::default()),
         native_goal::LOOK_AT_ENTITY => {

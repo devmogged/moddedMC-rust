@@ -4,6 +4,7 @@ use crate::model::Class;
 
 #[derive(Default)]
 struct Settings {
+    pillagers: crate::pillagers::Rules,
     factions: FactionRules,
     payment: PaymentRules,
     require_arrows: bool,
@@ -237,6 +238,7 @@ fn parse(text: &str) -> Option<Settings> {
     let value: serde_json::Value = serde_json::from_str(text).ok()?;
     let object = value.as_object()?;
     let mut settings = Settings {
+        pillagers: crate::pillagers::Rules::parse(object)?,
         claims: crate::claims::ClaimConfig::parse(object)?,
         patrols: crate::patrols::PatrolConfig::parse(object)?,
         require_arrows: match object.get("RangedRecruitsNeedArrowsToShoot") {
@@ -466,6 +468,12 @@ pub(crate) fn pillager_friendly_fire() -> bool {
     SETTINGS
         .get()
         .is_none_or(|s| !s.disable_pillager_friendly_fire)
+}
+
+pub(crate) fn pillagers() -> crate::pillagers::Rules {
+    SETTINGS
+        .get()
+        .map_or_else(crate::pillagers::Rules::default, |s| s.pillagers)
 }
 
 pub(crate) fn arrow_cleaning() -> bool {
