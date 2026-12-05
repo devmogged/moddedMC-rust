@@ -230,6 +230,28 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   finished package to transfer intact only after the outward animation, with
   its address and payload unchanged. Repeat after restart and with a full
   receiving inventory. Compare the released animation in a real client.
+  Packager/Re-Packager hatch, tray and package projection now follows the
+  release animation curves and reconstructs transient displays from saved
+  block data. Headless lifecycle scenario passed; graphical fixture
+  [packager visuals](../tests/client/create-logistics-packager-visuals.txt)
+  checks actual redstone output, partial models, sounds, restart and cleanup.
+  Corrected outward fixture passed 93/93 actual-client steps, including
+  both timed sounds, exact package extraction, restart and display cleanup.
+  Inspected captures show moving/settled package projection but near-black
+  machine bodies in daylight; visual acceptance remains open (#1978, #2014).
+  [Strict lighting fixture](../tests/client/create-logistics-packager-lighting.txt)
+  verifies the actual exterior-light marker and extracted skylight of each
+  part and body. The independent mod-part diagnostic passed 48/48: hatch and
+  tray sample 15 in daylight, 0 enclosed, 15 after reopening and restart.
+  The integrated host carrying #2014 and recipe discovery now passes the full
+  fixture 55/55, repeated on the rebuilt current-base archive: body, hatch and
+  tray extract skylight 15 in daylight, 0 enclosed, and 15 after reopening
+  and restart. Both captured frames show textured machine geometry. Refreshed
+  outward (93/93) and inward (68/68) real-client scenarios also pass on the
+  same rebuilt archive. The inward active frame clearly shows the package,
+  open hatch and tray; the outward camera shows lit frames and the retained
+  Re-Packager box, with adjacent chests partly obscuring the moving box.
+  Exact release reference-video comparison remains separate.
 
 - **[review]** Place Packagers facing a chest from each of the six directions and power them.
   Expect the correct model orientation, a package appearing at the front after
@@ -237,6 +259,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
 - **[review]** Use an addressed package on a second Packager with a destination chest.
   Expect the inward animation, the original item components and counts in the
   chest, and no duplicate package. Restart before pickup and repeat.
+  Dedicated [inward animation fixture](../tests/client/create-logistics-packager-inward.txt)
+  exercises survival interaction, the visible inserted box, exact payload,
+  both sounds, settled display state and restart. Actual client passed 68/68
+  steps, including exact diamond/emerald payload and no duplicate package.
+  Inspected active/restart captures still show a near-black machine body.
 - **[auto]** Send fragmented orders through a Re-Packager. Expect incomplete orders to remain
   in the input chest, completed orders to emerge in packages with their original
   destination, and recipe packages to preserve their grid layout.
