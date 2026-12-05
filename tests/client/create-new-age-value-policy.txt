@@ -1,0 +1,94 @@
+# New Age 1.2.0: motor and street-light settings require a wrench;
+# extensions allow an empty hand. The actual released scroll board is tracked
+# separately from this provider-dispatch regression.
+seed 576
+area -8 145 -6 8 158 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -6 8 156 6 minecraft:air
+cmd fill -8 148 -6 8 148 6 minecraft:smooth_stone
+cmd setblock -3 149 0 create_new_age:basic_motor[facing=north]
+cmd setblock 0 149 0 create_new_age:advanced_motor_extension[facing=north]
+cmd setblock 3 149 0 create_new_age:street_light[light_level=0,mode=inert]
+cmd fill -3 149 1 0 150 2 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+cmd data merge block -3 149 0 {ScrollValue:16}
+cmd data merge block 0 149 0 {ScrollValue:100,stressMultiplier:1.0f}
+cmd data merge block 3 149 0 {ScrollValue:7}
+cmd item replace entity TestClient hotbar.1 with create:wrench
+client hotbar_select {"slot":0}
+# Motor: identical aim, different selected item.
+cmd tp TestClient -2.5 151 1.5
+client camera {"pos":[-2.5,151,1.5],"yaw":180,"pitch":65}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[-2.5,149.78125,0.5625]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,149,0]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block -3 149 0 ScrollValue
+expect block data: 16$
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Rotation speed (RPM)"}
+client screenshot {"name":"new-age-motor-wrench-policy"}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+# Extension: open with an empty hand and choose a quantized value.
+cmd tp TestClient 0.5 151 1.5
+client camera {"pos":[0.5,151,1.5],"yaw":180,"pitch":65}
+client-step 20 wait_ticks {"ticks":20}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.84375,0.4375]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stress multiplier (%)"}
+client screenshot {"name":"new-age-extension-empty-hand-policy"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 0 149 0 ScrollValue
+expect block data: 8$
+# Street light: empty hand must not change the level or open a dialog.
+cmd tp TestClient 3.5 149 4.5
+client camera {"pos":[3.5,149,4.5],"yaw":180,"pitch":15.9}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[3.5,149.5625,0.78125]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 3 149 0 ScrollValue
+expect block data: 7$
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Light level"}
+client screenshot {"name":"new-age-light-wrench-policy"}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 149 0 ScrollValue
+expect block data: 8$
+cmd data get block -3 149 0 ScrollValue
+expect block data: 16$
+cmd data get block 3 149 0 ScrollValue
+expect block data: 7$
+client disconnect
+stop

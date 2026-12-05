@@ -1322,35 +1322,16 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Pass;
     }
     let Some(stack) = context.stack.read() else {
-        // Same stock-client adjustment convention as Create's speed controller.
-        if !context.main_hand || !context.player.is_some_and(|p| p.may_build()) {
-            return BlockUseResult::Pass;
+        // Only extensions accept empty-hand value input in the release.
+        if motor_block && !motor {
+            if context.with_item && context.main_hand && !context.sneaking {
+                return BlockUseResult::TryEmptyHand;
+            }
+            if crate::value_settings::open_empty(context) {
+                return BlockUseResult::Success;
+            }
         }
-        let result = if motor_block {
-            let Some(increase) =
-                crate::motors::adjustment(content, context.state, context.face, context.hit)
-            else {
-                return BlockUseResult::Pass;
-            };
-            crate::motors::adjust(
-                content,
-                context.world,
-                context.position,
-                increase,
-                context.sneaking,
-            )
-        } else if light && (2..=5).contains(&context.face) {
-            let coordinate = context.hit[if context.face < 4 { 0 } else { 2 }];
-            let increase = (coordinate >= 0.5) == matches!(context.face, 3 | 4);
-            adjust_light(content, context.world, context.position, increase)
-        } else {
-            return BlockUseResult::Pass;
-        };
-        if let Some(label) = result {
-            context.action_bar(&label);
-            return BlockUseResult::Success;
-        }
-        return BlockUseResult::Fail;
+        return BlockUseResult::Pass;
     };
     let Some(info) = STACKS.get().and_then(|stacks| stacks.info(&stack)) else {
         return BlockUseResult::Pass;
@@ -1466,36 +1447,6 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
     } else {
         BlockUseResult::Fail
     }
-}
-
-fn adjust_light(content: Content, world: World<'_>, pos: Pos, increase: bool) -> Option<String> {
-    let snapshot = world.entity_snapshot(pos)?;
-    let state = light_selector(snapshot.state)?;
-    let mut tag = fastnbt::from_bytes::<Tag>(&snapshot.nbt).ok()?;
-    let old = match tag.get("ScrollValue") {
-        Some(Value::Int(n)) => (*n).clamp(0, 15),
-        _ => 15,
-    };
-    let next = (old + if increase { 1 } else { -1 }).clamp(0, 15);
-    tag.insert("ScrollValue".into(), Value::Int(next));
-    let bytes = fastnbt::to_bytes(&tag).ok()?;
-    // The released callback updates the visible light immediately if energy is available.
-    let target = if matches!(tag.get("energy"), Some(Value::Long(n)) if *n > 0) {
-        let mode = if state.contains("mode=pull") {
-            "pull"
-        } else {
-            "inert"
-        };
-        content.state(&format!("{LIGHT}[light_level={next},mode={mode}]"))?
-    } else {
-        snapshot.state
-    };
-    let committed = if target == snapshot.state {
-        world.compare_entity(pos, &snapshot, &bytes)
-    } else {
-        world.compare_replace_entity(pos, &snapshot, target, Some(&bytes))
-    };
-    committed.then(|| format!("Light level {next}"))
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {

@@ -3,6 +3,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{self, Content, EntitySnapshot, World},
+    interaction::UseBlock,
     services::{self, create_value_settings as api},
 };
 use std::{
@@ -12,7 +13,7 @@ use std::{
 };
 
 type Tag = HashMap<String, Value>;
-static SETTINGS: OnceLock<api::ValueSettings> = OnceLock::new();
+static SETTINGS: OnceLock<api::ValueSettingsV2> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 const IDS: [&str; 6] = [
     "basic_motor",
@@ -32,7 +33,7 @@ const NORMALS: [[f32; 3]; 6] = [
 ];
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    let _ = SETTINGS.set(api::require()?);
+    let _ = SETTINGS.set(api::require_v2()?);
     let _ = CONTENT.set(content::require()?);
     Ok(())
 }
@@ -50,11 +51,22 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             &format!("create_new_age:{id}"),
             key,
             label,
+            if matches!(tier, 3..=4) {
+                0
+            } else {
+                api::REQUIRE_WRENCH
+            },
             read,
             write,
         )?;
     }
     Ok(())
+}
+
+pub(crate) fn open_empty(context: &UseBlock<'_>) -> bool {
+    SETTINGS
+        .get()
+        .is_some_and(|settings| settings.open_empty(context))
 }
 
 fn hit(tier: usize, facing: usize, face: usize, point: [f32; 3]) -> bool {
