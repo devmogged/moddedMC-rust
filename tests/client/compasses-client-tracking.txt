@@ -1,5 +1,7 @@
 # Real 26.3 Survival crafting for both compasses using the installed recipe datapack.
 seed 42
+config-file ../scenarios/compasses-fixtures/durability/config/naturescompass.json compasses/naturescompass.json
+config-file ../scenarios/compasses-fixtures/durability/config/explorerscompass.json compasses/explorerscompass.json
 area -8 146 -8 8 159 8
 properties gamemode=survival
 properties save-player-data=true
@@ -111,6 +113,15 @@ tick 180
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker".target.dimension
 expect following entity data: "minecraft:overworld"
 client screenshot {"name":"explorer-compass-tracking"}
+client open_screen {"screen":"inventory"}
+client read_screen {"bar_slot":43}
+client assert_result {"pointer":"/slots/43/bar/visible","equals":true}
+client assert_result {"pointer":"/slots/43/bar/width","equals":7}
+client read_screen {"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar/visible","equals":true}
+client assert_result {"pointer":"/slots/36/bar/width","equals":9}
+client screenshot {"name":"compass-wear-bars"}
+client close_screen
 client disconnect
 restart
 client reconnect
@@ -124,5 +135,13 @@ client camera {"pos":[0.5,150,-2.5],"yaw":90,"pitch":-12}
 client hotbar_select {"slot":7}
 client-step 20 wait_ticks {"ticks":16}
 client screenshot {"name":"nature-compass-after-restart"}
+client open_screen {"screen":"inventory"}
+client read_screen {"bar_slot":43}
+client assert_result {"pointer":"/slots/43/bar/visible","equals":true}
+client assert_result {"pointer":"/slots/43/bar/width","equals":7}
+client read_screen {"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar/visible","equals":true}
+client assert_result {"pointer":"/slots/36/bar/width","equals":9}
+client close_screen
 client assert_no_render_errors
 stop
