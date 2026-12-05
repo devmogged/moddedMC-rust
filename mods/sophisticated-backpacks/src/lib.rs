@@ -6140,6 +6140,10 @@ fn defaults(
             Value::Compound(HashMap::from([
                 ("slot".into(), Value::String("chest".into())),
                 (
+                    "asset_id".into(),
+                    Value::String("sophisticatedbackpacks:backpack".into()),
+                ),
+                (
                     "equip_sound".into(),
                     Value::String("minecraft:item.armor.equip_leather".into()),
                 ),
@@ -6794,6 +6798,39 @@ mod tests {
             )])))
         );
         assert_eq!(ordinary["components"], Value::Compound(components));
+    }
+    #[test]
+    fn worn_backpacks_have_equipment_assets_and_all_tier_models() {
+        let defaults = stack_fields(&defaults("minecraft:paper", true, false).unwrap()).unwrap();
+        let Value::Compound(components) = &defaults["components"] else {
+            panic!("missing components");
+        };
+        let Value::Compound(equippable) = &components["minecraft:equippable"] else {
+            panic!("missing equippable");
+        };
+        assert_eq!(
+            equippable["asset_id"],
+            Value::String("sophisticatedbackpacks:backpack".into())
+        );
+        let armor: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/assets/sophisticatedbackpacks/moddedmc/armor.json"
+        ))
+        .unwrap();
+        let parts: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/assets/sophisticatedbackpacks/moddedmc/display_parts.json"
+        ))
+        .unwrap();
+        for (name, _, _, _) in TIERS {
+            let definition = &armor[name];
+            assert_eq!(definition["items"][1], format!("{NS}{name}"));
+            for part in definition["item_parts"].as_array().unwrap() {
+                let id = part["model"].as_str().unwrap();
+                let name = id
+                    .strip_prefix("sophisticatedbackpacks:moddedmc/parts/")
+                    .unwrap();
+                assert!(parts[name]["model"]["model"].is_string());
+            }
+        }
     }
     #[test]
     fn gold_backpack_extends_piglin_safe_armor() {

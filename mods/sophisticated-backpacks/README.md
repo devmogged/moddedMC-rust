@@ -9,6 +9,10 @@ semantics were checked against SophisticatedCore 26.3-1.5.44
 dependency range. Upstream code and assets are
 all rights reserved; this crate contains independently written Rust and
 uses vanilla item models.
+The companion's chest armor layer additionally renders independent backpack
+geometry using vanilla textures. Its body and trim use the backpack's saved
+dye colors (including legacy keys), and the buckle distinguishes the six tiers.
+Original upstream geometry and textures are not distributed.
 
 Right-click a backpack in hand to initialize and open it. The companion
 B action checks the chest, offhand and then main inventory. On hosts with

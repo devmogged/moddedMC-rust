@@ -365,6 +365,9 @@ Put `minecraft:air` in its three unused slots. Each part references a pack
 item model from `display_parts.json` and accepts an `offset` in blocks,
 `yaw` in degrees, and a `pivot` and `spin_x` in degrees per tick for
 rotation around the model's X axis. Parts follow the humanoid's pose.
+An optional ordered list of `tint_keys` (up to four namespaced custom-data
+integer keys) supplies the worn stack's first present RGB color to the part's
+`minecraft:dye` item tint. Otherwise the model's tint default is used.
 
 An optional `air_bar` object displays the remaining air on the item stack.
 It reads `data_key` from the stack's custom data and uses the `base` capacity
