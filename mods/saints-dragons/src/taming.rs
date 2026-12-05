@@ -1466,6 +1466,20 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         return;
     };
     if crate::combat::flexing(mob) {
+        if let Some(
+            kind @ (crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"),
+        ) = mobs.kind(mob)
+        {
+            crate::rider_flight::hold_locked(
+                kind,
+                mob.id(),
+                rider.id(),
+                tick_count(),
+                view.on_ground,
+                mob.water_contact()
+                    .is_some_and(|(water, _, lava)| water || lava),
+            );
+        }
         mob.change(&EntityChange {
             mask: SET_MOTION,
             motion: [0.0; 3],
@@ -1538,6 +1552,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     if locked {
         if mobs.kind(mob) == Some("saintsdragons:raevyx") {
             crate::rider_flight::hold_locked(
+                "saintsdragons:raevyx",
                 mob.id(),
                 rider.id(),
                 tick_count(),
@@ -1594,6 +1609,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         if locked {
             // Keep the explicit flight state through ability movement locks.
             crate::rider_flight::hold_locked(
+                "saintsdragons:ignivorus",
                 mob.id(),
                 rider.id(),
                 tick_count(),
