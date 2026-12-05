@@ -189,7 +189,7 @@ unsafe extern "C" fn spawn(
     commit(world, Vector3::new(x, y, z), stacks, archive, guard, None).is_some()
 }
 
-pub(crate) fn commit_frame(
+pub fn commit_frame(
     frame: &ItemFrameEntity,
     owner: &str,
     expected: &[u8],

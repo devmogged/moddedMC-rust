@@ -111,6 +111,7 @@ impl Mod for Lootr {
         moddedmc_api::block_physics::require()?.require_state_predicates()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HeldBlockUse)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;

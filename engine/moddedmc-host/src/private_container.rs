@@ -85,7 +85,7 @@ fn owned_source(entity: &dyn EntityBase) -> Option<(String, Source)> {
     }
 }
 
-pub(crate) fn matches_frame_source(frame: &ItemFrameEntity, owner: &str, expected: &[u8]) -> bool {
+pub fn matches_frame_source(frame: &ItemFrameEntity, owner: &str, expected: &[u8]) -> bool {
     frame.private_source().is_some_and(|(actual, item)| {
         actual == owner
             && encode(&Source::Frame(item)).is_some_and(|(_, bytes)| bytes.as_ref() == expected)

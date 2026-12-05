@@ -479,7 +479,11 @@ mod tests {
             Some(false)
         );
         let mut shard = load_or_init(&mut store, index).unwrap();
-        let stack = vec![1, 2, 3];
+        let stack = fastnbt::to_bytes(&std::collections::HashMap::from([
+            ("id", fastnbt::Value::String("minecraft:diamond".into())),
+            ("count", fastnbt::Value::Int(1)),
+        ]))
+        .unwrap();
         let id = shard
             .archive
             .open_native(&native, [1; 16], MAX_ID, || Some(vec![Some(stack.clone())]))

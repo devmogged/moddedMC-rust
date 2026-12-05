@@ -169,6 +169,8 @@ mod tests {
                 "lootr:oxidized_copper_chest",
                 "lootr:shulker_opened",
                 "lootr:pot_opened",
+                "lootr:sand_brushed",
+                "lootr:gravel_brushed",
             ]
         );
         assert!(ids.iter().all(|id| TRIGGERS.contains(id)));

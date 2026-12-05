@@ -56,7 +56,12 @@ pub(super) fn used(runtime: Runtime, ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     };
     match brush(runtime, ctx, actor, &stack) {
-        Some(()) => BlockUseResult::Consume,
+        Some(()) => {
+            if runtime.api.mobs.game_mode(actor) != Some(3) {
+                ctx.start_held_block_use();
+            }
+            BlockUseResult::Consume
+        }
         None => BlockUseResult::Fail,
     }
 }
