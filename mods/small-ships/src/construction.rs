@@ -370,20 +370,54 @@ fn affordable(recipe: &[u32; 6], available: [u32; 5], creative: bool) -> bool {
             .all(|(&need, have)| have >= need)
 }
 
-pub fn quote(wood: usize, creative: bool, stock: &Stock) -> Option<String> {
+fn ingredient_value(ingredient: &Ingredient, tags: impl Fn(&str, &str) -> bool) -> u64 {
+    let unit = match (ingredient.item.as_deref(), ingredient.tag.as_deref()) {
+        (_, Some("minecraft:planks")) => 1,
+        (_, Some("minecraft:logs")) => 4,
+        (Some("minecraft:iron_nugget"), _) => 1,
+        (Some("minecraft:iron_ingot"), _) => 9,
+        (Some("minecraft:iron_block"), _) => 81,
+        (Some(item), _) if tags("minecraft:planks", item) => 1,
+        (Some(item), _) if tags("minecraft:logs", item) => 4,
+        _ => 0,
+    };
+    u64::from(ingredient.count) * unit
+}
+
+fn ordered_kinds(recipes: &Recipes, tags: impl Fn(&str, &str) -> bool) -> [usize; TYPES.len()] {
+    let mut kinds = std::array::from_fn(|i| i);
+    kinds.sort_by_key(|&i| {
+        recipes[i].as_ref().map_or_else(
+            || u64::from(RECIPES[i][0] + RECIPES[i][3] + 9 * RECIPES[i][4]),
+            |recipe| {
+                recipe
+                    .ingredients
+                    .iter()
+                    .map(|ingredient| ingredient_value(ingredient, &tags))
+                    .sum()
+            },
+        )
+    });
+    kinds
+}
+
+pub fn quote(wood: usize, creative: bool, stock: &Stock) -> Option<(String, [usize; TYPES.len()])> {
     if !selectable(wood, creative, stock) {
         return None;
     }
     let available = materials(wood, stock)?;
+    let generation = API.get().map(|(resources, _, _)| resources.generation());
     let recipes = overrides()?;
     let name = WOODS[wood];
     let mut body = format!(
-        "Default construction quotes: {name}. Main inventory: {} planks, {} white wool, {} string, {} iron nuggets, {} iron ingots.",
+        "Construction quotes: {name}. Main inventory: {} planks, {} white wool, {} string, {} iron nuggets, {} iron ingots.",
         available[0], available[1], available[2], available[3], available[4]
     );
-    let mut kinds: [usize; TYPES.len()] = std::array::from_fn(|i| i);
     // Release sorts by plank-equivalent wood plus nugget-equivalent iron.
-    kinds.sort_by_key(|&i| RECIPES[i][0] + RECIPES[i][3] + 9 * RECIPES[i][4]);
+    let kinds = ordered_kinds(&recipes, |tag, id| {
+        API.get()
+            .is_some_and(|(_, tags, _)| tags.contains("item", tag, id))
+    });
     let config = crate::config::get();
     for kind in kinds {
         if !config.buildable(kind) {
@@ -443,7 +477,8 @@ pub fn quote(wood: usize, creative: bool, stock: &Stock) -> Option<String> {
     body.push_str(
         "\nChoose a hull to start construction; the yard checks the water site and inventory again.",
     );
-    Some(body)
+    (generation == API.get().map(|(resources, _, _)| resources.generation()))
+        .then_some((body, kinds))
 }
 
 #[cfg(test)]
@@ -474,7 +509,7 @@ mod tests {
             materials(0, &stock).unwrap(),
             false
         ));
-        let body = quote(0, false, &stock).unwrap();
+        let (body, _) = quote(0, false, &stock).unwrap();
         assert!(body.contains("cog: 192 oak planks, 24 white wool, 12 string, 48 iron nuggets; 3600 ticks (materials available)"));
         assert!(body.contains("brigg: 240 oak planks, 48 white wool, 24 string, 8 iron ingots; 4200 ticks (materials missing)"));
         assert!(TYPES.iter().all(|kind| body.contains(&format!("{kind}:"))));
@@ -489,9 +524,19 @@ mod tests {
         assert!(
             quote(10, true, &stock)
                 .unwrap()
+                .0
                 .contains("creative: no materials, 0 ticks")
         );
         assert!(!selectable(WOODS.len(), true, &stock));
+    }
+
+    #[test]
+    fn live_recipe_values_sort_hulls_using_wood_and_iron_only() {
+        let mut recipes: Recipes = std::array::from_fn(|_| None);
+        recipes[0] = Some(serde_json::from_str(r#"{"ingredients":[{"tag":"minecraft:logs","count":2},{"item":"minecraft:iron_block"},{"item":"other:plank","count":2},{"item":"minecraft:string","count":1000}]}"#).unwrap());
+        recipes[6] = Some(serde_json::from_str(r#"{"ingredients":[]}"#).unwrap());
+        let tags = |tag: &str, id: &str| tag == "minecraft:planks" && id == "other:plank";
+        assert_eq!(ordered_kinds(&recipes, tags), [6, 0, 3, 2, 4, 5, 1]);
     }
 
     #[test]

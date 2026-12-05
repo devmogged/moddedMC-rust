@@ -322,6 +322,18 @@ impl Ship {
         self.obstacle_hold -= self.obstacle_hold.signum();
     }
 
+    /// No self-propelled motion or rudder/canvas input while grounded, towed
+    /// or locked for dockyard service. Keep transient timers running.
+    pub fn suspend_propulsion(&mut self, has_helm: bool) {
+        self.speed = 0.;
+        self.rudder = 0.;
+        self.sail_cooldown = self.sail_cooldown.saturating_sub(1);
+        self.tick_obstacle_hold();
+        if !has_helm {
+            self.sail = 0;
+        }
+    }
+
     // Ship.java:2193-2194 ignores contacts below this speed in either direction.
     pub fn stop_against_obstacle(&mut self) -> bool {
         if self.speed.abs() < 0.0001 {
@@ -540,6 +552,24 @@ mod tests {
         assert_eq!(ship.yaw, yaw);
         assert!(ship.speed > 0.);
         ship.advance(None, 0);
+        assert_eq!(ship.sail, 0);
+    }
+
+    #[test]
+    fn suspended_drive_does_not_turn_or_change_canvas_with_a_helm() {
+        let mut ship = Ship::new(0, 0, 45.).unwrap();
+        ship.sail = 3;
+        ship.speed = 0.3;
+        ship.rudder = 1.;
+        ship.sail_cooldown = 2;
+        ship.obstacle_hold = -2;
+        ship.suspend_propulsion(true);
+        assert_eq!(
+            (ship.speed, ship.rudder, ship.yaw, ship.sail),
+            (0., 0., 45., 3)
+        );
+        assert_eq!((ship.sail_cooldown, ship.obstacle_hold), (1, -1));
+        ship.suspend_propulsion(false);
         assert_eq!(ship.sail, 0);
     }
 

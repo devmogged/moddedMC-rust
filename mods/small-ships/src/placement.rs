@@ -91,8 +91,32 @@ pub(crate) fn aimed(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
     }
     let t = nearest?;
     let hit = std::array::from_fn(|i| from[i] + direction[i] * 5. * t);
-    let (_, entity) = world.raycast(from, hit, Some(player.id()))?;
-    entity.is_none().then_some(hit)
+    // ShipItem follows BoatItem: only a pickable entity containing the eye
+    // prevents placement. Crossing another entity farther along the ray is
+    // not a veto; final hull occupancy is checked separately.
+    let player_body = player.body()?;
+    let min = std::array::from_fn(|i| player_body.min[i] + (direction[i] * 5.).min(0.) - 1.);
+    let max = std::array::from_fn(|i| player_body.max[i] + (direction[i] * 5.).max(0.) + 1.);
+    for id in api
+        .entities
+        .entities_matching(world, min, max, player.id(), 0)
+    {
+        let blocks = api.entities.with_entity(world, id, |entity| {
+            if !entity.is_pickable()? {
+                return Some(false);
+            }
+            let bounds = entity.body()?;
+            Some(contains_eye(from, bounds.min, bounds.max))
+        })??;
+        if blocks {
+            return None;
+        }
+    }
+    Some(hit)
+}
+
+fn contains_eye(eye: [f64; 3], min: [f64; 3], max: [f64; 3]) -> bool {
+    (0..3).all(|i| eye[i] >= min[i] && eye[i] < max[i])
 }
 
 fn body(ship: &Ship, p: [f64; 3], below: f64, above: f64) -> Option<CollisionBox> {
@@ -371,6 +395,18 @@ fn desired_vertical(y: f64, surface: Option<f64>) -> f64 {
     surface.map_or(-0.2, |surface| (surface - y).clamp(-0.2, 0.2))
 }
 
+/// The actor rests at the fluid surface, so sample the immersed strip just
+/// below the origin rather than requiring its origin block to be water.
+/// Water farther below a falling hull must not enable propulsion in midair.
+pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Option<bool> {
+    let bounds = body(ship, position, -0.25, 0.1)?;
+    let inspection =
+        API.get()?
+            .volumes
+            .inspect(world, bounds.min, bounds.max, f64::from(ship.yaw), &[])?;
+    Some(inspection.water_volume > 1e-6)
+}
+
 /// Bounded vertical movement at the actual water surface. Sweep the proposed
 /// displacement and settle at the last unobstructed height rather than
 /// tunnelling through a quay or freezing a hull over a lowered water level.
@@ -404,6 +440,15 @@ pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3]) -> Option<f64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placement_veto_only_contains_the_eye() {
+        let min = [0., 0., 0.];
+        let max = [1., 2., 1.];
+        assert!(contains_eye([0.5, 1.6, 0.5], min, max));
+        assert!(!contains_eye([0.5, 1.6, 1.], min, max));
+        assert!(!contains_eye([0.5, 1.6, -1.], min, max));
+    }
 
     #[test]
     fn placement_clips_partial_blocks_and_immersion_moves_toward_surface() {
