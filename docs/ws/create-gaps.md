@@ -518,8 +518,21 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `logistics_factory::linked_gauge_status` exposes ordered exact filter stacks,
   quantities, demand, promises, satisfaction and release status colors to #71;
   display formatting and official-client verification remain separate. Unloaded-peer
-  cleanup, crafting UI (live recipe discovery dependency #1017), exact indicator animation
+  cleanup, exact graphical crafting UI, exact indicator animation
   and exact promise accounting across aliased inventories/unloads remain pending.
+  The Factory Gauge editor consumes the merged #1017 live crafting discovery
+  interface. It applies the released centered 3x3 arrangement including empty
+  slots, exact ingredient quantities and recipe output count. The guarded
+  activation/deactivation and stale source-filter rejection are covered by
+  `create-logistics-factory-crafting.txt`: two oak planks are ordered for
+  four sticks, positions 1 and 4 persist across restart, and the addressed
+  package carries the sparse recipe context. The changed-crate gate passed
+  415 tests; server artifact SHA-256
+  `34C9DDA98D3D60F1370AB0584C4877ABAD9B42FA1DCD6233E54A16516908F09C`,
+  Create archive `7D33B7F7ED67636A31E1AE65BA2506ED6211C466554BC5B242A10CF039D71BB7`.
+  The real-client fixture is present but its first attempt was blocked by the
+  occupied graphical slot. The current editor uses a textual grid; the exact
+  released item-grid screen remains open.
   Factory Gauge satisfaction now plays both released confirmation sounds at
   their configured volume and pitch, only on a positive-demand false-to-true
   storage transition after the state commit. Fresh/restart

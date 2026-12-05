@@ -1,0 +1,66 @@
+# Activate the real recipe via the Factory Gauge dialog, persist and deactivate.
+seed 12345
+area -6 145 -6 8 155 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 8 149 8 minecraft:smooth_stone
+cmd fill -6 150 -6 8 155 8 minecraft:air
+cmd setblock -2 150 0 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 0 150 0 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+tick 20
+cmd data merge block -2 150 0 {bottom_left:{Freq:[I;1,2,3,4],Filter:{id:"minecraft:oak_planks",count:1},UpTo:1b,FilterAmount:0,Targeting:[{pos:[I;0,150,0],slot:"bottom_left"}]}}
+cmd data merge block 0 150 0 {bottom_left:{Freq:[I;5,6,7,8],Filter:{id:"minecraft:stick",count:1},UpTo:1b,FilterAmount:0,RecipeOutput:1,TargetedBy:[{position:{pos:[I;-2,150,0],slot:"bottom_left"},amount:7,arrow_bending:-1}]}}
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+client camera {"pos":[0.25,150,3.5],"yaw":180,"pitch":30}
+client wait_chunks
+client look_at {"pos":[0.25,150.125,0.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Factory Gauge"}
+client screenshot {"name":"factory-crafting-before"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+cmd data get block 0 150 0 bottom_left.RecipeOutput
+expect following block data: 4$
+cmd data get block 0 150 0 bottom_left.TargetedBy[0].amount
+expect following block data: 2$
+cmd data get block 0 150 0 bottom_left.Craft[1].id
+expect following block data: "minecraft:oak_planks"$
+cmd data get block 0 150 0 bottom_left.Craft[4].id
+expect following block data: "minecraft:oak_planks"$
+cmd data get block 0 150 0 bottom_left.Craft[8].id
+expect following block data: "minecraft:air"$
+client screenshot {"name":"factory-crafting-active"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[0.25,150,3.5],"yaw":180,"pitch":30}
+client wait_chunks
+client look_at {"pos":[0.25,150.125,0.75]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Factory Gauge"}
+cmd data get block 0 150 0 bottom_left.RecipeOutput
+expect following block data: 4$
+cmd data get block 0 150 0 bottom_left.Craft[4].id
+expect following block data: "minecraft:oak_planks"$
+client screenshot {"name":"factory-crafting-restarted"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+cmd data get block 0 150 0 bottom_left.Craft
+expect Found no elements matching
+client screenshot {"name":"factory-crafting-disabled"}
+client close_screen
+client assert_no_render_errors
+stop
