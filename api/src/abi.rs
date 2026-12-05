@@ -886,7 +886,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, is_arthropod), 672);
         assert_eq!(offset_of!(EntitiesV1, display_name), 680);
         assert_eq!(offset_of!(EntitiesV1, on_ground_spawn_position), 688);
-        assert_eq!(size_of::<EntitiesV1>(), 696);
+        assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 696);
+        assert_eq!(offset_of!(EntitiesV1, trace_motion), 704);
+        assert_eq!(size_of::<EntitiesV1>(), 712);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2501,6 +2503,18 @@ pub struct EntitiesV1 {
     pub display_name: unsafe extern "C" fn(EntityRef, Sink) -> bool,
     /// Vanilla ON_GROUND placement for a vanilla entity type at a loaded position.
     pub on_ground_spawn_position: unsafe extern "C" fn(WorldRef, Str, Pos) -> bool,
+    /// Native vertical collision flag: 1 true, 0 false, -1 unknown.
+    pub entity_vertical_collision: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Read-only sweep along current motion with a borrowed entity filter.
+    /// Returns 0 miss, 1 block (position and face), 2 entity (ID), -1 invalid.
+    pub trace_motion: unsafe extern "C" fn(
+        EntityRef,
+        *const c_void,
+        ProjectileFilter,
+        *mut Pos,
+        *mut u8,
+        *mut i32,
+    ) -> i32,
 }
 
 #[repr(C)]
@@ -5356,6 +5370,8 @@ pub struct FishBucketsV1 {
     pub size: usize,
     /// Associate a staged COD_BUCKET-carried item and a staged fish-carried mob.
     pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
+    /// Associate a staged LAVA_BUCKET-carried item and a staged fish-carried mob.
+    pub bind_lava: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
 }
 
 pub const SPAWN_EGGS: &str = "moddedmc:spawn_eggs";
@@ -7306,6 +7322,8 @@ pub struct EquipmentV1 {
     pub on_blocking_hit: unsafe extern "C" fn(Reg, Str, bool, BlockingHitFn) -> i32,
     /// Native zero-partial-tick attack strength, or -1 for an invalid player.
     pub attack_strength: unsafe extern "C" fn(EntityRef) -> f64,
+    /// Damage a player's live shield-capable active hand using native item wear.
+    pub damage_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
 }
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
@@ -7402,7 +7420,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, living_use_details), 144);
         assert_eq!(offset_of!(EquipmentV1, on_blocking_hit), 152);
         assert_eq!(offset_of!(EquipmentV1, attack_strength), 160);
-        assert_eq!(size_of::<EquipmentV1>(), 168);
+        assert_eq!(offset_of!(EquipmentV1, damage_active_shield), 168);
+        assert_eq!(size_of::<EquipmentV1>(), 176);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);

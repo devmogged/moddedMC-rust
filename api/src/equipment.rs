@@ -514,6 +514,29 @@ impl Equipment {
         (0.0..=1.0).contains(&strength).then_some(strength)
     }
 
+    pub fn require_damage_active_shield(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, damage_active_shield))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.damage_active_shield",
+                version: 1,
+            })
+    }
+
+    /// Award the shield-use statistic and apply native durability to the active
+    /// shield in either hand. Returns false if there is no matching active shield.
+    pub fn damage_active_shield(self, player: Entity<'_>, amount: u32) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, damage_active_shield))
+        else {
+            return false;
+        };
+        // SAFETY: the checked function borrows the player during this call.
+        unsafe { ((&raw const (*api).damage_active_shield).read())(player.raw(), amount) }
+    }
+
     pub fn require_spawn_equipment(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EquipmentV1, roll_spawn_equipment))
