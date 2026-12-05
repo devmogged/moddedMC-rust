@@ -65,7 +65,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   released damage-scaled hull time and 80 ticks for damaged canvas, and
   debit both materials in one job. Hull repair costs cap missing health
   at the hull maximum, including zero-health and sinking hulls.
-  Wool may be supplied in any color. Finished removal refunds now use the
+  Sail repairs resolve the live wool item tag, allocating both repair rows
+  together without reusing materials across overlapping tags. Finished removal refunds now use the
   host's journaled block-output transaction to replace the yard record and
   publish each legal stack together; a rejected output remains pending.
   Payment, reservation and actor completion still use the live transaction

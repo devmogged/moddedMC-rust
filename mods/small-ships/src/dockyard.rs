@@ -153,30 +153,18 @@ fn service_quote(
             if hull.is_none() && !sails {
                 return None;
             }
-            let mut costs = Vec::new();
-            let mut ticks = 160;
-            if let Some((planks, nuggets, hull_ticks)) = hull {
-                costs.extend([
-                    (format!("minecraft:{}_planks", WOODS[ship.wood]), planks),
-                    ("minecraft:iron_nugget".into(), nuggets),
-                ]);
-                ticks = hull_ticks;
-            }
-            if sails {
-                ticks += 80;
-                let mut remaining = (missing / 5.).ceil() as u32;
-                for color in crate::ship::SAIL_COLORS {
-                    let item = format!("minecraft:{color}_wool");
-                    let count = remaining.min(stock.get(&item).copied().unwrap_or(0));
-                    if count > 0 {
-                        costs.push((item, count));
-                        remaining -= count;
-                    }
-                }
-                if remaining != 0 && !creative {
-                    return None;
-                }
-            }
+            let ticks = hull.map_or(160, |(_, _, ticks)| ticks) + if sails { 80 } else { 0 };
+            let costs = construction::repair_costs(
+                ship.wood,
+                hull.map(|(planks, nuggets, _)| (planks, nuggets)),
+                if sails {
+                    (missing / 5.).ceil() as u32
+                } else {
+                    0
+                },
+                stock,
+                creative,
+            )?;
             Some((costs, ticks, None))
         }
         Service::Upgrade { index, install } => {
@@ -2029,6 +2017,8 @@ mod tests {
         ship.hull_damage = Some(11.);
         ship.sail_health = Some(crate::damage::sail_max_health(ship.kind) - 6.);
         let stock = HashMap::from([
+            (format!("minecraft:{}_planks", WOODS[ship.wood]), 8),
+            ("minecraft:iron_nugget".into(), 2),
             ("minecraft:red_wool".into(), 1),
             ("minecraft:white_wool".into(), 1),
         ]);
