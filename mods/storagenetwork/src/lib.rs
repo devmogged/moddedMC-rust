@@ -4,6 +4,7 @@
 
 mod blocks;
 mod cable;
+mod chunkload;
 mod collector;
 mod comparator;
 mod filter;
@@ -78,6 +79,7 @@ pub(crate) struct Runtime {
     stacks: ItemStacks,
     menus: Actions,
     kind: MenuKind,
+    chunkload: chunkload::Registered,
 }
 pub(crate) static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 // All mods receive stock menu callbacks today; reserve a mod-specific session
@@ -162,6 +164,7 @@ impl Mod for StorageNetwork {
             item_defaults: items::require_defaults()?,
             input: item_input::require()?,
             collector: collector::Hooks::require()?,
+            chunkload: chunkload::Hooks::require()?,
         });
         Ok(())
     }
@@ -253,7 +256,7 @@ impl Mod for StorageNetwork {
             ),
             (
                 "storagenetwork:chunkload_upgrade",
-                "Chunkloading Upgrade",
+                "Chunkload Upgrade",
                 "minecraft:repeater",
             ),
         ] {
@@ -280,6 +283,7 @@ impl Mod for StorageNetwork {
         early.interaction.on_use_block(registry, used)?;
         early.interaction.on_use_item(registry, use_remote)?;
         early.collector.register(registry)?;
+        let chunkload = early.chunkload.register(registry)?;
         early.content.on_tick(registry, tick)?;
         early
             .content
@@ -294,6 +298,7 @@ impl Mod for StorageNetwork {
                 stacks: early.stacks,
                 menus: early.menus,
                 kind,
+                chunkload,
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
         Ok(())
@@ -319,6 +324,7 @@ struct Early {
     item_defaults: ItemDefaults,
     input: ItemInput,
     collector: collector::Hooks,
+    chunkload: chunkload::Hooks,
 }
 static EARLY: OnceLock<Early> = OnceLock::new();
 
@@ -1203,14 +1209,13 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             let Ok(_guard) = OPERATIONS.lock() else {
                 return BlockUseResult::Fail;
             };
-            if filter::unsupported_upgrade(&item.id) {
-                ctx.action_bar("Chunkloading upgrade needs host chunk tickets");
-                return BlockUseResult::Success;
-            }
             if let Some(upgrade) = filter::Upgrade::from_item(&item.id) {
                 if filter::update(ctx.world, ctx.position, def.id, |policy| {
                     policy.install(upgrade)
                 }) {
+                    if upgrade == filter::Upgrade::Chunkload {
+                        chunkload::refresh(api, ctx.world, ctx.position);
+                    }
                     if !ctx.creative {
                         ctx.stack.shrink(1);
                     }
@@ -1313,10 +1318,6 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             else {
                 return BlockUseResult::Fail;
             };
-            if filter::unsupported_upgrade(&item.id) {
-                ctx.action_bar("This upgrade requires additional host gameplay support");
-                return BlockUseResult::Success;
-            }
             let Ok(_guard) = OPERATIONS.lock() else {
                 return BlockUseResult::Fail;
             };
@@ -1328,6 +1329,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 if filter::update(ctx.world, ctx.position, def.id, |policy| {
                     policy.install(upgrade)
                 }) {
+                    if upgrade == filter::Upgrade::Chunkload {
+                        chunkload::refresh(api, ctx.world, ctx.position);
+                    }
                     if !ctx.creative {
                         ctx.stack.shrink(1);
                     }
@@ -1853,6 +1857,9 @@ fn action(ctx: Action<'_>) {
             {
                 moddedmc_api::error("storagenetwork: failed to restore undelivered cable upgrade");
             }
+            if expected == filter::Upgrade::Chunkload {
+                chunkload::refresh(api, ctx.world, session.site);
+            }
             refunded
         } else if let Some(index) = ctx.tag.checked_sub(FILTER_REMOVE) {
             filter::update(ctx.world, session.site, block, |policy| {
@@ -2142,6 +2149,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     };
     cable::refresh(api, world, events);
     comparator::tick(api, world, tick, events);
+    chunkload::tick(api, world, tick, events);
     let Some(dimension) = world.dimension_id() else {
         return;
     };

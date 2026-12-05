@@ -32,6 +32,7 @@ pub enum Upgrade {
     Stock,
     Operation,
     Void,
+    Chunkload,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -254,6 +255,7 @@ impl Upgrade {
             Self::Stock => "storagenetwork:stock_upgrade",
             Self::Operation => "storagenetwork:operation_upgrade",
             Self::Void => "storagenetwork:void_upgrade",
+            Self::Chunkload => "storagenetwork:chunkload_upgrade",
         }
     }
 
@@ -266,13 +268,10 @@ impl Upgrade {
             "storagenetwork:stock_upgrade" => Some(Self::Stock),
             "storagenetwork:operation_upgrade" => Some(Self::Operation),
             "storagenetwork:void_upgrade" => Some(Self::Void),
+            "storagenetwork:chunkload_upgrade" => Some(Self::Chunkload),
             _ => None,
         }
     }
-}
-
-pub fn unsupported_upgrade(item: &str) -> bool {
-    matches!(item, "storagenetwork:chunkload_upgrade")
 }
 
 #[derive(Clone, Debug)]
@@ -929,11 +928,15 @@ mod tests {
         let mut policy = Filter::defaults("storagenetwork:export_kabel");
         assert!(policy.install(Upgrade::Speed));
         assert!(policy.install(Upgrade::Stack));
+        assert!(policy.install(Upgrade::Chunkload));
         let mut nbt = Compound::new();
         policy.encode(&mut nbt).unwrap();
         let copied: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&nbt).unwrap()).unwrap();
         let decoded = Filter::decode("storagenetwork:export_kabel", &copied).unwrap();
-        assert_eq!(decoded.upgrades, vec![Upgrade::Speed, Upgrade::Stack]);
+        assert_eq!(
+            decoded.upgrades,
+            vec![Upgrade::Speed, Upgrade::Stack, Upgrade::Chunkload]
+        );
         assert_eq!(decoded.interval(), 15);
         assert_eq!(decoded.transfer_rate(), 64);
     }
