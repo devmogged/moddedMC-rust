@@ -193,6 +193,12 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
         let transfer = containers::require_mixed_item_transfer().ok()?;
         let shulker = pos(8, 3);
         let shulker_state = read(world, shulker)?;
+        let mut malformed: Tag = fastnbt::from_bytes(&stack(1, "Durable Diamond")).ok()?;
+        malformed.insert("unexpected".into(), Value::Int(1));
+        let malformed = fastnbt::to_bytes(&malformed).ok()?;
+        let mut malformed_expected: Tag = fastnbt::from_bytes(&expected).ok()?;
+        malformed_expected.insert("unexpected".into(), Value::Int(1));
+        let malformed_expected = fastnbt::to_bytes(&malformed_expected).ok()?;
         let unloaded = [Participant {
             position: pos(1_000_000, 1_000_000),
             expected: &before,
@@ -204,8 +210,28 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
                     &c,
                     0,
                     state,
+                    &malformed_expected,
+                    &stack(1, "Durable Diamond"),
+                    false,
+                    &edits,
+                )
+                && !transfer.compare(
+                    &c,
+                    0,
+                    state,
                     &expected,
                     &stack(1, "Durable Diamond"),
+                    true,
+                    &edits,
+                )
+                && !transfer.compare_at(
+                    world,
+                    shulker,
+                    1,
+                    0,
+                    shulker_state,
+                    &[],
+                    &malformed,
                     true,
                     &edits,
                 )

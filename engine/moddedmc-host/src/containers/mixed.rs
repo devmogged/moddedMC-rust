@@ -10,7 +10,7 @@ use crate::{
         block::{decode_participant, wait, with_mixed_content},
     },
     saved_data::{self, TransferOutcome},
-    stacks::read_stack,
+    stacks::read_exact_stack,
 };
 use moddedmc_api::abi::{self, NO_FACE, Pos, Str, WorldRef};
 use pumpkin_core::{block::entities::BlockEntity, world::World};
@@ -172,12 +172,12 @@ unsafe extern "C" fn compare(
     }
     let expected = if expected.len == 0 {
         ItemStack::EMPTY.clone()
-    } else if let Some(stack) = read_stack(expected).filter(|stack| !stack.is_empty()) {
+    } else if let Some(stack) = read_exact_stack(expected).filter(|stack| !stack.is_empty()) {
         stack
     } else {
         return false;
     };
-    let Some(moved) = read_stack(moved).filter(|stack| !stack.is_empty()) else {
+    let Some(moved) = read_exact_stack(moved).filter(|stack| !stack.is_empty()) else {
         return false;
     };
     // SAFETY: the ABI caller borrows the world and initialized edit array for this call.
