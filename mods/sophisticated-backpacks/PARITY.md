@@ -289,5 +289,9 @@ limits, memory, overflow voiding and insertion compaction scheduling, and
 publish the affected bags together with the cooking state (Core
 AutoCookingUpgradeWrapper.java:88–209; Backpacks
 InceptionInventoryHandler.java:45–54,108–119). Child-installed cooking uses
-its own storage. Open-view nested routing and nested cooking XP tank routing
-remain unverified or unsupported.
+its own storage. Cooking XP follows the Inception fluid-handler order when
+contained upgrades are enabled, independently of the inventory-routing switch.
+Tank rejection and partial capacity leave unaccepted XP in the cooking upgrade
+(Core AutoCookingUpgradeWrapper.java:115–133; Backpacks
+InceptionUpgradeWrapper.java:78–85). Open-view nested routing and live
+verification remain outstanding.
