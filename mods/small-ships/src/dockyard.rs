@@ -258,6 +258,13 @@ fn service_image(mut fields: Compound, pending: Option<&ServiceJob>) -> Option<V
     fastnbt::to_bytes(&fields).ok()
 }
 
+// DockyardBlockEntity.java:215-221,570-574,743-747: a wreck cannot
+// start new work, but a ship that sinks during paid work is still its target.
+fn service_target(bytes: &[u8], existing_job: bool) -> Option<crate::Ship> {
+    let ship: crate::Ship = serde_json::from_slice(bytes).ok()?;
+    (ship.valid() && (existing_job || !ship.wreck.sunken())).then_some(ship)
+}
+
 type Costs = Vec<(String, u32)>;
 type ServiceQuote = (Costs, u32, Option<(String, u32)>);
 
@@ -651,10 +658,7 @@ fn start_service(
             return None;
         }
         let before = api.actors.data(actor)?;
-        let mut ship: crate::Ship = serde_json::from_slice(&before).ok()?;
-        if !ship.valid() || ship.wreck.sunken() {
-            return None;
-        }
+        let mut ship = service_target(&before, false)?;
         let view = actor.view()?;
         hull_distance(ship.kind, view.position, view.yaw, center(yard))?;
         ship.refresh_hull(&crate::config::get());
@@ -861,10 +865,7 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         claim.refreshed = world.game_time()?;
         let claim_bytes = fastnbt::to_bytes(&claim).ok()?;
         let before = api.actors.data(actor)?;
-        let mut ship: crate::Ship = serde_json::from_slice(&before).ok()?;
-        if !ship.valid() || ship.wreck.sunken() {
-            return None;
-        }
+        let mut ship = service_target(&before, true)?;
         let finishing = pending.remaining <= 1;
         pending.remaining = pending.remaining.saturating_sub(1);
         pending.elapsed = pending.elapsed.wrapping_add(1);
@@ -2788,6 +2789,33 @@ mod tests {
         assert_eq!(ship.sail_hp(), 15.);
         apply_service(&mut ship, Service::Sail).unwrap();
         assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
+    }
+
+    #[test]
+    fn paid_service_finishes_on_the_same_ship_after_it_sinks() {
+        use crate::damage::Wreck;
+
+        let mut ship = crate::Ship::new(0, 0, 0.).unwrap();
+        let max = ship.saved_hull_max();
+        ship.health = -1.;
+        ship.hull_damage = Some(max + 1.);
+        ship.wreck = Wreck::Sinking {
+            animation: 0,
+            ticks: 0,
+        };
+        let sinking = serde_json::to_vec(&ship).unwrap();
+        assert!(service_target(&sinking, false).is_some());
+
+        ship.wreck = Wreck::Sunken { animation: 0 };
+        let sunken = serde_json::to_vec(&ship).unwrap();
+        assert!(service_target(&sunken, false).is_none());
+        let mut target = service_target(&sunken, true).unwrap();
+        apply_service(&mut target, Service::Hull).unwrap();
+        assert_eq!(target.health, max);
+        assert_eq!(target.hull_damage, Some(0.));
+        assert_eq!(target.wreck, ship.wreck);
+        assert!(target.valid());
+        assert!(service_target(b"invalid", true).is_none());
     }
 
     #[test]

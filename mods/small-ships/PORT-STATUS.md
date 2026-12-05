@@ -116,6 +116,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   completion. Staff and sail banner jobs validate their saved stack before
   changing either slot; regression coverage checks distinct components and
   exact sail removal after both the job and ship are reloaded.
+  A loaded ship that becomes sunken during paid service can finish its
+  existing job without becoming afloat; new service still excludes wrecks.
+  This follows DockyardBlockEntity.java:215-221,570-574,743-756.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.
