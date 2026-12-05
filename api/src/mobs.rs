@@ -745,6 +745,8 @@ pub enum MobsExtension {
     ConversionSpawn,
     CarrierBreeding,
     StableSeats,
+    RaiderPatrol,
+    VillageProximity,
 }
 
 pub type AdvancementCompletedHandler = fn(World<'_>, Entity<'_>, &str);
@@ -1012,6 +1014,27 @@ mod combat_history_tests {
             size: 296,
         });
         assert!(new.require_extension(MobsExtension::RigBones).is_ok());
+    }
+
+    #[test]
+    fn patrol_and_village_proximity_require_their_complete_prefixes() {
+        let raid = std::mem::offset_of!(abi::MobsV1, raid_wave_leader) + size_of::<usize>();
+        let village = std::mem::offset_of!(abi::MobsV1, close_to_village) + size_of::<usize>();
+        for size in [raid - size_of::<usize>(), raid, village] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::RaiderPatrol).is_ok(),
+                size >= raid
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::VillageProximity)
+                    .is_ok(),
+                size >= village
+            );
+        }
     }
 
     #[test]
@@ -1451,6 +1474,14 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, mob_clicked_hit),
                 "moddedmc:mobs.stable_seats",
             ),
+            MobsExtension::RaiderPatrol => (
+                std::mem::offset_of!(abi::MobsV1, raid_wave_leader),
+                "moddedmc:mobs.raider_patrol",
+            ),
+            MobsExtension::VillageProximity => (
+                std::mem::offset_of!(abi::MobsV1, close_to_village),
+                "moddedmc:mobs.village_proximity",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1758,6 +1789,55 @@ impl Mobs {
             .upto(std::mem::offset_of!(abi::MobsV1, raid_member))?;
         // SAFETY: field is size checked; both handles are borrowed.
         Some(unsafe { ((&raw const (*api).raid_member).read())(world.raw(), entity.raw()) })
+    }
+
+    /// Activate native patrol goals for a live raider outside an active raid.
+    /// A leader must be eligible and receives the native captain banner.
+    pub fn configure_raider_patrol(
+        self,
+        mob: Entity<'_>,
+        target: abi::Pos,
+        leader: bool,
+        can_join_raid: bool,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, configure_raider_patrol))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the entity is borrowed.
+        unsafe {
+            ((&raw const (*api).configure_raider_patrol).read())(
+                mob.raw(),
+                target,
+                leader,
+                can_join_raid,
+            )
+        }
+    }
+
+    /// Whether a live raider is the recorded leader of its active native raid wave.
+    pub fn raid_wave_leader(self, mob: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, raid_wave_leader))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        Some(unsafe { ((&raw const (*api).raid_wave_leader).read())(mob.raw()) })
+    }
+
+    /// Native village proximity at a loaded position, in Chebyshev distance between
+    /// 16-block sections. Returns None for an unavailable cell or a distance above six.
+    pub fn close_to_village(self, world: World<'_>, pos: abi::Pos, sections: u32) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, close_to_village))?;
+        // SAFETY: the field is size checked and the world is borrowed.
+        match unsafe { ((&raw const (*api).close_to_village).read())(world.raw(), pos, sections) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Spawn a leased carrier that never applies native projectile effects.

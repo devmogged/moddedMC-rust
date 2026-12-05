@@ -5484,6 +5484,12 @@ pub struct MobsV1 {
     pub stable_passenger_seat: unsafe extern "C" fn(EntityRef, i32) -> i32,
     /// Relative clicked hit during a registered mob interaction.
     pub mob_clicked_hit: unsafe extern "C" fn(EntityRef, *mut Vec3) -> bool,
+    /// Configure an out-of-raid native raider's patrol target and leadership.
+    pub configure_raider_patrol: unsafe extern "C" fn(EntityRef, Pos, bool, bool) -> bool,
+    /// Whether this raider is the recorded leader of its current active raid wave.
+    pub raid_wave_leader: unsafe extern "C" fn(EntityRef) -> bool,
+    /// 1 in range of an occupied village POI, 0 outside, -1 unavailable.
+    pub close_to_village: unsafe extern "C" fn(WorldRef, Pos, u32) -> i32,
 }
 
 #[repr(C)]
@@ -6015,8 +6021,20 @@ mod mobs_layout {
             offset_of!(MobsV1, stable_passenger_seat) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, configure_raider_patrol),
             offset_of!(MobsV1, mob_clicked_hit) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, raid_wave_leader),
+            offset_of!(MobsV1, configure_raider_patrol) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, close_to_village),
+            offset_of!(MobsV1, raid_wave_leader) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, close_to_village) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
