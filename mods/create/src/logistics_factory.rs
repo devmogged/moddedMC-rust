@@ -1466,7 +1466,7 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
     let body = if address {
         let set = action("set_address");
         let clear = action("clear_address");
-        buttons.push(MenuButton{label:"Edit address".into(),action:"moddedmc:pack_screen".into(),tooltip:serde_json::json!({"id":"create:logistics_config","state":{"title":"Factory Gauge","current":string(panel,"RecipeAddress"),"rows":[{"label":"Save address","action":clear,"typed":set,"close":true},{"label":"Clear address","action":clear,"close":true}]},"actions":{(set):true,(clear):false}}).to_string()});
+        buttons.push(MenuButton{label:"Edit address".into(),action:"moddedmc:pack_screen".into(),tooltip:serde_json::json!({"id":"create:logistics_config","state":{"title":"Factory Gauge","current":string(panel,"RecipeAddress"),"keyboard_rows":true,"rows":[{"label":"Save address","action":clear,"typed":set,"free_text":true,"close":true},{"label":"Clear address","action":clear,"close":true}]},"actions":{(set.clone()):true,(clear):false},"free_text_actions":[set]}).to_string()});
         format!("Address: {}", string(panel, "RecipeAddress"))
     } else {
         buttons.push(button(
@@ -1710,7 +1710,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             }
             _ if op.starts_with("set_address/") => {
                 let s = &op[12..];
-                if s.len() > 25 || !s.is_ascii() {
+                if !crate::logistics_config::address_valid(s) {
                     return;
                 }
                 panel.insert("RecipeAddress".into(), Value::String(s.into()));
