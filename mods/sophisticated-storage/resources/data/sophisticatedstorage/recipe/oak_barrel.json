@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PsP",
+    "PlP",
+    "PsP"
+  ],
+  "key": {
+    "P": "minecraft:oak_planks",
+    "s": "minecraft:oak_slab",
+    "l": "minecraft:lever"
+  },
+  "result": {
+    "id": "sophisticatedstorage:barrel",
+    "count": 1
+  }
+}
