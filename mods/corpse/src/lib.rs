@@ -17,6 +17,7 @@ use std::{
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
     block_output::{self, ArchiveDiscard, ArchiveDrops, ArchiveEdit},
+    commands::{self, Argument, Branch, Commands, Node},
     content::{self, Content, ContentEvent, World},
     entities::{self, Entities, EntitiesExtension, EntityChange, SET_MOTION},
     inventory_menu::{self, Actions, MenuKind},
@@ -34,6 +35,12 @@ use records::{Archive, Grave, SavedStack, unblob};
 use rules::Lifetime;
 use settings::{now_millis, settings};
 
+const MODERATOR_LEVEL: u8 = 1;
+const ADMIN_LEVEL: u8 = 3;
+const RECOVER_COMMAND: u64 = 0;
+const PERSONAL_HISTORY: u64 = 1;
+const PLAYER_HISTORY: u64 = 2;
+const UUID_HISTORY: u64 = 3;
 const NEVER_EMPTY: u32 = u32::MAX;
 const DEATH_HISTORY_ACTION: &str = "corpse:death_history";
 /// History is trimmed past this, leaving room in the saved-data key for the new death itself.
@@ -47,6 +54,7 @@ struct Interfaces {
     mobs: Mobs,
     menus: Actions,
     player_actions: Option<PlayerActions>,
+    commands: Option<Commands>,
     death: PlayerDeaths,
     saved: SavedData,
     stacks: ItemStacks,
@@ -91,6 +99,9 @@ impl Mod for Corpse {
             mobs,
             menus: inventory_menu::require_actions()?,
             player_actions: player_actions::require().ok(),
+            commands: commands::require()
+                .ok()
+                .filter(|commands| commands.require_tree().is_ok()),
             death: player_death::require()?,
             saved: saved_data::require()?,
             stacks: stacks::require()?,
@@ -118,9 +129,39 @@ impl Mod for Corpse {
         registry.add_command(
             "corpse_recover",
             "Recover your saved items at a missing corpse",
-            0,
+            RECOVER_COMMAND,
         )?;
-        registry.add_command("deathhistory", "Open your death history", 1)?;
+        if let Some(commands) = interfaces.commands {
+            commands.add_tree(
+                registry,
+                "deathhistory",
+                "Open death history",
+                0,
+                Some(PERSONAL_HISTORY),
+                &[
+                    Branch {
+                        node: Node {
+                            parent: None,
+                            name: "player",
+                            argument: Argument::Player,
+                            tag: Some(PLAYER_HISTORY),
+                        },
+                        op_level: MODERATOR_LEVEL,
+                    },
+                    Branch {
+                        node: Node {
+                            parent: None,
+                            name: "player_uuid",
+                            argument: Argument::Uuid,
+                            tag: Some(UUID_HISTORY),
+                        },
+                        op_level: MODERATOR_LEVEL,
+                    },
+                ],
+            )?;
+        } else {
+            registry.add_command("deathhistory", "Open your death history", PERSONAL_HISTORY)?;
+        }
         if let Some(actions) = interfaces.player_actions {
             actions.add(
                 registry,
@@ -146,16 +187,16 @@ impl Mod for Corpse {
         let (Some(&runtime), Some(player)) = (RUNTIME.get(), command.player) else {
             return 0;
         };
-        if tag == 1 {
+        if tag == PERSONAL_HISTORY {
             return i32::from(
                 player.with_entity_context(|world, _| history::personal(runtime, world, &player))
                     == Some(true),
             );
         }
-        let Some(profile) = runtime.interfaces.actors.player_profile(&player) else {
-            return 0;
-        };
-        let Some(uuid) = profile_uuid(&profile) else {
+        if matches!(tag, PLAYER_HISTORY | UUID_HISTORY) {
+            return i32::from(history::moderated(runtime, player, tag, &command));
+        }
+        let Some(uuid) = player_uuid(runtime, &player).filter(|_| tag == RECOVER_COMMAND) else {
             return 0;
         };
         i32::from(
@@ -476,10 +517,26 @@ fn actor_event(event: Event<'_>) -> bool {
             }
         }
         Phase::Used => {
-            return event
-                .player
-                .as_ref()
-                .is_some_and(|player| open_inventory(runtime, event.world, player, id));
+            let Some(player) = event.player else {
+                return false;
+            };
+            let access = settings().access;
+            if access.only_owner {
+                let is_owner = player_uuid(runtime, &player).is_some_and(|uuid| {
+                    archive(runtime, event.world, |current| {
+                        current.get(id).is_some_and(|grave| {
+                            grave.uuid() == Some(event.actor.uuid) && grave.owns(&uuid)
+                        })
+                    }) == Some(true)
+                });
+                let is_admin = player
+                    .permission_level()
+                    .is_some_and(|level| level >= ADMIN_LEVEL);
+                if !access.permits(is_owner, is_admin, life.age_ticks >= policy.skeleton_after) {
+                    return true;
+                }
+            }
+            return open_inventory(runtime, event.world, &player, id);
         }
         Phase::Removed => spill(runtime, event, id),
         Phase::Unloaded => {
@@ -548,6 +605,10 @@ fn distance_squared(left: [f64; 3], right: [f64; 3]) -> f64 {
         .zip(right)
         .map(|(left, right)| (left - right).powi(2))
         .sum()
+}
+
+fn player_uuid(runtime: Runtime, player: &Player<'_>) -> Option<[u8; 16]> {
+    profile_uuid(&runtime.interfaces.actors.player_profile(player)?)
 }
 
 fn profile_uuid(profile: &[u8]) -> Option<[u8; 16]> {

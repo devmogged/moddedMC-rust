@@ -173,14 +173,16 @@ impl Grave {
         unblob(&self.actor_uuid).try_into().ok()
     }
 
+    pub fn owner_uuid(&self) -> Option<[u8; 16]> {
+        Some(
+            <[i8; 16]>::try_from(&self.player_uuid[..])
+                .ok()?
+                .map(i8::cast_unsigned),
+        )
+    }
+
     pub fn owns(&self, uuid: &[u8; 16]) -> bool {
-        self.player_uuid.len() == uuid.len()
-            && self
-                .player_uuid
-                .iter()
-                .copied()
-                .map(i8::cast_unsigned)
-                .eq(uuid.iter().copied())
+        self.owner_uuid().as_ref() == Some(uuid)
     }
 
     pub fn profile(&self) -> Vec<u8> {
