@@ -2663,7 +2663,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         ),
         (
             "minecraft:repairable",
-            compound([("items", string("alexsmobs:emu_feather"))]),
+            compound([("items", string("#alexsmobs:emu_feather_repair"))]),
         ),
         (
             "minecraft:attribute_modifiers",

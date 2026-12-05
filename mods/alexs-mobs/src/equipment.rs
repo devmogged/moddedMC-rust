@@ -498,7 +498,7 @@ fn components() -> Value {
         ),
         (
             "minecraft:repairable",
-            compound([("items", string("alexsmobs:roadrunner_feather"))]),
+            compound([("items", string("#alexsmobs:roadrunner_feather_repair"))]),
         ),
         (
             "minecraft:attribute_modifiers",
@@ -553,7 +553,7 @@ fn shell_components() -> Value {
         ),
         (
             "minecraft:repairable",
-            compound([("items", string("alexsmobs:spiked_scute"))]),
+            compound([("items", string("#alexsmobs:spiked_scute_repair"))]),
         ),
         (
             "minecraft:attribute_modifiers",
@@ -647,7 +647,7 @@ fn moose_headgear_components() -> Value {
         ),
         (
             "minecraft:repairable",
-            compound([("items", string("alexsmobs:moose_antler"))]),
+            compound([("items", string("#alexsmobs:moose_antler_repair"))]),
         ),
         (
             "minecraft:attribute_modifiers",
@@ -794,7 +794,7 @@ fn moose_headgear_has_release_equipped_attributes_and_recipe() {
     );
     assert_eq!(
         c["minecraft:repairable"],
-        compound([("items", string("alexsmobs:moose_antler"))])
+        compound([("items", string("#alexsmobs:moose_antler_repair"))])
     );
     let Value::List(attrs) = &c["minecraft:attribute_modifiers"] else {
         panic!("missing attributes");
@@ -996,7 +996,7 @@ mod tests {
         );
         assert_eq!(
             data["minecraft:repairable"],
-            compound([("items", string("alexsmobs:spiked_scute"))])
+            compound([("items", string("#alexsmobs:spiked_scute_repair"))])
         );
         let Value::List(attributes) = &data["minecraft:attribute_modifiers"] else {
             panic!("attributes");
@@ -1049,7 +1049,7 @@ mod tests {
         );
         assert_eq!(
             data["minecraft:repairable"],
-            compound([("items", string("alexsmobs:roadrunner_feather"))])
+            compound([("items", string("#alexsmobs:roadrunner_feather_repair"))])
         );
         let Value::List(attributes) = &data["minecraft:attribute_modifiers"] else {
             panic!("expected modifiers")

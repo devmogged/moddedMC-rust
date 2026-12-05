@@ -2071,7 +2071,10 @@ fn item_defaults(id: &str, carrier: &str) -> Option<Vec<u8>> {
             ),
             (
                 "minecraft:repairable",
-                compound([("items", text("alexsmobs:tarantula_hawk_wing_fragment"))]),
+                compound([(
+                    "items",
+                    text("#alexsmobs:tarantula_hawk_wing_fragment_repair"),
+                )]),
             ),
             (
                 "minecraft:attribute_modifiers",

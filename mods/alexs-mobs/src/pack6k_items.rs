@@ -39,7 +39,7 @@ fn armor(boots: bool) -> Value {
             13 * 9,
             1.,
             8,
-            "alexsmobs:flying_fish",
+            "#alexsmobs:flying_fish_repair",
             "feet",
             "alexsmobs:flying_fish_boots/armor",
         )
@@ -94,7 +94,7 @@ fn centipede_armor() -> Value {
         ("minecraft:enchantable", map([("value", Value::Int(22))])),
         (
             "minecraft:repairable",
-            map([("items", text("alexsmobs:centipede_leg"))]),
+            map([("items", text("#alexsmobs:centipede_leg_repair"))]),
         ),
         (
             "minecraft:attribute_modifiers",
