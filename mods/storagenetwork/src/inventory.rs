@@ -129,6 +129,32 @@ pub fn list(store: &mut impl Store, net: &Network) -> Option<Vec<Entry>> {
     Some(entries)
 }
 
+/// The released root comparator counts occupied slots rather than item amounts.
+/// Ghost filters do not hide occupied slots from the fullness calculation.
+pub fn comparator_signal(store: &mut impl Store, net: &Network) -> Option<u8> {
+    let mut total = 0usize;
+    let mut filled = 0usize;
+    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+        let Some(count) = store.slots(*endpoint) else {
+            continue;
+        };
+        total = total.checked_add(count as usize)?;
+        if total > MAX_SLOTS {
+            return None;
+        }
+        for slot in 0..count {
+            if store.stack(*endpoint, slot).is_some() {
+                filled += 1;
+            }
+        }
+    }
+    Some(if total == 0 || filled == 0 {
+        0
+    } else {
+        (filled * 14 / total + 1) as u8
+    })
+}
+
 /// Insert through linked chests in a stable order. The returned remainder is what remains
 /// owned by the caller. Never infer acceptance from a successful call alone.
 pub fn insert_links(
@@ -725,6 +751,22 @@ mod tests {
                 .count,
             60
         );
+    }
+    #[test]
+    fn comparator_counts_occupied_slots_not_item_counts() {
+        let mut store = Fake::default();
+        let net = layout();
+        store.bins.insert(p(2), vec![None; 4]);
+        store.bins.insert(p(7), vec![Some(item(64))]);
+        assert_eq!(comparator_signal(&mut store, &net), Some(0));
+        store.bins.get_mut(&p(2)).unwrap()[0] = Some(item(64));
+        assert_eq!(comparator_signal(&mut store, &net), Some(4));
+        store.bins.get_mut(&p(2)).unwrap()[1] = Some(item(1));
+        assert_eq!(comparator_signal(&mut store, &net), Some(8));
+        store.bins.insert(p(2), vec![Some(item(1)); 4]);
+        assert_eq!(comparator_signal(&mut store, &net), Some(15));
+        store.bins.remove(&p(2));
+        assert_eq!(comparator_signal(&mut store, &net), Some(0));
     }
     #[test]
     fn failed_simulation_does_not_extract_anything() {

@@ -75,6 +75,12 @@ The `moddedmc:item_input` ABI also accepts simulated and actual one-item hopper/
 at the root and terminals, then routes them into linked inventories without bouncing back into
 the offering hopper.
 
+The root exposes a dynamic comparator signal matching the release: empty storage yields zero;
+otherwise the signal is one plus fourteen times the occupied-slot fraction, rounded down.
+Linked inventories are deduplicated and ghost filters do not hide their occupied slots.
+Network mutations and topology changes invalidate the signal; a 200-tick refresh also detects
+direct vanilla inventory edits. The notification index is rebuilt on chunk load and restart.
+
 A processing cable stores separate ingredient/output ghost lists, a pending cycle count,
 input/output machine sides, an active flag, a stage index and a persisted partially moved
 count. It stages real ingredients using host atomic slot transfers into an adjacent machine,
@@ -115,7 +121,7 @@ continuous processing completes an already in-flight cycle before stopping.
 
 All block and special-item identifiers are registered, but many source-specific behaviors are
 still unimplemented: virtual 3×3 remote crafting and direct recipe-output delivery, full
-inventory/expanded terminal UI, remote player GUI crafting, chunkloading upgrade tickets, dynamic comparator output, picker/builder
+inventory/expanded terminal UI, remote player GUI crafting, chunkloading upgrade tickets, picker/builder
 tools, network exchange/cradle adapters and cross-dimension receiver, full search/JEI
 query semantics, item rotation and cosmetics. Ordinary processing still draws each required
 item from one matching source slot per tick and checkpoints partial progress; virtual crafting
@@ -143,6 +149,17 @@ inventory identity is not a persisted incarnation. Default filters are readable 
 configuration is saved.
 
 ## Validation
+
+Root comparator: 69/69 crate tests, strict Clippy and release packaging passed.
+Package SHA-256 `2CD0D60E57EDD064A0FAD282E3A1EDE91A5FD9EF97B86605E43DD12C83307748`.
+The server fixture `tests/scenarios/storagenetwork-root-comparator.txt` passed all
+checks in `run/w7-ssn-root-comparator-v2/scenario.log`, including signal 0/1/2/1,
+restart and disconnect to zero. The first fixture left extra gold in the import barrel;
+the corrected fixture imports exactly four items and asserts delivery before adding storage.
+The real-client fixture `tests/client/storagenetwork-root-comparator.txt` passed 54/54
+steps on the diagnostic 5390dc5e server. Report:
+`cache/w7-ssn-root-comparator-client-v1.json`. All three screenshots inspected (empty,
+powered, disconnected); the lamp and comparator visually switch off/on/off.
 
 The endpoint cable slice passed 68/68 crate tests and the model generator's 448-file
 `--check`. The rebuilt package SHA-256 is

@@ -5,6 +5,7 @@
 mod blocks;
 mod cable;
 mod collector;
+mod comparator;
 mod filter;
 mod inventory;
 mod process;
@@ -143,6 +144,7 @@ impl Mod for StorageNetwork {
         content.require_extension(WorldExtension::FluidId)?;
         content.require_neighbor_shape()?;
         content.require_block_material()?;
+        content.require_dynamic_comparator_output()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
@@ -167,6 +169,11 @@ impl Mod for StorageNetwork {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, registry)?;
+        early.content.on_comparator_output(
+            registry,
+            &["storagenetwork:master"],
+            comparator::query,
+        )?;
         early.input.register(
             registry,
             &[
@@ -1135,6 +1142,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 rest.count
             };
             let accepted = item.count - remaining;
+            if accepted > 0 {
+                comparator::mark(ctx.world, net.root);
+            }
             if !ctx.creative {
                 ctx.stack.shrink(accepted);
             }
@@ -1389,6 +1399,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             };
             let accepted = initial.count - remaining;
             ctx.stack.shrink(accepted);
+            if accepted > 0 {
+                comparator::mark(ctx.world, net.root);
+            }
             ctx.action_bar(&format!("Stored {accepted} items"));
             return BlockUseResult::Success;
         }
@@ -1526,6 +1539,7 @@ fn action(ctx: Action<'_>) {
                 return;
             }
             ctx.player.action_bar("Drawer delivered requested items");
+            comparator::mark(ctx.world, net.root);
             true
         } else if block == "storagenetwork:drawer" && ctx.tag == DRAWER_CLEAR_LOCK {
             filter::update(ctx.world, session.site, block, |policy| {
@@ -1852,6 +1866,7 @@ fn action(ctx: Action<'_>) {
         };
         drop(_guard);
         if changed {
+            comparator::mark_dimension(ctx.world);
             if block == "storagenetwork:drawer" {
                 let _ = show_drawer(&ctx.player, ctx.world, session.site);
             } else {
@@ -1940,6 +1955,7 @@ fn action(ctx: Action<'_>) {
         return;
     }
     ctx.player.action_bar("Requested items dropped nearby");
+    comparator::mark(ctx.world, net.root);
 }
 
 fn is_entry_point(api: Runtime, world: World<'_>, site: Pos, remote: bool) -> bool {
@@ -2001,6 +2017,9 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
         return 0;
     };
     if remainder.is_empty() {
+        if !offer.simulate {
+            comparator::mark(offer.world, net.root);
+        }
         return 1;
     }
     if !stack::Stack::parse(&remainder)
@@ -2092,6 +2111,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         return;
     };
     cable::refresh(api, world, events);
+    comparator::tick(api, world, tick, events);
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -2202,6 +2222,9 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
                 let step =
                     process::feed_crafter(&mut store, net, port, &policy, api.crafting, world);
+                if step.moved > 0 {
+                    comparator::mark(world, net.root);
+                }
                 if step.finished || step.loaded.is_some() {
                     let changed = filter::update(world, site, definition.id, |current| {
                         if !current.process.same_crafting_config(&policy.process)
@@ -2236,6 +2259,9 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 continue;
             }
             let moved = process::step(&mut store, net, port, &policy);
+            if moved > 0 {
+                comparator::mark(world, net.root);
+            }
             if moved > 0
                 && !filter::update(world, site, definition.id, |current| {
                     if current.process.phase != policy.process.phase
@@ -2271,7 +2297,9 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             continue;
         }
         if port.role == Role::Import {
-            let _ = inventory::import_one(&mut store, net, port, &policy);
+            if inventory::import_one(&mut store, net, port, &policy) {
+                comparator::mark(world, net.root);
+            }
             continue;
         }
         for link in net
@@ -2288,6 +2316,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 Some(&policy),
                 policy.transfer_rate(),
             ) {
+                comparator::mark(world, net.root);
                 break;
             }
         }

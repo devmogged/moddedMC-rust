@@ -1,0 +1,58 @@
+# #47: real-client root comparator drives a lamp and responds to inventory and topology changes.
+seed 47
+area -8 145 -8 8 155 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setblock 0 150 0 storagenetwork:master
+cmd setblock 1 150 0 storagenetwork:storage_kabel
+cmd setblock 2 150 0 minecraft:barrel
+cmd setblock -1 150 0 minecraft:comparator[facing=east]
+cmd setblock -2 150 0 minecraft:redstone_lamp
+cmd setblock 0 150 1 storagenetwork:import_kabel
+cmd setblock 0 150 2 minecraft:barrel
+tick 20
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":8}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block -1 150 0 OutputSignal
+expect following block data: 0\b
+cmd execute if block -2 150 0 minecraft:redstone_lamp[lit=false]
+expect ^Test passed$
+client screenshot {"name":"root-comparator-empty","hide_hud":true}
+cmd item replace block 0 150 2 container.0 with minecraft:gold_ingot 4
+tick 60
+cmd data get block -1 150 0 OutputSignal
+expect following block data: 1\b
+cmd execute if block -2 150 0 minecraft:redstone_lamp[lit=true]
+expect ^Test passed$
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"root-comparator-powered","hide_hud":true}
+cmd item replace block 2 150 0 container.1 with minecraft:diamond 1
+tick 210
+cmd data get block -1 150 0 OutputSignal
+expect following block data: 2\b
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,-5.5],"yaw":0,"pitch":8}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block -1 150 0 OutputSignal
+expect following block data: 2\b
+cmd setblock 1 150 0 minecraft:air
+tick 20
+cmd data get block -1 150 0 OutputSignal
+expect following block data: 0\b
+cmd execute if block -2 150 0 minecraft:redstone_lamp[lit=false]
+expect ^Test passed$
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"root-comparator-disconnected","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
