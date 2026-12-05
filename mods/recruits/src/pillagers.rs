@@ -529,6 +529,20 @@ fn shout_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         let _ = ai.set_aggressive(mob, true);
                     } else {
                         let _ = ai.look_at(mob, pos);
+                        // The Java shout goal plays the raider's ambient sound
+                        // with a one-in-fifty chance while facing a distant target.
+                        let seed = moddedmc_api::tick_count().wrapping_mul(0x9e3779b97f4a7c15)
+                            ^ (mob.id() as u64);
+                        if (seed ^ (seed >> 32)).is_multiple_of(50) {
+                            let sound = match mob.type_id().trim_start_matches("minecraft:") {
+                                "pillager" => "minecraft:entity.pillager.ambient",
+                                "vindicator" => "minecraft:entity.vindicator.ambient",
+                                "evoker" => "minecraft:entity.evoker.ambient",
+                                "illusioner" => "minecraft:entity.illusioner.ambient",
+                                _ => return,
+                            };
+                            crate::units::play_recruit_sound(world, mob, sound, 1.0);
+                        }
                     }
                 }
             });
