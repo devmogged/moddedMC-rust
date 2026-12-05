@@ -164,6 +164,7 @@ mod tests {
     };
 
     #[test]
+    #[allow(clippy::too_many_lines)] // Keep the complete release-JAR fixture and its assertions together.
     fn jukebox_pack_selects_release_jar_dependencies() -> Result<(), Box<dyn std::error::Error>> {
         let root = std::env::temp_dir().join(format!("jukebox-pack-{}", uuid::Uuid::new_v4()));
         let song_dir = root.join("data/disc_fixture/jukebox_song/album");
