@@ -90,6 +90,7 @@ struct Live {
     cargo_fills: Vec<f64>,
     displayed_sail_color: u8,
     repair: Option<damage::RepairRequest>,
+    shield_mount: Option<shields::MountRequest>,
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
 static SHOTS: LazyLock<Mutex<HashMap<i32, Shot>>> = LazyLock::new(Mutex::default);
@@ -660,6 +661,7 @@ fn actor_event(event: Event<'_>) -> bool {
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
     if matches!(event.phase, Phase::Tick) {
         damage::finish_hand_repair(api, event.world, actor.entity, actor.uuid);
+        shields::finish_mount(api, event.world, actor.entity, actor.uuid);
     }
     let Some(mut ship) = actor
         .data()
@@ -737,6 +739,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     cargo_fills,
                     displayed_sail_color: ship.sail_color,
                     repair: None,
+                    shield_mount: None,
                 },
             );
             damage::publish_regions(api, actor.entity, &ship);

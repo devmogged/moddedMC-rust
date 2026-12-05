@@ -107,6 +107,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   shield IDs as optional entries; addons can extend the tag. Both field and
   dockyard installation use it. A previously fitted shield remains removable
   if its tag membership changes. Shield rendering remains outstanding.
+  Field fitting also permits unlocked wrecks as in Ship.java:1225-1238.
+  The next actor tick compares the saved shield record and physical hand
+  slot together through the actor transaction, rejecting a changed slot,
+  invalid player identity, full hull or newly reserved dockyard job.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.

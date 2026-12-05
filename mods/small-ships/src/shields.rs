@@ -1,11 +1,13 @@
 //! Field shield mounting and hull protection.
 
-use crate::{API, Interfaces, LIVE, SHIP_ACTION_LOCK, dockyard, leash};
+use crate::{API, Interfaces, LIVE, SHIP_ACTION_LOCK, dockyard, leash, supplies};
 use moddedmc_api::{
     InterfaceUnavailable,
     abi::SOUND_NEUTRAL,
+    content::World,
     entities::Entity,
     interaction::{UseMob, UseResult},
+    native_entity::DataEdit,
     tags::{self, Tags},
 };
 use std::{collections::HashMap, sync::OnceLock};
@@ -174,7 +176,7 @@ pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
         .lock()
         .unwrap()
         .get(&actor.id())
-        .is_some_and(|live| live.uuid == uuid && live.kind == DRAKKAR && live.wreck.afloat())
+        .is_some_and(|live| live.uuid == uuid && live.kind == DRAKKAR)
         || dockyard::working(ctx.world, actor)
     {
         return UseResult::Pass;
@@ -182,54 +184,141 @@ pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
     mount(ctx, api, actor, player)
 }
 
-fn mount(
-    ctx: &mut UseMob<'_>,
-    api: &Interfaces,
-    actor: Entity<'_>,
-    player: Entity<'_>,
-) -> UseResult {
+pub(crate) struct MountRequest {
+    player: i32,
+    player_uuid: [u8; 16],
+    creative: bool,
+    payment: supplies::Debit,
+    fitted: Stack,
+}
+
+fn plan_mount(before: Option<&[u8]>, stack: Stack) -> Option<Vec<u8>> {
+    let shields = match before {
+        Some(bytes) => decode(bytes)?,
+        None => Shields::default(),
+    };
+    let anchor = (0..CAPACITY as u8).find(|slot| !shields.anchors.contains(slot))?;
+    let (replacement, _) = change_from(before, anchor, Some(stack))?;
+    Some(replacement)
+}
+
+fn mount(ctx: &UseMob<'_>, api: &Interfaces, actor: Entity<'_>, player: Entity<'_>) -> UseResult {
     if ctx.stack.count() == 0 || api.mobs.game_mode(player) == Some(3) {
         return UseResult::Pass;
     }
-    let Some(stack) = ctx
-        .stack
-        .read()
-        .and_then(|bytes| fastnbt::from_bytes::<Stack>(&bytes).ok())
+    let Some(before_hand) = ctx.stack.read() else {
+        return UseResult::Pass;
+    };
+    let Some(stack) = fastnbt::from_bytes::<Stack>(&before_hand)
+        .ok()
         .and_then(single_shield)
     else {
         return UseResult::Pass;
     };
-    let Some(mut shields) = load(actor) else {
+    let Some(shields) = load(actor) else {
         return UseResult::Fail;
     };
     if shields.slots.len() == CAPACITY {
         return UseResult::Pass;
     }
-    // Shieldable.java:148-158 mounts the first vacant slot and consumes one
-    // shield in survival. Retain the mounted copy's NBT.
-    let Some(anchor) = (0..CAPACITY as u8).find(|slot| !shields.anchors.contains(slot)) else {
+    let Some(slot) = (if ctx.main_hand {
+        player.player_selected_slot()
+    } else {
+        Some(supplies::OFFHAND)
+    }) else {
         return UseResult::Fail;
     };
-    shields.anchors.push(anchor);
-    shields.slots.push(stack);
-    if !fastnbt::to_bytes(&shields).is_ok_and(|bytes| actor.set_data(KEY, &bytes)) {
+    let Some(payment) = supplies::Slot::read(player, slot)
+        .filter(|slot| slot.before == before_hand)
+        .and_then(|slot| slot.debit(1))
+    else {
+        return UseResult::Fail;
+    };
+    let Some(player_uuid) = api.mobs.uuid(player).filter(|uuid| *uuid != [0; 16]) else {
+        return UseResult::Fail;
+    };
+    let mut live = LIVE.lock().unwrap();
+    let Some(entry) = live.get_mut(&actor.id()) else {
+        return UseResult::Fail;
+    };
+    if entry.shield_mount.is_some() {
         return UseResult::Fail;
     }
-    if !ctx.creative {
-        ctx.stack.shrink(1);
+    // Like two-material hand repairs, defer until the host releases the
+    // staged hand so the named shield record and exact slot can commit together.
+    entry.shield_mount = Some(MountRequest {
+        player: player.id(),
+        player_uuid,
+        creative: ctx.creative,
+        payment,
+        fitted: stack,
+    });
+    UseResult::Success
+}
+
+pub(crate) fn finish_mount(api: &Interfaces, world: World<'_>, actor: Entity<'_>, uuid: [u8; 16]) {
+    let request = LIVE
+        .lock()
+        .unwrap()
+        .get_mut(&actor.id())
+        .filter(|entry| entry.uuid == uuid && entry.kind == DRAKKAR)
+        .and_then(|entry| entry.shield_mount.take());
+    let Some(request) = request else { return };
+    if dockyard::working(world, actor) {
+        return;
     }
-    if let Some(view) = actor.view() {
-        let [x, y, z] = view.position;
+    api.entities.with_entity(world, request.player, |player| {
+        let Some(mode) = api.mobs.game_mode(player) else {
+            return;
+        };
+        if api.mobs.uuid(player) != Some(request.player_uuid)
+            || mode == 3
+            || (mode == 1) != request.creative
+        {
+            return;
+        }
+        let (Some(hull), Some(rider)) = (actor.view(), player.view()) else {
+            return;
+        };
+        let distance: f64 = hull
+            .position
+            .iter()
+            .zip(rider.position)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum();
+        if !distance.is_finite() || distance > 64. {
+            return;
+        }
+        let before = actor.data(KEY);
+        let Some(after) = plan_mount(before.as_deref(), request.fitted) else {
+            return;
+        };
+        let edits = [request.payment.edit()];
+        if !api.transactions.compare(
+            world,
+            actor,
+            uuid,
+            (!request.creative).then_some(player),
+            if request.creative { &[] } else { &edits },
+            None,
+            &[DataEdit {
+                key: KEY,
+                expected: before.as_deref(),
+                replacement: Some(&after),
+            }],
+        ) {
+            return;
+        }
+        let [x, y, z] = hull.position;
         api.effects.play_sound(
-            ctx.world,
+            world,
             [x, y + 4., z],
             "minecraft:block.wood.hit",
             SOUND_NEUTRAL,
             15.,
             1.5,
         );
-    }
-    UseResult::Success
+    });
 }
 
 #[cfg(test)]
@@ -342,5 +431,29 @@ mod tests {
             fastnbt::from_bytes::<Stack>(&returned.unwrap()).unwrap(),
             stack
         );
+    }
+
+    #[test]
+    fn field_mount_uses_first_vacant_anchor_and_rejects_a_full_hull() {
+        let shield = Stack::from([
+            (
+                "id".into(),
+                fastnbt::Value::String("minecraft:shield".into()),
+            ),
+            ("count".into(), fastnbt::Value::Int(1)),
+        ]);
+        let saved = Shields {
+            slots: vec![shield.clone(), shield.clone()],
+            anchors: vec![0, 2],
+        };
+        let bytes = fastnbt::to_bytes(&saved).unwrap();
+        let after = plan_mount(Some(&bytes), shield.clone()).unwrap();
+        assert_eq!(decode(&after).unwrap().anchors, vec![0, 2, 1]);
+        let full = Shields {
+            slots: vec![shield.clone(); CAPACITY],
+            anchors: (0..CAPACITY as u8).collect(),
+        };
+        assert!(plan_mount(Some(&fastnbt::to_bytes(&full).unwrap()), shield).is_none());
+        assert_eq!(decode(&bytes), Some(saved));
     }
 }
