@@ -168,10 +168,11 @@ fn player_run(world: World<'_>, player: Entity<'_>, tag: u64) -> Option<bool> {
     let after = fastnbt::to_bytes(&stack(after_amount)).ok()?;
     let remote_after = change(&remote, delta)?;
     let stale = fastnbt::to_bytes(&stack(amount + 1)).ok()?;
-    let edits = [
-        edit(&remote, &remote_after),
-        edit(&local, &local.entity().nbt),
-    ];
+    let edits: Vec<_> = if tag == 7 {
+        vec![edit(&remote, &remote_after), edit(&local, &local.entity().nbt)]
+    } else {
+        vec![edit(&remote, &remote_after)]
+    };
     let slot = SlotEdit {
         slot: 0,
         expected: &before,
