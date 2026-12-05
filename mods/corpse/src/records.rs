@@ -1,7 +1,7 @@
 use std::{collections::hash_map::RandomState, hash::BuildHasher};
 
 use fastnbt::ByteArray;
-use moddedmc_api::player_death::Death;
+use moddedmc_api::{abi::MAX_BLOCK_BREAK_DROPS, player_death::Death};
 use serde::{Deserialize, Serialize};
 
 use crate::settings::{now_millis, settings};
@@ -206,6 +206,48 @@ impl Grave {
         }
     }
 
+    /// Debit one host-sized batch, keeping overflow page slot numbers stable.
+    pub fn take_expiry_drops(&mut self) -> Vec<Vec<u8>> {
+        let mut stacks = Vec::new();
+        self.items.retain(|stack| {
+            if stacks.len() == MAX_BLOCK_BREAK_DROPS {
+                return true;
+            }
+            stacks.push(stack.bytes());
+            false
+        });
+        self.overflow.retain(|stack| {
+            if stacks.len() == MAX_BLOCK_BREAK_DROPS {
+                return true;
+            }
+            if !stack.is_empty() {
+                stacks.push(unblob(stack));
+            }
+            false
+        });
+        for stack in self.pages.iter_mut().flat_map(|page| &mut page.slots) {
+            if stacks.len() == MAX_BLOCK_BREAK_DROPS {
+                break;
+            }
+            if !stack.is_empty() {
+                stacks.push(unblob(stack));
+                *stack = blob(&[]);
+            }
+        }
+        self.pages
+            .retain(|page| page.slots.iter().any(|slot| !slot.is_empty()));
+        stacks
+    }
+
+    pub fn finish_spill(&mut self, position: [f64; 3]) {
+        self.items.clear();
+        self.pages.clear();
+        self.overflow.clear();
+        self.present = false;
+        self.pending = false;
+        self.body_position = position;
+    }
+
     pub fn migrate_overflow(&mut self) -> Option<()> {
         if self.overflow.is_empty() {
             return Some(());
@@ -280,12 +322,7 @@ impl Archive {
         let Some(grave) = self.get_mut(id).filter(|grave| grave.present) else {
             return false;
         };
-        grave.items.clear();
-        grave.pages.clear();
-        grave.overflow.clear();
-        grave.present = false;
-        grave.pending = false;
-        grave.body_position = position;
+        grave.finish_spill(position);
         commit(self).unwrap_or(true)
     }
 
@@ -379,6 +416,38 @@ mod tests {
         assert_eq!(grave.body_position, [1.0; 3]);
         assert_eq!(grave.original[0].bytes(), vec![1, 2]);
         assert!(!saved.claim_spill(1, [1.0; 3], |_| panic!("must not replay a claim")));
+    }
+
+    #[test]
+    fn expiry_preserves_unpublished_page_slots_and_history() {
+        let mut current = fixture();
+        let grave = current.get_mut(1).unwrap();
+        // Consume one ordinary stack and one legacy stack, then 62 slots
+        // over two valid pages. The last page has a surviving side slot.
+        grave.pages[0].slots = vec![blob(&[4]); PAGE_SLOTS];
+        let mut slots = vec![blob(&[5]); 17];
+        slots.push(blob(&[]));
+        slots.push(blob(&[6]));
+        grave.pages.push(OverflowPage { id: 2, slots });
+
+        let batch = grave.take_expiry_drops();
+        assert_eq!(batch.len(), MAX_BLOCK_BREAK_DROPS);
+        assert_eq!(batch[0], [1, 2]);
+        assert_eq!(batch[1], [3]);
+        assert_eq!(batch[2..47], vec![vec![4]; PAGE_SLOTS]);
+        assert_eq!(batch[47..], vec![vec![5]; 17]);
+        assert!(grave.present);
+        assert_eq!(grave.pages.len(), 1);
+        assert_eq!(grave.pages[0].id, 2);
+        assert_eq!(grave.pages[0].slots.len(), 19);
+        assert_eq!(unblob(&grave.pages[0].slots[18]), [6]);
+
+        assert_eq!(grave.take_expiry_drops(), [vec![6]]);
+        assert!(grave.is_empty());
+        grave.finish_spill([1.0; 3]);
+        assert!(!grave.present);
+        assert!(!grave.pending);
+        assert_eq!(grave.original[0].bytes(), [1, 2]);
     }
 
     #[test]
