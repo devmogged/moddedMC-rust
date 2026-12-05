@@ -1410,12 +1410,13 @@ immobilized briefly, while full chainmail prevents the effect. Hold an amulet
 opposite a partially charged capacitor and check the longer immobilization on
 charging. Compare particles, effect icon and input feedback against the release;
 native speed and expiry have passed the bot scenario.
-  Actual-client v1 passed 52 steps for the Tesla effect, immunity, loud
-  zap and expiry before reconnect timed out. Both inspected frames lack
-  a custom effect icon (#2082). The revised
-  [scenario](../tests/client/createaddition-shocking.txt) also checks the
-  amulet's actual sound, active effect, charged capacitor and persistence;
-  it remains blocked before gameplay by client startup/slot contention.
+  The [real-client scenario](../tests/client/createaddition-shocking.txt)
+  passed 101/101 steps, including player and mob immobilization, chainmail
+  immunity, expiry and movement restoration, actual zap sounds, capacitor
+  charging, tooltip/bar and charge/marker persistence across restart. Five
+  screenshots were inspected. Tesla/status-icon visual parity and player
+  input feedback remain under review; native effect icon projection is tracked
+  by #2082.
 
 **[review]** Stationary wrench: rotate a motor and alternator around each clicked axis,
 reverse a wet and dry electric pump, and verify the correct shaft/pipe model,
