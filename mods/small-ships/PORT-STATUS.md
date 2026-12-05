@@ -41,6 +41,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   crew damage, decaying shove and the shared rearm distance. The two ship
   records are written independently and this path needs runtime verification. This
   approximates vanilla boat immersion; exact friction remains unavailable.
+  Waterline contact and settling now use the released, axis-aligned carrier
+  footprint (one block for Cog/Dhow, 3.5 for the other hulls), rather than the
+  rotated multipart envelope. Propulsion, swim audio and wake particles share
+  that contact check. The existing surface-settling approximation remains;
+  vanilla buoyancy, gravity and land friction still need native support.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
   Ship leads use named NBT compounds and store fence coordinates. The vanilla

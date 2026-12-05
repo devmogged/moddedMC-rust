@@ -1035,8 +1035,10 @@ fn actor_event(event: Event<'_>) -> bool {
                     hull_motion,
                 );
                 if let Some(view) = actor.entity.view() {
-                    let [x, y, z] = view.position;
-                    if cruising_swim(ship.speed, water(event.world, [x, y - 0.25, z])) {
+                    if cruising_swim(
+                        ship.speed,
+                        placement::in_water(event.world, &ship, view.position) == Some(true),
+                    ) {
                         api.effects.play_sound(
                             event.world,
                             view.position,
@@ -1057,12 +1059,7 @@ fn actor_event(event: Event<'_>) -> bool {
             wake_particles(
                 &ship,
                 view.position,
-                || {
-                    water(
-                        event.world,
-                        [view.position[0], view.position[1] - 0.25, view.position[2]],
-                    )
-                },
+                || placement::in_water(event.world, &ship, view.position) == Some(true),
                 || rand::random_range(0.0..0.7),
                 |particle, position| {
                     api.effects

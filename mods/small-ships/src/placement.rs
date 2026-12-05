@@ -395,15 +395,29 @@ fn desired_vertical(y: f64, surface: Option<f64>) -> f64 {
     surface.map_or(-0.2, |surface| (surface - y).clamp(-0.2, 0.2))
 }
 
+// ModEntityTypesImpl.java:69-108 registers an axis-aligned carrier separate
+// from the multipart hull. Vanilla Boat's water queries use that carrier.
+fn immersion_bounds(kind: usize, p: [f64; 3], below: f64, above: f64) -> Option<CollisionBox> {
+    let half = match kind {
+        0 | 3 => 0.5,
+        1 | 2 | 4 | 5 | 6 => 1.75,
+        _ => return None,
+    };
+    Some(CollisionBox {
+        min: [p[0] - half, p[1] + below, p[2] - half],
+        max: [p[0] + half, p[1] + above, p[2] + half],
+    })
+}
+
 /// The actor rests at the fluid surface, so sample the immersed strip just
 /// below the origin rather than requiring its origin block to be water.
 /// Water farther below a falling hull must not enable propulsion in midair.
 pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Option<bool> {
-    let bounds = body(ship, position, -0.25, 0.1)?;
+    let bounds = immersion_bounds(ship.kind, position, -0.25, 0.1)?;
     let inspection =
         API.get()?
             .volumes
-            .inspect(world, bounds.min, bounds.max, f64::from(ship.yaw), &[])?;
+            .inspect(world, bounds.min, bounds.max, 0., &[])?;
     Some(inspection.water_volume > 1e-6)
 }
 
@@ -411,11 +425,11 @@ pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Opt
 /// displacement and settle at the last unobstructed height rather than
 /// tunnelling through a quay or freezing a hull over a lowered water level.
 pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3]) -> Option<f64> {
-    let bounds = body(ship, p, -1.25, 1.5)?;
+    let bounds = immersion_bounds(ship.kind, p, -1.25, 1.5)?;
     let inspection =
         API.get()?
             .volumes
-            .inspect(world, bounds.min, bounds.max, f64::from(ship.yaw), &[])?;
+            .inspect(world, bounds.min, bounds.max, 0., &[])?;
     let delta = desired_vertical(p[1], inspection.water_surface);
     if delta.abs() < 1e-5 {
         return Some(0.);
@@ -440,6 +454,18 @@ pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3]) -> Option<f64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn immersion_uses_released_carrier_not_multipart_hull() {
+        for (kind, width) in [1., 3.5, 3.5, 1., 3.5, 3.5, 3.5].into_iter().enumerate() {
+            let bounds = immersion_bounds(kind, [10., 64., -5.], -0.25, 0.1).unwrap();
+            assert_eq!(bounds.max[0] - bounds.min[0], width);
+            assert_eq!(bounds.max[2] - bounds.min[2], width);
+            assert_eq!(bounds.min[1], 63.75);
+            assert_eq!(bounds.max[1], 64.1);
+        }
+        assert!(immersion_bounds(7, [0.; 3], -0.25, 0.1).is_none());
+    }
 
     #[test]
     fn placement_veto_only_contains_the_eye() {
