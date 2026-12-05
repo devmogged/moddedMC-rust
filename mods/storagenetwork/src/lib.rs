@@ -349,8 +349,9 @@ fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, topolog
         },
         origin,
     )?;
-    // TileCableWithFacing.findNewDirection scans all adjacent IItemHandlers when the cached
-    // facing is null. Resolve absent/moved inventories live, without loading chunks.
+    // The cable connection state owns the selected inventory direction.
+    // A missing/unloaded selected inventory must not silently reroute
+    // operations to another face. Neighbor/load events refresh that state.
     let mut positions: Vec<_> = net.nodes.keys().copied().collect();
     positions.sort_by_key(|pos| (pos.x, pos.y, pos.z));
     let mut identities = HashMap::new();
@@ -377,36 +378,31 @@ fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, topolog
         }
         let process_faces = (filter.process.input_face, filter.process.output_face);
         net.filters.insert(cable, filter);
-        let mut faces = Vec::with_capacity(6);
-        faces.push(node.face);
-        faces.extend((0..6).filter(|face| *face != node.face));
-        for face in faces {
-            let Some(target) = topology::neighbor(cable, face) else {
-                continue;
-            };
-            if net.nodes.contains_key(&target) {
-                continue;
-            }
-            let attached = if node.role == Role::Process {
-                // Process cable accesses its machine via configurable input and
-                // output faces, which may differ from the physical attachment side.
-                api.containers.at(world, target, process_faces.0).is_some()
-                    || api.containers.at(world, target, process_faces.1).is_some()
-            } else {
-                api.containers.at(world, target, face ^ 1).is_some()
-            };
-            if attached {
-                let target = *identities
-                    .entry(target)
-                    .or_insert_with(|| inventory_identity(api.content, world, target));
-                net.endpoints.push(Endpoint {
-                    cable,
-                    target,
-                    face: face ^ 1,
-                    role: node.role,
-                });
-                break;
-            }
+        let face = node.face;
+        let Some(target) = topology::neighbor(cable, face) else {
+            continue;
+        };
+        if net.nodes.contains_key(&target) {
+            continue;
+        }
+        let attached = if node.role == Role::Process {
+            // Process cable accesses its machine via configurable input and
+            // output faces, which may differ from the physical attachment side.
+            api.containers.at(world, target, process_faces.0).is_some()
+                || api.containers.at(world, target, process_faces.1).is_some()
+        } else {
+            api.containers.at(world, target, face ^ 1).is_some()
+        };
+        if attached {
+            let target = *identities
+                .entry(target)
+                .or_insert_with(|| inventory_identity(api.content, world, target));
+            net.endpoints.push(Endpoint {
+                cable,
+                target,
+                face: face ^ 1,
+                role: node.role,
+            });
         }
     }
     net.order_endpoints();
@@ -2103,13 +2099,26 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let Ok(mut guard) = SITES.lock() else { return };
         let current = guard.entry(dimension.into()).or_default();
         for event in events {
-            current.remove(&event.position);
             if event.reason != content::UNLOADED
                 && event.reason != content::MOVED_STATE_CHANGED
                 && blocks::node(api.content, event.state)
                     .is_some_and(|n| matches!(n.role, Role::Import | Role::Export | Role::Process))
             {
-                current.insert(event.position, tick);
+                // A connection or water state update is not a new automation
+                // cable. Keep its scheduled deadline instead of resetting it.
+                if matches!(
+                    event.reason,
+                    content::STATE_CHANGED | content::NEIGHBOR_CHANGED
+                ) && blocks::kind(api.content, event.previous)
+                    .zip(blocks::kind(api.content, event.state))
+                    .is_some_and(|((old, _), (new, _))| old.id == new.id)
+                {
+                    current.entry(event.position).or_insert(tick);
+                } else {
+                    current.insert(event.position, tick);
+                }
+            } else {
+                current.remove(&event.position);
             }
         }
         let count = current.len();

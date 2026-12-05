@@ -117,44 +117,26 @@ pub const BLOCKS: &[Definition] = &[
 
 pub const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
-/// Source uses oriented link/import/export cable blocks. Preserve player placement face
-/// so the container capability is queried on the correct side (the opposite face).
+/// Cable placement uses live neighbor connections. Full blocks retain their facing.
 pub(crate) fn placed(ctx: Placement<'_>) -> Option<u32> {
     let runtime = crate::RUNTIME.get()?;
     // The SDK registers one placement callback per native mod, so dispatch
     // cable placement here rather than registering a second function pointer.
-    if crate::cable::is_cable(runtime.content, ctx.state) {
+    if crate::cable::kind(runtime.content, ctx.state).is_some() {
         return crate::cable::place(ctx);
     }
     let def = kind(runtime.content, ctx.state)?.0;
-    // The Java TileCableWithFacing scans neighboring inventories in Direction.values()
-    // order and caches the first capability side. Prefer that over click orientation.
-    let face = if def.role.endpoint() {
-        (0..6)
-            .find(|face| {
-                let Some(target) = crate::topology::neighbor(ctx.position, *face) else {
-                    return false;
-                };
-                runtime
-                    .containers
-                    .at(ctx.world, target, *face ^ 1)
-                    .is_some()
-            })
-            .unwrap_or(ctx.face)
-    } else {
-        ctx.face
-    };
     runtime.content.state(&format!(
         "{}[facing={}]",
         def.id,
-        FACING.get(usize::from(face))?
+        FACING.get(usize::from(ctx.face))?
     ))
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for block in BLOCKS {
-        if block.id == crate::cable::ID {
-            crate::cable::register(content, registry)?;
+        if crate::cable::texture_kind(block.id).is_some() {
+            crate::cable::register(content, registry, *block)?;
             continue;
         }
         let properties: Vec<_> = FACING
@@ -217,16 +199,13 @@ struct Mapping {
 static STATES: OnceLock<Vec<Mapping>> = OnceLock::new();
 
 pub fn kind(content: Content, state: u32) -> Option<(Definition, u8)> {
-    if crate::cable::is_cable(content, state) {
-        return BLOCKS
-            .iter()
-            .find(|block| block.id == crate::cable::ID)
-            .map(|block| (*block, 0));
+    if let Some(cable) = crate::cable::kind(content, state) {
+        return Some(cable);
     }
     let mappings = STATES.get_or_init(|| {
         BLOCKS
             .iter()
-            .filter(|block| block.id != crate::cable::ID)
+            .filter(|block| crate::cable::texture_kind(block.id).is_none())
             .flat_map(|block| {
                 FACING.iter().enumerate().filter_map(move |(face, name)| {
                     let state = content.state(&format!("{}[facing={name}]", block.id))?;

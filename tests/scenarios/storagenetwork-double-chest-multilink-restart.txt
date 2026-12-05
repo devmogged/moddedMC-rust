@@ -13,8 +13,8 @@ cmd fill 1022 100 1022 1033 105 1031 minecraft:air
 cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
 cmd setblock 1025 100 1025 storagenetwork:request
 cmd setblock 1026 100 1025 storagenetwork:master
-cmd setblock 1027 100 1025 storagenetwork:storage_kabel[facing=south]
-cmd setblock 1028 100 1025 storagenetwork:storage_kabel[facing=south]
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[south=inventory]
+cmd setblock 1028 100 1025 storagenetwork:storage_kabel[south=inventory]
 cmd setblock 1027 100 1026 minecraft:chest[facing=north,type=left,waterlogged=false]
 cmd setblock 1028 100 1026 minecraft:chest[facing=north,type=right,waterlogged=false]
 cmd item replace block 1027 100 1026 container.0 with minecraft:diamond 9
@@ -59,7 +59,7 @@ bot expect slot 1 minecraft:emerald 7
 bot expect slot 2 minecraft:air 0
 bot inventory-close
 # Importing from the already-linked opposite half must never self-transfer.
-cmd setblock 1026 100 1026 storagenetwork:import_kabel[facing=east]
+cmd setblock 1026 100 1026 storagenetwork:import_kabel[east=inventory]
 wait 5
 cmd data get block 1027 100 1026 Items[0].count
 wait 0.5
