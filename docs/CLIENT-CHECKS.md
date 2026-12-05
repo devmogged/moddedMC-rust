@@ -1250,6 +1250,13 @@ Check the body and disc move together, including negative facings, and compare
 sound, animations and collisions. Redstone-driven axial assembly/placement and
 manual assembly/restart/placement passed with the full packages; client checks
 and the remaining controls are pending.
+[Real-client scenario](../tests/client/createaddition-servo.txt) passed 88/88:
+both signed redstone limits, actual empty-hand capture of a nonaxial body,
+reconnect with the captured blocks absent from stationary world data, and
+actual empty-hand disassembly. Five inspected frames show the textured
+servo, rotated axial structure and visible nonaxial body before and after
+restart and settlement. Other axes, exact disc animation, collision, sound
+and the released settings board remain open.
 
 **[passed]** Digital adapter block lifecycle: [real-client scenario](../tests/client/createaddition-digital-adapter.txt)
 passed 54/54 with real survival placement, one-item debit, the released model
