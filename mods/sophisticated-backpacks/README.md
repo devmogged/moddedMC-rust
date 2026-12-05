@@ -98,6 +98,11 @@ are unaffected. Manual jukebox controls remain available; with the option
 enabled, only equipment slots (including the selected main hand and offhand)
 refresh carried playback. A temporary move into ordinary inventory can
 resume playback before the keep-alive timeout.
+Carried magnet XP collection requires the guarded ground custody extension
+from host PR #2024 (a7e894e6d). The orb debit, tank archive credit and exact
+player checkpoint are journaled together; a changed inventory, cursor,
+selection or live menu invalidates the captured token. Placed magnets
+continue to use the existing ground experience journal.
 Unknown legacy upgrade-slot items are also extractable. Only a single-item
 Inception stack grants nesting access; malformed stacked upgrades cannot be
 installed.

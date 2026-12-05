@@ -1307,9 +1307,9 @@ fn magnet_xp_take(
         if !remote_allowed(entity) || (!inception::upgrades_enabled() && store.nested(id)) {
             return Some(false);
         }
-        let snapshot = host.transfers.snapshot(player)?;
-        let members = candidates(world, player, &store, &snapshot, true)?;
-        (members, player.view()?.position, Some(snapshot))
+        let custody = host.ground_custody.snapshot(player)?;
+        let members = candidates(world, player, &store, &custody.inventory, true)?;
+        (members, player.view()?.position, Some(custody))
     } else {
         let root = root?;
         if !machine_remote_allowed(entity) {
@@ -1352,20 +1352,28 @@ fn magnet_xp_take(
     if moved == 0 {
         return Some(false);
     }
-    if let (Some(player), Some(snapshot)) = (player, snapshot) {
-        let current = host.transfers.snapshot(player)?;
-        if current.slots != snapshot.slots || current.cursor != snapshot.cursor {
-            return Some(false);
-        }
-    }
-    Some(host.ground_experience.compare_experience(
-        entity,
-        key,
-        orb,
-        u64::from(moved),
-        &before,
-        &store.encode()?,
-    ))
+    let replacement = store.encode()?;
+    Some(match (player, snapshot) {
+        (Some(player), Some(custody)) => host.ground_custody.compare_experience(
+            entity,
+            player,
+            custody,
+            key,
+            orb,
+            u64::from(moved),
+            &before,
+            &replacement,
+        ),
+        (None, None) => host.ground_experience.compare_experience(
+            entity,
+            key,
+            orb,
+            u64::from(moved),
+            &before,
+            &replacement,
+        ),
+        _ => return None,
+    })
 }
 
 fn placed_magnet_take(
