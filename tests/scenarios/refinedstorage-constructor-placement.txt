@@ -1,0 +1,52 @@
+# Plain native placement debits exactly one resource, even with a stack
+# upgrade. Occupied cells and unsupported complex items never debit storage.
+mods target\mods\refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+wait 2
+cmd fill 1021 100 1021 1035 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1035 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+await Changed the block
+cmd setblock 1026 100 1025 refinedstorage:constructor[facing=east]
+await Changed the block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:stone",count:1},amount:3L},{item:{id:"minecraft:oak_door",count:1},amount:1L}]}}
+await Modified block data
+cmd data merge block 1026 100 1025 {refinedstorage_constructor:{signal:0b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[{id:"minecraft:stone",count:1}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1}]}}
+await Modified block data
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+await Changed the block
+await-cmd 15 Test passed && execute if block 1027 100 1025 minecraft:stone
+await-cmd 5 following block data: 2L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+wait 2
+await-cmd 5 following block data: 2L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+wait 2
+await-cmd 5 Test passed && execute if block 1027 100 1025 minecraft:stone
+await-cmd 5 following block data: 2L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+cmd setblock 1027 100 1025 minecraft:air
+await Changed the block
+await-cmd 15 Test passed && execute if block 1027 100 1025 minecraft:stone
+await-cmd 5 following block data: 1L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+cmd data modify block 1026 100 1025 refinedstorage_constructor.filters set value [{id:"minecraft:oak_door",count:1}]
+await Modified block data
+cmd setblock 1027 100 1025 minecraft:air
+await Changed the block
+wait 3
+await-cmd 5 Test passed && execute if block 1027 100 1025 minecraft:air
+await-cmd 5 following block data: 1L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[1].amount
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

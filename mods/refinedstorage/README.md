@@ -388,7 +388,12 @@ cell preimage if spawning fails, but cannot make world entity creation and
 storage changes crash-atomic. External sources are refused until their
 ownership can be transferred safely. Drop position and triangular velocity
 follow the released vanilla dispenser behavior for all six directions, with
-an independent deterministic random stream per work tick. Block placement,
+an independent deterministic random stream per work tick. Block placement in
+an air cell uses the journaled playerless placement operation (#542), consuming
+exactly one digital resource even with a stack upgrade. Occupied targets do
+not debit storage; unsupported placement plans fail without consuming an item.
+The placement and crash scenarios cover repeated placement, restart and all
+three transfer journal crash boundaries. Complex placement remains #1986;
 fluid placement and fireworks are still pending. Constructor task results
 have separate stock-menu indicators for resource missing, autocrafting started
 or already running, and autocrafting missing resources. Only attempted filters
@@ -544,8 +549,9 @@ manager-specific owner override, and placement after manager removal. Operator
 bypass still needs #43; the port is not yet complete network security. The host's
 immediate-use callback does not identify the hand, so two identical held cards
 are refused rather than risk editing the wrong one.
-The Constructor needs a block placement path without a connected player, which
-the engine lacks. The Destructor breaks through the host's `destroyBlock`, so it
+The Constructor uses the host's journaled playerless placement for supported
+single-cell blocks; complex placement and external storage remain pending.
+The Destructor breaks through the host's `destroyBlock`, so it
 shows break particles that the source's `removeBlock` does not, and it runs no
 `playerWillDestroy` or break permission check for its fake player.
 Physical External Storage currently exposes the outside inventory to the

@@ -1,5 +1,5 @@
-//! v3.2.1 Constructor configuration, scheduling and digital item-drop strategy.
-//! Placement, fluids and fireworks need the host's native placement operation.
+//! v3.2.1 Constructor configuration, scheduling, digital item drops and
+//! journaled single-cell native block placement. Complex placement is #1986.
 use crate::{
     Runtime, decorated, indicator,
     network::{self, Network},
@@ -15,6 +15,7 @@ use moddedmc_api::{
     content::{ContentEvent, EntitySnapshot, UNLOADED_STATE, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     inventory_menu::{Action, Control},
+    multi_entity_cas::Participant,
 };
 use std::{
     collections::HashMap,
@@ -641,6 +642,65 @@ fn dispense(
     }
 }
 
+/// Block placement consumes exactly one item, even with the stack upgrade.
+/// Never debit the source separately from the host's durable placement plan.
+fn place(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    target: Pos,
+    face: u8,
+    filter: &Stack,
+) -> DropResult {
+    let mut states = [UNLOADED_STATE];
+    if !world.read(&[target], &mut states) || states[0] == UNLOADED_STATE {
+        return DropResult::Skipped;
+    }
+    let Some(id) = api.content.describe_state(states[0]) else {
+        return DropResult::Skipped;
+    };
+    // The release reports success without extracting when the target is occupied.
+    if !matches!(
+        id.as_str(),
+        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+    ) {
+        return DropResult::Success;
+    }
+    let Some(sources) = storage_policy::targets(api, world, net, false) else {
+        return DropResult::Skipped;
+    };
+    let Some(raw) = filter.with_count(1) else {
+        return DropResult::Skipped;
+    };
+    for source in sources {
+        let Some((before, replacement, moved)) = source.prepare_move(world, filter, 1, false)
+        else {
+            continue;
+        };
+        if moved.accepted != 1 {
+            return DropResult::Skipped;
+        }
+        return if world.place_block_item_journaled(
+            target,
+            face ^ 1,
+            [0.5; 3],
+            0.,
+            0.,
+            &raw,
+            &[Participant {
+                position: source.site,
+                expected: &before,
+                replacement: &replacement,
+            }],
+        ) {
+            DropResult::Success
+        } else {
+            DropResult::Skipped
+        };
+    }
+    DropResult::Missing
+}
+
 /// The Constructor's autocrafting upgrade asks for one missing resource,
 /// not the stack-upgrade quota. An existing live task suffices.
 fn ensure_one(
@@ -693,7 +753,7 @@ pub fn work(
     mut state: Constructor,
     now: u64,
 ) {
-    if !state.drop_items || !net.external.is_empty() {
+    if !net.external.is_empty() {
         return;
     }
     let Some(target) = network::neighbor(site, face) else {
@@ -704,6 +764,7 @@ pub fn work(
         return;
     }
     let quota = state.quota();
+    let drop_items = state.drop_items;
     let autocraft = state.upgrades.iter().any(|u| u.id == AUTOCRAFTING_UPGRADE);
     let index = state.index;
     let seed =
@@ -714,7 +775,11 @@ pub fn work(
     };
     let mut attempted = Vec::new();
     state.execute(seed, |index, filter| {
-        let result = dispense(api, world, net, &mut motion, filter, quota);
+        let result = if drop_items {
+            dispense(api, world, net, &mut motion, filter, quota)
+        } else {
+            place(api, world, net, target, face, filter)
+        };
         let indicator = match result {
             DropResult::Success | DropResult::Skipped => ResultIndicator::None,
             DropResult::Missing if autocraft => ensure_one(api, world, site, net, filter),
