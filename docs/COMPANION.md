@@ -109,6 +109,29 @@ Callers should refresh changed geometry or renew a lease before expiry rather
 than publish unchanged geometry every frame. See the generic
 [`moddedmc:private_mesh` ABI](MOD-ABI.md#version-1-tables).
 
+## Managed inventory presentation (version 1)
+
+The `moddedmc:native_screen` play channel begins with an unsigned version byte
+(1) and opcode. A companion advertises support with `[1,0]` on join. The
+server opens and synchronizes a native chest menu first. Opcode 1 attaches a
+JSON object with `menu` (native sync ID), `token` (unique view ID),
+`layout` and `state`. Opcode 3 replaces `state` on the same menu and token.
+The companion keeps the native menu, stack identities, cursor and revision.
+
+Layout contains pixel `width`, `height`, an `inventory` array of player X, Y
+and hotbar Y, and `slots` with numeric `index`, `role`, `x` and `y`.
+Roles 0 through 9 are storage, input, result, control, cursor control,
+head, chest, legs, feet and display. Omitted slots are hidden. State contains
+plain `text`, `progress` (-1 or a percentage), and a `disabled` bit mask of
+control slots. Server packets carry at most 8 KiB.
+
+The companion sends opcode 2 for a control click with a big-endian u64 token,
+u32 sequence starting at one, and u8 native slot. The host consumes increasing
+sequences only for the player's current valid view and enforces the declared
+control and cursor policies. Item moves use ordinary container packets.
+Clients without this channel receive the original native chest window and
+can invoke existing controls through ordinary clicks.
+
 ## Pack inventory screens (version 1)
 
 A mod opens an existing managed inventory menu with the title
@@ -279,6 +302,10 @@ Omit the compound to play the legacy `moddedmc:rig_clip` or the rig's default.
 
 An optional `textures` object maps names to full texture resource IDs. The server can set `moddedmc:rig_texture` in the display stack's `minecraft:custom_data` to select one of those names. An unknown name or unavailable texture uses the descriptor's default `texture`.
 
+`moddedmc:rig_overlay` selects a second, translucent texture from that same
+map. The overlay uses the rig's current pose and light. An empty or unknown
+name clears the layer. Hidden rigs and GUI previews omit it.
+
 Optional `preview_geometry` references a separate posed GeckoLib geometry for
 an unloaded or stored rig in a standalone screen. The pack includes this
 geometry with the ordinary rig resources.
@@ -333,7 +360,10 @@ scaling and source-specific animation triggers remain to be ported.
 The play channel `moddedmc:mob_presentation` carries a UTF-8 JSON object up to
 1,024 bytes: `version` (1), `entity` (network ID), `uuid`, `kind` (registered
 mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
-variant changed, saturated at u32 maximum). The host sends changed state,
+variant changed, saturated at u32 maximum), and optional `overlay`. A model's
+`overlay_textures` map selects from its declared textures to draw a second
+translucent layer on the current pose. Overlay changes retain the pose age.
+The host sends changed state,
 replays to newly tracking players, and refreshes every 20 ticks. The
 companion matches the live entity ID and UUID before returning state to a
 renderer, expires state after 60 ticks without refresh, and clears the
@@ -357,6 +387,7 @@ debug view. A carrier still uses its usual attachment points.
 ### Worn armor
 
 A pack may supply `assets/<namespace>/moddedmc/armor.json`, an object keyed by armor set.
+Each entry can declare `version: 1`. Existing entries without a version use v1.
 Each set lists exactly four `items` (the item-model IDs sent on the wire, in head,
 chest, legs and feet order) and one or more full resource IDs in `textures`.
 For a standard humanoid model, optional `inner_texture` selects the leggings
@@ -369,14 +400,16 @@ An optional `glow` is a separate emissive texture. `glide` and `flap` identify
 animation clips, `flap_sound` identifies the entity-bound boost sound used to
 trigger the flap on its wearer, and `dive` maps bone names to rotation
 deltas in degrees. Flight animations require the complete set and fall-flying.
-A chest item can use `item_parts` without geometry. It may also define
+A single equipped item can use `item_parts` without geometry. A chest item may also define
 `textures` for its outer chest armor and `inner_texture` for a thinner chest
 layer under it. The chest stack's equippable component must declare an asset ID
 so vanilla includes it in the render state.
 Put `minecraft:air` in its three unused slots. Each part references a pack
-item model from `display_parts.json` and accepts an `offset` in blocks,
+item model from `display_parts.json` and accepts a humanoid `bone` (body,
+head, left_arm, right_arm, left_leg or right_leg), an `offset` in blocks,
 `yaw` in degrees, and a `pivot` and `spin_x` in degrees per tick for
-rotation around the model's X axis. Parts follow the humanoid's pose.
+rotation around the model's X axis. Parts follow the chosen bone in the
+humanoid's pose. The default bone is body.
 
 An optional `air_bar` object displays the remaining air on the item stack.
 It reads `data_key` from the stack's custom data and uses the `base` capacity
@@ -398,6 +431,23 @@ data merge entity @e[type=minecraft:item_display,tag=rig_test,limit=1] {item:{id
 ```
 
 The first command shows a swinging arm and the second parks it upright. The item model is a gold block on a stock client with the test pack enabled.
+
+### Local FOV and moving audio (version 1)
+
+`moddedmc:local_fov` sends a version byte, signed big-endian i32 player
+entity ID, f32 scale and u16 tick duration. Apply the scale to the local
+first-person world camera only. Zero duration clears it. Expiry, player
+replacement, death, world change and disconnect also clear it.
+
+`moddedmc:entity_audio` sends JSON version 1. A start pairs an entity ID and
+UUID, sound key, category, pitch, volume, duration, loop flag and playback
+UUID with the next matching native entity-sound packet. A stop names
+the entity and sound key. An update supplies the entity and playback
+identity, remaining duration, pitch and volume with `update: true`. The
+companion applies it to a matching instance without retriggering playback.
+Active loops and records replay the current lease when a player starts
+tracking the entity. The companion follows the matched entity until the
+lease expires, the entity leaves or the world changes.
 
 ### Procedural arc displays
 

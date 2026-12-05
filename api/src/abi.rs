@@ -7587,3 +7587,67 @@ const _: () = {
     assert!(std::mem::offset_of!(TextLocalizationV1, resolve) == 8);
     assert!(size_of::<TextLocalizationV1>() == 16);
 };
+
+pub const NATIVE_SCREEN: &str = "moddedmc:native_screen";
+
+#[repr(C)]
+pub struct NativeScreenSlot {
+    pub index: u8,
+    pub role: u8,
+    pub x: u16,
+    pub y: u16,
+}
+
+#[repr(C)]
+pub struct NativeScreenLayout {
+    pub width: u16,
+    pub height: u16,
+    /// Player inventory X, Y and hotbar Y.
+    pub inventory: [u16; 3],
+    pub slots: *const NativeScreenSlot,
+    pub count: usize,
+}
+
+#[repr(C)]
+pub struct NativeScreenState {
+    pub text: Str,
+    /// -1 hides the progress bar, 0..=100 shows a percentage.
+    pub progress: i16,
+    pub disabled_controls: u64,
+}
+
+#[repr(C)]
+pub struct NativeScreenV1 {
+    pub size: usize,
+    pub show: unsafe extern "C" fn(
+        PlayerRef,
+        u64,
+        u64,
+        *const NativeScreenLayout,
+        *const NativeScreenState,
+    ) -> bool,
+    pub update: unsafe extern "C" fn(PlayerRef, u64, u64, *const NativeScreenState) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(size_of::<NativeScreenSlot>() == 6);
+    assert!(size_of::<NativeScreenLayout>() == 32);
+    assert!(size_of::<NativeScreenState>() == 32);
+    assert!(size_of::<NativeScreenV1>() == 24);
+};
+
+pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";
+
+#[repr(C)]
+pub struct ClientPresentationV1 {
+    pub size: usize,
+    pub set_fov: unsafe extern "C" fn(PlayerRef, f32, u16) -> bool,
+    pub set_mob_overlay: unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool,
+    pub update_moving_audio: unsafe extern "C" fn(WorldRef, i32, Str, f32, f32, u32) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(size_of::<ClientPresentationV1>() == 32);
+};
