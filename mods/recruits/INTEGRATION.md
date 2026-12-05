@@ -457,8 +457,10 @@ Do not report any tests run until their actual output is inspected.
   suppress upkeep. Native block and entity inventory extraction now journal
   the exact source slot and the receiving recruit's state together. Entity
   assignments retain the source UUID and follow its current loaded position,
-  checking claim permission and range before each visit. Chest boats,
-  container minecarts and chested donkeys and mules expose their existing
+  checking claim permission and range before each visit.
+  Recruits dismount before the journaled transfer, including detaching an
+  intermediate mount riding the assigned supply entity.
+  Chest boats, container minecarts and chested donkeys and mules expose their existing
   inventory; unresolved loot, passengers and unavailable checkpoints reject.
   Assigning an upkeep target forces a visit even with food in reserve and
   clears the current combat target (CommandEvents.java:710–724). The pending

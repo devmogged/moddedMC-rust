@@ -823,7 +823,24 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
     if distance(at, target) <= radius {
         api.stop(mob);
         let _ = api.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
-        if mob.vehicle().is_some() {
+        if let Some(vehicle) = mob.vehicle() {
+            // RecruitUpkeepEntityGoal.checkIfMounted also detaches the
+            // intermediate mount when it is riding the supply entity.
+            if let Some(source) = upkeep
+                .entity
+                .as_ref()
+                .and_then(|uuid| mobile_id(world, uuid))
+                && let Some(entities) = ENTITIES.get()
+                && entities
+                    .with_entity(world, vehicle, |mount| {
+                        mount.vehicle() == Some(source) && !mount.stop_riding()
+                    })
+                    .unwrap_or(false)
+            {
+                return false;
+            }
+            // The host's inventory journal requires the recruit itself to
+            // be dismounted too, even when its mount is unrelated to upkeep.
             let _ = mob.stop_riding();
             return false;
         }
