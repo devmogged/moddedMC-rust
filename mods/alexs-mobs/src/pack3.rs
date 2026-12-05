@@ -2640,6 +2640,28 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     let carrier = "minecraft:leather_leggings";
+    let bytes = fastnbt::to_bytes(&HashMap::from([
+        ("id", string(carrier)),
+        ("components", emu_leggings_components()),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    defaults.add_item(
+        reg,
+        &Item {
+            id: "alexsmobs:emu_leggings",
+            display_name: "Emu Leggings",
+            carrier,
+            model: "minecraft:item/leather_leggings",
+        },
+        &bytes,
+    )?;
+    moddedmc_api::equipment::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_worn_hurt(reg, "alexsmobs:emu_leggings", super::equipment::worn_hurt)?;
+    Ok(())
+}
+
+fn emu_leggings_components() -> Value {
     let armor = |attribute: &str, amount: f64| {
         compound([
             ("type", string(attribute)),
@@ -2655,7 +2677,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ("slot", string("legs")),
         ])
     };
-    let components = compound([
+    compound([
         ("minecraft:max_damage", Value::Int(15 * 9)),
         (
             "minecraft:enchantable",
@@ -2680,31 +2702,20 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 ("asset_id", string("minecraft:leather")),
             ]),
         ),
-    ]);
-    let bytes = fastnbt::to_bytes(&HashMap::from([
-        ("id", string(carrier)),
-        ("components", components),
-    ]))
-    .map_err(|_| RegistrationError::InvalidDefinition)?;
-    defaults.add_item(
-        reg,
-        &Item {
-            id: "alexsmobs:emu_leggings",
-            display_name: "Emu Leggings",
-            carrier,
-            model: "minecraft:item/leather_leggings",
-        },
-        &bytes,
-    )?;
-    moddedmc_api::equipment::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_worn_hurt(reg, "alexsmobs:emu_leggings", super::equipment::worn_hurt)?;
-    Ok(())
+    ])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn emu_leggings_use_packaged_repair_tag() {
+        let Value::Compound(components) = emu_leggings_components() else {
+            panic!("expected armor components");
+        };
+        crate::tests::assert_custom_repair_tag(&components["minecraft:repairable"], "emu_feather");
+    }
 
     #[test]
     fn kangaroo_idle_sitting_uses_source_duration_and_combat_interrupt() {

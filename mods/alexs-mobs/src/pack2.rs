@@ -744,21 +744,7 @@ mod tests {
             let Value::Compound(components) = armor_components(armor) else {
                 panic!("expected armor components")
             };
-            let tag = format!("{ingredient}_repair");
-            assert_eq!(
-                components["minecraft:repairable"],
-                compound([("items", string(&format!("#alexsmobs:{tag}")))]),
-                "{} must use a tag that can be decoded before custom items are registered",
-                armor.id,
-            );
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("resources/data/alexsmobs/tags/item")
-                .join(format!("{tag}.json"));
-            let definition = std::fs::read_to_string(path).expect("packaged repair tag");
-            assert_eq!(
-                serde_json::from_str::<serde_json::Value>(&definition).unwrap(),
-                serde_json::json!({"values": [format!("alexsmobs:{ingredient}")]}),
-            );
+            crate::tests::assert_custom_repair_tag(&components["minecraft:repairable"], ingredient);
         }
     }
 

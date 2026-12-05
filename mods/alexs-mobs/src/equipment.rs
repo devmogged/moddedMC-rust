@@ -792,10 +792,7 @@ fn moose_headgear_has_release_equipped_attributes_and_recipe() {
         c["minecraft:enchantable"],
         compound([("value", Value::Int(21))])
     );
-    assert_eq!(
-        c["minecraft:repairable"],
-        compound([("items", string("#alexsmobs:moose_antler_repair"))])
-    );
+    crate::tests::assert_custom_repair_tag(&c["minecraft:repairable"], "moose_antler");
     let Value::List(attrs) = &c["minecraft:attribute_modifiers"] else {
         panic!("missing attributes");
     };
@@ -994,10 +991,7 @@ mod tests {
             data["minecraft:enchantable"],
             compound([("value", Value::Int(30))])
         );
-        assert_eq!(
-            data["minecraft:repairable"],
-            compound([("items", string("#alexsmobs:spiked_scute_repair"))])
-        );
+        crate::tests::assert_custom_repair_tag(&data["minecraft:repairable"], "spiked_scute");
         let Value::List(attributes) = &data["minecraft:attribute_modifiers"] else {
             panic!("attributes");
         };
@@ -1047,10 +1041,7 @@ mod tests {
             data["minecraft:enchantable"],
             compound([("value", Value::Int(20))])
         );
-        assert_eq!(
-            data["minecraft:repairable"],
-            compound([("items", string("#alexsmobs:roadrunner_feather_repair"))])
-        );
+        crate::tests::assert_custom_repair_tag(&data["minecraft:repairable"], "roadrunner_feather");
         let Value::List(attributes) = &data["minecraft:attribute_modifiers"] else {
             panic!("expected modifiers")
         };

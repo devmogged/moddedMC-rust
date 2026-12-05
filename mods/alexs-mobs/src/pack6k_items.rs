@@ -467,6 +467,7 @@ mod tests {
             };
             assert_eq!(modifiers.len(), if boots { 2 } else { 1 });
             if boots {
+                crate::tests::assert_custom_repair_tag(&c["minecraft:repairable"], "flying_fish");
                 assert_eq!(
                     modifiers[1],
                     modifier(
@@ -539,6 +540,7 @@ mod tests {
         let Value::Compound(c) = centipede_armor() else {
             panic!("armor")
         };
+        crate::tests::assert_custom_repair_tag(&c["minecraft:repairable"], "centipede_leg");
         assert_eq!(c["minecraft:max_damage"], Value::Int(300));
         assert_eq!(
             c["minecraft:attribute_modifiers"],

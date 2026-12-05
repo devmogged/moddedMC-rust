@@ -2478,6 +2478,10 @@ mod tests {
         let Value::Compound(components) = &elytra["components"] else {
             panic!("expected components");
         };
+        crate::tests::assert_custom_repair_tag(
+            &components["minecraft:repairable"],
+            "tarantula_hawk_wing_fragment",
+        );
         assert_eq!(components["minecraft:max_damage"], Value::Int(800));
         assert_eq!(
             components["minecraft:glider"],
