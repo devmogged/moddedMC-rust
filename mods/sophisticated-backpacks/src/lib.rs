@@ -3,6 +3,7 @@ mod alchemy;
 mod battery;
 mod battery_external;
 mod deposit;
+mod display;
 pub mod dye;
 mod everlasting;
 mod feeding;
@@ -5820,6 +5821,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
         if now.is_multiple_of(5) {
             tick_placed_processing(world, host, now);
             transfers::tick(world, host);
+            display::tick(world);
         }
         if now.is_multiple_of(10) {
             transfers::tick_magnets(world, host);
@@ -6204,6 +6206,7 @@ impl Mod for Backpacks {
         stacks.require_extension(moddedmc_api::stacks::StacksExtension::Match)?;
         stacks.require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
         moddedmc_api::text_localization::require()?;
+        moddedmc_api::stacks::require_displays()?;
         let tags = moddedmc_api::tags::require()?;
         let _ = HOST.set(Host {
             entities,
