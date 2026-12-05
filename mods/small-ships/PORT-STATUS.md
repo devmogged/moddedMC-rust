@@ -128,8 +128,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   helm seat and reads its host-submitted control frame. Disallowed riders are
   removed, including the release's known vanilla WaterAnimal types, and other
   passenger seats never acquire control. The policy uses registered mob IDs
-  where available. Native pre-mount policy, modded aquatic classification
-  and automatic boarding remain incomplete.
+  where available. Without a controlling player, living non-player entities
+  overlapping the carrier or hull (excluding masts) can board vacant seats;
+  configured NPC drivers may take the helm. Native pre-mount policy, exact
+  pushability and modded aquatic classification remain incomplete.
   Vanilla boat slowdown still needs a native boat acceleration/turn hook.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
