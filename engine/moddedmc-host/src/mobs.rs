@@ -1439,11 +1439,10 @@ unsafe extern "C" fn clone_mob_snapshot(
     let Some(bytes) = reidentify_snapshot(bytes, original, new, carrier) else {
         return false;
     };
-    // SAFETY: the UUID output and sink are valid for this synchronous call.
-    unsafe {
-        uuid.write(*new.as_bytes());
-        (out.put)(out.ctx, 0, Str::new(&bytes))
-    };
+    // SAFETY: the UUID output is valid for this synchronous call.
+    unsafe { uuid.write(*new.as_bytes()) };
+    // SAFETY: the sink and borrowed bytes are valid for this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
 }
 
