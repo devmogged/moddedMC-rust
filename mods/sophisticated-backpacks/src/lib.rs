@@ -12,6 +12,7 @@ mod jukebox;
 mod linked;
 mod loot;
 mod magnet;
+mod mob_backpacks;
 mod mob_catcher;
 mod nerfs;
 mod placed_transfer;
@@ -548,11 +549,8 @@ impl Store {
         let (tier, identity) = carrier(&placement.stack)?;
         let id = match identity {
             Identity::Fresh => {
-                let id = self.next_id()?;
-                placement.stack = with_new_identity(&placement.stack, id)?;
-                if self.reserve(tier)? != id {
-                    return None;
-                }
+                let (id, replacement) = self.initialize_carrier(&placement.stack)?;
+                placement.stack = replacement;
                 id
             }
             Identity::Existing(id) => {
@@ -646,6 +644,24 @@ impl Store {
         self.next = id;
         self.bags.insert(id, Bag::new(tier));
         Some(id)
+    }
+
+    fn initialize_carrier(&mut self, raw: &[u8]) -> Option<(u64, Vec<u8>)> {
+        let (tier, Identity::Fresh) = carrier(raw)? else {
+            return None;
+        };
+        let capacity = tier_config::profile(tier)?.inventory_slot_count;
+        let contents = mob_backpacks::initial_contents(raw, capacity)?;
+        let id = self.next_id()?;
+        let replacement = with_new_identity(raw, id)?;
+        if self.reserve(tier)? != id {
+            return None;
+        }
+        let bag = self.bags.get_mut(&id)?;
+        for (slot, stack) in bag.items.iter_mut().zip(contents) {
+            *slot = Some(stack);
+        }
+        Some((id, replacement))
     }
 
     fn nested(&self, id: u64) -> bool {
@@ -841,13 +857,9 @@ impl Store {
                 None => Ok((id, tier, parent, false)),
             };
         }
-        let id = self
-            .next_id()
-            .ok_or("Nested backpack identity could not be reserved.")?;
-        let replacement = with_new_identity(&raw, id)
+        let (id, replacement) = self
+            .initialize_carrier(&raw)
             .ok_or("Nested backpack carrier could not be initialized.")?;
-        self.reserve(tier)
-            .ok_or("Nested backpack identity could not be reserved.")?;
         self.bags
             .get_mut(&parent.bag)
             .ok_or("Nested backpack parent storage is inaccessible.")?
@@ -5655,6 +5667,7 @@ fn with_new_identity(raw: &[u8], id: u64) -> Option<Vec<u8>> {
     else {
         return None;
     };
+    mob_backpacks::clear_spawn_metadata(custom);
     custom.insert(
         "moddedmc:data".into(),
         Value::ByteArray(fastnbt::ByteArray::new(
@@ -5926,6 +5939,7 @@ impl Mod for Backpacks {
         moddedmc_api::commands::require()?;
         moddedmc_api::resources::require()?;
         moddedmc_api::container_loot::require()?.require_tables()?;
+        mob_backpacks::require()?;
         let crafting = crafting::require()?;
         crafting.require_anvil()?;
         crafting.require_cooking()?;
@@ -6136,6 +6150,7 @@ impl Mod for Backpacks {
                 },
             )?;
         }
+        mob_backpacks::register(reg)?;
         for id in UPGRADE_ITEMS {
             let name = id.replace('_', " ");
             item_defaults.add_item(
