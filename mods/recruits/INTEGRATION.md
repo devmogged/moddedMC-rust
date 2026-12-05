@@ -117,9 +117,11 @@ cost is 64 and its initial equipment follows the shieldman table.
   acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
   Forward/backward shift each unit's saved hold post ten blocks along the
   player's look vector, using the unit's current position and world surface
-  height when the destination is obstructed. Unavailable or obstructed
-  fallback cells leave the unit unchanged. Collision-free cells approximate
-  the source's air check; mounted captain/siege distances and formation
+  height when any of the three destination blocks is not air. The lookup
+  truncates coordinates toward zero, preserving fractional horizontal posts.
+  Unavailable or obstructed fallback cells leave the unit unchanged.
+  Successful orders cancel forced upkeep and reset its cooldown.
+  Mounted captain/siege distances and formation
   rotations remain unsupported (`CommandEvents.java:147–175,201–205`;
   `FormationUtils.java:681–694`).
   Native retaliation-memory clearing is not implemented by these commands.

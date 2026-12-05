@@ -260,11 +260,21 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             return Some((class, changed));
                         }
                         if let Some(distance) = advance {
+                            let content = moddedmc_api::content::require().ok()?;
+                            let air_states = [
+                                content.state("minecraft:air")?,
+                                content.state("minecraft:cave_air")?,
+                                content.state("minecraft:void_air")?,
+                            ];
                             let Some(anchor) = advance_post(
                                 mob.view()?.position,
                                 owner_view.yaw,
                                 owner_view.pitch,
                                 distance,
+                                |pos| {
+                                    let mut state = [0];
+                                    world.read(&[pos], &mut state) && air_states.contains(&state[0])
+                                },
                                 |pos| {
                                     world
                                         .collision_shape(pos)
@@ -280,20 +290,13 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             ) else {
                                 return Some((class, false));
                             };
-                            recruit.order = Order::Hold;
-                            recruit.route = None;
-                            recruit.formation = None;
-                            recruit.target_order = None;
-                            recruit.anchor = anchor;
+                            set_hold_post(&mut recruit, anchor);
                         }
                         if let Some(order) = order {
                             apply_movement(&mut recruit, order, mob.view()?.position, center);
                         }
                         let clear_target =
                             aggression.is_some_and(|aggression| recruit.set_aggression(aggression));
-                        if advance.is_some() {
-                            recruit.move_target = None;
-                        }
                         if let Some(target) = move_target {
                             recruit.move_to(target);
                         }
@@ -1490,6 +1493,7 @@ fn advance_post(
     yaw: f32,
     pitch: f32,
     distance: f64,
+    mut air: impl FnMut(Pos) -> bool,
     mut clear: impl FnMut(Pos) -> bool,
     surface: impl FnOnce(i32, i32) -> Option<i32>,
 ) -> Option<[f64; 3]> {
@@ -1506,9 +1510,9 @@ fn advance_post(
         return None;
     }
     let pos = Pos {
-        x: x.floor() as i32,
-        y: y.floor() as i32,
-        z: z.floor() as i32,
+        x: x as i32,
+        y: y as i32,
+        z: z as i32,
     };
     let clear_column = |clear: &mut dyn FnMut(Pos) -> bool, feet: Pos| {
         (0..3).all(|dy| {
@@ -1518,7 +1522,7 @@ fn advance_post(
             })
         })
     };
-    let height = if clear_column(&mut clear, pos) {
+    let height = if clear_column(&mut air, pos) {
         pos.y
     } else {
         let y = surface(pos.x, pos.z)?;
@@ -2621,12 +2625,22 @@ mod tests {
         let mut recruit = Recruit::new(Class::Recruit, [0.0; 3]);
         recruit.move_to([20, 64, 30]);
         assert!(recruit.move_target.is_some());
+        recruit.upkeep = Some(crate::upkeep::Upkeep {
+            position: Pos { x: 1, y: 64, z: 1 },
+            dimension: "minecraft:overworld".to_owned(),
+            cooldown: 0,
+            forced: true,
+            entity: None,
+        });
 
         let post = [4.5, 64.0, 8.5];
         set_hold_post(&mut recruit, post);
 
         assert_eq!(recruit.order, Order::Hold);
         assert!(recruit.move_target.is_none());
+        let upkeep = recruit.upkeep.as_ref().unwrap();
+        assert!(!upkeep.forced);
+        assert!(upkeep.cooldown > 0);
         for (actual, expected) in recruit.anchor.iter().zip(post) {
             assert!((actual - expected).abs() < 1e-9);
         }
@@ -2636,17 +2650,30 @@ mod tests {
     fn army_advance_uses_individual_posts_and_falls_back_to_surface() {
         // CommandEvents.java:147-175,201-205; FormationUtils.java:681-694.
         let unit = [4.5, 64.0, 8.5];
-        let forward = advance_post(unit, 0.0, 0.0, 10.0, |_| true, |_, _| None);
+        let forward = advance_post(unit, 0.0, 0.0, 10.0, |_| true, |_| true, |_, _| None);
         assert_eq!(forward, Some([4.5, 64.0, 18.5]));
-        let backward = advance_post(unit, 0.0, 0.0, -10.0, |_| true, |_, _| None);
+        let backward = advance_post(unit, 0.0, 0.0, -10.0, |_| true, |_| true, |_, _| None);
         assert_eq!(backward, Some([4.5, 64.0, -1.5]));
-        let raised =
-            advance_post(unit, 90.0, 0.0, 10.0, |pos| pos.y >= 70, |_, _| Some(70)).unwrap();
+        let raised = advance_post(
+            unit,
+            90.0,
+            0.0,
+            10.0,
+            |_| false,
+            |pos| pos.y >= 70,
+            |x, z| {
+                assert_eq!((x, z), (-5, 8));
+                Some(70)
+            },
+        )
+        .unwrap();
         assert!((raised[0] + 5.5).abs() < 1e-9);
         assert_eq!(raised[1], 70.0);
         assert!((raised[2] - 8.5).abs() < 1e-9);
-        assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_, _| None).is_none());
-        assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_, _| Some(70)).is_none());
+        assert!(advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_| true, |_, _| None).is_none());
+        assert!(
+            advance_post(unit, 0.0, 0.0, 10.0, |_| false, |_| false, |_, _| Some(70)).is_none()
+        );
     }
 
     #[test]
