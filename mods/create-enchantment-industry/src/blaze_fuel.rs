@@ -609,6 +609,11 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
                 } else {
                     (false, false)
                 };
+            let forger_flags = if machine == Machine::Forger {
+                crate::blaze_forger::completion_flags(&data)
+            } else {
+                (false, false)
+            };
             let outcome = match machine {
                 Machine::Forger => crate::blaze_forger::tick(
                     &mut data,
@@ -687,7 +692,7 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
             {
                 match machine {
                     Machine::Enchanter => crate::blaze_enchanting::award_completion(world, &data, special_operation),
-                    Machine::Forger => crate::blaze_forger::award_completion(world, &data),
+                    Machine::Forger => crate::blaze_forger::award_completion(world, &data, forger_flags),
                     Machine::Classic => {
                         if transcendent_operation {
                             crate::advancements::fire_owner(world, &data, crate::advancements::TRANSCENDENT);

@@ -18,6 +18,7 @@ pub const UNBINDING: &str = "create_enchantment_industry:magic_unbinding";
 pub const OSHA: &str = "create_enchantment_industry:osha_violation";
 pub const PROBABILITY: &str = "create_enchantment_industry:probability_spike";
 pub const TRANSCENDENT: &str = "create_enchantment_industry:transcendent_overclock";
+pub const PARADOX: &str = "create_enchantment_industry:paradox_fusion";
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 type Tag = HashMap<String, Value>;
 
@@ -42,6 +43,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         OSHA,
         PROBABILITY,
         TRANSCENDENT,
+        PARADOX,
     ] {
         mobs.register_criterion_trigger(reg, criterion)?;
     }

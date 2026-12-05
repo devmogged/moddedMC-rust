@@ -38,6 +38,8 @@ pub(super) struct Result {
     pub primary: Tag,
     pub secondary: Option<Tag>,
     pub cost: i32,
+    conflicting: bool,
+    over_cap: bool,
 }
 
 fn id(stack: &Tag) -> Option<&str> {
@@ -212,6 +214,8 @@ fn calculate_with_registry(
     let mut primary = first.clone();
     let mut secondary = None;
     let mut levels = 0i32;
+    let mut conflicting = false;
+    let mut over_cap = false;
     let multiplier = settings.forger_multiplier(special, mode);
     match mode {
         Mode::Extract => {
@@ -301,6 +305,7 @@ fn calculate_with_registry(
                 if conflicts > 0 && !(special && settings.ignore_compatibility) {
                     continue;
                 }
+                conflicting |= conflicts > 0;
                 let old = int(left.get(enchant)).unwrap_or(0);
                 let extension = if special {
                     settings.extension(enchant, true).min((255 - cap).max(0))
@@ -320,6 +325,7 @@ fn calculate_with_registry(
                 if proposed <= old {
                     continue;
                 }
+                over_cap |= !book && proposed > cap;
                 left.insert(enchant.clone(), Value::Int(proposed));
                 changed = true;
                 levels = levels
@@ -340,6 +346,8 @@ fn calculate_with_registry(
         primary,
         secondary,
         cost,
+        conflicting,
+        over_cap,
     })
 }
 
@@ -356,13 +364,29 @@ fn mode(data: &Tag) -> Mode {
         _ => Mode::Merge,
     }
 }
-pub(super) fn award_completion(world: World<'_>, data: &Tag) {
+pub(super) fn completion_flags(data: &Tag) -> (bool, bool) {
+    let Some(active) = compound(data.get(ACTIVE)) else {
+        return (false, false);
+    };
+    let special = active.get("Special") == Some(&Value::Byte(1));
+    (
+        special && active.get("Conflicting") == Some(&Value::Byte(1)),
+        special && active.get("OverCap") == Some(&Value::Byte(1)),
+    )
+}
+pub(super) fn award_completion(world: World<'_>, data: &Tag, flags: (bool, bool)) {
     let criterion = match mode(data) {
         Mode::Merge => crate::advancements::FUSION,
         Mode::Apply => crate::advancements::CASTING,
         Mode::Extract => crate::advancements::UNBINDING,
     };
     crate::advancements::fire_owner(world, data, criterion);
+    if flags.0 {
+        crate::advancements::fire_owner(world, data, crate::advancements::PARADOX);
+    }
+    if flags.1 {
+        crate::advancements::fire_owner(world, data, crate::advancements::TRANSCENDENT);
+    }
 }
 fn cancel(data: &mut Tag) {
     data.remove(ACTIVE);
@@ -585,6 +609,11 @@ pub(super) fn tick(
         (SLOTS[2].into(), Value::Compound(result.primary)),
         ("Cost".into(), Value::Int(result.cost)),
         ("Special".into(), Value::Byte(i8::from(special))),
+        (
+            "Conflicting".into(),
+            Value::Byte(i8::from(result.conflicting)),
+        ),
+        ("OverCap".into(), Value::Byte(i8::from(result.over_cap))),
         (
             "StrikeLightning".into(),
             Value::Byte(i8::from(special && !blocked)),
@@ -897,6 +926,61 @@ mod tests {
             .is_none()
         );
     }
+    #[test]
+    fn special_apply_flags_only_new_overcap_and_accepted_conflicts() {
+        let input = stack(
+            "minecraft:diamond_pickaxe",
+            &[("efficiency", 5), ("silk_touch", 1)],
+        );
+        let result = calculate(
+            &input,
+            &stack(SUPER, &[("efficiency", 5), ("fortune", 3)]),
+            Mode::Apply,
+            true,
+            false,
+            0,
+        )
+        .unwrap();
+        assert!(result.conflicting && result.over_cap);
+        let output = enchants(&result.primary).unwrap();
+        assert_eq!(output["minecraft:efficiency"], Value::Int(6));
+        assert_eq!(output["minecraft:fortune"], Value::Int(3));
+        assert_eq!(output["minecraft:silk_touch"], Value::Int(1));
+        let ordinary = calculate(
+            &input,
+            &stack(NORMAL, &[("unbreaking", 2), ("fortune", 3)]),
+            Mode::Apply,
+            false,
+            false,
+            0,
+        )
+        .unwrap();
+        assert!(!ordinary.conflicting && !ordinary.over_cap);
+        assert!(
+            !enchants(&ordinary.primary)
+                .unwrap()
+                .contains_key("minecraft:fortune")
+        );
+    }
+
+    #[test]
+    fn saved_forger_completion_flags_require_special_operation() {
+        let mut active = Tag::from([
+            ("Special".into(), Value::Byte(1)),
+            ("Conflicting".into(), Value::Byte(1)),
+            ("OverCap".into(), Value::Byte(1)),
+        ]);
+        let frozen = Tag::from([(ACTIVE.into(), Value::Compound(active.clone()))]);
+        let persisted: Tag = fastnbt::from_bytes(&fastnbt::to_bytes(&frozen).unwrap()).unwrap();
+        assert_eq!(completion_flags(&persisted), (true, true));
+        active.insert("Special".into(), Value::Byte(0));
+        assert_eq!(
+            completion_flags(&Tag::from([(ACTIVE.into(), Value::Compound(active))])),
+            (false, false)
+        );
+        assert_eq!(completion_flags(&Tag::new()), (false, false));
+    }
+
     #[test]
     fn merge_repair_uses_twelve_percent_bonus_and_two_levels() {
         let mut first = stack("minecraft:diamond_pickaxe", &[]);
