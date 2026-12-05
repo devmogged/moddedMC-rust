@@ -1,4 +1,5 @@
 //! Ivy's released dialogue tree, recruited ownership, and plushie recall.
+mod ladder;
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -1189,6 +1190,7 @@ pub const SWIM_FOLLOW: u64 = 174;
 pub const STAY: u64 = 175;
 pub const FOLLOW: u64 = 176;
 pub const BOARD_OWNER: u64 = 177;
+pub const LADDER: u64 = 178;
 
 /// DialogueTalkGoal (MOVE and LOOK, priority 0) and TradingStillGoal: no target, then stop and
 /// face the speaker; a speaker who walks out of range ends the conversation.
@@ -2681,6 +2683,9 @@ fn follow_tuning(distance: f64) -> (f64, f64) {
 
 /// IvyCompanionController's ground follow, stay and shared vehicle goals.
 pub(crate) fn companion_goal(phase: u32, key: u64, world: World<'_>, ivy: Entity<'_>) -> bool {
+    if key == LADDER {
+        return ladder::goal(phase, world, ivy);
+    }
     let (Some(ai), Some(entities), Some(mobs), Some(view)) =
         (MOB_AI.get(), ENTITIES.get(), MOBS.get(), ivy.view())
     else {
@@ -3133,10 +3138,15 @@ fn retreat_recovery_tick(
 }
 
 pub fn forget(id: i32) {
+    ladder::forget(id);
     FIGHTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&id);
+}
+
+pub(crate) fn ladder_clip(id: i32, motion: [f64; 3]) -> Option<&'static str> {
+    ladder::clip(id, motion)
 }
 
 fn combat_allowed(world: World<'_>, ivy: Entity<'_>) -> bool {

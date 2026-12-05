@@ -802,6 +802,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 (crate::ivy::BOARD_OWNER, 2),
                 (crate::ivy::SWIM_TARGET, 3),
                 (crate::ivy::SWIM_FOLLOW, 4),
+                (crate::ivy::LADDER, 4),
                 (crate::ivy::FOLLOW, 5),
             ] {
                 ai.add_goal(
@@ -1377,9 +1378,11 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         if name == "varasuchus" {
             crate::combat_varasuchus::clip(mob).or_else(|| crate::baby::eating_clip(mob.id()))
         } else if name == crate::ivy::SPECIES {
-            crate::ivy::downed_clip(mob).or_else(|| {
-                crate::ivy::combat_clip(mob.id(), view.motion[0].hypot(view.motion[2]) > 0.035)
-            })
+            crate::ivy::downed_clip(mob)
+                .or_else(|| {
+                    crate::ivy::combat_clip(mob.id(), view.motion[0].hypot(view.motion[2]) > 0.035)
+                })
+                .or_else(|| crate::ivy::ladder_clip(mob.id(), view.motion))
         } else {
             None
         }

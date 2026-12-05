@@ -183,7 +183,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::ivy::SWIM_BREATHE | crate::ivy::SWIM_TARGET | crate::ivy::SWIM_FOLLOW => {
             crate::ivy::swim_goal(phase, key, world, mob)
         }
-        crate::ivy::STAY | crate::ivy::FOLLOW | crate::ivy::BOARD_OWNER => {
+        crate::ivy::STAY | crate::ivy::FOLLOW | crate::ivy::BOARD_OWNER | crate::ivy::LADDER => {
             crate::ivy::companion_goal(phase, key, world, mob)
         }
         crate::hunt::GOAL => crate::hunt::goal(phase, world, mob),
