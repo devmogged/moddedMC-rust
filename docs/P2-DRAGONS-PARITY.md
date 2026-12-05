@@ -12,6 +12,11 @@ pending adult variant before maturation, and feeding or natural growth reveals
 the saved variant at the age boundary. Legacy special-variant growth records
 remain supported. Regression coverage added; live verification pending.
 
+Atroxiia now selects the released female death loot (12% egg chance) while
+retaining an empty default base table that datapacks can override. Male
+Atroxiia have no released base entity loot. Regression coverage added;
+live verification pending.
+
 Cindervane, Raevyx, Ignivorus and Volitans juveniles now have zero flying
 speed, including legacy saved juveniles; maturity restores the configured
 adult base. Nulljaw keeps its configured flying speed even as a baby, as

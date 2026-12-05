@@ -905,6 +905,7 @@ fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
         ("saintsdragons:ignivorus", true) => Some("saintsdragons:entities/ignivorus_female"),
         ("saintsdragons:varasuchus", true) => Some("saintsdragons:entities/varasuchus_female"),
         ("saintsdragons:raevyx", true) => Some("saintsdragons:entities/raevyx_female"),
+        ("saintsdragons:atroxiia", true) => Some("saintsdragons:entities/atroxiia_female"),
         _ => None,
     }
 }
@@ -4736,6 +4737,35 @@ mod tests {
             damage_applied: false,
         });
         assert!(binder_blocked(&rt, 100));
+    }
+
+    #[test]
+    fn atroxiia_female_death_rolls_released_egg_table() {
+        assert_eq!(female_death_table("saintsdragons:atroxiia", false), None);
+        assert_eq!(
+            female_death_table("saintsdragons:atroxiia", true),
+            Some("saintsdragons:entities/atroxiia_female")
+        );
+        let wrapper: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/loot_table/entities/atroxiia_female.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            wrapper["pools"][0]["entries"][0]["value"],
+            "saintsdragons:entities/atroxiia"
+        );
+        assert_eq!(
+            wrapper["pools"][1]["entries"][0]["value"],
+            "saintsdragons:gameplay/dragon_drops/atroxiia_female_death"
+        );
+        let source: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/saintsdragons/loot_table/gameplay/dragon_drops/atroxiia_female_death.json"
+        )).unwrap();
+        assert_eq!(
+            source["pools"][0]["entries"][0]["name"],
+            "saintsdragons:atroxiia_egg"
+        );
+        assert_eq!(source["pools"][0]["conditions"][0]["chance"], 0.12);
     }
 
     #[test]
