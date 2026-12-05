@@ -2131,3 +2131,21 @@ Report `cache/ca-render-final/report-servo-goggles-v1.json`, compact evidence
 `fc017e6e468a69f2738b00c03c245e0e/run-000001a2438dea0d-ec4de140da1243d4a544ce935ed494ae`
 was removed after preserving its evidence. Current-main integration and
 non-default configuration still need their own runs.
+
+Tesla recipe goggles: the 1.7.2 observation clock uses the integer average
+of the last twenty recipe debits, including zero samples. Store the bounded
+history alongside the proposed debit and validate process epoch, block
+incarnation and recipe generation before displaying. No added states or
+ABI changes. Changed-package gate selects createaddition, 108/108 tests
+and strict Clippy passed. `tests/client/createaddition-tesla-goggles.txt`
+passes 52/52: actual survival book insertion, absent idle tooltip, stalled
+infinity, active 2m, exhausted infinity, exactly 36,000 FE consumed, reset
+progress on restart and no tooltip when unequipped. All three screenshots
+inspected: textured coil, cyan clock and powered spark geometry. Exact
+selection shape and full animation parity remain open. Base `1665ad5b0`;
+fresh Additions SHA256 `CDBF5213CB9A688A5FC5D11DBFA1A0B50928A29801E3FEA5B285F2903E1183AA`,
+DLL `D4BB73B27D0EE6F647C235062815FE0AF0BE4C8C89FB4A3E75D2CD12655EA0FB`,
+other retained server/Create/companion/harness artifacts as above. Report
+`cache/ca-render-final/report-tesla-goggles-v1.json`, compact evidence
+`cache/ca-render-final/evidence/tesla-goggles-v1/`. Full run removed after
+archiving. Current integrated main refresh remains outstanding.
