@@ -100,7 +100,10 @@ pub fn with_guarded_player(
         snapshots.remove(&id)?
     };
     if saved_data::external_checkpoint().is_some()
-        || !entry.world.upgrade().is_some_and(|original| std::ptr::eq(original.as_ref(), world))
+        || !entry
+            .world
+            .upgrade()
+            .is_some_and(|original| std::ptr::eq(original.as_ref(), world))
     {
         return None;
     }
