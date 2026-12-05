@@ -434,6 +434,17 @@ fn accessible(player: &Player<'_>, dimension: &str, site: Pos, remote: bool) -> 
 }
 
 fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: bool) -> bool {
+    show_catalogue(player, world, site, page, remote, None)
+}
+
+fn show_catalogue(
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    page: usize,
+    remote: bool,
+    expected: Option<(u64, u32)>,
+) -> bool {
     let Some(api) = RUNTIME.get().copied() else {
         return false;
     };
@@ -446,6 +457,9 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
     let Some(snapshot) = world.entity_snapshot(site) else {
         return false;
     };
+    if expected.is_some_and(|identity| identity != (snapshot.incarnation, snapshot.state)) {
+        return false;
+    }
     let Ok(net) = graph(api, world, site) else {
         return false;
     };
@@ -1883,13 +1897,35 @@ fn action(ctx: Action<'_>) {
         }
         return;
     }
+    let Ok(_guard) = OPERATIONS.lock() else {
+        return;
+    };
+    let identity = (session.incarnation, session.block_state);
+    // Paging and sorting are also actions on the original network entry point.
+    // A stale menu must not acquire authority over a replacement block by reopening it.
+    if ctx.world.dimension_id() != Some(session.dimension.as_str())
+        || !is_entry_point(api, ctx.world, session.site, session.remote)
+        || !ctx
+            .world
+            .entity_snapshot(session.site)
+            .is_some_and(|snapshot| (snapshot.incarnation, snapshot.state) == identity)
+    {
+        return;
+    }
     if ctx.tag == PREVIOUS || ctx.tag == NEXT {
         let page = if ctx.tag == PREVIOUS {
             session.page.saturating_sub(1)
         } else {
             session.page.saturating_add(1)
         };
-        let _ = show(&ctx.player, ctx.world, session.site, page, session.remote);
+        let _ = show_catalogue(
+            &ctx.player,
+            ctx.world,
+            session.site,
+            page,
+            session.remote,
+            Some(identity),
+        );
         return;
     }
     if ctx.tag == SORT_NEXT || ctx.tag == SORT_DOWN {
@@ -1905,25 +1941,19 @@ fn action(ctx: Action<'_>) {
                 listing.descending = !listing.descending;
             }
         }
-        let _ = show(&ctx.player, ctx.world, session.site, 0, session.remote);
+        let _ = show_catalogue(
+            &ctx.player,
+            ctx.world,
+            session.site,
+            0,
+            session.remote,
+            Some(identity),
+        );
         return;
     }
     let Some(expected) = session.visible.get(ctx.tag as usize) else {
         return;
     };
-    let Ok(_guard) = OPERATIONS.lock() else {
-        return;
-    };
-    if !is_entry_point(api, ctx.world, session.site, session.remote)
-        || !ctx
-            .world
-            .entity_snapshot(session.site)
-            .is_some_and(|snapshot| {
-                snapshot.incarnation == session.incarnation && snapshot.state == session.block_state
-            })
-    {
-        return;
-    }
     let Ok(net) = graph(api, ctx.world, session.site) else {
         return;
     };
