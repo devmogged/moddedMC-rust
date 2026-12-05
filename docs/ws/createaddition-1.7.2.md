@@ -324,6 +324,24 @@ Additions SHA-256 `8a2b7b990e3207db5450eecda5bcaa436942b4a4155fb579f2f775dc4f5ce
 No added block states. Native effect icon and particle appearance require a
 real companion client check.
 
+Real-client Shocking v1 executed 52 passing steps on retained #2044
+artifacts before reconnect was rejected (client timed out). The actual
+player and exposed mob had the registered effect and exact zero movement
+speed; the armored mob had no effect. Loud zap playback and restored
+movement speed after expiry passed. Both inspected frames lacked the
+effect icon, so shared companion projection remains #2082. Amulet steps
+were not run. Server SHA-256 BC49111FEA7B9C43706E3A7A2721E3677C105B00FB395D8F7389F952B4204DDF;
+Create 15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A;
+Additions 524A36B229695FF46CCF8E10737F68005EDE722002B0F68BC56F397A575C8536.
+Evidence `cache/ca-render-final/evidence/shocking-client-v1/`, run
+`6152ee2ebb3240761e69e8b8c4a45d18/run-000001a2464b527b-299a6a3a41844597b4aea36fc56585a9`.
+The revised `tests/client/createaddition-shocking.txt` moves the amulet
+before restart, waits for actual zap playback, freezes for active effect
+and exact charge/marker observations, then checks expiry and saved
+inventory after reconnect. V2 was blocked twice by the graphical slot
+and once by the client readiness deadline before gameplay. It remains
+pending execution; the v1 prefix does not establish a full v2 pass.
+
 Crushing and data checkpoint: restored five release crushing recipes (diamond
 grit and the four Create ochrum/tuff overrides), common material/tool tags and
 servo loot. On base 2933a957, the full-package scenario
