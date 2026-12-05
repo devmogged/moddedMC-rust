@@ -1,6 +1,6 @@
 # Native held wire: bind through real input, snap, camera suppression and clear.
 seed 12345
-area -6 96 -6 8 112 9
+area -6 96 -6 36 112 9
 properties gamemode=survival
 gamerules deterministic
 start
@@ -9,6 +9,8 @@ cmd time set noon
 cmd weather clear
 cmd fill -6 99 -6 8 99 9 minecraft:smooth_stone
 cmd fill -6 100 -6 8 112 9 minecraft:air
+cmd fill 30 99 0 34 99 4 minecraft:smooth_stone
+cmd fill 30 100 0 34 105 4 minecraft:air
 cmd setblock 0 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
 cmd setblock 4 100 4 create_new_age:street_light[light_level=0,mode=inert]
 client join
@@ -59,5 +61,27 @@ cmd clear TestClient create_new_age:copper_wire 0
 expect Found 1 matching
 client-step 30 wait_ticks {"ticks":30}
 client screenshot {"name":"new-age-wire-linked","hide_hud":true}
+# Bind the remaining wire, then leave the release's selected-stack range.
+# This must play an actual untie cue without consuming the remaining wire
+# or modifying the previously completed link.
+live 60000
+client look_at {"pos":[0.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,4]}
+client wait_ticks {"ticks":10}
+client use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+freeze
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+cmd tp TestClient 32.5 100 2.5
+client wait_position {"pos":[32.5,100,2.5]}
+client-step 40 wait_ticks {"ticks":40}
+client assert_sound {"id":"minecraft:item.lead.untied","since_tick":0}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect Found no elements matching
+cmd clear TestClient create_new_age:copper_wire 0
+expect Found 1 matching
+cmd data get block 0 100 4 connections[0].wire
+expect block data: "COPPER"$
 client assert_no_render_errors
 stop

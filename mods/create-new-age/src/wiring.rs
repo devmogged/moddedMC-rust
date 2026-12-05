@@ -1155,16 +1155,7 @@ fn tick_selected_wire(world: World<'_>) {
                 )
                 && far
             {
-                if let Some(effects) = EFFECTS.get() {
-                    effects.play_sound(
-                        world,
-                        view.position,
-                        "minecraft:item.lead.untied",
-                        effects::SOUND_PLAYERS,
-                        1.,
-                        1.,
-                    );
-                }
+                play(world, view.position, false);
                 if let Some(player) = entity.as_player() {
                     player.action_bar(&format!("Wire is too far (maximum {max} blocks)"));
                 }
@@ -1173,15 +1164,12 @@ fn tick_selected_wire(world: World<'_>) {
     }
 }
 
-fn play(world: World<'_>, pos: Pos, bound: bool) {
+// Released ElectricWireItem plays its cues at the acting entity, not the connector.
+fn play(world: World<'_>, position: [f64; 3], bound: bool) {
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(
             world,
-            [
-                f64::from(pos.x) + 0.5,
-                f64::from(pos.y) + 0.5,
-                f64::from(pos.z) + 0.5,
-            ],
+            position,
             if bound {
                 "minecraft:item.lead.tied"
             } else {
@@ -1206,7 +1194,9 @@ fn use_wire(context: &mut UseOnBlock<'_>) -> UseResult {
     };
     let Some(first) = context.stack.data().as_deref().and_then(read_binding) else {
         if context.stack.set_data(&binding(pos)) {
-            play(world, pos, true);
+            if let Some(view) = context.player.and_then(|entity| entity.view()) {
+                play(world, view.position, true);
+            }
             return UseResult::Success;
         }
         return UseResult::Fail;
@@ -1285,7 +1275,9 @@ fn use_wire(context: &mut UseOnBlock<'_>) -> UseResult {
     }
     sync_network(world, first, Some(source_links));
     sync_network(world, pos, Some(clicked_links));
-    play(world, pos, true);
+    if let Some(view) = context.player.and_then(|entity| entity.view()) {
+        play(world, view.position, true);
+    }
     context.action_bar("Connected");
     UseResult::Consume
 }
@@ -1305,16 +1297,7 @@ fn use_air(context: &mut UseItem<'_>) -> UseResult {
     if context.stack.set_data(&[]) {
         if let Some(player) = context.player.and_then(|entity| entity.as_player()) {
             let pos = player.position();
-            if let Some(effects) = EFFECTS.get() {
-                effects.play_sound(
-                    context.world,
-                    [pos.x, pos.y, pos.z],
-                    "minecraft:item.lead.untied",
-                    effects::SOUND_PLAYERS,
-                    1.,
-                    1.,
-                );
-            }
+            play(context.world, [pos.x, pos.y, pos.z], false);
             player.action_bar("Wire unbound");
         }
         UseResult::Success
