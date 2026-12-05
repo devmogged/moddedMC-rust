@@ -88,10 +88,9 @@ mod tests {
         sync::{Arc, Weak},
     };
 
-    fn test_world() -> (Arc<World>, PathBuf) {
+    fn test_world(dimension: Dimension) -> (Arc<World>, PathBuf) {
         let root =
             std::env::temp_dir().join(format!("mmc-village-lifecycle-{}", uuid::Uuid::new_v4()));
-        let dimension = Dimension::OVERWORLD;
         let world = World::load(
             Level::from_root_folder(&LevelConfig::default(), root.clone(), 0, dimension.clone()),
             Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
@@ -107,6 +106,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn raid_environment_uses_the_native_dimension_permission() -> std::io::Result<()> {
+        use crate::mobs::raid_environment_allows_start;
+
+        let pos = Pos { x: 8, y: 64, z: 8 };
+        for (dimension, expected) in [(Dimension::OVERWORLD, 1), (Dimension::THE_NETHER, 0)] {
+            let (world, root) = test_world(dimension);
+            let raw = ptr::from_ref(world.as_ref()).cast();
+            // SAFETY: the world remains live and borrowed throughout both calls.
+            unsafe {
+                assert_eq!(raid_environment_allows_start(raw, pos), expected);
+                assert_eq!(raid_environment_allows_start(raw, Pos { x: 80, ..pos }), -1);
+            }
+            world.level.shutdown().await;
+            drop(world);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn native_bed_sleep_excludes_other_mobs_until_waking() -> std::io::Result<()> {
         use crate::mobs::{mob_sleeping, start_bed_sleep, stop_bed_sleep};
         use pumpkin_core::entity::r#type::from_type;
@@ -116,7 +135,7 @@ mod tests {
         };
         use pumpkin_world::world::BlockFlags;
 
-        let (world, root) = test_world();
+        let (world, root) = test_world(Dimension::OVERWORLD);
         let bed = Pos { x: 8, y: 64, z: 8 };
         let head = crate::content::block_pos(bed);
         let mut state = WhiteBedLikeProperties::from_state_id(Block::WHITE_BED.default_state.id);
@@ -174,7 +193,7 @@ mod tests {
         use pumpkin_data::{data_component_impl::EquipmentSlot, item::Item, poi_type::PoiType};
         use pumpkin_util::difficulty::Difficulty;
 
-        let (world, root) = test_world();
+        let (world, root) = test_world(Dimension::OVERWORLD);
         let spawn = Vector3::new(8.5, 64.0, 8.5);
         let base = from_type(&EntityType::PILLAGER, spawn, &world, uuid::Uuid::new_v4());
         let entity = base.as_ref();
@@ -265,7 +284,7 @@ mod tests {
     async fn villager_poi_and_alarm_use_the_live_brain() -> std::io::Result<()> {
         use pumpkin_core::entity::ai::brain::memory::GlobalPos;
 
-        let (world, root) = test_world();
+        let (world, root) = test_world(Dimension::OVERWORLD);
         let villager = VillagerEntity::new(Entity::new(
             world.clone(),
             Vector3::new(8.5, 64.0, 8.5),

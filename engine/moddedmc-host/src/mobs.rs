@@ -136,6 +136,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     close_to_village,
     villager_poi: village_lifecycle::villager_poi,
     set_villager_alarm: village_lifecycle::set_villager_alarm,
+    raid_environment_allows_start,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -935,16 +936,38 @@ unsafe extern "C" fn close_to_village(raw: WorldRef, pos: abi::Pos, sections: u3
     let Ok(sections) = i32::try_from(sections) else {
         return -1;
     };
-    if sections > PoiStorage::MAX_VILLAGE_DISTANCE
-        || !valid_world_position(pos, world.dimension.min_y, world.get_top_y())
-    {
+    if sections > PoiStorage::MAX_VILLAGE_DISTANCE {
         return -1;
+    }
+    let Some(pos) = loaded_world_position(world, pos) else {
+        return -1;
+    };
+    i32::from(world.is_close_to_village(&pos, sections))
+}
+
+unsafe extern "C" fn raid_environment_allows_start(raw: WorldRef, pos: abi::Pos) -> i32 {
+    use pumpkin_data::environment_attribute::EnvironmentAttribute;
+
+    // SAFETY: the world comes from a borrowed host handle.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let Some(pos) = loaded_world_position(world, pos) else {
+        return -1;
+    };
+    i32::from(
+        world
+            .environment_attributes()
+            .get_value_bool(EnvironmentAttribute::GameplayCanStartRaid, &pos),
+    )
+}
+
+fn loaded_world_position(world: &World, pos: abi::Pos) -> Option<BlockPos> {
+    if !valid_world_position(pos, world.get_bottom_y(), world.get_top_y()) {
+        return None;
     }
     let pos = crate::content::block_pos(pos);
-    if !world.is_loaded(&pos) {
-        return -1;
-    }
-    i32::from(world.is_close_to_village(&pos, sections))
+    world.is_loaded(&pos).then_some(pos)
 }
 
 unsafe extern "C" fn rig_bone_position(

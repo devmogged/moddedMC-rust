@@ -748,6 +748,7 @@ pub enum MobsExtension {
     RaiderPatrol,
     VillageProximity,
     VillagerBrain,
+    RaidEnvironment,
 }
 
 /// A native villager's remembered point of interest.
@@ -1507,6 +1508,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, set_villager_alarm),
                 "moddedmc:mobs.villager_brain",
             ),
+            MobsExtension::RaidEnvironment => (
+                std::mem::offset_of!(abi::MobsV1, raid_environment_allows_start),
+                "moddedmc:mobs.raid_environment",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1890,6 +1895,23 @@ impl Mobs {
         };
         // SAFETY: the field is size checked and the entity is borrowed.
         unsafe { ((&raw const (*api).set_villager_alarm).read())(villager.raw(), alarm) }
+    }
+
+    /// Read the environment's raid permission at a loaded position. Gamerules
+    /// and player eligibility are independent of this query.
+    pub fn raid_environment_allows_start(self, world: World<'_>, pos: abi::Pos) -> Option<bool> {
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            raid_environment_allows_start
+        ))?;
+        // SAFETY: the field is size checked and the world is borrowed.
+        match unsafe {
+            ((&raw const (*api).raid_environment_allows_start).read())(world.raw(), pos)
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Spawn a leased carrier that never applies native projectile effects.
