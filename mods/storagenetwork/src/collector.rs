@@ -3,8 +3,10 @@
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::SOUND_PLAYERS,
     containers::{self, GroundInsert},
     content::World,
+    effects::{self, Effects},
     entities::Entity,
     player_transactions::{self, ArchiveTransfers, InventorySnapshot, TransferHooks},
 };
@@ -19,14 +21,18 @@ pub(crate) struct Hooks {
     pickup: TransferHooks,
     inventory: ArchiveTransfers,
     ground: GroundInsert,
+    effects: Effects,
 }
 
 impl Hooks {
     pub fn require() -> Result<Self, InterfaceUnavailable> {
+        let effects = effects::require()?;
+        effects.require_player_sound()?;
         Ok(Self {
             pickup: player_transactions::require_transfer_hooks()?,
             inventory: player_transactions::require_archive_transfers()?,
             ground: containers::require_ground_insert()?,
+            effects,
         })
     }
 
@@ -157,6 +163,16 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
                 }
                 moved = true;
                 if amount == item.count {
+                    if let Some(view) = player.view() {
+                        hooks.effects.play_player_sound(
+                            player,
+                            view.position,
+                            "minecraft:entity.item.pickup",
+                            SOUND_PLAYERS,
+                            0.2,
+                            1.0,
+                        );
+                    }
                     return true;
                 }
                 // The entity's canonical preimage must be read again after each
