@@ -886,7 +886,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, is_arthropod), 672);
         assert_eq!(offset_of!(EntitiesV1, display_name), 680);
         assert_eq!(offset_of!(EntitiesV1, on_ground_spawn_position), 688);
-        assert_eq!(size_of::<EntitiesV1>(), 696);
+        assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 696);
+        assert_eq!(size_of::<EntitiesV1>(), 704);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2501,6 +2502,8 @@ pub struct EntitiesV1 {
     pub display_name: unsafe extern "C" fn(EntityRef, Sink) -> bool,
     /// Vanilla ON_GROUND placement for a vanilla entity type at a loaded position.
     pub on_ground_spawn_position: unsafe extern "C" fn(WorldRef, Str, Pos) -> bool,
+    /// Native vertical collision flag: 1 true, 0 false, -1 unknown.
+    pub entity_vertical_collision: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]

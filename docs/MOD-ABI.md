@@ -2641,6 +2641,9 @@ at startup when the corresponding group is mandatory.
   `eye_height(EntityRef) -> f64` (byte 480) reads the native pose/scale-dependent
   eye height for any entity (NaN for an invalid reference).
   Both SDK methods return `None` on an older host.
+- `entity_vertical_collision(EntityRef) -> i32` (appended at byte 696) reads the
+  native vertical movement collision flag (1 true, 0 false, -1 invalid entity).
+  SDK `Entity::vertical_collision()` returns None on older hosts.
 - `EntitiesExtension::OnGroundSpawnPosition` requires
   `on_ground_spawn_position(WorldRef, Str, Pos) -> bool` (appended at byte 688).
   SDK `Entities::on_ground_spawn_position(world, kind, pos)` evaluates vanilla

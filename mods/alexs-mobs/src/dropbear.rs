@@ -95,6 +95,30 @@ impl State {
             }
         }
     }
+    fn recover_ceiling(
+        &mut self,
+        velocity: &mut [f64; 3],
+        vertical: bool,
+        horizontal: bool,
+        upper: bool,
+        floor: bool,
+    ) {
+        if vertical {
+            self.missing_ceiling = 0;
+        } else if floor || self.missing_ceiling > 5 {
+            self.upside_down = false;
+            self.missing_ceiling = 0;
+        } else {
+            if !upper {
+                self.missing_ceiling += 1;
+            }
+            velocity[1] += 0.2_f32 as f64;
+        }
+        if horizontal {
+            self.missing_ceiling = 0;
+            velocity[1] -= 0.3_f32 as f64;
+        }
+    }
 }
 fn pos(p: [f64; 3]) -> Pos {
     Pos {
@@ -432,14 +456,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         es.with_entity(world, id, |e| strike(world, mob, e, offset));
     }
     let upper = world.face_sturdy(above(v.position), 0);
-    let floor = world.face_sturdy(
-        pos([
-            v.position[0].floor(),
-            (v.position[1] - 0.01).floor(),
-            v.position[2].floor(),
-        ]),
-        1,
-    );
+    let below = pos([
+        v.position[0].floor(),
+        (v.position[1] - 0.01).floor(),
+        v.position[2].floor(),
+    ]);
+    let floor = world.face_sturdy(below, 1);
     let p = block_pos(v.position);
     let height = world
         .surface_height(p.x, p.z, abi::heightmap::MOTION_BLOCKING)
@@ -466,15 +488,28 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         s.jumping = false;
         velocity[0] *= 0.91_f32 as f64;
         velocity[2] *= 0.91_f32 as f64;
-        // The host exposes sturdy faces but not the separate vertical/horizontal collision flags.
-        if upper {
-            s.missing_ceiling = 0;
-        } else if v.on_ground || floor || s.missing_ceiling > 5 {
-            s.upside_down = false;
-            s.missing_ceiling = 0;
-        } else {
-            s.missing_ceiling += 1;
-            velocity[1] += 0.2_f32 as f64;
+        s.recover_ceiling(
+            &mut velocity,
+            mob.vertical_collision().unwrap_or(upper),
+            mob.horizontal_collision().unwrap_or(false),
+            upper,
+            v.on_ground || floor,
+        );
+        if mob.in_wall() == Some(true) {
+            let mut state = [0];
+            if world.read(&[below], &mut state)
+                && content::require()
+                    .ok()
+                    .and_then(|c| c.describe_state(state[0]))
+                    .is_some_and(|id| {
+                        matches!(
+                            id.as_str(),
+                            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                        )
+                    })
+            {
+                mob.set_position([v.position[0], v.position[1] - 1., v.position[2]]);
+            }
         }
     } else if upper && !s.dropping {
         s.upside_down = true;
@@ -695,6 +730,25 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ceiling_collision_recovery_uses_native_axes() {
+        let mut s = State {
+            upside_down: true,
+            missing_ceiling: 4,
+            ..Default::default()
+        };
+        let mut velocity = [0.; 3];
+        s.recover_ceiling(&mut velocity, false, true, false, false);
+        assert_eq!(s.missing_ceiling, 0);
+        assert!((velocity[1] + 0.1).abs() < 1e-6);
+        s.missing_ceiling = 6;
+        s.recover_ceiling(&mut velocity, true, false, false, false);
+        assert!(s.upside_down);
+        assert_eq!(s.missing_ceiling, 0);
+        s.missing_ceiling = 6;
+        s.recover_ceiling(&mut velocity, false, false, false, false);
+        assert!(!s.upside_down);
+    }
     #[test]
     fn heightmap_and_wander_use_floor_not_java_explicit_casts() {
         assert_eq!(

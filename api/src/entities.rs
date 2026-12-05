@@ -1035,6 +1035,20 @@ impl Entity<'_> {
         }
     }
 
+    /// Whether native movement collided vertically.
+    pub fn vertical_collision(self) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            entity_vertical_collision
+        ))?;
+        // SAFETY: the checked prefix contains the function and the entity is borrowed.
+        match unsafe { ((&raw const (*api).entity_vertical_collision).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Whether the entity is inside a suffocating wall.
     pub fn in_wall(self) -> Option<bool> {
         let api = self

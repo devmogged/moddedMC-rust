@@ -8030,6 +8030,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     is_arthropod: entity_is_arthropod,
     display_name: crate::entities::display_name,
     on_ground_spawn_position: crate::mobs::on_ground_spawn_position,
+    entity_vertical_collision,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -8127,6 +8128,13 @@ unsafe extern "C" fn entity_horizontal_collision(raw: abi::EntityRef) -> i32 {
                 .horizontal_collision
                 .load(Ordering::Relaxed),
         )
+    })
+}
+
+unsafe extern "C" fn entity_vertical_collision(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(base.get_entity().vertical_collision.load(Ordering::Relaxed))
     })
 }
 
