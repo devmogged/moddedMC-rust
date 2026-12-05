@@ -397,6 +397,9 @@ fn open(runtime: Runtime, player: Player<'_>, world: World<'_>, owner: [u8; 16])
         let Some(kind) = variants::kind(runtime.api.content, snapshot.state) else {
             return false;
         };
+        if kind.pot() {
+            return false;
+        }
         let Some(inventory) = shards::menu_id(index, record.id) else {
             return false;
         };

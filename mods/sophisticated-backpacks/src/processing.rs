@@ -2039,7 +2039,7 @@ fn amount(raw: &[u8]) -> Option<u32> {
     }
 }
 
-fn with_amount(raw: &[u8], count: u32) -> Option<Vec<u8>> {
+pub(super) fn with_amount(raw: &[u8], count: u32) -> Option<Vec<u8>> {
     let mut fields = stack_fields(raw)?;
     fields.insert("count".into(), Value::Int(i32::try_from(count).ok()?));
     fastnbt::to_bytes(&fields).ok()
@@ -2188,7 +2188,11 @@ fn debit(slot: &mut Stack, count: u32) -> Option<()> {
     Some(())
 }
 
-fn insert(slots: &mut [Stack], raw: &[u8], max: impl Fn(&[u8]) -> Option<u32>) -> Option<()> {
+pub(super) fn insert(
+    slots: &mut [Stack],
+    raw: &[u8],
+    max: impl Fn(&[u8]) -> Option<u32>,
+) -> Option<()> {
     insert_matching(slots, raw, same_item, max)
 }
 

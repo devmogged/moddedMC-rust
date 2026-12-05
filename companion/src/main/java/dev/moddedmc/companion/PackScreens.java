@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -13,11 +14,22 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 /** Connection-local standalone screen transport. */
 final class PackScreens {
     private static final int MAX = 256 * 1024;
     private static final Gson GSON = new Gson();
+    private record Pending(Identifier id, StandaloneLayout layout, String token, RangeBoard board) {}
+    private static Pending pending;
+    private static BlockPos heldPos;
+    private static Direction heldFace;
+    private static int heldTicks, heldSlot;
+    private static Object heldLevel;
 
     static void register() {
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
@@ -25,6 +37,11 @@ final class PackScreens {
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
             if (Companion.negotiated()) listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{1, 0})));
         });
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
+            pending = null;
+            resetHold();
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(PackScreens::tick);
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
             var bytes = packet.bytes();
             if (bytes.length < 3 || bytes[0] != 1 || bytes[1] != 1) return;
@@ -45,11 +62,57 @@ final class PackScreens {
                     } else {
                         var layout = StandaloneLayout.load(context.client(), id);
                         if (layout == null) return;
+                        if (layout.rangeBoard()) {
+                            var board = RangeBoard.parse(state);
+                            if (board == null) { close(token); return; }
+                            if (context.client().gui.screen() instanceof RangeBoardScreen current
+                                    && current.replaceToken(board, token)) return;
+                            pending = new Pending(id, layout, token, board);
+                            return;
+                        }
+                        pending = null;
                         context.client().gui.setScreen(new StandalonePackScreen(id, layout, token, state));
                     }
                 });
             } catch (RuntimeException ignored) {}
         });
+    }
+
+    private static void resetHold() {
+        heldTicks = 0;
+        heldPos = null;
+        heldFace = null;
+        heldLevel = null;
+    }
+
+    private static void tick(Minecraft client) {
+        if (!Companion.negotiated() || client.level == null || client.player == null
+                || !client.player.isAlive() || client.gui.screen() != null
+                || !client.options.keyUse.isDown() || !(client.hitResult instanceof BlockHitResult hit)
+                || hit.getType() != HitResult.Type.BLOCK) {
+            resetHold();
+        } else {
+            int slot = client.player.getInventory().getSelectedSlot();
+            if (client.level != heldLevel || !hit.getBlockPos().equals(heldPos)
+                    || hit.getDirection() != heldFace || heldSlot != slot) {
+                resetHold();
+                heldPos = hit.getBlockPos();
+                heldFace = hit.getDirection();
+                heldSlot = slot;
+                heldLevel = client.level;
+            }
+            heldTicks = Math.min(5, heldTicks + 1);
+        }
+        if (pending == null) return;
+        var next = pending;
+        if (heldTicks == 0 || !next.board.pos().equals(heldPos) || next.board.face() != heldFace) {
+            pending = null;
+            close(next.token);
+        } else if (heldTicks == 5) {
+            pending = null;
+            client.gui.setScreen(new RangeBoardScreen(next.id, next.layout, next.board, next.token));
+            resetHold();
+        }
     }
 
     static void click(String token, String action, String text) {

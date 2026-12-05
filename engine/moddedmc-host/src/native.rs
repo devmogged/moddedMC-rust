@@ -154,10 +154,16 @@ pub fn load_all(dir: &Path, mut on_loaded: impl FnMut(Native, bool) -> bool) -> 
                 if let Some(resources) = resources {
                     let has_data = resources.join("data").is_dir();
                     if has_data || resources.join("pack.mcmeta").is_file() {
-                        pumpkin_core::data::datapack::register_builtin_datapack(
-                            format!("mod/{}", module.id),
-                            resources.clone(),
-                        );
+                        match crate::resources::filtered_pack(module.id, &resources) {
+                            Ok(pack) => pumpkin_core::data::datapack::register_builtin_datapack(
+                                format!("mod/{}", module.id),
+                                pack,
+                            ),
+                            Err(error) => tracing::error!(
+                                "moddedmc: {}: cannot filter packaged datapack: {error}",
+                                module.id
+                            ),
+                        }
                     }
                     if has_data || resources.join("assets").is_dir() {
                         crate::content_pack::add_asset_root(resources);

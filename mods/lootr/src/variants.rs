@@ -17,7 +17,7 @@ pub(crate) struct Variant {
     pub entity: &'static str,
 }
 
-pub(crate) const VARIANTS: [Variant; 8] = [
+pub(crate) const VARIANTS: [Variant; 9] = [
     Variant {
         id: "lootr:chest",
         vanilla: "minecraft:chest",
@@ -74,6 +74,13 @@ pub(crate) const VARIANTS: [Variant; 8] = [
         title: "Loot Shulker Box",
         entity: "lootr:shulker_box",
     },
+    Variant {
+        id: "lootr:decorated_pot",
+        vanilla: "minecraft:decorated_pot",
+        physical: "minecraft:decorated_pot",
+        title: "Loot Decorated Pot",
+        entity: "lootr:decorated_pot",
+    },
 ];
 const FACES: [&str; 6] = ["north", "east", "south", "west", "up", "down"];
 const SHAPE: [ShapeBox; 1] = [ShapeBox {
@@ -99,6 +106,10 @@ impl Variant {
         self.id == "lootr:shulker_box"
     }
 
+    pub fn pot(self) -> bool {
+        self.id == "lootr:decorated_pot"
+    }
+
     fn flags(self) -> &'static [bool] {
         if self.shulker() {
             &[false]
@@ -108,7 +119,9 @@ impl Variant {
     }
 
     fn properties(self, face: &str, flag: bool) -> String {
-        if self.shulker() {
+        if self.pot() {
+            format!("cracked=false,facing={face},waterlogged={flag}")
+        } else if self.shulker() {
             format!("facing={face}")
         } else if self.barrel() {
             format!("facing={face},open={flag}")
@@ -151,6 +164,7 @@ impl Variant {
             "lootr:barrel" => Some("minecraft:barrel"),
             "lootr:trapped_chest" => Some("minecraft:trapped_chest"),
             "lootr:shulker_box" => Some("minecraft:shulker_box"),
+            "lootr:decorated_pot" => Some("minecraft:decorated_pot"),
             _ => Some("minecraft:chest"),
         }
     }
@@ -200,7 +214,9 @@ pub(crate) fn register(
             .iter()
             .map(|p| format!("{}[{p}]", variant.physical))
             .collect();
-        let model = if variant.shulker() {
+        let model = if variant.pot() {
+            "lootr:block/decorated_pot"
+        } else if variant.shulker() {
             "lootr:block/shulker_box"
         } else if variant.barrel() {
             "minecraft:block/barrel"
@@ -235,7 +251,7 @@ pub(crate) fn register(
                     x,
                     y,
                     orientation: [0., 0., 0., 1.],
-                    shape: if variant.barrel() || variant.shulker() {
+                    shape: if variant.barrel() || variant.shulker() || variant.pot() {
                         &[]
                     } else {
                         &SHAPE
@@ -254,25 +270,33 @@ pub(crate) fn register(
             },
             Some(placed),
         )?;
+        let hardness = if variant.pot() { 1.5 } else { 2.5 };
         content.set_block_material(
             registry,
             variant.id,
             &BlockMaterial {
                 template: variant.physical,
-                hardness: Some(2.5),
+                hardness: Some(hardness),
                 map_color: None,
             },
         )?;
-        // Source strength(2.5f) sets both hardness and base resistance.
+        // Source strength sets both hardness and base resistance.
         // The configured mode changes only resistance, not mining or sound.
         physics.set(
             registry,
             variant.id,
-            2.5,
-            resistance.strength(),
+            hardness,
+            if resistance == crate::lifecycle::ResistanceMode::None {
+                hardness
+            } else {
+                resistance.strength()
+            },
             variant.physical.contains("copper_chest"),
             variant.physical,
         )?;
+        if variant.pot() {
+            content.allow_sneak_use(registry, variant.id)?;
+        }
         // Java's default powerComparators=true yields strength one irrespective
         // of inventory contents. Trapped direct/weak power is a separate hook.
         for properties in &properties {
@@ -426,7 +450,7 @@ const PROVIDERS: [(&str, Option<&str>); 11] = [
         "lootr:convert/oxidized_copper_chests",
         Some("lootr:oxidized_copper_chest"),
     ),
-    ("lootr:convert/pots", None),
+    ("lootr:convert/pots", Some("lootr:decorated_pot")),
     ("lootr:convert/sands", None),
     ("lootr:convert/shulkers", Some("lootr:shulker_box")),
     (
@@ -456,7 +480,10 @@ pub(crate) fn converted(content: Content, tags: Tags, source: u32) -> Option<u32
     let variant = VARIANTS.iter().find(|v| v.id == target)?;
     // Only same-family conversions share the released property objects. A
     // barrel and a chest have different facing domains and different flags.
-    if variant.barrel() != entry.variant.barrel() || variant.shulker() != entry.variant.shulker() {
+    if variant.barrel() != entry.variant.barrel()
+        || variant.shulker() != entry.variant.shulker()
+        || variant.pot() != entry.variant.pot()
+    {
         return None;
     }
     states
@@ -473,6 +500,9 @@ pub(crate) fn decay_replacement(
     pos: moddedmc_api::Pos,
 ) -> Option<(u32, Option<Vec<u8>>)> {
     let entry = mapping(content)?.iter().find(|m| m.custom == source)?;
+    if entry.variant.pot() {
+        return None;
+    }
     let destination = content.state(&entry.variant.decay_selector(entry.face, entry.flag)?)?;
     Some((destination, entry.variant.decay_entity(pos)?))
 }
@@ -640,7 +670,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(total, 66);
+        assert_eq!(total, 74);
         assert!(VARIANTS[0].decay_selector("up", false).is_none());
         assert!(VARIANTS[2].decay_selector("invalid", true).is_none());
     }
@@ -661,6 +691,7 @@ mod tests {
             Some("minecraft:chest"),
             Some("minecraft:chest"),
             Some("minecraft:shulker_box"),
+            Some("minecraft:decorated_pot"),
         ]) {
             let data = variant.decay_entity(pos).unwrap();
             if let Some(expected) = expected {

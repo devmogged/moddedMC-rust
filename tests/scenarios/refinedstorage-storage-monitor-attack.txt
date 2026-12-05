@@ -1,0 +1,45 @@
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 3
+cmd fill 1022 99 1022 1030 99 1029 minecraft:stone
+cmd fill 1022 100 1022 1030 104 1029 minecraft:air
+cmd tp tester 1026.5 100 1023.5
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1026 100 1025 refinedstorage:storage_monitor[facing=east]
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:1}}},amount:70L}]}}
+cmd data merge block 1026 100 1025 {refinedstorage_storage_monitor:{filter:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:1}}}}}
+wait 1
+bot dig start 1026 100 1025 north
+bot dig abort
+wait 0.5
+cmd data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+await following block data: 70L$
+cmd tp tester 1028.5 100 1025.5
+await Teleported tester
+bot dig start 1026 100 1025 east
+bot dig abort
+wait 0.5
+cmd data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+await following block data: 6L$
+bot input sneak
+wait 0.5
+bot dig start 1026 100 1025 east
+bot dig abort
+bot input none
+wait 0.5
+cmd data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+await following block data: 5L$
+cmd clear tester minecraft:iron_ingot 0
+await Found 65 matching item
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await following entity data: 1$
+cmd execute if block 1026 100 1025 refinedstorage:storage_monitor[facing=east]
+await Test passed
+stop

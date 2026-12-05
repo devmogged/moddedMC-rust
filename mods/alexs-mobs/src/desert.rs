@@ -5,6 +5,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
+    interaction::{self, UseMob, UseResult},
     items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -52,6 +53,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     tags::require()?;
     mobs::require_storage()?;
     mobs::require_lifecycle()?;
+    mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
+    stacks::require_inspection()?;
+    mob_ai::require_goal_control()?;
     Ok(())
 }
 
@@ -116,8 +120,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    // shortcut: the carriers provide basic movement/idle goals; geometry, baby
-    // behavior and native food/temptation remain approximate.
+    // Keep the native movement controller, but install the release's goal set
+    // without the chicken/rabbit carrier's breeding and temptation goals.
     for (kind, carrier, speed, attack, weight, min_count, max_count) in [
         (ROADRUNNER, "minecraft:chicken", ROAD_SPEED, 1., 9, 2, 2),
         (
@@ -146,13 +150,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: &attributes,
             },
         )?;
+        ai.replace_goals(reg, kind)?;
+        mobs.add_breeding_goal(reg, kind, 2, 1.)?;
+        interaction::require()
+            .map_err(missing)?
+            .on_use_mob(reg, kind, super::pack2::use_mob)?;
         if kind == ROADRUNNER {
             // EntityRoadrunner.java:125-144: feathers, never chicken eggs.
             mobs::require_lifecycle().map_err(missing)?.configure(
                 reg,
                 kind,
                 mobs::carrier_behavior::EGG_LAYING,
-                None,
+                Some(super::pack5::lifecycle_tick),
                 None,
             )?;
         } else {
@@ -249,6 +258,72 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(missing)?
         .on_effect(reg, RATTLESNAKE, super::effect_veto)?;
     Ok(())
+}
+
+fn breeding_food(kind: &str, id: &str, edible: bool, tagged: impl Fn(&str, &str) -> bool) -> bool {
+    match kind {
+        ROADRUNNER => tagged("alexsmobs:roadrunner_breedables", id),
+        RATTLESNAKE => edible && super::snow_leopard::meat(id),
+        _ => false,
+    }
+}
+
+pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
+        return UseResult::Pass;
+    };
+    let Some(kind) = m.kind(mob) else {
+        return UseResult::Pass;
+    };
+    let Some(raw) = click.stack.read() else {
+        return UseResult::Pass;
+    };
+    let Some(id) = super::pack2_items::item(&raw) else {
+        return UseResult::Pass;
+    };
+    let edible = stacks::require_inspection()
+        .ok()
+        .and_then(|s| s.food(&raw))
+        .is_some();
+    if breeding_food(kind, &id, edible, super::pack2_items::tagged) {
+        if m.feed_breeding(mob, player, &mut click.stack) {
+            UseResult::Success
+        } else {
+            UseResult::Pass
+        }
+    } else if m.is_breeding_food(mob, &id) {
+        // Prevent seeds/carrots accepted solely by the vanilla carrier.
+        UseResult::Fail
+    } else {
+        UseResult::Pass
+    }
+}
+
+pub(super) fn install_native_goals(mob: Entity<'_>, kind: &str) {
+    if mob.age() != Some(1) {
+        return;
+    }
+    let Ok(g) = mob_ai::require_goal_control() else {
+        return;
+    };
+    use mob_ai::native_goal_kind as native;
+    for (goal, priority, speed, target) in [
+        (native::SWIM, 0, 1., ""),
+        (native::FOLLOW_PARENT, 4, 1.1, ""),
+        (native::WANDER, 5, 1., ""),
+        (
+            native::LOOK_AT_ENTITY,
+            6,
+            if kind == ROADRUNNER { 6. } else { 15. },
+            "minecraft:player",
+        ),
+        (native::LOOK_AROUND, 7, 1., ""),
+    ] {
+        g.add(mob, goal, priority, speed, target);
+    }
+    if kind == ROADRUNNER {
+        g.add(mob, native::ESCAPE_DANGER, 1, 1.1, "");
+    }
 }
 
 pub(super) fn roadrunner_immune(damage: &str) -> bool {
@@ -1726,5 +1801,27 @@ mod tests {
             Some("alexsmobs:rattlesnake_spawns")
         );
         assert_eq!(spawn_floor_tag("alexsmobs:gazelle"), None);
+    }
+
+    #[test]
+    fn desert_breeding_uses_species_food_and_requires_edible_meat() {
+        let tagged = |tag: &str, item: &str| {
+            tag == "alexsmobs:roadrunner_breedables" && item == "alexsmobs:maggot"
+        };
+        assert!(breeding_food(ROADRUNNER, "alexsmobs:maggot", true, tagged));
+        assert!(!breeding_food(
+            ROADRUNNER,
+            "minecraft:wheat_seeds",
+            false,
+            tagged
+        ));
+        assert!(breeding_food(RATTLESNAKE, "minecraft:beef", true, tagged));
+        assert!(!breeding_food(RATTLESNAKE, "minecraft:beef", false, tagged));
+        assert!(!breeding_food(
+            RATTLESNAKE,
+            "minecraft:carrot",
+            true,
+            tagged
+        ));
     }
 }

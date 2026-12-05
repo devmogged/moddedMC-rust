@@ -1518,6 +1518,7 @@ pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransacti
     compare,
     compare_equipped,
     compare_archive: compare_plain_archive,
+    compare_item_use,
 };
 
 pub static ATOMIC_GIVE: abi::AtomicGiveV1 = abi::AtomicGiveV1 {
@@ -3516,6 +3517,68 @@ fn player_block_transfer(
     }
 }
 
+/// A managed menu already holds the native player inventory and save fences.
+/// Settle its exact player image with the complete loaded backing cell.
+pub fn compare_managed_block(
+    world: &World,
+    position: BlockPos,
+    before: BlockCellSnapshot,
+    replacement: NbtCompound,
+    checkpoint: ExternalCheckpoint,
+) -> Option<()> {
+    let server = world.server.upgrade()?;
+    let path = saved_data::world_save_path(world);
+    if before.incarnation == 0
+        || checkpoint.path != path
+        || server.player_data_storage.save_root()? != world.level.level_folder.root_folder
+    {
+        return None;
+    }
+    let gate = world.try_entity_checkpoint()?;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let state = before.state;
+    let pos = [position.0.x, position.0.y, position.0.z];
+    let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
+        let (mut storage, cell_edit) = LiveCellStorage::prepare(
+            &server,
+            cell,
+            dimension,
+            pos,
+            before,
+            state,
+            Some(replacement),
+            menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+        )?;
+        let persisted = server
+            .player_data_storage
+            .save_menu_preimage(
+                &checkpoint.player,
+                checkpoint.before_order,
+                checkpoint.before_nbt,
+            )
+            .ok()?;
+        if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
+            return None;
+        }
+        let transfer = player_block_transfer(
+            checkpoint.player,
+            checkpoint.before,
+            checkpoint.after,
+            cell_edit,
+        );
+        match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("managed block menu requires recovery")
+            }
+            TransferOutcome::Applied => Some(()),
+        }
+    })?;
+    debug_assert!(change.is_none());
+    saved_data::acknowledge_external_checkpoint();
+    Some(())
+}
+
 #[cfg(test)]
 pub fn fixture_block_compare_transfer(
     mut image: Image,
@@ -3906,6 +3969,73 @@ unsafe extern "C" fn compare_plain_archive(
     compare_archive_impl(raw, player, &raw const edit, None, false)
 }
 
+unsafe extern "C" fn compare_item_use(
+    raw: WorldRef,
+    player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    count: usize,
+) -> bool {
+    if !(1..=37).contains(&count) || slots.is_null() {
+        return false;
+    }
+    // SAFETY: these handles and the bounded array are borrowed for this call.
+    let (Some(world), Some(player), Some(edits)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(player).and_then(EntityBase::get_player),
+            parse_edits(std::slice::from_raw_parts(slots, count), false),
+        )
+    }) else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref()) {
+        return false;
+    }
+    let Some(hands) = crate::interaction::transaction_item_hands(player) else {
+        return false;
+    };
+    if !changes_staged_hand(&edits, |slot| hands.contains(slot)) {
+        return false;
+    }
+    let staged = crate::interaction::TransactionAccess::Item(hands);
+    if !commit_live_slots(player, &edits, &staged) {
+        return false;
+    }
+    sync_slot_edits(player, edits);
+    true
+}
+
+fn commit_live_slots(
+    player: &Player,
+    edits: &[Edit],
+    staged: &crate::interaction::TransactionAccess,
+) -> bool {
+    let Some(prepared) = prepare(player.inventory(), edits) else {
+        return false;
+    };
+    if edits
+        .iter()
+        .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
+    {
+        return false;
+    }
+    prepared.commit(edits);
+    for edit in edits {
+        if !same(&edit.expected, &edit.replacement) {
+            staged.mirror(edit.slot, &edit.replacement);
+        }
+    }
+    true
+}
+
+fn sync_slot_edits(player: &Player, edits: Vec<Edit>) {
+    for edit in edits {
+        if !same(&edit.expected, &edit.replacement) {
+            player.sync_hand_slot(edit.slot, edit.replacement);
+        }
+    }
+}
+
 fn compare_impl(
     raw: WorldRef,
     player: EntityRef,
@@ -3935,37 +4065,15 @@ fn compare_impl(
     else {
         return false;
     };
-    let prepare_player = || {
-        let prepared = prepare(player.inventory(), &edits)?;
-        if edits
-            .iter()
-            .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
-        {
-            return None;
-        }
-        Some(prepared)
-    };
     // SAFETY: a non-null optional participant is borrowed for this call.
     if let Some(entity) = unsafe { entity.as_ref() } {
         if compare_block(world, player, entity, &edits, &staged).is_none() {
             return false;
         }
-    } else {
-        let Some(prepared) = prepare_player() else {
-            return false;
-        };
-        prepared.commit(&edits);
-        for edit in &edits {
-            if !same(&edit.expected, &edit.replacement) {
-                staged.mirror(edit.slot, &edit.replacement);
-            }
-        }
+    } else if !commit_live_slots(player, &edits, &staged) {
+        return false;
     }
-    for edit in edits {
-        if !same(&edit.expected, &edit.replacement) {
-            player.sync_hand_slot(edit.slot, edit.replacement);
-        }
-    }
+    sync_slot_edits(player, edits);
     true
 }
 

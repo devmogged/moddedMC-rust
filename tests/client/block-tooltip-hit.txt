@@ -1,0 +1,39 @@
+# Same block and same state, opposite viewer ray intersections. Legacy callback still works.
+seed 12345
+area -4 145 -4 8 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -4 148 -4 8 148 8 minecraft:smooth_stone
+cmd fill -4 149 -4 8 157 8 minecraft:air
+cmd setblock 0 149 2 abi_tooltip:hit_machine
+cmd setblock 4 149 2 abi_tooltip:machine
+cmd data merge block 4 149 2 {Value:73}
+client join
+client wait_resource_pack
+client camera {"pos":[0.25,149,0.5],"yaw":0,"pitch":35}
+client assert_block_tooltip {"rows":[]}
+cmd item replace entity TestClient armor.head with create:goggles
+client-step 20 assert_block_tooltip {"rows":["West half","Hit X: 25%"]}
+client screenshot {"name":"tooltip-hit-west","hide_hud":false}
+client camera {"pos":[0.75,149,0.5],"yaw":0,"pitch":35}
+client-step 20 assert_block_tooltip {"rows":["East half","Hit X: 75%"]}
+client screenshot {"name":"tooltip-hit-east","hide_hud":false}
+client camera {"pos":[4.5,149,0.5],"yaw":0,"pitch":35}
+client-step 20 assert_block_tooltip {"rows":["Independent Machine","Live: 73","Standing"]}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd item replace entity TestClient armor.head with create:goggles
+client camera {"pos":[0.25,149,0.5],"yaw":0,"pitch":35}
+client-step 20 assert_block_tooltip {"rows":["West half","Hit X: 25%"]}
+client camera {"pos":[0.75,149,0.5],"yaw":0,"pitch":35}
+client-step 20 assert_block_tooltip {"rows":["East half","Hit X: 75%"]}
+cmd item replace entity TestClient armor.head with minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+stop

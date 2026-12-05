@@ -913,6 +913,52 @@ fn mosquito_state(mob: Entity<'_>) -> super::MobNbt {
         .unwrap_or_default()
 }
 
+fn mosquito_scale_tick(mut scale: f32, mut shrinking: bool, sick: Option<u16>) -> (f32, bool) {
+    if shrinking {
+        if scale > 0.4 {
+            scale -= 0.1;
+        }
+    } else if scale < 1.0 && sick.is_none() {
+        scale += 0.05;
+    }
+    if sick.is_some_and(|ticks| ticks > 100) {
+        shrinking = false;
+        scale += 0.015;
+    }
+    (scale, shrinking)
+}
+
+fn update_mosquito_scale(mob: Entity<'_>, sick: Option<u16>) {
+    use fastnbt::Value;
+    let mut state = mosquito_state(mob);
+    let scale = match state.get("MosquitoScale") {
+        Some(Value::Float(n)) if n.is_finite() && *n > 0. => *n,
+        _ => 1.,
+    };
+    let shrinking = matches!(state.get("Shrinking"), Some(Value::Byte(1)));
+    let (next, shrink) = mosquito_scale_tick(scale, shrinking, sick);
+    if (next, shrink) != (scale, shrinking) {
+        state.insert("MosquitoScale".into(), Value::Float(next));
+        state.insert("Shrinking".into(), Value::Byte(i8::from(shrink)));
+        if !fastnbt::to_bytes(&state).is_ok_and(|b| mob.set_data(MOSQUITO, &b)) {
+            return;
+        }
+    }
+    apply_mosquito_scale(mob, next);
+}
+
+pub(super) fn apply_mosquito_scale(mob: Entity<'_>, scale: f32) {
+    // Stock clients use the native scale attribute; unlike the source renderer,
+    // this also scales the carrier's collision box.
+    if mob
+        .attribute_value("minecraft:scale")
+        .is_some_and(|n| (n - f64::from(scale)).abs() > 1e-6)
+        && let Ok(health) = mobs::require_health()
+    {
+        health.set_attribute(mob, "minecraft:scale", f64::from(scale));
+    }
+}
+
 fn blood_level(state: &super::MobNbt) -> i32 {
     match state.get("BloodLevel") {
         Some(fastnbt::Value::Int(n)) => (*n).clamp(0, 4),
@@ -1154,12 +1200,13 @@ pub(super) fn mosquito_tick(world: World<'_>, mob: Entity<'_>) {
     if mob.flags() & entities::ENTITY_ALIVE == 0 {
         return;
     }
-    let Some(ticks) = sick_ticks(mob) else {
+    let sick = sick_ticks(mob).map(|ticks| ticks.saturating_add(1));
+    update_mosquito_scale(mob, sick);
+    let Some(ticks) = sick else {
         mosquito_spit(world, mob);
         mosquito_feed(world, mob, v.position);
         return;
     };
-    let ticks = ticks.saturating_add(1);
     m.set_no_gravity(mob, false);
     if !save_counter(mob, SICK_STATE, ticks) {
         return;
@@ -1367,6 +1414,19 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mosquito_scale_follows_growth_shrink_and_sick_phases() {
+        let mut scale = 0.2;
+        for _ in 0..16 {
+            scale = mosquito_scale_tick(scale, false, None).0;
+        }
+        assert!((scale - 1.).abs() < 1e-5);
+        assert_eq!(mosquito_scale_tick(0.4, true, None), (0.4, true));
+        assert_eq!(mosquito_scale_tick(0.5, false, Some(100)), (0.5, false));
+        let (swollen, shrinking) = mosquito_scale_tick(0.4, true, Some(101));
+        assert!(!shrinking);
+        assert!((swollen - 0.415).abs() < 1e-5);
+    }
     #[test]
     fn mosquito_charge_and_cooldown() {
         let (mut clock, fire) = spit_clock(0, true, true);

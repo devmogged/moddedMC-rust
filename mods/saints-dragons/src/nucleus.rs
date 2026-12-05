@@ -165,7 +165,7 @@ pub fn register(
             item_model: if original {
                 "saintsdragons:item/draconian_nucleus"
             } else {
-                "minecraft:item/obsidian"
+                "minecraft:block/obsidian"
             },
             states: &[
                 state("harvestable=false", "minecraft:bedrock"),

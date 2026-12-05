@@ -27,6 +27,7 @@ use crate::{
 struct Provider {
     key: &'static str,
     label: &'static str,
+    requires_wrench: bool,
     read: api::Read,
     write: api::Write,
 }
@@ -36,14 +37,32 @@ static TABLE: api::Table = api::Table {
     size: std::mem::size_of::<api::Table>(),
     register,
 };
+static TABLE_V2: api::TableV2 = api::TableV2 {
+    size: std::mem::size_of::<api::TableV2>(),
+    register: register_v2,
+    open_empty: open_empty_v2,
+};
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
     // SAFETY: TABLE is immutable and lives for the process lifetime.
     unsafe {
         services.publish(registry, api::NAME, api::VERSION, (&raw const TABLE).cast())?;
+        services.publish(
+            registry,
+            api::NAME,
+            api::VERSION_2,
+            (&raw const TABLE_V2).cast(),
+        )?;
     }
-    match insert_provider(MOTOR, "Speed", "Rotation speed", motor_read, motor_write) {
+    match insert_provider(
+        MOTOR,
+        "Speed",
+        "Rotation speed",
+        false,
+        motor_read,
+        motor_write,
+    ) {
         abi::code::OK => Ok(()),
         abi::code::DUPLICATE_ID => Err(RegistrationError::DuplicateId),
         _ => Err(RegistrationError::InvalidDefinition),
@@ -64,12 +83,46 @@ unsafe extern "C" fn register(
         }
         // SAFETY: registration strings are borrowed for this call.
         let (block, key, label) = unsafe { (block.str(), key.str(), label.str()) };
-        insert_provider(block, key, label, read, write)
+        insert_provider(block, key, label, true, read, write)
     }))
     .unwrap_or(abi::code::PANICKED)
 }
 
-fn insert_provider(block: &str, key: &str, label: &str, read: api::Read, write: api::Write) -> i32 {
+unsafe extern "C" fn register_v2(
+    reg: abi::Reg,
+    block: abi::Str,
+    key: abi::Str,
+    label: abi::Str,
+    flags: u32,
+    read: api::Read,
+    write: api::Write,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if reg.is_null() || flags & !api::REQUIRE_WRENCH != 0 {
+            return abi::code::INVALID_DEFINITION;
+        }
+        // SAFETY: registration strings are borrowed for this call.
+        let (block, key, label) = unsafe { (block.str(), key.str(), label.str()) };
+        insert_provider(
+            block,
+            key,
+            label,
+            flags & api::REQUIRE_WRENCH != 0,
+            read,
+            write,
+        )
+    }))
+    .unwrap_or(abi::code::PANICKED)
+}
+
+fn insert_provider(
+    block: &str,
+    key: &str,
+    label: &str,
+    requires_wrench: bool,
+    read: api::Read,
+    write: api::Write,
+) -> i32 {
     if !crate::display_link::valid_resource_id(block)
         || key.is_empty()
         || key.len() > 64
@@ -94,6 +147,7 @@ fn insert_provider(block: &str, key: &str, label: &str, read: api::Read, write: 
         Provider {
             key: Box::leak(key.to_owned().into_boxed_str()),
             label: Box::leak(label.to_owned().into_boxed_str()),
+            requires_wrench,
             read,
             write,
         },
@@ -158,6 +212,43 @@ pub(crate) fn copy(world: World<'_>, pos: Pos, face: u8, hit: [f32; 3]) -> Optio
         provider.key.into(),
         fastnbt::nbt!({ "Row": setting.row, "Value": setting.value }),
     )]))
+}
+
+fn copied_setting(copied: &Compound, key: &str) -> Option<(i32, i32)> {
+    let Value::Compound(setting) = copied.get(key)? else {
+        return None;
+    };
+    match (setting.get("Row")?, setting.get("Value")?) {
+        (Value::Int(row), Value::Int(value)) => Some((*row, *value)),
+        _ => None,
+    }
+}
+
+/// None means the target has no registered clipboard-capable setting. Some
+/// denotes a handled attack; the boolean records whether its write succeeded.
+pub(crate) fn paste(
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+    face: u8,
+    copied: &Compound,
+) -> Option<bool> {
+    let provider = provider(state)?;
+    let Some((row, value)) = copied_setting(copied, provider.key) else {
+        return Some(false);
+    };
+    let Some(snapshot) = world.entity_snapshot(pos).filter(|s| s.state == state) else {
+        return Some(false);
+    };
+    // Attack-start supplies a face, not a fractional hit. COPY is explicitly
+    // independent of the editor's value-box hit and uses the live preimage.
+    let ctx = context(world, pos, face, [0.5; 3], api::COPY, &snapshot);
+    let Some(expected) = reading(provider, &ctx) else {
+        return Some(false);
+    };
+    // SAFETY: ctx and expected are borrowed for this synchronous callback.
+    // The copied raw value is intentionally not quantized by the editor.
+    Some(unsafe { (provider.write)(&ctx, &expected, row, value) })
 }
 
 const PREFIX: &str = "create:value_settings/";
@@ -231,6 +322,44 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
     if first + PAGE <= last_index(r) {
         button("More values".into(), "page", session.page + 1);
     }
+    let board_action = format!("{PREFIX}{nonce}/board");
+    let close_action = format!("{PREFIX}{nonce}/cancel/0");
+    let fallback_rows = buttons
+        .iter()
+        .map(|b| {
+            serde_json::json!({
+                "label": b.label, "action": b.action, "close": b.action.contains("/value/")
+            })
+        })
+        .collect::<Vec<_>>();
+    let mut actions = buttons
+        .iter()
+        .map(|b| (b.action.clone(), false))
+        .collect::<HashMap<_, _>>();
+    actions.insert(board_action.clone(), true);
+    let extension = provider.key == "Stress Multiplier";
+    let signed = r.rows == 2;
+    buttons.push(MenuButton {
+        label: String::new(),
+        action: "moddedmc:pack_screen".into(),
+        tooltip: serde_json::json!({
+            "id": "create:value_board",
+            "state": {
+                "title": provider.label,
+                "action": board_action,
+                "target": [session.pos.x, session.pos.y, session.pos.z],
+                "face": session.face,
+                "row_labels": if signed { vec!["\u{27f3}", "\u{27f2}"] } else if extension { vec!["%"] } else { vec!["Value"] },
+                "min": r.min, "max": r.max, "step": r.step, "row": session.row, "value": r.value,
+                "milestone": if signed { (last_index(r) / 8).max(1) } else if extension { 100 } else { 10 },
+                "suffix": if extension { "%" } else { "" },
+                "signed": signed, "nonzero": signed || extension,
+                "keyboard_rows": true, "rows": fallback_rows,
+            },
+            "actions": actions,
+            "close_action": close_action
+        }).to_string(),
+    });
     let body = format!(
         "Current: {}{}. Choose a value.",
         if r.rows == 2 && r.row == 0 { "-" } else { "" },
@@ -263,6 +392,9 @@ fn open(
     let player = entity.as_player()?;
     let snapshot = world.entity_snapshot(pos)?;
     let provider = provider(snapshot.state)?;
+    if !wrench && provider.requires_wrench {
+        return None;
+    }
     let original = reading(
         provider,
         &context(world, pos, face, hit, api::EDIT, &snapshot),
@@ -273,7 +405,7 @@ fn open(
         &player,
         Session {
             nonce: 0,
-            expires: moddedmc_api::tick_count().saturating_add(200),
+            expires: moddedmc_api::tick_count().saturating_add(1200),
             dimension: world.dimension_id()?.into(),
             pos,
             state: snapshot.state,
@@ -288,6 +420,31 @@ fn open(
         provider,
     );
     Some(())
+}
+
+unsafe extern "C" fn open_empty_v2(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    pos: Pos,
+    face: u8,
+    hit: *const [f32; 3],
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the SDK forwards handles borrowed for this synchronous call.
+        unsafe {
+            let Some(hit) = hit.as_ref().copied() else {
+                return false;
+            };
+            api::with_open_context(world, player, |world, player| {
+                player
+                    .player_selected_slot()
+                    .is_some_and(|slot| player.player_inventory_item(slot).is_none())
+                    && open(world, player, pos, face, hit, false).is_some()
+            })
+        }
+        .unwrap_or(false)
+    }))
+    .unwrap_or(false)
 }
 
 pub(crate) fn pre_use(ctx: &UseOnBlock<'_>) -> Option<UseResult> {
@@ -331,10 +488,10 @@ fn selection_valid(r: api::Reading, value: i32) -> bool {
 }
 
 pub(crate) fn click(player: &Player<'_>, action: &str) {
-    let Some((nonce, op, value)) = action.strip_prefix(PREFIX).and_then(|rest| {
+    let Some((nonce, op, raw)) = action.strip_prefix(PREFIX).and_then(|rest| {
         let (nonce, rest) = rest.split_once('/')?;
-        let (op, value) = rest.split_once('/')?;
-        Some((nonce.parse::<u64>().ok()?, op, value.parse::<i32>().ok()?))
+        let (op, raw) = rest.split_once('/')?;
+        Some((nonce.parse::<u64>().ok()?, op, raw))
     }) else {
         return;
     };
@@ -349,6 +506,28 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         }
         sessions.remove(player.name()).unwrap()
+    };
+    if op == "cancel" {
+        return;
+    }
+    let board = op == "board";
+    let (op, value) = if board {
+        let Some((row, value)) = raw
+            .split_once(' ')
+            .and_then(|(row, value)| Some((row.parse::<i32>().ok()?, value.parse::<i32>().ok()?)))
+        else {
+            return;
+        };
+        if !(0..session.original.rows).contains(&row) {
+            return;
+        }
+        session.row = row;
+        ("value", value)
+    } else {
+        let Ok(value) = raw.parse::<i32>() else {
+            return;
+        };
+        (op, value)
     };
     player.with_entity_context(|world, entity| {
         if !entity.may_build() || world.dimension_id() != Some(session.dimension.as_str()) {
@@ -403,7 +582,29 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             "value" if selection_valid(session.original, value) => {
                 // SAFETY: ctx and original remain live for the synchronous owner update.
                 if unsafe { (provider.write)(&ctx, &session.original, session.row, value) } {
-                    player.action_bar("Value saved");
+                    if board {
+                        if (session.row != session.original.row || value != session.original.value)
+                            && let Some(effects) = crate::EFFECTS.get()
+                        {
+                            let origin = [session.pos.x, session.pos.y, session.pos.z]
+                                .map(|coordinate| f64::from(coordinate) + 0.5);
+                            for (sound, volume, pitch) in [
+                                ("minecraft:entity.item_frame.add_item", 0.25, 2.0),
+                                ("minecraft:block.note_block.iron_xylophone", 0.03, 1.125),
+                            ] {
+                                effects.play_sound(
+                                    world,
+                                    origin,
+                                    sound,
+                                    moddedmc_api::effects::SOUND_BLOCKS,
+                                    volume,
+                                    pitch,
+                                );
+                            }
+                        }
+                    } else {
+                        player.action_bar("Value saved");
+                    }
                 }
             }
             _ => {}
@@ -483,7 +684,10 @@ unsafe extern "C" fn motor_write(
         else {
             return false;
         };
-        if !(0..=1).contains(&row) || !selection_valid(*expected, value) {
+        if !(0..=1).contains(&row)
+            || !matches!(ctx.purpose, api::EDIT | api::COPY)
+            || (ctx.purpose == api::EDIT && !selection_valid(*expected, value))
+        {
             return false;
         }
         // SAFETY: the world is borrowed only for this synchronous callback.
@@ -526,6 +730,22 @@ unsafe extern "C" fn motor_write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clipboard_keeps_raw_signed_row_and_unquantized_value() {
+        let mut copied = HashMap::from([(
+            "Stress Multiplier".into(),
+            fastnbt::nbt!({ "Row": 0i32, "Value": 56i32 }),
+        )]);
+        assert_eq!(copied_setting(&copied, "Stress Multiplier"), Some((0, 56)));
+        assert_eq!(copied_setting(&copied, "Speed"), None);
+        copied.insert("Speed".into(), fastnbt::nbt!({ "Row": 0i32 }));
+        assert_eq!(copied_setting(&copied, "Speed"), None);
+        copied.insert(
+            "Speed".into(),
+            fastnbt::nbt!({ "Row": 1i32, "Value": -27i32 }),
+        );
+        assert_eq!(copied_setting(&copied, "Speed"), Some((1, -27)));
+    }
     #[test]
     fn value_grid_keeps_partial_last_step_and_negative_ranges() {
         let r = api::Reading {

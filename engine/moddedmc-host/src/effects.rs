@@ -939,6 +939,9 @@ fn particle_payload(particle: Particle, options: abi::ParticleOptions) -> Option
             data.extend_from_slice(&options.rgb.to_be_bytes());
             data.extend_from_slice(&options.scale.clamp(0.01, 4.0).to_be_bytes());
         }
+        (Particle::EntityEffect, abi::PARTICLE_ENTITY_EFFECT) => {
+            data.extend_from_slice(&options.rgb.to_be_bytes());
+        }
         // 26.3 ParticleTypes registers these as option-bearing particle types.
         // Never send an empty payload for them.
         (_, abi::PARTICLE_SIMPLE) if simple_particle(particle) => {}
@@ -2338,6 +2341,17 @@ mod tests {
         let mut invalid = options(abi::PARTICLE_DUST);
         invalid.scale = f32::NAN;
         assert!(particle_payload(Particle::Dust, invalid).is_none());
+    }
+
+    #[test]
+    fn entity_effect_payload_preserves_alpha_and_color() {
+        let mut effect = options(abi::PARTICLE_ENTITY_EFFECT);
+        effect.rgb = 0xffab_1200;
+        assert_eq!(
+            particle_payload(Particle::EntityEffect, effect),
+            Some(vec![0xff, 0xab, 0x12, 0])
+        );
+        assert!(particle_payload(Particle::Dust, effect).is_none());
     }
 
     #[test]

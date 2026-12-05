@@ -1,0 +1,49 @@
+# Actual client right-click capture and left-click paste of a signed motor value.
+seed 576
+area -6 145 -6 6 158 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock -2 149 0 create:creative_motor[facing=north]
+cmd setblock 2 149 0 create:creative_motor[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 149 3.5
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":15}
+client-step 40 wait_ticks {"ticks":40}
+cmd kinetics -2 149 0 -27
+cmd data get block -2 149 0 ScrollValue
+expect block data: -27$
+cmd item replace entity TestClient hotbar.0 with create:clipboard
+client hotbar_select {"slot":0}
+client look_at {"pos":[-1.5,149.5,0.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,149,0]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Row
+expect following entity data: 0$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Value
+expect following entity data: 27$
+client look_at {"pos":[2.5,149.5,0.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,0]}
+client-step 8 attack {"ticks":1}
+cmd data get block 2 149 0 ScrollValue
+expect block data: -27$
+cmd execute if block 2 149 0 create:creative_motor[facing=north]
+expect Test passed
+cmd clear TestClient create:clipboard 0
+expect Found 1 matching item
+client screenshot {"name":"create-clipboard-paste"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 2 149 0 ScrollValue
+expect block data: -27$
+client assert_no_render_errors
+stop

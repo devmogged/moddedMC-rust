@@ -10,7 +10,7 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    abi::heightmap,
+    abi::{CollisionBox, heightmap},
     content::World,
     entities::{ENTITY_ALIVE, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW},
     worldgen_lookup::{self, WorldgenLookup},
@@ -91,6 +91,21 @@ struct State {
     clusters: [HashSet<(i32, i32)>; 3],
 }
 
+impl State {
+    // CommonServerLifecycleEvents invokes only enabled custom spawners.
+    fn advance(&mut self, index: usize, enabled: bool) -> bool {
+        if !enabled {
+            return false;
+        }
+        self.counters[index] += 1;
+        if self.counters[index] < SPAWNERS[index].interval {
+            return false;
+        }
+        self.counters[index] = 0;
+        true
+    }
+}
+
 static STATE: Mutex<Option<HashMap<usize, State>>> = Mutex::new(None);
 
 struct Player {
@@ -99,18 +114,12 @@ struct Player {
 }
 
 pub fn tick(world: World<'_>) {
+    let enabled = SPAWNERS.map(|spawner| crate::config::custom_spawner_active(spawner.kind));
     let due: Vec<usize> = {
         let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
         let state = state.get_or_insert_default().entry(world.id()).or_default();
         (0..SPAWNERS.len())
-            .filter(|&index| {
-                state.counters[index] += 1;
-                let due = state.counters[index] >= SPAWNERS[index].interval;
-                if due {
-                    state.counters[index] = 0;
-                }
-                due
-            })
+            .filter(|&index| state.advance(index, enabled[index]))
             .collect()
     };
     for index in due {
@@ -246,34 +255,53 @@ fn overlaps(min: [f64; 3], max: [f64; 3], other_min: [f64; 3], other_max: [f64; 
     (0..3).all(|i| min[i] < other_max[i] && max[i] > other_min[i])
 }
 
+fn block_space_clear(
+    min: [f64; 3],
+    max: [f64; 3],
+    mut shape_at: impl FnMut(Pos) -> Option<Vec<CollisionBox>>,
+) -> bool {
+    let first = min.map(|v| v.floor() as i32);
+    let last = max.map(|v| (v - 1e-7).floor() as i32);
+    // Fence and wall shapes may extend outside their owning block.
+    for x in first[0] - 1..=last[0] + 1 {
+        for y in first[1] - 1..=last[1] + 1 {
+            for z in first[2] - 1..=last[2] + 1 {
+                let cell = [x, y, z];
+                let Some(shape) = shape_at(Pos { x, y, z }) else {
+                    if (0..3).all(|i| (first[i]..=last[i]).contains(&cell[i])) {
+                        return false;
+                    }
+                    continue;
+                };
+                let base = cell.map(f64::from);
+                if shape.iter().any(|b| {
+                    overlaps(
+                        min,
+                        max,
+                        std::array::from_fn(|i| base[i] + b.min[i]),
+                        std::array::from_fn(|i| base[i] + b.max[i]),
+                    )
+                }) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 /// `Level.noCollision` for the registered species' box at the block's center.
 fn fits(world: World<'_>, spawner: &Spawner, pos: Pos) -> bool {
     let (width, height) = spawner.size;
     let half = width / 2.0;
     let [cx, cz] = [f64::from(pos.x) + 0.5, f64::from(pos.z) + 0.5];
-    let range = |min: f64, max: f64| (min.floor() as i32)..=((max - 1e-7).floor() as i32);
     let y = f64::from(pos.y);
     let min = [cx - half, y, cz - half];
     let max = [cx + half, y + height, cz + half];
-    range(cx - half, cx + half).all(|x| {
-        range(cz - half, cz + half).all(|z| {
-            range(y, y + height).all(|y| {
-                world.collision_shape(Pos { x, y, z }).is_some_and(|shape| {
-                    let base = [x, y, z].map(f64::from);
-                    shape.iter().all(|b| {
-                        !overlaps(
-                            min,
-                            max,
-                            std::array::from_fn(|i| base[i] + b.min[i]),
-                            std::array::from_fn(|i| base[i] + b.max[i]),
-                        )
-                    })
-                })
-            })
-        })
-    }) && ENTITIES
-        .get()
-        .is_some_and(|entities| entities.mob_spawn_clear(world, spawner.kind, [cx, y, cz]))
+    block_space_clear(min, max, |pos| world.collision_shape(pos))
+        && ENTITIES
+            .get()
+            .is_some_and(|entities| entities.mob_spawn_clear(world, spawner.kind, [cx, y, cz]))
 }
 
 fn find(world: World<'_>, index: usize, center: Pos, players: &[Player]) -> Option<Pos> {
@@ -322,18 +350,14 @@ fn underwater(world: World<'_>, x: i32, z: i32, min_y: i32, max_y: i32) -> Optio
     let wet = |y: i32| {
         world
             .fluid_id(Pos { x, y, z })
-            .is_some_and(|fluid| fluid != "minecraft:empty")
+            .map(|fluid| fluid != "minecraft:empty")
     };
     // Nothing above the world surface heightmap holds fluid, so start there.
     let surface = world.surface_height(x, z, heightmap::WORLD_SURFACE)?;
     let (min, max) = bounds(world)?;
     let start = max_y.clamp(min, max).min(surface - 1);
     let end = min_y.clamp(min, max);
-    let top = (end..=start).rev().find(|&y| wet(y))?;
-    let bottom = (end..=top).rev().take_while(|&y| wet(y)).last()?;
-    if top - bottom + 1 < 3 {
-        return None;
-    }
+    let bottom = highest_fluid_column(end, start, wet)?;
     let pos = Pos { x, y: bottom, z };
     (world.in_biome(pos, VOLITANS.biomes) == Some(true)
         && (0..3).all(|dy| {
@@ -341,12 +365,34 @@ fn underwater(world: World<'_>, x: i32, z: i32, min_y: i32, max_y: i32) -> Optio
                 y: bottom + dy,
                 ..pos
             };
-            wet(above.y)
+            wet(above.y) == Some(true)
                 && world
                     .collision_shape(above)
                     .is_some_and(|shape| shape.is_empty())
         }))
     .then_some(pos)
+}
+
+// Java stops after the first contiguous nonempty fluid column, even if it
+// is too shallow. Unlike an empty fluid state, an unavailable host cell
+// cannot establish a column boundary or prove the space above is dry.
+fn highest_fluid_column(
+    min: i32,
+    max: i32,
+    mut wet: impl FnMut(i32) -> Option<bool>,
+) -> Option<i32> {
+    let mut top = None;
+    let mut bottom = None;
+    for y in (min..=max).rev() {
+        if wet(y)? {
+            top.get_or_insert(y);
+            bottom = Some(y);
+        } else if top.is_some() {
+            break;
+        }
+    }
+    let (top, bottom) = (top?, bottom?);
+    (top - bottom + 1 >= 3).then_some(bottom)
 }
 
 /// A pack member's spot near the first: an `EVENT` spawn, so no thunder or density check.
@@ -450,6 +496,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn disabled_custom_spawner_pauses_its_own_interval() {
+        let mut state = State::default();
+        for _ in 0..299 {
+            assert!(!state.advance(2, true));
+        }
+        for _ in 0..600 {
+            assert!(!state.advance(2, false));
+        }
+        assert_eq!(state.counters, [0, 0, 299]);
+        assert!(state.advance(2, true));
+        assert_eq!(state.counters, [0; 3]);
+        assert!(!state.advance(2, true));
+    }
+
+    #[test]
+    fn highest_fluid_column_requires_a_known_contiguous_boundary() {
+        let scan = |cells: &[Option<bool>]| {
+            highest_fluid_column(0, cells.len() as i32 - 1, |y| cells[y as usize])
+        };
+        let (wet, dry) = (Some(true), Some(false));
+        assert_eq!(scan(&[dry, wet, wet, wet, dry]), Some(1));
+        assert_eq!(scan(&[wet, wet, wet, dry, wet, dry]), None);
+        assert_eq!(scan(&[None, wet, wet, wet, dry]), None);
+        assert_eq!(scan(&[dry, wet, wet, wet, None]), None);
+        assert_eq!(scan(&[wet, wet, wet, dry]), Some(0));
+    }
+
+    #[test]
     fn custom_spawns_randomize_all_yaw_angles_like_java_next_float() {
         let rotation = spawn_rotation(1 << 22);
         assert_eq!(rotation.yaw, 90.0);
@@ -474,6 +548,27 @@ mod tests {
             [0.0; 3],
             [0.5, 1.0, 1.0]
         ));
+    }
+
+    #[test]
+    fn spawn_clearance_checks_fence_protruding_from_below() {
+        let min = [0.0, 1.0, 0.0];
+        let max = [1.0, 2.0, 1.0];
+        let below = Pos { x: 0, y: 0, z: 0 };
+        let check = |height| {
+            block_space_clear(min, max, |pos| {
+                Some(if pos == below {
+                    vec![CollisionBox {
+                        min: [0.375, 0.0, 0.375],
+                        max: [0.625, height, 0.625],
+                    }]
+                } else {
+                    vec![]
+                })
+            })
+        };
+        assert!(check(1.0));
+        assert!(!check(1.5));
     }
 
     #[test]

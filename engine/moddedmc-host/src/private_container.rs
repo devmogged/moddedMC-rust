@@ -1,0 +1,231 @@
+//! Dispatch the native engine's immutable private container sources to their owner.
+use std::{
+    collections::BTreeMap,
+    ptr,
+    sync::{Arc, Mutex, OnceLock},
+};
+
+use moddedmc_api::abi::{self, Reg, Str, code};
+use pumpkin_core::entity::{
+    EntityBase,
+    decoration::item_frame::ItemFrameEntity,
+    player::Player,
+    private_container::{self, Source},
+    vehicle::minecart::AbstractMinecart,
+};
+use pumpkin_data::damage::DamageType;
+use pumpkin_nbt::{Nbt, compound::NbtCompound};
+
+type Providers = BTreeMap<&'static str, abi::PrivateContainerCallback>;
+static PENDING: Mutex<Providers> = Mutex::new(BTreeMap::new());
+static PROVIDERS: OnceLock<Providers> = OnceLock::new();
+
+pub static TABLE: abi::PrivateContainersV1 = abi::PrivateContainersV1 {
+    size: size_of::<abi::PrivateContainersV1>(),
+    register,
+    inspect,
+};
+
+unsafe extern "C" fn register(reg: Reg, callback: abi::PrivateContainerCallback) -> i32 {
+    // SAFETY: registration handle is live only during this callback.
+    let slot = &mut unsafe { crate::native::staging(reg) }.private_container;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn commit(owner: &'static str, callback: Option<abi::PrivateContainerCallback>) {
+    if let Some(callback) = callback {
+        crate::lock(&PENDING).insert(owner, callback);
+    }
+}
+
+pub fn install() -> bool {
+    let providers = std::mem::take(&mut *crate::lock(&PENDING));
+    if providers.is_empty() {
+        return true;
+    }
+    PROVIDERS.set(providers).is_ok()
+        && private_container::install(private_container::Hooks {
+            propose,
+            interact,
+            damage,
+            frame_visible,
+        })
+}
+
+fn encode(source: &Source) -> Option<(u32, bytes::Bytes)> {
+    let mut nbt = NbtCompound::new();
+    let family = match source {
+        Source::Cart { table, seed } => {
+            nbt.put_string("LootTable", table.clone());
+            nbt.put_long("LootTableSeed", *seed);
+            abi::PRIVATE_CART
+        }
+        Source::Frame(item) => {
+            nbt.put_compound("Item", item.to_nbt()?);
+            abi::PRIVATE_FRAME
+        }
+    };
+    let bytes = Nbt::from(nbt).write_canonical();
+    (bytes.len() <= abi::MAX_BLOCK_ENTITY_BYTES).then_some((family, bytes))
+}
+
+fn owned_source(entity: &dyn EntityBase) -> Option<(String, Source)> {
+    if let Some(cart) = entity.cast_any().downcast_ref::<AbstractMinecart>() {
+        let (owner, table, seed) = cart.private_source()?;
+        Some((owner, Source::Cart { table, seed }))
+    } else {
+        let frame = entity.cast_any().downcast_ref::<ItemFrameEntity>()?;
+        let (owner, item) = frame.private_source()?;
+        Some((owner, Source::Frame(item)))
+    }
+}
+
+unsafe extern "C" fn inspect(raw: abi::EntityRef, owner: Str, out: abi::Sink) -> bool {
+    // SAFETY: entity and owner are borrowed from the current mod callback.
+    let Some(entity) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    let Some((actual, source)) = owned_source(entity) else {
+        return false;
+    };
+    // SAFETY: owner is borrowed for the duration of this callback.
+    let owner = unsafe { owner.str() };
+    if entity.get_entity().is_removed() || actual != owner {
+        return false;
+    }
+    let Some((family, bytes)) = encode(&source) else {
+        return false;
+    };
+    // SAFETY: the mod's sink copies the source synchronously.
+    unsafe { (out.put)(out.ctx, u64::from(family), Str::new(&bytes)) };
+    true
+}
+
+#[derive(Clone, Copy)]
+struct Dispatch<'a> {
+    phase: u32,
+    player: Option<&'a Player>,
+    structure: bool,
+    held: bool,
+    damage: &'a str,
+}
+
+impl Dispatch<'_> {
+    const fn phase(phase: u32) -> Self {
+        Self {
+            phase,
+            player: None,
+            structure: false,
+            held: false,
+            damage: "",
+        }
+    }
+}
+
+fn call(
+    callback: abi::PrivateContainerCallback,
+    entity: &dyn EntityBase,
+    source: &Source,
+    dispatch: Dispatch<'_>,
+) -> bool {
+    let Some((family, bytes)) = encode(source) else {
+        return false;
+    };
+    let base = entity.get_entity();
+    let world = base.world.load();
+    let actor = dispatch.player.map(|p| p as &dyn EntityBase);
+    let event = abi::PrivateContainerEvent {
+        world: Arc::as_ptr(&world).cast(),
+        entity: ptr::from_ref(&entity).cast(),
+        player: actor
+            .as_ref()
+            .map_or(ptr::null(), |p| ptr::from_ref(p).cast()),
+        uuid: *base.entity_uuid.as_bytes(),
+        entity_id: base.entity_id,
+        family,
+        phase: dispatch.phase,
+        structure: dispatch.structure,
+        held_item: dispatch.held,
+        sneaking: dispatch
+            .player
+            .is_some_and(|p| p.get_entity().is_sneaking()),
+        nbt: Str::new(&bytes),
+        damage_type: Str::from(dispatch.damage),
+    };
+    // SAFETY: all references, including source NBT, live until return.
+    unsafe { callback(&raw const event) }
+}
+
+fn propose(entity: &dyn EntityBase, source: &Source, structure: bool) -> Option<String> {
+    PROVIDERS.get()?.iter().find_map(|(&owner, &callback)| {
+        call(
+            callback,
+            entity,
+            source,
+            Dispatch {
+                structure,
+                ..Dispatch::phase(abi::PRIVATE_PROPOSE)
+            },
+        )
+        .then(|| owner.to_owned())
+    })
+}
+
+fn dispatch_owned(entity: &dyn EntityBase, owner: &str, dispatch: Dispatch<'_>) -> bool {
+    let Some(callback) = PROVIDERS.get().and_then(|providers| providers.get(owner)) else {
+        return false;
+    };
+    let Some((actual, source)) = owned_source(entity) else {
+        return false;
+    };
+    actual == owner && call(*callback, entity, &source, dispatch)
+}
+
+fn interact(entity: &dyn EntityBase, owner: &str, player: &Arc<Player>, held: bool) -> bool {
+    dispatch_owned(
+        entity,
+        owner,
+        Dispatch {
+            player: Some(player),
+            held,
+            ..Dispatch::phase(abi::PRIVATE_USE)
+        },
+    )
+}
+
+fn damage(
+    entity: &dyn EntityBase,
+    owner: &str,
+    _amount: f32,
+    kind: DamageType,
+    source: Option<&dyn EntityBase>,
+    cause: Option<&dyn EntityBase>,
+) -> bool {
+    let player = cause
+        .and_then(EntityBase::get_player)
+        .or_else(|| source.and_then(EntityBase::get_player));
+    dispatch_owned(
+        entity,
+        owner,
+        Dispatch {
+            player,
+            damage: kind.message_id,
+            ..Dispatch::phase(abi::PRIVATE_DAMAGE)
+        },
+    )
+}
+
+fn frame_visible(entity: &dyn EntityBase, owner: &str, player: &Player) -> bool {
+    dispatch_owned(
+        entity,
+        owner,
+        Dispatch {
+            player: Some(player),
+            ..Dispatch::phase(abi::PRIVATE_VIEW)
+        },
+    )
+}

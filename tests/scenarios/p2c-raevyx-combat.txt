@@ -96,7 +96,8 @@ await 10 \[bot\] expect riding ok ravager
 # A second tap during cooldown does not cast. Hold H >= 6 ticks instead:
 # ground rend starts, surges after 20 ticks and recovers by 70; no storm.
 # Hold G for 20+ ticks while aiming through a line of hostile targets:
-# beam hits all in path, drains energy; release G stops it.
+# beam hits all attackable enemies in path, drains energy; release G stops it.
+# Include a villager and iron golem in the same path: neither takes beam damage.
 # Place oxidized copper, waxed oxidized copper, an unpowered lever and a stone
 # button within beam reach: copper returns to its first stage (wax remains),
 # lever stays on, button releases on its ordinary scheduled tick.

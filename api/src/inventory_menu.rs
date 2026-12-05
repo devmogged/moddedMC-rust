@@ -219,6 +219,8 @@ impl ManagedChange<'_> {
     /// Commit block entity data under the menu transaction lock. The snapshot must
     /// belong to this view's original incarnation, and its decoded slots must
     /// match the click's preimage. A concurrent write or replacement rejects the click.
+    /// Hosts with the managed block checkpoint support journal the player image
+    /// and backing cell together before publishing the click.
     pub fn commit_block_entity(
         &mut self,
         position: abi::Pos,

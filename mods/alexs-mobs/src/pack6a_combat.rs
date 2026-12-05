@@ -183,15 +183,33 @@ pub(super) fn shark_tick(mob: Entity<'_>) {
         g.add(mob, native_goal_kind::RANDOM_SWIMMING, 4, 0.6, "");
         g.add(mob, native_goal_kind::LOOK_AROUND, 4, 1., "");
     }
-    if mob.water_contact().is_some_and(|(wet, _, _)| wet)
-        && let (Some(view), Ok(ai)) = (mob.view(), mob_ai::require())
-    {
+}
+
+// EntityHammerheadShark.java:65–75: accelerate, move, then drag and idle sinking.
+pub(super) fn shark_travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
+    let (Ok(physics), Ok(ai)) = (mobs::require_physics(), mob_ai::require()) else {
+        return false;
+    };
+    if !mob.water_contact().is_some_and(|(wet, _, _)| wet) {
+        return false;
+    }
+    let Some(state) = physics.travel_state(mob) else {
+        return false;
+    };
+    if !physics.move_relative(mob, input, f64::from(state.speed)) {
+        return false;
+    }
+    if let Some(view) = mob.view() {
+        mob.move_by(view.motion);
+    }
+    if let Some(view) = mob.view() {
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
             motion: shark_motion(view.motion, ai.target(mob).is_some()),
             ..Default::default()
         });
     }
+    true
 }
 
 fn shark_avoid(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -392,7 +410,10 @@ fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
                     continue;
                 };
                 let dist = distance(view.position, pos);
-                if dist <= range && (priority, dist) < best {
+                if dist <= range
+                    && (priority, dist) < best
+                    && ai.navigation_reaches(hunter, pos, 1.5) == Some(true)
+                {
                     best = (priority, dist);
                     selected = Some((id, uuid));
                 }

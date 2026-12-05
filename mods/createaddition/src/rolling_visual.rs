@@ -12,7 +12,10 @@ const MODEL: &str = "createaddition:moddedmc/parts/rolling_mill/upper_shaft";
 static STACK: LazyLock<Vec<u8>> = LazyLock::new(|| {
     fastnbt::to_bytes(&fastnbt::nbt!({
         "id": "minecraft:paper", "count": 1i32,
-        "components": {"minecraft:item_model": MODEL}
+        "components": {
+            "minecraft:item_model": MODEL,
+            "minecraft:custom_data": {"moddedmc:display_light_exterior": 1i8}
+        }
     }))
     .expect("fixed rolling mill display stack")
 });
