@@ -1,0 +1,74 @@
+# Survival stack loading, tool choice, output counts, wear, and retained board inventory.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd setblock 1025 105 1027 farmersdelight:cutting_board[facing=north,waterlogged=false]
+await-cmd 5 Test passed && execute if block 1025 105 1027 farmersdelight:cutting_board
+cmd item replace entity tester hotbar.0 with minecraft:beef 3
+cmd item replace entity tester hotbar.1 with minecraft:wooden_axe
+cmd item replace entity tester hotbar.2 with farmersdelight:flint_knife
+wait 0.5
+bot use 1025 105 1027 up
+await-cmd 5 has the following block data: 3$ && data get block 1025 105 1027 Inventory.Items[0].count
+await-cmd 5 No items were found && clear tester minecraft:beef 0
+bot hotbar 1
+bot use 1025 105 1027 up
+await-cmd 5 has the following block data: 3$ && data get block 1025 105 1027 Inventory.Items[0].count
+bot hotbar 2
+bot use 1025 105 1027 up
+await-cmd 5 has the following block data: 2$ && data get block 1025 105 1027 Inventory.Items[0].count
+await-cmd 5 has the following entity data: 1$ && data get entity tester Inventory[{Slot:2b}].components."minecraft:damage"
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:minced_beef",count:2}}]
+cmd execute as @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4] run tp @s tester
+await-cmd 10 Found 2 matching item && clear tester farmersdelight:minced_beef 0
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 has the following block data: 2$ && data get block 1025 105 1027 Inventory.Items[0].count
+bot hotbar 8
+bot use 1025 105 1027 up
+await-cmd 10 Found 2 matching item && clear tester minecraft:beef 0
+await-cmd 5 Found no elements matching Inventory && data get block 1025 105 1027 Inventory
+cmd item replace entity tester hotbar.8 with minecraft:oak_log
+wait 0.5
+bot use 1025 105 1027 up
+await-cmd 5 has the following block data: "minecraft:oak_log"$ && data get block 1025 105 1027 Inventory.Items[0].id
+bot hotbar 1
+bot use 1025 105 1027 up
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"farmersdelight:tree_bark",count:1}}]
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..4,nbt={Item:{id:"minecraft:stripped_oak_log",count:1}}]
+await-cmd 5 has the following entity data: 1$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:damage"
+cmd item replace entity tester hotbar.2 with farmersdelight:flint_knife[minecraft:damage=7]
+bot hotbar 2
+bot input sneak
+bot use 1025 105 1027 up
+bot input none
+await-cmd 5 has the following block data: 1b$ && data get block 1025 105 1027 IsItemCarved
+await-cmd 5 has the following block data: 7$ && data get block 1025 105 1027 Inventory.Items[0].components."minecraft:damage"
+await-cmd 5 No items were found && clear tester farmersdelight:flint_knife 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 5 has the following block data: 1b$ && data get block 1025 105 1027 IsItemCarved
+bot hotbar 2
+bot use 1025 105 1027 up
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:flint_knife 0
+await-cmd 5 has the following entity data: 7$ && data get entity tester Inventory[{id:"farmersdelight:flint_knife"}].components."minecraft:damage"
+reject (?i)panicked|trapped|invalid definition|\[bot\] error
+bot quit
+stop
