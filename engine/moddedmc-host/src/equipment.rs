@@ -61,6 +61,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_causing_weapon_hurt,
     blocking_use_duration,
     player_attack_aimed,
+    player_stack_cooldown: crate::entities::player_stack_cooldown,
 };
 
 unsafe extern "C" fn player_attack_aimed(raw: abi::EntityRef, bonus_reach: f32) -> bool {

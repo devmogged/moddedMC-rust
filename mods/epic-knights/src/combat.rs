@@ -32,6 +32,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_blocking_hurt()?;
     equipment::require()?.require_blocking_use_duration()?;
     equipment::require()?.require_player_attack_aimed()?;
+    equipment::require()?.require_player_stack_cooldown()?;
     content::require()?.require_extension(WorldExtension::Random)?;
     let entities = moddedmc_api::entities::require()?;
     entities.require_extension(EntitiesExtension::Carriers)?;
@@ -229,7 +230,7 @@ pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
     else {
         return;
     };
-    if !player.player_item_ready(&item, 0) {
+    if !equipment::require().is_ok_and(|api| api.player_stack_cooldown(player, slot, None)) {
         raise_lance(world, player, slot, &item);
         return;
     }
@@ -628,7 +629,10 @@ fn before_hit(
     // Only a direct attack click requests dismounting.
     if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
         if held.as_ref().and_then(lance_raised) != Some(false)
-            || !attacker.player_item_ready(item, 0)
+            || !attacker.player_selected_slot().is_some_and(|slot| {
+                equipment::require()
+                    .is_ok_and(|api| api.player_stack_cooldown(attacker, slot, None))
+            })
         {
             return 0.0;
         }
@@ -796,12 +800,12 @@ fn apply_lance_impact(
     }
     if let Some(impulse) = pending.impulse {
         let speed = attribute(attacker, "minecraft:attack_speed");
-        if speed > 0.0 {
-            let ticks = (20.0 / speed).clamp(1.0, 1200.0) as u32;
+        if speed > 0.0
+            && let Ok(api) = equipment::require()
+        {
+            let ticks = (20.0 / speed) as u32;
             for slot in 0..36 {
-                if let Some(id) = attacker.player_inventory_item(slot) {
-                    attacker.player_item_ready(&id, ticks);
-                }
+                api.player_stack_cooldown(attacker, slot, Some(ticks));
             }
         }
         let push = |entity: Entity<'_>| {

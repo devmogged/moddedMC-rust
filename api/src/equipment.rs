@@ -103,6 +103,39 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_player_stack_cooldown(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                player_stack_cooldown
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.player_stack_cooldown",
+                version: 1,
+            })
+    }
+
+    /// With no duration, return whether the stack can be used. With a duration,
+    /// replace its cooldown using its native cooldown group.
+    pub fn player_stack_cooldown(self, player: Entity<'_>, slot: u32, ticks: Option<u32>) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            player_stack_cooldown
+        )) else {
+            return false;
+        };
+        let ticks = match ticks {
+            Some(ticks) => match i32::try_from(ticks) {
+                Ok(ticks) => ticks,
+                Err(_) => return false,
+            },
+            None => -1,
+        };
+        // SAFETY: table size checked; player is borrowed for this call.
+        unsafe { ((&raw const (*api).player_stack_cooldown).read())(player.raw(), slot, ticks) }
+    }
+
     pub fn require_player_attack_aimed(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EquipmentV1, player_attack_aimed))

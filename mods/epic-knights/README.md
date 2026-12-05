@@ -166,7 +166,9 @@ recipes or additional equipment.
   The server checks the mounted player's view ray each tick for an automatic
   lance collision, using native outline clipping and the normal attack path.
   A qualifying direct strike also attempts dismount; automatic strikes do not.
-  The release's five-tick click window is not yet represented. Targets sharing
+  Cooldowns replace existing timers using each inventory stack's actual
+  native cooldown group. The release's five-tick client click window is not
+  represented by the stock-client protocol. Targets sharing
   the attacker's root vehicle are excluded. Nonqualifying living-target strikes
   deal zero damage. Successful lance impacts use the release's one-point
   ordinary wear or randomized armor/blocking-dependent wear based on material,
@@ -176,8 +178,10 @@ recipes or additional equipment.
   When impact wear actually breaks a lance, it drops two sticks plus the
   release's material-specific recovery items. Native break handling prevents
   duplicate recovery from the release's repeated pre-wear break callback;
-  ordinary wear and creative immunity are preserved. Mob lance collision,
-  client collision packets and model animation remain pending. The longbow uses the release's 36-tick
+  ordinary wear and creative immunity are preserved. The release's automatic
+  collision is player-client driven; its ordinary mob attacks have no
+  collision-speed producer. Client collision packets and model animation
+  remain pending. The longbow uses the release's 36-tick
   quadratic draw curve and 4.3 projectile speed, while the heavy crossbow uses
   a 50-tick charge (modified by Quick Charge), 4.3 arrow speed and 2.15 firework
   speed. Both use native ammunition, durability and enchantment handling.

@@ -7339,6 +7339,8 @@ pub struct EquipmentV1 {
     pub blocking_use_duration: unsafe extern "C" fn(Reg, Str, i32) -> i32,
     /// Attack the first living target under the player view, before a block.
     pub player_attack_aimed: unsafe extern "C" fn(EntityRef, f32) -> bool,
+    /// Query a stack's cooldown with -1; otherwise replace its cooldown in ticks.
+    pub player_stack_cooldown: unsafe extern "C" fn(EntityRef, u32, i32) -> bool,
 }
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
@@ -7440,7 +7442,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, on_causing_weapon_hurt), 184);
         assert_eq!(offset_of!(EquipmentV1, blocking_use_duration), 192);
         assert_eq!(offset_of!(EquipmentV1, player_attack_aimed), 200);
-        assert_eq!(size_of::<EquipmentV1>(), 208);
+        assert_eq!(offset_of!(EquipmentV1, player_stack_cooldown), 208);
+        assert_eq!(size_of::<EquipmentV1>(), 216);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);
