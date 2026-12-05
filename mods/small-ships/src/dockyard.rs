@@ -231,6 +231,8 @@ struct ServiceJob {
     additional: Vec<ServiceStep>,
     #[serde(default)]
     finished: bool,
+    #[serde(default)]
+    target_removed: bool,
 }
 
 impl ServiceJob {
@@ -263,6 +265,50 @@ fn service_image(mut fields: Compound, pending: Option<&ServiceJob>) -> Option<V
 fn service_target(bytes: &[u8], existing_job: bool) -> Option<crate::Ship> {
     let ship: crate::Ship = serde_json::from_slice(bytes).ok()?;
     (ship.valid() && (existing_job || !ship.wreck.sunken())).then_some(ship)
+}
+
+// DockyardBlockEntity.java:570-574,743-747,807-851: a lost ship
+// cannot receive the work or produce removal refunds. The timer still ends.
+fn mark_removed(fields: Compound, claim: &Reservation, target: [u8; 16]) -> Option<Vec<u8>> {
+    if !yard_holds_claim(&fields, claim, target).ok()? {
+        return None;
+    }
+    let mut pending = service_job(&fields)?;
+    pending.target_removed = true;
+    service_image(fields, Some(&pending))
+}
+
+fn tick_removed_service(fields: Compound, mut pending: ServiceJob) -> Option<(Vec<u8>, u32)> {
+    if !pending.target_removed || pending.finished {
+        return None;
+    }
+    pending.remaining = pending.remaining.saturating_sub(1);
+    pending.elapsed = pending.elapsed.wrapping_add(1);
+    let replacement = service_image(fields, (pending.remaining > 0).then_some(&pending))?;
+    Some((replacement, pending.elapsed))
+}
+
+// Only the host's destruction event proves permanent removal. A failed
+// lookup (including chunk unload) must not cancel an already paid job.
+pub(crate) fn target_removed(world: World<'_>, ship: Entity<'_>, target: [u8; 16]) -> Option<()> {
+    let bytes = ship.data(CLAIM_KEY)?;
+    let claim: Reservation = fastnbt::from_bytes(&bytes).ok()?;
+    if !claim.valid() || world.dimension_id()? != claim.dimension {
+        return None;
+    }
+    let [x, y, z] = claim.yard;
+    let yard = Pos { x, y, z };
+    let snapshot = world.entity_snapshot(yard)?;
+    if !is_yard(snapshot.state) {
+        return None;
+    }
+    let (fields, _) = job(&snapshot)?;
+    let replacement = mark_removed(fields, &claim, target)?;
+    // This callback may run within a ship action, so use the exact cell
+    // preimage instead of taking the ship action lock again.
+    world
+        .compare_entity(yard, &snapshot, &replacement)
+        .then_some(())
 }
 
 type Costs = Vec<(String, u32)>;
@@ -757,6 +803,7 @@ fn start_service(
             step: steps.next()?,
             additional: steps.collect(),
             finished: false,
+            target_removed: false,
         };
         let replacement = service_image(fields, Some(&pending))?;
         let mut data = vec![DataEdit {
@@ -848,6 +895,13 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
                 &bytes,
             )
             .then_some(());
+    }
+    if pending.target_removed {
+        let (replacement, elapsed) = tick_removed_service(fields, pending)?;
+        if world.compare_entity(yard, &snapshot, &replacement) {
+            work_ambience(world, yard, elapsed);
+        }
+        return Some(());
     }
     let id = api.mobs.by_uuid(world, &pending.target)?;
     api.entities.with_entity(world, id, |actor| {
@@ -1284,7 +1338,10 @@ fn yard_holds_claim(fields: &Compound, claim: &Reservation, target: [u8; 16]) ->
         return Ok(false);
     }
     let pending = service_job(fields).ok_or(())?;
-    Ok(!pending.finished && pending.claim == claim.job && pending.target == target)
+    Ok(!pending.finished
+        && !pending.target_removed
+        && pending.claim == claim.job
+        && pending.target == target)
 }
 
 /// Fail closed if a reservation exists but cannot be decoded or timed.
@@ -2778,6 +2835,7 @@ mod tests {
             },
             additional: Vec::new(),
             finished: false,
+            target_removed: false,
         };
         let image = service_image(Compound::new(), Some(&pending)).unwrap();
         let fields: Compound = fastnbt::from_bytes(&image).unwrap();
@@ -2886,6 +2944,7 @@ mod tests {
                 fitted: None,
             }],
             finished: false,
+            target_removed: false,
         };
         let unfinished = service_image(Compound::new(), Some(&pending)).unwrap();
         let fields: Compound = fastnbt::from_bytes(&unfinished).unwrap();
@@ -2953,6 +3012,7 @@ mod tests {
             step: step(false, staff.clone()),
             additional: vec![step(true, sail.clone())],
             finished: false,
+            target_removed: false,
         };
         let bytes = service_image(Compound::new(), Some(&job)).unwrap();
         let fields = fastnbt::from_bytes(&bytes).unwrap();
@@ -2999,6 +3059,72 @@ mod tests {
     }
 
     #[test]
+    fn destroyed_service_target_ends_work_without_unearned_refunds() {
+        let mut pending = ServiceJob {
+            target: [7; 16],
+            claim: [1, 2, 3, 4],
+            remaining: 2,
+            elapsed: 18,
+            step: ServiceStep {
+                operation: Service::Upgrade {
+                    index: 0,
+                    install: false,
+                },
+                refund: Some(("smallships:iron_scantlings".into(), 3)),
+                refund_stack: None,
+                fitted: None,
+            },
+            additional: Vec::new(),
+            finished: false,
+            target_removed: false,
+        };
+        let claim = Reservation {
+            dimension: "minecraft:overworld".into(),
+            yard: [1, 2, 3],
+            job: pending.claim,
+            refreshed: 10,
+        };
+        let image = |pending: &ServiceJob| {
+            service_image(
+                Compound::from([("unrelated".into(), fastnbt::Value::Int(42))]),
+                Some(pending),
+            )
+            .unwrap()
+        };
+        let fields = || fastnbt::from_bytes::<Compound>(&image(&pending)).unwrap();
+        assert!(mark_removed(fields(), &claim, [8; 16]).is_none());
+        let stale = Reservation {
+            job: [9; 4],
+            ..claim.clone()
+        };
+        assert!(mark_removed(fields(), &stale, pending.target).is_none());
+        assert!(tick_removed_service(fields(), service_job(&fields()).unwrap()).is_none());
+
+        let marked = mark_removed(fields(), &claim, pending.target).unwrap();
+        let fields: Compound = fastnbt::from_bytes(&marked).unwrap();
+        let restored = service_job(&fields).unwrap();
+        assert!(restored.target_removed);
+        assert!(!yard_holds_claim(&fields, &claim, pending.target).unwrap());
+        assert!(plan_refund(fields.clone(), service_job(&fields).unwrap(), |_| Some(64)).is_none());
+        let (next, elapsed) = tick_removed_service(fields, restored).unwrap();
+        assert_eq!(elapsed, 19);
+        let fields: Compound = fastnbt::from_bytes(&next).unwrap();
+        let restored = service_job(&fields).unwrap();
+        assert_eq!(restored.remaining, 1);
+        let (end, elapsed) = tick_removed_service(fields, restored).unwrap();
+        assert_eq!(elapsed, 20);
+        let fields: Compound = fastnbt::from_bytes(&end).unwrap();
+        assert!(!fields.contains_key(SERVICE_KEY));
+        assert_eq!(fields["unrelated"], fastnbt::Value::Int(42));
+
+        pending.finished = true;
+        pending.remaining = 0;
+        let fields: Compound = fastnbt::from_bytes(&image(&pending)).unwrap();
+        assert!(mark_removed(fields.clone(), &claim, pending.target).is_none());
+        assert!(plan_refund(fields.clone(), service_job(&fields).unwrap(), |_| Some(64)).is_some());
+    }
+
+    #[test]
     fn refunds_preserve_components_and_split_to_native_stack_limit() {
         let mut job = ServiceJob {
             target: [7; 16],
@@ -3024,6 +3150,7 @@ mod tests {
                 fitted: None,
             }],
             finished: true,
+            target_removed: false,
         };
         assert_eq!(
             take_refund(&mut job, |_| panic!("saved stack is preserved")),

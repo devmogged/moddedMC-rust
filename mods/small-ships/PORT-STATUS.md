@@ -1254,3 +1254,14 @@ post and snaps an overlong rope once that post loads, even if the host
 cannot recreate a knot beyond its attachment range. An unloaded post
 still preserves its saved rope. Knot removal versus unload remains a
 host limitation.
+
+### Service target destruction
+
+`DockyardBlockEntity.java:570-574,743-747,807-851` finishes the timer
+without applying work or issuing removal refunds when the ship is gone.
+An explicit native destruction event now marks the exact unfinished yard
+job, and the loaded yard runs out its timer without publishing unearned
+refunds. Already completed refund intent is untouched. Unload alone is
+not proof of destruction; recording this event with an unloaded or
+contended yard, and crash-atomic destruction plus yard cancellation, still
+require a host-level durable removal record.

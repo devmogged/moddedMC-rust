@@ -605,6 +605,9 @@ fn actor_event(event: Event<'_>) -> bool {
     let actor = event.actor;
     let id = actor.entity.id();
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
+        if matches!(event.phase, Phase::Removed) {
+            let _ = dockyard::target_removed(event.world, actor.entity, actor.uuid);
+        }
         let live = LIVE.lock().unwrap().remove(&id);
         if let Some(mut live) = live {
             if should_drop_cargo(event.phase, live.discard_without_drops, || {
