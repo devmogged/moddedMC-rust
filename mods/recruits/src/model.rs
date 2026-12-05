@@ -846,6 +846,19 @@ impl Recruit {
         f32::from(self.morale) + f32::from(self.morale_quarters) * 0.25
     }
 
+    pub(crate) fn restore_needs(&mut self, hunger: Option<f64>, morale: Option<f64>) {
+        if let Some(hunger) = hunger.filter(|value| value.is_finite()) {
+            let units = (hunger.clamp(0.0, 100.0) * 60.0).round() as u16;
+            self.hunger = (units / 60) as u8;
+            self.hunger_sixtieths = (units % 60) as u8;
+        }
+        if let Some(morale) = morale.filter(|value| value.is_finite()) {
+            let units = (morale.clamp(0.0, 100.0) * 4.0).round() as u16;
+            self.morale = (units / 4) as u8;
+            self.morale_quarters = (units % 4) as u8;
+        }
+    }
+
     pub(crate) fn adjust_morale(&mut self, quarters: i16) {
         let next =
             (i16::from(self.morale) * 4 + i16::from(self.morale_quarters) + quarters).clamp(0, 400);

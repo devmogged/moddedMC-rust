@@ -121,8 +121,7 @@ fn restored(
         .map_or(state.level, |n| n.max(1) as u16);
     state.xp = int("Xp", crate::config::MAX_XP_THRESHOLD).unwrap_or(state.xp);
     state.kills = int("Kills", u32::MAX).unwrap_or(state.kills);
-    state.hunger = int("Hunger", 100).map_or(state.hunger, |n| n as u8);
-    state.morale = int("Moral", 100).map_or(state.morale, |n| n as u8);
+    state.restore_needs(get("Hunger"), get("Moral"));
     state.cost = int("Cost", u32::from(u16::MAX)).map_or(state.cost, |n| n as u16);
     state.color = int("Color", 15).map_or(state.color, |n| n as u8);
     state.force_shield = flag("ShouldBlock");
@@ -159,9 +158,11 @@ fn restored(
             entity: id("UpkeepUUID"),
         });
     }
+    // RecruitsSpawnEgg.fillRecruit creates an empty inventory before applying
+    // Items, then overlays nonempty ArmorItems and both explicit HandItems.
+    state.equipment = Default::default();
+    state.arrows = 0;
     if let Some(Value::List(items)) = tag.get("Items") {
-        state.equipment = Default::default();
-        state.arrows = 0;
         for fields in items.iter().filter_map(compound) {
             let Some(slot) = fields.get("Slot").and_then(number).map(|n| n as usize) else {
                 continue;
@@ -194,7 +195,10 @@ fn restored(
     ] {
         if let Some(Value::List(items)) = tag.get(key) {
             for (value, slot) in items.iter().zip(slots) {
-                state.equipment[*slot] = compound(value).and_then(item);
+                let restored = compound(value).and_then(item);
+                if key == "HandItems" || restored.is_some() {
+                    state.equipment[*slot] = restored;
+                }
             }
         }
     }
@@ -402,6 +406,31 @@ mod tests {
             Some("minecraft:iron_sword")
         );
         assert_eq!(Recruit::decode(&state.encode()), Some(state));
+    }
+
+    #[test]
+    fn released_egg_keeps_fractional_needs_and_explicit_inventory() {
+        let boots = Nbt::from([
+            ("Slot".into(), Value::Byte(3)),
+            ("id".into(), Value::String("minecraft:iron_boots".into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        let tag = Nbt::from([
+            ("Hunger".into(), Value::Float(50.5)),
+            ("Moral".into(), Value::Float(39.75)),
+            ("Items".into(), Value::List(vec![Value::Compound(boots)])),
+            ("ArmorItems".into(), Value::List(vec![Value::Compound(Nbt::new())])),
+        ]);
+        let raw = fastnbt::to_bytes(&Nbt::from([("EntityTag".into(), Value::Compound(tag))])).unwrap();
+        let (state, _) = restored(Class::Recruit, [0.; 3], &raw, None);
+        let state = Recruit::decode(&state.encode()).unwrap();
+        assert_eq!(state.morale_value(), 39.75);
+        assert!(!state.needs_to_eat(20., 20., false));
+        assert!(state.equipment[0].is_none());
+        assert_eq!(crate::model::item_id(state.equipment[2].as_ref().unwrap()).as_deref(), Some("minecraft:iron_boots"));
+
+        let (plain, _) = restored(Class::Recruit, [0.; 3], &[], None);
+        assert!(plain.equipment[0].is_some());
     }
 
     #[test]
