@@ -714,7 +714,8 @@ mod layout {
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
         assert_eq!(offset_of!(ItemsV1, crafting_remainder), 24);
         assert_eq!(offset_of!(ItemsV1, ranged_profile), 32);
-        assert_eq!(size_of::<ItemsV1>(), 40);
+        assert_eq!(offset_of!(ItemsV1, item_gauge), 40);
+        assert_eq!(size_of::<ItemsV1>(), 48);
         assert_eq!(offset_of!(ContentItemDefinition, carrier), 32);
         assert_eq!(ITEM_STACKS_V1_BASE_SIZE, 40);
         assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
