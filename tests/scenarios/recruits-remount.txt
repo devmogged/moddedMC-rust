@@ -10,6 +10,7 @@ cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
 cmd setblock 1025 101 1025 recruits:recruit_block
 botstart alice
 wait 3
+cmd op alice
 cmd gamemode survival alice
 cmd tp alice 1023.5 101 1023.5
 cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0}
