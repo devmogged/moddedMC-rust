@@ -82,15 +82,31 @@ impl Mod for Fixture {
                 let metal = path == "iron_ladder";
                 block_physics::require()
                     .map_err(|_| RegistrationError::InvalidDefinition)?
-                    .set_sound_profile(registry, &id, SoundProfile {
-                        break_sound: if metal { "block.metal.break" } else { "block.ladder.break" },
-                        step_sound: "block.ladder.step",
-                        place_sound: if metal { "block.metal.place" } else { "block.ladder.place" },
-                        hit_sound: if metal { "block.metal.hit" } else { "block.ladder.hit" },
-                        fall_sound: "block.ladder.fall",
-                        volume: 1.0,
-                        pitch: 1.0,
-                    })?;
+                    .set_sound_profile(
+                        registry,
+                        &id,
+                        SoundProfile {
+                            break_sound: if metal {
+                                "block.metal.break"
+                            } else {
+                                "block.ladder.break"
+                            },
+                            step_sound: "block.ladder.step",
+                            place_sound: if metal {
+                                "block.metal.place"
+                            } else {
+                                "block.ladder.place"
+                            },
+                            hit_sound: if metal {
+                                "block.metal.hit"
+                            } else {
+                                "block.ladder.hit"
+                            },
+                            fall_sound: "block.ladder.fall",
+                            volume: 1.0,
+                            pitch: 1.0,
+                        },
+                    )?;
             }
         }
         #[cfg(feature = "mixed-sound")]
@@ -121,15 +137,19 @@ impl Mod for Fixture {
             )?;
             block_physics::require()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
-                .set_sound_profile(registry, id, SoundProfile {
-                    break_sound: "block.stone.break",
-                    step_sound: "block.stone.step",
-                    place_sound: "block.stone.place",
-                    hit_sound: "block.stone.hit",
-                    fall_sound: "block.ladder.fall",
-                    volume: 1.0,
-                    pitch: 1.0,
-                })?;
+                .set_sound_profile(
+                    registry,
+                    id,
+                    SoundProfile {
+                        break_sound: "block.stone.break",
+                        step_sound: "block.stone.step",
+                        place_sound: "block.stone.place",
+                        hit_sound: "block.stone.hit",
+                        fall_sound: "block.ladder.fall",
+                        volume: 1.0,
+                        pitch: 1.0,
+                    },
+                )?;
         }
         Ok(())
     }
