@@ -4960,7 +4960,7 @@ pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConv
     extended_families: conversion_extended_families,
 };
 
-unsafe extern "C" fn conversion_extended_families() -> bool {
+const unsafe extern "C" fn conversion_extended_families() -> bool {
     true
 }
 

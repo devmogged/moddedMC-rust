@@ -140,7 +140,7 @@ unsafe extern "C" fn on_advancement_completed(
     code::OK
 }
 
-pub(crate) fn register_advancement_completed(callback: Option<abi::AdvancementCompletedFn>) {
+pub fn register_advancement_completed(callback: Option<abi::AdvancementCompletedFn>) {
     if let Some(callback) = callback {
         ADVANCEMENT_COMPLETED
             .lock()
@@ -149,7 +149,7 @@ pub(crate) fn register_advancement_completed(callback: Option<abi::AdvancementCo
     }
 }
 
-pub(crate) struct AdvancementCompletedHandler;
+pub struct AdvancementCompletedHandler;
 
 impl pumpkin_core::plugin::EventRwHandler<
     pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent
@@ -174,7 +174,7 @@ impl pumpkin_core::plugin::EventRwHandler<
 
 static CUSTOM_STATISTICS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
-pub(crate) fn register_custom_statistics(ids: Vec<String>) {
+pub fn register_custom_statistics(ids: Vec<String>) {
     CUSTOM_STATISTICS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
