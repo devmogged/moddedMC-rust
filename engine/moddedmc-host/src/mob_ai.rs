@@ -925,7 +925,7 @@ fn types() -> std::sync::MutexGuard<'static, BTreeMap<String, TypeAi>> {
     TYPES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(crate) fn has_carrier_breeding(kind: &str) -> bool {
+pub fn has_carrier_breeding(kind: &str) -> bool {
     types().get(kind).is_some_and(|ai| ai.carrier_breeding)
 }
 
