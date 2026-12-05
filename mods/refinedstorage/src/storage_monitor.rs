@@ -1,5 +1,4 @@
-//! Released Storage Monitor settings and exact item transfers. The stock
-//! menu provides withdrawal controls until the host supports block attack.
+//! Released Storage Monitor settings, front-face attack and exact transfers.
 use crate::{
     Runtime,
     fluid_storage::{self, Resource},
@@ -11,10 +10,15 @@ use crate::{
 };
 use fastnbt::Value;
 use moddedmc_api::{
-    Player, Pos, content::World, interaction::UseBlock, player_transactions::BlockEntityEdit,
+    Player, Pos,
+    content::World,
+    effects::SOUND_PLAYERS,
+    interaction::{BlockAttackStart, UseBlock},
+    player_transactions::BlockEntityEdit,
 };
 use std::{
     collections::HashMap,
+    hash::{BuildHasher, RandomState},
     sync::{LazyLock, Mutex},
     time::{Duration, Instant},
 };
@@ -413,6 +417,73 @@ pub enum Withdrawal {
     Unchanged,
     Moved(u32),
     Request(Stack),
+}
+
+/// StorageMonitorBlock.attack in v3.2.1 runs only on the displayed face.
+/// Observe the start of mining; the release does not cancel the native break.
+pub fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
+    let Some(api) = crate::RUNTIME.get().copied() else {
+        return false;
+    };
+    if !crate::blocks::kind(api.content, ctx.state).is_some_and(|(definition, face)| {
+        definition.role == crate::network::Role::StorageMonitor && face == ctx.face
+    }) || !matches!(api.mobs.game_mode(ctx.player), Some(0 | 2))
+    {
+        return false;
+    }
+    let Some(player) = ctx.player.as_player() else {
+        return false;
+    };
+    let Ok(_guard) = crate::OPERATIONS.lock() else {
+        return false;
+    };
+    // The packet's observed state is not authority after waiting for the lock.
+    if !ctx
+        .world
+        .entity_snapshot(ctx.position)
+        .is_some_and(|snapshot| snapshot.state == ctx.state)
+    {
+        return false;
+    }
+    let moved = if let Some(moved) = extract_fluid(api, ctx.world, ctx.position, &player) {
+        moved
+    } else {
+        match extract(api, ctx.world, ctx.position, &player, !ctx.sneaking) {
+            Withdrawal::Unchanged => false,
+            Withdrawal::Moved(_) => true,
+            Withdrawal::Request(resource) => {
+                let _ = crate::show_view(
+                    &player,
+                    ctx.world,
+                    ctx.position,
+                    0,
+                    crate::Opened::AtBlock,
+                    Some((resource, 1)),
+                    false,
+                );
+                false
+            }
+        }
+    };
+    if moved {
+        // The original pickup cue has volume .2 and triangular random pitch.
+        let bits = RandomState::new().hash_one(ctx.position);
+        let a = (bits & 0x00ff_ffff) as f32 / 16_777_216.0;
+        let b = ((bits >> 24) & 0x00ff_ffff) as f32 / 16_777_216.0;
+        api.effects.play_sound(
+            ctx.world,
+            [
+                f64::from(ctx.position.x) + 0.5,
+                f64::from(ctx.position.y) + 0.5,
+                f64::from(ctx.position.z) + 0.5,
+            ],
+            "minecraft:entity.item.pickup",
+            SOUND_PLAYERS,
+            0.2,
+            ((a - b) * 0.7 + 1.0) * 2.0,
+        );
+    }
+    false
 }
 
 /// Revalidate a monitor's active exact filter when opening or using its

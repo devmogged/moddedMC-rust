@@ -42,6 +42,7 @@ use moddedmc_api::{
     containers::{self, Containers, Transfers},
     content::{self, Content, ContentEvent, World, WorldExtension},
     crafting::{self, Crafting, RecipeMatch},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
     fluid_world::{self, FluidRegistry},
     interaction::{
@@ -53,6 +54,7 @@ use moddedmc_api::{
         MenuKind,
     },
     items::{self, Item, Items},
+    mobs::{self, Mobs, MobsExtension},
     multi_entity_cas::{self, MultiEntityCas},
     player_transactions::{self, DurableBlockOverflowGive, Transactions},
     stacks::{self, ItemStacks, StacksExtension},
@@ -158,6 +160,8 @@ struct Runtime {
     interaction: Interaction,
     managed: Managed,
     entities: Entities,
+    mobs: Mobs,
+    effects: Effects,
     /// The Crafting Grid's menus, whose matrix slots hold real items.
     matrix_kind: MenuKind,
 }
@@ -191,6 +195,8 @@ struct Early {
     item_defaults: items::ItemDefaults,
     managed: Managed,
     entities: Entities,
+    mobs: Mobs,
+    effects: Effects,
 }
 static EARLY: OnceLock<Early> = OnceLock::new();
 
@@ -354,6 +360,7 @@ impl Mod for RefinedStorage {
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
+        interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         content.require_extension(WorldExtension::CompareState)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
@@ -365,6 +372,8 @@ impl Mod for RefinedStorage {
         let crafting = crafting::require()?;
         crafting.require_match_placement()?;
         crafting.require_selected_placement()?;
+        let mobs = mobs::require()?;
+        mobs.require_extension(MobsExtension::Taming)?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
@@ -382,6 +391,8 @@ impl Mod for RefinedStorage {
             item_defaults: items::require_defaults()?,
             managed: inventory_menu::require_managed()?,
             entities,
+            mobs,
+            effects: effects::require()?,
         });
         Ok(())
     }
@@ -670,6 +681,9 @@ impl Mod for RefinedStorage {
             matrix_menu::route,
         )?;
         early.interaction.on_use_block(reg, used)?;
+        early
+            .interaction
+            .on_block_attack_start(reg, storage_monitor::attacked)?;
         early.interaction.on_item_use(reg, use_wireless)?;
         early.interaction.on_pre_use_on_block(reg, use_pre_block)?;
         early.interaction.on_use_item(reg, use_immediate_item)?;
@@ -703,6 +717,8 @@ impl Mod for RefinedStorage {
                 interaction: early.interaction,
                 managed: early.managed,
                 entities: early.entities,
+                mobs: early.mobs,
+                effects: early.effects,
                 matrix_kind,
             })
             .map_err(|_| RegistrationError::DuplicateId)?;
