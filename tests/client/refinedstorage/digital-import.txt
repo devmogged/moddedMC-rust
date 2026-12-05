@@ -1,0 +1,84 @@
+# Import priority across digital and external providers, exact component filter,
+# multi-slot quota, source regulator, and persistence with a real inventory view.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock -1 150 0 refinedstorage:1k_storage_block
+cmd setblock 0 150 -1 refinedstorage:1k_storage_block
+cmd setblock 0 150 1 refinedstorage:external_storage[facing=south]
+cmd setblock 0 150 2 minecraft:barrel
+cmd setblock 1 150 0 refinedstorage:importer[facing=east]
+cmd setblock 2 150 0 minecraft:barrel
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}},amount:1021L}]},refinedstorage_storage_policy:{insert_priority:10,extract_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}},amount:1020L}]},refinedstorage_storage_policy:{insert_priority:5,extract_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd data merge block 1 150 0 {refinedstorage_port:{allow:1b,signal:1b,rate:64,filters:[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1},{id:"refinedstorage:regulator_upgrade",count:1,components:{"minecraft:custom_data":{"refinedstorage:regulator_upgrade":{amount:2L,resource:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}}}}}}]}}
+cmd item replace block 2 150 0 container.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:91}] 7
+cmd item replace block 2 150 0 container.1 with minecraft:iron_ingot[minecraft:custom_data={Marker:91}] 8
+cmd item replace block 2 150 0 container.2 with minecraft:iron_ingot 4
+tick 20
+cmd setblock 1 151 0 minecraft:redstone_block
+tick 100
+cmd data get block -1 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 1024L$
+cmd data get block 0 150 -1 refinedstorage_storage_block.items[0].amount
+expect following block data: 1024L$
+cmd data get block 0 150 2 Items[0].count
+expect following block data: 6$
+cmd data get block 0 150 2 Items[0].components."minecraft:custom_data".Marker
+expect following block data: 91$
+cmd data get block 2 150 0 Items[{Slot:1b}].count
+expect following block data: 2$
+cmd data get block 2 150 0 Items[{Slot:2b}].count
+expect following block data: 4$
+cmd data get block -1 150 0 refinedstorage_storage_block.tracked[0].actor
+expect com.refinedmods.refinedstorage.api.network.impl.node.importer.ImporterNetworkNode
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+client look_at {"pos":[2.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+live 120000
+client use {"ticks":1}
+client wait_ticks {"ticks":20}
+freeze
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/2/count","equals":4}
+client screenshot {"name":"importer-regulated-source"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+client wait_ticks {"ticks":20,"timeout_ms":120000}
+restart
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,4.5],"yaw":180,"pitch":20.5}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+live 120000
+client use {"ticks":1}
+client wait_ticks {"ticks":20}
+freeze
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client screenshot {"name":"importer-external-overflow"}
+client close_screen
+cmd data get block -1 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 1024L$
+cmd data get block 0 150 -1 refinedstorage_storage_block.items[0].amount
+expect following block data: 1024L$
+cmd data get block 2 150 0 Items[{Slot:1b}].count
+expect following block data: 2$
+client assert_no_render_errors
+client disconnect
+stop

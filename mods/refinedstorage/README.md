@@ -229,6 +229,18 @@ exporters to an empty allow-list. Importers, exporters and External Storage
 save nine positional ghost filter slots, including gaps. Their menus and the
 Detector's single filter slot support non-consuming exact-component cursor
 copies, replacement and clearing. Legacy compact lists retain their indices.
+For native stationary sources admitted by `moddedmc:mixed_item_transfer` v1,
+Importers also route into digital Drives and Storage Blocks in insertion
+priority order with External Storage. A work operation selects one exact
+resource across source slots, respects the source regulator and per-operation
+quota, and simulates destination capacity before claiming processing outputs.
+The source slot debit, each digital credit, and associated root processing
+notification share a durable transaction; non-root processing outputs go
+directly to the owning task in a separate exact source/task transaction.
+Ticking and virtual source inventories retain the existing external-only
+route until the host admits them. Entirely voided digital transfers and atomic
+root processing notifications for two physical inventories still require host
+support. Rejected journal transactions never fall back to an unguarded debit.
 Drive and Storage Block filters preserve their nine individual positions as well.
 Each port also saves
 ignore/high/low redstone operation, and up to four consumed speed/stack upgrades. The menu

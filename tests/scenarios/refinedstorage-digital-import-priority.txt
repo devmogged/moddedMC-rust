@@ -1,0 +1,55 @@
+# One exact resource across two source slots, prioritized digital capacity,
+# external overflow, regulator retention, inaccessible storage and restart.
+mods target/mods/refinedstorage.mmc
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 4 150 4 if loaded 8 150 8
+cmd fill 2 149 2 10 149 9 minecraft:stone
+cmd fill 2 150 2 10 154 9 minecraft:air
+cmd setblock 5 150 5 refinedstorage:creative_controller
+cmd setblock 4 150 5 refinedstorage:1k_storage_block
+cmd setblock 5 150 4 refinedstorage:1k_storage_block
+cmd setblock 5 150 6 refinedstorage:external_storage[facing=south]
+cmd setblock 5 150 7 minecraft:barrel
+cmd setblock 6 150 5 refinedstorage:importer[facing=east]
+cmd setblock 7 150 5 minecraft:barrel
+cmd data merge block 4 150 5 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}},amount:1021L}]},refinedstorage_storage_policy:{insert_priority:10,extract_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd data merge block 5 150 4 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}},amount:1020L}]},refinedstorage_storage_policy:{insert_priority:5,extract_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd data merge block 6 150 5 {refinedstorage_port:{allow:1b,signal:1b,rate:64,filters:[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1},{id:"refinedstorage:regulator_upgrade",count:1,components:{"minecraft:custom_data":{"refinedstorage:regulator_upgrade":{amount:2L,resource:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}}}}}}]}}
+cmd item replace block 7 150 5 container.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:91}] 7
+cmd item replace block 7 150 5 container.1 with minecraft:iron_ingot[minecraft:custom_data={Marker:91}] 8
+cmd item replace block 7 150 5 container.2 with minecraft:iron_ingot 4
+wait 1
+cmd setblock 6 151 5 minecraft:redstone_block
+await-cmd 15 following block data: 1024L$ && data get block 4 150 5 refinedstorage_storage_block.items[0].amount
+await-cmd 5 following block data: 1024L$ && data get block 5 150 4 refinedstorage_storage_block.items[0].amount
+await-cmd 5 following block data: 6$ && data get block 5 150 7 Items[0].count
+await-cmd 5 following block data: 91$ && data get block 5 150 7 Items[0].components."minecraft:custom_data".Marker
+await-cmd 5 following block data: 2$ && data get block 7 150 5 Items[{Slot:1b}].count
+await-cmd 5 following block data: 4$ && data get block 7 150 5 Items[{Slot:2b}].count
+await-cmd 5 com.refinedmods.refinedstorage.api.network.impl.node.importer.ImporterNetworkNode && data get block 4 150 5 refinedstorage_storage_block.tracked[0].actor
+# With the external path removed and both digital cells full, even permitted
+# input must remain in its native inventory. An extract-only cell must not help.
+cmd setblock 5 150 6 minecraft:air
+cmd item replace block 7 150 5 container.0 with minecraft:iron_ingot[minecraft:custom_data={Marker:91}] 5
+wait 2
+await-cmd 5 following block data: 5$ && data get block 7 150 5 Items[{Slot:0b}].count
+cmd data modify block 4 150 5 refinedstorage_storage_policy.access set value 2b
+cmd data modify block 4 150 5 refinedstorage_storage_block.items[0].amount set value 1021L
+wait 2
+await-cmd 5 following block data: 5$ && data get block 7 150 5 Items[{Slot:0b}].count
+await-cmd 5 following block data: 1021L$ && data get block 4 150 5 refinedstorage_storage_block.items[0].amount
+cmd data modify block 4 150 5 refinedstorage_storage_policy.access set value 0b
+await-cmd 5 following block data: 1024L$ && data get block 4 150 5 refinedstorage_storage_block.items[0].amount
+await-cmd 5 following block data: 2$ && data get block 7 150 5 Items[{Slot:0b}].count
+stop
+start
+cmd forceload add 0 0
+await-cmd 30 following block data: 1024L$ && data get block 4 150 5 refinedstorage_storage_block.items[0].amount
+await-cmd 5 following block data: 1024L$ && data get block 5 150 4 refinedstorage_storage_block.items[0].amount
+await-cmd 5 following block data: 2$ && data get block 7 150 5 Items[{Slot:0b}].count
+await-cmd 5 following block data: 2$ && data get block 7 150 5 Items[{Slot:1b}].count
+await-cmd 5 following block data: 4$ && data get block 7 150 5 Items[{Slot:2b}].count
+await-cmd 5 following block data: 6$ && data get block 5 150 7 Items[0].count
+reject (?i)panicked
+stop

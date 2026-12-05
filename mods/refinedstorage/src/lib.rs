@@ -16,6 +16,7 @@ mod fluid_storage;
 mod grid_preferences;
 mod matrix;
 mod matrix_menu;
+mod mixed_import;
 mod monitor;
 mod network;
 mod player_storage;
@@ -39,7 +40,7 @@ mod wrench;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
-    containers::{self, Containers, Transfers},
+    containers::{self, Containers, MixedItemTransfer, Transfers},
     content::{self, Content, ContentEvent, World, WorldExtension},
     crafting::{self, Crafting, RecipeMatch},
     effects::{self, Effects},
@@ -147,6 +148,7 @@ struct Runtime {
     content: Content,
     containers: Containers,
     transfers: Transfers,
+    mixed_item: MixedItemTransfer,
     multi_entity_cas: MultiEntityCas,
     multi_entity_player: MultiEntityPlayerCas,
     player_transactions: Transactions,
@@ -187,6 +189,7 @@ struct Early {
     content: Content,
     containers: Containers,
     transfers: Transfers,
+    mixed_item: MixedItemTransfer,
     multi_entity_cas: MultiEntityCas,
     multi_entity_player: MultiEntityPlayerCas,
     player_transactions: Transactions,
@@ -394,6 +397,7 @@ impl Mod for RefinedStorage {
             content,
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
+            mixed_item: containers::require_mixed_item_transfer()?,
             player_transactions: player_transactions::require()?,
             multi_entity_cas: multi_entity_cas::require()?,
             multi_entity_player: multi_entity_cas::require_player()?,
@@ -725,6 +729,7 @@ impl Mod for RefinedStorage {
                 content: early.content,
                 containers: early.containers,
                 transfers: early.transfers,
+                mixed_item: early.mixed_item,
                 player_transactions: early.player_transactions,
                 multi_entity_cas: early.multi_entity_cas,
                 multi_entity_player: early.multi_entity_player,
@@ -6005,15 +6010,23 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             continue;
         };
         let external = transfer::external_connections(world, net);
-        if external.is_empty() && definition.role == Role::Importer {
-            continue;
-        }
         let mut io = transfer::Live {
             containers: api.containers,
             transactions: api.transfers,
             world,
         };
         if definition.role == Role::Importer {
+            if (!net.drives.is_empty() || !net.storage_blocks.is_empty())
+                && mixed_import::supports_source(world, attached)
+            {
+                if let Some(digital) = storage_policy::targets(api, world, net, true) {
+                    mixed_import::route(api, &mut io, net, attached, &external, &digital, &policy);
+                }
+                continue;
+            }
+            if external.is_empty() {
+                continue;
+            }
             match waiting_tasks(world, net) {
                 None => {
                     let _ = transfer::route_configured(&mut io, attached, &external, &policy, None);
