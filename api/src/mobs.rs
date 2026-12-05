@@ -730,6 +730,8 @@ pub enum MobsExtension {
     EggLaying,
     OffspringInitialization,
     ControlledProjectileContact,
+    EffectProjectileContact,
+    ProjectileImpactActions,
     DeathTicks,
     RidingJump,
     GroundSideDismount,
@@ -802,6 +804,19 @@ pub enum ProjectileStep {
 }
 
 /// Exact collision of a controlled projectile with a block or entity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EffectProjectileContact {
+    Miss([f64; 3]),
+    Block {
+        position: [f64; 3],
+        block_face: Option<(abi::Pos, u8)>,
+    },
+    Entity {
+        position: [f64; 3],
+        target: i32,
+    },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ProjectileContact {
     Miss([f64; 3]),
@@ -1390,6 +1405,14 @@ impl Mobs {
             MobsExtension::OffspringInitialization => (
                 std::mem::offset_of!(abi::MobsV1, on_bred),
                 "moddedmc:mobs.offspring_initialization",
+            ),
+            MobsExtension::ProjectileImpactActions => (
+                std::mem::offset_of!(abi::MobsV1, spawn_falling_block),
+                "moddedmc:mobs.projectile_impact_actions",
+            ),
+            MobsExtension::EffectProjectileContact => (
+                std::mem::offset_of!(abi::MobsV1, step_effect_projectile_contact),
+                "moddedmc:mobs.effect_projectile_contact",
             ),
             MobsExtension::ControlledProjectileContact => (
                 std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_contact),
@@ -1994,6 +2017,165 @@ impl Mobs {
             2 => Some(ProjectileStep::Entity(out.0)),
             _ => None,
         }
+    }
+
+    /// Advance a persistent effect actor and return its first exact contact.
+    pub fn step_effect_projectile_contact<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        velocity: [f64; 3],
+        margin: f64,
+        filter: F,
+    ) -> Option<EffectProjectileContact> {
+        use std::ffi::c_void;
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: filter is borrowed for the synchronous host call.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("effect projectile filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            step_effect_projectile_contact
+        ))?;
+        let mut out = abi::EffectProjectileContact {
+            position: abi::Vec3([0.0; 3]),
+            target: -1,
+            block: abi::Pos::default(),
+            face: -1,
+        };
+        // SAFETY: the checked field borrows the actor, filter and output synchronously.
+        let result = unsafe {
+            ((&raw const (*api).step_effect_projectile_contact).read())(
+                projectile.raw(),
+                abi::Vec3(velocity),
+                margin,
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut out,
+            )
+        };
+        match result {
+            0 => Some(EffectProjectileContact::Miss(out.position.0)),
+            1 => Some(EffectProjectileContact::Block {
+                position: out.position.0,
+                block_face: u8::try_from(out.face).ok().map(|face| (out.block, face)),
+            }),
+            2 => Some(EffectProjectileContact::Entity {
+                position: out.position.0,
+                target: out.target,
+            }),
+            _ => None,
+        }
+    }
+
+    /// Apply living knockback along a shot and optionally set hurt immunity.
+    pub fn projectile_knockback(
+        self,
+        target: Entity<'_>,
+        strength: f64,
+        direction: [f64; 2],
+        immunity: Option<i32>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, projectile_knockback))
+        else {
+            return false;
+        };
+        // SAFETY: the field is present and target is borrowed.
+        unsafe {
+            ((&raw const (*api).projectile_knockback).read())(
+                target.raw(),
+                strength,
+                direction[0],
+                direction[1],
+                immunity.unwrap_or(-1),
+            )
+        }
+    }
+
+    /// Try one random teleport position with the native occupancy and event checks.
+    pub fn try_random_teleport(
+        self,
+        target: Entity<'_>,
+        position: [f64; 3],
+        particles: bool,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, try_random_teleport))
+        else {
+            return false;
+        };
+        // SAFETY: the field is present and target is borrowed.
+        unsafe {
+            ((&raw const (*api).try_random_teleport).read())(
+                target.raw(),
+                abi::Vec3(position),
+                particles,
+            )
+        }
+    }
+
+    /// Start conversion when the target is a zombie villager with Weakness.
+    pub fn try_cure_zombie_villager(
+        self,
+        target: Entity<'_>,
+        starter: [u8; 16],
+        ticks: i32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, try_cure_zombie_villager))
+        else {
+            return false;
+        };
+        // SAFETY: the field is present and both target and starter are borrowed.
+        unsafe {
+            ((&raw const (*api).try_cure_zombie_villager).read())(
+                target.raw(),
+                &raw const starter,
+                ticks,
+            )
+        }
+    }
+
+    /// Apply one instantaneous effect with the native healing or damage rules.
+    pub fn apply_instant_effect(self, target: Entity<'_>, id: &str, amplifier: u8) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, apply_instant_effect))
+        else {
+            return false;
+        };
+        // SAFETY: the field is present and both target and id are borrowed.
+        unsafe { ((&raw const (*api).apply_instant_effect).read())(target.raw(), s(id), amplifier) }
+    }
+
+    /// Spawn a native falling block without taking a block from the world.
+    pub fn spawn_falling_block(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        state: u32,
+    ) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, spawn_falling_block))?;
+        // SAFETY: the field is present and world is borrowed.
+        let id = unsafe {
+            ((&raw const (*api).spawn_falling_block).read())(
+                world.raw(),
+                abi::Vec3(position),
+                state,
+            )
+        };
+        (id >= 0).then_some(id)
     }
 
     /// Renew this source's transient wire power. Empty positions release its wires.
