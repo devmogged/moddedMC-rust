@@ -30,6 +30,7 @@ use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
+pub mod custody;
 pub mod managed_mob;
 
 #[derive(Clone, Copy)]
@@ -199,6 +200,10 @@ unsafe extern "C" fn snapshot_player(raw: EntityRef, out: abi::Sink) -> bool {
     let Some(image) = image else {
         return false;
     };
+    emit_snapshot(&image, &out)
+}
+
+fn emit_snapshot(image: &Image, out: &abi::Sink) -> bool {
     let Some(fields) = image
         .slots
         .iter()

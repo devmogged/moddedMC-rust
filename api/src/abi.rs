@@ -750,6 +750,14 @@ mod layout {
             offset_of!(JournaledGroundTakeV1Experience, compare_experience),
             size_of::<JournaledGroundTakeV1Archive>()
         );
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Custody, snapshot_custody),
+            size_of::<JournaledGroundTakeV1Experience>()
+        );
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Custody, compare_guarded_experience),
+            size_of::<JournaledGroundTakeV1Experience>() + size_of::<usize>()
+        );
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -3383,6 +3391,26 @@ pub struct JournaledGroundTakeV1Experience {
     /// The remainder must fit in one vanilla orb record.
     pub compare_experience:
         unsafe extern "C" fn(EntityRef, u64, ExperienceOrbSnapshot, u64, Str, Str) -> bool,
+}
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1Custody {
+    pub base: JournaledGroundTakeV1Experience,
+    /// Same fields as archive_item_transfer.snapshot_player, plus index 43
+    /// containing a one-use, 16-byte live player and menu custody token.
+    pub snapshot_custody: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    /// Debit an orb and credit the archive only while the exact captured
+    /// player inventory, cursor, selection and live menu remain current.
+    pub compare_guarded_experience: unsafe extern "C" fn(
+        EntityRef,
+        EntityRef,
+        u64,
+        ExperienceOrbSnapshot,
+        u64,
+        Str,
+        Str,
+        *const [u8; 16],
+    ) -> bool,
 }
 
 /// Longest saved stack the host accepts.

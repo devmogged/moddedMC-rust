@@ -3084,17 +3084,23 @@ mod tests {
             if *target != self.target {
                 return Err(ReplayError::Unavailable);
             }
-            std::fs::read(&self.path)
-                .map(Some)
-                .map_err(|_| ReplayError::Unavailable)
+            match std::fs::read(&self.path) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(_) => Err(ReplayError::Unavailable),
+            }
         }
 
         fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
             if self.read(&edit.target)? != edit.before {
                 return Err(ReplayError::Stale);
             }
-            std::fs::write(&self.path, edit.after.as_deref().ok_or(ReplayError::Stale)?)
-                .map_err(|_| ReplayError::Unavailable)?;
+            if let Some(after) = &edit.after {
+                std::fs::write(&self.path, after)
+            } else {
+                std::fs::remove_file(&self.path)
+            }
+            .map_err(|_| ReplayError::Unavailable)?;
             self.writes += 1;
             Ok(())
         }
@@ -4335,6 +4341,7 @@ mod tests {
         fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
             if matches!(edit.target, Target::Player(_)) {
                 self.player.apply(edit)?;
+                super::crash_at("host_after_guarded_xp_player");
             } else {
                 self.actor.apply(edit)?;
             }
@@ -4360,11 +4367,19 @@ mod tests {
                 writes: 0,
             },
         };
-        let _ = crate::player_transactions::commit_actor_transfer(
-            &root.join("data.nbt"),
-            &transfer,
-            &mut disk,
-        );
+        if transfer
+            .edits
+            .iter()
+            .any(|edit| matches!(edit.target, Target::Archive(_)))
+        {
+            let _ = crate::stacks::commit_ground_take(&root.join("data.nbt"), &transfer, &mut disk);
+        } else {
+            let _ = crate::player_transactions::commit_actor_transfer(
+                &root.join("data.nbt"),
+                &transfer,
+                &mut disk,
+            );
+        }
         Err(std::io::Error::other(
             "crash injection did not terminate the process",
         ))
@@ -4573,6 +4588,175 @@ mod tests {
                     drop(restarted);
                     std::fs::remove_dir_all(root)?;
                 }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn guarded_xp_custody_crash_restart_conserves_experience() -> std::io::Result<()> {
+        let owner = "fixture:backpack";
+        for (amount, remainder) in [(5u64, (16u32, 1u32)), (21, (7, 0))] {
+            for (boundary, committed, entity_applied, player_applied) in [
+                ("host_before_transfer_commit", false, false, false),
+                ("host_after_transfer_commit", true, false, false),
+                ("host_after_hand_entity_participant", true, true, false),
+                ("host_after_guarded_xp_player", true, true, true),
+                ("host_before_transfer_retirement", true, true, true),
+            ] {
+                let root = std::env::temp_dir().join(format!("mmc-xp-custody-{}", Uuid::new_v4()));
+                let path = root.join("data.nbt");
+                let player = Uuid::new_v4();
+                let orb = Uuid::new_v4();
+                let player_target = Target::Player(player);
+                let orb_target = Target::Entity(orb);
+                let (_, mut nbt) = fixture_journal(player, owner, b"");
+                let mut image = Image::from_nbt(player, &nbt).unwrap();
+                image.slots[38] = ItemStack::new(1, &Item::DIAMOND);
+                image.cursor = ItemStack::new(2, &Item::DIAMOND);
+                image.revision = 1;
+                image.write_nbt(&mut nbt).unwrap();
+                let before = image.encode().unwrap();
+                let storage = death_player_storage(&root);
+                storage
+                    .save_menu_snapshot(&player, None, nbt.clone())
+                    .unwrap();
+                image.revision += 1;
+                let after = image.encode().unwrap();
+                let mut record = NbtCompound::new();
+                record.put_uuid("UUID", orb);
+                record.put_string("id", "minecraft:experience_orb".into());
+                record.put_short("Value", 7);
+                record.put_int("Count", 3);
+                let archive_before = 9u64.to_le_bytes();
+                let archive_after = (9 + amount).to_le_bytes();
+                let (transfer, _) = crate::stacks::experience_transfer(
+                    "world",
+                    &record,
+                    owner.into(),
+                    remainder,
+                    (&archive_before, &archive_after),
+                    Some(TransferEdit {
+                        target: player_target.clone(),
+                        before: Some(before.clone()),
+                        after: Some(after.clone()),
+                    }),
+                )
+                .unwrap();
+                let actor_before = transfer.edits[0].before.as_ref().unwrap();
+                let actor_after = &transfer.edits[0].after;
+                persist(
+                    &path,
+                    &HashMap::from([(owner.into(), archive_before.to_vec())]),
+                )?;
+                std::fs::write(root.join("actor.nbt"), actor_before)?;
+                std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+                // A stale carrier image must prevent the archive and orb decision.
+                let mut stale = Image::decode(player, &before).unwrap();
+                stale.cursor = ItemStack::EMPTY.clone();
+                let mut stale_nbt = nbt.clone();
+                stale.write_nbt(&mut stale_nbt).unwrap();
+                storage
+                    .save_menu_snapshot(&player, None, stale_nbt)
+                    .unwrap();
+                let mut disk = HandEntityDisk {
+                    player: PlayerStorage(&storage),
+                    actor: ActorPayloadDisk {
+                        path: root.join("actor.nbt"),
+                        target: orb_target.clone(),
+                        writes: 0,
+                    },
+                };
+                assert_eq!(
+                    crate::stacks::commit_ground_take(&path, &transfer, &mut disk),
+                    TransferOutcome::Rejected(ReplayError::Stale)
+                );
+                assert_eq!(disk.read(&orb_target), Ok(Some(actor_before.clone())));
+                assert_eq!(
+                    decode(&std::fs::read(&path)?).unwrap(),
+                    HashMap::from([(owner.into(), archive_before.to_vec())])
+                );
+                storage.save_menu_snapshot(&player, None, nbt).unwrap();
+                drop(storage);
+                saves().remove(&path);
+                let result = std::process::Command::new(std::env::current_exe()?)
+                    .args([
+                        "--ignored",
+                        "--exact",
+                        "saved_data::tests::hand_entity_crash_child",
+                    ])
+                    .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                    .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                    .env("MODDEDMC_CRASH_AT", boundary)
+                    .current_dir(&root)
+                    .output()?;
+                assert!(!result.status.success(), "{result:?}");
+                assert_ne!(result.status.code(), Some(101), "{result:?}");
+                let journal = decode(&std::fs::read(&path)?).unwrap();
+                assert_eq!(
+                    journal.contains_key(&super::transfer_key(transfer.id)),
+                    committed
+                );
+                let storage = death_player_storage(&root);
+                let mut disk = HandEntityDisk {
+                    player: PlayerStorage(&storage),
+                    actor: ActorPayloadDisk {
+                        path: root.join("actor.nbt"),
+                        target: orb_target.clone(),
+                        writes: 0,
+                    },
+                };
+                assert_eq!(
+                    disk.read(&orb_target),
+                    Ok(if entity_applied {
+                        actor_after.clone()
+                    } else {
+                        Some(actor_before.clone())
+                    })
+                );
+                assert_eq!(
+                    disk.read(&player_target),
+                    Ok(Some(if player_applied {
+                        after.clone()
+                    } else {
+                        before.clone()
+                    }))
+                );
+                for _ in 0..2 {
+                    saves().remove(&path);
+                    assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                    let journal = decode(&std::fs::read(&path)?).unwrap();
+                    assert_eq!(journal.len(), 1);
+                    let archive = u64::from_le_bytes(journal[owner].as_slice().try_into().unwrap());
+                    let orb_bytes = disk.read(&orb_target).unwrap();
+                    let remaining = orb_bytes.as_ref().map_or(0, |bytes| {
+                        let wrapper = crate::content::read_nbt(bytes).unwrap();
+                        let record = wrapper.get_compound("record").unwrap();
+                        u64::try_from(record.get_short("Value").unwrap()).unwrap()
+                            * u64::try_from(record.get_int("Count").unwrap()).unwrap()
+                    });
+                    assert_eq!(archive + remaining, 30);
+                    assert_eq!(archive, if committed { 9 + amount } else { 9 });
+                    assert_eq!(
+                        disk.read(&player_target),
+                        Ok(Some(if committed {
+                            after.clone()
+                        } else {
+                            before.clone()
+                        }))
+                    );
+                }
+                if committed {
+                    assert_eq!(
+                        crate::stacks::commit_ground_take(&path, &transfer, &mut disk),
+                        TransferOutcome::Rejected(ReplayError::Stale)
+                    );
+                }
+                saves().remove(&path);
+                drop(storage);
+                std::fs::remove_dir_all(root)?;
             }
         }
         Ok(())
