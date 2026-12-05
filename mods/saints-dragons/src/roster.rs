@@ -386,10 +386,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: &attributes,
             },
         )?;
-        if matches!(
-            species.id,
-            "saintsdragons:raevyx" | "saintsdragons:ignivorus"
-        ) {
+        if matches!(species.name, "raevyx" | "ignivorus") {
             moddedmc_api::mobs::require_physics()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
                 .configure(registry, &kind, crate::rider_flight::travel)?;
