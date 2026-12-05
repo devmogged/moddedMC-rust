@@ -1254,6 +1254,9 @@ post and snaps an overlong rope once that post loads, even if the host
 cannot recreate a knot beyond its attachment range. An unloaded post
 still preserves its saved rope. Knot removal versus unload remains a
 host limitation.
+Successful fence-knot restoration also restarts the ten-tick cast-off
+delay, as `Leashable.java:85-92,189-199,295-298` does. Rejected
+attachments retain the prior saved mooring.
 
 ### Service target destruction
 

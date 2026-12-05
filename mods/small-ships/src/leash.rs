@@ -75,6 +75,25 @@ fn save(ship: Entity<'_>, target: Option<Target>) -> bool {
     encode(target).is_some_and(|bytes| ship.set_data(KEY, &bytes))
 }
 
+// Leashable.java:85-92,189-199: creating or restoring a fence knot
+// starts a fresh cast-off delay. Keep the previous record on rejection.
+fn record_fence_attachment(
+    previous: Target,
+    coords: [i32; 3],
+    now: i64,
+    mut persist: impl FnMut(Target) -> bool,
+    attach: impl FnOnce() -> bool,
+) -> bool {
+    if !persist(Target::Fence(coords, now)) {
+        return false;
+    }
+    if attach() {
+        return true;
+    }
+    persist(previous);
+    false
+}
+
 // Ship.java:1055-1056 and Leashable.java:234-242 check the resolved holder,
 // not the UUID awaiting restoration. Still reject malformed saved data.
 fn can_attach(observed: LeashHolder, target: Option<Option<Target>>) -> bool {
@@ -299,15 +318,18 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
                     .map(|(a, b)| (a - b).powi(2))
                     .sum::<f64>()
                     <= 100.
-            }) || !save(ship, Some(Target::Fence(coords, now)))
-            {
+            }) {
                 return;
             }
-            if api.leashes.attach_fence(ship, observed, pos) {
+            if record_fence_attachment(
+                target,
+                coords,
+                now,
+                |target| save(ship, Some(target)),
+                || api.leashes.attach_fence(ship, observed, pos),
+            ) {
                 tied = true;
                 sound(api, ctx.world, ship, "minecraft:entity.leash_knot.place");
-            } else {
-                save(ship, Some(target));
             }
         });
     }
@@ -450,8 +472,16 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) -> (boo
             }
             return (!detached, [0.; 3]);
         }
-        if observed == LeashHolder::Unbound || api.leashes.detach(ship, observed, false) {
-            api.leashes.attach_fence(ship, LeashHolder::Unbound, pos);
+        if let Some(now) = world.game_time()
+            && (observed == LeashHolder::Unbound || api.leashes.detach(ship, observed, false))
+        {
+            record_fence_attachment(
+                target,
+                [pos.x, pos.y, pos.z],
+                now,
+                |target| save(ship, Some(target)),
+                || api.leashes.attach_fence(ship, LeashHolder::Unbound, pos),
+            );
         }
         return (true, [0.; 3]);
     }
@@ -522,6 +552,49 @@ mod tests {
         assert!(!can_cast_off(109, 100));
         assert!(can_cast_off(110, 100));
         assert!(can_cast_off(111, 100));
+    }
+
+    #[test]
+    fn restored_fence_knot_restarts_cast_off_delay_only_on_attachment() {
+        let coords = [-2, 64, 8];
+        let previous = Target::Fence(coords, 10);
+        let mut saved = previous;
+        let mut persist = |target| {
+            saved = target;
+            true
+        };
+        assert!(!record_fence_attachment(
+            previous,
+            coords,
+            200,
+            &mut persist,
+            || false
+        ));
+        assert_eq!(saved, previous);
+        assert!(!record_fence_attachment(
+            previous,
+            coords,
+            200,
+            |_| false,
+            || { panic!("must not attach without a saved record") }
+        ));
+        assert!(record_fence_attachment(
+            previous,
+            coords,
+            200,
+            |target| {
+                saved = target;
+                true
+            },
+            || true
+        ));
+        let Some(Some(Target::Fence(at, tied))) = decode(&encode(Some(saved)).unwrap()) else {
+            panic!("restored mooring");
+        };
+        assert_eq!(at, coords);
+        assert_eq!(tied, 200);
+        assert!(!can_cast_off(209, tied));
+        assert!(can_cast_off(210, tied));
     }
 
     #[test]
