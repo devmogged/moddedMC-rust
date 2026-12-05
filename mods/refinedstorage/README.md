@@ -340,8 +340,12 @@ The first accepted transfer commits the battery debit with the stack and storage
 preimages; further destinations guard the updated battery without charging again.
 A full network or stale selection costs nothing. A wireless Monitor's first cancelled provider commits the
 debit with its task changes; other providers commit independently.
-An empty ordinary battery refuses a menu opening (the original screen can
-display an inactive view). The receive-only `refinedstorage:item_energy` v1
+An exhausted bound Wireless Autocrafting Monitor in range opens an inactive
+view and stays open after its last paid cancellation, hiding the tasks and
+disabling cancellation while empty. Menu identity still requires the exact
+opening item; actions require positive energy. An exhausted Grid still refuses
+opening. Unbound and out-of-range inactive screens remain unsupported.
+The receive-only `refinedstorage:item_energy` v1
 service publishes complete stack replacement proposals; consumers need to
 resolve this provider. Create Crafts & Additions Tesla and electrum amulet
 charging are verified with both ordinary wireless items in #521.
