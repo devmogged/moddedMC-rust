@@ -16,7 +16,7 @@ use moddedmc_api::{
     entities::{self, Entities, EntitiesExtension},
     interaction::{self, PlayerExperience},
     mobs::{self, Mobs},
-    services::create_contraption,
+    services::{create_contraption, create_mounted_fluid},
 };
 
 const ID: &str = "create_enchantment_industry:experience_lantern";
@@ -122,6 +122,7 @@ fn shape(face: usize) -> [ShapeBox; 2] {
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     block_tooltips::require()?;
     create_contraption::require()?;
+    create_mounted_fluid::require()?;
     c.require_extension(WorldExtension::ContentEntityReplacement)?;
     c.require_extension(WorldExtension::GameTime)?;
     let e = entities::require()?;
@@ -187,6 +188,12 @@ pub fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationEr
         .register(reg, ID, read_tooltip)?;
     let hooks = create_contraption::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     if !hooks.declare(ID, transform_mounted, settled_mounted) {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    if !create_mounted_fluid::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .declare(ID, tick_mounted)
+    {
         return Err(RegistrationError::InvalidDefinition);
     }
     Ok(())
@@ -482,13 +489,18 @@ fn attraction(
 }
 
 fn pull(world: World<'_>, pos: Pos, entities: Entities) {
-    let settings = settings();
-    let (min, max) = bounds(pos, 0.5 + f64::from(settings.radius));
     let center = [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     ];
+    pull_at(world, center, entities);
+}
+
+fn pull_at(world: World<'_>, center: [f64; 3], entities: Entities) {
+    let settings = settings();
+    let radius = 1.0 + f64::from(settings.radius);
+    let (min, max) = (center.map(|v| v - radius), center.map(|v| v + radius));
     for id in entities.entities_matching(world, min, max, 0, 0) {
         entities.with_entity(world, id, |entity| {
             if !matches!(
@@ -506,6 +518,117 @@ fn pull(world: World<'_>, pos: Pos, entities: Entities) {
                 });
             }
         });
+    }
+}
+
+fn tick_mounted(
+    world: World<'_>,
+    center: [f64; 3],
+    storage: &mut create_mounted_fluid::Storage<'_>,
+) {
+    let Some((&entities, (&xp, (&mobs, &effects)))) = ENTITIES
+        .get()
+        .zip(EXPERIENCE.get().zip(MOBS.get().zip(EFFECTS.get())))
+    else {
+        return;
+    };
+    let settings = settings();
+    if world.game_time().is_some_and(|t| t % 10 == 0) {
+        let ids = entities.entities_matching(
+            world,
+            center.map(|v| v - 1.0),
+            center.map(|v| v + 1.0),
+            0,
+            0,
+        );
+        // The released actor offers the players' combined intake once, then
+        // distributes the accepted amount in query order.
+        let players: Vec<_> = ids
+            .iter()
+            .filter_map(|&id| {
+                entities
+                    .with_entity(world, id, |entity| {
+                        let player = entity.as_player()?;
+                        if entity.flags() & abi::ENTITY_ALIVE == 0
+                            || !matches!(mobs.game_mode(entity), Some(0..=2))
+                        {
+                            return None;
+                        }
+                        let balance = xp.balance(&player)?;
+                        let offer = u32::try_from(balance).ok()?.min(settings.rate);
+                        (offer != 0).then_some((id, balance, offer))
+                    })
+                    .flatten()
+            })
+            .collect();
+        let offer = players
+            .iter()
+            .fold(0u32, |sum, (_, _, amount)| sum.saturating_add(*amount))
+            .min(i32::MAX as u32);
+        let mut remaining = storage.fill(XP, offer, true);
+        let mut debits = Vec::new();
+        for (id, balance, offer) in players {
+            let moved = remaining.min(offer);
+            if moved == 0 {
+                break;
+            }
+            if entities.with_entity(world, id, |entity| {
+                entity
+                    .as_player()
+                    .is_some_and(|player| xp.compare(&player, balance, -(moved as i32)))
+            }) == Some(true)
+            {
+                remaining -= moved;
+                debits.push((id, balance, moved));
+            }
+        }
+        let debited: u32 = debits.iter().map(|(_, _, moved)| *moved).sum();
+        let mut refund = debited - storage.fill(XP, debited, false);
+        for (id, balance, moved) in debits.into_iter().rev() {
+            let amount = refund.min(moved);
+            if amount == 0 {
+                break;
+            }
+            if entities.with_entity(world, id, |entity| {
+                entity.as_player().is_some_and(|player| {
+                    xp.compare(&player, balance - moved as i32, amount as i32)
+                })
+            }) != Some(true)
+            {
+                moddedmc_api::error("Mounted Experience Lantern failed to restore player XP");
+            }
+            refund -= amount;
+        }
+        for id in ids {
+            let result = entities.with_entity(world, id, |entity| {
+                let expected = effects.experience_orb_snapshot(entity)?;
+                let position = entity.view()?.position;
+                let moved = storage.fill(XP, expected.total.min(i32::MAX as u64) as u32, true);
+                if moved == 0 {
+                    return Some((position, 0, false));
+                }
+                if !effects.debit_experience_orb(entity, expected, u64::from(moved)) {
+                    return None;
+                }
+                let accepted = storage.fill(XP, moved, false);
+                Some((
+                    position,
+                    moved - accepted,
+                    u64::from(accepted) == expected.total,
+                ))
+            });
+            if let Some(Some((position, refund, complete))) = result {
+                if refund != 0 && mobs.award_experience(world, position, refund) != Some(true) {
+                    moddedmc_api::error("Mounted Experience Lantern failed to restore orb XP");
+                }
+                if !complete {
+                    break;
+                }
+            }
+        }
+    }
+    if settings.pull {
+        pull_at(world, center, entities);
     }
 }
 

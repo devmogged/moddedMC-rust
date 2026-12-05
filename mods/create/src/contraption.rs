@@ -371,6 +371,10 @@ pub struct Blocks {
     pub(crate) dock_actors: Option<Vec<usize>>,
     #[serde(skip)]
     pub(crate) docks: HashMap<usize, crate::addon_mounted_energy::Dock>,
+    #[serde(skip)]
+    pub(crate) fluid_actor_tick: Option<i64>,
+    #[serde(skip)]
+    fluid_actor_dirty: bool,
     #[serde(default, rename = "Superglue", skip_serializing_if = "Vec::is_empty")]
     superglue: Vec<GlueBox>,
     #[serde(skip)]
@@ -443,6 +447,7 @@ impl Blocks {
     }
 
     pub fn tick_breakers(&mut self, world: World<'_>, before: Frame, after: Frame) -> bool {
+        self.tick_fluid_actors(world, before);
         let mut breakers = std::mem::take(&mut self.breakers);
         let mut stalled = crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
@@ -462,6 +467,14 @@ impl Blocks {
         }
         self.breakers = breakers;
         stalled
+    }
+
+    pub(crate) fn tick_fluid_actors(&mut self, world: World<'_>, frame: Frame) {
+        self.fluid_actor_dirty |= crate::addon_mounted_fluid::tick(self, world, frame);
+    }
+
+    pub(crate) fn take_fluid_actor_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.fluid_actor_dirty)
     }
 
     fn toggle_actor_controls(&mut self, index: usize) -> Option<(bool, Option<Value>)> {

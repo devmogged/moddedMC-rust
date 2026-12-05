@@ -480,6 +480,12 @@ impl GantryContraption {
         if self.gantry_axis > 5 || self.facing > 5 || !self.offset.is_finite() {
             return true;
         }
+        let frame = collider::Frame::translated(
+            self.anchor(),
+            FACES[usize::from(self.gantry_axis)]
+                .map(|axis| f64::from(axis) * f64::from(self.offset)),
+        );
+        self.blocks.tick_fluid_actors(world, frame);
         let shaft = kinetics.get(self.shaft_pos()).and_then(|be| {
             let Kind::GantryShaft(shaft) = be.kind else {
                 return None;
@@ -689,7 +695,7 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             let offset = gantry.offset;
             dirty |= gantry.displays.apply_clicks(world, &mut gantry.blocks);
             let finished = gantry.tick(world, checks, kinetics);
-            dirty |= finished || offset != gantry.offset;
+            dirty |= gantry.blocks.take_fluid_actor_dirty() || finished || offset != gantry.offset;
             !finished
         });
         if let Some(be) = kinetics.get_mut(pos) {

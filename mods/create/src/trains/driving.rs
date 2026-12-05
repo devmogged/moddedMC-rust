@@ -488,6 +488,16 @@ impl TrainRuntime {
                 changed_blocks.push(train.id);
             }
         }
+        for train in trains.iter_mut() {
+            let mut fluid_changed = false;
+            for carriage in &mut train.carriages {
+                fluid_changed |= carriage.tick_fluid_actors(world);
+            }
+            if fluid_changed {
+                dirty.push(train.id);
+                changed_blocks.push(train.id);
+            }
+        }
         if !dirty.is_empty()
             && !station::save_running_trains(
                 world,

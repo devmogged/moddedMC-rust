@@ -2523,6 +2523,22 @@ in-process placement contract, not a crash-atomic transaction. Add-ons must
 ignore moved-removal destruction callbacks and rebuild caches from authoritative
 NBT on load.
 
+### Create mounted fluid actors v1
+
+`moddedmc_api::services::create_mounted_fluid` exposes
+`create:mounted_fluid_actors`. Require it during start and declare the exact
+actor block ID during registration. The block must also be mountable (e.g.
+through `create:contraption_hooks`). The active actuator and carriage update
+paths invoke enabled actors at their transformed block centers, at most once
+per body per world tick, including stalled native actuators.
+The callback borrows the world and the body's combined fluid storage; it can
+simulate or execute a plain-fluid fill in mB, bounded to signed 32-bit amounts.
+Simulation does not mutate storage. Actual fills return the accepted amount
+and preserve unrelated captured NBT; the actuator or train persists changes.
+No reentry into Create or retained borrows is permitted. A world-entity debit
+and a captured tank write are not crash-atomic; an actor must compensate
+in-process if credit fails after debit.
+
 ### Create transported processing v1
 
 `moddedmc_api::services::create_transport` registers exact processor states

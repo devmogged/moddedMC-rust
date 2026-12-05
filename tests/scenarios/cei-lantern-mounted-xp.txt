@@ -1,0 +1,99 @@
+# A rotating lantern drains XP into the whole body, including a normal fluid tank.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2921.5 282 2922.5
+await-cmd 20 ^Test passed$ && execute if loaded 2916 280 2916 if loaded 2926 285 2924
+cmd fill 2916 281 2916 2926 285 2924 minecraft:air
+cmd fill 2916 280 2916 2926 280 2924 minecraft:stone
+cmd setblock 2917 281 2919 create:creative_motor[facing=east]
+await-cmd 8 at 2917 281 2919 Speed=16\b && kinetics 2917 281 2919
+cmd kinetics 2917 281 2919 0
+await-cmd 8 at 2917 281 2919 Speed=0\b && kinetics 2917 281 2919
+cmd setblock 2918 281 2919 create:mechanical_bearing[facing=east]
+cmd setblock 2919 281 2919 create_enchantment_industry:experience_lantern[facing=east,light=0]
+cmd data merge block 2919 281 2919 {Marker:69,Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:1000}}}]}
+await-cmd 8 Test passed && execute if block 2919 281 2919 create_enchantment_industry:experience_lantern[facing=east,light=15]
+cmd setblock 2920 281 2919 create:fluid_tank
+await-cmd 8 Tank\(empty 0/8000 mB\) at 2920 281 2919 && fluidpipe 2920 281 2919
+cmd data merge block 2920 281 2919 {Size:1,Height:1,Window:1b,TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:7990}}}
+await-cmd 8 Tank\(create_enchantment_industry:experience 7990/8000 mB\) at 2920 281 2919 && fluidpipe 2920 281 2919
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester
+bot use 2919 281 2919 up
+wait 0.4
+bot use 2920 281 2919 up
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2920,y=281,z=2919.5,distance=..0.25]
+cmd kinetics 2917 281 2919 1
+await-cmd 8 ^Test passed$ && execute if block 2919 281 2919 minecraft:air if block 2920 281 2919 minecraft:air
+await-cmd 8 block data: 7990$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.TankContent.Fluid.amount
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd experience add tester 8 points
+cmd gamemode survival tester
+cmd tp tester 2919.5 281 2920.2
+await-cmd 10 tester has 0 experience levels && experience query tester levels
+await-cmd 10 tester has 0 experience points && experience query tester points
+await-cmd 10 block data: 7998$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.TankContent.Fluid.amount
+cmd gamemode spectator tester
+cmd tp tester 2923.5 283 2923.5
+cmd summon minecraft:experience_orb 2919.5 282.1 2919.5 {Value:7s,Count:1}
+await-cmd 10 block data: 8000$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.TankContent.Fluid.amount
+await-cmd 8 Test passed && execute if entity @e[type=minecraft:experience_orb,x=2919,y=281,z=2919,distance=..12]
+await-cmd 8 block data: 1000$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.Tanks[0].TankContent.Fluid.amount
+bot quit
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 2923.5 283 2923.5
+await-cmd 12 block data: 8000$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.TankContent.Fluid.amount
+await-cmd 8 block data: 1000$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.Tanks[0].TankContent.Fluid.amount
+await-cmd 8 block data: 69$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.Marker
+cmd kinetics 2917 281 2919 0
+await-cmd 8 ^Test passed$ && execute if block 2919 281 2919 create_enchantment_industry:experience_lantern[facing=east,light=15] if block 2920 281 2919 create:fluid_tank
+await-cmd 8 Tank\(create_enchantment_industry:experience 8000/8000 mB\) at 2920 281 2919 && fluidpipe 2920 281 2919
+await-cmd 8 Tank\(create_enchantment_industry:experience 1000/1000 mB\) at 2919 281 2919 && fluidpipe 2919 281 2919
+cmd tp @e[type=minecraft:experience_orb,x=2919,y=281,z=2919,distance=..12] 2924.5 281.25 2923.5
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd gamemode survival tester
+cmd tp tester 2924.5 281 2923.5
+await-cmd 10 tester has 0 experience levels && experience query tester levels
+await-cmd 10 tester has 5 experience points && experience query tester points
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:experience_orb,x=2919,y=281,z=2919,distance=..12]
+# Start a second body with the intake four blocks from its rotation axis.
+# The player is outside the original block's collection range, at its future position.
+cmd gamemode creative tester
+cmd tp tester 2264.5 284 2264.5
+await-cmd 30 Test passed && execute if loaded 2254 278 2254 if loaded 2267 285 2267
+cmd fill 2254 279 2254 2267 285 2267 minecraft:air
+cmd fill 2258 280 2254 2262 280 2258 minecraft:stone
+cmd setblock 2260 279 2260 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2260 279 2260
+cmd kinetics 2260 279 2260 0
+await-cmd 8 Speed=0 && kinetics 2260 279 2260
+cmd setblock 2260 280 2260 create:mechanical_bearing[facing=up]
+cmd fill 2260 281 2260 2263 281 2260 minecraft:slime_block
+cmd setblock 2264 281 2260 create_enchantment_industry:experience_lantern[facing=east,light=0]
+cmd data merge block 2264 281 2260 {Marker:70,Tanks:[{TankContent:{}}]}
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd experience add tester 7 points
+cmd gamemode survival tester
+cmd tp tester 2260.5 281 2256.5
+await-cmd 5 tester has 1 experience levels && experience query tester levels
+cmd kinetics 2260 279 2260 5
+await-cmd 8 Test passed && execute if block 2264 281 2260 minecraft:air
+await-cmd 15 block data: 7$ && data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[].Data.Tanks[0].TankContent.Fluid.amount
+await-cmd 5 tester has 0 experience levels && experience query tester levels
+await-cmd 5 tester has 0 experience points && experience query tester points
+await-cmd 5 block data: 70$ && data get block 2260 280 2260 Bearing.Contraption.Blocks.BlockList[].Data.Marker
+cmd gamemode spectator tester
+reject (?i)panicked|trapped|failed to register|registration failed|failed to restore|\[bot\] error
+bot quit
+stop

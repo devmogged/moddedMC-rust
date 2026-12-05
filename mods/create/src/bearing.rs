@@ -499,7 +499,7 @@ impl MechanicalBearing {
                 if stalled {
                     *angle = before;
                 }
-                dirty |= stalled || *angle != before;
+                dirty |= hand.blocks.take_fluid_actor_dirty() || stalled || *angle != before;
                 collider::collide_rotating(world, &mut hand.blocks, anchor, axis, before, *angle);
                 displays.show(
                     world,
@@ -602,6 +602,7 @@ impl MechanicalBearing {
                     self.data.angle = before;
                     moved = false;
                 }
+                dirty |= contraption.blocks.take_fluid_actor_dirty();
                 collider::collide_rotating(
                     world,
                     &mut contraption.blocks,

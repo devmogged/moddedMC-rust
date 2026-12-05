@@ -1,4 +1,4 @@
-# Experience Lantern retains its contents and rotates as part of a real moving body.
+# Experience Lantern collects experience and retains its contents on a real moving body.
 seed 606
 area -8 145 -8 8 158 8
 gamerules deterministic
@@ -22,8 +22,11 @@ client wait_resource_pack
 cmd gamemode creative TestClient
 client camera {"pos":[4.5,150,4.5],"yaw":135,"pitch":-8}
 client wait_chunks
-client assert_model {"pos":[1,152,0]}
+cmd execute if block 1 152 0 create_enchantment_industry:experience_lantern[facing=east,light=11]
+expect Test passed
+client-step 10 wait_ticks {"ticks":10}
 client screenshot {"name":"lantern-stationary","hide_hud":true}
+client assert_model {"pos":[1,152,0],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/91"}
 cmd kinetics 0 150 0 5
 tick 45
 cmd execute if block 1 152 0 minecraft:air
@@ -31,16 +34,22 @@ expect Test passed
 cmd data get block 0 151 0 Bearing.Contraption.Blocks.BlockList[].Data.Tanks[0].TankContent.Fluid.amount
 expect block data: 750$
 client screenshot {"name":"lantern-mounted","hide_hud":true}
+cmd summon minecraft:experience_orb 0.5 152.8 -0.5 {Value:7s,Count:1,UUID:[I;0,0,0,6903]}
+tick 10
+cmd data get block 0 151 0 Bearing.Contraption.Blocks.BlockList[].Data.Tanks[0].TankContent.Fluid.amount
+expect block data: 757$
+cmd execute unless entity @e[type=minecraft:experience_orb,x=0,y=152,z=-1,distance=..4]
+expect Test passed
 cmd kinetics 0 150 0 0
 tick 10
 cmd execute if block 0 152 -1 create_enchantment_industry:experience_lantern[facing=north,light=11]
 expect Test passed
 cmd data get block 0 152 -1 Tanks[0].TankContent.Fluid.amount
-expect block data: 750$
+expect block data: 757$
 cmd data get block 0 152 -1 Marker
 expect block data: 69$
 client-step 10 wait_ticks {"ticks":10}
-client assert_model {"pos":[0,152,-1]}
+client assert_model {"pos":[0,152,-1],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/43"}
 client screenshot {"name":"lantern-settled","hide_hud":true}
 client disconnect
 restart
@@ -51,8 +60,8 @@ client wait_chunks
 cmd execute if block 0 152 -1 create_enchantment_industry:experience_lantern[facing=north,light=11]
 expect Test passed
 cmd data get block 0 152 -1 Tanks[0].TankContent.Fluid.amount
-expect block data: 750$
-client assert_model {"pos":[0,152,-1]}
+expect block data: 757$
+client assert_model {"pos":[0,152,-1],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/43"}
 client screenshot {"name":"lantern-settlement-restarted","hide_hud":true}
 client assert_no_render_errors
 stop
