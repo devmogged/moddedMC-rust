@@ -2,7 +2,7 @@
 
 The current host provides owned controlled projectile spawn, swept collision, direct/causing entity damage, item stack wear, fluid contact, collider raycast, block destruction, additive chest loot, native mob equipment and gun goals.
 
-Gun mob spawn rolls use the scoped vanilla spawn hook and native spawn RNG. Type-wide goals are retained so saved or subsequently equipped mobs can fire; per-spawn goals alone would not survive reload. Ordinary equipment drop chances are preserved. No additional ABI operations are required for these mechanics.
+Gun mob spawn rolls use the scoped vanilla spawn hook and native spawn RNG. Type-wide goals are retained so saved or subsequently equipped mobs can fire; per-spawn goals alone would not survive reload. Ordinary equipment drop chances are preserved. Native-reason spawns include scripted Recruits patrols, which now run the same equipment hook.
 
 Remaining generic operations:
 - Full-inventory cartridge debit is now implemented using the journaled item-use exchange and a persisted cumulative cartridge-consumption counter as its archive participant. No additional host operation is needed for reload.

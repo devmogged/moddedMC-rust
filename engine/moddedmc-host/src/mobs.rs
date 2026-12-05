@@ -130,6 +130,8 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     stable_passenger_seat,
     mob_clicked_hit,
     ready_for_shearing,
+    on_spawn_context,
+    spawn_with_reason,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -1996,6 +1998,7 @@ pub struct Registration {
     effect_veto: Option<abi::EffectCallback>,
     spawns: Vec<NaturalSpawn>,
     spawned: Option<abi::MobSpawnedFn>,
+    spawn_context: Option<abi::VanillaSpawnFn>,
     bred: Option<abi::MobBredFn>,
     geometry: Option<Geometry>,
     egg_lay_table: Option<String>,
@@ -2273,6 +2276,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         effect_veto: None,
         spawns: Vec::new(),
         spawned: None,
+        spawn_context: None,
         bred: None,
         geometry: None,
         sounds: None,
@@ -2288,6 +2292,9 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
     let mut types = types();
     for mut mob in mobs {
         mob.owner = owner;
+        if mob.spawn_context.is_some() {
+            crate::equipment::register_spawn_type(mob.carrier);
+        }
         tracing::info!(
             "moddedmc: registered mob {} (carrier minecraft:{})",
             mob.id,
@@ -2313,6 +2320,95 @@ unsafe extern "C" fn spawn(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
     let Some(mob) = create(kind, &world, Vector3::new(x, y, z)) else {
         return -1;
     };
+    if registered_kind(mob.as_ref()).is_some() {
+        pumpkin_core::entity::mob::spawn::mark_spawn(mob.as_ref(), EntitySpawnReason::Event);
+    }
+    let id = mob.get_entity().entity_id;
+    if world.spawn_entity(mob) { id } else { -1 }
+}
+
+fn fresh_spawn_reason(code: u32) -> Option<EntitySpawnReason> {
+    use EntitySpawnReason::{
+        Breeding, Bucket, ChunkGeneration, Command, Conversion, Dispenser, Event, Jockey,
+        MobSummoned, Natural, Patrol, Reinforcement, SpawnItemUse, Spawner, Structure,
+        TrialSpawner, Triggered,
+    };
+    [
+        Natural,
+        ChunkGeneration,
+        Spawner,
+        Structure,
+        Breeding,
+        MobSummoned,
+        Jockey,
+        Event,
+        Conversion,
+        Reinforcement,
+        Triggered,
+        Bucket,
+        SpawnItemUse,
+        Command,
+        Dispenser,
+        Patrol,
+        TrialSpawner,
+    ]
+    .into_iter()
+    .find(|reason| crate::equipment::spawn_reason(*reason) == code)
+}
+
+#[cfg(test)]
+#[test]
+fn explicit_spawn_reason_never_accepts_load_or_transfer() {
+    use abi::vanilla_spawn_reason as reason;
+    assert_eq!(
+        fresh_spawn_reason(reason::PATROL),
+        Some(EntitySpawnReason::Patrol)
+    );
+    assert_eq!(
+        fresh_spawn_reason(reason::BREEDING),
+        Some(EntitySpawnReason::Breeding)
+    );
+    assert_eq!(fresh_spawn_reason(reason::LOAD), None);
+    assert_eq!(fresh_spawn_reason(reason::DIMENSION_TRAVEL), None);
+    assert_eq!(fresh_spawn_reason(u32::MAX), None);
+}
+
+unsafe extern "C" fn spawn_with_reason(
+    raw: WorldRef,
+    kind: Str,
+    position: Vec3,
+    reason: u32,
+) -> i32 {
+    use pumpkin_core::entity::mob::spawn::{finalize_spawn, mark_spawn};
+    // SAFETY: the world handle and kind are borrowed for this call.
+    let (Some(world), kind) = (unsafe { world(raw) }.and_then(shared), unsafe {
+        kind.str()
+    }) else {
+        return -1;
+    };
+    let Some(reason) = fresh_spawn_reason(reason) else {
+        return -1;
+    };
+    if !position
+        .0
+        .into_iter()
+        .all(|coordinate| coordinate.is_finite() && coordinate.abs() <= 30_000_000.0)
+    {
+        return -1;
+    }
+    let [x, y, z] = position.0;
+    let Some(mob) = create(kind, &world, Vector3::new(x, y, z)) else {
+        return -1;
+    };
+    if registered_kind(mob.as_ref()).is_some() {
+        let Some(native) = mob.get_mob() else {
+            return -1;
+        };
+        native.get_mob_entity().finalize_spawn_base();
+        mark_spawn(mob.as_ref(), reason);
+    } else {
+        finalize_spawn(&mob, &world, reason, None);
+    }
     let id = mob.get_entity().entity_id;
     if world.spawn_entity(mob) { id } else { -1 }
 }
@@ -2472,6 +2568,27 @@ pub fn install_breeding() -> bool {
             }
         },
     })
+}
+
+pub fn spawn_context_callback(kind: &str) -> Option<abi::VanillaSpawnFn> {
+    types().get(kind)?.spawn_context
+}
+
+unsafe extern "C" fn on_spawn_context(reg: Reg, kind: Str, callback: abi::VanillaSpawnFn) -> i32 {
+    // SAFETY: staging and the identifier are borrowed for registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind && mob.carrier.mob)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.spawn_context.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.spawn_context = Some(callback);
+    code::OK
 }
 
 unsafe extern "C" fn on_bred(reg: Reg, kind: Str, callback: abi::MobBredFn) -> i32 {

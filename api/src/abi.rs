@@ -5544,6 +5544,10 @@ pub struct MobsV1 {
     pub mob_clicked_hit: unsafe extern "C" fn(EntityRef, *mut Vec3) -> bool,
     /// Whether the live mob implements shearing and is currently ready for it.
     pub ready_for_shearing: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Register a fresh spawn callback for a logical mob owned by this mod.
+    pub on_spawn_context: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
+    /// Spawn and initialize a mob for an explicit fresh-spawn reason.
+    pub spawn_with_reason: unsafe extern "C" fn(WorldRef, Str, Vec3, u32) -> i32,
 }
 
 #[repr(C)]
@@ -6092,8 +6096,16 @@ mod mobs_layout {
             offset_of!(MobsV1, mob_clicked_hit) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_spawn_context),
             offset_of!(MobsV1, ready_for_shearing) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, spawn_with_reason),
+            offset_of!(MobsV1, on_spawn_context) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, spawn_with_reason) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -7716,7 +7728,14 @@ pub struct EquipmentV1 {
     pub player_stack_cooldown: unsafe extern "C" fn(EntityRef, u32, i32) -> bool,
     /// Damage a player's live shield-capable active hand using native item wear.
     pub damage_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Select whether an owned item drops when a mob dies.
+    pub on_death_drop: unsafe extern "C" fn(Reg, Str, EquipmentDropFn) -> i32,
+    /// Native regional difficulty at a mob's position, or -1 for an invalid mob.
+    pub regional_difficulty: unsafe extern "C" fn(EntityRef) -> f32,
 }
+
+/// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
+pub type EquipmentDropFn = unsafe extern "C" fn(Str, i32, bool, u32, SpawnRandom) -> i32;
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
 
@@ -7819,7 +7838,9 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, player_attack_aimed), 200);
         assert_eq!(offset_of!(EquipmentV1, player_stack_cooldown), 208);
         assert_eq!(offset_of!(EquipmentV1, damage_active_shield), 216);
-        assert_eq!(size_of::<EquipmentV1>(), 224);
+        assert_eq!(offset_of!(EquipmentV1, on_death_drop), 224);
+        assert_eq!(offset_of!(EquipmentV1, regional_difficulty), 232);
+        assert_eq!(size_of::<EquipmentV1>(), 240);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);
