@@ -197,7 +197,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
-| [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
+| [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
 | `moddedmc:player_food` | v1, v2 | `finish_consumable` |
@@ -1584,12 +1584,18 @@ the named table fails the mod's `start` requirement without changing ABI major 1
 ## Player damage (`moddedmc:player_damage` v1)
 
 Require `player_damage::require()` during mod start. The independent 64-bit
-table is 24 bytes: size at byte 0, `on_pre_damage` at byte 8, and
+table has a 24-byte prefix with size at byte 0, `on_pre_damage` at byte 8, and
 `last_damage_type` at byte 16. A mod may register one global synchronous
 callback with a borrowed world, player and exact incoming damage registry key
 (including datapack types). Returning true rejects the hit before health,
 armor wear and hurt cooldown change; dispatch stops at the first veto.
 The callback is independent of equipped items and applies to unarmored players.
+`PlayerDamage::require_source` checks for the 32-byte table with
+`on_pre_damage_with_source` at byte 24. Choose either veto registration per
+mod. The source-aware callback also receives optional borrowed direct and
+causing entities. A projectile is normally direct and its shooter is causing.
+Environmental damage may have neither entity. The handles describe this
+incoming hit and expire when the callback returns.
 `last_damage_type` copies the player's previous damage registry key through
 the supplied sink, returning false if absent or expired (40 ticks).
 During a pre-damage callback this is still the previous hit, not the incoming

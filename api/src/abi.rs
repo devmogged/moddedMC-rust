@@ -6320,12 +6320,26 @@ pub const PLAYER_DAMAGE: &str = "moddedmc:player_damage";
 /// Borrowed player, world and incoming damage registry key. True vetoes the hit.
 pub type PlayerPreDamageFn = unsafe extern "C" fn(WorldRef, PlayerRef, Str) -> bool;
 
+/// Borrowed source of the incoming hit. Either entity can be absent.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct PlayerDamageSource {
+    pub damage_type: Str,
+    pub direct: EntityRef,
+    pub causing: EntityRef,
+}
+
+pub type PlayerPreDamageWithSourceFn =
+    unsafe extern "C" fn(WorldRef, PlayerRef, PlayerDamageSource) -> bool;
+
 #[repr(C)]
 pub struct PlayerDamageV1 {
     pub size: usize,
     pub on_pre_damage: unsafe extern "C" fn(Reg, PlayerPreDamageFn) -> i32,
     /// Writes the previous damage registry key, or returns false when absent or expired.
     pub last_damage_type: unsafe extern "C" fn(PlayerRef, Sink) -> bool,
+    /// Source-aware alternative to on_pre_damage. Only one veto per mod may register.
+    pub on_pre_damage_with_source: unsafe extern "C" fn(Reg, PlayerPreDamageWithSourceFn) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -6333,7 +6347,12 @@ pub struct PlayerDamageV1 {
 fn player_damage_v1_layout() {
     assert_eq!(std::mem::offset_of!(PlayerDamageV1, on_pre_damage), 8);
     assert_eq!(std::mem::offset_of!(PlayerDamageV1, last_damage_type), 16);
-    assert_eq!(size_of::<PlayerDamageV1>(), 24);
+    assert_eq!(
+        std::mem::offset_of!(PlayerDamageV1, on_pre_damage_with_source),
+        24
+    );
+    assert_eq!(size_of::<PlayerDamageV1>(), 32);
+    assert_eq!(size_of::<PlayerDamageSource>(), 32);
 }
 
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
