@@ -23,7 +23,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   Reports share combat's faction, treaty and aggression policy, including
   Neutral enemy factions, and use faction names for player reports. Forced
   chunk loading remains unavailable. Messenger missions wait ten seconds, use loaded safe
-  landing columns and then path to the recipient, notify once and wait 75
+  landing columns and then path to the recipient, notify and sound the second
+  vanilla goat-horn variant once, and wait 75
   seconds for acknowledgement. Arrival and return use squared-distance
   thresholds 60 and 50, with five seconds before return travel. Timeout and
   cancellation return without parcel delivery. Active
@@ -271,8 +272,11 @@ Do not report any tests run until their actual output is inspected.
    enforce treaties on player-to-player damage and declare war on player
    victims. Recruit target acquisition, melee/controlled arrow damage and
    incoming recruit damage now consult Recruits' persisted faction policy.
-   Native scoreboard team presentation and merchant embargo enforcement
-   still require host support.
+   Native scoreboard team names, colors, player rosters and loaded recruit
+   UUID membership are reconciled using the appended scoreboard interface.
+   Faction archive and native scoreboard writes are not a cross-file
+   crash-atomic transaction. Merchant embargo enforcement still requires
+   host support.
 4. Add generic **villager trade generation and registration**, unlock new
    source profession worksite sales and native recruitment UI.
 5. Add **durable player-to-mob equipment transactions**, visible armor/weapon
@@ -456,8 +460,10 @@ Do not report any tests run until their actual output is inspected.
   suppress upkeep. Native block and entity inventory extraction now journal
   the exact source slot and the receiving recruit's state together. Entity
   assignments retain the source UUID and follow its current loaded position,
-  checking claim permission and range before each visit. Chest boats,
-  container minecarts and chested donkeys and mules expose their existing
+  checking claim permission and range before each visit.
+  Recruits dismount before the journaled transfer, including detaching an
+  intermediate mount riding the assigned supply entity.
+  Chest boats, container minecarts and chested donkeys and mules expose their existing
   inventory; unresolved loot, passengers and unavailable checkpoints reject.
   Assigning an upkeep target forces a visit even with food in reserve and
   clears the current combat target (CommandEvents.java:710–724). The pending
@@ -465,8 +471,15 @@ Do not report any tests run until their actual output is inspected.
   manual visit and restore its cooldown without deleting the assigned source
   (CommandEvents.java:183–190,302–306). Melee, ranged and strategic fire yield
   to a valid upkeep visit; recruits face their supply on arrival.
+  Successful armor transfers play the vanilla material's equip sound; explicit
+  equippable components can specify their own sound. Merely stocking spare
+  gear or arrows does not play the equip sound.
   Owners receive a message when the destination is invalid, missing,
-  contains no eligible food, or fails to supply any food.
+  contains no eligible food, or fails to supply all three requested food items.
+  Chest opening is triggered once when eligible food is found, after wage and
+  equipment transfers, instead of opening for empty or non-food inventories.
+  An inaccessible inventory resolves any due wage attempt and ends the visit
+  with a cooldown instead of monopolizing the upkeep goal.
   When the assigned block container is unavailable on arrival, the port
   searches the source's half-open eight-block cube for another loaded,
   claim-authorized supported inventory, preferring the first containing

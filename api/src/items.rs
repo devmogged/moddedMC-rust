@@ -136,6 +136,15 @@ pub struct Item<'a> {
     pub model: &'a str,
 }
 
+/// Display a synchronized integer field without adding components to the item.
+pub struct ItemGauge<'a> {
+    pub data_key: &'a str,
+    pub capacity: i32,
+    pub bar_color: u32,
+    pub text_color: u32,
+    pub unit: &'a str,
+}
+
 impl Item<'_> {
     fn definition(&self) -> abi::ContentItemDefinition {
         abi::ContentItemDefinition {
@@ -151,6 +160,16 @@ impl Items {
     pub fn require_ranged_profile(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ItemsV1, ranged_profile))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    pub fn require_item_gauge(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_gauge))
             .map(|_| ())
             .ok_or(InterfaceUnavailable {
                 name: abi::ITEMS,
@@ -178,6 +197,30 @@ impl Items {
                 pull_ticks,
                 projectile_speed,
             )
+        })
+    }
+
+    /// Register a read-only bar and compact value/capacity tooltip for an owned item.
+    pub fn item_gauge(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        gauge: &ItemGauge<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_gauge))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let definition = abi::ItemGaugeDefinition {
+            data_key: s(gauge.data_key),
+            capacity: gauge.capacity,
+            bar_color: gauge.bar_color,
+            text_color: gauge.text_color,
+            unit: s(gauge.unit),
+        };
+        // SAFETY: the table prefix was checked and all arguments are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).item_gauge).read())(reg.reg, s(item), &definition)
         })
     }
 
@@ -272,6 +315,7 @@ mod tests {
             model: "test:item",
         };
         assert_eq!(items.add_item(&mut reg, &item), Ok(()));
+        assert!(items.require_item_gauge().is_err());
         assert_eq!(
             items.item_durability(&mut reg, item.id, 10),
             Err(RegistrationError::InvalidDefinition)

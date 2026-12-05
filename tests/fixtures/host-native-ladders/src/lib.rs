@@ -22,6 +22,8 @@ const RELEASE_LADDERS: [&str; 11] = [
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        #[cfg(feature = "mixed-sound")]
+        moddedmc_api::block_physics::require()?.require_sound_profile()?;
         content::require().map(|_| ())
     }
 
@@ -74,6 +76,80 @@ impl Mod for Fixture {
                 },
                 None,
             )?;
+            #[cfg(feature = "mixed-sound")]
+            if path == "iron_ladder" || path == "warped_ladder" {
+                use moddedmc_api::block_physics::{self, SoundProfile};
+                let metal = path == "iron_ladder";
+                block_physics::require()
+                    .map_err(|_| RegistrationError::InvalidDefinition)?
+                    .set_sound_profile(
+                        registry,
+                        &id,
+                        SoundProfile {
+                            break_sound: if metal {
+                                "block.metal.break"
+                            } else {
+                                "block.ladder.break"
+                            },
+                            step_sound: "block.ladder.step",
+                            place_sound: if metal {
+                                "block.metal.place"
+                            } else {
+                                "block.ladder.place"
+                            },
+                            hit_sound: if metal {
+                                "block.metal.hit"
+                            } else {
+                                "block.ladder.hit"
+                            },
+                            fall_sound: "block.ladder.fall",
+                            volume: 1.0,
+                            pitch: 1.0,
+                        },
+                    )?;
+            }
+        }
+        #[cfg(feature = "mixed-sound")]
+        {
+            use moddedmc_api::block_physics::{self, SoundProfile};
+            // A climbable ladder arrests falls. A solid test block with the
+            // same fall event lets the client exercise an actual landing.
+            let id = "zz_ladder_fixture:fall_probe";
+            content.add_block(
+                registry,
+                &content::Block {
+                    id,
+                    display_name: "Fall sound probe",
+                    entity: "",
+                    item_model: "minecraft:block/stone",
+                    states: &[content::State {
+                        properties: "",
+                        physical: "minecraft:stone",
+                        model: "minecraft:block/stone",
+                        rotating_model: "",
+                        x: 0,
+                        y: 0,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        shape: &[],
+                    }],
+                },
+                None,
+            )?;
+            block_physics::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .set_sound_profile(
+                    registry,
+                    id,
+                    SoundProfile {
+                        break_sound: "block.stone.break",
+                        step_sound: "block.stone.step",
+                        place_sound: "block.stone.place",
+                        hit_sound: "block.stone.hit",
+                        fall_sound: "block.ladder.fall",
+                        volume: 1.0,
+                        pitch: 1.0,
+                    },
+                )?;
         }
         Ok(())
     }

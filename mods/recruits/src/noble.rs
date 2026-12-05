@@ -7,7 +7,7 @@ use std::{
 use moddedmc_api::{
     Command,
     abi::Pos,
-    commands::{Argument, Commands},
+    commands::{Argument, Commands, Node},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     interaction::{UseMob, UseResult},
@@ -23,6 +23,10 @@ use crate::{
 pub(crate) const OFFERS: u64 = 905;
 pub(crate) const SELECT: u64 = 906;
 pub(crate) const SELECT_GROUP: u64 = 907;
+const ADMIN_ADD: u64 = 1280;
+const ADMIN_REMOVE: u64 = 1281;
+const ADMIN_REFRESH: u64 = 1282;
+const ADMIN_LEVEL: u64 = 1283;
 const TYPES: [&str; 4] = ["infantry", "infantry2", "ranged", "ranged2"];
 const TRADE_CLASSES: usize = CLASSES.len();
 
@@ -31,8 +35,8 @@ pub(crate) struct Trader {
     kind: u8,
     level: u8,
     progress: u8,
-    stock: [u8; TRADE_CLASSES],
-    maximum: [u8; TRADE_CLASSES],
+    stock: [u32; TRADE_CLASSES],
+    maximum: [u32; TRADE_CLASSES],
     restock: u16,
 }
 
@@ -64,7 +68,17 @@ fn price(class: Class) -> u16 {
 }
 
 impl Trader {
-    pub(crate) const SIZE: usize = 5 + 2 * TRADE_CLASSES;
+    const LEGACY_SIZE: usize = 5 + 2 * TRADE_CLASSES;
+    const SIZE: usize = 5 + 8 * TRADE_CLASSES;
+    const EXTENDED: u8 = 0x80;
+
+    pub(crate) fn encoded_size(first: u8) -> usize {
+        if first & Self::EXTENDED != 0 {
+            Self::SIZE
+        } else {
+            Self::LEGACY_SIZE
+        }
+    }
 
     fn new(kind: u8) -> Self {
         let mut value = Self {
@@ -81,9 +95,9 @@ impl Trader {
 
     fn unlock(&mut self) {
         for (i, class) in CLASSES.into_iter().enumerate() {
-            if required_level(self.kind, class) == Some(self.level) {
+            if required_level(self.kind, class) == Some(self.level) && self.maximum[i] == 0 {
                 // Stable initial quantity in the upstream random 2–4 range.
-                let n = 2 + ((i + usize::from(self.kind) + usize::from(self.level)) % 3) as u8;
+                let n = 2 + ((i + usize::from(self.kind) + usize::from(self.level)) % 3) as u32;
                 self.stock[i] = n;
                 self.maximum[i] = n;
             }
@@ -110,7 +124,9 @@ impl Trader {
                 self.level += 1;
                 for (i, n) in self.maximum.iter_mut().enumerate() {
                     if *n > 0 {
-                        *n += 2 + ((i + usize::from(self.level)) % 3) as u8;
+                        *n = n
+                            .saturating_add(2 + ((i + usize::from(self.level)) % 3) as u32)
+                            .min(i32::MAX as u32);
                     }
                 }
                 self.unlock();
@@ -134,27 +150,30 @@ impl Trader {
         }
         self.restock = 600;
         for (i, (stock, max)) in self.stock.iter_mut().zip(self.maximum).enumerate() {
-            let count = 1 + (seed.wrapping_add(i as u64) % 3) as u8;
+            let count = 1 + (seed.wrapping_add(i as u64) % 3) as u32;
             *stock = stock.saturating_add(count).min(max);
         }
     }
 
     pub(crate) fn encode(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(&[self.kind, self.level, self.progress]);
+        out.extend_from_slice(&[self.kind | Self::EXTENDED, self.level, self.progress]);
         out.extend_from_slice(&self.restock.to_le_bytes());
-        out.extend_from_slice(&self.stock);
-        out.extend_from_slice(&self.maximum);
+        for count in self.stock.iter().chain(&self.maximum) {
+            out.extend_from_slice(&count.to_le_bytes());
+        }
     }
 
     pub(crate) fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() != Self::SIZE {
-            return None;
-        }
         let [kind, level, progress, ..] = raw else {
             return None;
         };
+        if raw.len() != Self::encoded_size(*kind) {
+            return None;
+        }
+        let extended = kind & Self::EXTENDED != 0;
+        let kind = kind & !Self::EXTENDED;
         let restock = u16::from_le_bytes(raw[3..5].try_into().ok()?);
-        if *kind >= 4
+        if kind >= 4
             || !(1..=5).contains(level)
             || *progress > 100
             || (*level < 5 && *progress == 100)
@@ -163,22 +182,54 @@ impl Trader {
         {
             return None;
         }
-        let stock: [u8; TRADE_CLASSES] = raw[5..5 + TRADE_CLASSES].try_into().ok()?;
-        let maximum: [u8; TRADE_CLASSES] = raw[5 + TRADE_CLASSES..].try_into().ok()?;
+        let mut counts = [0u32; 2 * TRADE_CLASSES];
+        if extended {
+            for (count, bytes) in counts.iter_mut().zip(raw[5..].as_chunks::<4>().0) {
+                *count = u32::from_le_bytes(*bytes);
+            }
+        } else {
+            for (count, byte) in counts.iter_mut().zip(&raw[5..]) {
+                *count = u32::from(*byte);
+            }
+        }
+        let stock: [u32; TRADE_CLASSES] = counts[..TRADE_CLASSES].try_into().ok()?;
+        let maximum: [u32; TRADE_CLASSES] = counts[TRADE_CLASSES..].try_into().ok()?;
         for (i, class) in CLASSES.into_iter().enumerate() {
-            let unlocked = required_level(*kind, class).is_some_and(|l| l <= *level);
-            if stock[i] > maximum[i] || maximum[i] > 20 || unlocked != (maximum[i] > 0) {
+            if stock[i] > maximum[i]
+                || maximum[i] > i32::MAX as u32
+                || (maximum[i] > 0 && !registered_trade(class))
+            {
                 return None;
             }
         }
         Some(Self {
-            kind: *kind,
+            kind,
             level: *level,
             progress: *progress,
             stock,
             maximum,
             restock,
         })
+    }
+
+    fn set_offer(&mut self, class: Class, maximum: u32) -> bool {
+        if !registered_trade(class) || maximum == 0 || maximum > i32::MAX as u32 {
+            return false;
+        }
+        let slot = index(class);
+        self.maximum[slot] = maximum;
+        self.stock[slot] = maximum;
+        true
+    }
+
+    fn remove_offer(&mut self, class: Class) -> bool {
+        let slot = index(class);
+        if self.maximum[slot] == 0 {
+            return false;
+        }
+        self.maximum[slot] = 0;
+        self.stock[slot] = 0;
+        true
     }
 
     fn offers(&self) -> String {
@@ -204,6 +255,117 @@ impl Trader {
         }
         result
     }
+}
+
+fn registered_trade(class: Class) -> bool {
+    (0..4).any(|kind| required_level(kind, class).is_some())
+}
+
+pub(crate) fn register_admin(nodes: &mut Vec<Node<'static>>, root: u32) {
+    let parent = nodes.len() as u32;
+    nodes.push(Node {
+        parent: Some(root),
+        name: "nobleVillagerManager",
+        argument: Argument::Literal,
+        tag: None,
+    });
+    for (name, tag, args) in [
+        (
+            "addNobleTrade",
+            ADMIN_ADD,
+            &["Resource", "MaxUses", "VillagerNoble"][..],
+        ),
+        (
+            "removeNobleTrade",
+            ADMIN_REMOVE,
+            &["Resource", "VillagerNoble"][..],
+        ),
+        ("refreshAllTrades", ADMIN_REFRESH, &["VillagerNoble"][..]),
+        ("levelup", ADMIN_LEVEL, &["VillagerNoble"][..]),
+    ] {
+        let mut p = nodes.len() as u32;
+        nodes.push(Node {
+            parent: Some(parent),
+            name,
+            argument: Argument::Literal,
+            tag: None,
+        });
+        for (i, &name) in args.iter().enumerate() {
+            let next = nodes.len() as u32;
+            nodes.push(Node {
+                parent: Some(p),
+                name,
+                argument: match name {
+                    "Resource" => Argument::String,
+                    "MaxUses" => Argument::Integer {
+                        min: 1,
+                        max: i32::MAX,
+                    },
+                    _ => Argument::Entity,
+                },
+                tag: (i + 1 == args.len()).then_some(tag),
+            });
+            p = next;
+        }
+    }
+}
+
+pub(crate) fn handles_admin(tag: u64) -> bool {
+    (ADMIN_ADD..=ADMIN_LEVEL).contains(&tag)
+}
+
+pub(crate) fn admin_command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
+    let Some(mobs) = MOBS.get() else {
+        return 0;
+    };
+    let class = commands.string(&command, "Resource").and_then(|name| {
+        let id = if name.contains(':') {
+            name
+        } else {
+            format!("recruits:{name}")
+        };
+        Class::from_id(&id)
+    });
+    let maximum = commands
+        .integer(&command, "MaxUses")
+        .and_then(|n| u32::try_from(n).ok());
+    let mut changed = false;
+    let selected = commands.select(&command, "VillagerNoble", Argument::Entity, |_, mob, _| {
+        if mobs.kind(mob) != Some(Class::Noble.profile().id) || mob.flags() & ENTITY_ALIVE == 0 {
+            return;
+        }
+        let Some(mut state) = ai::state(mob) else {
+            return;
+        };
+        if state.owner.is_some() || !initialize(mob, &mut state) {
+            return;
+        }
+        let Some(trader) = state.noble.as_mut() else {
+            return;
+        };
+        let accepted = match tag {
+            ADMIN_ADD => class
+                .zip(maximum)
+                .is_some_and(|(class, maximum)| trader.set_offer(class, maximum)),
+            ADMIN_REMOVE => class.is_some_and(|class| trader.remove_offer(class)),
+            ADMIN_REFRESH => {
+                trader.stock = trader.maximum;
+                true
+            }
+            ADMIN_LEVEL => {
+                trader.add_progress(100);
+                true
+            }
+            _ => false,
+        };
+        changed = accepted && mobs.set_state(mob, &state.encode());
+    });
+    command.reply(if selected && changed {
+        "Noble trades updated"
+    } else {
+        "Select a living noble and a valid registered trade"
+    });
+    i32::from(selected && changed)
 }
 
 fn initialize(mob: Entity<'_>, state: &mut Recruit) -> bool {
@@ -470,6 +632,30 @@ pub(crate) fn interact(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn administrator_offers_survive_reload_and_keep_large_capacities() {
+        let mut trader = Trader::new(0);
+        assert!(trader.set_offer(Class::Scout, 1000));
+        assert!(trader.remove_offer(Class::Recruit));
+        assert!(!trader.set_offer(Class::Noble, 2));
+        assert!(trader.buy(Class::Scout));
+        let mut noble = Recruit::new(Class::Noble, [0.; 3]);
+        noble.noble = Some(trader.clone());
+        assert_eq!(Recruit::decode(&noble.encode()), Some(noble));
+        trader.stock = trader.maximum;
+        assert_eq!(trader.stock[index(Class::Scout)], 1000);
+        assert_eq!(trader.stock[index(Class::Recruit)], 0);
+    }
+
+    #[test]
+    fn old_noble_stock_records_are_still_readable() {
+        let trader = Trader::new(0);
+        let mut old = vec![trader.kind, trader.level, trader.progress];
+        old.extend_from_slice(&trader.restock.to_le_bytes());
+        old.extend(trader.stock.iter().chain(&trader.maximum).map(|n| *n as u8));
+        assert_eq!(Trader::decode(&old), Some(trader));
+    }
 
     #[test]
     fn progression_unlocks_stock_and_roundtrips() {

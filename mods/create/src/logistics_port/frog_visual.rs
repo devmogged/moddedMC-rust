@@ -220,12 +220,12 @@ impl Frog {
         if target.is_none() && !busy {
             shape.tongue_pitch = 0.;
         }
-        self.body.show(
+        self.body.show_exterior(
             world,
             "create:moddedmc/parts/logistics/frogport/body",
             &transform(origin, yaw, 1.),
         );
-        self.head.show(
+        self.head.show_exterior(
             world,
             if port.goggles {
                 "create:moddedmc/parts/logistics/frogport/head_goggles"
@@ -237,7 +237,7 @@ impl Frog {
         if let Some(n) = tongue_variant(shape.tongue_length) {
             // Stock display ABI has uniform scale only. These 1/8-block
             // length models preserve the released width, thickness and hinge.
-            self.tongue.show(
+            self.tongue.show_exterior(
                 world,
                 &format!("{PREFIX}frogport/tongue_{n}"),
                 &transform(

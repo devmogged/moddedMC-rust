@@ -1,5 +1,5 @@
 # Plain native placement debits exactly one resource, even with a stack
-# upgrade. Occupied cells and unsupported complex items never debit storage.
+# upgrade. A blocked door never debits storage; an unobstructed door places both halves.
 mods target\mods\refinedstorage.mmc
 start
 expect moddedmc: loaded refinedstorage
@@ -40,6 +40,8 @@ cmd setblock 1027 100 1025 minecraft:air
 await Changed the block
 await-cmd 15 Test passed && execute if block 1027 100 1025 minecraft:stone
 await-cmd 5 following block data: 1L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+cmd setblock 1027 101 1025 minecraft:stone
+await Changed the block
 cmd data modify block 1026 100 1025 refinedstorage_constructor.filters set value [{id:"minecraft:oak_door",count:1}]
 await Modified block data
 cmd setblock 1027 100 1025 minecraft:air
@@ -47,6 +49,11 @@ await Changed the block
 wait 3
 await-cmd 5 Test passed && execute if block 1027 100 1025 minecraft:air
 await-cmd 5 following block data: 1L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[1].amount
+cmd setblock 1027 101 1025 minecraft:air
+await Changed the block
+await-cmd 15 Test passed && execute if block 1027 100 1025 minecraft:oak_door[half=lower] if block 1027 101 1025 minecraft:oak_door[half=upper]
+await-cmd 5 following block data: 1L$ && data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+await-cmd 5 Found no elements matching && data get block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_door"}}]
 reject (?i)panicked|\[bot\] error:
 bot quit
 stop

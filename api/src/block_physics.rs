@@ -38,7 +38,56 @@ pub struct StatePredicates {
     pub can_occlude: Option<bool>,
 }
 
+/// Independent native vanilla sound events, in their respective gameplay roles.
+#[derive(Clone, Copy, Debug)]
+pub struct SoundProfile<'a> {
+    pub break_sound: &'a str,
+    pub step_sound: &'a str,
+    pub place_sound: &'a str,
+    pub hit_sound: &'a str,
+    pub fall_sound: &'a str,
+    pub volume: f32,
+    pub pitch: f32,
+}
+
 impl BlockPhysics {
+    pub fn require_sound_profile(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, set_sound_profile))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Set a sound profile once on a staged block, independently of its physical template.
+    pub fn set_sound_profile(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+        profile: SoundProfile<'_>,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, set_sound_profile))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and all strings are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_sound_profile).read())(
+                registry.reg,
+                s(block),
+                s(profile.break_sound),
+                s(profile.step_sound),
+                s(profile.place_sound),
+                s(profile.hit_sound),
+                s(profile.fall_sound),
+                profile.volume,
+                profile.pitch,
+            )
+        })
+    }
+
     pub fn set(
         self,
         registry: &mut Registry<'_>,

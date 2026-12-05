@@ -340,8 +340,12 @@ The first accepted transfer commits the battery debit with the stack and storage
 preimages; further destinations guard the updated battery without charging again.
 A full network or stale selection costs nothing. A wireless Monitor's first cancelled provider commits the
 debit with its task changes; other providers commit independently.
-An empty ordinary battery refuses a menu opening (the original screen can
-display an inactive view). The receive-only `refinedstorage:item_energy` v1
+An exhausted bound Wireless Autocrafting Monitor in range opens an inactive
+view and stays open after its last paid cancellation, hiding the tasks and
+disabling cancellation while empty. Menu identity still requires the exact
+opening item; actions require positive energy. An exhausted Grid still refuses
+opening. Unbound and out-of-range inactive screens remain unsupported.
+The receive-only `refinedstorage:item_energy` v1
 service publishes complete stack replacement proposals; consumers need to
 resolve this provider. Create Crafts & Additions Tesla and electrum amulet
 charging are verified with both ordinary wireless items in #521.
@@ -389,12 +393,17 @@ storage changes crash-atomic. External sources are refused until their
 ownership can be transferred safely. Drop position and triangular velocity
 follow the released vanilla dispenser behavior for all six directions, with
 an independent deterministic random stream per work tick. Block placement in
-an air cell uses the journaled playerless placement operation (#542), consuming
+an air cell uses the durable playerless placement plan (#542, #1986), consuming
 exactly one digital resource even with a stack upgrade. Occupied targets do
 not debit storage; unsupported placement plans fail without consuming an item.
 The placement and crash scenarios cover repeated placement, restart and all
-three transfer journal crash boundaries. Complex placement remains #1986;
-fluid placement and fireworks are still pending. Constructor task results
+three transfer journal crash boundaries, including both halves of a door.
+The host also supports exact component-bearing barrel and shulker placement.
+The Constructor real-client complex placement scenario passed 93/93 steps:
+both door halves, blocked placement without debit, and a named barrel with
+seven diamonds in slot 5, including restart persistence. All three screenshots
+were inspected on engine 5390dc5ea.
+Fluid placement and fireworks are still pending. Constructor task results
 have separate stock-menu indicators for resource missing, autocrafting started
 or already running, and autocrafting missing resources. Only attempted filters
 change their last result; unchanged compact filter indices retain it, while
@@ -550,8 +559,9 @@ manager-specific owner override, and placement after manager removal. Operator
 bypass still needs #43; the port is not yet complete network security. The host's
 immediate-use callback does not identify the hand, so two identical held cards
 are refused rather than risk editing the wrong one.
-The Constructor uses the host's journaled playerless placement for supported
-single-cell blocks; complex placement and external storage remain pending.
+The Constructor uses the host's journaled playerless placement plans for
+supported blocks, including paired doors. Unsupported callbacks fail closed;
+external storage remains pending.
 The Destructor breaks through the host's `destroyBlock`, so it
 shows break particles that the source's `removeBlock` does not, and it runs no
 `playerWillDestroy` or break permission check for its fake player.

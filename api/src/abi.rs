@@ -231,6 +231,8 @@ pub mod native_goal_kind {
     pub const ZOMBIE_ATTACK: u32 = 11;
     pub const LOOK_AT_ENTITY: u32 = 12;
     pub const WATER_AVOIDING_WANDER: u32 = 13;
+    /// Native crossbow attack at speed 1, with the supplied range in blocks.
+    pub const RANGED_CROSSBOW_ATTACK: u32 = 14;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
@@ -321,6 +323,19 @@ pub struct ScoreboardV1 {
     /// Snapshot online player scoreboard names and a registered vanilla statistic.
     /// False for an unavailable server or unknown category/statistic; zero is a valid value.
     pub online_statistics: unsafe extern "C" fn(Str, Str, *mut c_void, ScoreRowVisit) -> bool,
+    /// Set only the friendly-invisibility option; an empty team name selects every existing team.
+    pub set_friendly_invisibles: unsafe extern "C" fn(Str, bool) -> bool,
+    /// Return FOUND, MISSING or UNAVAILABLE for a native team.
+    pub team_exists: unsafe extern "C" fn(Str) -> i32,
+    /// Create or update a team and reconcile its named player holders. Entity UUID
+    /// holders are retained. The borrowed player array is valid for this call only.
+    pub sync_team: unsafe extern "C" fn(Str, Str, u8, u8, *const Str, usize) -> bool,
+    /// Join a holder to an existing team, or remove it only from that team.
+    pub set_team_member: unsafe extern "C" fn(Str, Str, bool) -> bool,
+    /// Remove a team if present; missing teams are a successful no-op.
+    pub remove_team: unsafe extern "C" fn(Str) -> bool,
+    /// Set only the friendly-fire option; an empty team name selects every existing team.
+    pub set_friendly_fire: unsafe extern "C" fn(Str, bool) -> bool,
 }
 
 pub const CHUNKS: &str = "moddedmc:chunks";
@@ -708,13 +723,15 @@ mod layout {
         );
         assert_eq!(offset_of!(BlockPhysicsV1, set_state_predicates), 24);
         assert_eq!(offset_of!(BlockPhysicsV1, set_connection_overrides), 32);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 40);
+        assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 48);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
         assert_eq!(offset_of!(ItemsV1, crafting_remainder), 24);
         assert_eq!(offset_of!(ItemsV1, ranged_profile), 32);
-        assert_eq!(size_of::<ItemsV1>(), 40);
+        assert_eq!(offset_of!(ItemsV1, item_gauge), 40);
+        assert_eq!(size_of::<ItemsV1>(), 48);
         assert_eq!(offset_of!(ContentItemDefinition, carrier), 32);
         assert_eq!(ITEM_STACKS_V1_BASE_SIZE, 40);
         assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
@@ -786,6 +803,25 @@ mod layout {
         assert_eq!(
             offset_of!(JournaledGroundTakeV1Custody, compare_guarded_experience),
             size_of::<JournaledGroundTakeV1Experience>() + size_of::<usize>()
+        );
+        assert_eq!(offset_of!(JournaledGroundTakeV1ItemCustody, base), 0);
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1ItemCustody, compare_guarded_item),
+            size_of::<JournaledGroundTakeV1Custody>()
+        );
+        assert_eq!(offset_of!(JournaledGroundTakeV1Placed, base), 0);
+        assert_eq!(offset_of!(MultiEntityCasV1Archive, base), 0);
+        assert_eq!(
+            offset_of!(MultiEntityCasV1Archive, compare_archive),
+            size_of::<MultiEntityCasV1>()
+        );
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Placed, compare_placed_item),
+            size_of::<JournaledGroundTakeV1ItemCustody>()
+        );
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Placed, compare_placed_experience),
+            size_of::<JournaledGroundTakeV1ItemCustody>() + size_of::<usize>()
         );
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
@@ -886,7 +922,11 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, is_arthropod), 672);
         assert_eq!(offset_of!(EntitiesV1, display_name), 680);
         assert_eq!(offset_of!(EntitiesV1, on_ground_spawn_position), 688);
-        assert_eq!(size_of::<EntitiesV1>(), 696);
+        assert_eq!(offset_of!(EntitiesV1, clean_grounded_arrows), 696);
+        assert_eq!(offset_of!(EntitiesV1, on_hurt_cooldown), 704);
+        assert_eq!(offset_of!(EntitiesV1, discard_villager), 712);
+        assert_eq!(offset_of!(EntitiesV1, burning_raid_banner), 720);
+        assert_eq!(size_of::<EntitiesV1>(), 728);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1511,6 +1551,16 @@ pub struct ContentItemDefinition {
     pub model: Str,
 }
 
+/// Client-only integer gauge backed by a synchronized custom-data field.
+#[repr(C)]
+pub struct ItemGaugeDefinition {
+    pub data_key: Str,
+    pub capacity: i32,
+    pub bar_color: u32,
+    pub text_color: u32,
+    pub unit: Str,
+}
+
 #[repr(C)]
 pub struct ItemsV1 {
     pub size: usize,
@@ -1522,6 +1572,9 @@ pub struct ItemsV1 {
     /// Set native ranged behavior for a staged bow or crossbow carrier.
     pub ranged_profile:
         unsafe extern "C" fn(reg: Reg, item: Str, pull_ticks: i32, projectile_speed: f32) -> i32,
+    /// Publish a presentation-only gauge for an already staged standalone item.
+    pub item_gauge:
+        unsafe extern "C" fn(reg: Reg, item: Str, definition: *const ItemGaugeDefinition) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);
@@ -2502,6 +2555,14 @@ pub struct EntitiesV1 {
     pub display_name: unsafe extern "C" fn(EntityRef, Sink) -> bool,
     /// Vanilla ON_GROUND placement for a vanilla entity type at a loaded position.
     pub on_ground_spawn_position: unsafe extern "C" fn(WorldRef, Str, Pos) -> bool,
+    /// Discard loaded, non-pickup native arrows/tridents grounded longer than the threshold.
+    pub clean_grounded_arrows: unsafe extern "C" fn(WorldRef, u32) -> usize,
+    /// Register one global policy per mod for resetting the living entity's hurt cooldown.
+    pub on_hurt_cooldown: unsafe extern "C" fn(Reg, HurtCooldownFn) -> i32,
+    /// Discard a vanilla villager and release home/meeting POIs and optionally its job site.
+    pub discard_villager: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// A burning dropped item matching the native raid captain banner, including count and components.
+    pub burning_raid_banner: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -2535,6 +2596,8 @@ pub struct NavigationState {
 pub type DamageAcceptedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, f32);
 pub type DamageObservedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
 pub type DamageRejectedFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
+/// The damage message ID (not registry key); true resets the current hurt cooldown.
+pub type HurtCooldownFn = unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool;
 
 /// Saved stack NBT, and the damage-type registry key or "despawn".
 pub type ItemDestroyedFn = unsafe extern "C" fn(WorldRef, Str, Str);
@@ -2593,6 +2656,8 @@ pub const ENTITY_IN_WATER: u32 = 128;
 pub const ENTITY_ON_CLIMBABLE: u32 = 256;
 /// A living entity actively blocking with an item, after its blocking delay.
 pub const ENTITY_BLOCKING: u32 = 512;
+/// A mob whose native attacking flag is set.
+pub const ENTITY_AGGRESSIVE: u32 = 1024;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
@@ -3510,6 +3575,48 @@ pub struct JournaledGroundTakeV1Custody {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct JournaledGroundTakeV1ItemCustody {
+    pub base: JournaledGroundTakeV1Custody,
+    /// Debit an exact ground stack while the captured player custody remains current.
+    pub compare_guarded_item: unsafe extern "C" fn(
+        EntityRef,
+        EntityRef,
+        u64,
+        Str,
+        u32,
+        Str,
+        Str,
+        *const [u8; 16],
+    ) -> bool,
+}
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1Placed {
+    pub base: JournaledGroundTakeV1ItemCustody,
+    /// Exact ground debit, archive credit and loaded placed-storage cell compare.
+    pub compare_placed_item: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ContentEntityEdit,
+        u64,
+        Str,
+        u32,
+        Str,
+        Str,
+    ) -> bool,
+    pub compare_placed_experience: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ContentEntityEdit,
+        u64,
+        ExperienceOrbSnapshot,
+        u64,
+        Str,
+        Str,
+    ) -> bool,
+}
+
 /// Longest saved stack the host accepts.
 pub const MAX_STACK_BYTES: usize = 64 * 1024;
 
@@ -4083,6 +4190,25 @@ pub struct ContainerTransferV1 {
     ) -> u32,
 }
 
+/// Crash-durable transfer of an exact positive count between two native slots.
+/// Both complete stack preimages must match; no partial transfer is allowed.
+#[repr(C)]
+pub struct ContainerTransferV2 {
+    pub size: usize,
+    pub transfer: unsafe extern "C" fn(
+        world: WorldRef,
+        source: Pos,
+        source_face: u8,
+        source_slot: u32,
+        expected: Str,
+        destination: Pos,
+        destination_face: u8,
+        destination_slot: u32,
+        destination_expected: Str,
+        amount: u32,
+    ) -> bool,
+}
+
 pub const CONTAINER_ARCHIVE_STACKED_INSERT: &str = "moddedmc:container_archive_stacked_insert";
 
 /// Durable insertion of an entire offered stack from a registered archive.
@@ -4373,6 +4499,18 @@ fn player_item_transaction_layout() {
     assert_eq!(offset_of!(PlayerItemTransactionV1, compare_archive), 24);
     assert_eq!(offset_of!(PlayerItemTransactionV1, compare_item_use), 32);
     assert_eq!(size_of::<PlayerItemTransactionV1>(), 40);
+}
+
+#[repr(C)]
+pub struct MultiEntityCasV1Archive {
+    pub base: MultiEntityCasV1,
+    /// Compare the cells and one registered archive in the same durable decision.
+    pub compare_archive: unsafe extern "C" fn(
+        WorldRef,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
 }
 
 #[repr(C)]
@@ -4750,6 +4888,8 @@ pub struct BlockPhysicsV1 {
     pub set_state_predicates: unsafe extern "C" fn(Reg, Str, u8, u8, u8, u8) -> i32,
     /// Exact-state pane and wall overrides; select/value masks in north, south, west, east order.
     pub set_connection_overrides: unsafe extern "C" fn(Reg, Str, u8, u8, u8, u8) -> i32,
+    /// Override the five vanilla sound event IDs, volume and pitch of a staged block.
+    pub set_sound_profile: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str, Str, f32, f32) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.

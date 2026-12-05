@@ -13,6 +13,7 @@ crate-type = ["cdylib"]
 # Register the exact eleven released Quark IDs while their production
 # registration is disabled. Requires the local 4.1-489 resource jar.
 quark-release = []
+mixed-sound = ["quark-release"]
 
 [dependencies]
 moddedmc-api = { path = "../../../api" }

@@ -100,6 +100,8 @@ pub(crate) struct Claim {
     pub health: u32,
     #[serde(default)]
     pub main_attacker: Option<String>,
+    #[serde(default)]
+    pub pending_siege: bool,
 }
 
 #[derive(Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +160,7 @@ impl Claims {
             admin: false,
             health: 60 * cfg.conquer_minutes,
             main_attacker: None,
+            pending_siege: false,
         });
         Ok(cost)
     }
@@ -250,6 +253,17 @@ pub(crate) fn safe_name(name: &str, fallback: &str) -> String {
 }
 
 impl Claim {
+    pub(crate) fn under_siege(&self) -> bool {
+        self.pending_siege || self.main_attacker.is_some()
+    }
+
+    pub(crate) fn set_siege(&mut self, enabled: bool) {
+        self.pending_siege = enabled && self.main_attacker.is_none();
+        if !enabled {
+            self.main_attacker = None;
+        }
+    }
+
     pub(crate) fn faction_id(&self) -> Option<&str> {
         self.team.strip_prefix("faction:")
     }
@@ -278,12 +292,24 @@ impl Claim {
         owner_online: bool,
         detection: bool,
     ) -> bool {
-        let before = (self.health, self.main_attacker.clone(), self.team.clone());
+        let before = (
+            self.health,
+            self.main_attacker.clone(),
+            self.team.clone(),
+            self.pending_siege,
+        );
         if self.admin {
-            if self.main_attacker.take().is_some() {
+            if self.under_siege() {
+                self.set_siege(false);
                 self.health = 60 * cfg.conquer_minutes;
             }
-            return before != (self.health, self.main_attacker.clone(), self.team.clone());
+            return before
+                != (
+                    self.health,
+                    self.main_attacker.clone(),
+                    self.team.clone(),
+                    self.pending_siege,
+                );
         }
         if self.faction_id().is_none() {
             return false;
@@ -291,10 +317,18 @@ impl Claim {
         let threshold = cfg.siege_threshold.max(1);
         let enough = counts.values().copied().fold(0u32, u32::saturating_add) >= threshold;
         if self.main_attacker.is_none() {
-            if !detection || !enough || (cfg.siege_owner_online && !owner_online) {
+            if self.pending_siege {
+                self.pending_siege = false;
+                if enough {
+                    self.main_attacker = strongest(counts, 1);
+                } else {
+                    self.health = 60 * cfg.conquer_minutes;
+                }
+            } else if !detection || !enough || (cfg.siege_owner_online && !owner_online) {
                 return false;
+            } else {
+                self.main_attacker = strongest(counts, 1);
             }
-            self.main_attacker = strongest(counts, 1);
         } else if !enough {
             self.main_attacker = None;
             self.health = 60 * cfg.conquer_minutes;
@@ -317,7 +351,13 @@ impl Claim {
                 self.health = 60 * cfg.conquer_minutes;
             }
         }
-        before != (self.health, self.main_attacker.clone(), self.team.clone())
+        before
+            != (
+                self.health,
+                self.main_attacker.clone(),
+                self.team.clone(),
+                self.pending_siege,
+            )
     }
 
     fn update_center(&mut self) {

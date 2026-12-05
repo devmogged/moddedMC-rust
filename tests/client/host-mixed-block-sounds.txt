@@ -1,0 +1,67 @@
+# #2029: released Quark iron ladder sound roles; shared carrier and vanilla controls.
+# Stage Create, Quark (without production ladders), and the mixed-sound fixture.
+# Set MODDEDMC_ASSET_JARS to the exact Create and Quark release jars.
+seed 12345
+area -4 145 -6 16 160 6
+properties gamemode=creative
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd weather clear
+cmd fill -3 150 -5 15 158 5 minecraft:air
+cmd fill -3 149 -5 15 149 5 minecraft:stone
+cmd fill 0 150 1 13 156 1 minecraft:stone
+cmd fill 2 150 0 2 155 0 quark:iron_ladder[facing=north,waterlogged=false]
+cmd setblock 4 151 0 quark:warped_ladder[facing=north,waterlogged=false]
+cmd setblock 6 151 0 quark:spruce_ladder[facing=north,waterlogged=false]
+cmd setblock 8 151 0 minecraft:ladder[facing=north,waterlogged=false]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[2,151,0],"expected":"quark:block/iron_ladder"}
+client screenshot {"name":"mixed-iron-ladder"}
+cmd gamemode survival TestClient
+client look_at {"pos":[2.5,151.5,0.9]}
+client-step 8 attack {"ticks":5}
+client assert_sound {"id":"minecraft:block.metal.hit"}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe 1
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client-step 50 attack {"ticks":45}
+cmd execute if block 2 151 0 minecraft:air
+expect ^Test passed$
+client assert_sound {"id":"minecraft:block.metal.break"}
+cmd setblock 2 151 1 minecraft:stone
+cmd item replace entity TestClient hotbar.0 with quark:iron_ladder 1
+client hotbar_select {"slot":0}
+client camera {"pos":[2.5,150,-1.5],"yaw":0,"pitch":0}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[2.5,151.5,1.01]}
+client-step 10 use {"ticks":1}
+cmd execute if block 2 151 0 quark:iron_ladder[facing=north,waterlogged=false]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:block.metal.place"}
+client camera {"pos":[2.5,150,-0.5],"yaw":0,"pitch":0}
+client-step 70 move {"direction":"forward","ticks":50}
+client assert_sound {"id":"minecraft:block.ladder.step"}
+cmd gamemode creative TestClient
+client camera {"pos":[4.5,150,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[4,151,0],"expected":"quark:moddedmc/display/warped_ladder/0"}
+client look_at {"pos":[4.5,151.5,0.9]}
+client-step 10 attack {"ticks":1}
+client assert_sound {"id":"minecraft:block.ladder.break"}
+client camera {"pos":[8.5,150,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.5,151.5,0.9]}
+client-step 10 attack {"ticks":1}
+client assert_sound {"id":"minecraft:block.ladder.break"}
+cmd setblock 11 149 -2 zz_ladder_fixture:fall_probe
+cmd gamemode survival TestClient
+cmd tp TestClient 11.5 156 -1.5
+client-step 45 wait_ticks {"ticks":45}
+client assert_sound {"id":"minecraft:block.ladder.fall"}
+client assert_no_render_errors
+client disconnect
+stop
