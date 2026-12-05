@@ -398,11 +398,7 @@ fn desired_vertical(y: f64, surface: Option<f64>) -> f64 {
 // ModEntityTypesImpl.java:69-108 registers an axis-aligned carrier separate
 // from the multipart hull. Vanilla Boat's water queries use that carrier.
 fn immersion_bounds(kind: usize, p: [f64; 3], below: f64, above: f64) -> Option<CollisionBox> {
-    let half = match kind {
-        0 | 3 => 0.5,
-        1 | 2 | 4 | 5 | 6 => 1.75,
-        _ => return None,
-    };
+    let half = crate::ship::carrier_width(kind)? * 0.5;
     Some(CollisionBox {
         min: [p[0] - half, p[1] + below, p[2] - half],
         max: [p[0] + half, p[1] + above, p[2] + half],
@@ -414,10 +410,10 @@ fn immersion_bounds(kind: usize, p: [f64; 3], below: f64, above: f64) -> Option<
 /// Water farther below a falling hull must not enable propulsion in midair.
 pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Option<bool> {
     let bounds = immersion_bounds(ship.kind, position, -0.25, 0.1)?;
-    let inspection =
-        API.get()?
-            .volumes
-            .inspect(world, bounds.min, bounds.max, 0., &[])?;
+    let inspection = API
+        .get()?
+        .volumes
+        .inspect(world, bounds.min, bounds.max, 0., &[])?;
     Some(inspection.water_volume > 1e-6)
 }
 
@@ -426,10 +422,10 @@ pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Opt
 /// tunnelling through a quay or freezing a hull over a lowered water level.
 pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3]) -> Option<f64> {
     let bounds = immersion_bounds(ship.kind, p, -1.25, 1.5)?;
-    let inspection =
-        API.get()?
-            .volumes
-            .inspect(world, bounds.min, bounds.max, 0., &[])?;
+    let inspection = API
+        .get()?
+        .volumes
+        .inspect(world, bounds.min, bounds.max, 0., &[])?;
     let delta = desired_vertical(p[1], inspection.water_surface);
     if delta.abs() < 1e-5 {
         return Some(0.);

@@ -771,6 +771,15 @@ fn actor_event(event: Event<'_>) -> bool {
                     let mounted = rider.vehicle() == Some(id);
                     if mounted != passengers.contains(&rider.id())
                         || (!mounted && rider.vehicle().is_some())
+                        || (!mounted
+                            && !rider.body().is_some_and(|body| {
+                                admit_mob(
+                                    rider.type_id(),
+                                    body.max[0] - body.min[0],
+                                    ship.kind,
+                                    &config::get(),
+                                )
+                            }))
                         || api
                             .mobs
                             .player_input(rider)
@@ -1215,12 +1224,7 @@ fn auto_board(
                 return;
             };
             if rider_view.kind & ENTITY_LIVING == 0
-                || !admit_mob(
-                    kind,
-                    body.max[0] - body.min[0],
-                    f64::from(pr.width),
-                    &config,
-                )
+                || !admit_mob(kind, body.max[0] - body.min[0], ship.kind, &config)
                 || !placement::intersects_boarding(
                     &boxes,
                     moddedmc_api::abi::CollisionBox {
@@ -1316,8 +1320,11 @@ fn current_seats(
     Some((seats, driver))
 }
 
-fn admit_mob(kind: &str, width: f64, hull_width: f64, config: &config::Config) -> bool {
-    width < hull_width && config.may_board(kind) && !water_mobs::water_animal(kind)
+fn admit_mob(kind: &str, width: f64, hull_kind: usize, config: &config::Config) -> bool {
+    // Ship.java:712-713 compares entity widths, not the hull's multipart span.
+    ship::carrier_width(hull_kind).is_some_and(|limit| width >= 0. && width < limit)
+        && config.may_board(kind)
+        && !water_mobs::water_animal(kind)
 }
 
 // Cannonable.java:220-242: installing a cannon dismounts the carriage occupant.
@@ -2514,10 +2521,13 @@ moddedmc_api::export_mod!(SmallShips);
 #[test]
 fn automatic_boarding_respects_release_width_and_rider_exclusions() {
     let cfg = config::Config::default();
-    assert!(admit_mob("minecraft:villager", 0.6, 2., &cfg));
-    assert!(!admit_mob("minecraft:villager", 2., 2., &cfg));
-    assert!(!admit_mob("minecraft:ravager", 1., 2., &cfg));
-    assert!(!admit_mob("minecraft:salmon", 0.7, 2., &cfg));
+    for (kind, limit) in [1., 3.5, 3.5, 1., 3.5, 3.5, 3.5].into_iter().enumerate() {
+        assert!(admit_mob("minecraft:villager", 0.6, kind, &cfg));
+        assert!(admit_mob("minecraft:villager", limit - 0.01, kind, &cfg));
+        assert!(!admit_mob("minecraft:villager", limit, kind, &cfg));
+        assert!(!admit_mob("minecraft:ravager", 0.5, kind, &cfg));
+        assert!(!admit_mob("minecraft:salmon", 0.7, kind, &cfg));
+    }
     assert!(
         cfg.driver_entities
             .iter()

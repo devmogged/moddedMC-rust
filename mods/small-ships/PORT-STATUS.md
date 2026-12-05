@@ -168,7 +168,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   passenger seats never acquire control. The policy uses registered mob IDs
   where available. Without a controlling player, living non-player entities
   overlapping the carrier or hull (excluding masts) can board vacant seats;
-  configured NPC drivers may take the helm. Native pre-mount policy, exact
+  configured NPC drivers may take the helm. New automatic and explicit
+  boarding compare rider width with the released carrier width (1 or 3.5
+  blocks), not the multipart hull width, as required by Ship.java:713.
+  Native pre-mount policy, exact
   pushability and modded aquatic classification remain incomplete.
   Vanilla boat slowdown still needs a native boat acceleration/turn hook.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
