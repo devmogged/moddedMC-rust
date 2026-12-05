@@ -392,11 +392,16 @@ a mobile inventory with `/recruits upkeep-entity <source>`, or clear the assignm
 with `/recruits upkeep-clear` (also under the group
 command). Recruits visit the assigned container for food, missing equipment,
 arrows and due wages; each debit is journaled with the recruit state.
-The assignment persists across reloads and is cleared on ownership changes.
+Assignment forces an immediate visit, and ordinary movement orders cancel
+the pending visit without forgetting the destination. Prepaid wages are
+credited before collecting the shortfall, and owners receive supply failure
+messages. The assignment persists across reloads and is cleared on ownership
+changes.
 Single chests, barrels, shulker boxes, droppers, dispensers, chest boats,
 container minecarts, and chested donkeys and mules are supported.
-Double chests, unresolved loot-table containers, vehicles carrying passengers
-and native container animations are not yet supported.
+Single chest visits open the native lid and play its sound for 30 ticks on
+hosts with the viewer extension. Double chests, unresolved loot-table
+containers and vehicles carrying passengers are not yet supported.
 
 The upstream mod has distinct combat classes, ranged projectiles, mounted
 horsemen, inventory/equipment screens, shields, siege devices, army

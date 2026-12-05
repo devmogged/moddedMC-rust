@@ -1,7 +1,12 @@
 //! `moddedmc:containers` v1: vanilla block containers with `NeoForge` `IItemHandler` semantics,
 //! from `InvWrapper`, `SidedInvWrapper` and `VanillaHopperItemHandler` (`NeoForge` 21.1).
 
-use std::{cell::Cell, ffi::c_void, path::Path, sync::Arc};
+use std::{
+    cell::Cell,
+    ffi::c_void,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use moddedmc_api::abi::{self, NO_FACE, Pos, Sink, Str, WorldRef};
 use pumpkin_core::block::entities::{
@@ -14,7 +19,9 @@ use pumpkin_core::{
     world::World,
 };
 use pumpkin_data::{
-    Block, BlockDirection, BlockStateId, block_properties::FurnaceLikeProperties, item::Item,
+    Block, BlockDirection, BlockStateId,
+    block_properties::{ChestLikeProperties, ChestType, FurnaceLikeProperties},
+    item::Item,
     item_stack::ItemStack,
 };
 use pumpkin_inventory::{double::DoubleInventory, inventory::Inventory};
@@ -933,6 +940,63 @@ unsafe extern "C" fn furnace_heat(
     true
 }
 
+// Own exactly one native viewer per inventory while any host lease is active.
+// The retained inventory is the original block entity, not a position that
+// might now refer to another chest.
+static CHEST_VIEWERS: Mutex<Vec<(Arc<dyn Inventory>, u16)>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn open_chest_for(raw: WorldRef, position: Pos, ticks: u16) -> bool {
+    if ticks == 0 || ticks > 200 {
+        return false;
+    }
+    // SAFETY: the caller supplies a live world for this synchronous call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let pos = block_pos(position);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    let block = Block::from_state_id(state);
+    if (block.id != Block::CHEST.id && block.id != Block::TRAPPED_CHEST.id)
+        || ChestLikeProperties::from_state_id(state).r#type != ChestType::Single
+    {
+        return false;
+    }
+    let Some(inventory) = world
+        .get_block_entity(&pos)
+        .and_then(|entity| entity.get_container())
+    else {
+        return false;
+    };
+    let mut viewers = crate::lock(&CHEST_VIEWERS);
+    if let Some((_, remaining)) = viewers
+        .iter_mut()
+        .find(|(existing, _)| Arc::ptr_eq(existing, &inventory))
+    {
+        *remaining = (*remaining).max(ticks);
+    } else {
+        if viewers.len() >= 4096 {
+            return false;
+        }
+        inventory.on_open();
+        viewers.push((inventory, ticks));
+    }
+    true
+}
+
+pub fn tick_chest_viewers() {
+    crate::lock(&CHEST_VIEWERS).retain_mut(|(inventory, remaining)| {
+        *remaining = remaining.saturating_sub(1);
+        if *remaining == 0 {
+            inventory.on_close();
+            false
+        } else {
+            true
+        }
+    });
+}
+
 pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     size: size_of::<abi::ContainersV1>(),
     slots,
@@ -943,6 +1007,7 @@ pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     extract,
     furnace_heat,
     page,
+    open_chest_for,
 };
 
 pub fn commit_journal_insert(

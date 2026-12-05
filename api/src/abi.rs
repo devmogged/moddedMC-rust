@@ -3864,6 +3864,8 @@ pub struct ContainersV1 {
     /// Read at most MAX_CONTAINER_PAGE_SLOTS logical slots, emitting occupied
     /// slot IDs and complete saved stacks. Returns the next slot, or -1 if unavailable.
     pub page: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u32, Sink) -> i32,
+    /// Keep a loaded native single chest open for a bounded number of game ticks.
+    pub open_chest_for: unsafe extern "C" fn(WorldRef, Pos, u16) -> bool,
 }
 
 pub const MAX_CONTAINER_PAGE_SLOTS: u32 = 256;
@@ -3877,9 +3879,10 @@ fn containers_v1_heat_layout() {
     );
     assert_eq!(
         size_of::<ContainersV1>(),
-        offset_of!(ContainersV1, page) + size_of::<usize>()
+        offset_of!(ContainersV1, open_chest_for) + size_of::<usize>()
     );
     assert_eq!(offset_of!(ContainersV1, page), 64);
+    assert_eq!(offset_of!(ContainersV1, open_chest_for), 72);
     assert_eq!(size_of::<FurnaceHeat>(), 10);
 }
 

@@ -393,6 +393,19 @@ fn collect(call: impl FnOnce(abi::Sink) -> bool) -> Option<Vec<u8>> {
 }
 
 impl Containers {
+    /// Present a native chest as open without creating a player menu. Older
+    /// hosts and unsupported or unloaded containers return false.
+    pub fn open_chest_for(self, world: World<'_>, position: Pos, ticks: u16) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainersV1, open_chest_for))
+        else {
+            return false;
+        };
+        // SAFETY: the table extension and the live world borrow are checked.
+        unsafe { ((*api).open_chest_for)(world.raw(), position, ticks) }
+    }
+
     pub fn require_pages(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ContainersV1, page))

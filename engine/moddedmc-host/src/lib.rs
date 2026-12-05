@@ -600,6 +600,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             // gate as Server::tick: skip frozen waits but dispatch the last step
             // even when no further steps remain queued.
             if server.tick_rate_manager.runs_game_elements() {
+                containers::tick_chest_viewers();
                 tick_due(event.tick);
                 content::tick(server, event.tick as u64);
                 beam_wires::tick(server);

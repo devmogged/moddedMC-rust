@@ -459,7 +459,9 @@ Do not report any tests run until their actual output is inspected.
   balance, rather than preferring the chest like the Java code. This
   prevents charging a second time after a journaled debit and interrupted
   visit; the completed debit is already recorded in the recruit's credit.
-  Chest animation remains a gap.
+  A temporary native viewer opens single chests for 30 ticks, using
+  Pumpkin's lid, sound and trapped-chest signal lifecycle without a menu.
+  Overlapping visits extend the lease; older hosts omit the presentation.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the restart-time `FoodBlackList` string
   array in `server.json` (defaults: poisonous potato, spider eye and pufferfish).
@@ -723,8 +725,9 @@ error outputs to prime rather than assuming absent gates are code failures.
   the leader now reverses its route, drops combat targets, and persists its
   retreat flag in the unused high bit of the encoded index. At waypoint zero
   it waits for health recovery rather than immediately cycling back into
-  combat. Commander-directed squad resupply, chest transfers, and enemy-army
-  strength assessment still require host inventory and squad integration.
+  combat. Commander-directed squad resupply and enemy-army strength
+  assessment still require squad integration; individual upkeep chest
+  transfers are implemented independently.
   Unloaded surfaces pause navigation; captain sailing, companion army control
   and the original map rendering are separate gaps.
 

@@ -559,6 +559,11 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
     let Some(slots) = source.slots().filter(|slots| *slots != 0) else {
         return;
     };
+    if let Source::Block(position, _) = source
+        && let Some(containers) = CONTAINERS.get()
+    {
+        let _ = containers.open_chest_for(world, *position, 30);
+    }
     if wages_due(state) {
         // Each extraction journals its credit with the source debit. After
         // a crash or an interrupted visit, only collect the unpaid balance.
