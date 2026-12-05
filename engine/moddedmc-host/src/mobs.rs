@@ -945,7 +945,7 @@ unsafe extern "C" fn mount_stable_seat(raw: EntityRef, rider: EntityRef, seat: u
     {
         return false;
     }
-    crate::entities::start_riding_in_seat(rider, base.entity_id, true, Some(seat))
+    crate::entities::start_riding_in_exact_seat(rider, base, true, seat)
 }
 
 unsafe extern "C" fn stable_passenger_seat(raw: EntityRef, rider: i32) -> i32 {
