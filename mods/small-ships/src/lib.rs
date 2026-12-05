@@ -65,6 +65,7 @@ struct Interfaces {
     controls: native_entity::Controls,
     stacks: ItemStacks,
     block_outputs: moddedmc_api::block_output::BlockOutputs,
+    saved_data: moddedmc_api::saved_data::SavedData,
     displays: BlockDisplays,
     item_displays: stacks::Displays,
     effects: Effects,
@@ -160,6 +161,7 @@ impl Mod for SmallShips {
             WorldExtension::Raycast,
             WorldExtension::BiomeWaterColor,
             WorldExtension::ContentEntityTransaction,
+            WorldExtension::ContentEntityArchiveTransaction,
             WorldExtension::CompareTransition,
             WorldExtension::DescribeState,
         ] {
@@ -215,6 +217,7 @@ impl Mod for SmallShips {
             controls: native_entity::require_controls()?,
             stacks: stacks::require()?,
             block_outputs: moddedmc_api::block_output::require()?,
+            saved_data: moddedmc_api::saved_data::require()?,
             displays: block_displays::require()?,
             item_displays: stacks::require_displays()?,
             effects,
