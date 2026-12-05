@@ -4223,6 +4223,9 @@ fn step_shot(
             });
         }
     }
+    if sweeps.iter().any(breath::Sweep::blocked) {
+        learning::terrain_contact_token(mob, shot.learning_token);
+    }
     if water {
         for sweep in &sweeps {
             sweep.water_contacts(&mut tick.water_contacts);

@@ -106,6 +106,10 @@ impl Sweep {
         offset(self.end, self.start)
     }
 
+    pub(super) fn blocked(&self) -> bool {
+        self.blocker.is_some()
+    }
+
     fn visible_end(&self) -> Vec3 {
         add(
             self.start,
