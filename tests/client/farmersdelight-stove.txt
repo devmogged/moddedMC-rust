@@ -1,0 +1,39 @@
+# Real-client grill model, stored raw food and grill state after restart.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 farmersdelight:stove[facing=north,lit=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":15}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/stove"}
+cmd item replace entity TestClient hotbar.0 with minecraft:beef
+client look_at {"pos":[0.5,100.75,0.5]}
+client-step 10 use {"ticks":1}
+cmd data get block 0 100 0 Inventory.Items[0].id
+expect has the following block data: "minecraft:beef"$
+client screenshot {"name":"stove-raw-food","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":15}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client look_at {"pos":[0.5,100.75,0.5]}
+cmd item replace entity TestClient hotbar.0 with minecraft:flint_and_steel
+client-step 10 use {"ticks":1}
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/stove_on"}
+cmd data get block 0 100 0 Inventory.Items[0].id
+expect has the following block data: "minecraft:beef"$
+client screenshot {"name":"stove-relit","hide_hud":true}
+client assert_no_render_errors
+stop
