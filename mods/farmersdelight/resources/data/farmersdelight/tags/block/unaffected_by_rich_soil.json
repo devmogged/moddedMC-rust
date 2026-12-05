@@ -11,15 +11,9 @@
     "minecraft:big_dripleaf",
     "minecraft:big_dripleaf_stem",
     "minecraft:pink_petals",
-    {
-      "id": "farmersdelight:sandy_shrub",
-      "required": false
-    },
+    "farmersdelight:sandy_shrub",
     "#farmersdelight:mushroom_colonies",
-    {
-      "id": "#farmersdelight:wild_crops",
-      "required": false
-    },
+    "#farmersdelight:wild_crops",
     "#minecraft:tall_flowers"
   ]
 }
