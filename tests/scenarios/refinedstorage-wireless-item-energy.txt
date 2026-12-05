@@ -1,4 +1,4 @@
-# Ordinary wireless batteries are finite, paid only on successful opening and withdrawal.
+# Ordinary wireless batteries are finite; inactive openings also debit up to the available charge.
 # Creative Controller removes network-side FE consumption from this test.
 mods target\mods\refinedstorage.mmc
 start
@@ -32,7 +32,9 @@ wait 0.5
 expect Wireless Grid bound to this Controller
 bot use-item main
 wait 0.5
-expect Wireless item has no energy
+bot expect slot 0 minecraft:air 0
+bot expect slot 48 minecraft:air 0
+bot inventory-close
 cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":12L,Marker:9}] 1
 await Replaced a slot on tester
 bot use 1025 100 1025
@@ -76,7 +78,9 @@ await-cmd 5 following entity data: 0L$ && data get entity tester Inventory[{Slot
 bot inventory-close
 bot use-item off
 wait 0.5
-expect Wireless item has no energy
+bot expect slot 0 minecraft:air 0
+bot expect slot 48 minecraft:air 0
+bot inventory-close
 reject (?i)panicked|\[bot\] error:
 bot quit
 stop

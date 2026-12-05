@@ -64,6 +64,8 @@ wait 1
 bot use-item main
 wait 1
 expect controller unavailable or outside powered transmitter range
+bot expect slot 0 minecraft:air 0
+bot inventory-close
 # The creative upgrade overrides the range, even at the point just rejected.
 cmd tp tester 1025.5 101 1023.5
 await Teleported tester
@@ -114,6 +116,8 @@ wait 1
 bot use-item main
 wait 1
 expect controller unavailable or outside powered transmitter range
+bot expect slot 0 minecraft:air 0
+bot inventory-close
 cmd tp tester 1032.5 101 1025.5
 await Teleported tester
 wait 2
@@ -127,6 +131,8 @@ wait 1
 bot use-item main
 wait 1
 expect controller unavailable or outside powered transmitter range
+bot expect slot 0 minecraft:air 0
+bot inventory-close
 reject (?i)panicked|\[bot\] error:
 bot quit
 stop

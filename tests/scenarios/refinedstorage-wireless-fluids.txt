@@ -95,7 +95,9 @@ await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refineds
 bot inventory-close
 bot use-item off
 wait 0.5
-expect Wireless item has no energy
+bot expect slot 0 minecraft:air 0
+bot expect slot 48 minecraft:air 0
+bot inventory-close
 reject (?i)panicked|\[bot\] error:
 bot quit
 stop

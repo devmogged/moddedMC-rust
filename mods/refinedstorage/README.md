@@ -343,8 +343,10 @@ debit with its task changes; other providers commit independently.
 An exhausted bound Wireless Autocrafting Monitor in range opens an inactive
 view and stays open after its last paid cancellation, hiding the tasks and
 disabling cancellation while empty. Menu identity still requires the exact
-opening item; actions require positive energy. An exhausted Grid still refuses
-opening. Unbound and out-of-range inactive screens remain unsupported.
+opening item; actions require positive energy. Exhausted Grids and unbound or
+unreachable wireless devices open a read-only empty screen with no network
+session or actionable slots. Ordinary devices debit the opening cost up to
+their available charge even when inactive, as in the released watcher logic.
 The receive-only `refinedstorage:item_energy` v1
 service publishes complete stack replacement proposals; consumers need to
 resolve this provider. Create Crafts & Additions Tesla and electrum amulet

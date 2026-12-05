@@ -277,7 +277,7 @@ pub fn rebind(raw: &[u8], binding: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Mark the exact physical item that opened a menu and debit its open cost once.
-pub fn begin(raw: &[u8], id: &str, remote: Remote, required: bool) -> Option<Vec<u8>> {
+pub fn begin(raw: &[u8], id: &str, remote: Remote) -> Option<Vec<u8>> {
     let mut root = if creative(id) {
         let root: Compound = fastnbt::from_bytes(raw).ok()?;
         if root.get("id") != Some(&Value::String(id.into()))
@@ -288,10 +288,8 @@ pub fn begin(raw: &[u8], id: &str, remote: Remote, required: bool) -> Option<Vec
         root
     } else {
         let (mut root, stored, _) = decode(raw, config())?;
-        // The release's Monitor opens even when discharged, displaying an inactive view.
-        if root.get("id") != Some(&Value::String(id.into()))
-            || (required && stored == 0 && id != MONITOR)
-        {
+        // Both released wireless screens can open while discharged.
+        if root.get("id") != Some(&Value::String(id.into())) {
             return None;
         }
         let cost = config().costs[if id == GRID { 0 } else { 2 }];
@@ -514,7 +512,7 @@ mod tests {
         set_stored(&mut root, 12).unwrap();
         let initial = rebind(&fastnbt::to_bytes(&root).unwrap(), &binding).unwrap();
         let remote = Remote::new(40);
-        let opened = begin(&initial, GRID, remote, true).unwrap();
+        let opened = begin(&initial, GRID, remote).unwrap();
         assert_eq!(decode(&opened, DEFAULT).unwrap().1, 7);
         let edit = charge_bytes(
             opened.clone(),
@@ -532,10 +530,12 @@ mod tests {
         let rebound = rebind(&edit.after, &binding).unwrap();
         assert_eq!(decode(&rebound, DEFAULT).unwrap().1, 2);
         assert!(charge_bytes(rebound, remote, GRID, dimension, site, true, None).is_none());
-        let exhausted = begin(&edit.after, GRID, Remote::new(40), true).unwrap();
+        let exhausted = begin(&edit.after, GRID, Remote::new(40)).unwrap();
         assert_eq!(decode(&exhausted, DEFAULT).unwrap().1, 0);
-        assert!(begin(&exhausted, GRID, Remote::new(40), true).is_none());
-        assert!(begin(&exhausted, GRID, Remote::new(40), false).is_some());
+        let remote = Remote::new(40);
+        let reopened = begin(&exhausted, GRID, remote).unwrap();
+        assert!(!active(&reopened, GRID, true));
+        assert!(charge_bytes(reopened, remote, GRID, dimension, site, true, None).is_none());
     }
 
     #[test]
@@ -550,7 +550,7 @@ mod tests {
         set_stored(&mut root, 0).unwrap();
         let initial = rebind(&fastnbt::to_bytes(&root).unwrap(), &binding).unwrap();
         let remote = Remote::new(0);
-        let opened = begin(&initial, MONITOR, remote, true).unwrap();
+        let opened = begin(&initial, MONITOR, remote).unwrap();
         assert!(!active(&opened, MONITOR, true));
         assert!(
             charge_bytes(

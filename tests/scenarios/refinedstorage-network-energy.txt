@@ -86,6 +86,8 @@ await-cmd 5 block data: 0L$ && data get block 1025 100 1025 stored
 bot use-item main
 wait 0.5
 expect controller unavailable or outside powered transmitter range
+bot expect slot 0 minecraft:air 0
+bot inventory-close
 reject (?i)panicked|\[bot\] error:
 bot quit
 stop
