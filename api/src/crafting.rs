@@ -143,6 +143,28 @@ pub struct Finished {
 pub type OnFinish = fn(&Finish<'_>) -> Option<Finished>;
 static ON_FINISH: OnceLock<OnFinish> = OnceLock::new();
 
+fn register_finishers(
+    registry: &mut Registry<'_>,
+    recipes: &[&str],
+    on_finish: OnFinish,
+    register: unsafe extern "C" fn(abi::Reg, abi::Str, abi::CraftingFinishFn) -> i32,
+) -> Result<(), RegistrationError> {
+    ON_FINISH
+        .set(on_finish)
+        .map_err(|_| RegistrationError::DuplicateId)?;
+    for recipe in recipes {
+        // SAFETY: registration handles and the recipe ID are borrowed synchronously.
+        RegistrationError::from_code(unsafe {
+            register(
+                registry.reg,
+                abi::Str::new(recipe.as_bytes()),
+                dispatch_finish,
+            )
+        })?;
+    }
+    Ok(())
+}
+
 unsafe extern "C" fn dispatch_finish(
     recipe: abi::Str,
     grid: *const abi::Str,
@@ -468,20 +490,37 @@ impl Crafting {
             .0
             .upto(offset_of!(abi::CraftingV1, finish_recipe))
             .ok_or(RegistrationError::InvalidDefinition)?;
-        ON_FINISH
-            .set(on_finish)
-            .map_err(|_| RegistrationError::DuplicateId)?;
-        for recipe in recipes {
-            // SAFETY: the size check covers the field; the registry and id are borrowed.
-            RegistrationError::from_code(unsafe {
-                ((&raw const (*table).finish_recipe).read())(
-                    registry.reg,
-                    abi::Str::new(recipe.as_bytes()),
-                    dispatch_finish,
-                )
-            })?;
-        }
-        Ok(())
+        // SAFETY: the size check covers this field.
+        let register = unsafe { (&raw const (*table).finish_recipe).read() };
+        register_finishers(registry, recipes, on_finish, register)
+    }
+
+    pub fn require_packaged_finishers(self) -> Result<(), InterfaceUnavailable> {
+        self.packaged_finishers().map(|_| ())
+    }
+
+    fn packaged_finishers(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, finish_packaged_recipe))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.finish_packaged_recipe",
+                version: 1,
+            })
+    }
+
+    /// Finish exact non-vanilla recipe IDs present in this mod's embedded datapack.
+    pub fn finish_packaged_recipes(
+        self,
+        registry: &mut Registry<'_>,
+        recipes: &[&str],
+        on_finish: OnFinish,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .packaged_finishers()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the size check covers this field.
+        let register = unsafe { (&raw const (*table).finish_packaged_recipe).read() };
+        register_finishers(registry, recipes, on_finish, register)
     }
 
     /// Enable right-clicking the visible result to rotate among genuinely
