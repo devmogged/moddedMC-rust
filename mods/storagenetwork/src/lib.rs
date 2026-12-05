@@ -4,6 +4,7 @@
 
 mod blocks;
 mod cable;
+mod collector;
 mod filter;
 mod inventory;
 mod process;
@@ -158,6 +159,7 @@ impl Mod for StorageNetwork {
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             input: item_input::require()?,
+            collector: collector::Hooks::require()?,
         });
         Ok(())
     }
@@ -270,6 +272,7 @@ impl Mod for StorageNetwork {
         early.menus.on_action(registry, action)?;
         early.interaction.on_use_block(registry, used)?;
         early.interaction.on_use_item(registry, use_remote)?;
+        early.collector.register(registry)?;
         early.content.on_tick(registry, tick)?;
         early
             .content
@@ -308,6 +311,7 @@ struct Early {
     items: Items,
     item_defaults: ItemDefaults,
     input: ItemInput,
+    collector: collector::Hooks,
 }
 static EARLY: OnceLock<Early> = OnceLock::new();
 
