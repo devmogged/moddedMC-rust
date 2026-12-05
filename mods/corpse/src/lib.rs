@@ -16,6 +16,7 @@ use std::{
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
+    block_output::{self, ArchiveDiscard, ArchiveDrops, ArchiveEdit},
     content::{self, Content, ContentEvent, World},
     entities::{self, Entities, EntitiesExtension, EntityChange, SET_MOTION},
     inventory_menu::{self, Actions, MenuKind},
@@ -49,6 +50,8 @@ struct Interfaces {
     death: PlayerDeaths,
     saved: SavedData,
     stacks: ItemStacks,
+    archive_drops: ArchiveDrops,
+    archive_discard: ArchiveDiscard,
 }
 
 #[derive(Clone, Copy)]
@@ -64,6 +67,8 @@ static INTERFACES: OnceLock<Interfaces> = OnceLock::new();
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static ARCHIVE_LOCK: Mutex<()> = Mutex::new(());
 static SPILLING: LazyLock<Mutex<HashSet<[u8; 16]>>> = LazyLock::new(Mutex::default);
+type Expiring = HashMap<usize, HashMap<[u8; 16], i64>>;
+static EXPIRING: LazyLock<Mutex<Expiring>> = LazyLock::new(Mutex::default);
 static INVENTORY_REVISION: AtomicU64 = AtomicU64::new(0);
 type EmptyCache = HashMap<[u8; 16], (u64, bool)>;
 static EMPTY: LazyLock<Mutex<EmptyCache>> = LazyLock::new(Mutex::default);
@@ -89,6 +94,8 @@ impl Mod for Corpse {
             death: player_death::require()?,
             saved: saved_data::require()?,
             stacks: stacks::require()?,
+            archive_drops: block_output::require_archive_drops()?,
+            archive_discard: block_output::require_archive_discard()?,
         });
         settings();
         Ok(())
@@ -253,12 +260,13 @@ fn capture(mut death: Death<'_>) {
 }
 
 fn retry_pending(world: World<'_>, tick: u64, _: &[ContentEvent]) {
-    if !tick.is_multiple_of(20) {
-        return;
-    }
     let Some(&runtime) = RUNTIME.get() else {
         return;
     };
+    expire_queued(runtime, world);
+    if !tick.is_multiple_of(20) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -391,8 +399,15 @@ fn actor_event(event: Event<'_>) -> bool {
             let result = life.tick(empty, policy);
             event.actor.set_data(&actor_data(id, life));
             if result.remove {
-                event.actor.entity.discard();
-            } else if result.is_skeleton != was_skeleton {
+                // Archive discard is admitted only during the serial content tick.
+                EXPIRING
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .entry(event.world.id())
+                    .or_default()
+                    .insert(event.actor.uuid, id);
+            }
+            if result.is_skeleton != was_skeleton {
                 let grave =
                     archive(runtime, event.world, |current| current.get(id).cloned()).flatten();
                 if let Some(grave) = grave {
@@ -601,6 +616,16 @@ fn available(grave: &Grave, dimension: &str) -> bool {
 
 struct Spill([u8; 16]);
 
+impl Spill {
+    fn claim(uuid: [u8; 16]) -> Option<Self> {
+        SPILLING
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(uuid)
+            .then(|| Self(uuid))
+    }
+}
+
 impl Drop for Spill {
     fn drop(&mut self) {
         SPILLING
@@ -610,11 +635,119 @@ impl Drop for Spill {
     }
 }
 
+fn expire_queued(runtime: Runtime, world: World<'_>) {
+    let queued = EXPIRING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&world.id());
+    let (Some(queued), Some(dimension)) = (queued, world.dimension_id()) else {
+        return;
+    };
+    for (uuid, id) in queued {
+        let Some(entity_id) = runtime.interfaces.mobs.by_uuid(world, &uuid) else {
+            continue;
+        };
+        runtime
+            .interfaces
+            .entities
+            .with_entity(world, entity_id, |entity| {
+                expire(runtime, world, dimension, entity, uuid, id);
+            });
+    }
+}
+
+fn expire(
+    runtime: Runtime,
+    world: World<'_>,
+    dimension: &str,
+    entity: entities::Entity<'_>,
+    uuid: [u8; 16],
+    id: i64,
+) -> Option<()> {
+    if runtime.interfaces.mobs.uuid(entity)? != uuid {
+        return None;
+    }
+    let position = entity.view()?.position;
+    let _archive = ARCHIVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let saved = runtime.interfaces.saved;
+    let expected = saved.read(&world, runtime.key)?;
+    let mut replacement: Archive = fastnbt::from_bytes(&expected).ok()?;
+    let grave = replacement.get_mut(id).filter(|grave| {
+        grave.present && grave.dimension == dimension && grave.uuid() == Some(uuid)
+    })?;
+    // An empty timer can be queued right before a player refills the corpse.
+    // Only a still-active force timer may release items from that corpse.
+    if !grave.is_empty() && !force_expiry(runtime, entity) {
+        return None;
+    }
+    let stacks = grave.take_expiry_drops();
+    let retire = grave.is_empty();
+    if retire {
+        grave.finish_spill(position);
+        grave.prune_history(now_millis());
+    }
+    let replacement = fastnbt::to_bytes(&replacement).ok()?;
+    let _spill = Spill::claim(uuid)?;
+    // Loading and unloading can stage a position-only change in memory.
+    // Persist the exact preimage under the same lock as all Corpse writers.
+    if saved.commit(&world, runtime.key, &expected) != Some(true) {
+        return None;
+    }
+    let applied = if retire {
+        runtime.interfaces.archive_discard.discard(
+            world,
+            entity,
+            runtime.key,
+            Some(&expected),
+            |_| Some((replacement, stacks)),
+        )
+    } else {
+        // Each published batch debits these exact slots. The live carrier
+        // keeps the remainder until it can be retired in a later tick.
+        let stacks: Vec<_> = stacks.iter().map(Vec::as_slice).collect();
+        runtime.interfaces.archive_drops.spawn(
+            world,
+            position,
+            &stacks,
+            ArchiveEdit {
+                key: runtime.key,
+                expected: Some(&expected),
+                replacement: &replacement,
+            },
+            None,
+        )
+    };
+    if applied {
+        INVENTORY_REVISION.fetch_add(1, Ordering::Release);
+    }
+    applied.then_some(())
+}
+
+fn force_expiry(runtime: Runtime, entity: entities::Entity<'_>) -> bool {
+    let Some(limit) = settings().life.force_despawn_after else {
+        return false;
+    };
+    runtime
+        .interfaces
+        .actors
+        .data(entity)
+        .and_then(|data| Some(u32::from_le_bytes(data.get(8..12)?.try_into().ok()?)))
+        .is_some_and(|age| age > limit)
+}
+
 fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
     EMPTY
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&event.actor.uuid);
+    // The journaled removal calls Removed synchronously under ARCHIVE_LOCK.
+    if SPILLING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(&event.actor.uuid)
+    {
+        return;
+    }
     let Some(view) = event.actor.entity.view() else {
         return;
     };
@@ -627,14 +760,7 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
         if !grave.can_restore_spill() {
             return None;
         }
-        if !SPILLING
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(event.actor.uuid)
-        {
-            return None;
-        }
-        let spill = Spill(event.actor.uuid);
+        let spill = Spill::claim(event.actor.uuid)?;
         if !current.claim_spill(id, view.position, |claimed| {
             let Ok(bytes) = fastnbt::to_bytes(claimed) else {
                 return Some(false);
