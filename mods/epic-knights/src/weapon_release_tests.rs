@@ -538,6 +538,22 @@ fn weapon_lore_preserves_release_traits_through_two_handed_transition() {
 }
 
 #[test]
+fn lance_lore_precedes_melee_traits() {
+    let (weapon, tier) = weapon_profile("magistuarmory:iron_chivalrylance").unwrap();
+    let Value::List(lines) = weapon_lore(weapon, tier) else {
+        panic!("expected lance lore list");
+    };
+    let expected = [
+        "Used only when riding",
+        "Direct charge strikes may dismount targets",
+        "Charge damage scales with mass and speed",
+    ]
+    .map(|value| map([("text", text(value)), ("color", text("blue"))]));
+    assert_eq!(lines.get(..3), Some(expected.as_slice()));
+    assert!(lines.len() > expected.len());
+}
+
+#[test]
 fn ranged_release_defaults() {
     assert_eq!(
         RANGED_WEAPONS,

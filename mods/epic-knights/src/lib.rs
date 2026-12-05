@@ -284,6 +284,12 @@ fn weapon_lore(profile: catalog::Weapon, tier: catalog::Tier) -> Value {
     let mut line = |value: String, color: &str| {
         lines.push(map([("text", text(value)), ("color", text(color))]));
     };
+    // LanceItem.java:239-247 (10.18): lance instructions precede melee traits.
+    if profile.id == "chivalrylance" {
+        line("Used only when riding".into(), "blue");
+        line("Direct charge strikes may dismount targets".into(), "blue");
+        line("Charge damage scales with mass and speed".into(), "blue");
+    }
     if tier.id == "silver" {
         line(
             format!("Release undead bonus: {}", profile.silver_damage(tier)),
