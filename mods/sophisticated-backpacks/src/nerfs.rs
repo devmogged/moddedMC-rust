@@ -73,6 +73,40 @@ pub(super) fn active_slot(slot: usize) -> bool {
     !config().only_worn_backpack_triggers_upgrades || slot == 38
 }
 
+// BackpackItem.inventoryTick receives an EquipmentSlot for equipment,
+// including the selected main hand and the offhand.
+fn jukebox_tick_slot(only_worn: bool, slot: u32, selected: Option<u32>) -> bool {
+    !only_worn || (36..=40).contains(&slot) || (slot < 9 && selected == Some(slot))
+}
+
+pub(super) fn jukebox_keep_alive(entity: Entity<'_>, id: u64, tier: u8) -> bool {
+    let only_worn = config().only_worn_backpack_triggers_upgrades;
+    // The caller already verified unique physical custody.
+    if !only_worn {
+        return true;
+    }
+    let selected = entity.player_selected_slot();
+    (0..=40).any(|slot| {
+        jukebox_tick_slot(only_worn, slot, selected)
+            && entity
+                .player_inventory_stack(slot)
+                .as_deref()
+                .and_then(single_bag)
+                == Some((id, tier))
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn jukebox_keep_alive_requires_equipment_when_configured() {
+    assert!(jukebox_tick_slot(false, 12, Some(2)));
+    assert!(!jukebox_tick_slot(true, 12, Some(2)));
+    assert!(!jukebox_tick_slot(true, 1, Some(2)));
+    assert!(jukebox_tick_slot(true, 2, Some(2)));
+    assert!(jukebox_tick_slot(true, 38, None));
+    assert!(jukebox_tick_slot(true, 40, None));
+}
+
 pub(super) fn active_carrier(entity: Entity<'_>, id: u64, tier: u8) -> bool {
     !config().only_worn_backpack_triggers_upgrades
         || entity

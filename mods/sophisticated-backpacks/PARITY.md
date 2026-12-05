@@ -91,6 +91,17 @@ Both the extraction and displacement commit together (Backpacks
 RefillUpgradeWrapper.java:162–188; InceptionInventoryHandler.java:45–63,
 108–133). Live verification remains.
 
+Carried jukebox keep-alive admission follows Backpacks
+`BackpackItem.inventoryTick` (352–354): when the worn-only option is
+enabled, equipment slots and the selected main hand tick, ordinary
+inventory does not. The vanilla 26.3 Inventory and EntityEquipment
+bytecode confirms those slot arguments. Manual playback controls are
+unaffected. Sessions refresh after more than five elapsed ticks and
+expire after more than ten without a refresh; the source batches expiry
+in a world-wide ten-tick sweep, while this port expires per session.
+Invalid physical custody still retires playback immediately.
+Live audio timing and placed/linked playback remain unverified.
+
 Advanced jukebox disc capacity is configurable at startup via
 `config/sophisticated-backpacks/jukebox.json` (`{"size":16}`, default 12,
 range 1–16; Core JukeboxUpgradeConfig.java:11; Backpacks Config.java:196).

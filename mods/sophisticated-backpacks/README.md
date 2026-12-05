@@ -94,7 +94,10 @@ The optional encumbrance effect refreshes every 40 ticks for 80 ticks,
 rounds up additional-backpack levels, and caps at level ten. Worn-only
 admission applies to carried automatic upgrade ticks, pickup/magnets,
 refill, and tank/battery processing; manual actions and placed backpacks
-are unaffected. Jukebox playback policy still needs release verification.
+are unaffected. Manual jukebox controls remain available; with the option
+enabled, only equipment slots (including the selected main hand and offhand)
+refresh carried playback. A temporary move into ordinary inventory can
+resume playback before the keep-alive timeout.
 Unknown legacy upgrade-slot items are also extractable. Only a single-item
 Inception stack grants nesting access; malformed stacked upgrades cannot be
 installed.

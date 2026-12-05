@@ -562,6 +562,7 @@ struct Session {
     song: Song,
     index: usize,
     until: u64,
+    last_keep_alive: u64,
 }
 
 type SessionKey = (usize, u64, usize);
@@ -586,6 +587,18 @@ fn retired_sessions(
 }
 
 impl Session {
+    fn keep_alive_due(&self, now: u64) -> bool {
+        now.saturating_sub(self.last_keep_alive) > 5
+    }
+
+    fn keep_alive_expired(&self, now: u64) -> bool {
+        now.saturating_sub(self.last_keep_alive) > 10
+    }
+
+    fn due(&self, now: u64) -> bool {
+        self.keep_alive_due(now) || now >= self.until
+    }
+
     fn matches(&self, state: &Jukebox) -> bool {
         state.playback == Playback::Playing
             && state.active == Some(self.index)
@@ -602,6 +615,20 @@ impl Session {
         host.entities
             .with_entity(world, self.anchor.owner.entity, |entity| {
                 self.anchor.carrier_present(entity)
+            })
+            .unwrap_or(false)
+    }
+
+    fn keep_alive_admitted(&self, world: World<'_>) -> bool {
+        let Some(host) = HOST.get() else { return false };
+        host.entities
+            .with_entity(world, self.anchor.owner.entity, |entity| {
+                self.anchor.owner.matches(entity)
+                    && super::nerfs::jukebox_keep_alive(
+                        entity,
+                        self.anchor.root.0,
+                        self.anchor.root.1,
+                    )
             })
             .unwrap_or(false)
     }
@@ -823,6 +850,7 @@ fn transition(
                 anchor,
                 index: state.active.expect("start selects a disc"),
                 until: now.saturating_add(u64::from(song.ticks)),
+                last_keep_alive: now,
                 song,
             },
         );
@@ -834,12 +862,12 @@ fn transition(
 
 /// Advance completed tracks and stop removed or inaccessible playback.
 pub(super) fn tick(world: World<'_>, now: u64) {
-    // The source sends its keep-alive every five ticks; still process a track
+    // The source sends its keep-alive after more than five elapsed ticks; still process a track
     // finishing between those checks on its exact deadline.
     if !SESSIONS.lock().is_ok_and(|sessions| {
-        sessions.iter().any(|(key, session)| {
-            key.0 == world.id() && (now.is_multiple_of(5) || now >= session.until)
-        })
+        sessions
+            .iter()
+            .any(|(key, session)| key.0 == world.id() && session.due(now))
     }) {
         return;
     }
@@ -855,7 +883,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
     let Some(mut store) = read(world) else { return };
     let keys: Vec<_> = sessions
         .iter()
-        .filter(|(k, session)| k.0 == world.id() && (now.is_multiple_of(5) || now >= session.until))
+        .filter(|(k, session)| k.0 == world.id() && session.due(now))
         .map(|(key, _)| *key)
         .collect();
     for key in keys {
@@ -865,12 +893,22 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         let valid = session.anchor.storage_present(&store, key.1) && session.owner_present(world);
         let state = upgrade(&mut store, key).and_then(|raw| Jukebox::load(raw));
         let matches = state.as_ref().is_some_and(|state| session.matches(state));
+        let admitted = valid && matches && session.keep_alive_admitted(world);
         if valid && matches && now < session.until {
-            session.note(world);
-            continue;
+            if admitted {
+                if let Some(live) = sessions.get_mut(&key) {
+                    live.last_keep_alive = now;
+                }
+                session.note(world);
+                continue;
+            }
+            // A temporarily unequipped carrier may resume before the
+            // release's ten-tick keep-alive timeout.
+            if !session.keep_alive_expired(now) {
+                continue;
+            }
         }
-        if valid
-            && matches
+        if admitted
             && transition(
                 world,
                 session.anchor,
@@ -1088,7 +1126,12 @@ mod tests {
             song: track,
             index: 0,
             until: 100,
+            last_keep_alive: 20,
         };
+        assert!(!session.due(25));
+        assert!(session.due(26));
+        assert!(!session.keep_alive_expired(30));
+        assert!(session.keep_alive_expired(31));
         assert!(session.matches(&state));
         let key = (1, 7, 0);
         let sessions = HashMap::from([(key, session.clone())]);
