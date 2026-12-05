@@ -14,6 +14,7 @@ struct Settings {
     noble_without_villagers: bool,
     disable_noble_spawns: bool,
     disable_golem_override: bool,
+    disable_job_site_release: bool,
     max_village_recruits: Option<u16>,
     profession_block_trades: bool,
     hire_costs: [Option<u16>; 6],
@@ -241,6 +242,10 @@ fn parse(text: &str) -> Option<Settings> {
         pillagers: crate::pillagers::Rules::parse(object)?,
         claims: crate::claims::ClaimConfig::parse(object)?,
         patrols: crate::patrols::PatrolConfig::parse(object)?,
+        disable_job_site_release: match object.get("RecruitTablesPOIReleasing") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
         require_arrows: match object.get("RangedRecruitsNeedArrowsToShoot") {
             Some(value) => value.as_bool()?,
             None => false,
@@ -478,6 +483,10 @@ pub(crate) fn pillagers() -> crate::pillagers::Rules {
 
 pub(crate) fn arrow_cleaning() -> bool {
     SETTINGS.get().is_none_or(|s| !s.disable_arrow_cleaning)
+}
+
+pub(crate) fn release_job_site() -> bool {
+    SETTINGS.get().is_none_or(|s| !s.disable_job_site_release)
 }
 
 const DEFAULT_IMMUNITY_SOURCES: &[&str] = &[

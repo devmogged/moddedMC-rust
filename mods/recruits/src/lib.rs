@@ -137,6 +137,7 @@ impl Mod for Recruits {
             EntitiesExtension::DamageAccepted,
             EntitiesExtension::EntityEvents,
             EntitiesExtension::DisplayName,
+            EntitiesExtension::VillagerPoiRelease,
         ] {
             entities.require_extension(extension)?;
         }

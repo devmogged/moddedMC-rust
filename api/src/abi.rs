@@ -890,7 +890,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_ground_spawn_position), 688);
         assert_eq!(offset_of!(EntitiesV1, clean_grounded_arrows), 696);
         assert_eq!(offset_of!(EntitiesV1, on_hurt_cooldown), 704);
-        assert_eq!(size_of::<EntitiesV1>(), 712);
+        assert_eq!(offset_of!(EntitiesV1, discard_villager), 712);
+        assert_eq!(size_of::<EntitiesV1>(), 720);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2509,6 +2510,8 @@ pub struct EntitiesV1 {
     pub clean_grounded_arrows: unsafe extern "C" fn(WorldRef, u32) -> usize,
     /// Register one global policy per mod for resetting the living entity's hurt cooldown.
     pub on_hurt_cooldown: unsafe extern "C" fn(Reg, HurtCooldownFn) -> i32,
+    /// Discard a vanilla villager and release home/meeting POIs and optionally its job site.
+    pub discard_villager: unsafe extern "C" fn(EntityRef, bool) -> bool,
 }
 
 #[repr(C)]

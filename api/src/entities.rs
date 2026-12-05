@@ -150,6 +150,7 @@ pub enum EntitiesExtension {
     OnGroundSpawnPosition,
     GroundedArrowCleanup,
     HurtCooldown,
+    VillagerPoiRelease,
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -721,6 +722,10 @@ impl Entities {
             EntitiesExtension::HurtCooldown => (
                 std::mem::offset_of!(abi::EntitiesV1, on_hurt_cooldown),
                 "moddedmc:entities.on_hurt_cooldown",
+            ),
+            EntitiesExtension::VillagerPoiRelease => (
+                std::mem::offset_of!(abi::EntitiesV1, discard_villager),
+                "moddedmc:entities.villager_poi_release",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1435,6 +1440,19 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).discard).read())(self.raw) }
+    }
+
+    /// Discard a vanilla villager and release its home and meeting POIs.
+    /// The job site is released only when requested; failed removal leaves POIs alone.
+    pub fn discard_villager(self, release_job_site: bool) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, discard_villager))
+        else {
+            return false;
+        };
+        // SAFETY: the entity is borrowed and the appended slot is size checked.
+        unsafe { ((&raw const (*api).discard_villager).read())(self.raw, release_job_site) }
     }
 
     /// Durably discard this saved root entity and replace the caller's archive.

@@ -1297,7 +1297,8 @@ pub(crate) fn convert_villager(
     };
     let removed = entities
         .with_entity(world, source_id, |villager| {
-            is_villager_type(villager.type_id()) && villager.discard()
+            is_villager_type(villager.type_id())
+                && villager.discard_villager(crate::config::release_job_site())
         })
         .unwrap_or(false);
     if !removed {
@@ -1399,7 +1400,11 @@ pub(crate) fn spawn_natural_replacement(
                 && mob.flags() & ENTITY_ALIVE != 0
                 && mob.vehicle().is_none()
                 && mobs.passengers(mob).is_empty()
-                && mob.discard()
+                && if villager {
+                    mob.discard_villager(crate::config::release_job_site())
+                } else {
+                    mob.discard()
+                }
         })
         .unwrap_or(false);
     if !removed {
