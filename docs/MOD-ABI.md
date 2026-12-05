@@ -197,7 +197,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_food` | v1 | `eat` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
-| `moddedmc:private_mesh` | v1 | `show` |
+| `moddedmc:private_mesh` | v1, v2 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -270,6 +270,22 @@ and translucent with the supplied ARGB tint; no gameplay or collision is implied
 A true host return means a packet was sent to the named loaded player, not that
 the client accepted or rendered it. SDK: `private_mesh::require()`,
 `PrivateMeshes::show/clear`, `Mesh` and `Quad`.
+
+`moddedmc:private_mesh` v2 is a separate two-pointer table with the same
+limits and arguments except that an eight-bit flags field replaces the v1
+first-person boolean. Bit 0 is first-person-only, bit 1 enables world lighting,
+bit 2 requests continuous interpolation over one client tick (50 ms), and
+bit 3 samples paired strip endpoint midpoints instead of individual vertices
+(requires bit 1). Unknown flags are rejected. For crossed strips, vertices
+0/1 and 2/3 are the two endpoint pairs; strips sharing these centerlines receive
+identical light at each end. Missing chunks yield dark samples, not fullbright.
+Interpolate only continuous updates with identical vertex ordering, UVs,
+texture and color. Omit interpolation for discrete placement, snapping to
+another target, or a topology change. The companion also snaps automatically
+when the layout changes, and renewals of identical geometry preserve the
+original interpolation start. V1 is unchanged. SDK:
+`private_mesh::require_v2()`, `PrivateMeshesV2::show/clear`, `WORLD_LIGHT`,
+`STRIP_LIGHT`, `INTERPOLATE`. Both versions share lease keys and expiry.
 
 | Interface | Function | Contract |
 | --- | --- | --- |

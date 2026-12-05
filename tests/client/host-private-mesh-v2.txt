@@ -1,0 +1,58 @@
+# World-lit paired crossed strips: actual submitted light, moving frames,
+# perspective and clear. Use the host-filtered-outline fixture DLL.
+seed 12345
+area -5 145 -7 5 157 7
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -4 148 -6 4 148 6 minecraft:smooth_stone
+cmd fill -4 149 -6 4 156 6 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+live 60000
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_v2"}
+client screen_key {"key":"enter"}
+expect private mesh command 4 passed=true
+client assert_private_mesh {"key":"abi_outline:private_v2","count":1,"expected":{"mesh":{"quads":2,"world_light":true,"strip_light":true},"min_sky_light":15,"max_block_light":0,"paired_strip_light":true}}
+client screenshot {"name":"private-mesh-v2-day","hide_hud":true}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_v2_move"}
+client screen_key {"key":"enter"}
+expect private mesh command 5 passed=true
+client assert_private_mesh {"key":"abi_outline:private_v2","count":1,"expected":{"observed_intermediate":true,"paired_strip_light":true}}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_v2"}
+client screen_key {"key":"enter"}
+expect private mesh command 4 passed=true
+freeze
+# Same fixture enclosed in opaque stone, without any emitted light.
+cmd fill -4 148 -6 4 156 6 minecraft:stone hollow
+live 60000
+client wait_ticks {"ticks":60}
+client wait_chunks
+client assert_private_mesh {"key":"abi_outline:private_v2","count":1,"expected":{"min_sky_light":0,"max_sky_light":0,"max_block_light":0,"paired_strip_light":true}}
+client screenshot {"name":"private-mesh-v2-dark","hide_hud":true}
+freeze
+cmd setblock -2 149 0 minecraft:torch
+live 60000
+client wait_ticks {"ticks":40}
+client assert_private_mesh {"key":"abi_outline:private_v2","count":1,"expected":{"max_sky_light":0,"paired_strip_light":true,"varying_light":true}}
+client screenshot {"name":"private-mesh-v2-torch","hide_hud":true}
+client key_press {"mapping":"key.togglePerspective"}
+client assert_private_mesh {"key":"abi_outline:private_v2","count":0}
+client key_press {"mapping":"key.togglePerspective"}
+client key_press {"mapping":"key.togglePerspective"}
+client assert_private_mesh {"key":"abi_outline:private_v2","count":1}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_v2_clear"}
+client screen_key {"key":"enter"}
+expect private mesh command 6 passed=true
+client assert_private_mesh {"key":"abi_outline:private_v2","count":0}
+client assert_no_render_errors
+freeze
+client disconnect
+stop
