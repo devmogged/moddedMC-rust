@@ -1239,11 +1239,20 @@ unsafe extern "C" fn lookup_mob(
     };
     // SAFETY: the caller supplies a readable UUID for this call.
     let id = Uuid::from_bytes(unsafe { *id });
-    let Ok(_gate) = TRANSFER.try_lock() else {
+    let Ok(transfer) = TRANSFER.try_lock() else {
+        return -1;
+    };
+    let worlds = server.worlds.load();
+    // A tree cannot disappear between two world observations while it is moving.
+    let Some(gates) = worlds
+        .iter()
+        .map(|level| level.try_entity_checkpoint())
+        .collect::<Option<Vec<_>>>()
+    else {
         return -1;
     };
     let mut found = None;
-    for level in server.worlds.load().iter() {
+    for level in worlds.iter() {
         let Some((live, dormant)) = level.entity_uuid_locations(id) else {
             return -1;
         };
@@ -1264,6 +1273,8 @@ unsafe extern "C" fn lookup_mob(
     let Some((status, chunk, dimension)) = found else {
         return 0;
     };
+    drop(gates);
+    drop(transfer);
     // SAFETY: outputs are borrowed for this synchronous call; sink copies bytes.
     unsafe {
         *out_chunk = chunk;
@@ -1392,13 +1403,20 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     if reader.position() != bytes.len() as u64
         || vanilla(saved.get_string("id")?) != Some(carrier)
         || (kind == "minecraft:villager" && saved.child_tags.contains_key("Passengers"))
-        || world
-            .server
-            .upgrade()?
-            .worlds
-            .load()
-            .iter()
-            .any(|level| level.entity_uuid_present_or_unknown(uuid))
+    {
+        return None;
+    }
+    let server = world.server.upgrade()?;
+    let worlds = server.worlds.load();
+    // Hold the absence check through publication so a transfer or a chunk
+    // activation cannot move this UUID past the restore.
+    let _gates = worlds
+        .iter()
+        .map(|level| level.try_entity_checkpoint())
+        .collect::<Option<Vec<_>>>()?;
+    if worlds
+        .iter()
+        .any(|level| level.entity_uuid_present_or_unknown(uuid))
     {
         return None;
     }
