@@ -69,6 +69,8 @@
   "logistics/factory/connections/dotted_west": {"model": {"type": "minecraft:model", "model": "create:block/moddedmc/factory_connections/dotted_west", "tints": [{"type": "minecraft:custom_model_data", "index": 0, "default": 16777215}]}},
   "logistics/factory/connections/dotted_east": {"model": {"type": "minecraft:model", "model": "create:block/moddedmc/factory_connections/dotted_east", "tints": [{"type": "minecraft:custom_model_data", "index": 0, "default": 16777215}]}},
   "logistics/chain/guard": "create:block/moddedmc/chain/guard",
+  "logistics/chain/wheel": "moddedmc:block/empty",
+  "logistics/chain/shaft": "moddedmc:block/empty",
   "logistics/chain/span_1": "create:block/moddedmc/chain/span_1",
   "logistics/chain/span_2": "create:block/moddedmc/chain/span_2",
   "logistics/chain/span_3": "create:block/moddedmc/chain/span_3",

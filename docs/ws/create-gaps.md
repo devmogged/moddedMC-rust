@@ -448,6 +448,24 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   guard is approximate. Exact geometry awaits the shared #926 path; UV
   scrolling and sloped real-client verification remain open.
   Report: `cache/70-chain-guard-light-v1/117cbd3ac0981a04d628c9b06cd0d70b/run-000001a244dc0e0f-4f5c352b5125470c9d648011cc7f050b/report.json`.
+  Follow-up consumer candidate: the released wheel is stationary and the shaft
+  rotates at signed RPM with the Java checkerboard phase. The hash-checked
+  `mods/create/generate_chain_guard.py` converter writes the guard (16 faces),
+  wheel (84 faces) and shaft (7 faces, three texture layers) into ignored
+  `cache/create-chain-meshes.zip`, usable as a local `pack-mod.ps1 -AssetPack`
+  input. No converted release geometry is tracked. The 420-test Create gate,
+  strict Clippy, and fresh/restart chain-span server scenario passed against
+  archive SHA-256 `1FA66C5D7890EB12B5C69C7845965E0A9D30D019482FAA1D57071D7E83D7C8B6`,
+  DLL `F938D77FDAFE70C1E0CCF0F62B194F948FB519BE4DE2C7D3A72DCD370963A90C`,
+  server `D4F8CC0D5588B3630295DFABFFB4745D36017151F8CEB6546C1CAA3C490601AE`.
+  `run/70-chain-parts-mesh-v2/scenario.log` records exact counts, stationary
+  wheel, rotating shaft, reversed RPM, restart and per-endpoint removal;
+  the disconnected survivor stops at quaternion Y 0.19509032. The first
+  run observed the expected zero rotation but failed on the SNBT spelling
+  `0f`; the fixture now accepts that exact zero. Strict graphical mesh
+  observations remain pending. Production local-jar conversion and dynamic
+  strand UV rate/phase are requested on #926; do not merge the candidate
+  as a complete replacement before the pack path and client checks pass.
   Server-owned chain riding follows release strand and loop geometry, motor
   speed and direction, and releases on sneak, loss of a rideable item or link.
   `create-logistics-chain-riding.txt` passed fresh/restart on SHA-256

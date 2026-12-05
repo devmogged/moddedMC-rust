@@ -106,6 +106,60 @@ struct PackageVisual {
     seen: bool,
 }
 
+fn shaft_angle(pos: Pos, tick: u64, rpm: f32) -> f32 {
+    // KineticBlockEntityRenderer.getAngleForBe: render time * RPM * 3/10
+    // plus the transverse checkerboard offset, around the positive Y axis.
+    let stagger = if (pos.x & 1) == (pos.z & 1) { 22.5 } else { 0. };
+    ((tick as f64 * f64::from(rpm) * 0.3 + stagger).rem_euclid(360.) as f32).to_radians()
+}
+
+#[derive(Default)]
+struct ConveyorVisual {
+    wheel: ModelDisplay,
+    shaft: ModelDisplay,
+    previous_speed: Option<f32>,
+    seen: bool,
+}
+
+impl ConveyorVisual {
+    fn tick(&mut self, world: World<'_>, pos: Pos, tick: u64, rpm: f32) {
+        self.seen = true;
+        let pose = ItemDisplay {
+            position: [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5),
+            rotation: [0., 0., 0., 1.],
+            scale: 1.,
+            context: 0,
+            interpolation: 0,
+        };
+        let refresh = tick
+            .wrapping_add(pos.x as u64)
+            .wrapping_add(pos.z as u64)
+            .is_multiple_of(20);
+        let changed = self.previous_speed != Some(rpm);
+        if self.previous_speed.is_none() || refresh {
+            self.wheel
+                .show_exterior(world, "create:moddedmc/parts/logistics/chain/wheel", &pose);
+        }
+        self.previous_speed = Some(rpm);
+        if changed || refresh || rpm != 0. {
+            self.shaft.show_exterior(
+                world,
+                "create:moddedmc/parts/logistics/chain/shaft",
+                &ItemDisplay {
+                    rotation: spin(1, shaft_angle(pos, tick.saturating_add(1), rpm)),
+                    interpolation: 1,
+                    ..pose
+                },
+            );
+        }
+    }
+
+    fn clear(&mut self, world: World<'_>) {
+        self.wheel.clear(world);
+        self.shaft.clear(world);
+    }
+}
+
 impl PackageVisual {
     fn tick(
         &mut self,
@@ -144,6 +198,7 @@ pub(crate) struct PackageVisuals {
     owners: HashSet<Pos>,
     next_id: u64,
     spans: spans::Spans,
+    conveyors: HashMap<Pos, ConveyorVisual>,
 }
 
 impl PackageVisuals {
@@ -177,10 +232,19 @@ impl PackageVisuals {
     pub(super) fn tick(&mut self, world: World<'_>, kinetics: &mut Kinetics, positions: &[Pos]) {
         self.spans.tick(world, kinetics, positions);
         self.owners.clear();
+        let tick = moddedmc_api::tick_count();
         for &pos in positions {
-            let Some(conveyor) = kinetics.get_mut(pos).and_then(|be| be.conveyor.as_mut()) else {
+            let Some(be) = kinetics.get_mut(pos) else {
                 continue;
             };
+            let rpm = be.get_speed();
+            let Some(conveyor) = be.conveyor.as_mut() else {
+                continue;
+            };
+            self.conveyors
+                .entry(pos)
+                .or_default()
+                .tick(world, pos, tick, rpm);
             let reversed = conveyor.reversed;
             for package in &mut conveyor.data.looping_packages {
                 self.project(world, pos, None, reversed, package);
@@ -194,6 +258,14 @@ impl PackageVisuals {
                 }
             }
         }
+        self.conveyors.retain(|_, visual| {
+            if std::mem::take(&mut visual.seen) {
+                true
+            } else {
+                visual.clear(world);
+                false
+            }
+        });
         self.packages.retain(|_, visual| {
             if std::mem::take(&mut visual.seen) {
                 true
@@ -208,6 +280,17 @@ impl PackageVisuals {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shaft_phase_matches_release_speed_and_transverse_parity() {
+        let even = Pos { x: -2, y: 3, z: 0 };
+        let odd = Pos { x: -1, ..even };
+        let degrees = |pos, tick, rpm| shaft_angle(pos, tick, rpm).to_degrees();
+        assert!((degrees(even, 0, 64.) - 22.5).abs() < 0.001);
+        assert!((degrees(odd, 10, 64.) - 192.).abs() < 0.001);
+        assert!((degrees(odd, 10, -64.) - 168.).abs() < 0.001);
+        assert!((degrees(even, 200, 0.) - 22.5).abs() < 0.001);
+    }
 
     #[test]
     fn released_hook_heights_and_reversed_rigging_share_pivot() {

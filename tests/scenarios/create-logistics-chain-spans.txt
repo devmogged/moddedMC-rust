@@ -27,6 +27,10 @@ wait 1
 bot use 3096 100 3090 south main 0.5 0.5 1
 await-cmd 8 block data:.*6, 0, 0 && data get block 3090 100 3090 Connections
 await-cmd 8 create:chain_conveyor.*Speed=64 && kinetics 3096 100 3090
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/wheel"}}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/shaft"}}}]
+await-cmd 8 entity data: 0(?:\.0)?f$ && data get entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3090.5,distance=..0.05,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/wheel"}}}] transformation.left_rotation[1]
+await-cmd 8 entity data: -?0\.[0-9]*[1-9][0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3090.5,distance=..0.05,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/shaft"}}}] transformation.left_rotation[1]
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/guard"}}}]
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_31"}}}]
@@ -43,10 +47,18 @@ botstart tester
 wait 3
 cmd tp tester 3094.5 101 3093.5
 await-cmd 8 create:chain_conveyor.*Speed=-64 && kinetics 3096 100 3090
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/wheel"}}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/shaft"}}}]
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/guard"}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3092.524,y=100.375,z=3089.783,distance=..0.1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]
 cmd setblock 3090 100 3090 minecraft:air
 await-cmd 8 block data: \[\] && data get block 3096 100 3090 Connections
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3090.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/wheel"}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3090.5,y=100.5,z=3090.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/shaft"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3096.5,y=100.5,z=3090.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/wheel"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3096.5,y=100.5,z=3090.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/shaft"}}}]
+await-cmd 8 create:chain_conveyor.*Speed=0 && kinetics 3096 100 3090
+await-cmd 8 entity data: 0\.19509[0-9]*f$ && data get entity @e[type=minecraft:item_display,x=3096.5,y=100.5,z=3090.5,distance=..0.05,limit=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/shaft"}}}] transformation.left_rotation[1]
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/guard"}}}]
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_32"}}}]
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=3093.5,y=100.5,z=3090.5,distance=..4,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/logistics/chain/span_31"}}}]

@@ -53,7 +53,9 @@ pub(crate) fn register(
                 properties: "",
                 physical: "minecraft:stone",
                 model: "create:block/chain_conveyor/block",
-                rotating_model: "create:block/chain_conveyor/wheel",
+                // The release wheel is stationary; the companion displays
+                // the wheel and rotating shaft separately as released OBJ meshes.
+                rotating_model: "",
                 x: 0,
                 y: 0,
                 orientation: [0., 0., 0., 1.],
