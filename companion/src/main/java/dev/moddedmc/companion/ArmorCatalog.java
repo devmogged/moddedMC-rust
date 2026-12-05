@@ -34,7 +34,9 @@ public final class ArmorCatalog {
 
     private static final Identifier EMPTY_SLOT = Identifier.withDefaultNamespace("air");
 
-    public record ItemPart(Identifier model, List<Float> offset, float yaw,
+    public enum Bone { BODY, HEAD, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG }
+
+    public record ItemPart(Identifier model, Bone bone, List<Float> offset, float yaw,
                            List<Float> pivot, float spinX) {}
 
     public record AirBar(String dataKey, int base, int perLevel, Identifier enchantment, int color) {
@@ -118,6 +120,8 @@ public final class ArmorCatalog {
     }
 
     private static Definition parse(JsonObject json, ResourceManager resources) {
+        if (json.has("version") && json.get("version").getAsInt() != 1)
+            throw new IllegalArgumentException("unsupported armor version");
         var items = ids(json, "items");
         var textures = json.has("textures") ? ids(json, "textures") : List.<Identifier>of();
         var itemParts = new ArrayList<ItemPart>();
@@ -126,8 +130,9 @@ public final class ArmorCatalog {
             if (parts.isEmpty() || parts.size() > 16) throw new IllegalArgumentException("invalid armor item parts");
             for (var value : parts) {
                 var part = value.getAsJsonObject();
+                var bone = part.has("bone") ? Bone.valueOf(part.get("bone").getAsString().toUpperCase(Locale.ROOT)) : Bone.BODY;
                 itemParts.add(new ItemPart(Identifier.parse(part.get("model").getAsString()),
-                    vector(part, "offset"), bounded(part, "yaw", 360),
+                    bone, vector(part, "offset"), bounded(part, "yaw", 360),
                     vector(part, "pivot"), bounded(part, "spin_x", 360)));
             }
         }
@@ -138,8 +143,8 @@ public final class ArmorCatalog {
         var used = items.stream().filter(item -> !EMPTY_SLOT.equals(item)).toList();
         if (items.size() != 4 || used.isEmpty() || new HashSet<>(used).size() != used.size() ||
                 (itemParts.isEmpty() && textures.isEmpty()) ||
-                (!itemParts.isEmpty() && (used.size() != 1 || EMPTY_SLOT.equals(items.get(1)) || geometry != null)) ||
-                (!itemParts.isEmpty() && inner != null && textures.isEmpty()) ||
+                (!itemParts.isEmpty() && (used.size() != 1 || geometry != null)) ||
+                (!itemParts.isEmpty() && inner != null && (textures.isEmpty() || EMPTY_SLOT.equals(items.get(1)))) ||
                 textures.stream().anyMatch(texture -> resources.getResource(texture).isEmpty()) ||
                 (inner != null && resources.getResource(inner).isEmpty()) ||
                 (glow != null && resources.getResource(glow).isEmpty()) ||

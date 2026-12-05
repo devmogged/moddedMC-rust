@@ -14,6 +14,7 @@ mod block_displays;
 mod block_entity_presentation;
 mod block_output;
 mod block_tooltips;
+mod client_presentation;
 mod companion;
 mod console;
 mod container_loot;

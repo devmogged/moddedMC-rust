@@ -28,6 +28,7 @@ pub mod block_output;
 pub mod block_physics;
 pub mod block_tooltips;
 pub mod chunks;
+pub mod client_presentation;
 pub mod commands;
 pub mod container_conversion;
 pub mod container_loot;

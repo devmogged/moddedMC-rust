@@ -7633,3 +7633,18 @@ const _: () = {
     assert!(size_of::<NativeScreenState>() == 32);
     assert!(size_of::<NativeScreenV1>() == 24);
 };
+
+pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";
+
+#[repr(C)]
+pub struct ClientPresentationV1 {
+    pub size: usize,
+    pub set_fov: unsafe extern "C" fn(PlayerRef, f32, u16) -> bool,
+    pub set_mob_overlay: unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool,
+    pub update_moving_audio: unsafe extern "C" fn(WorldRef, i32, Str, f32, f32, u32) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(size_of::<ClientPresentationV1>() == 32);
+};
