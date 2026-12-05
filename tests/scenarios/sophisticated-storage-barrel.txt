@@ -72,9 +72,9 @@ bot hotbar 1
 bot dig start 1025 100 1025 north
 wait 1.5
 bot dig finish
-await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:barrel",count:1}}]
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,nbt={Item:{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{storage_break:9}}}}]
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
 reject \[bot\] error:|panicked
 bot quit
 stop

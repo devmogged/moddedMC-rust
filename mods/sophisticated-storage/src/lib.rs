@@ -111,7 +111,7 @@ impl Mod for SophisticatedStorage {
                     id: barrel.id,
                     display_name: barrel.name,
                     entity: barrel.id,
-                    item_model: "minecraft:item/barrel",
+                    item_model: "minecraft:block/barrel",
                     states: &states,
                 },
                 Some(place),
