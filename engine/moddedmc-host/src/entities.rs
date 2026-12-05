@@ -2206,11 +2206,7 @@ unsafe fn discard_journaled_impl(
         };
         // SAFETY: the pure planner and sink borrow only the checkpointed image.
         let accepted = unsafe { plan(ctx, Str::new(record), sink) };
-        if accepted && !result.invalid {
-            Some(result)
-        } else {
-            None
-        }
+        (accepted && !result.invalid).then_some(result)
     })
     .is_some()
 }

@@ -4742,6 +4742,34 @@ pub struct ActorTransactionV2 {
 }
 
 #[repr(C)]
+pub struct ActorTransactionV3 {
+    pub base: ActorTransactionV2,
+    /// Replace an actor payload and archive and queue a batch of native actors.
+    pub compare_publish: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        *const OutputArchiveEdit,
+        *const NativeEntitySpawn,
+        usize,
+    ) -> bool,
+}
+
+#[test]
+fn actor_transaction_v3_layout() {
+    assert_eq!(std::mem::offset_of!(ActorTransactionV3, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(ActorTransactionV3, compare_publish),
+        size_of::<ActorTransactionV2>()
+    );
+    assert_eq!(
+        size_of::<ActorTransactionV3>(),
+        size_of::<ActorTransactionV2>() + size_of::<usize>()
+    );
+}
+
+#[repr(C)]
 pub struct AtomicGiveV1 {
     pub size: usize,
     /// Insert the entire saved stack into a live player's inventory or fail

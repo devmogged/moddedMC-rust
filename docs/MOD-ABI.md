@@ -127,7 +127,7 @@ Calls are the functions in the newest version's table.
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
-| `moddedmc:actor_transaction` | v1, v2 | `compare` |
+| `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
@@ -2276,6 +2276,18 @@ identities, unloaded block entities, external plugin block data and
 contended checkpoints reject the operation. A committed incomplete
 decision stops the host for startup recovery. Spawn-once and unloaded-actor
 ownership are not provided by this interface.
+
+Version 3 appends `compare_publish` to the v2 table (offset 16, size 24 on
+64-bit hosts). Require it with `native_entity::require_actor_publication()`.
+Compare a native interaction actor's exact UUID and opaque payload and one
+registered archive preimage, then replace both and queue 1–64 native actor
+outputs in the same durable journal decision. All outputs have fresh distinct
+UUIDs, nonempty payloads, registered kinds and loaded positions in the same
+world. Source admission retains the root-entity restrictions above (no
+vehicle or serialized passengers). This covers custom projectile actors and
+their machine index, not arbitrary vanilla projectile types. Output records
+are deferred until retirement and published exactly once by UUID; callers
+must not separately spawn outputs or write either source.
 
 `Actors::require_visual` checks the visual extension. `Actor::show_sleeping`
 attaches a stock mannequin or skeleton to an actor.

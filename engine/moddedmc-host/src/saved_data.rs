@@ -3189,6 +3189,25 @@ mod tests {
         }
     }
 
+    struct ActorPublicationDisk {
+        source: ActorPayloadDisk,
+        outputs: Vec<Uuid>,
+    }
+
+    impl Storage for ActorPublicationDisk {
+        fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+            if matches!(target, Target::Entity(id) if self.outputs.contains(id)) {
+                Ok(None)
+            } else {
+                self.source.read(target)
+            }
+        }
+
+        fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+            self.source.apply(edit)
+        }
+    }
+
     #[test]
     #[ignore = "subprocess for actor payload crash injection"]
     #[allow(clippy::unwrap_used, clippy::panic)]
@@ -3197,10 +3216,20 @@ mod tests {
             std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_TRANSFER_ROOT").unwrap());
         let id = Uuid::parse_str(&std::env::var("MODDEDMC_TEST_TRANSFER_ID").unwrap()).unwrap();
         let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture")).unwrap()).unwrap();
-        let mut disk = ActorPayloadDisk {
-            path: root.join("actor.nbt"),
-            target: transfer.edits[0].target.clone(),
-            writes: 0,
+        let mut disk = ActorPublicationDisk {
+            source: ActorPayloadDisk {
+                path: root.join("actor.nbt"),
+                target: transfer.edits[0].target.clone(),
+                writes: 0,
+            },
+            outputs: transfer
+                .edits
+                .iter()
+                .filter_map(|edit| match edit.target {
+                    Target::Publication(id) => Some(id),
+                    _ => None,
+                })
+                .collect(),
         };
         let _ = crate::player_transactions::commit_actor_transfer(
             &root.join("data.nbt"),
@@ -7386,6 +7415,121 @@ mod tests {
             dimension: "world".into(),
             record,
         }
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn actor_index_and_projectile_batch_recover_as_one_decision() -> std::io::Result<()> {
+        let actor = Uuid::new_v4();
+        let target = Target::Entity(actor);
+        let owner = "fixture:machine_index";
+        let source_image = |payload: &[u8]| {
+            let plan = actor_publication_fixture(actor, payload);
+            crate::menu_checkpoint::transfer::entity::encode("world", actor, &plan.record).unwrap()
+        };
+        let before = source_image(b"loaded");
+        let after = source_image(b"spent");
+        let plans = [
+            actor_publication_fixture(Uuid::new_v4(), b"bolt-one"),
+            actor_publication_fixture(Uuid::new_v4(), b"bolt-two"),
+        ];
+        for (boundary, committed) in [
+            ("host_before_transfer_commit", false),
+            ("host_after_transfer_commit", true),
+            ("host_before_transfer_retirement", true),
+        ] {
+            let root = std::env::temp_dir().join(format!("mmc-actor-batch-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let actor_path = root.join("actor.nbt");
+            let mut edits = vec![
+                TransferEdit {
+                    target: target.clone(),
+                    before: Some(before.clone()),
+                    after: Some(after.clone()),
+                },
+                TransferEdit {
+                    target: Target::Archive(owner.into()),
+                    before: Some(b"loaded".to_vec()),
+                    after: Some(b"spent".to_vec()),
+                },
+            ];
+            edits.extend(
+                plans
+                    .iter()
+                    .map(|plan| crate::player_transactions::publication(plan).unwrap()),
+            );
+            let transfer = Transfer {
+                id: Uuid::new_v4(),
+                edits,
+            };
+            persist(&path, &HashMap::from([(owner.into(), b"loaded".to_vec())]))?;
+            std::fs::write(&actor_path, &before)?;
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let child = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::actor_payload_crash_child",
+                ])
+                .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(!child.status.success(), "{child:?}");
+            assert_ne!(child.status.code(), Some(101), "{child:?}");
+            let staged = decode(&std::fs::read(&path)?).unwrap();
+            assert!(
+                plans
+                    .iter()
+                    .all(|plan| !staged.contains_key(&super::drop_key(plan.id().unwrap())))
+            );
+            let mut disk = ActorPublicationDisk {
+                source: ActorPayloadDisk {
+                    path: actor_path,
+                    target: target.clone(),
+                    writes: 0,
+                },
+                outputs: plans.iter().map(|plan| plan.id().unwrap()).collect(),
+            };
+            for _ in 0..2 {
+                saves().remove(&path);
+                assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                assert_eq!(
+                    disk.read(&target),
+                    Ok(Some(if committed {
+                        after.clone()
+                    } else {
+                        before.clone()
+                    }))
+                );
+                let values = decode(&std::fs::read(&path)?).unwrap();
+                assert_eq!(
+                    values[owner],
+                    if committed {
+                        b"spent".to_vec()
+                    } else {
+                        b"loaded".to_vec()
+                    }
+                );
+                assert_eq!(values.len(), if committed { 3 } else { 1 });
+                if committed {
+                    for plan in &plans {
+                        let id = plan.id().unwrap();
+                        assert_eq!(
+                            super::DropPlan::decode(id, &values[&super::drop_key(id)])
+                                .unwrap()
+                                .record,
+                            plan.record
+                        );
+                    }
+                }
+            }
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
     }
 
     #[test]

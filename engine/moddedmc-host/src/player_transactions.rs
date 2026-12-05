@@ -1574,6 +1574,14 @@ pub static ACTOR_TRANSACTIONS_V2: abi::ActorTransactionV2 = abi::ActorTransactio
     compare: compare_actor_with_block,
 };
 
+pub static ACTOR_TRANSACTIONS_V3: abi::ActorTransactionV3 = abi::ActorTransactionV3 {
+    base: abi::ActorTransactionV2 {
+        size: size_of::<abi::ActorTransactionV3>(),
+        compare: compare_actor_with_block,
+    },
+    compare_publish: compare_actor_publish,
+};
+
 struct Edit {
     slot: usize,
     expected: ItemStack,
@@ -3067,6 +3075,43 @@ pub unsafe extern "C" fn set_actor_data_journaled(
     payload: *const abi::ActorPayloadEdit,
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
+    // SAFETY: handles and descriptors are borrowed for the synchronous call.
+    unsafe { actor_archive_publish(raw, actor, uuid, payload, archive, &[]) }
+}
+
+unsafe extern "C" fn compare_actor_publish(
+    raw: WorldRef,
+    actor: EntityRef,
+    uuid: *const [u8; 16],
+    payload: *const abi::ActorPayloadEdit,
+    archive: *const abi::OutputArchiveEdit,
+    outputs: *const abi::NativeEntitySpawn,
+    count: usize,
+) -> bool {
+    if !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&count) || outputs.is_null() {
+        return false;
+    }
+    // SAFETY: the caller provides count borrowed descriptors for this call.
+    unsafe {
+        actor_archive_publish(
+            raw,
+            actor,
+            uuid,
+            payload,
+            archive,
+            std::slice::from_raw_parts(outputs, count),
+        )
+    }
+}
+
+unsafe fn actor_archive_publish(
+    raw: WorldRef,
+    actor: EntityRef,
+    uuid: *const [u8; 16],
+    payload: *const abi::ActorPayloadEdit,
+    archive: *const abi::OutputArchiveEdit,
+    outputs: &[abi::NativeEntitySpawn],
+) -> bool {
     // SAFETY: the handles and descriptors are borrowed for the synchronous call.
     let (Some(world), Some(actor), Some(uuid), Some(payload), Some(archive)) = (unsafe {
         (
@@ -3111,6 +3156,23 @@ pub unsafe extern "C" fn set_actor_data_journaled(
     if before == after || expected == replacement {
         return false;
     }
+    let mut publications = vec![TransferEdit {
+        target: Target::Archive(key),
+        before: expected,
+        after: replacement,
+    }];
+    for settings in outputs {
+        let Some((destination, _, output)) = prepare_journaled_actor(settings) else {
+            return false;
+        };
+        if !std::ptr::eq(world, destination.as_ref())
+            || settings.uuid == *uuid
+            || publications.iter().any(|edit| edit.target == output.target)
+        {
+            return false;
+        }
+        publications.push(output);
+    }
     durable_actor_compare(
         world,
         actor,
@@ -3122,11 +3184,7 @@ pub unsafe extern "C" fn set_actor_data_journaled(
         None,
         None,
         None,
-        vec![TransferEdit {
-            target: Target::Archive(key),
-            before: expected,
-            after: replacement,
-        }],
+        publications,
     )
     .is_some()
 }
