@@ -1318,6 +1318,7 @@ and the handler receives the item id. Require the table with
   the animation and leaves the combat decision to the caller.
 - `on_blocking_hit(reg, id, defending_mob, callback)` (offset 152) runs after native hand, delay, direction, pierce and damage-type checks. It reports the original damage, blocked amount, durability cost, attacker, direct source, and native disable duration. A matching owned mob handler takes precedence over a matching owned item handler. The callback can reduce the blocked amount and set nonnegative wear. Native code applies wear and disable to the original hand after it returns. The handler may update mod-owned policy state. It must leave native equipment and damage untouched.
 - `attack_strength(entity)` (offset 160) reports the player?s native attack charge from zero to one at zero interpolation. Invalid and non-player handles return -1.
+- `damage_active_shield(entity, amount)` (offset 168) checks a player's live active hand and shield-blocking component, awards the shield-use statistic and applies native durability damage to that hand. It synchronizes or clears active use after wear or breakage. Require `Equipment::require_damage_active_shield` at startup.
 - `living_use_details(entity)` (offset 144) returns the same active-hand flags, elapsed ticks, remaining ticks and dominant-arm preference. Idle timers are zero.
 - `living_use_state(entity)` (offset 112): `-1` for invalid or nonliving,
   `0` for idle, `1` for main hand or `2` for offhand. Bit `4` reports

@@ -254,6 +254,14 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                                         source_view.position,
                                         v.position,
                                     );
+                                } else if let Some(assigned) = ai.target(e) {
+                                    // Java damages the stradpole's assigned player target,
+                                    // which need not be the entity intercepted by the shot.
+                                    es.with_entity(world, assigned, |holder| {
+                                        if let Ok(equipment) = moddedmc_api::equipment::require() {
+                                            equipment.damage_active_shield(holder, 4);
+                                        }
+                                    });
                                 }
                                 s.launched = false;
                             }
@@ -355,6 +363,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     mobs::require_fish_buckets()?.require_lava()?;
+    moddedmc_api::equipment::require()?.require_damage_active_shield()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {

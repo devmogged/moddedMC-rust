@@ -7322,6 +7322,8 @@ pub struct EquipmentV1 {
     pub on_blocking_hit: unsafe extern "C" fn(Reg, Str, bool, BlockingHitFn) -> i32,
     /// Native zero-partial-tick attack strength, or -1 for an invalid player.
     pub attack_strength: unsafe extern "C" fn(EntityRef) -> f64,
+    /// Damage a player's live shield-capable active hand using native item wear.
+    pub damage_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
 }
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
@@ -7418,7 +7420,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, living_use_details), 144);
         assert_eq!(offset_of!(EquipmentV1, on_blocking_hit), 152);
         assert_eq!(offset_of!(EquipmentV1, attack_strength), 160);
-        assert_eq!(size_of::<EquipmentV1>(), 168);
+        assert_eq!(offset_of!(EquipmentV1, damage_active_shield), 168);
+        assert_eq!(size_of::<EquipmentV1>(), 176);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);

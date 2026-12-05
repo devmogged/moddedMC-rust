@@ -56,7 +56,52 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     living_use_details,
     on_blocking_hit,
     attack_strength,
+    damage_active_shield,
 };
+
+unsafe extern "C" fn damage_active_shield(raw: abi::EntityRef, amount: u32) -> bool {
+    // SAFETY: the entity handle is live for the current call.
+    let (Some(player), Ok(amount)) = (
+        (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player),
+        i32::try_from(amount),
+    ) else {
+        return false;
+    };
+    let living = &player.living_entity;
+    let Some(hand) = active_hand(living) else {
+        return false;
+    };
+    let held = player.inventory.get_stack_in_hand(hand);
+    if held.is_empty()
+        || held
+            .get_data_component::<pumpkin_data::data_component_impl::BlocksAttacksImpl>()
+            .is_none()
+        || !lock(&living.item_in_use)
+            .as_ref()
+            .is_some_and(|active| held.are_items_and_components_equal(active))
+    {
+        return false;
+    }
+    player.increment_stat(
+        pumpkin_data::statistic::StatisticCategory::Used,
+        i32::from(held.item.id),
+        1,
+    );
+    let slot = if hand == Hand::Left {
+        EquipmentSlot::OFF_HAND
+    } else {
+        EquipmentSlot::MAIN_HAND
+    };
+    if player.damage_item_in_slot(&slot, amount) {
+        let updated = player.inventory.get_stack_in_hand(hand);
+        if updated.is_empty() || updated.item.id != held.item.id {
+            living.clear_active_hand();
+        } else {
+            *lock(&living.item_in_use) = Some(updated);
+        }
+    }
+    true
+}
 
 unsafe extern "C" fn attack_strength(raw: abi::EntityRef) -> f64 {
     // SAFETY: the entity handle is live for the current call.
