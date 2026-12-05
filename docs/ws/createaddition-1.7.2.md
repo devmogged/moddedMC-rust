@@ -171,6 +171,44 @@ restart on the reduced Create diagnostic (SHA-256
 Log: run/additions-digital-diagnostic-v1/scenario.log, shared server tree
 fe0f15903b14, port 25610. At that checkpoint full-pack acceptance was blocked by #170.
 
+Digital adapter actual-client follow-up: `tests/client/createaddition-digital-adapter.txt`
+v5 passed 54/54 using the verified relay v2 full Create/Additions artifacts
+(source `47942296e`, engine `c4f6caecc510`). Survival placement consumes one
+item, reconnect preserves the model, sustained diamond pickaxe input removes
+the block and movement recovers exactly one adapter. All three captures inspected:
+textured cube, continuous floor and matching inventory icon; restart daylight
+differs. Zero render diagnostics. The 45-tick mining attempt failed; the longer
+retry exceeded the default request deadline. A 170-tick input with 60-second
+request timeout passed without changing the block or drop assertions. Exact
+mining duration, Display Link glyphs and optional ComputerCraft remain open.
+Server SHA256 `BC49111FEA7B9C43706E3A7A2721E3677C105B00FB395D8F7389F952B4204DDF`,
+Create `15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A`,
+Additions `524A36B229695FF46CCF8E10737F68005EDE722002B0F68BC56F397A575C8536`.
+Report and captures `cache/ca-render-final/evidence/digital-adapter-v5/`;
+run `237073b15ac7bef00b3e94503f515c65/run-000001a244fc40da-ca8bf478151841bb98d8bc2c2ec85802`.
+
+Digital adapter Display Link: retained the compatible, verified #2044 server
+and Create/Additions packs identified above. The released 1.7.2 adapter
+initializes sixteen transient empty text lines. Actual client scenario
+`tests/client/createaddition-digital-display.txt` v4 passed 81/81, including
+real survival binding, placement/debit, the native dialog's second-line choice,
+strict empty-component checks for rows 2–4 with row 1 preserved, restart and
+clearing a newly edited row after 240 server ticks. Four screenshots inspected:
+the second choice is visibly focused; the two sign frames show only the
+unchanged first line. The shared Display Link uses a generic dialog rather than
+the released Create GUI (#71). No optional ComputerCraft claim.
+Headless `tests/scenarios/ws4-createaddition-digital-display.txt` v2 also
+passed with anchored empty-component assertions and verified nonempty preimages.
+The earlier v1 headless regex matched escaped quotes in a nonempty message;
+its final refresh check was not valid. The strengthened v2 and graphical v4
+both observe the actual cleared component after the nonempty edit.
+Graphical v1–v3 were blocked before startup by the machine-wide client slot.
+Harness SHA256 `7E6331B92873FD54ED843FAC80322C4E5422A0552411230378070A2AF85924F1`,
+bot `FAF21175921FEBD3570E4C73DFD0E42F33F53BDDC8C09883AC6652ED04CCA5D7`,
+companion `CA2516FEB7DEFABA3BA8F9D62E180ADD830E2FB98334A324153FB5B2B9059EF1`.
+Compact evidence `cache/ca-render-final/evidence/digital-display-v4/`;
+run `8b8cabbaa8c20d63cd658f34ceeba6ba/run-000001a2454814e9-76a8ee6875a24e6caf06e11865ab99fd`.
+
 Full-package servo crafting checkpoint: the exact 1.7.2 JAR recipe uses a
 mechanical bearing, electric motor and electron tube. On a6e76c6c, the gated
 workspace library tests, Additions strict Clippy and development packaging passed.
