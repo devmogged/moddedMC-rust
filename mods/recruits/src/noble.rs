@@ -184,8 +184,8 @@ impl Trader {
         }
         let mut counts = [0u32; 2 * TRADE_CLASSES];
         if extended {
-            for (count, bytes) in counts.iter_mut().zip(raw[5..].chunks_exact(4)) {
-                *count = u32::from_le_bytes(bytes.try_into().ok()?);
+            for (count, bytes) in counts.iter_mut().zip(raw[5..].as_chunks::<4>().0) {
+                *count = u32::from_le_bytes(*bytes);
             }
         } else {
             for (count, byte) in counts.iter_mut().zip(&raw[5..]) {
