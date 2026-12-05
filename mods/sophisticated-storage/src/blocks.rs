@@ -131,7 +131,7 @@ pub(crate) const STORAGE: &[Storage] = &[
     ),
 ];
 
-const CHEST_SHAPE: &[ShapeBox] = &[ShapeBox {
+pub(crate) const CHEST_SHAPE: &[ShapeBox] = &[ShapeBox {
     min: [1, 0, 1],
     max: [15, 14, 15],
 }];
