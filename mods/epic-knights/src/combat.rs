@@ -6,7 +6,7 @@ use crate::{
 };
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    content::World,
+    content::{self, World, WorldExtension},
     effects::{self, EffectCategory, EffectModifier, EffectModifierOperation},
     entities::{EntitiesExtension, Entity},
     equipment,
@@ -32,6 +32,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_blocking_hurt()?;
     equipment::require()?.require_blocking_use_duration()?;
     equipment::require()?.require_player_attack_aimed()?;
+    content::require()?.require_extension(WorldExtension::Random)?;
     let entities = moddedmc_api::entities::require()?;
     entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
@@ -375,7 +376,7 @@ fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f3
 }
 
 fn blocking_hurt(
-    _world: World<'_>,
+    world: World<'_>,
     item: &str,
     target: Entity<'_>,
     attacker: Option<Entity<'_>>,
@@ -401,7 +402,9 @@ fn blocking_hurt(
             !explosion
                 && direct
                 && (config.disable_randomized_parrying
-                    || parry_succeeds(weapon.weight, direct, rand::random_range(0..18))),
+                    || world
+                        .random_int(18)
+                        .is_some_and(|roll| parry_succeeds(weapon.weight, direct, roll as u8))),
         )
     } else {
         return 0;
@@ -652,6 +655,10 @@ fn before_hit(
             return 0.0;
         }
     }
+    let dismount = impulse.is_some()
+        && world
+            .random_double()
+            .is_some_and(|roll| roll > if AUTOMATIC_CHARGE.get() { 1.0 } else { 0.0 });
     if victim_blocks_with_medieval_item(target) {
         return damage;
     }
@@ -663,7 +670,13 @@ fn before_hit(
             tier,
             lance_max_damage(held.as_ref(), weapon.durability(tier)),
             bonus,
-            rand::random::<f64>(),
+            if target.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0
+                || armor >= 9.0 * (tier.bonus + 1.0)
+            {
+                world.random_double().unwrap_or(0.0)
+            } else {
+                0.0
+            },
         )
     } else {
         0
@@ -675,7 +688,7 @@ fn before_hit(
         tier: tier.id,
         impulse,
         lance_wear,
-        dismount: !AUTOMATIC_CHARGE.get(),
+        dismount,
     }));
     damage
 }
@@ -706,7 +719,7 @@ fn causing_hit(
         apply_lance_impact(world, item, attacker, target, damage);
     }
     if halberd_dismount(weapon, target.vehicle().is_some(), scale, || {
-        rand::random_range(0..20)
+        world.random_int(20).unwrap_or(0) as u8
     }) {
         target.stop_riding();
     }

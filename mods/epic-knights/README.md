@@ -152,7 +152,9 @@ recipes or additional equipment.
   secondary damage sources before the original hit continues.
   Halberd dismount rolls use a uniform integer from 0 through 19 scaled by
   incoming damage relative to the active built-in weapon damage modifier.
-  The mod uses its own random generator rather than the world's seeded stream.
+  Combat, monster equipment and native ranged sound pitch use the shared
+  world-seeded Java-compatible gameplay stream. Other vanilla randomness and
+  restart persistence of the stream are not yet synchronized with Java.
   Active medieval shields and blocking weapons take precedence over attacker
   special effects, as in CommonEvents.java:77-92. Vanilla shields do not.
   Laceration applies the server-side max-health modifier for its calculated

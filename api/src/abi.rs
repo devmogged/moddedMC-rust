@@ -1829,6 +1829,10 @@ pub struct BlockWorldV1 {
     ) -> bool,
     /// Minimum build Y of the live dimension; i32::MIN for an invalid world.
     pub min_y: unsafe extern "C" fn(WorldRef) -> i32,
+    /// Java-compatible world gameplay RNG; invalid bound or world returns -1.
+    pub random_int: unsafe extern "C" fn(WorldRef, i32) -> i32,
+    /// World gameplay RNG in [0, 1); NaN for an invalid world.
+    pub random_double: unsafe extern "C" fn(WorldRef) -> f64,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1966,7 +1970,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, min_y) + size_of::<usize>()
+            offset_of!(BlockWorldV1, random_double) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(

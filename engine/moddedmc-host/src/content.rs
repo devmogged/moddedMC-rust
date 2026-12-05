@@ -251,7 +251,21 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     place_block_item_journaled,
     place_block_item_plan_journaled,
     min_y,
+    random_int,
+    random_double,
 };
+
+unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }
+        .and_then(|world| world.next_gameplay_int(bound))
+        .unwrap_or(-1)
+}
+
+unsafe extern "C" fn random_double(raw: WorldRef) -> f64 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }.map_or(f64::NAN, |world| world.next_gameplay_double())
+}
 
 unsafe extern "C" fn min_y(raw: WorldRef) -> i32 {
     // SAFETY: the caller borrows the world for this call.
