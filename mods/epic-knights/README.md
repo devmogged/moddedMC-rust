@@ -169,6 +169,9 @@ recipes or additional equipment.
   a positive two-handed penalty marker, regardless of saved attribute overrides
   (MedievalWeaponItem.java:84-87,110-122,156-165). The SDK has no access to the
   world's seeded random stream, so the mod uses its own random generator.
+  Active medieval shields and blocking weapons take precedence over attacker
+  special effects, as in CommonEvents.java:77-92. Vanilla shields do not
+  suppress those effects through this rule.
   The player hit hooks do not expose
   nonplayer attackers. Laceration lasts for its calculated duration: the
   released effect inherits MobEffect.shouldApplyEffectTickThisTick (false in
