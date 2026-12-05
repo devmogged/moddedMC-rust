@@ -1,0 +1,93 @@
+# Servo redstone, manual survival assembly, and persisted nonaxial contraption.
+seed 12345
+area -8 96 -8 10 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 10 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 10 110 8 minecraft:air
+cmd setblock 0 100 0 createaddition:servo_motor[facing=up,powered=false,roll=0]
+cmd setblock 0 101 0 minecraft:slime_block
+cmd setblock 0 102 0 minecraft:cobblestone
+cmd setblock 0 100 -1 createaddition:creative_energy
+tick 40
+cmd data get block 0 100 0 servo_active
+expect following block data: 1b$
+client join
+client wait_resource_pack
+client camera {"pos":[2.5,100,2.5],"yaw":135,"pitch":-8}
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"servo-before","hide_hud":true}
+cmd setblock 1 100 0 minecraft:redstone_block
+tick 5
+cmd data get block 0 100 0 Running
+expect following block data: 1b$
+cmd data get block 0 100 0 TargetAngle
+expect following block data: 90(?:\.0)?f$
+client screenshot {"name":"servo-positive-moving","hide_hud":true}
+tick 40
+cmd data get block 0 100 0 Running
+expect following block data: 0b$
+cmd execute if block 0 102 0 minecraft:cobblestone
+expect Test passed
+cmd setblock 1 100 0 minecraft:air
+tick 20
+cmd setblock -1 100 0 minecraft:redstone_block
+tick 5
+cmd data get block 0 100 0 Running
+expect following block data: 1b$
+cmd data get block 0 100 0 TargetAngle
+expect following block data: -90(?:\.0)?f$
+tick 40
+cmd data get block 0 100 0 Running
+expect following block data: 0b$
+cmd execute if block 0 102 0 minecraft:cobblestone
+expect Test passed
+cmd setblock -1 100 0 minecraft:air
+tick 20
+cmd setblock 0 101 1 minecraft:cobblestone
+client camera {"pos":[2.5,100,0.5],"yaw":90,"pitch":20}
+client look_at {"pos":[0.99,100.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+tick 20
+cmd data get block 0 100 0 Running
+expect following block data: 1b$
+cmd execute if block 0 101 1 minecraft:air
+expect Test passed
+client camera {"pos":[2.5,100,2.5],"yaw":135,"pitch":-8}
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"servo-manual-assembled","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[2.5,100,2.5],"yaw":135,"pitch":-8}
+tick 40
+cmd data get block 0 100 0 Running
+expect following block data: 1b$
+cmd execute if block 0 101 1 minecraft:air
+expect Test passed
+client screenshot {"name":"servo-restored-assembled","hide_hud":true}
+client camera {"pos":[2.5,100,0.5],"yaw":90,"pitch":20}
+client look_at {"pos":[0.99,100.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+tick 20
+cmd data get block 0 100 0 Running
+expect following block data: 0b$
+cmd execute if block 0 101 1 minecraft:cobblestone
+expect Test passed
+client camera {"pos":[2.5,100,2.5],"yaw":135,"pitch":-8}
+client screenshot {"name":"servo-restored-blocks","hide_hud":true}
+client assert_no_render_errors
+stop
