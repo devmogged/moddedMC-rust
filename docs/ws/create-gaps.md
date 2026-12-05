@@ -414,7 +414,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `create-logistics-frogport-goggles.txt` passed fresh/restart on SHA-256
   `1D0BF8E3C483814BB8CA584FDBD0352B76721EBBCAEB3FD54734108EF860E807`:
   exact decoration, one retained item, head-slot equip, restart and display
-  cleanup. Shared hover overlay (#563) and actual worn model remain pending.
+  cleanup. The real-client `tests/client/create-logistics-frogport-goggles.txt`
+  passed 73/73 with archive SHA-256
+  `F498A02C39FE22B55ACF17CF5F86362BBDA7B084C432E1CD12ECADBD57CAC4FE`
+  and integrated server SHA-256
+  `D4F8CC0D5588B3630295DFABFFB4745D36017151F8CEB6546C1CAA3C490601AE`.
+  The base, body and both head variants have extracted skylight 15 before
+  and after restart, and removal leaves no displays. The five inspected
+  captures show the textured base and decorated head; the equipped item is
+  retained in the head slot but worn geometry still needs parity work.
+  Report: `cache/70-frogport-integrated-v3/24ffeede08e3f30129ae2933b780589a/run-000001a244bff8ac-4aa075852c194f5a8f8795bd3a209a14/report.json`.
+  Shared hover overlay and actual worn model are separate checks.
   Chain packages now have independent transient body and rigging displays,
   with release loop/straight positioning, spring sway, and reversed rigging.
   Runtime identities follow packages between conveyors without changing the
