@@ -76,7 +76,7 @@ impl Plan {
             return None;
         }
         let worlds = server.worlds.load_full();
-        let (key, local) = resolve_world(&worlds, anchor, &anchor.dimension.minecraft_name)?;
+        let (key, local) = resolve_world(&worlds, anchor, anchor.dimension.minecraft_name)?;
         if !std::ptr::eq(anchor, local.as_ref()) {
             return None;
         }
