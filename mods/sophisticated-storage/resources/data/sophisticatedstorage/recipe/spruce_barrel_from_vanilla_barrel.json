@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:barrel",
+    "minecraft:lever"
+  ],
+  "result": {
+    "id": "sophisticatedstorage:barrel",
+    "count": 1
+  }
+}
