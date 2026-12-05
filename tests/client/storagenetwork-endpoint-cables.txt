@@ -17,12 +17,16 @@ cmd setblock 1 151 0 storagenetwork:import_filter_kabel
 cmd setblock 2 151 0 storagenetwork:export_kabel
 cmd setblock 3 151 0 storagenetwork:process_kabel
 cmd fill -3 151 1 3 151 1 minecraft:barrel
+# A solid non-network neighbor must not expose a cable arm.
+cmd setblock 7 151 0 minecraft:stone
 cmd setblock 6 151 0 storagenetwork:export_kabel
 # Enclose the waterlogging fixture so fluid cannot move the camera player.
 cmd fill 8 150 -1 10 152 1 minecraft:stone
 cmd setblock 9 151 0 storagenetwork:export_kabel[waterlogged=true]
 tick 10
 cmd execute if block -2 151 0 storagenetwork:storage_kabel[west=cable,east=cable,south=inventory] if block 3 151 0 storagenetwork:process_kabel[west=cable,south=inventory]
+expect ^Test passed$
+cmd execute if block 6 151 0 storagenetwork:export_kabel[east=none,west=none]
 expect ^Test passed$
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
@@ -35,6 +39,7 @@ client assert_model {"pos":[0,151,0],"expected":"storagenetwork:block/native_imp
 client assert_model {"pos":[1,151,0],"expected":"storagenetwork:block/native_importfilter_56"}
 client assert_model {"pos":[2,151,0],"expected":"storagenetwork:block/native_export_56"}
 client assert_model {"pos":[3,151,0],"expected":"storagenetwork:block/native_process_24"}
+# This isolated cable is next to stone and has no exposed arm.
 client assert_model {"pos":[6,151,0],"expected":"storagenetwork:block/native_export_0"}
 client screenshot {"name":"released-cable-families","hide_hud":true}
 client camera {"pos":[6.5,150,-2.5],"yaw":0,"pitch":1}
