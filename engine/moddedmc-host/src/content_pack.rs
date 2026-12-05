@@ -2184,6 +2184,9 @@ impl Pack {
             .map(|(carrier, _)| carrier)
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
+        let mut logical_states = BTreeMap::new();
+        let mut logical_shapes = Vec::new();
+        let mut logical_shape_indices = BTreeMap::new();
         let mut liquids = Vec::new();
         for block in blocks
             .iter()
@@ -2208,9 +2211,50 @@ impl Pack {
                         .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
                         .collect(),
                 );
+                // A shape belongs to a logical state, not its projected wire carrier.
+                // The full-cube fallback remains valid when both shapes are full cubes.
+                let outline: ShapeBoxes = state
+                    .get_block_selection_shapes()
+                    .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+                    .collect();
+                let collision: ShapeBoxes = state
+                    .get_block_collision_shapes()
+                    .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+                    .collect();
+                if outline.len() <= 32
+                    && collision.len() <= 32
+                    && outline.iter().chain(&collision).all(|b| {
+                        b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
+                            && (0..3).all(|i| b[i] < b[i + 3])
+                    })
+                    && (outline.as_slice() != [FULL_CARRIER_BOX]
+                        || collision.as_slice() != [FULL_CARRIER_BOX])
+                {
+                    let shape = serde_json::json!({
+                        "outline": outline,
+                        "collision": collision
+                    });
+                    let index = *logical_shape_indices
+                        .entry(serde_json::to_string(&shape)?)
+                        .or_insert_with(|| {
+                            let index = logical_shapes.len();
+                            logical_shapes.push(shape);
+                            index
+                        });
+                    logical_states.insert(
+                        state.id.as_u32(),
+                        [usize::from(entry.carrier.as_u16()), index],
+                    );
+                }
             }
         }
         let shapes = shapes.finish();
+        if !logical_states.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/logical_block_shapes.json",
+                &serde_json::json!({"shapes": logical_shapes, "states": logical_states}),
+            )?;
+        }
         if !shapes.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/carrier_shapes.json",
