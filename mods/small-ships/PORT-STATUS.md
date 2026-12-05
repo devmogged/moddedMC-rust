@@ -76,8 +76,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Exact dockyard crash/restart testing remains pending.
   Individual cannon slots now support paid installation and timed removal,
   returning one cannon at the yard. The dockyard supports a free rename
-  from the held name tag and reset to the hull name. Arbitrary text entry
-  requires a companion menu text input. Cannon installation is exclusive to
+  from the held name tag and reset to the hull name. The companion's existing
+  token-validated text editor supports free names up to 21 UTF-16 units;
+  renaming is also allowed during the selected ship's own yard service.
+  Cannon installation is exclusive to
   paid dockyard jobs; using a held cannon aboard no longer fits it.
   Individual shield anchors, staff/sail banners and sail dye now support timed
   dockyard work using the selected inventory slot. Removed shields and banners
@@ -89,7 +91,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   main-inventory slot independently, including different component-bearing
   stacks, and aggregates repeated uses of the same slot into one exact debit.
   An expired service lease remains reserved while its yard is unloaded or
-  still holds the matching unfinished job. Sail banner rendering, arbitrary text input
+  still holds the matching unfinished job. Sail banner rendering
   and cross-mod shield registration remain unavailable.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
