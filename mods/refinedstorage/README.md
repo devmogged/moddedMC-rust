@@ -394,8 +394,11 @@ exactly one digital resource even with a stack upgrade. Occupied targets do
 not debit storage; unsupported placement plans fail without consuming an item.
 The placement and crash scenarios cover repeated placement, restart and all
 three transfer journal crash boundaries, including both halves of a door.
-The host also supports exact component-bearing barrel and shulker placement;
-the Constructor graphical component-bearing regression remains to be run.
+The host also supports exact component-bearing barrel and shulker placement.
+The Constructor real-client complex placement scenario passed 93/93 steps:
+both door halves, blocked placement without debit, and a named barrel with
+seven diamonds in slot 5, including restart persistence. All three screenshots
+were inspected on engine 5390dc5ea.
 Fluid placement and fireworks are still pending. Constructor task results
 have separate stock-menu indicators for resource missing, autocrafting started
 or already running, and autocrafting missing resources. Only attempted filters
