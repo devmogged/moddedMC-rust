@@ -548,7 +548,8 @@ fn species_hit_loot(world: World<'_>, mob: Entity<'_>, kind: &str, damage_type: 
                 || entities.with_entity(world, direct, |e| e.is_projectile() == Some(true))
                     == Some(true) =>
         {
-            "saintsdragons:gameplay/dragon_drops/volitans_hit"
+            crate::combat_volitans::drop_spine_on_hit(mob, damage_type);
+            return;
         }
         _ => return,
     };

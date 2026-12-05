@@ -322,18 +322,14 @@ fn underwater(world: World<'_>, x: i32, z: i32, min_y: i32, max_y: i32) -> Optio
     let wet = |y: i32| {
         world
             .fluid_id(Pos { x, y, z })
-            .is_some_and(|fluid| fluid != "minecraft:empty")
+            .map(|fluid| fluid != "minecraft:empty")
     };
     // Nothing above the world surface heightmap holds fluid, so start there.
     let surface = world.surface_height(x, z, heightmap::WORLD_SURFACE)?;
     let (min, max) = bounds(world)?;
     let start = max_y.clamp(min, max).min(surface - 1);
     let end = min_y.clamp(min, max);
-    let top = (end..=start).rev().find(|&y| wet(y))?;
-    let bottom = (end..=top).rev().take_while(|&y| wet(y)).last()?;
-    if top - bottom + 1 < 3 {
-        return None;
-    }
+    let bottom = highest_fluid_column(end, start, wet)?;
     let pos = Pos { x, y: bottom, z };
     (world.in_biome(pos, VOLITANS.biomes) == Some(true)
         && (0..3).all(|dy| {
@@ -341,12 +337,34 @@ fn underwater(world: World<'_>, x: i32, z: i32, min_y: i32, max_y: i32) -> Optio
                 y: bottom + dy,
                 ..pos
             };
-            wet(above.y)
+            wet(above.y) == Some(true)
                 && world
                     .collision_shape(above)
                     .is_some_and(|shape| shape.is_empty())
         }))
     .then_some(pos)
+}
+
+// Java stops after the first contiguous nonempty fluid column, even if it
+// is too shallow. Unlike an empty fluid state, an unavailable host cell
+// cannot establish a column boundary or prove the space above is dry.
+fn highest_fluid_column(
+    min: i32,
+    max: i32,
+    mut wet: impl FnMut(i32) -> Option<bool>,
+) -> Option<i32> {
+    let mut top = None;
+    let mut bottom = None;
+    for y in (min..=max).rev() {
+        if wet(y)? {
+            top.get_or_insert(y);
+            bottom = Some(y);
+        } else if top.is_some() {
+            break;
+        }
+    }
+    let (top, bottom) = (top?, bottom?);
+    (top - bottom + 1 >= 3).then_some(bottom)
 }
 
 /// A pack member's spot near the first: an `EVENT` spawn, so no thunder or density check.
@@ -448,6 +466,19 @@ fn spawn_rotation(roll: u64) -> EntityChange {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn highest_fluid_column_requires_a_known_contiguous_boundary() {
+        let scan = |cells: &[Option<bool>]| {
+            highest_fluid_column(0, cells.len() as i32 - 1, |y| cells[y as usize])
+        };
+        let (wet, dry) = (Some(true), Some(false));
+        assert_eq!(scan(&[dry, wet, wet, wet, dry]), Some(1));
+        assert_eq!(scan(&[wet, wet, wet, dry, wet, dry]), None);
+        assert_eq!(scan(&[None, wet, wet, wet, dry]), None);
+        assert_eq!(scan(&[dry, wet, wet, wet, None]), None);
+        assert_eq!(scan(&[wet, wet, wet, dry]), Some(0));
+    }
 
     #[test]
     fn custom_spawns_randomize_all_yaw_angles_like_java_next_float() {
