@@ -48,6 +48,7 @@ mod mob_presentation;
 mod mobs;
 mod native;
 mod native_entity;
+mod pack_item_filter;
 mod pack_screen;
 mod player_actions;
 mod player_damage;
@@ -210,6 +211,7 @@ pub struct Staging<'a> {
     block_pick: Option<abi::BlockPickFn>,
     journaled_block_pick: Option<abi::JournaledBlockPickFn>,
     disabled_structure_sets: Vec<String>,
+    disabled_pack_items: Vec<String>,
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
@@ -672,6 +674,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         block_pick,
         journaled_block_pick,
         disabled_structure_sets,
+        disabled_pack_items,
         worldgen_features,
         structure_replacements,
         loot_pools,
@@ -721,6 +724,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             block_pick: None,
             journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
+            disabled_pack_items: Vec::new(),
             worldgen_features: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
@@ -769,6 +773,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.block_pick,
             staging.journaled_block_pick,
             staging.disabled_structure_sets,
+            staging.disabled_pack_items,
             staging.worldgen_features,
             staging.structure_replacements,
             staging.loot_pools,
@@ -845,6 +850,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
+    resources::commit_pack_item_filter(module.id, disabled_pack_items);
     worldgen_features::commit(worldgen_features);
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);

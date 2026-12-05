@@ -3766,6 +3766,8 @@ pub struct ResourcesV1 {
     pub generation: unsafe extern "C" fn() -> u64,
     /// Exclude this structure set from natural generation at world construction.
     pub disable_structure_set: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Exclude an item from this mod's packaged recipes, item tags and loot entries.
+    pub disable_pack_item: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 pub const CONTAINERS: &str = "moddedmc:containers";

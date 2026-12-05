@@ -207,6 +207,16 @@ fn weapon_carrier(tier: catalog::Tier) -> &'static str {
     }
 }
 
+fn register_enabled(reg: &mut Registry<'_>, id: &str) -> Result<bool, RegistrationError> {
+    if config::item_enabled(id) {
+        return Ok(true);
+    }
+    moddedmc_api::resources::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .disable_pack_item(reg, id)?;
+    Ok(false)
+}
+
 fn weapon(
     reg: &mut Registry<'_>,
     path: &str,
@@ -215,7 +225,7 @@ fn weapon(
     profile: catalog::Weapon,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
-    if !config::item_enabled(&id) {
+    if !register_enabled(reg, &id)? {
         return Ok(());
     }
     let profile = config::weapon(profile);
@@ -351,7 +361,7 @@ fn shield(
     tier: catalog::Tier,
     profile: catalog::Shield,
 ) -> Result<(), RegistrationError> {
-    if !config::item_enabled(&format!("magistuarmory:{path}")) {
+    if !register_enabled(reg, &format!("magistuarmory:{path}"))? {
         return Ok(());
     }
     register_equipment(
@@ -988,6 +998,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        moddedmc_api::resources::require()?.require_pack_item_filter()?;
         let equipment = moddedmc_api::equipment::require()?;
         equipment.require_living_armor()?;
         equipment.require_living_hands()?;
@@ -1037,7 +1048,7 @@ impl Mod for EpicKnights {
             .on_tick(reg, tick)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         for (path, carrier) in catalog::MATERIALS {
-            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+            if !register_enabled(reg, &format!("magistuarmory:{path}"))? {
                 continue;
             }
             if let Some(components) = smithing_template_components(path) {
@@ -1098,7 +1109,7 @@ impl Mod for EpicKnights {
             catalog::CORRUPTED,
         )?;
         for armor in catalog::ARMOR {
-            if !config::item_enabled(&format!("magistuarmory:{}", armor.id)) {
+            if !register_enabled(reg, &format!("magistuarmory:{}", armor.id))? {
                 continue;
             }
             register_equipment_with_model(
@@ -1111,7 +1122,7 @@ impl Mod for EpicKnights {
             )?;
         }
         for path in catalog::DECORATIONS {
-            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+            if !register_enabled(reg, &format!("magistuarmory:{path}"))? {
                 continue;
             }
             register_equipment(
@@ -1123,7 +1134,7 @@ impl Mod for EpicKnights {
             )?;
         }
         for path in heraldry::PATTERN_ITEMS {
-            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+            if !register_enabled(reg, &format!("magistuarmory:{path}"))? {
                 continue;
             }
             let pattern = path
@@ -1153,7 +1164,7 @@ impl Mod for EpicKnights {
         )?;
         // Ranged charging/speed and automatic lance collision still need generic hooks.
         for &(path, carrier, durability, pull_ticks, speed) in RANGED_WEAPONS {
-            if !config::item_enabled(&format!("magistuarmory:{path}")) {
+            if !register_enabled(reg, &format!("magistuarmory:{path}"))? {
                 continue;
             }
             let (durability, pull_ticks, speed) =

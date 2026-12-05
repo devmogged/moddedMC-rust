@@ -324,11 +324,12 @@ recipes or additional equipment.
   Armor type keys (such as `chainmail`) apply to the matching pieces, with
   exact item overrides taking precedence. Ingredients, horse armor, standalone
   decorations and banner pattern items accept exact IDs. The medieval bag remains
-  available because the crafting finishers depend on it. Prepare the local resources with
-  `prepare-resources.py <jar> --profiles <server config>/profiles.txt` before
-  packaging; this filters recipes and tags using the same enabled catalog.
-  Rebuild the pack after changing enable flags. Automatic filtering of already
-  packaged resources at server startup requires a host resource hook.
+  available because the crafting finishers depend on it. Prepare the full local
+  resources with `prepare-resources.py <jar>` before packaging. On startup the
+  host filters the mod's packaged recipe and item-tag references and preserves
+  disabled loot entries as equally weighted empty entries. A restart applies
+  changed enable flags without rebuilding a full package. Resources already
+  omitted by a pack-time profile still require repackaging to restore them.
 
 Live verification is delegated to the coordinator via
 `tests/scenarios/w1-epic-knights.txt` and

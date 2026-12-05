@@ -255,6 +255,7 @@ pub static RESOURCES: abi::ResourcesV1 = abi::ResourcesV1 {
     read,
     generation,
     disable_structure_set,
+    disable_pack_item,
 };
 
 unsafe extern "C" fn disable_structure_set(reg: abi::Reg, id: Str) -> i32 {
@@ -271,6 +272,45 @@ unsafe extern "C" fn disable_structure_set(reg: abi::Reg, id: Str) -> i32 {
         .disabled_structure_sets
         .push(id.to_owned());
     abi::code::OK
+}
+
+unsafe extern "C" fn disable_pack_item(reg: abi::Reg, id: Str) -> i32 {
+    // SAFETY: registration and the string are live for the call.
+    let id = unsafe { id.str() };
+    if !id
+        .split_once(':')
+        .is_some_and(|(ns, path)| valid_namespace(ns) && valid_path(path))
+    {
+        return abi::code::INVALID_DEFINITION;
+    }
+    unsafe { crate::native::staging(reg) }
+        .disabled_pack_items
+        .push(id.to_owned());
+    abi::code::OK
+}
+
+static PACK_FILTERS: std::sync::Mutex<BTreeMap<&'static str, BTreeSet<String>>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+pub(crate) fn commit_pack_item_filter(mod_id: &'static str, ids: Vec<String>) {
+    if !ids.is_empty() {
+        PACK_FILTERS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(mod_id, ids.into_iter().collect());
+    }
+}
+
+pub(crate) fn filtered_pack(mod_id: &str, source: &Path) -> Result<PathBuf, String> {
+    let ids = PACK_FILTERS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(mod_id)
+        .cloned();
+    let Some(ids) = ids else {
+        return Ok(source.to_owned());
+    };
+    crate::pack_item_filter::materialize(source, &ids).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
