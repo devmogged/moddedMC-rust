@@ -7,14 +7,14 @@ param(
     [string]$Mods,
     [ValidateSet('mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'villager-job', 'villager-trade',
         'redstone', 'respawn',
-        'pack-smoke', 'nether-entry', 'structures', 'nether-barter', 'nether-eyes', 'brewing',
+        'pack-smoke', 'nether-entry', 'structures', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'smithing', 'grindstone', 'anvil',
-        'stronghold-eye', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city')]
+        'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city')]
     [string[]]$Stage = @('pack-smoke', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow',
         'villager-job', 'villager-trade',
         'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'nether-entry',
-        'structures', 'nether-barter', 'nether-eyes', 'brewing',
-        'stronghold-eye', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city'),
+        'structures', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
+        'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city'),
     [switch]$Client,
     [ValidateRange(1024, 65534)] [int]$ClientPort = 27460,
     [ValidateRange(1024, 65534)] [int]$RestartPort = 27462,
@@ -74,7 +74,9 @@ $restartScenarios = @{
     'pack-smoke' = 'survival-pack-smoke.txt'
     'villager-trade' = 'survival-villager-trade.txt'
     'nether-barter' = 'survival-nether-barter.txt'
+    'fortress-spawner' = 'survival-fortress-spawner.txt'
     'nether-eyes' = 'survival-nether-eyes.txt'
+    'generated-stronghold' = 'survival-generated-stronghold.txt'
     'end-restart' = 'survival-end-restart.txt'
     'dragon-victory' = 'survival-dragon-victory.txt'
     'end-gateway' = 'survival-end-gateway.txt'
