@@ -5122,7 +5122,12 @@ mod tests {
         image.cursor = old_cursor.clone();
         image.revision = 1;
         image.write_nbt(&mut nbt).unwrap();
-        let transfer = crate::player_transactions::fixture_cursor_transfer(image, owner).unwrap();
+        let transfer = crate::player_transactions::fixture_cursor_transfer(
+            image,
+            owner,
+            ItemStack::new(4, &Item::DIAMOND),
+        )
+        .unwrap();
         let journal_key = super::transfer_key(transfer.id);
         let source = &transfer.edits[2];
         let player_edit = &transfer.edits[1];
@@ -5203,6 +5208,126 @@ mod tests {
         drop(restarted);
         std::fs::remove_dir_all(root)?;
         Ok(())
+    }
+
+    #[test]
+    #[ignore = "subprocess for cursor journal crash injection"]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn cursor_swap_crash_child() -> std::io::Result<()> {
+        let root =
+            std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_TRANSFER_ROOT").unwrap());
+        let id = Uuid::parse_str(&std::env::var("MODDEDMC_TEST_TRANSFER_ID").unwrap()).unwrap();
+        let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture"))?).unwrap();
+        let storage = death_player_storage(&root);
+        let mut disk = HandEntityDisk {
+            player: PlayerStorage(&storage),
+            actor: ActorPayloadDisk {
+                path: root.join("entity.nbt"),
+                target: transfer.edits[2].target.clone(),
+                writes: 0,
+            },
+        };
+        let _ = super::commit_transfer(&root.join("data.nbt"), &transfer, &mut disk);
+        Err(std::io::Error::other(
+            "cursor crash injection did not terminate the process",
+        ))
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn cursor_swap_crash_recovers_exact_components_before_any_apply() -> std::io::Result<()> {
+        use pumpkin_data::data_component_impl::CustomDataImpl;
+
+        let root = std::env::temp_dir().join(format!("mmc-cursor-crash-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let player = Uuid::new_v4();
+        let owner = "fixture:cursor_crash";
+        let (_, mut nbt) = fixture_journal(player, owner, b"");
+        let mut image = Image::from_nbt(player, &nbt).unwrap();
+        let mut old_cursor = ItemStack::new(3, &Item::GOLD_INGOT);
+        let mut credit = ItemStack::new(4, &Item::DIAMOND);
+        let mut old_component = NbtCompound::new();
+        old_component.put_int("fixture:old_cursor", 17);
+        old_cursor.set_data_component(CustomDataImpl::new(old_component));
+        let mut new_component = NbtCompound::new();
+        new_component.put_int("fixture:new_cursor", 29);
+        credit.set_data_component(CustomDataImpl::new(new_component));
+        image.cursor = old_cursor.clone();
+        image.revision = 1;
+        image.write_nbt(&mut nbt).unwrap();
+        let transfer =
+            crate::player_transactions::fixture_cursor_transfer(image, owner, credit.clone())
+                .unwrap();
+        let player_edit = &transfer.edits[1];
+        let source = &transfer.edits[2];
+        let journal_key = super::transfer_key(transfer.id);
+        let storage = death_player_storage(&root);
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        drop(storage);
+        persist(&path, &HashMap::new())?;
+        std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+        std::fs::write(root.join("entity.nbt"), source.before.as_ref().unwrap())?;
+
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "saved_data::tests::cursor_swap_crash_child",
+            ])
+            .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+            .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+            .env("MODDEDMC_CRASH_AT", "host_after_transfer_commit")
+            .current_dir(&root)
+            .output()?;
+        assert!(!result.status.success(), "{result:?}");
+        assert_ne!(result.status.code(), Some(101), "{result:?}");
+        let committed = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(
+            Transfer::decode(transfer.id, &committed[&journal_key]),
+            Some(transfer.clone())
+        );
+        let storage = death_player_storage(&root);
+        let mut disk = HandEntityDisk {
+            player: PlayerStorage(&storage),
+            actor: ActorPayloadDisk {
+                path: root.join("entity.nbt"),
+                target: source.target.clone(),
+                writes: 0,
+            },
+        };
+        assert_eq!(
+            disk.read(&player_edit.target),
+            Ok(player_edit.before.clone())
+        );
+        assert_eq!(disk.read(&source.target), Ok(source.before.clone()));
+        for _ in 0..2 {
+            saves().remove(&path);
+            super::recover_transfers(&path, &mut disk).unwrap();
+            assert_eq!(
+                disk.read(&player_edit.target),
+                Ok(player_edit.after.clone())
+            );
+            assert_eq!(disk.read(&source.target), Ok(source.after.clone()));
+            let recovered = storage.load_persisted_data(&player).unwrap().unwrap();
+            let image = Image::from_nbt(player, &recovered).unwrap();
+            assert_eq!(image.cursor.to_nbt(), credit.to_nbt());
+            let remaining =
+                crate::content::read_nbt(&std::fs::read(root.join("entity.nbt"))?).unwrap();
+            assert_eq!(
+                remaining
+                    .get_compound("record")
+                    .unwrap()
+                    .get_compound("Item"),
+                credit.copy_with_count(3).to_nbt().as_ref()
+            );
+            let saved = decode(&std::fs::read(&path)?).unwrap();
+            assert!(!saved.contains_key(&journal_key));
+            assert_eq!(crate::content::read_nbt(&saved[owner]), old_cursor.to_nbt());
+            assert_eq!(disk.actor.writes, 1);
+        }
+        saves().remove(&path);
+        drop(storage);
+        std::fs::remove_dir_all(root)
     }
 
     #[test]

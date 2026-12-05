@@ -2174,12 +2174,11 @@ fn plan_give(
 }
 
 #[cfg(test)]
-pub fn fixture_cursor_transfer(mut image: Image, key: &str) -> Option<Transfer> {
-    use pumpkin_data::item::Item;
-
+pub fn fixture_cursor_transfer(mut image: Image, key: &str, credit: ItemStack) -> Option<Transfer> {
     let before = image.encode()?;
     let old_cursor = image.cursor.clone();
-    let credit = ItemStack::new(4, &Item::DIAMOND);
+    let source = credit.copy_with_count(credit.item_count.checked_add(3)?);
+    let remaining = credit.copy_with_count(3);
     apply_cursor_edit(&mut image, &old_cursor, &old_cursor, credit)?;
     image.revision = image.revision.checked_add(1)?;
     let mut transfer = archive_player_transfer(
@@ -2193,8 +2192,6 @@ pub fn fixture_cursor_transfer(mut image: Image, key: &str) -> Option<Transfer> 
         image.encode()?,
     );
     let id = Uuid::new_v4();
-    let source = ItemStack::new(7, &Item::DIAMOND);
-    let remaining = ItemStack::new(3, &Item::DIAMOND);
     let mut record = NbtCompound::new();
     record.put_uuid("UUID", id);
     record.put_string("id", "minecraft:item".to_owned());
