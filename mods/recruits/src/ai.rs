@@ -1942,7 +1942,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                             .is_some_and(|(_, broken)| broken);
                         if mobs.set_state(mob, &next.encode()) {
                             if broken {
-                                crate::units::play_break_sound(world, mob);
+                                crate::units::play_break_and_reequip_sound(world, mob, &next, 0);
                             }
                             if next.morale < 100
                                 || state.morale < 100

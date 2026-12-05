@@ -627,7 +627,7 @@ pub(crate) fn wear_armor(
     // The accepted-damage callback excludes refused hits.
     let morale_changed = state.record_hurt();
     let mut armor_changed = false;
-    let mut armor_broken = false;
+    let mut armor_broken = [false; 4];
     if let (Some(tags), Some(stacks)) = (TAGS.get(), STACKS.get())
         && !tags.contains("damage_type", "minecraft:bypasses_armor", damage_type)
     {
@@ -646,7 +646,7 @@ pub(crate) fn wear_armor(
                 wear_and_reequip(&mut state, index + 2, |bytes| stacks.damage(bytes, 1))
             {
                 armor_changed |= changed;
-                armor_broken |= broken;
+                armor_broken[index] = broken;
             }
         }
     }
@@ -654,8 +654,10 @@ pub(crate) fn wear_armor(
         if armor_changed {
             let _ = sync_equipment_attributes(mob, &state);
         }
-        if armor_broken {
-            play_break_sound(world, mob);
+        for (index, broken) in armor_broken.into_iter().enumerate() {
+            if broken {
+                play_break_and_reequip_sound(world, mob, &state, index + 2);
+            }
         }
         if morale_changed {
             ai::apply_morale_effects(mob, &state);
@@ -764,6 +766,11 @@ fn equipment_sound(id: &str, bytes: &[u8]) -> Option<String> {
         if let Some(Value::String(sound)) = equippable.get("equip_sound") {
             return Some(sound.clone());
         }
+        if let Some(Value::Compound(sound)) = equippable.get("equip_sound")
+            && let Some(Value::String(id)) = sound.get("sound_id")
+        {
+            return Some(id.clone());
+        }
         return Some("minecraft:item.armor.equip_generic".into());
     }
     if equipment_slot(id, bytes)? < 2 {
@@ -801,6 +808,19 @@ pub(crate) fn play_equipment_sound(world: World<'_>, mob: Entity<'_>, bytes: &[u
 
 pub(crate) fn play_break_sound(world: World<'_>, mob: Entity<'_>) {
     play_recruit_sound(world, mob, "minecraft:entity.item.break", 0.8);
+}
+
+/// Only call after successfully saving the replacement equipment.
+pub(crate) fn play_break_and_reequip_sound(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    slot: usize,
+) {
+    play_break_sound(world, mob);
+    if let Some(stack) = state.equipment[slot].as_deref() {
+        play_equipment_sound(world, mob, stack);
+    }
 }
 
 pub(crate) fn play_recruit_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
@@ -3107,6 +3127,44 @@ mod tests {
             equipment_sound("minecraft:bow", &item("minecraft:bow", 1)),
             None
         );
+    }
+
+    #[test]
+    fn reequip_sound_resolves_explicit_sound_event_compounds() {
+        let raw = fastnbt::to_bytes(&Nbt::from([
+            ("id".into(), Value::String("minecraft:iron_boots".into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Nbt::from([(
+                    "minecraft:equippable".into(),
+                    Value::Compound(Nbt::from([
+                        ("slot".into(), Value::String("feet".into())),
+                        (
+                            "equip_sound".into(),
+                            Value::Compound(Nbt::from([(
+                                "sound_id".into(),
+                                Value::String("minecraft:item.armor.equip_diamond".into()),
+                            )])),
+                        ),
+                    ])),
+                )])),
+            ),
+        ]))
+        .unwrap();
+        let mut state = Recruit::new(Class::Recruit, [0.; 3]);
+        state.equipment[2] = Some(item("minecraft:leather_boots", 1));
+        assert!(state.stock_equipment(raw));
+        assert_eq!(
+            wear_and_reequip(&mut state, 2, |_| Some(Vec::new())),
+            Some((true, true))
+        );
+        let replacement = state.equipment[2].as_deref().unwrap();
+        assert_eq!(
+            equipment_sound("minecraft:iron_boots", replacement).as_deref(),
+            Some("minecraft:item.armor.equip_diamond")
+        );
+        assert!(state.spare_equipment.is_empty());
     }
 
     #[test]

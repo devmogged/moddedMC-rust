@@ -632,8 +632,11 @@ Do not report any tests run until their actual output is inspected.
   Record v19 preserves spare gear alongside earlier trailers. Weapons and
   armor broken by mod-owned durability select a compatible spare using
   the source's vanilla weapon/armor priorities and same-item wear, and
-  play the item-break sound (AbstractRecruitEntity.java:1685–1760); native
-  shield breakage also restores a compatible spare on the following tick.
+  play the item-break sound for each broken item (AbstractRecruitEntity.java:1685–1760).
+  Committed spare replacements now play the equipped item's sound when present
+  (AbstractRecruitEntity.java:1763–1786), including native shield replacements.
+  Equippable sound IDs may be strings or explicit sound-event compounds.
+  Native shield breakage also restores a compatible spare on the following tick.
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
   native stack attributes, arbitrary spare inventory contents and native
