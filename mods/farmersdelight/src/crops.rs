@@ -278,6 +278,9 @@ fn supports(world: World<'_>, pos: Pos, kind: usize, ids: &States) -> bool {
 }
 
 fn plant(args: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(result) = crate::skillet::use_on_block(args) {
+        return result;
+    }
     let kind = match args.item {
         "farmersdelight:onion" => ONION,
         "farmersdelight:cabbage_seeds" => CABBAGE,
@@ -489,6 +492,9 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = crate::stove::use_block(args) {
         return result;
     }
+    if let Some(result) = crate::skillet::use_block(args) {
+        return result;
+    }
     if let Some(result) = crate::board::use_block(args) {
         return result;
     }
@@ -547,6 +553,7 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
 fn check_support(world: World<'_>, _: u64, events: &[ContentEvent]) {
     crate::board::tick(world, events);
     crate::pot::tick(world, events);
+    crate::skillet::tick(world, events);
     crate::stove::tick(world, events);
     let Some(ids) = states() else { return };
     for event in events {

@@ -140,6 +140,49 @@ impl Stack {
         Self { count, ..self }
     }
 
+    pub(super) fn custom_field(&self, key: &str) -> Option<&Value> {
+        let Value::Compound(components) = self.fields.get("components")? else {
+            return None;
+        };
+        let Value::Compound(custom) = components.get("minecraft:custom_data")? else {
+            return None;
+        };
+        custom.get(key)
+    }
+
+    pub(super) fn custom_fields_mut(&mut self) -> Option<&mut HashMap<String, Value>> {
+        let components = self
+            .fields
+            .entry("components".into())
+            .or_insert_with(|| Value::Compound(HashMap::new()));
+        let Value::Compound(components) = components else {
+            return None;
+        };
+        let custom = components
+            .entry("minecraft:custom_data".into())
+            .or_insert_with(|| Value::Compound(HashMap::new()));
+        let Value::Compound(custom) = custom else {
+            return None;
+        };
+        Some(custom)
+    }
+
+    pub(super) fn clear_custom_fields(&mut self, keys: &[&str]) -> Option<()> {
+        let Value::Compound(components) = self.fields.get_mut("components")? else {
+            return None;
+        };
+        let Value::Compound(custom) = components.get_mut("minecraft:custom_data")? else {
+            return None;
+        };
+        for key in keys {
+            custom.remove(*key);
+        }
+        if custom.is_empty() {
+            components.remove("minecraft:custom_data");
+        }
+        Some(())
+    }
+
     fn same_item(&self, other: &Self) -> bool {
         self.id == other.id && self.fields == other.fields
     }
@@ -397,11 +440,11 @@ fn in_block_tag(state: &str, tag: &str) -> bool {
         .is_some_and(|host| host.tags.contains("block", tag, block_id(state)))
 }
 
-fn tray(world: World<'_>, pos: Pos) -> usize {
+pub(super) fn tray(world: World<'_>, pos: Pos) -> usize {
     usize::from(state_at(world, below(pos)).is_some_and(|state| in_block_tag(&state, TRAY_HEAT)))
 }
 
-fn heated(world: World<'_>, pos: Pos) -> bool {
+pub(super) fn heated(world: World<'_>, pos: Pos) -> bool {
     let Some(base) = state_at(world, below(pos)) else {
         return false;
     };
@@ -421,6 +464,24 @@ fn heated(world: World<'_>, pos: Pos) -> bool {
     !source
         .split(['[', ',', ']'])
         .any(|property| property == "lit=false")
+}
+
+pub(super) fn heat_near(world: World<'_>, pos: Pos) -> bool {
+    let Some(content) = crate::CONTENT.get() else {
+        return false;
+    };
+    let positions = std::array::from_fn::<_, 27, _>(|index| Pos {
+        x: pos.x + (index % 3) as i32 - 1,
+        y: pos.y + (index / 3 % 3) as i32 - 1,
+        z: pos.z + (index / 9) as i32 - 1,
+    });
+    let mut states = [0; 27];
+    world.read(&positions, &mut states)
+        && states.into_iter().any(|state| {
+            content
+                .describe_state(state)
+                .is_some_and(|state| in_block_tag(&state, HEAT))
+        })
 }
 
 pub(super) fn place(context: Placement<'_>) -> Option<u32> {
@@ -797,7 +858,7 @@ fn menu_change(mut event: ManagedChange<'_>) {
     apply_menu_change(&mut event);
 }
 
-fn serving_slot(
+pub(super) fn serving_slot(
     player: Entity<'_>,
     hand: u32,
     serving: &Stack,
@@ -808,9 +869,9 @@ fn serving_slot(
         if let Some(bytes) = player.player_inventory_stack(slot) {
             if let Some(stack) = Stack::read(&bytes)
                 && stack.same_item(serving)
-                && stack.count < limit
+                && stack.count.saturating_add(serving.count) <= limit
             {
-                let count = stack.count + 1;
+                let count = stack.count + serving.count;
                 return Some((slot, bytes, stack.with_count(count).bytes()?));
             }
         } else if slot < 36 {
@@ -1052,6 +1113,9 @@ struct PortableMeal {
 }
 
 fn pot_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
+    if let Some(result) = crate::skillet::dropped(&drop) {
+        return result;
+    }
     let preserve = || {
         variant(drop.state)?;
         let pot = Pot::load(drop.block_entity?)?;
@@ -1084,6 +1148,9 @@ fn pot_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
 }
 
 fn placed_item(context: &mut BlockItemPlaced<'_>) {
+    if crate::skillet::placed(context).is_some() {
+        return;
+    }
     let load = || {
         variant(context.state)?;
         let item = Stack::read(context.original)?;
