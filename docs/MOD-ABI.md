@@ -2734,6 +2734,17 @@ An attack on a registered setting with copied data is handled even if the key
 is absent or the provider declines the write; unrelated or sneaking attacks
 pass through. The clipboard stack is not consumed.
 
+Version 2 of `create:value_settings` uses the same read/write callbacks and
+publishes an independent table with a registration flags word and an
+`open_empty` entry. `REQUIRE_WRENCH` (bit 0) restricts editor access to wrench
+interactions; unknown flags are rejected. Version-1 external registrations
+retain their wrench-only behavior. Owners that allow empty-hand editing
+call the SDK's `open_empty` from their own block-use callback. It accepts
+only non-sneaking main-hand empty-stack interactions, verifies the live
+selected inventory slot, and uses the same sided provider read and guarded
+editor session as wrench interaction. Clipboard operations do not depend
+on the editor input policy.
+
 moddedmc:archive_item_transfer v3 appends foreign_player_clear after the complete v2 prefix. The synchronous stack predicate returns true on conflict; false from the host means conflict or unavailable evidence. The scan covers live players in all dimensions and persisted offline player inventories and cursors, excluding the specified live entity ID (or -1 for none). Live images supersede disk snapshots. The predicate must not reenter the host. This is an admission check, not a global custody reservation or transaction fence.
 
 ### Sided fluid handlers (version 1)
