@@ -2167,6 +2167,28 @@ fn formation_column_is_air(states: [u32; 3], air_states: [u32; 3]) -> bool {
     states.iter().all(|state| air_states.contains(state))
 }
 
+// FormationUtils.java:89-105: prefer a remembered free index, otherwise
+// assign the first free slot. V formation uses list order and does not
+// change the remembered index (539-553).
+fn take_formation_slot(remembered: Option<u16>, free: &mut [bool]) -> Option<usize> {
+    let index = remembered
+        .map(usize::from)
+        .filter(|&index| free.get(index) == Some(&true))
+        .or_else(|| free.iter().position(|&available| available))?;
+    free[index] = false;
+    Some(index)
+}
+
+fn formation_member(
+    state: &Recruit,
+    owner: [u8; 16],
+    group: Option<&crate::groups::Selection>,
+) -> bool {
+    matches_army_selection(state, owner, group)
+        && !crate::special::delivering(state)
+        && state.army_leader.is_none()
+}
+
 pub fn formation_command(
     command: moddedmc_api::Command<'_>,
     name: &str,
@@ -2194,6 +2216,10 @@ pub fn formation_command(
             };
             let view = owner_entity.view()?;
             let center = view.position;
+            let (body_min, body_max) = owner_entity
+                .body()
+                .map_or((center, center), |body| (body.min, body.max));
+            let (min, max) = army_command_bounds(body_min, body_max);
             let content = moddedmc_api::content::require().ok()?;
             let air_states = [
                 content.state("minecraft:air")?,
@@ -2201,42 +2227,41 @@ pub fn formation_command(
                 content.state("minecraft:void_air")?,
             ];
             let mut members = Vec::new();
-            for id in entities.entities_matching(
-                world,
-                center.map(|v| v - 96.0),
-                center.map(|v| v + 96.0),
-                -1,
-                0,
-            ) {
-                if let Some(uuid) = entities
+            for id in entities.entities_matching(world, min, max, -1, 0) {
+                if let Some((uuid, remembered)) = entities
                     .with_entity(world, id, |mob| {
                         let state = read_state(mob)?;
-                        if state.owner != Some(owner)
-                            || crate::special::delivering(&state)
-                            || state.army_leader.is_some()
-                            || group
-                                .as_ref()
-                                .is_some_and(|selection| !selection.matches(&state, owner))
+                        if mob.flags() & ENTITY_ALIVE == 0
+                            || !formation_member(&state, owner, group.as_ref())
                         {
                             return None;
                         }
-                        mobs.uuid(mob)
+                        Some((mobs.uuid(mob)?, state.formation_index))
                     })
                     .flatten()
                 {
-                    members.push((uuid, id));
+                    members.push((uuid, id, remembered));
                 }
             }
-            // Stable UUID ordering assigns one persisted slot per selected recruit.
+            // Use deterministic UUID order for the source's greedy free-slot
+            // assignment; the remembered index survives changes to the roster.
             members.sort_unstable();
             let count = members.len();
             let mut updated = 0;
-            for ((_, id), slot) in members.into_iter().zip(formation.slots(
+            let slots = formation.slots(
                 if follow { [0.; 3] } else { center },
                 if follow { 0. } else { view.yaw },
                 count,
                 tight,
-            )) {
+            );
+            let remembers = !matches!(formation, Formation::V);
+            let mut free = vec![true; slots.len()];
+            for (uuid, id, remembered) in members {
+                let Some(index) = take_formation_slot(remembered.filter(|_| remembers), &mut free)
+                else {
+                    break;
+                };
+                let slot = slots[index];
                 if !slot.iter().all(|n| n.is_finite() && n.abs() < 30_000_000.0) {
                     continue;
                 }
@@ -2246,7 +2271,10 @@ pub fn formation_command(
                             let Some(mut state) = read_state(mob) else {
                                 return false;
                             };
-                            if state.owner != Some(owner) || crate::special::delivering(&state) {
+                            if mob.flags() & ENTITY_ALIVE == 0
+                                || mobs.uuid(mob) != Some(uuid)
+                                || !formation_member(&state, owner, group.as_ref())
+                            {
                                 return false;
                             }
                             state.route = None;
@@ -2254,6 +2282,9 @@ pub fn formation_command(
                             state.order = Order::Follow;
                             state.formation = Some([slot[0], slot[2]]);
                             state.target_order = None;
+                            if remembers {
+                                state.formation_index = u16::try_from(index).ok();
+                            }
                             if !write_state(mob, &state) {
                                 return false;
                             }
@@ -2322,16 +2353,16 @@ pub fn formation_command(
                         let Some(mut state) = read_state(mob) else {
                             return false;
                         };
-                        if state.owner != Some(owner)
-                            || crate::special::delivering(&state)
-                            || state.army_leader.is_some()
-                            || group
-                                .as_ref()
-                                .is_some_and(|selection| !selection.matches(&state, owner))
+                        if mob.flags() & ENTITY_ALIVE == 0
+                            || mobs.uuid(mob) != Some(uuid)
+                            || !formation_member(&state, owner, group.as_ref())
                         {
                             return false;
                         }
                         set_hold_post(&mut state, anchor);
+                        if remembers {
+                            state.formation_index = u16::try_from(index).ok();
+                        }
                         if !write_state(mob, &state) {
                             return false;
                         }
@@ -2374,6 +2405,19 @@ mod tests {
         for column in [[30, 0, 0], [0, 30, 0], [0, 0, 30]] {
             assert!(!formation_column_is_air(column, air));
         }
+    }
+
+    #[test]
+    fn formation_assignment_reuses_free_indices_and_repairs_collisions() {
+        let mut free = [true; 4];
+        assert_eq!(take_formation_slot(Some(2), &mut free), Some(2));
+        assert_eq!(take_formation_slot(Some(2), &mut free), Some(0));
+        assert_eq!(take_formation_slot(Some(9), &mut free), Some(1));
+        assert_eq!(take_formation_slot(None, &mut free), Some(3));
+        assert_eq!(take_formation_slot(None, &mut free), None);
+        let mut smaller = [true; 2];
+        assert_eq!(take_formation_slot(Some(1), &mut smaller), Some(1));
+        assert_eq!(take_formation_slot(Some(3), &mut smaller), Some(0));
     }
 
     #[test]
