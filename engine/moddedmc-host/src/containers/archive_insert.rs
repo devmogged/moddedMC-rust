@@ -44,7 +44,7 @@ pub static ARCHIVE_STACKED_INSERT: abi::ContainerArchiveStackedInsertV1 =
 
 // Only inventories with a stable, complete Items image and no independently
 // ticking saved fields are supported. Never call loot-generating handlers.
-fn supported(tag: &NbtCompound) -> bool {
+pub(super) fn supported(tag: &NbtCompound) -> bool {
     matches!(
         tag.get_string("id"),
         Some(
@@ -60,7 +60,7 @@ fn supported(tag: &NbtCompound) -> bool {
         && tag.get("BukkitValues").is_none()
 }
 
-fn items(stacks: &[ItemStack]) -> Vec<NbtTag> {
+pub(super) fn items(stacks: &[ItemStack]) -> Vec<NbtTag> {
     stacks
         .iter()
         .enumerate()
@@ -72,7 +72,7 @@ fn items(stacks: &[ItemStack]) -> Vec<NbtTag> {
         .collect()
 }
 
-fn insert_trial(
+pub(super) fn insert_trial(
     handler: &Handler,
     slot: usize,
     expected: &ItemStack,
@@ -162,7 +162,7 @@ fn stacked_trial(
     None
 }
 
-fn extract_trial(
+pub(super) fn extract_trial(
     handler: &Handler,
     slot: usize,
     expected: &ItemStack,
@@ -196,16 +196,16 @@ fn extract_trial(
 // The inventory lock protects the real slot while the world checkpoint
 // excludes replacement and snapshots. Flush the complete block preimage
 // before deciding; publish the private inventory trial only after retirement.
-struct NativeStorage<'a, 'b, 'c, S> {
-    server: &'a Server,
-    checkpoint: &'a BlockCellCheckpoint<'b>,
-    chunk: &'a SyncChunk,
-    position: BlockPos,
-    target: Target,
-    other: &'c mut S,
+pub(super) struct NativeStorage<'a, 'b, 'c, S: ?Sized> {
+    pub(super) server: &'a Server,
+    pub(super) checkpoint: &'a BlockCellCheckpoint<'b>,
+    pub(super) chunk: &'a SyncChunk,
+    pub(super) position: BlockPos,
+    pub(super) target: Target,
+    pub(super) other: &'c mut S,
 }
 
-impl<S: Storage> Storage for NativeStorage<'_, '_, '_, S> {
+impl<S: Storage + ?Sized> Storage for NativeStorage<'_, '_, '_, S> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         if target != &self.target {
             return self.other.read(target);

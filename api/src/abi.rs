@@ -4491,6 +4491,53 @@ pub struct MultiEntityCasV1 {
     ) -> bool,
 }
 
+pub const MIXED_ITEM_TRANSFER: &str = "moddedmc:mixed_item_transfer";
+
+#[repr(C)]
+pub struct MixedItemTransferV1 {
+    pub size: usize,
+    /// Commit an exact native logical slot transfer and 1–8 registered content
+    /// entity edits in one world. Empty expected bytes mean an empty slot.
+    /// The nonempty moved stack specifies the exact accepted count/components;
+    /// partial acceptance is never silently substituted. False means rejected.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        expected_state: u32,
+        expected: Str,
+        moved: Str,
+        insert: bool,
+        entities: *const ContentEntityEdit,
+        count: usize,
+    ) -> bool,
+}
+
+pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
+
+#[repr(C)]
+pub struct MixedFluidTransferV1 {
+    pub size: usize,
+    /// Commit exactly amount mB with the caller's content entity edits.
+    /// World fluid cells use incarnation zero and empty expected_entity and
+    /// components. A registered tank uses its full exact entity snapshot.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        position: Pos,
+        face: u8,
+        expected_state: u32,
+        incarnation: u64,
+        expected_entity: Str,
+        fluid: Str,
+        components: Str,
+        amount: u32,
+        insert: bool,
+        entities: *const ContentEntityEdit,
+        count: usize,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn player_item_transaction_layout() {
