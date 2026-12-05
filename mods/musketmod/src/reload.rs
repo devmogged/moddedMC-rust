@@ -8,6 +8,9 @@ use fastnbt::Value;
 const CODEC_MAGIC: [u8; 4] = *b"MSRL";
 const CODEC_VERSION: u8 = 1;
 
+/// GunItem.getUseDuration in 1.5.4; the current stage boundary ends use.
+pub const USE_DURATION_TICKS: u32 = 72_000;
+
 pub fn enchantment_level(saved_stack: &Value, enchantment_id: &str) -> u8 {
     let Value::Compound(root) = saved_stack else {
         return 0;

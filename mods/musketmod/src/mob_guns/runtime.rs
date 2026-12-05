@@ -36,7 +36,6 @@ struct Reloading {
     hand: bool,
     item: String,
     stack: Value,
-    timing: reload::Timing,
 }
 
 impl Reloading {
@@ -341,7 +340,13 @@ fn advance_reload(
             active.reload = None;
         } else {
             let elapsed = u16::try_from(now.saturating_sub(reload.start)).unwrap_or(u16::MAX);
-            let timing = reload.timing;
+            // GunItem.onUseTick calculates the duration anew on every tick.
+            // Keep the active hand alive when the live Quick Charge setting
+            // lengthens a reload, and complete early when it shortens one.
+            let timing = reload::Timing::for_quick_charge(reload::enchantment_level(
+                &gun.saved,
+                "minecraft:quick_charge",
+            ));
             if elapsed >= timing.total_ticks() {
                 if let Some(loaded) = with_loaded(gun.saved.clone(), true)
                     && host
@@ -434,23 +439,16 @@ fn tick(
     match decision.action {
         GunAction::None => {}
         GunAction::Reload => {
-            let timing = reload::Timing::for_quick_charge(reload::enchantment_level(
-                &gun.saved,
-                "minecraft:quick_charge",
-            ));
             if hand.is_none()
-                && host.equipment.start_living_use(
-                    mob,
-                    gun.hand,
-                    i32::from(timing.total_ticks()) + 2,
-                )
+                && host
+                    .equipment
+                    .start_living_use(mob, gun.hand, reload::USE_DURATION_TICKS as i32)
             {
                 active.reload = Some(Reloading {
                     start: now,
                     hand: gun.hand,
                     item: gun.item,
                     stack: gun.saved,
-                    timing,
                 });
             }
         }
@@ -549,7 +547,6 @@ mod tests {
             hand: true,
             item: "musketmod:pistol".into(),
             stack: saved.clone(),
-            timing: reload::Timing::for_quick_charge(0),
         };
         let mut gun = HeldGun {
             hand: true,

@@ -239,7 +239,8 @@ fn use_control(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUs
     }
     match use_item(ctx, elapsed) {
         ItemUseResult::Start(_) => ItemUseControl::Start(
-            std::num::NonZeroU32::new(72_000).expect("source use duration is positive"),
+            std::num::NonZeroU32::new(reload::USE_DURATION_TICKS)
+                .expect("source use duration is positive"),
         ),
         result => result.into(),
     }
