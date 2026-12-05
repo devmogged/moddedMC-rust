@@ -353,6 +353,7 @@ pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
     let stacks = stacks::require()?;
     stacks.require_damage()?;
+    stacks.require_extension(stacks::StacksExtension::Component)?;
     let _ = STACKS.set(stacks);
     let _ = TAGS.set(tags::require()?);
     let _ = FLUID_GEOMETRY.set(fluid_world::require_geometry()?);
@@ -477,7 +478,22 @@ pub(crate) fn reequip_spare(state: &mut Recruit, slot: usize) -> bool {
     let Some(index) = best else {
         return false;
     };
-    state.equipment[slot] = Some(state.spare_equipment.remove(index));
+    let item = &state.spare_equipment[index];
+    let Some(count) = crate::model::stack_count(item) else {
+        return false;
+    };
+    let Some(equipped) = crate::model::with_stack_count(item, 1) else {
+        return false;
+    };
+    if count == 1 {
+        state.spare_equipment.remove(index);
+    } else {
+        let Some(left) = crate::model::with_stack_count(item, count - 1) else {
+            return false;
+        };
+        state.spare_equipment[index] = left;
+    }
+    state.equipment[slot] = Some(equipped);
     true
 }
 
@@ -703,6 +719,56 @@ pub(crate) fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
     (encoded.len() <= 512).then_some(encoded)
 }
 
+// Effective use_remainder is an ItemStackTemplate, whose count defaults to one.
+// This is distinct from a crafting remainder and preserves the complete patch.
+fn decode_food_remainder(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut wrapper: Nbt = fastnbt::from_bytes(bytes).ok()?;
+    let Value::Compound(mut item) = wrapper.remove("value")? else {
+        return None;
+    };
+    if !item.contains_key("count") && !item.contains_key("Count") {
+        item.insert("count".into(), Value::Int(1));
+    }
+    let bytes = fastnbt::to_bytes(&item).ok()?;
+    let id = item_id(&bytes)?;
+    (id != "minecraft:air"
+        && crate::model::stack_count(&bytes).is_some()
+        && bytes.len() <= crate::model::MAX_EQUIPMENT_ITEM_BYTES)
+        .then_some(bytes)
+}
+
+fn food_remainder(item: &[u8]) -> Option<Option<(Vec<u8>, u32)>> {
+    let stacks = STACKS.get()?;
+    let Some(component) = stacks.component(item, "minecraft:use_remainder") else {
+        return Some(None);
+    };
+    let remainder = decode_food_remainder(&component)?;
+    let limit = stacks.info(&remainder)?.max_count;
+    Some(Some((remainder, limit)))
+}
+
+fn consume_reserved(
+    state: &mut Recruit,
+    slot: usize,
+    remainder: Option<(Vec<u8>, u32)>,
+) -> Option<()> {
+    let mut next = state.clone();
+    let item = next.food_reserve.get(slot)?;
+    let count = crate::model::stack_count(item)?;
+    if count == 1 {
+        next.food_reserve.remove(slot);
+    } else {
+        next.food_reserve[slot] = crate::model::with_stack_count(item, count - 1)?;
+    }
+    if let Some((item, limit)) = remainder
+        && !next.stock_remainder(item, limit)
+    {
+        return None;
+    }
+    *state = next;
+    Some(())
+}
+
 /// Consume one reserved food item as part of the next persisted needs update.
 pub(crate) fn eat_reserved(state: &mut Recruit) -> Option<f32> {
     let inspection = stacks::require_inspection().ok()?;
@@ -719,13 +785,8 @@ pub(crate) fn eat_reserved(state: &mut Recruit) -> Option<f32> {
             (food.nutrition >= 0 && food.saturation.is_finite() && food.saturation >= 0.0)
                 .then_some((slot, food))
         })?;
-    let item = &state.food_reserve[slot];
-    let count = crate::model::stack_count(item)?;
-    if count == 1 {
-        state.food_reserve.remove(slot);
-    } else {
-        state.food_reserve[slot] = crate::model::with_stack_count(item, count - 1)?;
-    }
+    let remainder = food_remainder(&state.food_reserve[slot])?;
+    consume_reserved(state, slot, remainder)?;
     state.eat(food.nutrition, food.saturation);
     Some(food.saturation)
 }
@@ -1743,6 +1804,20 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 notify(Some(player), "Soldier does not need to eat right now");
                 return UseResult::Success;
             }
+            // The immediate feed fallback must not silently destroy the
+            // container. Refuse before the debit if the remainder cannot fit.
+            if !ctx.creative {
+                let Some(remainder) = ctx.stack.read().and_then(|item| food_remainder(&item))
+                else {
+                    return UseResult::Fail;
+                };
+                if let Some((item, limit)) = remainder
+                    && !state.stock_remainder(item, limit)
+                {
+                    notify(Some(player), "Recruit has no room for the food container");
+                    return UseResult::Success;
+                }
+            }
             state.eat(food.nutrition, food.saturation);
             if !write_state(mob, &state) {
                 return UseResult::Fail;
@@ -2367,6 +2442,65 @@ mod tests {
         assert_eq!(wear_slot(&mut slot, |_| Some(Vec::new())), Some(true));
         assert_eq!(slot, None);
         assert_eq!(wear_slot(&mut slot, |_| panic!("empty slot")), Some(false));
+    }
+
+    #[test]
+    fn food_remainder_preserves_template_components_and_default_count() {
+        let component = fastnbt::to_bytes(&Nbt::from([(
+            "value".into(),
+            Value::Compound(Nbt::from([
+                ("id".into(), Value::String("minecraft:bowl".into())),
+                (
+                    "components".into(),
+                    Value::Compound(Nbt::from([(
+                        "minecraft:custom_name".into(),
+                        Value::String("Dinner".into()),
+                    )])),
+                ),
+            ])),
+        )]))
+        .unwrap();
+        let result = decode_food_remainder(&component).unwrap();
+        assert_eq!(item_id(&result).as_deref(), Some("minecraft:bowl"));
+        assert_eq!(crate::model::stack_count(&result), Some(1));
+        let fields: Nbt = fastnbt::from_bytes(&result).unwrap();
+        assert!(fields.contains_key("components"));
+        assert!(decode_food_remainder(&[0, 1]).is_none());
+    }
+
+    #[test]
+    fn food_remainder_never_loses_food_when_reserve_is_full() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.food_reserve.push(item("minecraft:honey_bottle", 2));
+        for _ in 0..8 {
+            assert!(recruit.stock_equipment(item("minecraft:stone", 1)));
+        }
+        let before = recruit.clone();
+        let bottle = item("minecraft:glass_bottle", 1);
+        assert_eq!(
+            consume_reserved(&mut recruit, 0, Some((bottle.clone(), 64))),
+            None
+        );
+        assert_eq!(recruit, before);
+        recruit.food_reserve[0] = item("minecraft:honey_bottle", 1);
+        assert_eq!(
+            consume_reserved(&mut recruit, 0, Some((bottle.clone(), 64))),
+            Some(())
+        );
+        assert!(recruit.food_reserve.is_empty());
+        assert_eq!(recruit.spare_equipment.last(), Some(&bottle));
+        recruit.spare_equipment.remove(0);
+        recruit.food_reserve.push(item("minecraft:honey_bottle", 2));
+        assert_eq!(
+            consume_reserved(&mut recruit, 0, Some((bottle, 64))),
+            Some(())
+        );
+        assert_eq!(crate::model::stack_count(&recruit.food_reserve[0]), Some(1));
+        assert_eq!(
+            crate::model::stack_count(recruit.spare_equipment.last().unwrap()),
+            Some(2)
+        );
+        assert_eq!(Recruit::decode(&recruit.encode()), Some(recruit));
     }
 
     #[test]

@@ -206,8 +206,10 @@ recruits resolve their current owner's faction; rehiring clears the retained ID.
 Retained factions participate in recruit diplomacy and friendly-fire protection,
 but ownerless attacks on players remain unavailable through the host PvP policy.
 Reserved food survives reload and is consumed
-at the source hunger/injury thresholds; this fallback omits the eating animation
-and food remainder effects. Chest/entity resupply remains unavailable.
+at the source hunger/injury thresholds. Effective item-use container remainders
+are retained in the recruit's reserve (including stack components); eating is
+deferred if no room remains. The eating animation and native consume effects
+remain unavailable. Chest/entity resupply remains unavailable.
 Sneak-right-click an owned recruit with compatible equipment while its
 matching slot is occupied to store one spare. Normal right-click replaces
 the equipment as before. Spares and food share nine reserve slots (at most

@@ -391,7 +391,7 @@ pub struct Recruit {
     pub(crate) payment_credit: u16,
     /// Eight reserve food slots, independent of equipped weapons and shields.
     pub(crate) food_reserve: Vec<Vec<u8>>,
-    /// Owner-supplied backup equipment in the nine non-equipment slots.
+    /// Backup equipment and other retained items in the nine non-equipment slots.
     pub(crate) spare_equipment: Vec<Vec<u8>>,
     pub color: u8,
     /// Main hand, offhand, feet, legs, chest and head, matching the source inventory.
@@ -987,6 +987,30 @@ impl Recruit {
         }
         self.spare_equipment.push(item);
         true
+    }
+
+    /// Store a consumption remainder in the existing general reserve. The
+    /// caller publishes the cloned record only after the whole item fits.
+    pub(crate) fn stock_remainder(&mut self, item: Vec<u8>, limit: u32) -> bool {
+        let Some(count) = stack_count(&item) else {
+            return false;
+        };
+        if item.len() > MAX_EQUIPMENT_ITEM_BYTES || count > limit || limit > 99 {
+            return false;
+        }
+        for existing in &mut self.spare_equipment {
+            if !same_stack_components(existing, &item) {
+                continue;
+            }
+            if let Some(total) = stack_count(existing).and_then(|n| n.checked_add(count))
+                && total <= limit
+                && let Some(next) = with_stack_count(existing, total)
+            {
+                *existing = next;
+                return true;
+            }
+        }
+        self.stock_equipment(item)
     }
 
     /// RecruitEatGoal.java:79–100. Hunger is rounded to sixtieths.
