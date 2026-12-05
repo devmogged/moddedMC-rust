@@ -44,7 +44,7 @@ unsafe extern "C" fn register_weighted_entry(reg: abi::Reg, raw: abi::LootWeight
     // SAFETY: registration borrows the identifiers and staging handle for this call.
     let (table, id, stage) =
         unsafe { (raw.table.str(), raw.id.str(), crate::native::staging(reg)) };
-    if !crate::valid_id(table) || !crate::valid_id(id) || (raw.table_reference && table == id) {
+    if !valid_weighted_entry_ids(table, id, raw.table_reference) {
         return abi::code::INVALID_DEFINITION;
     }
     let (kind, functions) = if raw.table_reference {
@@ -79,6 +79,12 @@ unsafe extern "C" fn register_weighted_entry(reg: abi::Reg, raw: abi::LootWeight
         },
     ));
     abi::code::OK
+}
+
+fn valid_weighted_entry_ids(table: &str, entry: &str, table_reference: bool) -> bool {
+    crate::valid_resource_id(table)
+        && crate::valid_resource_id(entry)
+        && (!table_reference || table != entry)
 }
 
 pub fn commit_weighted_entries(entries: Vec<WeightedEntry>) {
@@ -527,6 +533,23 @@ unsafe extern "C" fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn weighted_loot_references_accept_vanilla_ids() {
+        let end_city = "minecraft:chests/end_city_treasure";
+        for entry in ["quark:music_disc_endermosh", "minecraft:gold_ingot"] {
+            assert!(valid_weighted_entry_ids(end_city, entry, false));
+        }
+        let stronghold = "minecraft:chests/stronghold_library";
+        assert!(valid_weighted_entry_ids(end_city, stronghold, true));
+        assert!(!valid_weighted_entry_ids(end_city, end_city, true));
+        assert!(!valid_weighted_entry_ids(end_city, "minecraft:", false));
+        assert!(!valid_weighted_entry_ids(
+            "Minecraft:end_city",
+            stronghold,
+            true
+        ));
+    }
 
     #[test]
     fn selects_actual_age_without_changing_other_properties() -> Result<(), &'static str> {
