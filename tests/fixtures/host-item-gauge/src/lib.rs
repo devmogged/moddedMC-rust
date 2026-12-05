@@ -1,17 +1,22 @@
 //! Exercise a real item-energy provider through a guarded player-stack commit.
+use fastnbt::Value;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
-    content::World,
+    content::{self, World},
     entities::{self, EntitiesExtension, Entity},
     player_transactions::{self, SlotEdit},
     services::item_energy,
 };
+use std::collections::HashMap;
 
 struct Fixture;
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+        content::require()?;
+        let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
         player_transactions::require()?;
         Ok(())
     }
@@ -38,7 +43,13 @@ fn discharge(world: World<'_>, player: Entity<'_>) -> Option<i32> {
     let provider = item_energy::for_item(&id)?;
     let (moved, replacement) = provider.transfer(&before, 500, false, false)?;
     let after = replacement?;
-    if moved <= 0 || player.player_selected_slot()? != slot {
+    let old: HashMap<String, Value> = fastnbt::from_bytes(&before).ok()?;
+    let new: HashMap<String, Value> = fastnbt::from_bytes(&after).ok()?;
+    if moved <= 0
+        || player.player_selected_slot()? != slot
+        || old.get("id") != new.get("id")
+        || old.get("count") != new.get("count")
+    {
         return None;
     }
     player_transactions::require()

@@ -11,3 +11,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 moddedmc-api = { path = "../../../api" }
+fastnbt = "2.6.3"
