@@ -66,6 +66,12 @@ An upgrade rack persists four upgrades per import/export cable. `single_upgrade`
 to one, `stack_upgrade` permits a full stack, and `speed_upgrade` / `slow_upgrade` adjust the
 interval, with source-matching precedence. A rotating 128-port work budget and per-port due times
 prevent starvation when many cables are loaded. All due cables in the same graph reuse one scan.
+Import, filtered import, export and processing cables also accept the released Chunkload Upgrade.
+One ticking lease per upgraded cable retains its own chunk without a player. A save-global index
+records dimension and position for cold-start restoration; the loaded cable's actual persisted
+policy validates that hint and releases it on upgrade removal or replacement. Removing one of
+several installed chunkload upgrades retains the lease while another remains. This restores
+ordinary clean saves; the cable entity and bootstrap index are not one crash-atomic write.
 Stock upgrade maintains a destination target count on export or source reserve on import.
 The OP upgrade optionally gates transfers on total linked-network count with less-than,
 equal or greater-than comparison. VOID upgrades are recognized but leave unaccepted items
@@ -121,7 +127,7 @@ continuous processing completes an already in-flight cycle before stopping.
 
 All block and special-item identifiers are registered, but many source-specific behaviors are
 still unimplemented: virtual 3×3 remote crafting and direct recipe-output delivery, full
-inventory/expanded terminal UI, remote player GUI crafting, chunkloading upgrade tickets, picker/builder
+inventory/expanded terminal UI, remote player GUI crafting, receiver chunkloading tickets, picker/builder
 tools, network exchange/cradle adapters and cross-dimension receiver, full search/JEI
 query semantics, item rotation and cosmetics. Ordinary processing still draws each required
 item from one matching source slot per tick and checkpoints partial progress; virtual crafting
@@ -149,6 +155,28 @@ inventory identity is not a persisted incarnation. Default filters are readable 
 configuration is saved.
 
 ## Validation
+
+Chunkload upgrade: the changed-package gate selected only Storage Network and passed formatting,
+strict Clippy, 71/71 unit tests and doc tests. The dedicated server scenario
+`tests/scenarios/storagenetwork-chunkload-restart.txt` passed after correcting its last console
+acknowledgement race. With no nearby player or vanilla forced chunk, the cable imported eight
+diamonds, restored its lease before any player rejoined after restart, and imported four more.
+After a menu removal and subsequent cable replacement the chunk unloaded and stayed unloaded
+through a further restart. Server package SHA-256
+`FFAB59F5C9716AE0E8B05D9931D45B901AE0161B9ABC6B99519837FE46462406`.
+The real-client fixture `tests/client/storagenetwork-chunkload-restart.txt` passed 78/78 steps
+after changing its custom item assertion from the vanilla carrier ID to the visible tooltip and
+correcting the display name to the released "Chunkload Upgrade". Actual survival right-click
+consumed one item; screenshots showed the upgrade in the rack before and after restart, then
+the empty rack and the returned upgrade in the hotbar. The report also observed one returned
+carrier stack in slot 81. The unattended network imported eight then twelve diamonds, and
+released its chunk after the menu removal. All three screenshots inspected. Client package
+SHA-256 `B4E579EDAB3585DA9B8952BCB11925C004EA0FE47800AFA166E90667F6BE0D65`;
+engine 5390dc5e, SHA-256
+`A1FE7AB706AC6E01B16D93263F7986A1E2CAC99B2B9E659FA4B5E7373F7351D1`.
+Reports: `cache/w7-ssn-chunkload-server-v2.log` and
+`cache/w7-ssn-chunkload-client-v2.json`. Current-main validation, receiver tickets and
+cross-save crash-atomic upgrade installation/removal remain outstanding.
 
 Root comparator: 69/69 crate tests, strict Clippy and release packaging passed.
 Package SHA-256 `2CD0D60E57EDD064A0FAD282E3A1EDE91A5FD9EF97B86605E43DD12C83307748`.
