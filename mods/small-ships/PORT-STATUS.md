@@ -111,6 +111,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   The next actor tick compares the saved shield record and physical hand
   slot together through the actor transaction, rejecting a changed slot,
   invalid player identity, full hull or newly reserved dockyard job.
+  Paid shield work retains its admitted fitting across tag reloads, following
+  DockyardBlockEntity.java:588-596, instead of rechecking admission at
+  completion. Staff and sail banner jobs validate their saved stack before
+  changing either slot; regression coverage checks distinct components and
+  exact sail removal after both the job and ship are reloaded.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.

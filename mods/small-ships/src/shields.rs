@@ -110,7 +110,9 @@ pub(crate) fn mask(actor: Entity<'_>) -> Option<u16> {
     )
 }
 
-/// Plan one exact anchor edit and return the removed stack, without writing.
+/// Plan one exact anchor edit from an already admitted fitting and return the
+/// removed stack, without writing. Paid dockyard jobs own their fitted item;
+/// do not require it to remain in the live admission tag until completion.
 type ShieldChange = (Vec<u8>, Option<Vec<u8>>);
 
 pub(crate) fn change_from(
@@ -127,7 +129,7 @@ pub(crate) fn change_from(
     };
     let occupied = shields.anchors.iter().position(|&slot| slot == anchor);
     let returned = match (occupied, fitted) {
-        (None, Some(stack)) if is_shield(&stack) => {
+        (None, Some(stack)) if mounted_id(&stack).is_some() => {
             shields.anchors.push(anchor);
             shields.slots.push(stack);
             None
@@ -193,6 +195,9 @@ pub(crate) struct MountRequest {
 }
 
 fn plan_mount(before: Option<&[u8]>, stack: Stack) -> Option<Vec<u8>> {
+    if !is_shield(&stack) {
+        return None;
+    }
     let shields = match before {
         Some(bytes) => decode(bytes)?,
         None => Shields::default(),
@@ -431,6 +436,21 @@ mod tests {
             fastnbt::from_bytes::<Stack>(&returned.unwrap()).unwrap(),
             stack
         );
+    }
+
+    #[test]
+    fn paid_fitting_uses_escrowed_item_after_tag_membership_changes() {
+        let stack = Stack::from([
+            (
+                "id".into(),
+                fastnbt::Value::String("addon:painted_shield".into()),
+            ),
+            ("count".into(), fastnbt::Value::Int(1)),
+        ]);
+        assert!(plan_mount(None, stack.clone()).is_none());
+        let (mounted, returned) = change_from(None, 4, Some(stack.clone())).unwrap();
+        assert!(returned.is_none());
+        assert_eq!(decode(&mounted).unwrap().slots, vec![stack]);
     }
 
     #[test]
