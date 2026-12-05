@@ -91,6 +91,21 @@ struct State {
     clusters: [HashSet<(i32, i32)>; 3],
 }
 
+impl State {
+    // CommonServerLifecycleEvents invokes only enabled custom spawners.
+    fn advance(&mut self, index: usize, enabled: bool) -> bool {
+        if !enabled {
+            return false;
+        }
+        self.counters[index] += 1;
+        if self.counters[index] < SPAWNERS[index].interval {
+            return false;
+        }
+        self.counters[index] = 0;
+        true
+    }
+}
+
 static STATE: Mutex<Option<HashMap<usize, State>>> = Mutex::new(None);
 
 struct Player {
@@ -99,18 +114,12 @@ struct Player {
 }
 
 pub fn tick(world: World<'_>) {
+    let enabled = SPAWNERS.map(|spawner| crate::config::custom_spawner_active(spawner.kind));
     let due: Vec<usize> = {
         let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
         let state = state.get_or_insert_default().entry(world.id()).or_default();
         (0..SPAWNERS.len())
-            .filter(|&index| {
-                state.counters[index] += 1;
-                let due = state.counters[index] >= SPAWNERS[index].interval;
-                if due {
-                    state.counters[index] = 0;
-                }
-                due
-            })
+            .filter(|&index| state.advance(index, enabled[index]))
             .collect()
     };
     for index in due {
@@ -466,6 +475,21 @@ fn spawn_rotation(roll: u64) -> EntityChange {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_custom_spawner_pauses_its_own_interval() {
+        let mut state = State::default();
+        for _ in 0..299 {
+            assert!(!state.advance(2, true));
+        }
+        for _ in 0..600 {
+            assert!(!state.advance(2, false));
+        }
+        assert_eq!(state.counters, [0, 0, 299]);
+        assert!(state.advance(2, true));
+        assert_eq!(state.counters, [0; 3]);
+        assert!(!state.advance(2, true));
+    }
 
     #[test]
     fn highest_fluid_column_requires_a_known_contiguous_boundary() {

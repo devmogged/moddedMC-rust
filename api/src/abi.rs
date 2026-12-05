@@ -298,6 +298,31 @@ pub struct MobGoalControlV1 {
 }
 
 pub const WORLD: &str = "moddedmc:world";
+pub const SCOREBOARD: &str = "moddedmc:scoreboard";
+pub const SCOREBOARD_UNAVAILABLE: i32 = -1;
+pub const SCOREBOARD_MISSING: i32 = 0;
+pub const SCOREBOARD_FOUND: i32 = 1;
+
+/// Borrowed holder name and signed score from a snapshot. Called inline after releasing
+/// the scoreboard lock; the visitor must not unwind or retain the name.
+pub type ScoreRowVisit = unsafe extern "C" fn(ctx: *mut c_void, holder: Str, value: i32);
+
+#[repr(C)]
+pub struct ScoreboardV1 {
+    pub size: usize,
+    /// Native server scoreboard rows, including offline/fake holders, sorted by holder name.
+    /// FOUND with no visits means the objective exists and is empty; MISSING is distinct.
+    pub rows: unsafe extern "C" fn(Str, *mut c_void, ScoreRowVisit) -> i32,
+    /// Create a dummy objective, or accept an existing dummy without changing its metadata.
+    /// Reject an existing objective with a different criterion.
+    pub ensure_dummy: unsafe extern "C" fn(Str, Str) -> bool,
+    /// Set an existing dummy objective's score, retaining the row's display metadata.
+    pub set_dummy_score: unsafe extern "C" fn(Str, Str, i32) -> bool,
+    /// Snapshot online player scoreboard names and a registered vanilla statistic.
+    /// False for an unavailable server or unknown category/statistic; zero is a valid value.
+    pub online_statistics: unsafe extern "C" fn(Str, Str, *mut c_void, ScoreRowVisit) -> bool,
+}
+
 pub const CHUNKS: &str = "moddedmc:chunks";
 pub const COMMANDS: &str = "moddedmc:commands";
 pub const LIFECYCLE: &str = "moddedmc:lifecycle";

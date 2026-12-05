@@ -58,6 +58,7 @@ pub mod private_mesh;
 pub mod projectile_world;
 pub mod resources;
 pub mod saved_data;
+pub mod scoreboard;
 pub mod services;
 pub mod stacks;
 pub mod tags;

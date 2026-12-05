@@ -155,6 +155,8 @@ pub fn fluid_model(block: &str, level: usize) -> String {
 pub struct StateAssets {
     pub model: String,
     pub rotating_model: String,
+    /// Static body displaced from an exhausted carrier, while its shaft keeps spinning.
+    pub overflow_body: String,
     pub x: i16,
     pub y: i16,
     pub orientation: [f32; 4],
@@ -182,6 +184,41 @@ pub struct OverlayModel {
     pub orientation: [f32; 4],
     pub bounded: bool,
     pub wall: Option<WallSelector>,
+    pub body: Option<StaticBody>,
+}
+
+pub struct StaticBody {
+    pub id: String,
+    pub orientation: [f32; 4],
+}
+
+/// Match the Java blockstate baker's clockwise X rotation followed by Y.
+pub fn blockstate_orientation(x: i16, y: i16) -> [f32; 4] {
+    let (sx, cx) = (-f32::from(x).to_radians() * 0.5).sin_cos();
+    let (sy, cy) = (-f32::from(y).to_radians() * 0.5).sin_cos();
+    [cy * sx, sy * cx, -sy * sx, cy * cx]
+}
+
+#[test]
+fn blockstate_orientation_preserves_facing() {
+    for (x, y, expected) in [
+        (0, 0, [0.0, 1.0, 0.0]),
+        (180, 0, [0.0, -1.0, 0.0]),
+        (90, 0, [0.0, 0.0, -1.0]),
+        (90, 90, [1.0, 0.0, 0.0]),
+        (90, 180, [0.0, 0.0, 1.0]),
+        (90, 270, [-1.0, 0.0, 0.0]),
+    ] {
+        let [qx, qy, qz, qw] = blockstate_orientation(x, y);
+        let actual = [
+            2.0 * (qx * qy - qz * qw),
+            1.0 - 2.0 * (qx * qx + qz * qz),
+            2.0 * (qy * qz + qx * qw),
+        ];
+        for (a, b) in actual.into_iter().zip(expected) {
+            assert!((a - b).abs() < 1e-6);
+        }
+    }
 }
 
 pub fn valid_model(name: &str) -> bool {
@@ -485,7 +522,11 @@ fn build_pack(
                 if let Some(carrier) = assets.block_display_carrier
                     && let Some(key) = block_variant(carrier.to_block(), carrier)
                 {
-                    let model = pack.model(&assets.rotating_model);
+                    let model = pack.model(if assets.overflow_body.is_empty() {
+                        &assets.rotating_model
+                    } else {
+                        &assets.overflow_body
+                    });
                     record_carrier_model(
                         &mut carrier_variants,
                         carrier.to_block(),
@@ -504,6 +545,19 @@ fn build_pack(
                     pack.item(&item_path, &assets.rotating_model)?;
                     assets.orientation
                 };
+                let body = if assets.overflow_body.is_empty() {
+                    None
+                } else {
+                    let id = format!("{namespace}:moddedmc/display/{path}/{index}/body");
+                    let item_path = format!(
+                        "assets/{namespace}/items/moddedmc/display/{path}/{index}/body.json"
+                    );
+                    pack.item(&item_path, &assets.overflow_body)?;
+                    Some(StaticBody {
+                        id,
+                        orientation: blockstate_orientation(assets.x, assets.y),
+                    })
+                };
                 display_models.insert(
                     state.id.as_u32(),
                     OverlayModel {
@@ -511,6 +565,7 @@ fn build_pack(
                         orientation,
                         bounded: assets.bounded,
                         wall: None,
+                        body,
                     },
                 );
             }
@@ -554,6 +609,7 @@ fn extend_pane_overlays(
                 orientation: [0.0, 0.0, 0.0, 1.0],
                 bounded: true,
                 wall: None,
+                body: None,
             },
         )
     }));
@@ -573,6 +629,7 @@ fn extend_wall_overlays(
                 orientation: [0.0, 0.0, 0.0, 1.0],
                 bounded: true,
                 wall: assets.wall,
+                body: None,
             },
         )
     }));
@@ -2761,6 +2818,7 @@ mod glass_render_tests {
                 .map(|_| StateAssets {
                     model: String::new(),
                     rotating_model: String::new(),
+                    overflow_body: String::new(),
                     x: 0,
                     y: 0,
                     orientation: [0.0, 0.0, 0.0, 1.0],

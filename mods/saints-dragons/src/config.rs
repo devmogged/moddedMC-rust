@@ -118,6 +118,14 @@ pub fn spawning_enabled(kind: &str) -> bool {
     with_spawning(|root| boolean(root, &format!("{kind}SpawningEnabled"), true))
 }
 
+pub(crate) fn custom_spawner_active(kind: &str) -> bool {
+    let name = kind.strip_prefix("saintsdragons:").unwrap_or(kind);
+    with_spawning(|root| {
+        boolean(root, &format!("{name}SpawningEnabled"), true)
+            && boolean(root, &format!("{name}CustomSpawningEnabled"), true)
+    })
+}
+
 pub fn gameplay(key: &str) -> bool {
     with_gameplay(|root| boolean(root, key, true))
 }

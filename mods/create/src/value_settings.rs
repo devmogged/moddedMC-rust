@@ -27,6 +27,7 @@ use crate::{
 struct Provider {
     key: &'static str,
     label: &'static str,
+    requires_wrench: bool,
     read: api::Read,
     write: api::Write,
 }
@@ -36,14 +37,32 @@ static TABLE: api::Table = api::Table {
     size: std::mem::size_of::<api::Table>(),
     register,
 };
+static TABLE_V2: api::TableV2 = api::TableV2 {
+    size: std::mem::size_of::<api::TableV2>(),
+    register: register_v2,
+    open_empty: open_empty_v2,
+};
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
     // SAFETY: TABLE is immutable and lives for the process lifetime.
     unsafe {
         services.publish(registry, api::NAME, api::VERSION, (&raw const TABLE).cast())?;
+        services.publish(
+            registry,
+            api::NAME,
+            api::VERSION_2,
+            (&raw const TABLE_V2).cast(),
+        )?;
     }
-    match insert_provider(MOTOR, "Speed", "Rotation speed", motor_read, motor_write) {
+    match insert_provider(
+        MOTOR,
+        "Speed",
+        "Rotation speed",
+        false,
+        motor_read,
+        motor_write,
+    ) {
         abi::code::OK => Ok(()),
         abi::code::DUPLICATE_ID => Err(RegistrationError::DuplicateId),
         _ => Err(RegistrationError::InvalidDefinition),
@@ -64,12 +83,46 @@ unsafe extern "C" fn register(
         }
         // SAFETY: registration strings are borrowed for this call.
         let (block, key, label) = unsafe { (block.str(), key.str(), label.str()) };
-        insert_provider(block, key, label, read, write)
+        insert_provider(block, key, label, true, read, write)
     }))
     .unwrap_or(abi::code::PANICKED)
 }
 
-fn insert_provider(block: &str, key: &str, label: &str, read: api::Read, write: api::Write) -> i32 {
+unsafe extern "C" fn register_v2(
+    reg: abi::Reg,
+    block: abi::Str,
+    key: abi::Str,
+    label: abi::Str,
+    flags: u32,
+    read: api::Read,
+    write: api::Write,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if reg.is_null() || flags & !api::REQUIRE_WRENCH != 0 {
+            return abi::code::INVALID_DEFINITION;
+        }
+        // SAFETY: registration strings are borrowed for this call.
+        let (block, key, label) = unsafe { (block.str(), key.str(), label.str()) };
+        insert_provider(
+            block,
+            key,
+            label,
+            flags & api::REQUIRE_WRENCH != 0,
+            read,
+            write,
+        )
+    }))
+    .unwrap_or(abi::code::PANICKED)
+}
+
+fn insert_provider(
+    block: &str,
+    key: &str,
+    label: &str,
+    requires_wrench: bool,
+    read: api::Read,
+    write: api::Write,
+) -> i32 {
     if !crate::display_link::valid_resource_id(block)
         || key.is_empty()
         || key.len() > 64
@@ -94,6 +147,7 @@ fn insert_provider(block: &str, key: &str, label: &str, read: api::Read, write: 
         Provider {
             key: Box::leak(key.to_owned().into_boxed_str()),
             label: Box::leak(label.to_owned().into_boxed_str()),
+            requires_wrench,
             read,
             write,
         },
@@ -300,6 +354,9 @@ fn open(
     let player = entity.as_player()?;
     let snapshot = world.entity_snapshot(pos)?;
     let provider = provider(snapshot.state)?;
+    if !wrench && provider.requires_wrench {
+        return None;
+    }
     let original = reading(
         provider,
         &context(world, pos, face, hit, api::EDIT, &snapshot),
@@ -325,6 +382,31 @@ fn open(
         provider,
     );
     Some(())
+}
+
+unsafe extern "C" fn open_empty_v2(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    pos: Pos,
+    face: u8,
+    hit: *const [f32; 3],
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the SDK forwards handles borrowed for this synchronous call.
+        unsafe {
+            let Some(hit) = hit.as_ref().copied() else {
+                return false;
+            };
+            api::with_open_context(world, player, |world, player| {
+                player
+                    .player_selected_slot()
+                    .is_some_and(|slot| player.player_inventory_item(slot).is_none())
+                    && open(world, player, pos, face, hit, false).is_some()
+            })
+        }
+        .unwrap_or(false)
+    }))
+    .unwrap_or(false)
 }
 
 pub(crate) fn pre_use(ctx: &UseOnBlock<'_>) -> Option<UseResult> {

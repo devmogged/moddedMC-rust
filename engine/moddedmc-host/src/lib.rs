@@ -59,6 +59,7 @@ mod projectile_world;
 mod resources;
 mod saved_chunk_snapshots;
 mod saved_data;
+mod scoreboard;
 mod services;
 mod stacks;
 mod stats;
