@@ -12,7 +12,8 @@ The source module contains:
 
 - Tagged recruit spawn eggs restore hunger in sixtieths and morale in quarters,
   preserving fractional values through the native record. The tagged inventory
-  starts empty; empty armor overlay entries do not erase occupied `Items` slots,
+  starts empty; armor overlay entries resolve the actual equipment slot,
+  and empty entries do not erase occupied `Items` slots,
   while explicit empty hand entries do (`RecruitsSpawnEgg.java:115–116,187–211`).
   Untagged eggs keep the normal starting equipment. Unit regression coverage
   exercises legacy `EntityTag` restoration and the persistent record.

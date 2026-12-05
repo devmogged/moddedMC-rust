@@ -679,7 +679,7 @@ fn item_id(bytes: &[u8]) -> Option<String> {
     }
 }
 
-fn equipment_slot(id: &str, bytes: &[u8]) -> Option<usize> {
+pub(crate) fn equipment_slot(id: &str, bytes: &[u8]) -> Option<usize> {
     let fields: Nbt = fastnbt::from_bytes(bytes).ok()?;
     if let Some(Value::Compound(components)) = fields.get("components")
         && let Some(Value::Compound(equippable)) = components.get("minecraft:equippable")

@@ -52,7 +52,7 @@ fn item(fields: &Nbt) -> Option<Vec<u8>> {
     fields.remove("Slot");
     let raw = fastnbt::to_bytes(&fields).ok()?;
     (raw.len() <= MAX_EQUIPMENT_ITEM_BYTES
-        && crate::model::item_id(&raw).is_some()
+        && crate::model::item_id(&raw).is_some_and(|id| id != "minecraft:air")
         && crate::model::stack_count(&raw).is_some())
     .then_some(raw)
 }
@@ -193,17 +193,19 @@ fn restored(
             }
         }
     }
-    for (key, slots) in [
-        ("ArmorItems", &[2usize, 3, 4, 5][..]),
-        ("HandItems", &[0usize, 1][..]),
-    ] {
-        if let Some(Value::List(items)) = tag.get(key) {
-            for (value, slot) in items.iter().zip(slots) {
-                let restored = compound(value).and_then(item);
-                if key == "HandItems" || restored.is_some() {
-                    state.equipment[*slot] = restored;
-                }
+    // RecruitsSpawnEgg.java:199–205 resolves each nonempty armor stack's
+    // actual equipment slot rather than trusting its index in ArmorItems.
+    if let Some(Value::List(items)) = tag.get("ArmorItems") {
+        for raw in items.iter().filter_map(compound).filter_map(item) {
+            if let Some(id) = crate::model::item_id(&raw) {
+                let slot = crate::units::equipment_slot(&id, &raw).unwrap_or(0);
+                state.equipment[slot] = Some(raw);
             }
+        }
+    }
+    if let Some(Value::List(items)) = tag.get("HandItems") {
+        for (slot, value) in items.iter().take(2).enumerate() {
+            state.equipment[slot] = compound(value).and_then(item);
         }
     }
     let name = match tag.get("Name") {
@@ -687,6 +689,58 @@ mod tests {
         }
         assert_eq!(class("recruits:captain_spawn_egg"), None);
         assert_eq!(class("minecraft:villager_spawn_egg"), None);
+    }
+
+    #[test]
+    fn armor_overlay_uses_equipment_type_and_hand_overlay_is_explicit() {
+        let stack = |id: &str, slot: Option<i8>| {
+            let mut fields = Nbt::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(1)),
+            ]);
+            if let Some(slot) = slot {
+                fields.insert("Slot".into(), Value::Byte(slot));
+            }
+            Value::Compound(fields)
+        };
+        let tag = Nbt::from([
+            (
+                "Items".into(),
+                Value::List(vec![
+                    stack("minecraft:iron_sword", Some(5)),
+                    stack("minecraft:iron_boots", Some(3)),
+                ]),
+            ),
+            (
+                "ArmorItems".into(),
+                Value::List(vec![
+                    stack("minecraft:diamond_helmet", None),
+                    stack("minecraft:air", None),
+                    stack("minecraft:golden_chestplate", None),
+                ]),
+            ),
+            (
+                "HandItems".into(),
+                Value::List(vec![
+                    Value::Compound(Nbt::new()),
+                    stack("minecraft:shield", None),
+                ]),
+            ),
+        ]);
+        let raw =
+            fastnbt::to_bytes(&Nbt::from([("EntityTag".into(), Value::Compound(tag))])).unwrap();
+        let (state, _) = restored(Class::Recruit, [0.; 3], &raw, None);
+        let id = |slot: usize| {
+            state.equipment[slot]
+                .as_deref()
+                .and_then(crate::model::item_id)
+        };
+        assert_eq!(id(0), None);
+        assert_eq!(id(1).as_deref(), Some("minecraft:shield"));
+        assert_eq!(id(2).as_deref(), Some("minecraft:iron_boots"));
+        assert_eq!(id(3), None);
+        assert_eq!(id(4).as_deref(), Some("minecraft:golden_chestplate"));
+        assert_eq!(id(5).as_deref(), Some("minecraft:diamond_helmet"));
     }
 
     #[test]
