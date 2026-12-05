@@ -1777,6 +1777,10 @@ thread_local! {
 
 struct RestoreDeathSource(Option<DeathContext>);
 
+pub(crate) fn in_death_callback(victim: i32) -> bool {
+    DEATH_SOURCE.with_borrow(|context| context.as_ref().is_some_and(|c| c.victim == victim))
+}
+
 impl Drop for RestoreDeathSource {
     fn drop(&mut self) {
         DEATH_SOURCE.replace(self.0.take());
