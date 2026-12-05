@@ -93,6 +93,52 @@ pub struct OverflowPage {
 }
 
 impl Grave {
+    pub fn mob(
+        id: i64,
+        dimension: &str,
+        uuid: [u8; 16],
+        name: String,
+        position: [f64; 3],
+        yaw: f32,
+        items: Vec<SavedStack>,
+        overflow: Vec<ByteArray>,
+    ) -> Option<Self> {
+        let profile = fastnbt::to_bytes(&std::collections::HashMap::from([
+            (
+                "id",
+                fastnbt::Value::IntArray(fastnbt::IntArray::new(
+                    uuid.chunks_exact(4)
+                        .map(|part| i32::from_be_bytes(part.try_into().unwrap()))
+                        .collect(),
+                )),
+            ),
+            ("name", fastnbt::Value::String("Recruit".into())),
+        ]))
+        .ok()?;
+        let mut grave = Self {
+            id,
+            actor_uuid: blob(&new_actor_uuid()),
+            player_uuid: blob(&uuid),
+            owner: name,
+            dimension: dimension.to_owned(),
+            position,
+            body_position: position,
+            yaw,
+            created_at: now_millis(),
+            recorded: false,
+            profile: blob(&profile),
+            pending: true,
+            present: true,
+            original: items.clone(),
+            items,
+            overflow: Vec::new(),
+            next_page: 0,
+            pages: Vec::new(),
+        };
+        grave.append_overflow(overflow)?;
+        Some(grave)
+    }
+
     pub fn new(id: i64, dimension: &str, death: &Death<'_>, profile: Vec<u8>) -> Self {
         let items: Vec<_> = death
             .drops()

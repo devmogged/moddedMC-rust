@@ -2070,6 +2070,51 @@ fn death_inventory_drops_enabled(entity_drops: Option<bool>) -> bool {
     entity_drops == Some(true)
 }
 
+fn corpse_accepts<T>(provider: Option<T>, offer: impl FnOnce(T) -> bool) -> bool {
+    provider.is_some_and(offer)
+}
+
+fn death_inventory(state: &Recruit) -> Vec<(i32, Vec<u8>)> {
+    let mut drops = Vec::new();
+    for (slot, stack) in [0, 40, 36, 37, 38, 39].into_iter().zip(&state.equipment) {
+        if let Some(stack) = stack {
+            drops.push((slot, stack.clone()));
+        }
+    }
+    for (slot, stack) in (1..=35).zip(
+        state
+            .arrow_stack()
+            .iter()
+            .chain(&state.food_reserve)
+            .chain(&state.spare_equipment),
+    ) {
+        drops.push((slot, stack.clone()));
+    }
+    if let Some(fields) = state
+        .original_villager
+        .as_deref()
+        .and_then(|origin| fastnbt::from_bytes::<Nbt>(origin).ok())
+    {
+        for key in ["Inventory", "ArmorItems", "HandItems"] {
+            if let Some(Value::List(items)) = fields.get(key) {
+                for entry in items {
+                    let Value::Compound(fields) = entry else {
+                        continue;
+                    };
+                    let mut copy = fields.clone();
+                    copy.remove("Slot");
+                    if let Ok(stack) = fastnbt::to_bytes(&copy)
+                        && item_id(&stack).is_some()
+                    {
+                        drops.push((-1, stack));
+                    }
+                }
+            }
+        }
+    }
+    drops
+}
+
 /// Recover material inventories of a conscripted vanilla villager if the
 /// recruit dies. The former villager is not restored alive after NPC death.
 pub fn died(world: World<'_>, mob: Entity<'_>) {
@@ -2087,6 +2132,17 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
         crate::shield::death_inventory(mob, &mut state);
         state
     });
+    let Some(state) = state else {
+        return;
+    };
+    let drops = death_inventory(&state);
+    if crate::config::corpse_compat()
+        && corpse_accepts(moddedmc_api::services::corpse::require().ok(), |provider| {
+            provider.offer(world, mob, &drops)
+        })
+    {
+        return;
+    }
     if !death_inventory_drops_enabled(
         crate::MOBS
             .get()
@@ -2094,63 +2150,12 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
     ) {
         return;
     }
-    let Some(state) = state else {
-        return;
-    };
-    let Some(origin) = state.original_villager.as_deref() else {
-        if let (Some(stacks), Some(view)) = (STACKS.get(), mob.view()) {
-            for item in state
-                .equipment
-                .iter()
-                .flatten()
-                .chain(state.arrow_stack().iter())
-                .chain(state.food_reserve.iter())
-                .chain(state.spare_equipment.iter())
-            {
-                let _ = stacks.spawn(world, view.position, [0., 0.18, 0.], item);
-            }
-        }
-        return;
-    };
     let (Some(stacks), Some(view)) = (STACKS.get(), mob.view()) else {
         return;
     };
-    let Ok(fields) = fastnbt::from_bytes::<Nbt>(origin) else {
-        return;
-    };
-    for key in ["Inventory", "ArmorItems", "HandItems"] {
-        let Some(Value::List(items)) = fields.get(key) else {
-            continue;
-        };
-        for entry in items {
-            let Value::Compound(fields) = entry else {
-                continue;
-            };
-            if fields.is_empty() {
-                continue;
-            }
-            let mut copy = fields.clone();
-            copy.remove("Slot");
-            if let Ok(stack) = fastnbt::to_bytes(&copy)
-                && item_id(&stack).is_some()
-                && stacks
-                    .spawn(world, view.position, [0., 0.18, 0.], &stack)
-                    .is_none()
-            {
-                moddedmc_api::error("recruits: original villager item failed to drop on death");
-            }
-        }
-    }
-    for item in state
-        .equipment
-        .iter()
-        .flatten()
-        .chain(state.arrow_stack().iter())
-        .chain(state.food_reserve.iter())
-        .chain(state.spare_equipment.iter())
-    {
+    for (_, item) in drops {
         if stacks
-            .spawn(world, view.position, [0., 0.18, 0.], item)
+            .spawn(world, view.position, [0., 0.18, 0.], &item)
             .is_none()
         {
             moddedmc_api::error("recruits: equipped item failed to drop on death");
@@ -2533,6 +2538,23 @@ mod tests {
         assert!(death_inventory_drops_enabled(Some(true)));
         assert!(!death_inventory_drops_enabled(Some(false)));
         assert!(!death_inventory_drops_enabled(None));
+    }
+
+    #[test]
+    fn corpse_provider_accepts() {
+        assert!(corpse_accepts(Some(true), |accepted| accepted));
+    }
+
+    #[test]
+    fn corpse_provider_declines() {
+        assert!(!corpse_accepts(Some(false), |accepted| accepted));
+    }
+
+    #[test]
+    fn corpse_provider_missing() {
+        assert!(!corpse_accepts(None::<bool>, |_| panic!(
+            "missing provider called"
+        )));
     }
 
     #[test]
