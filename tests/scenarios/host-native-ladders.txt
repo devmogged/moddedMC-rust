@@ -1,0 +1,123 @@
+# #338: Create's three released ladders plus eleven independent native fixture variants.
+# Build and package the fixture in tests/fixtures/host-native-ladders first.
+mods target/mods/create.mmc target/mods/zz_ladder_fixture.mmc
+start
+expect-all registered content block create:andesite_ladder \(8 states\) && registered content block zz_ladder_fixture:ladder_10 \(8 states\)
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 12.5 150 -2.5 0 0
+wait 2
+cmd fill -2 150 -4 16 156 3 minecraft:air
+cmd fill -2 149 -4 16 149 3 minecraft:stone
+cmd fill 0 150 1 13 155 1 minecraft:stone
+cmd setblock 0 150 0 create:andesite_ladder[facing=north,waterlogged=false]
+cmd setblock 1 150 0 create:brass_ladder[facing=north,waterlogged=false]
+cmd setblock 2 150 0 create:copper_ladder[facing=north,waterlogged=false]
+cmd setblock 3 150 0 zz_ladder_fixture:ladder_00[facing=north,waterlogged=false]
+cmd setblock 4 150 0 zz_ladder_fixture:ladder_01[facing=north,waterlogged=false]
+cmd setblock 5 150 0 zz_ladder_fixture:ladder_02[facing=north,waterlogged=false]
+cmd setblock 6 150 0 zz_ladder_fixture:ladder_03[facing=north,waterlogged=false]
+cmd setblock 7 150 0 zz_ladder_fixture:ladder_04[facing=north,waterlogged=false]
+cmd setblock 8 150 0 zz_ladder_fixture:ladder_05[facing=north,waterlogged=false]
+cmd setblock 9 150 0 zz_ladder_fixture:ladder_06[facing=north,waterlogged=false]
+cmd setblock 10 150 0 zz_ladder_fixture:ladder_07[facing=north,waterlogged=false]
+cmd setblock 11 150 0 zz_ladder_fixture:ladder_08[facing=north,waterlogged=false]
+cmd setblock 12 150 0 zz_ladder_fixture:ladder_09[facing=north,waterlogged=false]
+cmd setblock 13 150 0 zz_ladder_fixture:ladder_10[facing=north,waterlogged=false]
+cmd execute if block 0 150 0 create:andesite_ladder[facing=north,waterlogged=false] if block 0 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 1 150 0 create:brass_ladder[facing=north,waterlogged=false] if block 1 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 2 150 0 create:copper_ladder[facing=north,waterlogged=false] if block 2 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 3 150 0 zz_ladder_fixture:ladder_00[facing=north,waterlogged=false] if block 3 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 4 150 0 zz_ladder_fixture:ladder_01[facing=north,waterlogged=false] if block 4 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 5 150 0 zz_ladder_fixture:ladder_02[facing=north,waterlogged=false] if block 5 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 6 150 0 zz_ladder_fixture:ladder_03[facing=north,waterlogged=false] if block 6 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 7 150 0 zz_ladder_fixture:ladder_04[facing=north,waterlogged=false] if block 7 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 8 150 0 zz_ladder_fixture:ladder_05[facing=north,waterlogged=false] if block 8 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 9 150 0 zz_ladder_fixture:ladder_06[facing=north,waterlogged=false] if block 9 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 10 150 0 zz_ladder_fixture:ladder_07[facing=north,waterlogged=false] if block 10 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 11 150 0 zz_ladder_fixture:ladder_08[facing=north,waterlogged=false] if block 11 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 12 150 0 zz_ladder_fixture:ladder_09[facing=north,waterlogged=false] if block 12 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 13 150 0 zz_ladder_fixture:ladder_10[facing=north,waterlogged=false] if block 13 150 0 #minecraft:climbable
+await 5 Test passed
+# The last three share one wire state but retain distinct server block identities.
+bot expect block 11 150 0 minecraft:waxed_weathered_copper_trapdoor[facing=north,half=top,open=true,powered=true,waterlogged=false]
+bot expect block 12 150 0 minecraft:waxed_weathered_copper_trapdoor[facing=north,half=top,open=true,powered=true,waterlogged=false]
+bot expect block 13 150 0 minecraft:waxed_weathered_copper_trapdoor[facing=north,half=top,open=true,powered=true,waterlogged=false]
+# The stock waxed carrier must still project to the equivalent non-climbable trapdoor.
+cmd tick freeze
+await 5 The game is frozen
+cmd setblock 14 150 0 minecraft:waxed_weathered_copper_trapdoor[facing=north,half=top,open=true,powered=true,waterlogged=false] strict
+await 5 Changed the block at 14, 150, 0
+wait 1.5
+bot expect block 14 150 0 minecraft:weathered_copper_trapdoor[facing=north,half=top,open=true,powered=true,waterlogged=false]
+cmd tick unfreeze
+await 5 The game is running normally
+cmd setblock 12 151 0 minecraft:water[level=0]
+# The fixture may overlap a randomly selected world spawn. Keep survival
+# inventory rules while allowing the test player to build there.
+cmd op tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with zz_ladder_fixture:ladder_09 1
+wait 0.5
+bot place 12 151 1 north
+await-cmd 10 Test passed && execute if block 12 151 0 zz_ladder_fixture:ladder_09[facing=north,waterlogged=true]
+cmd setblock 14 151 1 minecraft:stone
+cmd setblock 14 151 0 minecraft:ladder[facing=north,waterlogged=false]
+await-cmd 5 Test passed && execute if block 14 151 0 minecraft:ladder
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 12.5 150 -2.5 0 0
+wait 2
+cmd execute if block 0 150 0 create:andesite_ladder[facing=north,waterlogged=false] if block 0 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 1 150 0 create:brass_ladder[facing=north,waterlogged=false] if block 1 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 2 150 0 create:copper_ladder[facing=north,waterlogged=false] if block 2 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 3 150 0 zz_ladder_fixture:ladder_00[facing=north,waterlogged=false] if block 3 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 4 150 0 zz_ladder_fixture:ladder_01[facing=north,waterlogged=false] if block 4 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 5 150 0 zz_ladder_fixture:ladder_02[facing=north,waterlogged=false] if block 5 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 6 150 0 zz_ladder_fixture:ladder_03[facing=north,waterlogged=false] if block 6 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 7 150 0 zz_ladder_fixture:ladder_04[facing=north,waterlogged=false] if block 7 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 8 150 0 zz_ladder_fixture:ladder_05[facing=north,waterlogged=false] if block 8 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 9 150 0 zz_ladder_fixture:ladder_06[facing=north,waterlogged=false] if block 9 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 10 150 0 zz_ladder_fixture:ladder_07[facing=north,waterlogged=false] if block 10 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 11 150 0 zz_ladder_fixture:ladder_08[facing=north,waterlogged=false] if block 11 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 12 150 0 zz_ladder_fixture:ladder_09[facing=north,waterlogged=false] if block 12 150 0 #minecraft:climbable
+await 5 Test passed
+cmd execute if block 13 150 0 zz_ladder_fixture:ladder_10[facing=north,waterlogged=false] if block 13 150 0 #minecraft:climbable
+await 5 Test passed
+await-cmd 10 Test passed && execute if block 12 151 0 zz_ladder_fixture:ladder_09[facing=north,waterlogged=true]
+cmd setblock 12 151 1 minecraft:air
+cmd setblock 13 150 1 minecraft:air
+await-cmd 10 Test passed && execute if block 12 151 0 minecraft:water[level=0] if block 13 150 0 minecraft:air if block 14 151 0 minecraft:ladder
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

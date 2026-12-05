@@ -1,0 +1,98 @@
+# #338: Create and the eleven exact Quark release ladder models and IDs.
+# Subject directory: create.mmc, quark.mmc and the quark-release fixture. Set MODDEDMC_ASSET_JARS to the exact local release jars.
+seed 12345
+area -4 145 -17 20 160 8
+properties gamemode=creative
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd weather clear
+cmd fill -3 150 -16 19 156 6 minecraft:air
+cmd fill -3 149 -16 19 149 6 minecraft:stone
+cmd fill 0 150 1 13 155 1 minecraft:stone
+cmd setblock 0 150 0 create:andesite_ladder[facing=north,waterlogged=false]
+cmd setblock 1 150 0 create:brass_ladder[facing=north,waterlogged=false]
+cmd setblock 2 150 0 create:copper_ladder[facing=north,waterlogged=false]
+cmd setblock 3 150 0 quark:acacia_ladder[facing=north,waterlogged=false]
+cmd setblock 4 150 0 quark:bamboo_ladder[facing=north,waterlogged=false]
+cmd setblock 5 150 0 quark:birch_ladder[facing=north,waterlogged=false]
+cmd setblock 6 150 0 quark:cherry_ladder[facing=north,waterlogged=false]
+cmd setblock 7 150 0 quark:crimson_ladder[facing=north,waterlogged=false]
+cmd setblock 8 150 0 quark:dark_oak_ladder[facing=north,waterlogged=false]
+cmd setblock 9 150 0 quark:iron_ladder[facing=north,waterlogged=false]
+cmd setblock 10 150 0 quark:jungle_ladder[facing=north,waterlogged=false]
+cmd setblock 11 150 0 quark:mangrove_ladder[facing=north,waterlogged=false]
+cmd setblock 12 150 0 quark:spruce_ladder[facing=north,waterlogged=false]
+cmd setblock 13 150 0 quark:warped_ladder[facing=north,waterlogged=false]
+cmd setblock 14 150 1 minecraft:stone
+cmd setblock 14 150 0 minecraft:ladder[facing=north,waterlogged=false]
+cmd fill 13 151 0 13 155 0 quark:warped_ladder[facing=north,waterlogged=false]
+cmd setblock 17 150 4 minecraft:stone
+cmd setblock 18 150 4 quark:mangrove_ladder[facing=east,waterlogged=true]
+cmd setblock 17 150 2 minecraft:stone
+cmd setblock 17 150 3 quark:spruce_ladder[facing=south,waterlogged=false]
+cmd setblock 19 150 5 minecraft:stone
+cmd setblock 18 150 5 quark:warped_ladder[facing=west,waterlogged=false]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[7.5,150,-13.5],"yaw":0,"pitch":4}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,150,0],"expected":"create:block/andesite_ladder"}
+client assert_model {"pos":[1,150,0],"expected":"create:block/brass_ladder"}
+client assert_model {"pos":[2,150,0],"expected":"create:block/copper_ladder"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/acacia_ladder"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/bamboo_ladder"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/birch_ladder"}
+client assert_model {"pos":[6,150,0],"expected":"quark:block/cherry_ladder"}
+client assert_model {"pos":[7,150,0],"expected":"quark:block/crimson_ladder"}
+client assert_model {"pos":[8,150,0],"expected":"quark:block/dark_oak_ladder"}
+client assert_model {"pos":[9,150,0],"expected":"quark:block/iron_ladder"}
+client assert_model {"pos":[10,150,0],"expected":"quark:block/jungle_ladder"}
+client assert_model {"pos":[11,150,0],"expected":"quark:moddedmc/display/mangrove_ladder/0"}
+client assert_model {"pos":[12,150,0],"expected":"quark:moddedmc/display/spruce_ladder/0"}
+client assert_model {"pos":[13,150,0],"expected":"quark:moddedmc/display/warped_ladder/0"}
+client assert_model {"pos":[14,150,0],"expected":"minecraft:block/ladder"}
+client screenshot {"name":"fourteen-ladders","hide_hud":true}
+client camera {"pos":[16.5,151,0.5],"yaw":-20,"pitch":20}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[18,150,4],"expected":"quark:moddedmc/display/mangrove_ladder/3"}
+client assert_model {"pos":[17,150,3],"expected":"quark:moddedmc/display/spruce_ladder/4"}
+client assert_model {"pos":[18,150,5],"expected":"quark:moddedmc/display/warped_ladder/6"}
+client screenshot {"name":"overflow-facing-waterlogged","hide_hud":true}
+# Survival movement against the shared carrier must climb its native plane.
+client camera {"pos":[13.5,150,-0.5],"yaw":0,"pitch":0}
+cmd gamemode survival TestClient
+client-step 40 move {"direction":"forward","ticks":30}
+cmd execute if entity @a[name=TestClient,x=13,y=152,z=0,dx=0,dy=4,dz=0]
+expect ^Test passed\. Count: 1$
+cmd gamemode creative TestClient
+client camera {"pos":[7.5,150,-13.5],"yaw":0,"pitch":4}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[7.5,150,-13.5],"yaw":0,"pitch":4}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,150,0],"expected":"create:block/andesite_ladder"}
+client assert_model {"pos":[1,150,0],"expected":"create:block/brass_ladder"}
+client assert_model {"pos":[2,150,0],"expected":"create:block/copper_ladder"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/acacia_ladder"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/bamboo_ladder"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/birch_ladder"}
+client assert_model {"pos":[6,150,0],"expected":"quark:block/cherry_ladder"}
+client assert_model {"pos":[7,150,0],"expected":"quark:block/crimson_ladder"}
+client assert_model {"pos":[8,150,0],"expected":"quark:block/dark_oak_ladder"}
+client assert_model {"pos":[9,150,0],"expected":"quark:block/iron_ladder"}
+client assert_model {"pos":[10,150,0],"expected":"quark:block/jungle_ladder"}
+client assert_model {"pos":[11,150,0],"expected":"quark:moddedmc/display/mangrove_ladder/0"}
+client assert_model {"pos":[12,150,0],"expected":"quark:moddedmc/display/spruce_ladder/0"}
+client assert_model {"pos":[13,150,0],"expected":"quark:moddedmc/display/warped_ladder/0"}
+client screenshot {"name":"fourteen-ladders-restart","hide_hud":true}
+cmd setblock 13 150 1 minecraft:air
+tick 10
+cmd execute if block 13 150 0 minecraft:air
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
