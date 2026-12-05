@@ -324,7 +324,7 @@ impl Mod for SiegeWeapons {
         }
 
         apis.interaction.on_use_block(registry, siege_table::used)?;
-        apis.content.on_tick(registry, siege_table::tick)?;
+        apis.content.on_tick(registry, tick_content)?;
         apis.interaction.on_use_on_block(registry, place_weapon)?;
         apis.interaction.on_item_use(registry, use_siege_item)?;
         let _ = RUNTIME.set(Runtime {
@@ -336,6 +336,11 @@ impl Mod for SiegeWeapons {
         });
         Ok(())
     }
+}
+
+fn tick_content(world: World<'_>, tick: u64, events: &[content::ContentEvent]) {
+    cart_inventory::discard_pending(world);
+    siege_table::tick(world, tick, events);
 }
 
 fn on_actor(event: Event<'_>) -> bool {
@@ -760,15 +765,11 @@ fn on_actor(event: Event<'_>) -> bool {
                         event.actor.entity.discard();
                         return true;
                     }
-                    if cart.health <= 0.0 {
-                        if event.phase == Phase::Tick {
-                            vehicle_interactions::destroy_cart(
-                                runtime,
-                                event.world,
-                                event.actor,
-                                &cart,
-                                &bytes,
-                            );
+                    if cart.health == 0.0 {
+                        if cart.kind == CartKind::SmallHorse {
+                            cart_inventory::queue_discard(event.world, event.actor.uuid, bytes);
+                        } else if event.phase == Phase::Tick {
+                            event.actor.entity.discard();
                         }
                         return true;
                     }

@@ -18,10 +18,11 @@ use moddedmc_api::{
     inventory_menu::{Access, Action, ManagedChange, ManagedSlots, Validity},
 };
 
-use crate::{RUNTIME, Runtime, uuid_key};
+use crate::{ActorData, Cart, CartKind, RUNTIME, Runtime, uuid_key};
 
 const SLOTS: usize = 54;
 type Archive = BTreeMap<String, Vec<ByteArray>>;
+type PendingDiscards = BTreeMap<String, BTreeMap<[u8; 16], Vec<u8>>>;
 
 #[derive(Clone)]
 struct LiveCart {
@@ -32,6 +33,7 @@ struct LiveCart {
 static LIVE: OnceLock<Mutex<BTreeMap<[u8; 16], LiveCart>>> = OnceLock::new();
 static NEXT_INVENTORY: AtomicU64 = AtomicU64::new(1);
 static ARCHIVE_LOCK: Mutex<()> = Mutex::new(());
+static PENDING_DISCARDS: Mutex<PendingDiscards> = Mutex::new(BTreeMap::new());
 
 fn live() -> &'static Mutex<BTreeMap<[u8; 16], LiveCart>> {
     LIVE.get_or_init(|| Mutex::new(BTreeMap::new()))
@@ -121,20 +123,80 @@ fn slots(archive: &Archive, uuid: &[u8; 16]) -> Vec<Option<Vec<u8>>> {
     }
 }
 
+pub(super) fn queue_discard(world: World<'_>, uuid: [u8; 16], payload: Vec<u8>) {
+    unloaded(world, uuid);
+    if let (Some(dimension), Ok(mut pending)) = (world.dimension_id(), PENDING_DISCARDS.lock()) {
+        pending
+            .entry(dimension.to_owned())
+            .or_default()
+            .insert(uuid, payload);
+    }
+}
+
+pub(super) fn discard_pending(world: World<'_>) {
+    let (Some(&runtime), Some(dimension)) = (RUNTIME.get(), world.dimension_id()) else {
+        return;
+    };
+    let queued = PENDING_DISCARDS
+        .lock()
+        .ok()
+        .and_then(|mut pending| pending.remove(dimension));
+    for (uuid, expected) in queued.into_iter().flatten() {
+        let Some(id) = runtime.apis.mobs.by_uuid(world, &uuid) else {
+            continue;
+        };
+        runtime.apis.entities.with_entity(world, id, |actor| {
+            if runtime.apis.mobs.uuid(actor) != Some(uuid) {
+                return;
+            }
+            let Some(payload) = runtime.apis.actors.data(actor) else {
+                return;
+            };
+            let Some(cart) = pending_discard(&expected, &payload) else {
+                return;
+            };
+            // The journal accepts root entities without passengers. A
+            // rejected attempt is retried when the dead actor ticks again.
+            for rider in runtime.apis.mobs.passengers(actor) {
+                if !runtime
+                    .apis
+                    .entities
+                    .with_entity(world, rider, |rider| rider.stop_riding())
+                    .unwrap_or(false)
+                {
+                    return;
+                }
+            }
+            if runtime.apis.mobs.passengers(actor).is_empty() {
+                destroy(runtime, world, actor, uuid, &payload, &cart);
+            }
+        });
+    }
+}
+
+fn pending_discard(expected: &[u8], payload: &[u8]) -> Option<Cart> {
+    if payload != expected {
+        return None;
+    }
+    let ActorData::Cart(cart) = serde_json::from_slice(payload).ok()? else {
+        return None;
+    };
+    (cart.kind == CartKind::SmallHorse && cart.health == 0.0 && cart.validate()).then_some(cart)
+}
+
 /// Remove the cart, its claim and every exact output in one journal decision.
 /// The host admits only a checkpointed root actor; callers dismount riders.
-pub(super) fn destroy(
+fn destroy(
     runtime: Runtime,
     world: World<'_>,
     actor: Entity<'_>,
     uuid: [u8; 16],
     expected_payload: &[u8],
-    killed: bool,
+    cart: &Cart,
 ) -> bool {
     let Ok(_guard) = ARCHIVE_LOCK.lock() else {
         return false;
     };
-    unloaded(world, uuid);
     let Some(expected) = runtime.apis.saved.read(&world, runtime.cart_inventory_key) else {
         return actor.discard();
     };
@@ -152,7 +214,7 @@ pub(super) fn destroy(
         // No item claim exists, so no cross-save disposition is needed.
         return actor.discard();
     }
-    let drop_contents = if killed {
+    let drop_contents = if !cart.discard_without_drops {
         let Some(enabled) = runtime
             .apis
             .mobs
@@ -213,6 +275,10 @@ fn checkpoint_matches(record: &[u8], expected: &[u8]) -> bool {
     let Some(Value::Compound(namespace)) = data.get("moddedmc") else {
         return false;
     };
+    if !matches!(namespace.get("native_actor"), Some(Value::String(owner)) if owner == env!("CARGO_PKG_NAME"))
+    {
+        return false;
+    }
     let Some(Value::ByteArray(payload)) = namespace.get("native_actor_data") else {
         return false;
     };
@@ -401,16 +467,54 @@ mod tests {
             "data",
             Value::Compound(std::collections::HashMap::from([(
                 "moddedmc".to_owned(),
-                Value::Compound(std::collections::HashMap::from([(
-                    "native_actor_data".to_owned(),
-                    Value::ByteArray(ByteArray::new(vec![1, -128, -1])),
-                )])),
+                Value::Compound(std::collections::HashMap::from([
+                    (
+                        "native_actor".to_owned(),
+                        Value::String(env!("CARGO_PKG_NAME").to_owned()),
+                    ),
+                    (
+                        "native_actor_data".to_owned(),
+                        Value::ByteArray(ByteArray::new(vec![1, -128, -1])),
+                    ),
+                ])),
             )])),
         )]);
         let bytes = fastnbt::to_bytes(&record).unwrap();
         assert!(checkpoint_matches(&bytes, &expected));
         assert!(!checkpoint_matches(&bytes, &[1, 128, 0]));
         assert!(!checkpoint_matches(&[], &expected));
+    }
+
+    #[test]
+    fn pending_discard_requires_the_exact_dead_cart_payload_after_reload() {
+        use crate::encode_actor;
+
+        let cart = Cart::new(CartKind::SmallHorse, [1; 16], 0.0).unwrap();
+        let healthy = encode_actor(&ActorData::Cart(cart.clone())).unwrap();
+        assert!(pending_discard(&healthy, &healthy).is_none());
+        for creative in [false, true] {
+            let mut dead = cart.clone();
+            if creative {
+                dead.mark_creative_discard();
+            } else {
+                assert!(dead.damage(dead.max_health()));
+            }
+            let saved = encode_actor(&ActorData::Cart(dead.clone())).unwrap();
+            assert!(pending_discard(&saved, &healthy).is_none());
+            assert_eq!(
+                pending_discard(&saved, &saved)
+                    .unwrap()
+                    .discard_without_drops,
+                creative
+            );
+            dead.owner = [2; 16];
+            let other = encode_actor(&ActorData::Cart(dead)).unwrap();
+            assert!(pending_discard(&saved, &other).is_none());
+        }
+        let mut transport = Cart::new(CartKind::Transport, [1; 16], 0.0).unwrap();
+        assert!(transport.damage(transport.max_health()));
+        let transport = encode_actor(&ActorData::Cart(transport)).unwrap();
+        assert!(pending_discard(&transport, &transport).is_none());
     }
 
     #[test]
