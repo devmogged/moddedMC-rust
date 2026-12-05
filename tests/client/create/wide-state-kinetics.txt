@@ -1,0 +1,73 @@
+# #72/#1038: wide runtime IDs and independent native kinetics fixture.
+# Copy into tests/client/create/ before execution. Stage Create with release
+# assets and kinetic_fixture, independently linked by the existing fixture packer.
+# The service diagnostic proves exact stress/axis values; real-client probes
+# prove shaft display identity and rotation before and after restart.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=creative
+world-file ../fixtures/wide-state/registry.dat moddedmc/registry.dat
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock -1 150 0 create:shaft[axis=x,waterlogged=false]
+cmd setblock 0 150 0 kinetic_fixture:generator[axis=x]
+cmd setblock 1 150 0 create:shaft[axis=x,waterlogged=false]
+cmd setblock 2 150 0 kinetic_fixture:consumer[powered=false]
+tick 40
+cmd kinetic_fixture -1 150 0
+expect fixture -1 150 0 rpm=0 theoretical=0
+cmd kinetic_fixture 1 150 0
+expect fixture 1 150 0 rpm=-32\.5 theoretical=-32\.5 stress=130 capacity=260 overstressed=false
+cmd kinetic_fixture 2 150 0
+expect fixture 2 150 0 rpm=-32\.5 theoretical=-32\.5 stress=130 capacity=260 overstressed=false marker=true saved=true faces=16
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-3.5],"yaw":0,"pitch":15.6}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[1,150,0],"expected":"create:moddedmc/display/shaft/2"}
+client-step 48 assert_render_state_changes {"pos":[1,150,0],"property":"rotation","ticks":30,"timeout_ms":60000}
+client screenshot {"name":"wide-addon-running-negative","hide_hud":true}
+cmd setblock 2 150 0 kinetic_fixture:consumer[powered=true]
+tick 20
+cmd kinetic_fixture 1 150 0
+expect fixture 1 150 0 rpm=0 theoretical=-32\.5 stress=292\.5 capacity=260 overstressed=true
+cmd setblock 2 150 0 kinetic_fixture:consumer[powered=false]
+tick 20
+cmd kinetic_fixture 2 150 0
+expect fixture 2 150 0 rpm=-32\.5 theoretical=-32\.5 stress=130 capacity=260 overstressed=false marker=true saved=true
+cmd setblock 0 150 0 kinetic_fixture:generator[axis=z]
+tick 20
+cmd kinetic_fixture 1 150 0
+expect fixture 1 150 0 rpm=0 theoretical=0
+cmd setblock 0 150 0 kinetic_fixture:generator[axis=y]
+tick 20
+cmd kinetic_fixture 2 150 0
+expect fixture 2 150 0 rpm=32\.5 theoretical=32\.5 stress=130 capacity=260 overstressed=false marker=true saved=true
+client-step 48 assert_render_state_changes {"pos":[1,150,0],"property":"rotation","ticks":30,"timeout_ms":60000}
+client screenshot {"name":"wide-addon-running-positive","hide_hud":true}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,-3.5],"yaw":0,"pitch":15.6}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 0 150 0 kinetic_fixture:generator[axis=y] if block 2 150 0 kinetic_fixture:consumer[powered=false]
+expect ^Test passed$
+cmd kinetic_fixture 2 150 0
+expect fixture 2 150 0 rpm=32\.5 theoretical=32\.5 stress=130 capacity=260 overstressed=false marker=true saved=true
+client assert_model {"pos":[1,150,0],"expected":"create:moddedmc/display/shaft/2"}
+client-step 48 assert_render_state_changes {"pos":[1,150,0],"property":"rotation","ticks":30,"timeout_ms":60000}
+client screenshot {"name":"wide-addon-restarted","hide_hud":true}
+cmd setblock 0 150 0 minecraft:air
+tick 20
+cmd kinetic_fixture 1 150 0
+expect fixture 1 150 0 rpm=0 theoretical=0
+cmd kinetic_fixture 0 150 0
+expect fixture: unregistered
+client assert_no_render_errors
+client disconnect
+stop
