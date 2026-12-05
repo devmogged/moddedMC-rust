@@ -3,7 +3,7 @@
 use std::{
     cell::{Cell, RefCell},
     ptr,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use moddedmc_api::abi::{self, Str};
@@ -90,6 +90,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_recipe_taken,
     on_explosion_resistance,
     on_recipe_permission,
+    on_recipe_dropped,
 };
 
 fn timed_use_matches(
@@ -150,11 +151,14 @@ pub struct PreActions {
     recipe_taken: Option<abi::RecipeTakenFn>,
     explosion_resistance: Option<abi::ExplosionResistanceFn>,
     recipe_permission: Option<abi::RecipePermissionFn>,
+    recipe_dropped: Option<abi::RecipeDroppedFn>,
 }
 
 static GLOBAL_BLOCK_PERMISSIONS: Mutex<Vec<abi::GlobalBlockPermissionFn>> = Mutex::new(Vec::new());
 static EXPLOSION_BLOCK_FILTERS: Mutex<Vec<abi::ExplosionBlocksFn>> = Mutex::new(Vec::new());
 static RECIPE_TAKEN_CALLBACKS: Mutex<Vec<abi::RecipeTakenFn>> = Mutex::new(Vec::new());
+static RECIPE_DROPPED_CALLBACKS: Mutex<Vec<abi::RecipeDroppedFn>> = Mutex::new(Vec::new());
+static RECIPE_OBSERVER_INSTALLED: OnceLock<bool> = OnceLock::new();
 static RECIPE_PERMISSIONS: Mutex<Vec<abi::RecipePermissionFn>> = Mutex::new(Vec::new());
 static EXPLOSION_RESISTANCE_CALLBACKS: Mutex<Vec<abi::ExplosionResistanceFn>> =
     Mutex::new(Vec::new());
@@ -176,6 +180,18 @@ unsafe extern "C" fn on_recipe_permission(reg: abi::Reg, callback: abi::RecipePe
     let slot = &mut unsafe { crate::native::staging(reg) }
         .pre_actions
         .recipe_permission;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+unsafe extern "C" fn on_recipe_dropped(reg: abi::Reg, callback: abi::RecipeDroppedFn) -> i32 {
+    // SAFETY: reg is the active registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }
+        .pre_actions
+        .recipe_dropped;
     if slot.is_some() {
         return abi::code::DUPLICATE_ID;
     }
@@ -228,7 +244,7 @@ unsafe extern "C" fn on_explosion_resistance(
     abi::code::OK
 }
 
-fn dispatch_recipe_taken(player: &Player, stack: &ItemStack) {
+fn dispatch_recipe_taken(player: &Player, stack: &ItemStack, dropped: Option<i32>) {
     let callbacks = crate::lock(&RECIPE_TAKEN_CALLBACKS).clone();
     let Some(saved) = stack
         .to_nbt()
@@ -247,6 +263,22 @@ fn dispatch_recipe_taken(player: &Player, stack: &ItemStack) {
                 Str::new(&saved),
             );
         };
+    }
+    if let Some(item) = dropped.and_then(|id| world.get_entity_by_id(id)) {
+        let item: &dyn EntityBase = item.as_ref();
+        if item.get_item_entity().is_some() {
+            for callback in crate::lock(&RECIPE_DROPPED_CALLBACKS).clone() {
+                // SAFETY: world, player, item and stack are borrowed during the callback.
+                unsafe {
+                    callback(
+                        Arc::as_ptr(&world).cast(),
+                        (&raw const player).cast(),
+                        (&raw const item).cast(),
+                        Str::new(&saved),
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -496,13 +528,21 @@ pub fn register_pre_actions(actions: &PreActions) {
         }
     }
     if let Some(callback) = actions.recipe_taken {
-        let mut callbacks = crate::lock(&RECIPE_TAKEN_CALLBACKS);
-        if callbacks.is_empty()
-            && !pumpkin_core::entity::player::install_recipe_taken_hook(dispatch_recipe_taken)
-        {
-            tracing::error!("moddedmc: recipe take hook is already installed");
+        if *RECIPE_OBSERVER_INSTALLED.get_or_init(|| {
+            pumpkin_core::entity::player::install_recipe_taken_hook(dispatch_recipe_taken)
+        }) {
+            crate::lock(&RECIPE_TAKEN_CALLBACKS).push(callback);
         } else {
-            callbacks.push(callback);
+            tracing::error!("moddedmc: recipe take hook is already installed");
+        }
+    }
+    if let Some(callback) = actions.recipe_dropped {
+        if *RECIPE_OBSERVER_INSTALLED.get_or_init(|| {
+            pumpkin_core::entity::player::install_recipe_taken_hook(dispatch_recipe_taken)
+        }) {
+            crate::lock(&RECIPE_DROPPED_CALLBACKS).push(callback);
+        } else {
+            tracing::error!("moddedmc: recipe take hook is already installed");
         }
     }
     if let Some(callback) = actions.explosion_resistance {

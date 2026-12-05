@@ -400,6 +400,29 @@ pub enum InteractionExtension {
     RecipeTaken,
     ExplosionResistance,
     RecipePermission,
+    RecipeDropped,
+}
+
+pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
+static RECIPE_DROPPED: OnceLock<RecipeDroppedCallback> = OnceLock::new();
+
+unsafe extern "C" fn recipe_dropped(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    item: abi::EntityRef,
+    result: abi::Str,
+) {
+    guard("recipe dropped", (), || {
+        if let (Some(callback), Some(world), Some(player), Some(item)) = (
+            RECIPE_DROPPED.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+            Entity::borrowed(item),
+        ) {
+            // SAFETY: the host borrows the exact result for this callback.
+            callback(world, player, item, unsafe { result.bytes() });
+        }
+    });
 }
 
 pub type RecipePermissionCallback = fn(World<'_>, Entity<'_>, &[u8], &[u8]) -> bool;
@@ -1820,6 +1843,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_permission),
                 "moddedmc:interaction.recipe_permission",
             ),
+            InteractionExtension::RecipeDropped => (
+                std::mem::offset_of!(abi::InteractionV1, on_recipe_dropped),
+                "moddedmc:interaction.recipe_dropped",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -2228,6 +2255,24 @@ impl Interaction {
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_recipe_taken).read())(reg.reg, recipe_taken)
+        })
+    }
+
+    /// Observe a thrown crafting or smithing result and its exact spawned item entity.
+    /// Called after the native screen is unlocked.
+    pub fn on_recipe_dropped(
+        self,
+        reg: &mut Registry<'_>,
+        callback: RecipeDroppedCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::RecipeDropped)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        RECIPE_DROPPED
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_recipe_dropped).read())(reg.reg, recipe_dropped)
         })
     }
 

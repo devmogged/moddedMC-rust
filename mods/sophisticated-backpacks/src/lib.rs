@@ -5565,7 +5565,7 @@ fn complete_taken_tier(
     entity: Entity<'_>,
     id: u64,
     tier: u8,
-    taken: Option<&[u8]>,
+    taken: Option<(Entity<'_>, &[u8])>,
 ) -> Option<bool> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let key = *KEY.get()?;
@@ -5595,7 +5595,14 @@ fn complete_taken_tier(
     // Never accept a ground result when any local slot already carries this ID.
     let on_ground = !in_inventory
         && !held().any(|raw| stack_bag(raw).is_some_and(|(bag, _)| bag == id))
-        && taken.is_some_and(|raw| {
+        && taken.is_some_and(|(dropped, raw)| {
+            if !host
+                .stacks
+                .entity_stack(dropped)
+                .is_some_and(|stack| stack == raw)
+            {
+                return false;
+            }
             let Some(view) = entity.view() else {
                 return false;
             };
@@ -5606,14 +5613,11 @@ fn complete_taken_tier(
                 host.entities
                     .with_entity(world, ground, |item| {
                         let stack = host.stacks.entity_stack(item)?;
-                        (stack_bag(&stack).is_some_and(|(bag, _)| bag == id))
-                            .then_some((stack, host.ground.pickup_delay(item)))
+                        (stack_bag(&stack).is_some_and(|(bag, _)| bag == id)).then_some(item.id())
                     })
                     .flatten()
             });
-            matching.next().is_some_and(|(stack, delay)| {
-                stack == raw && delay.is_some_and(|ticks| ticks > 0 && ticks <= 40)
-            }) && matching.next().is_none()
+            matching.next() == Some(dropped.id()) && matching.next().is_none()
         });
     if !(in_inventory || on_ground) || !store.complete_carrier_tier(id, tier) {
         return None;
@@ -5637,7 +5641,16 @@ fn recipe_taken(world: World<'_>, player: Entity<'_>, raw: &[u8]) {
         return;
     };
     if no_foreign_carrier(world, Some(player.id()), id) {
-        let _ = complete_taken_tier(world, host, player, id, tier, Some(raw));
+        let _ = complete_held_tier(world, host, player, id, tier);
+    }
+}
+
+fn recipe_dropped(world: World<'_>, player: Entity<'_>, dropped: Entity<'_>, raw: &[u8]) {
+    let (Some(host), Some((id, tier))) = (HOST.get(), single_bag(raw)) else {
+        return;
+    };
+    if no_foreign_carrier(world, Some(player.id()), id) {
+        let _ = complete_taken_tier(world, host, player, id, tier, Some((dropped, raw)));
     }
 }
 
@@ -6362,6 +6375,7 @@ impl Mod for Backpacks {
         interaction::require()?.require_extension(InteractionExtension::ExplosionBlocks)?;
         interaction::require()?.require_extension(InteractionExtension::RecipeTaken)?;
         interaction::require()?.require_extension(InteractionExtension::RecipePermission)?;
+        interaction::require()?.require_extension(InteractionExtension::RecipeDropped)?;
         interaction::require()?.require_extension(InteractionExtension::ExplosionResistance)?;
         mob_catcher::configure()?;
         moddedmc_api::containers::require()?;
@@ -6481,6 +6495,7 @@ impl Mod for Backpacks {
         interaction.on_explosion_blocks(reg, protect_placed_explosion)?;
         interaction.on_recipe_taken(reg, recipe_taken)?;
         interaction.on_recipe_permission(reg, recipe_permission)?;
+        interaction.on_recipe_dropped(reg, recipe_dropped)?;
         interaction.on_explosion_resistance(reg, placed_explosion_resistance)?;
         let _ = KIND.set(
             host.menus
