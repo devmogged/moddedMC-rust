@@ -171,7 +171,13 @@ identified below, `run/w7-ssn-collector-remote-v3/scenario.log` verified full pi
 custom components, persisted binding after restart, a two-item partial deposit and three-item
 player remainder, a full network and missing root. The tested package SHA-256 was
 `696CC60CDC97EA6775A988CFB940BB9DCFE1DA1D45DFDA28FFB348413AFBEE3F`.
-These are diagnostic results, not current-main or graphical acceptance.
+These are diagnostic results, not current-main acceptance. The collector graphical scenario
+`tests/client/storagenetwork-collector-remote.txt` subsequently passed 58/58 steps with
+`save-player-data=true`, including actual right-click binding, component-bearing pickup,
+restart persistence, missing-root fallback and no render errors. The earlier failure with
+player saving disabled was correct fail-closed behavior of the durable snapshot interface.
+Report: `cache/w7-ssn-collector-client-persist2.json`; both screenshots inspected in
+`cache/client-runs/f3a1b5a4ce5ec296de02fa4a1b374414/run-000001a24530518f-933adf35f167444784e46ec493448ac3/client/screenshots`.
 
 The recovered port and remote binding changes passed 65/65 crate library tests after rebasing
 onto `c67dc8e3a`. A diagnostic run against W7's older local engine binary initially rejected
