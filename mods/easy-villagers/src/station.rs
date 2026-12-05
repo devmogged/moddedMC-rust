@@ -908,10 +908,10 @@ mod tests {
         let saved = station.write(pos).unwrap();
         let mut station = Station::read(&saved).unwrap();
         let fields: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
-        assert_eq!(fields.get("Age"), Some(&Value::Int(-2380)));
-        assert!(station.tick(40, pos, |_| Some(64), None));
+        assert_eq!(fields.get("Age"), Some(&Value::Int(-2399)));
+        assert!(station.tick(21, pos, |_| Some(64), None));
         let fields: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
-        assert_eq!(fields.get("Age"), Some(&Value::Int(-2360)));
+        assert_eq!(fields.get("Age"), Some(&Value::Int(-2398)));
         assert!(station.machine.output.iter().all(Option::is_none));
     }
 }

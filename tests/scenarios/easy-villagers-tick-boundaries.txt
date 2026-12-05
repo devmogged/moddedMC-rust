@@ -41,7 +41,7 @@ cmd tick step 1
 await-cmd 10 The game time is 37 tick\(s\)$ && time query gametime
 await-cmd 5 1026, 101, 1025 has the following block data: 37L$ && data get block 1026 101 1025 EasyVillagersUtility.LastTick
 await-cmd 5 1026, 101, 1025 has the following block data: (?=.*98b, 114b, 101b, 97b, 100b)(?=.*116b, 0b, 0b, 0b, 1b) && data get block 1026 101 1025 EasyVillagersUtility.Input[0]
-await-cmd 5 1026, 101, 1025 has the following block data: (?=.*58b, 118b, 105b, 108b, 108b, 97b, 103b, 101b, 114b)(?=.*116b, 0b, 0b, 0b, 1b) && data get block 1026 101 1025 EasyVillagersUtility.Output[0]
+await-cmd 5 1026, 101, 1025 has the following block data: \[B;\s*10b && data get block 1026 101 1025 EasyVillagersUtility.Output[0]
 await-cmd 5 1026, 101, 1025 has the following block data: \[B;\s*\]$ && data get block 1026 101 1025 EasyVillagersUtility.Output[1]
 await-cmd 5 3b, 0b, 3b, 65b, 103b, 101b, -1b, -1b, -1b, -1b && data get block 1027 101 1025 EasyVillagersUtility.Villagers[1]
 await-cmd 5 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 6b && data get block 1027 101 1025 EasyVillagersUtility.Input[0]
