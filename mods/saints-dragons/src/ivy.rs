@@ -3632,70 +3632,78 @@ fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Op
     ) else {
         return false;
     };
-    entities.with_entity(world, id, |target| {
-        let (Some(other), Some(view)) = (target.body(), target.view()) else {
-            return false;
-        };
-        let range = [hit.range, 1.15, hit.range];
-        if !enemy(world, ivy, target)
-            || !(0..3).all(|i| {
-                body.min[i] - range[i] < other.max[i] && body.max[i] + range[i] > other.min[i]
-            })
-        {
-            return false;
-        }
-        if hit.nudge > 0.0 {
-            ivy.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: forward_impulse(from.position, view.position, from.motion, hit.nudge, 0.02),
-                ..EntityChange::default()
-            });
-        }
-        if hit.reset {
-            mobs.reset_hurt_cooldown(target);
-        }
-        let damage = if hit.sword {
-            sword_damage.unwrap_or(4.0)
-        } else {
-            hit.damage
-        };
-        let damaged = ai.attack(world, ivy, id, damage);
-        if damaged && hit.sword {
-            let fire_aspect = weapon_enchantment(world, ivy, "minecraft:fire_aspect");
-            if fire_aspect > 0 {
-                mobs.set_on_fire(target, fire_aspect.saturating_mul(80));
+    entities
+        .with_entity(world, id, |target| {
+            let (Some(other), Some(view)) = (target.body(), target.view()) else {
+                return false;
+            };
+            let range = [hit.range, 1.15, hit.range];
+            if !enemy(world, ivy, target)
+                || !(0..3).all(|i| {
+                    body.min[i] - range[i] < other.max[i] && body.max[i] + range[i] > other.min[i]
+                })
+            {
+                return false;
             }
-            wear_weapon(world, ivy);
-        }
-        if damaged
-            && target.flags() & ENTITY_ALIVE == 0
-            && let Some(effects) = EFFECTS.get()
-        {
-            let xp = effects.mob_experience_reward(target);
-            let remaining = apply_mending(world, ivy, xp);
-            if remaining > 0 {
-                mobs.award_experience(world, view.position, remaining);
+            if hit.nudge > 0.0 {
+                ivy.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: forward_impulse(
+                        from.position,
+                        view.position,
+                        from.motion,
+                        hit.nudge,
+                        0.02,
+                    ),
+                    ..EntityChange::default()
+                });
             }
-        }
-        let delta = flight::offset(view.position, from.position);
-        if delta[0].hypot(delta[2]) > 0.01 {
-            let knockback = hit.knockback
-                + if hit.sword {
-                    f64::from(weapon_enchantment(world, ivy, "minecraft:knockback")) * 0.35
-                } else {
-                    0.0
-                };
-            target.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: flight::add(
-                    view.motion,
-                    [delta[0] * knockback, hit.lift, delta[2] * knockback],
-                ),
-                ..EntityChange::default()
-            });
-        }
-        true
-    }).unwrap_or(false)
+            if hit.reset {
+                mobs.reset_hurt_cooldown(target);
+            }
+            let damage = if hit.sword {
+                sword_damage.unwrap_or(4.0)
+            } else {
+                hit.damage
+            };
+            let damaged = ai.attack(world, ivy, id, damage);
+            if damaged && hit.sword {
+                let fire_aspect = weapon_enchantment(world, ivy, "minecraft:fire_aspect");
+                if fire_aspect > 0 {
+                    mobs.set_on_fire(target, fire_aspect.saturating_mul(80));
+                }
+                wear_weapon(world, ivy);
+            }
+            if damaged
+                && target.flags() & ENTITY_ALIVE == 0
+                && let Some(effects) = EFFECTS.get()
+            {
+                let xp = effects.mob_experience_reward(target);
+                let remaining = apply_mending(world, ivy, xp);
+                if remaining > 0 {
+                    mobs.award_experience(world, view.position, remaining);
+                }
+            }
+            let delta = flight::offset(view.position, from.position);
+            if delta[0].hypot(delta[2]) > 0.01 {
+                let knockback = hit.knockback
+                    + if hit.sword {
+                        f64::from(weapon_enchantment(world, ivy, "minecraft:knockback")) * 0.35
+                    } else {
+                        0.0
+                    };
+                target.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion: flight::add(
+                        view.motion,
+                        [delta[0] * knockback, hit.lift, delta[2] * knockback],
+                    ),
+                    ..EntityChange::default()
+                });
+            }
+            true
+        })
+        .unwrap_or(false)
 }
 
 /// IvyCombatBrain's melee stance, timed attacks and cooldowns.
@@ -3763,11 +3771,15 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         let elapsed = now.saturating_sub(state.start);
         let sword_dash = action.clip == DASH[1].clip;
         if THROW.iter().any(|throw| throw.clip == action.clip) {
-            if matches!(elapsed, 6 | 14) && let Some(target) = state.impact_target {
+            if matches!(elapsed, 6 | 14)
+                && let Some(target) = state.impact_target
+            {
                 throw_venom(world, ivy, target);
             }
             if elapsed == 19
-                && let Some(at) = state.impact_target.and_then(|target| target_position(world, ivy, target))
+                && let Some(at) = state
+                    .impact_target
+                    .and_then(|target| target_position(world, ivy, target))
             {
                 ivy.change(&EntityChange {
                     mask: SET_MOTION,
@@ -3780,7 +3792,9 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
             }
         }
         if ((action.clip == DASH[0].clip && elapsed == 3) || (sword_dash && elapsed == 4))
-            && let Some(at) = state.impact_target.and_then(|target| target_position(world, ivy, target))
+            && let Some(at) = state
+                .impact_target
+                .and_then(|target| target_position(world, ivy, target))
         {
             ivy.change(&EntityChange {
                 mask: SET_MOTION,
@@ -3800,7 +3814,9 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         }
         if elapsed == 15
             && (action.clip == BOXING[2].clip || action.clip == SWORD[2].clip)
-            && let Some(at) = state.impact_target.and_then(|target| target_position(world, ivy, target))
+            && let Some(at) = state
+                .impact_target
+                .and_then(|target| target_position(world, ivy, target))
         {
             ivy.change(&EntityChange {
                 mask: SET_MOTION,
