@@ -20,7 +20,8 @@ cmd tp TestClient 0.5 149 2.5
 client camera {"pos":[0.5,149,2.5],"yaw":180,"pitch":31.6}
 client-step 40 wait_ticks {"ticks":40}
 client look_at {"pos":[0.5,149.5625,0.78125]}
-client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,149,0],"face":"south"},"ranges":{"distance":[2.012,2.024]}}
+client assert_result {"pointer":"/target/pos/2","equals":0.78125}
 cmd item replace entity TestClient hotbar.0 with create:wrench
 client hotbar_select {"slot":0}
 client-step 20 use {"phase":"hold","ticks":12}
