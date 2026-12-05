@@ -127,7 +127,10 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
 
-unsafe extern "C" fn on_advancement_completed(reg: Reg, callback: abi::AdvancementCompletedFn) -> i32 {
+unsafe extern "C" fn on_advancement_completed(
+    reg: Reg,
+    callback: abi::AdvancementCompletedFn,
+) -> i32 {
     // SAFETY: registration is borrowed during the mod's register call.
     let staging = unsafe { native::staging(reg) };
     if staging.advancement_completed.is_some() {
@@ -139,7 +142,10 @@ unsafe extern "C" fn on_advancement_completed(reg: Reg, callback: abi::Advanceme
 
 pub(crate) fn register_advancement_completed(callback: Option<abi::AdvancementCompletedFn>) {
     if let Some(callback) = callback {
-        ADVANCEMENT_COMPLETED.lock().unwrap_or_else(PoisonError::into_inner).push(callback);
+        ADVANCEMENT_COMPLETED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(callback);
     }
 }
 

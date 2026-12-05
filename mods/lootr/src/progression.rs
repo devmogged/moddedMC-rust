@@ -86,7 +86,9 @@ fn advancement_completed(_world: World<'_>, player: Entity<'_>, id: &str) {
     // Native resource IDs cannot contain JSON metacharacters. Check the
     // identifier before embedding it in a criterion payload.
     if let Some(api) = crate::API.get()
-        && id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b":_./-".contains(&byte))
+        && id.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b":_./-".contains(&byte)
+        })
     {
         let payload = format!(r#"{{"advancement":"{id}"}}"#);
         api.mobs
