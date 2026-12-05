@@ -265,8 +265,14 @@ recipes or additional equipment.
   shield stack including paint, pattern, enchantment and damage components.
   Placement honors a saved block-state rotation, plays the wood placement
   sound, and registers the lower half's standing-banner support requirement.
-  Their transient item displays are rebuilt on chunk load. Custom armor,
-  shield and decoration rendering and the exact pavise renderer remain pending.
+  Their transient item displays are rebuilt on chunk load. The local resource
+  preparation generates a tilted pavise plate, supports and material textures
+  with ordered, dye-tinted heraldry (up to 17 patterns) using stock item models.
+  The display carrier is separate from the saved shield. Original textures
+  and generated models are local-only; run preparation before packaging.
+  Baked UV orientation, transparency and depth ordering need live visual
+  verification against the release renderer. Custom armor, handheld shield
+  and decoration rendering remain pending.
   Pick-block on either half resolves the saved shield, including its components,
   before native inventory selection; a missing lower block entity yields no item.
   Live verification remains pending.

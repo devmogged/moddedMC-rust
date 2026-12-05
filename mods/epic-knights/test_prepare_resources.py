@@ -18,6 +18,31 @@ spec.loader.exec_module(prepare)
 
 
 class PrepareResourcesTest(unittest.TestCase):
+    def test_pavise_assets_are_material_and_ordered_pattern_selectors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / "fixture.jar"
+            prefix = "assets/magistuarmory/textures/entity/"
+            with ZipFile(jar, "w") as archive:
+                for name in ("iron_pavese_pattern", "iron_pavese_nopattern", "pavese/base", "pavese/lion1"):
+                    archive.writestr(prefix + name + ".png", b"fixture")
+            with ZipFile(jar) as archive:
+                prepare.pavise_assets(archive, root)
+            assets = root / "assets/magistuarmory"
+            parts = json.loads((assets / "moddedmc/display_parts.json").read_text())
+            models = parts["pavise"]["model"]["models"]
+            self.assertEqual(len(models), 19)
+            self.assertEqual(models[0]["cases"][0]["when"], "iron")
+            for index in range(1, 18):
+                selection = models[index + 1]
+                self.assertEqual(selection["index"], index)
+                lion = next(case["model"] for case in selection["cases"] if case["when"] == "lion1")
+                self.assertEqual(lion["tints"][0]["index"], index)
+                path = lion["model"].split(":")[1]
+                self.assertTrue((assets / "models" / (path + ".json")).is_file())
+                self.assertIn("pavise/assets/layers/" + str(index) + "/lion1", parts)
+            self.assertEqual((assets / "textures/block/moddedmc/pavise/patterns/lion1.png").read_bytes(), b"fixture")
+
     def test_banner_pattern_tag_uses_pattern_ids_not_item_ids(self):
         path = "data/magistuarmory/tags/banner_pattern/pattern_item/lion1.json"
         pattern = {"values": ["magistuarmory:lion1"]}
