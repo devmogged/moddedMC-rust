@@ -800,15 +800,19 @@ pub(crate) fn play_equipment_sound(world: World<'_>, mob: Entity<'_>, bytes: &[u
 }
 
 pub(crate) fn play_break_sound(world: World<'_>, mob: Entity<'_>) {
+    play_recruit_sound(world, mob, "minecraft:entity.item.break", 0.8);
+}
+
+pub(crate) fn play_recruit_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
     if let (Some(effects), Some(view)) = (crate::EFFECTS.get(), mob.view()) {
         let seed = moddedmc_api::tick_count() ^ (mob.id() as u64);
         let pitch = 0.8 + (seed % 401) as f32 / 1000.0;
         let _ = effects.play_sound(
             world,
             view.position,
-            "minecraft:entity.item.break",
+            sound,
             moddedmc_api::effects::SOUND_NEUTRAL,
-            0.8,
+            volume,
             pitch,
         );
     }
@@ -1381,6 +1385,9 @@ pub(crate) fn convert_villager(
         });
         return false;
     }
+    let _ = entities.with_entity(world, new_id, |mob| {
+        play_recruit_sound(world, mob, "minecraft:entity.villager.ambient", 1.0);
+    });
     true
 }
 
@@ -1780,6 +1787,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             "Recruit hired. Click to follow; sneak-click for aggression",
         );
         mobs.tame_effect(ctx.world, mob, true);
+        play_recruit_sound(ctx.world, mob, "minecraft:entity.villager.ambient", 1.0);
         return UseResult::Success;
     }
     if state.owner != Some(uuid) {
