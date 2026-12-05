@@ -109,8 +109,17 @@ fn container_trigger(kind: Variant) -> &'static str {
 /// Only the first actual open of an owner's claim fires the criterion.
 /// Sneak-use clears a visual marker, not the claim.
 pub(crate) fn opened(runtime: crate::Runtime, world: World<'_>, player: Entity<'_>, kind: Variant) {
+    opened_trigger(runtime, world, player, container_trigger(kind));
+}
+
+pub(crate) fn opened_trigger(
+    runtime: crate::Runtime,
+    world: World<'_>,
+    player: Entity<'_>,
+    trigger: &str,
+) {
     let mobs = runtime.api.mobs;
-    mobs.fire_criterion_trigger(player, container_trigger(kind), "{}");
+    mobs.fire_criterion_trigger(player, trigger, "{}");
     if let Some(count) = increment_native(runtime, world, player) {
         mobs.fire_criterion_trigger(player, "lootr:score", &format!(r#"{{"score":{count}}}"#));
     } else {

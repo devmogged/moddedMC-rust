@@ -70,7 +70,7 @@ fn encode(source: &Source) -> Option<(u32, Vec<u8>)> {
         }
     };
     let bytes = Nbt::from(nbt).write_canonical();
-    (bytes.len() <= abi::MAX_BLOCK_ENTITY_BYTES).then_some((family, bytes))
+    (bytes.len() <= abi::MAX_BLOCK_ENTITY_BYTES).then(|| (family, bytes.to_vec()))
 }
 
 fn owned_source(entity: &dyn EntityBase) -> Option<(String, Source)> {

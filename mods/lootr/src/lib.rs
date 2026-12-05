@@ -2,6 +2,7 @@
 mod admin;
 pub mod journal;
 mod lifecycle;
+mod native_containers;
 mod notifications;
 mod pot;
 mod progression;
@@ -35,6 +36,7 @@ use std::sync::{LazyLock, Mutex, OnceLock};
 #[derive(Clone, Copy)]
 struct Interfaces {
     conversion: Conversion,
+    private_containers: moddedmc_api::private_container::PrivateContainers,
     archive_drops: moddedmc_api::block_output::ArchiveDrops,
     content: Content,
     physics: moddedmc_api::block_physics::BlockPhysics,
@@ -111,6 +113,7 @@ impl Mod for Lootr {
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
+        entities::require()?.require_extension(EntitiesExtension::GlobalLookup)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::CriterionTriggers)?;
@@ -121,6 +124,7 @@ impl Mod for Lootr {
         inventory_menu::require_durable_checkpoint()?;
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?.require_extended()?,
+            private_containers: moddedmc_api::private_container::require()?,
             archive_drops: moddedmc_api::block_output::require_archive_drops()?,
             content,
             physics: moddedmc_api::block_physics::require()?,
@@ -290,6 +294,8 @@ impl Mod for Lootr {
         api.interaction
             .on_player_block_permission(registry, block_permission)?;
         api.conversion.register(registry, convert)?;
+        api.private_containers
+            .register(registry, native_containers::event)?;
         POLICY
             .set(policy)
             .map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -1306,6 +1312,9 @@ fn within_reach(player: &Player<'_>, site: &state::Site) -> bool {
 }
 
 fn valid(view: Validity<'_>) -> bool {
+    if let Ok(context) = fastnbt::from_bytes::<native_containers::View>(view.context) {
+        return native_containers::valid(view, &context);
+    }
     let Ok(context) = fastnbt::from_bytes::<ViewContext>(view.context) else {
         trace("validity context decode failed");
         return false;
@@ -1785,7 +1794,13 @@ fn changed_owner(
     let Some(record) = shard.archive.get_mut(id, owner) else {
         return;
     };
-    if !site_matches(change.world, record) {
+    if let Some(native) = &record.native {
+        if expected.is_some()
+            || !native_containers::valid_change(runtime, change.world, change.player_uuid, native)
+        {
+            return;
+        }
+    } else if !site_matches(change.world, record) {
         return;
     }
     // Refuse a transaction that would discard displaced items.
