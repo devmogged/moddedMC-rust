@@ -1,0 +1,111 @@
+# A survival player removes the actual mid-span chain with a wrench.
+# Keep the motor stopped while inserting the package, so the exact source
+# position and payload cannot change before the disconnection gesture.
+seed 1795489417605656088
+area -5 145 -5 11 155 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 11 149 8 minecraft:smooth_stone
+cmd fill -5 150 -5 11 155 8 minecraft:air
+cmd setblock 0 149 0 create:creative_motor[facing=up]
+cmd setblock 0 150 0 create:chain_conveyor
+cmd setblock 6 150 0 create:chain_conveyor
+tick 20
+cmd kinetics 0 149 0 16
+tick 20
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_chain 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":30}
+client wait_chunks
+client look_at {"pos":[0.5,150.375,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[6.5,150,2.5],"yaw":180,"pitch":30}
+client look_at {"pos":[6.5,150.375,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,150,0]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 0 150 0 Connections
+expect block data:.*6, 0, 0
+cmd data get block 6 150 0 Connections
+expect block data:.*-6, 0, 0
+cmd kinetics 6 150 0
+expect create:chain_conveyor.*Speed=16
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect Found no elements matching
+cmd kinetics 0 149 0 0
+tick 20
+# Remove the ground beyond the suspended strand so the stock client's
+# ordinary ray misses. The mod must resolve the chain in the air-use path.
+cmd fill 3 149 -1 3 149 0 minecraft:air
+cmd item replace entity TestClient hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"DisconnectClient",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+client camera {"pos":[3.5,150,3.5],"yaw":180,"pitch":30}
+client look_at {"pos":[3.5,150.375,1.217]}
+client assert_pick {"expected":null}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 0 150 0 TravellingPackages
+expect block data:.*DisconnectClient.*minecraft:emerald
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect Found no elements matching
+client screenshot {"name":"chain-disconnect-loaded"}
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client-step 5 sneak {"phase":"hold"}
+client look_at {"pos":[3.5,150.375,1.217]}
+client assert_pick {"expected":null}
+client-step 8 use {"ticks":1}
+client-step 5 sneak {"phase":"release"}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 0 150 0 Connections
+expect block data: \[\]
+cmd data get block 6 150 0 Connections
+expect block data: \[\]
+cmd data get block 0 150 0 TravellingPackages
+expect block data: \[\]
+cmd clear TestClient minecraft:iron_chain 0
+expect Found 2 matching item
+cmd execute if entity @e[type=minecraft:item,x=3.5,y=150,z=0.5,distance=..5,nbt={Item:{id:"create:cardboard_package_12x12"}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=3.5,y=150,z=0.5,distance=..5,nbt={Item:{id:"create:cardboard_package_12x12"}},limit=1] Item
+expect entity data:.*DisconnectClient.*count: 11.*minecraft:emerald
+client screenshot {"name":"chain-disconnect-refund"}
+client-step 5 sneak {"phase":"hold"}
+client look_at {"pos":[3.5,150.375,1.217]}
+client-step 8 use {"ticks":1}
+client-step 5 sneak {"phase":"release"}
+cmd clear TestClient minecraft:iron_chain 0
+expect Found 2 matching item
+cmd execute if entity @e[type=minecraft:item,x=3.5,y=150,z=0.5,distance=..5,nbt={Item:{id:"create:cardboard_package_12x12"}}]
+expect ^Test passed\. Count: 1$
+cmd kinetics 0 149 0 16
+tick 20
+cmd kinetics 6 150 0
+expect create:chain_conveyor.*Speed=0
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[3.5,150,3.5],"yaw":180,"pitch":30}
+client wait_chunks
+cmd data get block 0 150 0 Connections
+expect block data: \[\]
+cmd data get block 6 150 0 Connections
+expect block data: \[\]
+cmd clear TestClient minecraft:iron_chain 0
+expect Found 2 matching item
+cmd execute if entity @e[type=minecraft:item,x=3.5,y=150,z=0.5,distance=..5,nbt={Item:{id:"create:cardboard_package_12x12"}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=3.5,y=150,z=0.5,distance=..5,nbt={Item:{id:"create:cardboard_package_12x12"}},limit=1] Item
+expect entity data:.*DisconnectClient.*count: 11.*minecraft:emerald
+client screenshot {"name":"chain-disconnect-restart"}
+client assert_no_render_errors
+stop

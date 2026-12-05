@@ -384,7 +384,12 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   Sneak-use a wrench on the strand to disconnect it; check the survival chain
   refund, intact travelling package drops, and that a repeated attempt cannot
   refund the same link. The direct removal, two-chain refund, intact package
-  drop and repeated attempt are scenario-verified.
+  drop and repeated attempt are scenario-verified. The actual-client
+  [disconnection fixture](../tests/client/create-logistics-chain-disconnect.txt)
+  passes 102/102: air-target package insertion, exact 11-emerald drop, one
+  two-chain refund, repeat rejection, RPM split and restart persistence.
+  Three inspected captures show the disconnect action bar and removed strands;
+  package lighting and settled endpoint presentation remain separate checks.
   Connect an eight-block span with one chain in the selected slot, one in the
   main inventory and three in the offhand; exactly three are consumed, preserving
   the remaining offhand components. Duplicate and insufficient-cost attempts

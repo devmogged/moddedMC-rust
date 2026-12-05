@@ -503,7 +503,24 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   exact package persistence, direct loop Frogport selection and delivery of
   eleven emeralds after restarting the motor, with target and delivery preserved
   after restart. The chain regression verifies strand removal, exact refund,
-  package drop, repeated removal, and reconnection. Real-client skyhook rendering,
+  package drop, repeated removal, and reconnection. The actual-client
+  `tests/client/create-logistics-chain-disconnect.txt` passes 102/102 on Create
+  archive `2ACCF13CAFEAF85BD3D2EBD0A74F227FFEC10DB05558E9DFB987F8720B5C67F2`,
+  DLL `ECF614284E9510D3501B968FBD211CFAB6D02D37A45ACEA7E15C491B66EBF6F7`,
+  freshly built debug server `CF87FBA42A36BD551F4670CBFCA544CC78093FF68F8247CFA052B16882EAFDED`
+  (engine tree `bf797c574e84`, source `2abbd8d40`). Survival air-use inserts
+  one addressed 11-emerald package, sneak-wrench clears both connections,
+  refunds exactly two chains, drops one exact package, rejects a replay and
+  persists the refund and drop across restart. All three captures inspected:
+  both strands vanish, the disconnect action bar and refunded stack appear;
+  the suspended box is dark at floor level and the first restart view has
+  not settled to the complete endpoint model. No full visual parity claim.
+  Report: `run/70-chain-disconnect-client-v2.json`.
+  First attempt `run/70-chain-disconnect-client-v1.json` failed at package
+  insertion while the vanilla pick hit a block behind the chain. The passing
+  fixture removes that background hit and explicitly asserts a miss before
+  using the chain. Block-targeted strand input remains to investigate.
+  Real-client skyhook rendering,
   third-party rideable-item dispatch and branch selection live checks remain
   pending. Direct package removal now uses the clipped native use ray (#622)
   and exact player/block-entity transfers. Fresh/restart scenario
