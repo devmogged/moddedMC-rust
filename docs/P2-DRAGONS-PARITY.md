@@ -289,6 +289,14 @@ released `hatch_ignivorus` advancement. All four Ignivorus roost templates in th
 incubator and an adult dragon. The released egg sources are breeding and Ivy's
 trade table, not a generated roost egg.
 
+Feeding a juvenile down to age zero now completes maturation during the
+interaction, including its adult attributes, pending appearance, heart particles
+and owner Codex refresh. Raw moop resets the remaining age to 24,000 ticks
+and freezes it, as in `DragonEntity.setGrowthStunted`. Ignivorus restores
+its configured bite damage and Nulljaw restores its configured adult health
+and armor. The age-boundary and stunting regression is in `eggs.rs`;
+in-game validation of this change is pending.
+
 Stegonaut, Varasuchus, and Atroxiia eggs use the same saved progression with
 their released 30,000, 24,000, and 24,000 tick timers and respective starting
 health of 50, 80, and 30. The original juvenile rigs are included in the asset

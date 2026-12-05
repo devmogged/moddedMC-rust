@@ -1213,7 +1213,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if crate::hunger::DRAGONS.contains(&name) {
         taming::regrow(mob);
     }
-    if crate::eggs::grow(mob, name) {
+    if crate::eggs::grow(world, mob, name) {
         if name == "stegonaut" {
             crate::roost::owner_tick(world, mob, name);
             let sit = crate::combat_stegonaut::sit_tick(mob);
