@@ -722,7 +722,11 @@ struct TreeNode {
 
 // Bound registration and packet construction while allowing larger mod
 // command trees (e.g. Recruits orders, formations, routes and administration).
-const MAX_COMMAND_NODES: usize = 256;
+const MAX_COMMAND_NODES: usize = 320;
+
+const fn valid_command_node_count(count: usize, root_executable: bool) -> bool {
+    count <= MAX_COMMAND_NODES && (count != 0 || root_executable)
+}
 
 fn valid_word(name: &str) -> bool {
     !name.is_empty() && !name.contains(char::is_whitespace)
@@ -753,7 +757,7 @@ unsafe extern "C" fn add_command(
     count: usize,
 ) -> i32 {
     // Bound packet construction and the recursive command-tree walk.
-    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
+    if !valid_command_node_count(count, false) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: all definitions are borrowed for the call.
@@ -795,7 +799,7 @@ unsafe extern "C" fn add_branches(
     nodes: *const abi::CommandBranch,
     count: usize,
 ) -> i32 {
-    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
+    if !valid_command_node_count(count, false) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: definitions are borrowed for the call, with validated count and non-null pointer.
@@ -819,10 +823,7 @@ unsafe extern "C" fn add_tree(
     nodes: *const abi::CommandBranch,
     count: usize,
 ) -> i32 {
-    if count > MAX_COMMAND_NODES
-        || (count == 0 && !root_executable)
-        || (count != 0 && nodes.is_null())
-    {
+    if !valid_command_node_count(count, root_executable) || (count != 0 && nodes.is_null()) {
         return code::INVALID_DEFINITION;
     }
     let branches: &[abi::CommandBranch] = if count == 0 {
@@ -1151,6 +1152,17 @@ unsafe extern "C" fn failure(source: *const c_void, message: Str) {
 #[cfg(test)]
 mod command_tests {
     use super::*;
+
+    #[test]
+    fn validates_command_node_count() {
+        // Recruits 1.15.2 registers 316 child nodes under one root.
+        assert!(valid_command_node_count(316, false));
+        assert!(valid_command_node_count(320, false));
+        assert!(!valid_command_node_count(321, false));
+        assert!(!valid_command_node_count(321, true));
+        assert!(!valid_command_node_count(0, false));
+        assert!(valid_command_node_count(0, true));
+    }
 
     #[test]
     fn validates_numeric_bounds_and_permissions() -> Result<(), i32> {
