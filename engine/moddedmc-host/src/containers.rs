@@ -1,7 +1,12 @@
 //! `moddedmc:containers` v1: vanilla block containers with `NeoForge` `IItemHandler` semantics,
 //! from `InvWrapper`, `SidedInvWrapper` and `VanillaHopperItemHandler` (`NeoForge` 21.1).
 
-use std::{cell::Cell, ffi::c_void, path::Path, sync::Arc};
+use std::{
+    cell::Cell,
+    ffi::c_void,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use moddedmc_api::abi::{self, NO_FACE, Pos, Sink, Str, WorldRef};
 use pumpkin_core::block::entities::{
@@ -14,7 +19,9 @@ use pumpkin_core::{
     world::World,
 };
 use pumpkin_data::{
-    Block, BlockDirection, BlockStateId, block_properties::FurnaceLikeProperties, item::Item,
+    Block, BlockDirection, BlockStateId,
+    block_properties::{ChestLikeProperties, ChestType, FurnaceLikeProperties},
+    item::Item,
     item_stack::ItemStack,
 };
 use pumpkin_inventory::{double::DoubleInventory, inventory::Inventory};
@@ -36,6 +43,7 @@ use crate::{
 
 mod archive_insert;
 mod ground_insert;
+pub use archive_insert::extract_to;
 #[cfg(test)]
 pub use archive_insert::transfer as native_insert_transfer;
 pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
@@ -932,6 +940,96 @@ unsafe extern "C" fn furnace_heat(
     true
 }
 
+// Own exactly one native viewer per inventory while any host lease is active.
+// The retained inventory is the original block entity, not a position that
+// might now refer to another chest.
+static CHEST_VIEWERS: Mutex<Vec<(Arc<dyn Inventory>, u16)>> = Mutex::new(Vec::new());
+
+// Resolve only loaded, reciprocal native chest halves, in vanilla RIGHT/LEFT order.
+fn chest_positions(world: &World, pos: BlockPos) -> Option<Vec<BlockPos>> {
+    let state = world.get_block_state_id_if_loaded(&pos)?;
+    let block = Block::from_state_id(state);
+    if block.id != Block::CHEST.id && block.id != Block::TRAPPED_CHEST.id {
+        return None;
+    }
+    let props = ChestLikeProperties::from_state_id(state);
+    let (direction, opposite) = match props.r#type {
+        ChestType::Single => return Some(vec![pos]),
+        ChestType::Left => (props.facing.rotate_clockwise(), ChestType::Right),
+        ChestType::Right => (props.facing.rotate_counter_clockwise(), ChestType::Left),
+    };
+    let other = pos.offset(direction.to_offset());
+    let other_state = world.get_block_state_id_if_loaded(&other)?;
+    if Block::from_state_id(other_state).id != block.id {
+        return None;
+    }
+    let other_props = ChestLikeProperties::from_state_id(other_state);
+    if other_props.facing != props.facing || other_props.r#type != opposite {
+        return None;
+    }
+    Some(if props.r#type == ChestType::Right {
+        vec![pos, other]
+    } else {
+        vec![other, pos]
+    })
+}
+
+unsafe extern "C" fn open_chest_for(raw: WorldRef, position: Pos, ticks: u16) -> bool {
+    if ticks == 0 || ticks > 200 {
+        return false;
+    }
+    // SAFETY: the caller supplies a live world for this synchronous call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let Some(positions) = chest_positions(world, block_pos(position)) else {
+        return false;
+    };
+    let Some(inventories) = positions
+        .iter()
+        .map(|pos| world.get_block_entity(pos)?.get_container())
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let mut viewers = crate::lock(&CHEST_VIEWERS);
+    let new_count = inventories
+        .iter()
+        .filter(|inventory| {
+            !viewers
+                .iter()
+                .any(|(existing, _)| Arc::ptr_eq(existing, inventory))
+        })
+        .count();
+    if viewers.len() + new_count > 4096 {
+        return false;
+    }
+    for inventory in inventories {
+        if let Some((_, remaining)) = viewers
+            .iter_mut()
+            .find(|(existing, _)| Arc::ptr_eq(existing, &inventory))
+        {
+            *remaining = (*remaining).max(ticks);
+        } else {
+            inventory.on_open();
+            viewers.push((inventory, ticks));
+        }
+    }
+    true
+}
+
+pub fn tick_chest_viewers() {
+    crate::lock(&CHEST_VIEWERS).retain_mut(|(inventory, remaining)| {
+        *remaining = remaining.saturating_sub(1);
+        if *remaining == 0 {
+            inventory.on_close();
+            false
+        } else {
+            true
+        }
+    });
+}
+
 pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     size: size_of::<abi::ContainersV1>(),
     slots,
@@ -942,6 +1040,7 @@ pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     extract,
     furnace_heat,
     page,
+    open_chest_for,
 };
 
 pub fn commit_journal_insert(

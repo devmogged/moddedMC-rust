@@ -448,7 +448,7 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
         mob.id(),
         0,
     ) {
-        if !ai::target_allowed(state, world, id, false, &factions) {
+        if !ai::target_allowed(state, world, mob, id, false, &factions) {
             continue;
         }
         let _ = entities.with_entity(world, id, |e| {

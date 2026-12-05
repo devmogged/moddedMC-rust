@@ -3947,6 +3947,8 @@ pub struct ContainersV1 {
     /// Read at most MAX_CONTAINER_PAGE_SLOTS logical slots, emitting occupied
     /// slot IDs and complete saved stacks. Returns the next slot, or -1 if unavailable.
     pub page: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u32, Sink) -> i32,
+    /// Keep a loaded native chest (including both valid double-chest halves) open for bounded game ticks.
+    pub open_chest_for: unsafe extern "C" fn(WorldRef, Pos, u16) -> bool,
 }
 
 pub const MAX_CONTAINER_PAGE_SLOTS: u32 = 256;
@@ -3960,9 +3962,10 @@ fn containers_v1_heat_layout() {
     );
     assert_eq!(
         size_of::<ContainersV1>(),
-        offset_of!(ContainersV1, page) + size_of::<usize>()
+        offset_of!(ContainersV1, open_chest_for) + size_of::<usize>()
     );
     assert_eq!(offset_of!(ContainersV1, page), 64);
+    assert_eq!(offset_of!(ContainersV1, open_chest_for), 72);
     assert_eq!(size_of::<FurnaceHeat>(), 10);
 }
 
@@ -4029,6 +4032,52 @@ pub struct ContainerArchiveInsertV1 {
         archive: *const OutputArchiveEdit,
     ) -> bool,
 }
+
+pub const CONTAINER_MOB_EXTRACT: &str = "moddedmc:container_mob_extract";
+
+/// Durably debit an exact native block inventory slot and replace opaque mod mob state.
+#[repr(C)]
+pub struct ContainerMobExtractV1 {
+    pub size: usize,
+    pub extract: unsafe extern "C" fn(EntityRef, Pos, u8, u32, Str, u32, Str, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ContainerMobExtractV1, extract) == size_of::<usize>());
+    assert!(size_of::<ContainerMobExtractV1>() == 2 * size_of::<usize>());
+};
+
+pub const ENTITY_CONTAINER_MOB_EXTRACT: &str = "moddedmc:entity_container_mob_extract";
+
+/// Inspect a loaded entity inventory and journal an exact debit into a registered mob.
+#[repr(C)]
+pub struct EntityContainerMobExtractV1 {
+    pub size: usize,
+    pub slots: unsafe extern "C" fn(EntityRef) -> u32,
+    pub stack: unsafe extern "C" fn(EntityRef, u32, Sink) -> bool,
+    pub extract: unsafe extern "C" fn(EntityRef, EntityRef, u32, Str, u32, Str, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(EntityContainerMobExtractV1, slots) == size_of::<usize>());
+    assert!(std::mem::offset_of!(EntityContainerMobExtractV1, stack) == 2 * size_of::<usize>());
+    assert!(std::mem::offset_of!(EntityContainerMobExtractV1, extract) == 3 * size_of::<usize>());
+    assert!(size_of::<EntityContainerMobExtractV1>() == 4 * size_of::<usize>());
+};
+
+/// Native villager gossip reputation for a loaded player.
+pub const VILLAGER_REPUTATION: &str = "moddedmc:villager_reputation";
+
+#[repr(C)]
+pub struct VillagerReputationV1 {
+    pub size: usize,
+    pub reputation: unsafe extern "C" fn(EntityRef, EntityRef, *mut i32) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(VillagerReputationV1, reputation) == size_of::<usize>());
+    assert!(size_of::<VillagerReputationV1>() == 2 * size_of::<usize>());
+};
 
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";

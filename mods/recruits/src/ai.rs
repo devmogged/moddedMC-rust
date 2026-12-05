@@ -33,6 +33,7 @@ const MOUNT: u64 = 7;
 const STRATEGIC_FIRE: u64 = 8;
 const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
+const UPKEEP: u64 = 11;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -248,6 +249,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
         (SHIELD, 2, 0),
+        (UPKEEP, 3, goal_control::MOVE | goal_control::LOOK),
         (MOUNT, 3, goal_control::MOVE),
         (STRATEGIC_FIRE, 3, goal_control::LOOK),
         (MOVE_TO, 3, goal_control::MOVE),
@@ -495,28 +497,48 @@ fn can_attack_recruit(
     now: u64,
     retaliating: bool,
 ) -> bool {
+    let source_team = factions.recruit_team(state);
+    let target_team = factions.recruit_team(other);
+    let rules = crate::config::faction_rules();
     !crate::special::delivering(state)
         && !crate::special::delivering(other)
-        && other
-            .owner
-            .is_some_and(|owner| may_target_owner(state, owner, factions, now, retaliating))
+        && state.aggression != Aggression::Passive
+        && (state.owner.is_some() || source_team.is_some())
+        && (other.owner.is_some() || target_team.is_some())
+        && !(state.owner.is_some() && state.owner == other.owner)
+        && factions.can_harm_factions(
+            source_team,
+            target_team,
+            now,
+            rules.global_team.then_some(rules.friendly_fire),
+        )
+        && (retaliating
+            || state.aggression != Aggression::Neutral
+            || source_team
+                .zip(target_team)
+                .is_some_and(|(a, b)| factions.relation(a, b) == Relation::Enemy))
         && !state.group.is_some_and(|group| other.group == Some(group))
 }
 
-pub(crate) fn can_attack(state: &Recruit, world: World<'_>, id: i32) -> bool {
+pub(crate) fn can_attack(state: &Recruit, world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
     // Existing targets and projectile impacts must still pass diplomacy even
     // if they were acquired while defending the owner.
-    target_allowed(state, world, id, true, &std::cell::OnceCell::new())
+    target_allowed(state, world, mob, id, true, &std::cell::OnceCell::new())
 }
 
 pub(crate) fn target_allowed(
     state: &Recruit,
     world: World<'_>,
+    mob: Entity<'_>,
     id: i32,
     retaliating: bool,
     snapshot: &std::cell::OnceCell<Option<Factions>>,
 ) -> bool {
-    if state.aggression == Aggression::Passive || (state.owner.is_none() && state.patrol.is_none())
+    if state.aggression == Aggression::Passive
+        || (state.owner.is_none()
+            && state.patrol.is_none()
+            && state.retained_faction.is_none()
+            && !state.village_guard)
     {
         return false;
     }
@@ -563,6 +585,12 @@ pub(crate) fn target_allowed(
                 return false;
             }
             if matches!(enemy.type_id(), "minecraft:player" | "player") {
+                if state.village_guard && state.owner.is_none() {
+                    return enemy.view().is_some_and(|view| within_melee_post(state, view.position))
+                        && mob.view().is_some_and(|view| {
+                            crate::villages::hostile_player(world, view.position, enemy)
+                        });
+                }
                 if !matches!(mobs.game_mode(enemy), Some(0 | 2))
                     || enemy.is_attackable() == Some(false)
                     || !state
@@ -805,13 +833,17 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
 
     // An owned recruit defends its captain and self when harmed, even in the
     // neutral state. Passive units never retaliate or seek targets.
-    if state.aggression == Aggression::Passive || (state.owner.is_none() && state.patrol.is_none())
+    if state.aggression == Aggression::Passive
+        || (state.owner.is_none()
+            && state.patrol.is_none()
+            && state.retained_faction.is_none()
+            && !state.village_guard)
     {
         return None;
     }
     let factions = std::cell::OnceCell::new();
     if let Some((attacker, _)) = ai.last_hurt_by(mob)
-        && target_allowed(state, world, attacker, true, &factions)
+        && target_allowed(state, world, mob, attacker, true, &factions)
         && visible_target(world, mob, state, attacker)
     {
         return Some(attacker);
@@ -826,10 +858,19 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         && let Some(attacker) = entities
             .with_entity(world, owner_id, |e| ai.last_hurt_by(e).map(|(id, _)| id))
             .flatten()
-        && target_allowed(state, world, attacker, true, &factions)
+        && target_allowed(state, world, mob, attacker, true, &factions)
         && visible_target(world, mob, state, attacker)
     {
         return Some(attacker);
+    }
+    if state.village_guard
+        && state.owner.is_none()
+        && let Some(player) = entities
+            .players(world)
+            .into_iter()
+            .find(|id| target_allowed(state, world, mob, *id, false, &factions))
+    {
+        return Some(player);
     }
     // Source AbstractRecruitEntity.shouldAttackOnNeutral includes monsters;
     // neutral is not passive, even outside the Protect order.
@@ -850,7 +891,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     entities
         .entities_in(world, min, max, mob.id())
         .into_iter()
-        .filter(|id| target_allowed(state, world, *id, false, &factions))
+        .filter(|id| target_allowed(state, world, mob, *id, false, &factions))
         .filter_map(|id| {
             entities
                 .with_entity(world, id, |e| e.view().map(|v| (id, v.position)))
@@ -956,9 +997,20 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     mobs.health(mob)
                         .is_some_and(|(health, maximum)| health >= maximum * 0.85)
                 });
-                if !changed || mobs.set_state(mob, &next.encode()) {
-                    if morale_due && state.class != Class::Noble {
+                let eaten = if !next.food_reserve.is_empty()
+                    && mobs.health(mob).is_some_and(|(health, maximum)| {
+                        next.needs_to_eat(health, maximum, ai.target(mob).is_some())
+                    }) {
+                    crate::units::eat_reserved(&mut next)
+                } else {
+                    None
+                };
+                if (!changed && eaten.is_none()) || mobs.set_state(mob, &next.encode()) {
+                    if (morale_due && state.class != Class::Noble) || eaten.is_some() {
                         apply_morale_effects(mob, &next);
+                    }
+                    if let Some(amount) = eaten {
+                        let _ = mobs.heal(mob, amount);
                     }
                     // AbstractRecruitEntity.java:1577–1580 uses native starvation damage.
                     if let Some(amount) = next.starvation_damage(crate::config::starving()) {
@@ -966,14 +1018,19 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     }
                 }
             }
-            if state.owner.is_none() && state.patrol.is_none() {
+            if state.owner.is_none()
+                && state.patrol.is_none()
+                && state.retained_faction.is_none()
+                && !state.village_guard
+            {
                 if ai.target(mob).is_some() {
                     let _ = ai.set_target(world, mob, None);
                 }
                 return false;
             }
             tick_face(*ai, mob);
-            if state.aggression == Aggression::Passive
+            if (state.route.is_some() && crate::routes::retreat_if_needed(world, mob))
+                || state.aggression == Aggression::Passive
                 || matches!(
                     state.mission,
                     Some(crate::special::Mission::Messenger { .. })
@@ -986,7 +1043,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             }
             let existing = validate_retained_target(
                 ai.target(mob),
-                |id| can_attack(state, world, id),
+                |id| can_attack(state, world, mob, id),
                 || {
                     let _ = ai.set_target(world, mob, None);
                 },
@@ -1095,11 +1152,35 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
         Some(crate::orders::TargetOrder::Protect(target)) => target,
         _ => owner,
     };
+    let companion = if let Some((leader, epoch)) = state.army_leader {
+        if leader != follow_target {
+            return false;
+        }
+        let Some(leader_state) = crate::routes::companion_leader(world, owner, leader, epoch)
+        else {
+            return false;
+        };
+        Some(leader_state)
+    } else {
+        None
+    };
     let Some((owner_pos, yaw)) = owner_pose(world, follow_target) else {
         return false;
     };
-    if let Some(offset) = state.formation {
-        let mut target = moving_formation_slot(owner_pos, yaw, offset);
+    let patrol_slot = companion.as_ref().and_then(|leader| {
+        crate::routes::companion_patrol_slot(
+            world,
+            state,
+            MOBS.get()?.uuid(mob)?,
+            leader,
+            owner_pos,
+        )
+    });
+    if let Some(mut target) = patrol_slot.or_else(|| {
+        state
+            .formation
+            .map(|offset| moving_formation_slot(owner_pos, yaw, offset))
+    }) {
         let pos = Pos {
             x: target[0].floor() as i32,
             y: target[1].floor() as i32,
@@ -1139,7 +1220,7 @@ fn follow(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                 if needs_move
                     && follow_retry_due(mob.id(), tick_count(), phase == goal_phase::START)
                 {
-                    let _ = ai.walk_to(mob, target, 1.05);
+                    let _ = ai.walk_to(mob, target, if patrol_slot.is_some() { 0.7 } else { 1.05 });
                 }
                 false
             }
@@ -1367,6 +1448,7 @@ fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit
     };
     let eligible = ai.target(mob).is_none()
         && crate::orders::can_fire(state)
+        && !crate::upkeep::needs_visit(world, mob, state)
         && crate::ammo::available(state, crate::config::require_arrows());
     if !eligible {
         return false;
@@ -1587,10 +1669,15 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         clear_cavalry_charge(mob.id());
         clear_melee_pathing(mob.id());
     }
+    if state.route.as_ref().is_some_and(|route| route.retreating())
+        || crate::upkeep::needs_visit(world, mob, state)
+    {
+        return false;
+    }
     let Some(target) = ai.target(mob) else {
         return false;
     };
-    if !can_attack(state, world, target) {
+    if !can_attack(state, world, mob, target) {
         return false;
     }
     let Some(pos) = mob.view().map(|v| v.position) else {
@@ -1820,8 +1907,12 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         let previous_level = next.level;
                         let kill_level = victim.is_some_and(|id| next.reward_kill(id));
                         let swing_level = next.reward_melee_attempt();
-                        let _ = crate::units::wear_main_hand(&mut next);
+                        let broken = crate::units::wear_main_hand(&mut next)
+                            .is_some_and(|(_, broken)| broken);
                         if mobs.set_state(mob, &next.encode()) {
+                            if broken {
+                                crate::units::play_break_sound(world, mob);
+                            }
                             if next.morale < 100
                                 || state.morale < 100
                                 || victim.is_some()
@@ -2100,9 +2191,16 @@ fn move_to(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bo
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    let Some(state) = state(mob) else {
+    let Some(mut state) = state(mob) else {
         return false;
     };
+    if key == GUARD_TARGET
+        && phase == goal_phase::TICK
+        && tick_count().is_multiple_of(20)
+        && let Some(next) = crate::routes::reconcile_companion(world, mob, &state)
+    {
+        state = next;
+    }
     if key == PROVISION_HORSE {
         return provision_horse(phase, world, mob, &state);
     }
@@ -2136,6 +2234,21 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             let result = guard(phase, world, mob, &state);
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
+                && state.owner.is_some()
+                && crate::config::payment().enabled
+                && let Some(current) = self::state(mob)
+                && crate::units::tick_payment(world, mob, current, false)
+            {
+                return false;
+            }
+            if phase == goal_phase::TICK && tick_count().is_multiple_of(20) {
+                crate::upkeep::advance(world, mob);
+                if state.route.is_some() {
+                    crate::routes::tick_resupply(world, mob);
+                }
+            }
+            if phase == goal_phase::TICK
+                && tick_count().is_multiple_of(20)
                 && state.mission.is_some()
                 && let Some(current) = self::state(mob)
             {
@@ -2159,6 +2272,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             result
         }
         FIGHT => fight(phase, world, mob, &state),
+        UPKEEP => crate::upkeep::goal(phase, world, mob, &state),
         MOUNT => mount(phase, world, mob, &state),
         STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),
         FOLLOW => follow(phase, world, mob, &state),
@@ -2524,6 +2638,12 @@ mod tests {
             .or_default()
             .insert("blue".into(), Relation::Enemy);
         assert!(can_attack_recruit(&scout, &messenger, &factions, 0, false));
+        let mut released = messenger.clone();
+        assert!(released.release(Some("blue".into())));
+        assert!(can_attack_recruit(&scout, &released, &factions, 0, false));
+        assert!(!can_attack_recruit(
+            &released, &messenger, &factions, 0, false
+        ));
         messenger.mission = Some(crate::special::Mission::Messenger {
             recipient: [1; 16],
             delivery: crate::special::Delivery::Message("Hello".into()),

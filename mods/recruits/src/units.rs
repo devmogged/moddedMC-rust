@@ -109,7 +109,11 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         command.reply("Recruits army commands must be run by an online player");
         return 0;
     };
-    if matches!(requested, "ungroup" | "assign" | "disband") && color.is_none() {
+    if matches!(
+        requested,
+        "ungroup" | "assign" | "disband" | "disband-keep-team"
+    ) && color.is_none()
+    {
         command.reply(&format!("Usage: /recruits group <color> {requested}"));
         return 0;
     }
@@ -123,7 +127,8 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         "protect" => Some(Order::Protect),
         "work" => Some(Order::Work),
         "status" | "neutral" | "aggressive" | "raid" | "passive" | "forward" | "backward"
-        | "move" | "ungroup" | "assign" | "disband" => None,
+        | "move" | "ungroup" | "assign" | "disband" | "disband-keep-team" | "shields-up"
+        | "shields-down" => None,
         _ => {
             command.reply("Unknown Recruits order. Use /recruits for help");
             return 0;
@@ -187,9 +192,21 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
             let mut owned = 0usize;
             let mut updated = 0usize;
             let mut classes: HashMap<&'static str, usize> = HashMap::new();
+            let retained_faction = if requested == "disband-keep-team" {
+                let Some(factions) = crate::factions::load(world) else {
+                    command.reply("Faction storage unavailable");
+                    return None;
+                };
+                factions.team_of(owner).map(str::to_owned)
+            } else {
+                None
+            };
             for id in entities.entities_matching(world, min, max, -1, 0) {
                 let result = entities
                     .with_entity(world, id, |mob| {
+                        if mob.flags() & ENTITY_ALIVE == 0 {
+                            return None;
+                        }
                         let mut recruit = read_state(mob)?;
                         if requested == "assign" {
                             let group = group.as_ref()?;
@@ -206,11 +223,26 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         }
                         // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
                         // dismiss group members. Apply the existing dismissal to loaded units.
-                        if requested == "disband" {
-                            return Some((class, disband(world, mob, &recruit)));
+                        if matches!(requested, "disband" | "disband-keep-team") {
+                            return Some((
+                                class,
+                                disband_with_faction(
+                                    world,
+                                    mob,
+                                    &recruit,
+                                    retained_faction.clone(),
+                                ),
+                            ));
                         }
                         if requested == "ungroup" {
                             clear_banner_group(&mut recruit);
+                            return Some((class, write_state(mob, &recruit)));
+                        }
+                        if requested != "status" && recruit.army_leader.is_some() {
+                            return Some((class, false));
+                        }
+                        if matches!(requested, "shields-up" | "shields-down") {
+                            recruit.force_shield = requested == "shields-up";
                             return Some((class, write_state(mob, &recruit)));
                         }
                         if requested == "face" {
@@ -324,6 +356,7 @@ pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
     let stacks = stacks::require()?;
     stacks.require_damage()?;
+    stacks.require_extension(stacks::StacksExtension::Component)?;
     let _ = STACKS.set(stacks);
     let _ = TAGS.set(tags::require()?);
     let _ = FLUID_GEOMETRY.set(fluid_world::require_geometry()?);
@@ -413,15 +446,108 @@ fn wear_slot(
 
 // AbstractRecruitEntity.java:1747-1760; BowmanEntity.java:195;
 // CrossbowWeapon.java:159. One durability point per attack.
-pub(crate) fn wear_main_hand(state: &mut Recruit) -> Option<bool> {
+pub(crate) fn wear_main_hand(state: &mut Recruit) -> Option<(bool, bool)> {
     let stacks = STACKS.get()?;
-    wear_slot(&mut state.equipment[0], |bytes| stacks.damage(bytes, 1))
+    wear_and_reequip(state, 0, |bytes| stacks.damage(bytes, 1))
+}
+
+/// A broken item releases its slot before selecting a compatible spare.
+/// Keep the full saved stack and remove exactly the one that was equipped.
+fn wear_and_reequip(
+    state: &mut Recruit,
+    slot: usize,
+    damage: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+) -> Option<(bool, bool)> {
+    let changed = wear_slot(&mut state.equipment[slot], damage)?;
+    let broken = changed && state.equipment[slot].is_none();
+    if broken {
+        reequip_spare(state, slot);
+    }
+    Some((changed, broken))
+}
+
+pub(crate) fn reequip_spare(state: &mut Recruit, slot: usize) -> bool {
+    if state.equipment[slot].is_some() {
+        return false;
+    }
+    let mut best: Option<usize> = None;
+    for (index, item) in state.spare_equipment.iter().enumerate() {
+        if spare_slot(state.class, item) == Some(slot)
+            && best.is_none_or(|old| preferred_spare(slot, item, &state.spare_equipment[old]))
+        {
+            best = Some(index);
+        }
+    }
+    let Some(index) = best else {
+        return false;
+    };
+    let item = &state.spare_equipment[index];
+    let Some(count) = crate::model::stack_count(item) else {
+        return false;
+    };
+    let Some(equipped) = crate::model::with_stack_count(item, 1) else {
+        return false;
+    };
+    if count == 1 {
+        state.spare_equipment.remove(index);
+    } else {
+        let Some(left) = crate::model::with_stack_count(item, count - 1) else {
+            return false;
+        };
+        state.spare_equipment[index] = left;
+    }
+    state.equipment[slot] = Some(equipped);
+    true
+}
+
+// AbstractInventoryEntity.canReplaceCurrentItem: prefer armor defense then
+// toughness, compare melee weapons by attack damage, and use the less worn
+// stack for identical items. Do not discard the other candidates.
+fn preferred_spare(slot: usize, candidate: &[u8], current: &[u8]) -> bool {
+    let (Some(next), Some(old)) = (item_id(candidate), item_id(current)) else {
+        return false;
+    };
+    let damage = |bytes: &[u8]| {
+        fastnbt::from_bytes::<Nbt>(bytes)
+            .ok()
+            .and_then(|fields| match fields.get("components") {
+                Some(Value::Compound(components)) => match components.get("minecraft:damage") {
+                    Some(Value::Int(damage)) => Some(*damage),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .unwrap_or(0)
+    };
+    if slot >= 2 {
+        let next_stats = crate::model::armor_piece(&next, slot);
+        let old_stats = crate::model::armor_piece(&old, slot);
+        if next_stats != old_stats {
+            return next_stats > old_stats;
+        }
+    } else if slot == 0 {
+        let next_sword = next.ends_with("_sword");
+        let old_sword = old.ends_with("_sword");
+        let next_axe = next.ends_with("_axe");
+        let old_axe = old.ends_with("_axe");
+        if next_sword && !old_sword && !old_axe {
+            return true;
+        }
+        if (next_sword && (old_sword || old_axe)) || (next_axe && old_axe) {
+            let next_damage = Recruit::weapon_damage_for(&next);
+            let old_damage = Recruit::weapon_damage_for(&old);
+            if next_damage != old_damage {
+                return next_damage > old_damage;
+            }
+        }
+    }
+    next == old && damage(candidate) < damage(current)
 }
 
 // AbstractRecruitEntity.java:1685-1744 overrides the vanilla amount with one
 // durability point for each armor piece, regardless of damage magnitude.
 pub(crate) fn wear_armor(
-    _world: World<'_>,
+    world: World<'_>,
     mob: Entity<'_>,
     damage_type: &str,
     amount: f32,
@@ -438,6 +564,7 @@ pub(crate) fn wear_armor(
     // The accepted-damage callback excludes refused hits.
     let morale_changed = state.record_hurt();
     let mut armor_changed = false;
+    let mut armor_broken = false;
     if let (Some(tags), Some(stacks)) = (TAGS.get(), STACKS.get())
         && !tags.contains("damage_type", "minecraft:bypasses_armor", damage_type)
     {
@@ -445,20 +572,27 @@ pub(crate) fn wear_armor(
             .into_iter()
             .enumerate()
         {
-            let slot = &mut state.equipment[index + 2];
-            if !slot
+            if !state.equipment[index + 2]
                 .as_deref()
                 .and_then(item_id)
                 .is_some_and(|id| tags.contains("item", &format!("minecraft:{tag}"), &id))
             {
                 continue;
             }
-            armor_changed |= wear_slot(slot, |bytes| stacks.damage(bytes, 1)).unwrap_or(false);
+            if let Some((changed, broken)) =
+                wear_and_reequip(&mut state, index + 2, |bytes| stacks.damage(bytes, 1))
+            {
+                armor_changed |= changed;
+                armor_broken |= broken;
+            }
         }
     }
     if (morale_changed || armor_changed) && write_state(mob, &state) {
         if armor_changed {
             let _ = sync_equipment_attributes(mob, &state);
+        }
+        if armor_broken {
+            play_break_sound(world, mob);
         }
         if morale_changed {
             ai::apply_morale_effects(mob, &state);
@@ -543,7 +677,38 @@ fn mainhand_allowed(class: Class, id: &str) -> bool {
     }
 }
 
-fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
+pub(crate) fn spare_slot(class: Class, item: &[u8]) -> Option<usize> {
+    let id = item_id(item)?;
+    let slot = equipment_slot(&id, item)?;
+    if (slot == 0 && !mainhand_allowed(class, &id))
+        || (slot == 1 && id != "minecraft:shield")
+        || (matches!(class, Class::Bowman | Class::Crossbowman)
+            && (id.ends_with("_sword") || id == "minecraft:shield"))
+        || (class == Class::Bowman && id == "minecraft:crossbow")
+        || (matches!(class, Class::Captain | Class::PatrolLeader)
+            && matches!(id.as_str(), "minecraft:bow" | "minecraft:crossbow"))
+    {
+        return None;
+    }
+    Some(slot)
+}
+
+pub(crate) fn play_break_sound(world: World<'_>, mob: Entity<'_>) {
+    if let (Some(effects), Some(view)) = (crate::EFFECTS.get(), mob.view()) {
+        let seed = moddedmc_api::tick_count() ^ (mob.id() as u64);
+        let pitch = 0.8 + (seed % 401) as f32 / 1000.0;
+        let _ = effects.play_sound(
+            world,
+            view.position,
+            "minecraft:entity.item.break",
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            0.8,
+            pitch,
+        );
+    }
+}
+
+pub(crate) fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return None;
     }
@@ -555,6 +720,78 @@ fn single_item_stack(bytes: &[u8], count: u32) -> Option<Vec<u8>> {
     }
     let encoded = fastnbt::to_bytes(&fields).ok()?;
     (encoded.len() <= 512).then_some(encoded)
+}
+
+// Effective use_remainder is an ItemStackTemplate, whose count defaults to one.
+// This is distinct from a crafting remainder and preserves the complete patch.
+fn decode_food_remainder(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut wrapper: Nbt = fastnbt::from_bytes(bytes).ok()?;
+    let Value::Compound(mut item) = wrapper.remove("value")? else {
+        return None;
+    };
+    if !item.contains_key("count") && !item.contains_key("Count") {
+        item.insert("count".into(), Value::Int(1));
+    }
+    let bytes = fastnbt::to_bytes(&item).ok()?;
+    let id = item_id(&bytes)?;
+    (id != "minecraft:air"
+        && crate::model::stack_count(&bytes).is_some()
+        && bytes.len() <= crate::model::MAX_EQUIPMENT_ITEM_BYTES)
+        .then_some(bytes)
+}
+
+fn food_remainder(item: &[u8]) -> Option<Option<(Vec<u8>, u32)>> {
+    let stacks = STACKS.get()?;
+    let Some(component) = stacks.component(item, "minecraft:use_remainder") else {
+        return Some(None);
+    };
+    let remainder = decode_food_remainder(&component)?;
+    let limit = stacks.info(&remainder)?.max_count;
+    Some(Some((remainder, limit)))
+}
+
+fn consume_reserved(
+    state: &mut Recruit,
+    slot: usize,
+    remainder: Option<(Vec<u8>, u32)>,
+) -> Option<()> {
+    let mut next = state.clone();
+    let item = next.food_reserve.get(slot)?;
+    let count = crate::model::stack_count(item)?;
+    if count == 1 {
+        next.food_reserve.remove(slot);
+    } else {
+        next.food_reserve[slot] = crate::model::with_stack_count(item, count - 1)?;
+    }
+    if let Some((item, limit)) = remainder
+        && !next.stock_remainder(item, limit)
+    {
+        return None;
+    }
+    *state = next;
+    Some(())
+}
+
+/// Consume one reserved food item as part of the next persisted needs update.
+pub(crate) fn eat_reserved(state: &mut Recruit) -> Option<f32> {
+    let inspection = stacks::require_inspection().ok()?;
+    let (slot, food) = state
+        .food_reserve
+        .iter()
+        .enumerate()
+        .find_map(|(slot, item)| {
+            let id = item_id(item)?;
+            if crate::config::food_blacklisted(&id) {
+                return None;
+            }
+            let food = inspection.food(item)?;
+            (food.nutrition >= 0 && food.saturation.is_finite() && food.saturation >= 0.0)
+                .then_some((slot, food))
+        })?;
+    let remainder = food_remainder(&state.food_reserve[slot])?;
+    consume_reserved(state, slot, remainder)?;
+    state.eat(food.nutrition, food.saturation);
+    Some(food.saturation)
 }
 
 pub(crate) fn sync_equipment_attributes(mob: Entity<'_>, state: &Recruit) -> bool {
@@ -589,6 +826,25 @@ fn equip(
         notify(Some(player), "This item cannot be equipped safely");
         return UseResult::Fail;
     };
+    // Sneak-use gear already occupying its intended slot to supply a spare.
+    // A regular click still explicitly replaces equipment.
+    if ctx.sneaking
+        && state.equipment[slot].is_some()
+        && spare_slot(state.class, &item) == Some(slot)
+    {
+        if !state.stock_equipment(item) {
+            notify(Some(player), "Recruit equipment reserve is full");
+            return UseResult::Success;
+        }
+        if !write_state(mob, &state) {
+            return UseResult::Fail;
+        }
+        if !ctx.creative {
+            ctx.stack.shrink(1);
+        }
+        notify(Some(player), &format!("Stored spare {id}"));
+        return UseResult::Success;
+    }
     let previous = state.equipment[slot].clone();
     state.equipment[slot] = Some(item);
     if !sync_equipment_attributes(mob, &state) {
@@ -640,7 +896,7 @@ fn write_state(mob: Entity<'_>, state: &Recruit) -> bool {
         .is_some_and(|mobs| mobs.set_state(mob, &state.encode()))
 }
 
-fn is_villager_type(id: &str) -> bool {
+pub(crate) fn is_villager_type(id: &str) -> bool {
     // The host exposes Pumpkin's resource name, which omits the vanilla namespace.
     matches!(id, "villager" | "minecraft:villager")
 }
@@ -659,7 +915,7 @@ fn inherited_villager_name(
     Some(serde_json::json!({ "text": name }).to_string())
 }
 
-fn is_adult_villager(data: &[u8]) -> bool {
+pub(crate) fn is_adult_villager(data: &[u8]) -> bool {
     let Ok(fields) = fastnbt::from_bytes::<Nbt>(data) else {
         return false;
     };
@@ -760,9 +1016,23 @@ pub(crate) fn eligible_villager(
 }
 
 fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
-    if state.original_villager.is_none() {
+    disband_with_faction(world, mob, state, None)
+}
+
+fn disband_with_faction(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    faction: Option<String>,
+) -> bool {
+    if state.original_villager.is_none() || faction.is_some() {
         let mut dismissed = state.clone();
-        if !dismissed.dismiss() || !write_state(mob, &dismissed) {
+        let released = if faction.is_some() {
+            dismissed.release(faction)
+        } else {
+            dismissed.dismiss()
+        };
+        if !released || !write_state(mob, &dismissed) {
             return false;
         }
         if let Some(ai) = MOB_AI.get() {
@@ -792,6 +1062,8 @@ fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
                 .iter()
                 .flatten()
                 .chain(state.arrow_stack().iter())
+                .chain(state.food_reserve.iter())
+                .chain(state.spare_equipment.iter())
             {
                 if stacks
                     .spawn(world, position, [0., 0.18, 0.], item)
@@ -809,6 +1081,71 @@ fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     }
     moddedmc_api::error("recruits: restored source villager but failed to discard soldier");
     false
+}
+
+/// Returns true if payroll removed the entity or its owner.
+pub(crate) fn tick_payment(
+    world: World<'_>,
+    mob: Entity<'_>,
+    mut state: Recruit,
+    visiting_upkeep: bool,
+) -> bool {
+    let rules = crate::config::payment();
+    let Some(owner) = state.owner.filter(|_| rules.enabled) else {
+        return false;
+    };
+    if !visiting_upkeep
+        && state.upkeep.is_some()
+        && state.payment_ticks.saturating_add(20) >= rules.interval_ticks
+    {
+        if state.payment_ticks != rules.interval_ticks {
+            state.payment_ticks = rules.interval_ticks;
+            let _ = write_state(mob, &state);
+        }
+        return false;
+    }
+    let result = state.advance_payment(rules);
+    let mut removed = false;
+    let saved = if result == Some(false) {
+        match rules.action {
+            crate::config::NoPaymentAction::MoraleLoss => {
+                state.unpaid_morale_loss();
+                let saved = write_state(mob, &state);
+                if saved {
+                    ai::apply_morale_effects(mob, &state);
+                }
+                saved
+            }
+            crate::config::NoPaymentAction::Disband => {
+                removed = disband(world, mob, &state);
+                removed
+            }
+            crate::config::NoPaymentAction::DisbandKeepTeam => {
+                let faction = crate::factions::faction_of(world, owner);
+                removed = disband_with_faction(world, mob, &state, faction);
+                removed
+            }
+            crate::config::NoPaymentAction::Despawn => {
+                removed = mob.discard();
+                if removed {
+                    ai::clear(mob.id());
+                }
+                removed
+            }
+        }
+    } else {
+        write_state(mob, &state)
+    };
+    if saved
+        && result == Some(false)
+        && let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get())
+        && let Some(id) = mobs.by_uuid(world, &owner)
+    {
+        let _ = entities.with_entity(world, id, |player| {
+            notify(Some(player), "Recruit did not receive its wages");
+        });
+    }
+    removed
 }
 
 /// Convert one real nearby adult villager into a persistent owned soldier.
@@ -946,7 +1283,11 @@ fn prepare_noble_hire(state: &mut Recruit, owner: [u8; 16], group: NobleGroup) {
     }
 }
 
-fn spawn_hired(world: World<'_>, state: &Recruit, custom_name: Option<&str>) -> Option<i32> {
+pub(crate) fn spawn_hired(
+    world: World<'_>,
+    state: &Recruit,
+    custom_name: Option<&str>,
+) -> Option<i32> {
     let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
     let id = mobs.spawn(world, state.class.profile().id, state.anchor)?;
     let initialized = entities
@@ -962,6 +1303,62 @@ fn spawn_hired(world: World<'_>, state: &Recruit, custom_name: Option<&str>) -> 
         return None;
     }
     Some(id)
+}
+
+pub(crate) fn natural_snapshot(mob: Entity<'_>) -> Option<Vec<u8>> {
+    let mobs = MOBS.get()?;
+    if mobs.kind(mob).is_some()
+        || mob.flags() & ENTITY_ALIVE == 0
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+    {
+        return None;
+    }
+    let snapshot = STORAGE.get()?.save(mob)?;
+    (snapshot.len() <= 60_000).then_some(snapshot)
+}
+
+/// The same spawn-first/rollback path as manual worksite conversion. Keep
+/// the original villager inventory in the death salvage snapshot.
+pub(crate) fn spawn_natural_replacement(
+    world: World<'_>,
+    source_id: i32,
+    source_uuid: [u8; 16],
+    mut state: Recruit,
+    snapshot: Vec<u8>,
+    villager: bool,
+) -> bool {
+    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+        return false;
+    };
+    let name = if villager {
+        let name = entities
+            .with_entity(world, source_id, |mob| {
+                inherited_villager_name(&snapshot, || mob.display_name())
+            })
+            .flatten();
+        state.original_villager = Some(snapshot);
+        name
+    } else {
+        None
+    };
+    let Some(new_id) = spawn_hired(world, &state, name.as_deref()) else {
+        return false;
+    };
+    let removed = entities
+        .with_entity(world, source_id, |mob| {
+            mobs.uuid(mob) == Some(source_uuid)
+                && mobs.kind(mob).is_none()
+                && mob.flags() & ENTITY_ALIVE != 0
+                && mob.vehicle().is_none()
+                && mobs.passengers(mob).is_empty()
+                && mob.discard()
+        })
+        .unwrap_or(false);
+    if !removed {
+        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
+    }
+    removed
 }
 
 pub(crate) fn spawn_noble_hire(
@@ -980,11 +1377,13 @@ pub(crate) fn spawn_noble_hire(
 }
 
 pub(crate) fn hire_currency() -> &'static str {
-    crate::config::hire_currency(|id| {
-        STACKS
-            .get()
-            .is_some_and(|stacks| stacks.registry_id(id).is_some())
-    })
+    crate::config::hire_currency(registered_item)
+}
+
+pub(crate) fn registered_item(id: &str) -> bool {
+    STACKS
+        .get()
+        .is_some_and(|stacks| stacks.registry_id(id).is_some())
 }
 
 pub(crate) fn set_group(owner: [u8; 16], color: u8) -> [u8; 16] {
@@ -1051,6 +1450,9 @@ pub(crate) fn banner_color(id: &str) -> Option<u8> {
 // A move uses state 0 (137-141), so repeating Wander preserves its destination.
 // AbstractRecruitEntity.java:1005-1012 converts state 4 to 3, so hold-here can refresh.
 fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
+    if let Some(upkeep) = &mut recruit.upkeep {
+        upkeep.finish_visit();
+    }
     recruit.route = None;
     recruit.formation = None;
     recruit.target_order = None;
@@ -1070,6 +1472,9 @@ fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f
 // AbstractRecruitEntity.java:999-1003:
 // assigning a new hold post also cancels the previous move destination.
 fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
+    if let Some(upkeep) = &mut recruit.upkeep {
+        upkeep.finish_visit();
+    }
     recruit.route = None;
     recruit.formation = None;
     recruit.target_order = None;
@@ -1152,6 +1557,7 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
                 };
                 if other.owner != Some(owner)
                     || !selection.matches(&other, owner)
+                    || other.army_leader.is_some()
                     || crate::special::delivering(&other)
                 {
                     return false;
@@ -1254,6 +1660,35 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
 
+    // Prepay from the held configured currency. Do not erase custom item
+    // components while converting the stack into a payroll balance.
+    if crate::config::payment().enabled
+        && ctx.sneaking
+        && held.as_deref() == Some(hire_currency())
+        && let Some(bytes) = ctx.stack.read()
+        && let Ok(fields) = fastnbt::from_bytes::<Nbt>(&bytes)
+        && fields.get("components").is_none_or(
+            |value| matches!(value, Value::Compound(components) if components.is_empty()),
+        )
+    {
+        let accepted = state.prepay(ctx.stack.count());
+        if accepted == 0 {
+            notify(Some(player), "Recruit wage balance is full");
+            return UseResult::Success;
+        }
+        if !write_state(mob, &state) {
+            return UseResult::Fail;
+        }
+        if !ctx.creative {
+            ctx.stack.shrink(accepted);
+        }
+        notify(
+            Some(player),
+            &format!("Recruit wage balance: {}", state.payment_credit),
+        );
+        return UseResult::Success;
+    }
+
     if state.class == Class::Messenger
         && ctx.sneaking
         && held.as_deref().is_some_and(|id| {
@@ -1341,12 +1776,51 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             && food.saturation.is_finite()
             && food.saturation >= 0.0
         {
+            if ctx.sneaking {
+                let Some(item) = ctx
+                    .stack
+                    .read()
+                    .and_then(|bytes| single_item_stack(&bytes, ctx.stack.count()))
+                else {
+                    return UseResult::Fail;
+                };
+                let accepted = state.stock_food(item, ctx.stack.count());
+                if accepted == 0 {
+                    notify(Some(player), "Recruit food reserve is full");
+                    return UseResult::Success;
+                }
+                if !write_state(mob, &state) {
+                    return UseResult::Fail;
+                }
+                if !ctx.creative {
+                    ctx.stack.shrink(accepted);
+                }
+                notify(
+                    Some(player),
+                    &format!("Stored {accepted} food in recruit reserve"),
+                );
+                return UseResult::Success;
+            }
             let (Some((health, maximum)), Some(ai)) = (mobs.health(mob), MOB_AI.get()) else {
                 return UseResult::Fail;
             };
             if !state.needs_to_eat(health, maximum, ai.target(mob).is_some()) {
                 notify(Some(player), "Soldier does not need to eat right now");
                 return UseResult::Success;
+            }
+            // The immediate feed fallback must not silently destroy the
+            // container. Refuse before the debit if the remainder cannot fit.
+            if !ctx.creative {
+                let Some(remainder) = ctx.stack.read().and_then(|item| food_remainder(&item))
+                else {
+                    return UseResult::Fail;
+                };
+                if let Some((item, limit)) = remainder
+                    && !state.stock_remainder(item, limit)
+                {
+                    notify(Some(player), "Recruit has no room for the food container");
+                    return UseResult::Success;
+                }
             }
             state.eat(food.nutrition, food.saturation);
             if !write_state(mob, &state) {
@@ -1360,7 +1834,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             notify(Some(player), "Soldier fed and healed");
             return UseResult::Success;
         }
-        if id == "minecraft:emerald" {
+        if !crate::config::payment().enabled && id == "minecraft:emerald" {
             state.upkeep_ticks = 0;
             state.adjust_morale(80);
             if !write_state(mob, &state) {
@@ -1387,6 +1861,13 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Fail;
         }
         if id == "minecraft:compass" {
+            if state.army_leader.is_some() {
+                notify(
+                    Some(player),
+                    "Release the recruit from its patrol army before issuing movement orders",
+                );
+                return UseResult::Success;
+            }
             state.route = None;
             state.formation = None;
             state.target_order = None;
@@ -1401,6 +1882,13 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         if id == "minecraft:map"
             && let Some(at) = player.view().map(|view| view.position)
         {
+            if state.army_leader.is_some() {
+                notify(
+                    Some(player),
+                    "Release the recruit from its patrol army before issuing movement orders",
+                );
+                return UseResult::Success;
+            }
             state.route = None;
             state.formation = None;
             state.target_order = None;
@@ -1413,6 +1901,10 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             notify(Some(player), "Unit holding the new position");
             return UseResult::Success;
         }
+    }
+    if state.army_leader.is_some() {
+        notify(Some(player), "Recruit follows its assigned patrol leader");
+        return UseResult::Success;
     }
     if ctx.sneaking {
         let clear_target = state.set_aggression(state.aggression.cycle());
@@ -1471,6 +1963,8 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
                 .iter()
                 .flatten()
                 .chain(state.arrow_stack().iter())
+                .chain(state.food_reserve.iter())
+                .chain(state.spare_equipment.iter())
             {
                 let _ = stacks.spawn(world, view.position, [0., 0.18, 0.], item);
             }
@@ -1511,6 +2005,8 @@ pub fn died(world: World<'_>, mob: Entity<'_>) {
         .iter()
         .flatten()
         .chain(state.arrow_stack().iter())
+        .chain(state.food_reserve.iter())
+        .chain(state.spare_equipment.iter())
     {
         if stacks
             .spawn(world, view.position, [0., 0.18, 0.], item)
@@ -1713,6 +2209,7 @@ pub fn formation_command(
                         let state = read_state(mob)?;
                         if state.owner != Some(owner)
                             || crate::special::delivering(&state)
+                            || state.army_leader.is_some()
                             || group
                                 .as_ref()
                                 .is_some_and(|selection| !selection.matches(&state, owner))
@@ -1823,6 +2320,7 @@ pub fn formation_command(
                         };
                         if state.owner != Some(owner)
                             || crate::special::delivering(&state)
+                            || state.army_leader.is_some()
                             || group
                                 .as_ref()
                                 .is_some_and(|selection| !selection.matches(&state, owner))
@@ -1968,6 +2466,94 @@ mod tests {
         assert_eq!(wear_slot(&mut slot, |_| Some(Vec::new())), Some(true));
         assert_eq!(slot, None);
         assert_eq!(wear_slot(&mut slot, |_| panic!("empty slot")), Some(false));
+    }
+
+    #[test]
+    fn food_remainder_preserves_template_components_and_default_count() {
+        let component = fastnbt::to_bytes(&Nbt::from([(
+            "value".into(),
+            Value::Compound(Nbt::from([
+                ("id".into(), Value::String("minecraft:bowl".into())),
+                (
+                    "components".into(),
+                    Value::Compound(Nbt::from([(
+                        "minecraft:custom_name".into(),
+                        Value::String("Dinner".into()),
+                    )])),
+                ),
+            ])),
+        )]))
+        .unwrap();
+        let result = decode_food_remainder(&component).unwrap();
+        assert_eq!(item_id(&result).as_deref(), Some("minecraft:bowl"));
+        assert_eq!(crate::model::stack_count(&result), Some(1));
+        let fields: Nbt = fastnbt::from_bytes(&result).unwrap();
+        assert!(fields.contains_key("components"));
+        assert!(decode_food_remainder(&[0, 1]).is_none());
+    }
+
+    #[test]
+    fn food_remainder_never_loses_food_when_reserve_is_full() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        recruit.food_reserve.push(item("minecraft:honey_bottle", 2));
+        for _ in 0..8 {
+            assert!(recruit.stock_equipment(item("minecraft:stone", 1)));
+        }
+        let before = recruit.clone();
+        let bottle = item("minecraft:glass_bottle", 1);
+        assert_eq!(
+            consume_reserved(&mut recruit, 0, Some((bottle.clone(), 64))),
+            None
+        );
+        assert_eq!(recruit, before);
+        recruit.food_reserve[0] = item("minecraft:honey_bottle", 1);
+        assert_eq!(
+            consume_reserved(&mut recruit, 0, Some((bottle.clone(), 64))),
+            Some(())
+        );
+        assert!(recruit.food_reserve.is_empty());
+        assert_eq!(recruit.spare_equipment.last(), Some(&bottle));
+        recruit.spare_equipment.remove(0);
+        recruit.food_reserve.push(item("minecraft:honey_bottle", 2));
+        assert_eq!(
+            consume_reserved(&mut recruit, 0, Some((bottle, 64))),
+            Some(())
+        );
+        assert_eq!(crate::model::stack_count(&recruit.food_reserve[0]), Some(1));
+        assert_eq!(
+            crate::model::stack_count(recruit.spare_equipment.last().unwrap()),
+            Some(2)
+        );
+        assert_eq!(Recruit::decode(&recruit.encode()), Some(recruit));
+    }
+
+    #[test]
+    fn spare_equipment_survives_reload_and_is_only_consumed_on_matching_break() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        let sword = item("minecraft:iron_sword", 1);
+        let weaker = item("minecraft:wooden_sword", 1);
+        let boots = item("minecraft:iron_boots", 1);
+        assert!(unit.stock_equipment(boots.clone()));
+        assert!(unit.stock_equipment(weaker.clone()));
+        assert!(unit.stock_equipment(sword.clone()));
+        assert_eq!(unit.stock_food(item("minecraft:bread", 1), 9), 6);
+        assert!(!unit.stock_equipment(sword.clone()));
+        let mut unit = Recruit::decode(&unit.encode()).unwrap();
+        assert_eq!(wear_and_reequip(&mut unit, 0, |_| None), None);
+        assert_eq!(
+            unit.spare_equipment,
+            [boots.clone(), weaker.clone(), sword.clone()]
+        );
+        assert_eq!(
+            wear_and_reequip(&mut unit, 0, |_| Some(Vec::new())),
+            Some((true, true))
+        );
+        assert_eq!(unit.equipment[0], Some(sword));
+        assert_eq!(unit.spare_equipment, [boots.clone(), weaker.clone()]);
+        assert!(reequip_spare(&mut unit, 2));
+        assert_eq!(unit.equipment[2], Some(boots));
+        assert_eq!(unit.spare_equipment, [weaker]);
+        assert_eq!(Recruit::decode(&unit.encode()), Some(unit));
     }
     use crate::model::CLASSES;
 

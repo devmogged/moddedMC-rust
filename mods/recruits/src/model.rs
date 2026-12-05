@@ -329,10 +329,53 @@ pub(crate) fn item_id(stack: &[u8]) -> Option<String> {
     }
 }
 
+pub(crate) fn stack_count(stack: &[u8]) -> Option<u32> {
+    let fields: std::collections::HashMap<String, fastnbt::Value> =
+        fastnbt::from_bytes(stack).ok()?;
+    let count = match fields.get("count").or_else(|| fields.get("Count"))? {
+        fastnbt::Value::Int(value) => u32::try_from(*value).ok()?,
+        fastnbt::Value::Byte(value) => u32::try_from(*value).ok()?,
+        _ => return None,
+    };
+    (count > 0 && count <= 99).then_some(count)
+}
+
+pub(crate) fn with_stack_count(stack: &[u8], count: u32) -> Option<Vec<u8>> {
+    if !(1..=99).contains(&count) {
+        return None;
+    }
+    if stack_count(stack) == Some(count) {
+        return Some(stack.to_vec());
+    }
+    let mut fields: std::collections::HashMap<String, fastnbt::Value> =
+        fastnbt::from_bytes(stack).ok()?;
+    fields.remove("Count");
+    fields.insert("count".into(), fastnbt::Value::Int(count as i32));
+    let encoded = fastnbt::to_bytes(&fields).ok()?;
+    (encoded.len() <= MAX_EQUIPMENT_ITEM_BYTES).then_some(encoded)
+}
+
+fn same_stack_components(first: &[u8], second: &[u8]) -> bool {
+    let fields = |stack: &[u8]| {
+        let mut fields: std::collections::HashMap<String, fastnbt::Value> =
+            fastnbt::from_bytes(stack).ok()?;
+        fields.remove("count");
+        fields.remove("Count");
+        Some(fields)
+    };
+    fields(first).is_some_and(|first| fields(second) == Some(first))
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recruit {
     pub class: Class,
     pub owner: Option<[u8; 16]>,
+    /// Changes when an ownership tenure ends, even if the same owner returns.
+    pub(crate) ownership_epoch: u64,
+    /// Applied companion assignment, reconciled against the authored army archive.
+    pub(crate) army_leader: Option<([u8; 16], u64)>,
+    /// Former faction after an unpaid dismissal with DISBAND_KEEP_TEAM.
+    pub(crate) retained_faction: Option<String>,
     pub group: Option<[u8; 16]>,
     pub order: Order,
     pub aggression: Aggression,
@@ -347,6 +390,13 @@ pub struct Recruit {
     morale_quarters: u8,
     pub cost: u16,
     pub upkeep_ticks: u32,
+    pub(crate) upkeep: Option<crate::upkeep::Upkeep>,
+    pub(crate) payment_ticks: u32,
+    pub(crate) payment_credit: u16,
+    /// Eight reserve food slots, independent of equipped weapons and shields.
+    pub(crate) food_reserve: Vec<Vec<u8>>,
+    /// Backup equipment and other retained items in the nine non-equipment slots.
+    pub(crate) spare_equipment: Vec<Vec<u8>>,
     pub color: u8,
     /// Main hand, offhand, feet, legs, chest and head, matching the source inventory.
     pub equipment: [Option<Vec<u8>>; EQUIPMENT_SLOTS],
@@ -362,6 +412,9 @@ pub struct Recruit {
     pub(crate) formation: Option<[f64; 2]>,
     pub(crate) target_order: Option<crate::orders::TargetOrder>,
     pub(crate) had_horse: bool,
+    pub(crate) force_shield: bool,
+    /// Naturally spawned, unowned village defender.
+    pub(crate) village_guard: bool,
 }
 
 impl Recruit {
@@ -402,9 +455,15 @@ impl Recruit {
         };
         equipment[0] = main_hand.and_then(stack);
         equipment[1] = off_hand.and_then(stack);
+        if let Some(configured) = crate::config::starting_equipment(class, seed.rotate_right(13)) {
+            equipment = configured;
+        }
         Self {
             class,
             owner: None,
+            ownership_epoch: 0,
+            army_leader: None,
+            retained_faction: None,
             group: None,
             order: Order::Wander,
             aggression: Aggression::Neutral,
@@ -421,6 +480,11 @@ impl Recruit {
             morale_quarters: 0,
             cost: crate::config::hire_cost(class),
             upkeep_ticks: 0,
+            upkeep: None,
+            payment_ticks: 0,
+            payment_credit: 0,
+            food_reserve: Vec::new(),
+            spare_equipment: Vec::new(),
             color: 0,
             equipment,
             arrows: if crate::config::require_arrows()
@@ -439,6 +503,8 @@ impl Recruit {
             formation: None,
             target_order: None,
             had_horse: false,
+            force_shield: false,
+            village_guard: false,
         }
     }
 
@@ -446,9 +512,13 @@ impl Recruit {
         let Some(id) = self.equipment[0].as_deref().and_then(item_id) else {
             return 0.0;
         };
+        Self::weapon_damage_for(&id)
+    }
+
+    pub(crate) fn weapon_damage_for(id: &str) -> f32 {
         // Default vanilla main-hand attack-damage modifiers, excluding the
         // player's own base attack damage. Bows have no melee modifier.
-        match id.as_str() {
+        match id {
             "minecraft:wooden_sword" | "minecraft:golden_sword" => 3.0,
             "minecraft:stone_sword" | "minecraft:copper_sword" => 4.0,
             "minecraft:iron_sword" => 5.0,
@@ -546,6 +616,10 @@ impl Recruit {
             return false;
         }
         self.owner = Some(owner);
+        self.army_leader = None;
+        self.village_guard = false;
+        self.retained_faction = None;
+        self.force_shield = false;
         self.patrol = None;
         self.mission = None;
         self.noble = None;
@@ -557,6 +631,8 @@ impl Recruit {
         self.anchor = at;
         // AbstractRecruitEntity.java:1305-1344 preserves morale on hiring.
         self.upkeep_ticks = 0;
+        self.upkeep = None;
+        self.payment_ticks = 0;
         true
     }
 
@@ -566,7 +642,14 @@ impl Recruit {
         if self.owner != Some(owner) || owner == recipient {
             return false;
         }
+        let Some(epoch) = self.ownership_epoch.checked_add(1) else {
+            return false;
+        };
+        self.ownership_epoch = epoch;
         self.owner = Some(recipient);
+        self.army_leader = None;
+        self.retained_faction = None;
+        self.force_shield = false;
         self.mission = None;
         self.group = None;
         self.route = None;
@@ -577,6 +660,8 @@ impl Recruit {
         self.aggression = Aggression::Neutral;
         self.move_target = None;
         self.upkeep_ticks = 0;
+        self.upkeep = None;
+        self.payment_ticks = 0;
         true
     }
 
@@ -586,8 +671,23 @@ impl Recruit {
         if self.owner.is_none() || self.original_villager.is_some() {
             return false;
         }
+        self.release(None)
+    }
+
+    pub(crate) fn release(&mut self, faction: Option<String>) -> bool {
+        if self.owner.is_none() {
+            return false;
+        }
+        let Some(epoch) = self.ownership_epoch.checked_add(1) else {
+            return false;
+        };
+        self.ownership_epoch = epoch;
         self.recalculate_cost();
         self.owner = None;
+        self.army_leader = None;
+        self.upkeep = None;
+        self.retained_faction = faction;
+        self.force_shield = false;
         self.mission = None;
         self.group = None;
         self.route = None;
@@ -598,6 +698,9 @@ impl Recruit {
     }
 
     pub fn cycle_order(&mut self, at: [f64; 3]) {
+        if let Some(upkeep) = &mut self.upkeep {
+            upkeep.finish_visit();
+        }
         self.route = None;
         self.formation = None;
         self.target_order = None;
@@ -629,6 +732,9 @@ impl Recruit {
     }
 
     pub fn move_to(&mut self, target: [i32; 3]) {
+        if let Some(upkeep) = &mut self.upkeep {
+            upkeep.finish_visit();
+        }
         self.route = None;
         self.formation = None;
         self.target_order = None;
@@ -655,6 +761,7 @@ impl Recruit {
     pub fn reward_kill(&mut self, victim: &str) -> bool {
         self.kills = self.kills.saturating_add(1);
         let (xp, morale): (u32, u8) = match victim.strip_prefix("minecraft:").unwrap_or(victim) {
+            "player" => (50, 10),
             "pillager" | "vindicator" | "evoker" | "illusioner" | "ravager" | "witch" => (10, 3),
             "wither" => (104, 10),
             "ender_dragon" => (1004, 50),
@@ -757,6 +864,36 @@ impl Recruit {
         previous != (self.hunger, self.hunger_sixtieths, self.upkeep_ticks)
     }
 
+    /// Prepaid wages substitute for the unavailable native recruit inventory.
+    /// Only loaded, owned recruits accrue payroll time.
+    pub(crate) fn advance_payment(&mut self, rules: crate::config::PaymentRules) -> Option<bool> {
+        if !rules.enabled || self.owner.is_none() {
+            return None;
+        }
+        self.payment_ticks = self.payment_ticks.saturating_add(20);
+        if self.payment_ticks < rules.interval_ticks {
+            return None;
+        }
+        self.payment_ticks = 0;
+        if self.payment_credit >= rules.amount {
+            self.payment_credit -= rules.amount;
+            Some(true)
+        } else {
+            Some(false)
+        }
+    }
+
+    pub(crate) fn prepay(&mut self, count: u32) -> u32 {
+        let accepted = count.min(u32::from(1453 - self.payment_credit));
+        self.payment_credit += accepted as u16;
+        accepted
+    }
+
+    pub(crate) fn unpaid_morale_loss(&mut self) {
+        let current = i16::from(self.morale) * 4 + i16::from(self.morale_quarters);
+        self.adjust_morale(current * 7 / 10 - current);
+    }
+
     // AbstractRecruitEntity.java:1559–1581: nobles are exempt and the
     // configured starvation hit occurs only after hunger reaches exact zero.
     pub(crate) fn starvation_damage(&self, enabled: bool) -> Option<f32> {
@@ -795,6 +932,102 @@ impl Recruit {
             || (!has_target
                 && ((hunger <= 70 * 60 && health != maximum && self.owner.is_some())
                     || health <= maximum * 0.30))
+    }
+
+    pub(crate) fn stock_food(&mut self, item: Vec<u8>, count: u32) -> u32 {
+        let max = moddedmc_api::stacks::require()
+            .ok()
+            .and_then(|api| api.info(&item))
+            .map_or(1, |info| info.max_count);
+        self.stock_food_with_limit(item, count, max)
+    }
+
+    fn stock_food_with_limit(&mut self, item: Vec<u8>, count: u32, max: u32) -> u32 {
+        if item.is_empty()
+            || item.len() > MAX_EQUIPMENT_ITEM_BYTES
+            || stack_count(&item) != Some(1)
+            || !(1..=99).contains(&max)
+        {
+            return 0;
+        }
+        let mut remaining = count;
+        for existing in &mut self.food_reserve {
+            if remaining == 0 {
+                break;
+            }
+            if !same_stack_components(existing, &item) {
+                continue;
+            }
+            let Some(current) = stack_count(existing) else {
+                continue;
+            };
+            let accepted = remaining.min(max.saturating_sub(current));
+            if accepted != 0
+                && let Some(next) = with_stack_count(existing, current + accepted)
+            {
+                *existing = next;
+                remaining -= accepted;
+            }
+        }
+        let slots = 8usize
+            .saturating_sub(self.food_reserve.len())
+            .min(9usize.saturating_sub(self.food_reserve.len() + self.spare_equipment.len()));
+        // Leave space for the other bounded record trailers (e.g. a new
+        // movement order or retained faction) before taking any player items.
+        let mut room =
+            (moddedmc_api::mobs::MAX_STATE - 512).saturating_sub(self.encode().len() + 3);
+        for _ in 0..slots {
+            let accepted = remaining.min(max);
+            if accepted == 0 {
+                break;
+            }
+            let Some(next) = with_stack_count(&item, accepted) else {
+                break;
+            };
+            if room < next.len() + 2 {
+                break;
+            }
+            room -= next.len() + 2;
+            self.food_reserve.push(next);
+            remaining -= accepted;
+        }
+        count - remaining
+    }
+
+    pub(crate) fn stock_equipment(&mut self, item: Vec<u8>) -> bool {
+        if item.is_empty()
+            || item.len() > MAX_EQUIPMENT_ITEM_BYTES
+            || self.food_reserve.len() + self.spare_equipment.len() >= 9
+            || self.encode().len() + item.len() + 5 > moddedmc_api::mobs::MAX_STATE - 512
+        {
+            return false;
+        }
+        self.spare_equipment.push(item);
+        true
+    }
+
+    /// Store a consumption remainder in the existing general reserve. The
+    /// caller publishes the cloned record only after the whole item fits.
+    pub(crate) fn stock_remainder(&mut self, item: Vec<u8>, limit: u32) -> bool {
+        let Some(count) = stack_count(&item) else {
+            return false;
+        };
+        if item.len() > MAX_EQUIPMENT_ITEM_BYTES || count > limit || limit > 99 {
+            return false;
+        }
+        for existing in &mut self.spare_equipment {
+            if !same_stack_components(existing, &item) {
+                continue;
+            }
+            if let Some(total) = stack_count(existing).and_then(|n| n.checked_add(count))
+                && total <= limit
+                && let Some(next) = with_stack_count(existing, total)
+            {
+                *existing = next;
+                return true;
+            }
+        }
+        self.stock_equipment(item)
     }
 
     /// RecruitEatGoal.java:79–100. Hunger is rounded to sixtieths.
@@ -920,14 +1153,219 @@ impl Recruit {
             bytes.push(bytes[2]);
             bytes[2] = 14;
         }
+        if self.force_shield {
+            bytes.push(bytes[2]);
+            bytes[2] = 15;
+        }
+        if self.payment_ticks != 0 || self.payment_credit != 0 {
+            bytes.push(bytes[2]);
+            bytes.extend_from_slice(&self.payment_ticks.to_le_bytes());
+            bytes.extend_from_slice(&self.payment_credit.to_le_bytes());
+            bytes[2] = 16;
+        }
+        if !self.food_reserve.is_empty() {
+            let start = bytes.len();
+            bytes.push(bytes[2]);
+            for item in &self.food_reserve {
+                bytes.extend_from_slice(&(item.len() as u16).to_le_bytes());
+                bytes.extend_from_slice(item);
+            }
+            let length = (bytes.len() - start) as u16;
+            bytes.extend_from_slice(&length.to_le_bytes());
+            bytes[2] = 17;
+        }
+        if let Some(faction) = &self.retained_faction {
+            bytes.push(bytes[2]);
+            bytes.extend_from_slice(faction.as_bytes());
+            bytes.push(faction.len() as u8);
+            bytes[2] = 18;
+        }
+        if !self.spare_equipment.is_empty() {
+            let start = bytes.len();
+            bytes.push(bytes[2]);
+            for item in &self.spare_equipment {
+                bytes.extend_from_slice(&(item.len() as u16).to_le_bytes());
+                bytes.extend_from_slice(item);
+            }
+            let length = (bytes.len() - start) as u16;
+            bytes.extend_from_slice(&length.to_le_bytes());
+            bytes[2] = 19;
+        }
+        if self.village_guard {
+            bytes.push(bytes[2]);
+            bytes[2] = 20;
+        }
+        if let Some(upkeep) = &self.upkeep {
+            let start = bytes.len();
+            bytes.push(bytes[2]);
+            upkeep.encode(&mut bytes);
+            let length = (bytes.len() - start) as u16;
+            bytes.extend_from_slice(&length.to_le_bytes());
+            bytes[2] = 21;
+        }
+        if self.ownership_epoch != 0 {
+            bytes.push(bytes[2]);
+            bytes.extend_from_slice(&self.ownership_epoch.to_le_bytes());
+            bytes[2] = 22;
+        }
+        if let Some((leader, epoch)) = self.army_leader {
+            bytes.push(bytes[2]);
+            bytes.extend_from_slice(&leader);
+            bytes.extend_from_slice(&epoch.to_le_bytes());
+            bytes[2] = 23;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=14) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=23) {
             return None;
         }
-        let had_horse = raw[2] == 14;
+        let (raw, version, army_leader) = if raw[2] == 23 {
+            let (base, trailer) = raw.split_at(raw.len().checked_sub(25)?);
+            let version = trailer[0];
+            if base.len() < 85 || !matches!(version, 2..=22) {
+                return None;
+            }
+            let leader = trailer[1..17].try_into().ok()?;
+            let epoch = u64::from_le_bytes(trailer[17..25].try_into().ok()?);
+            (base, version, Some((leader, epoch)))
+        } else {
+            (raw, raw[2], None)
+        };
+        let (raw, version, ownership_epoch) = if version == 22 {
+            let (base, trailer) = raw.split_at(raw.len().checked_sub(9)?);
+            let version = trailer[0];
+            let epoch = u64::from_le_bytes(trailer[1..].try_into().ok()?);
+            if base.len() < 85 || !matches!(version, 2..=21) || epoch == 0 {
+                return None;
+            }
+            (base, version, epoch)
+        } else {
+            (raw, version, 0)
+        };
+        let (raw, version, upkeep) = if version == 21 {
+            let end = raw.len().checked_sub(2)?;
+            let length = usize::from(u16::from_le_bytes(raw[end..].try_into().ok()?));
+            let start = end.checked_sub(length)?;
+            let (base, trailer) = raw[..end].split_at(start);
+            let (&version, data) = trailer.split_first()?;
+            if base.len() < 85 || !matches!(version, 2..=20) {
+                return None;
+            }
+            (base, version, Some(crate::upkeep::Upkeep::decode(data)?))
+        } else {
+            (raw, version, None)
+        };
+        let village_guard = version == 20;
+        let (raw, version) = if village_guard {
+            let (&version, base) = raw.split_last()?;
+            if base.len() < 85 || !matches!(version, 6..=19) {
+                return None;
+            }
+            (base, version)
+        } else {
+            (raw, version)
+        };
+        let mut spare_equipment = Vec::new();
+        let (raw, outer_version) = if version == 19 {
+            let end = raw.len().checked_sub(2)?;
+            let length = usize::from(u16::from_le_bytes(raw[end..].try_into().ok()?));
+            let start = end.checked_sub(length)?;
+            let (base, trailer) = raw[..end].split_at(start);
+            let (&version, mut items) = trailer.split_first()?;
+            if base.len() < 85 || !matches!(version, 6..=18) || items.is_empty() {
+                return None;
+            }
+            while !items.is_empty() {
+                let length = usize::from(u16::from_le_bytes(items.get(..2)?.try_into().ok()?));
+                if length == 0 || length > MAX_EQUIPMENT_ITEM_BYTES || spare_equipment.len() == 9 {
+                    return None;
+                }
+                let item = items.get(2..2 + length)?;
+                item_id(item)?;
+                spare_equipment.push(item.to_vec());
+                items = &items[2 + length..];
+            }
+            (base, version)
+        } else {
+            (raw, version)
+        };
+        let (raw, outer, retained_faction) = if outer_version == 18 {
+            let (&length, rest) = raw.split_last()?;
+            let start = rest.len().checked_sub(usize::from(length) + 1)?;
+            let (base, trailer) = rest.split_at(start);
+            let (&version, name) = trailer.split_first()?;
+            if base.len() < 85
+                || !matches!(version, 6..=17)
+                || name.is_empty()
+                || name.len() > 32
+                || !name
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
+            {
+                return None;
+            }
+            (
+                base,
+                version,
+                Some(std::str::from_utf8(name).ok()?.to_owned()),
+            )
+        } else {
+            (raw, outer_version, None)
+        };
+        let mut food_reserve = Vec::new();
+        let (raw, version) = if outer == 17 {
+            let end = raw.len().checked_sub(2)?;
+            let length = u16::from_le_bytes(raw[end..].try_into().ok()?) as usize;
+            let start = end.checked_sub(length)?;
+            let (base, trailer) = raw[..end].split_at(start);
+            let (&version, mut items) = trailer.split_first()?;
+            if base.len() < 85 || !matches!(version, 6..=16) {
+                return None;
+            }
+            while !items.is_empty() {
+                let length = u16::from_le_bytes(items.get(..2)?.try_into().ok()?) as usize;
+                if length == 0 || length > MAX_EQUIPMENT_ITEM_BYTES || food_reserve.len() == 8 {
+                    return None;
+                }
+                let item = items.get(2..2 + length)?;
+                item_id(item)?;
+                stack_count(item)?;
+                food_reserve.push(item.to_vec());
+                items = &items[2 + length..];
+            }
+            (base, version)
+        } else {
+            (raw, outer)
+        };
+        if spare_equipment.len() + food_reserve.len() > 9 {
+            return None;
+        }
+        let (raw, payment_version, payment_ticks, payment_credit) = if version == 16 {
+            let (base, trailer) = raw.split_at(raw.len().checked_sub(7)?);
+            let version = trailer[0];
+            let ticks = u32::from_le_bytes(trailer[1..5].try_into().ok()?);
+            let credit = u16::from_le_bytes(trailer[5..7].try_into().ok()?);
+            if base.len() < 85 || !matches!(version, 6..=15) || ticks > 1453 * 1200 || credit > 1453
+            {
+                return None;
+            }
+            (base, version, ticks, credit)
+        } else {
+            (raw, version, 0, 0)
+        };
+        let force_shield = payment_version == 15;
+        let (raw, outer_version) = if force_shield {
+            let (&version, base) = raw.split_last()?;
+            if base.len() < 85 || !matches!(version, 6..=14) {
+                return None;
+            }
+            (base, version)
+        } else {
+            (raw, payment_version)
+        };
+        let had_horse = outer_version == 14;
         let (raw, wire_version) = if had_horse {
             let (&version, base) = raw.split_last()?;
             if base.len() < 85 || !matches!(version, 6..=13) {
@@ -935,7 +1373,7 @@ impl Recruit {
             }
             (base, version)
         } else {
-            (raw, raw[2])
+            (raw, outer_version)
         };
         let (raw, target_version, target_order) = if wire_version == 13 {
             let end = raw
@@ -983,6 +1421,21 @@ impl Recruit {
             1 => Some(raw[5..21].try_into().ok()?),
             _ => return None,
         };
+        if owner.is_some() && retained_faction.is_some() {
+            return None;
+        }
+        if army_leader.is_some() && owner.is_none() {
+            return None;
+        }
+        if village_guard
+            && (owner.is_some()
+                || !matches!(
+                    class,
+                    Class::Recruit | Class::Shieldman | Class::Bowman | Class::Crossbowman
+                ))
+        {
+            return None;
+        }
         let group = match raw[21] {
             0 => None,
             1 => Some(raw[22..38].try_into().ok()?),
@@ -1150,6 +1603,9 @@ impl Recruit {
         Some(Self {
             class,
             owner,
+            ownership_epoch,
+            army_leader,
+            retained_faction,
             group,
             order,
             aggression,
@@ -1164,6 +1620,11 @@ impl Recruit {
             morale_quarters,
             cost,
             upkeep_ticks,
+            upkeep,
+            payment_ticks,
+            payment_credit,
+            food_reserve,
+            spare_equipment,
             color,
             equipment,
             arrows,
@@ -1175,24 +1636,40 @@ impl Recruit {
             formation,
             target_order,
             had_horse,
+            force_shield,
+            village_guard,
         })
     }
 }
 
-fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
-    let (head, chest, legs, feet, toughness) = if id.contains("netherite") {
+pub(crate) fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
+    // Do not infer armor from arbitrary custom item names or skulls.
+    let Some(id) = id.strip_prefix("minecraft:") else {
+        return (0.0, 0.0);
+    };
+    let suffix = match slot {
+        2 => "_boots",
+        3 => "_leggings",
+        4 => "_chestplate",
+        5 => "_helmet",
+        _ => return (0.0, 0.0),
+    };
+    let Some(material) = id.strip_suffix(suffix) else {
+        return (0.0, 0.0);
+    };
+    let (head, chest, legs, feet, toughness) = if material == "netherite" {
         (3.0, 8.0, 6.0, 3.0, 3.0)
-    } else if id.contains("diamond") {
+    } else if material == "diamond" {
         (3.0, 8.0, 6.0, 3.0, 2.0)
-    } else if id.contains("iron") {
+    } else if material == "iron" {
         (2.0, 6.0, 5.0, 2.0, 0.0)
-    } else if id.contains("chainmail") {
+    } else if material == "chainmail" {
         (2.0, 5.0, 4.0, 1.0, 0.0)
-    } else if id.contains("golden") {
+    } else if material == "golden" {
         (2.0, 5.0, 3.0, 1.0, 0.0)
-    } else if id.contains("leather") {
+    } else if material == "leather" {
         (1.0, 3.0, 2.0, 1.0, 0.0)
-    } else if id == "minecraft:turtle_helmet" {
+    } else if material == "turtle" {
         (2.0, 0.0, 0.0, 0.0, 0.0)
     } else {
         (0.0, 0.0, 0.0, 0.0, 0.0)
@@ -1210,6 +1687,62 @@ fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unpaid_release_retains_faction_and_food_until_rehired() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        assert!(recruit.hire([1; 16], [0.; 3]));
+        recruit.group = Some([1; 16]);
+        recruit.food_reserve.push(stack("minecraft:bread").unwrap());
+        assert!(recruit.release(Some("red".into())));
+        let mut restored = Recruit::decode(&recruit.encode()).unwrap();
+        assert_eq!(restored, recruit);
+        assert_eq!(restored.owner, None);
+        assert_eq!(restored.group, None);
+        assert!(restored.hire([2; 16], [0.; 3]));
+        assert_eq!(restored.retained_faction, None);
+        assert_eq!(restored.food_reserve.len(), 1);
+    }
+
+    #[test]
+    fn payroll_preserves_credit_and_elapsed_time_and_penalizes_only_when_due() {
+        let rules = crate::config::PaymentRules {
+            enabled: true,
+            interval_ticks: 40,
+            amount: 2,
+            ..Default::default()
+        };
+        let mut recruit = Recruit::new(Class::Horseman, [0.; 3]);
+        assert_eq!(recruit.advance_payment(rules), None);
+        assert!(recruit.hire([1; 16], [0.; 3]));
+        recruit.had_horse = true;
+        recruit.force_shield = true;
+        assert_eq!(recruit.prepay(3), 3);
+        assert_eq!(recruit.advance_payment(rules), None);
+        let mut recruit = Recruit::decode(&recruit.encode()).unwrap();
+        assert!(recruit.had_horse && recruit.force_shield);
+        assert_eq!(recruit.advance_payment(rules), Some(true));
+        assert_eq!(recruit.payment_credit, 1);
+        assert_eq!(recruit.advance_payment(rules), None);
+        assert_eq!(recruit.advance_payment(rules), Some(false));
+        recruit.unpaid_morale_loss();
+        assert_eq!(recruit.morale, 35);
+        assert_eq!(recruit.payment_credit, 1);
+    }
+
+    #[test]
+    fn forced_shield_order_survives_reload_and_ownership_changes_clear_it() {
+        let mut recruit = Recruit::new(Class::Horseman, [0.; 3]);
+        assert!(recruit.hire([1; 16], [0.; 3]));
+        recruit.had_horse = true;
+        recruit.force_shield = true;
+        let mut restored = Recruit::decode(&recruit.encode()).unwrap();
+        assert!(restored.force_shield);
+        assert!(restored.had_horse);
+        assert!(restored.transfer([1; 16], [2; 16]));
+        assert!(!restored.force_shield);
+        assert!(!Recruit::decode(&restored.encode()).unwrap().force_shield);
+    }
 
     #[test]
     fn formation_slot_survives_reload_and_clears_on_move() {
@@ -1481,6 +2014,14 @@ mod tests {
     }
 
     #[test]
+    fn permitted_player_kills_grant_the_source_bonus() {
+        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
+        unit.morale = 30;
+        assert!(!unit.reward_kill("minecraft:player"));
+        assert_eq!((unit.xp, unit.morale, unit.kills), (50, 40, 1));
+    }
+
+    #[test]
     fn ownership_transfer_preserves_the_recruit_and_clears_old_group_and_orders() {
         let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
         assert!(unit.hire([1; 16], [0.; 3]));
@@ -1745,6 +2286,38 @@ mod tests {
         assert!(soldier.needs_to_eat(6., 20., false));
         assert!(!soldier.needs_to_eat(6., 20., true));
         assert!(!soldier.needs_to_eat(7., 20., false));
+    }
+
+    #[test]
+    fn food_reserve_is_bounded_and_survives_payroll_and_reload() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        let bread = stack("minecraft:bread").unwrap();
+        recruit.payment_credit = 2;
+        assert_eq!(recruit.stock_food(bread.clone(), 10), 8);
+        assert_eq!(recruit.stock_food(bread.clone(), 1), 0);
+        let mut restored = Recruit::decode(&recruit.encode()).unwrap();
+        assert_eq!(restored, recruit);
+        assert_eq!(restored.food_reserve.remove(0), bread);
+        assert_eq!(Recruit::decode(&restored.encode()).unwrap(), restored);
+    }
+
+    #[test]
+    fn food_reserve_stacks_matching_components_up_to_item_limit() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        let bread = stack("minecraft:bread").unwrap();
+        let apple = stack("minecraft:apple").unwrap();
+        assert_eq!(recruit.stock_food_with_limit(bread.clone(), 70, 64), 70);
+        assert_eq!(recruit.stock_food_with_limit(apple, 3, 64), 3);
+        assert_eq!(recruit.stock_food_with_limit(bread, 4, 64), 4);
+        assert_eq!(
+            recruit
+                .food_reserve
+                .iter()
+                .map(|item| stack_count(item).unwrap())
+                .collect::<Vec<_>>(),
+            [64, 10, 3]
+        );
+        assert_eq!(Recruit::decode(&recruit.encode()), Some(recruit));
     }
 
     #[test]

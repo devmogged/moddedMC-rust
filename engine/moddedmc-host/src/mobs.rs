@@ -568,6 +568,38 @@ unsafe extern "C" fn villager_cycle_offers(raw: EntityRef, player: EntityRef) ->
     villager.cycle_merchant_offers(&player)
 }
 
+pub static VILLAGER_REPUTATION: abi::VillagerReputationV1 = abi::VillagerReputationV1 {
+    size: size_of::<abi::VillagerReputationV1>(),
+    reputation: villager_reputation,
+};
+
+unsafe extern "C" fn villager_reputation(raw: EntityRef, player: EntityRef, out: *mut i32) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    // SAFETY: both entity references are borrowed for the call.
+    let (Some(mob), Some(player)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_mob),
+        unsafe { entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let Some(villager) = mob.cast_any().downcast_ref::<VillagerEntity>() else {
+        return false;
+    };
+    if out.is_null()
+        || !villager.get_entity().is_alive()
+        || !player.get_entity().is_alive()
+        || !std::sync::Arc::ptr_eq(
+            &villager.get_entity().world.load_full(),
+            &player.get_entity().world.load_full(),
+        )
+    {
+        return false;
+    }
+    // SAFETY: the caller provides writable storage for the duration of the call.
+    unsafe { out.write(villager.get_player_reputation(player)) };
+    true
+}
+
 unsafe extern "C" fn movement_collided(raw: EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
     let Some(mob) = (unsafe { entity(raw) }) else {
@@ -2559,9 +2591,96 @@ unsafe extern "C" fn compare_state_archive(
         base.get_entity(),
         &expected,
         &replacement,
-        owner,
-        before,
-        after,
+        StateDebit::Archive {
+            owner,
+            before,
+            after,
+        },
+    )
+    .is_some()
+}
+
+pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1 = abi::ContainerMobExtractV1 {
+    size: size_of::<abi::ContainerMobExtractV1>(),
+    extract: compare_state_container,
+};
+
+mod entity_container;
+pub use entity_container::ENTITY_CONTAINER_MOB_EXTRACT;
+
+enum StateDebit<'a> {
+    Archive {
+        owner: String,
+        before: Vec<u8>,
+        after: Vec<u8>,
+    },
+    Container {
+        position: abi::Pos,
+        face: u8,
+        slot: u32,
+        stack: pumpkin_data::item_stack::ItemStack,
+        amount: u8,
+    },
+    Entity {
+        source: &'a dyn EntityBase,
+        slot: u32,
+        stack: pumpkin_data::item_stack::ItemStack,
+        amount: u8,
+    },
+}
+
+unsafe extern "C" fn compare_state_container(
+    raw: EntityRef,
+    position: abi::Pos,
+    face: u8,
+    slot: u32,
+    stack: Str,
+    amount: u32,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    // SAFETY: the entity and byte slices are borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    if stack.ptr.is_null()
+        || stack.len == 0
+        || expected.len > MAX_STATE_BYTES
+        || replacement.len > MAX_STATE_BYTES
+        || replacement.ptr.is_null()
+        || (expected.len != 0 && expected.ptr.is_null())
+    {
+        return false;
+    }
+    let (Some(stack), Ok(amount)) = (crate::stacks::read_stack(stack), u8::try_from(amount)) else {
+        return false;
+    };
+    if amount == 0 || amount > stack.item_count {
+        return false;
+    }
+    let expected = if expected.len == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller supplies the readable expected-state buffer.
+        unsafe { expected.bytes() }
+    };
+    // SAFETY: the caller supplies the readable replacement-state buffer.
+    let replacement = unsafe { replacement.bytes() };
+    if expected == replacement {
+        return false;
+    }
+    journal_state(
+        base.get_entity(),
+        expected,
+        replacement,
+        StateDebit::Container {
+            position,
+            face,
+            slot,
+            stack,
+            amount,
+        },
     )
     .is_some()
 }
@@ -2571,9 +2690,7 @@ fn journal_state(
     actor: &pumpkin_core::entity::Entity,
     expected: &[u8],
     replacement: &[u8],
-    owner: String,
-    before: Vec<u8>,
-    after: Vec<u8>,
+    debit: StateDebit<'_>,
 ) -> Option<()> {
     use crate::{
         menu_checkpoint::{
@@ -2598,25 +2715,50 @@ fn journal_state(
     let id = actor.entity_uuid;
     let pos = actor.chunk_pos.load();
     let root = &world.level.level_folder.root_folder;
-    for candidate in server
-        .worlds
-        .load()
-        .iter()
-        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
-    {
-        let (live, dormant) = candidate.entity_uuid_locations(id)?;
-        if !dormant.is_empty()
-            || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
-                live.as_slice() != [pos]
-            } else {
-                !live.is_empty()
-            }
+    let source = match &debit {
+        StateDebit::Entity { source, .. } => Some(source.get_entity()),
+        _ => None,
+    };
+    let _source_mutation = if let Some(source) = source {
+        if source.entity_uuid == id
+            || source.is_removed()
+            || source.get_vehicle().is_some()
+            || !std::ptr::eq(world.as_ref(), source.world.load().as_ref())
         {
             return None;
         }
+        Some(source.try_checkpoint_mutation()?)
+    } else {
+        None
+    };
+    for participant in std::iter::once(actor).chain(source) {
+        let participant_id = participant.entity_uuid;
+        let participant_pos = participant.chunk_pos.load();
+        for candidate in server
+            .worlds
+            .load()
+            .iter()
+            .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+        {
+            let (live, dormant) = candidate.entity_uuid_locations(participant_id)?;
+            if !dormant.is_empty()
+                || if std::ptr::eq(world.as_ref(), candidate.as_ref()) {
+                    live.as_slice() != [participant_pos]
+                } else {
+                    !live.is_empty()
+                }
+            {
+                return None;
+            }
+        }
+        if participant_id == id || participant_pos != pos {
+            menu_checkpoint::transfer::block::wait(
+                &server,
+                world.flush_entity_checkpoint(&gate, participant_pos),
+            )
+            .ok()?;
+        }
     }
-    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
-        .ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
     let mut saved = actor.custom_data.try_lock().ok()?;
     if record.get_compound("data") != Some(&*saved)
@@ -2665,21 +2807,59 @@ fn journal_state(
         id,
         dimension,
     };
-    match commit_journal_state(
-        &saved_data::world_save_path(&world),
-        Edit {
-            target: Target::Archive(owner),
-            before: Some(before),
-            after: Some(after),
-        },
-        edit,
-        &mut storage,
-    ) {
-        TransferOutcome::Rejected(_) => return None,
-        TransferOutcome::CommittedPending(_) => {
-            saved_data::fail_stop("mod mob state transfer requires recovery")
+    match debit {
+        StateDebit::Entity {
+            source,
+            slot,
+            stack,
+            amount,
+        } => {
+            if !entity_container::commit(&mut storage, &edit, source, slot, &stack, amount) {
+                return None;
+            }
         }
-        TransferOutcome::Applied => {}
+        StateDebit::Container {
+            position,
+            face,
+            slot,
+            stack,
+            amount,
+        } => {
+            if !crate::containers::extract_to(
+                &world,
+                &server,
+                &gate,
+                position,
+                face,
+                slot,
+                stack,
+                amount,
+                edit,
+                &mut storage,
+            ) {
+                return None;
+            }
+        }
+        StateDebit::Archive {
+            owner,
+            before,
+            after,
+        } => match commit_journal_state(
+            &saved_data::world_save_path(&world),
+            Edit {
+                target: Target::Archive(owner),
+                before: Some(before),
+                after: Some(after),
+            },
+            edit,
+            &mut storage,
+        ) {
+            TransferOutcome::Rejected(_) => return None,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("mod mob state transfer requires recovery")
+            }
+            TransferOutcome::Applied => {}
+        },
     }
     *saved = next;
     Some(())
