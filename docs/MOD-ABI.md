@@ -1276,6 +1276,13 @@ and the handler receives the item id. Require the table with
   attack speed and a 20-tick simulation second. Invalid/non-player handles
   return NaN; the SDK returns `None`. Require
   `Equipment::require_player_attack_strength()` before using the query.
+- `damage_after_absorb(target, attacker, damage_type, damage, absorption_after)`
+  (offset 152 on 64-bit): apply source-specific armor, toughness, attacker
+  armor-effectiveness enchantments, resistance and damage protection. Consume
+  the target's absorption without damaging its health or armor. Return the
+  remaining damage and write the remaining absorption to the output pointer.
+  Invulnerable targets return zero damage; invalid inputs return NaN.
+  The attacker may be null. Require `Equipment::require_damage_after_absorb()`.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by

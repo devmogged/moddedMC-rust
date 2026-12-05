@@ -6708,6 +6708,10 @@ pub struct EquipmentV1 {
     pub on_vanilla_spawn: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
     /// Current player melee recovery at partial tick zero; NaN for invalid handles.
     pub player_attack_strength: unsafe extern "C" fn(EntityRef) -> f64,
+    /// Apply native armor and magic mitigation without armor wear or health loss,
+    /// consuming absorption. Return NaN for an invalid request; otherwise write
+    /// the remaining absorption to `absorption_after` and return remaining damage.
+    pub damage_after_absorb: unsafe extern "C" fn(EntityRef, EntityRef, Str, f32, *mut f32) -> f32,
 }
 
 pub type SpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, f32);
@@ -6769,7 +6773,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, roll_spawn_equipment), 128);
         assert_eq!(offset_of!(EquipmentV1, on_vanilla_spawn), 136);
         assert_eq!(offset_of!(EquipmentV1, player_attack_strength), 144);
-        assert_eq!(size_of::<EquipmentV1>(), 152);
+        assert_eq!(offset_of!(EquipmentV1, damage_after_absorb), 152);
+        assert_eq!(size_of::<EquipmentV1>(), 160);
         assert_eq!(offset_of!(SpawnRandom, next_u64), 8);
         assert_eq!(size_of::<SpawnRandom>(), 16);
     }

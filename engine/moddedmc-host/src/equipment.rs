@@ -54,7 +54,80 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     roll_spawn_equipment,
     on_vanilla_spawn,
     player_attack_strength,
+    damage_after_absorb,
 };
+
+unsafe extern "C" fn damage_after_absorb(
+    target: abi::EntityRef,
+    attacker: abi::EntityRef,
+    damage_type: Str,
+    damage: f32,
+    absorption_after: *mut f32,
+) -> f32 {
+    use pumpkin_data::{Enchantment, attributes::Attributes, damage::DamageType, tag};
+
+    if !damage.is_finite() || damage < 0.0 {
+        return f32::NAN;
+    }
+    // SAFETY: handles, source key and output are borrowed for this synchronous call.
+    let (Some(target), attacker, key, Some(absorption_after)) = (unsafe {
+        (
+            crate::content::entity(target),
+            crate::content::entity(attacker),
+            damage_type.str(),
+            absorption_after.as_mut(),
+        )
+    }) else {
+        return f32::NAN;
+    };
+    let (Some(living), Some(server)) = (
+        target.get_living_entity(),
+        target.get_entity().world.load().server.upgrade(),
+    ) else {
+        return f32::NAN;
+    };
+    let Some(source) = server
+        .datapack_manager
+        .get_damage_type(key)
+        .or_else(|| DamageType::from_name(key.strip_prefix("minecraft:").unwrap_or(key)))
+    else {
+        return f32::NAN;
+    };
+    let absorption = living.get_absorption();
+    *absorption_after = absorption;
+    if damage == 0.0
+        || target.get_entity().is_invulnerable_to(&source, attacker)
+        || target.get_player().is_some_and(Player::is_creative)
+    {
+        return 0.0;
+    }
+    let damage = if source.has_tag(&tag::DamageType::MINECRAFT_BYPASSES_ARMOR) {
+        damage
+    } else {
+        let breach = attacker
+            .and_then(|base| held_stack(base, true))
+            .map_or(0, |stack| {
+                stack.get_enchantment_level(&Enchantment::BREACH).max(0) as u32
+            });
+        let armor = living.get_attribute_value(&Attributes::ARMOR).floor() as f32;
+        let toughness = living.get_attribute_value(&Attributes::ARMOR_TOUGHNESS) as f32;
+        let effective_armor = (armor - damage / (2.0 + toughness / 4.0))
+            .max(armor * 0.2)
+            .min(20.0);
+        let mut effectiveness = 1.0;
+        if breach > 0 {
+            Enchantment::BREACH.modify_armor_effectiveness(breach as i32, &mut effectiveness);
+        }
+        damage * (1.0 - effective_armor / 25.0 * effectiveness.clamp(0.0, 1.0))
+    };
+    let damage = living.get_damage_after_magic_absorb(damage, &source, target, attacker);
+    let remaining = (damage - absorption).max(0.0);
+    *absorption_after = (absorption - (damage - remaining)).max(0.0);
+    if *absorption_after != absorption {
+        living.set_absorption(*absorption_after);
+    }
+    remaining
+}
 
 unsafe extern "C" fn player_attack_strength(raw: abi::EntityRef) -> f64 {
     // SAFETY: the entity handle is borrowed for the synchronous callback.

@@ -28,6 +28,7 @@ const LACERATION_TICKS_PER_DAMAGE: f32 = 50.0;
 pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_successful_weapon_hit()?;
     equipment::require()?.require_player_attack_strength()?;
+    equipment::require()?.require_damage_after_absorb()?;
     let entities = moddedmc_api::entities::require()?;
     entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
@@ -274,89 +275,31 @@ pub fn register_weapon(
     Ok(())
 }
 
-#[derive(Clone, Copy)]
-struct Defenses {
-    armor: f32,
-    toughness: f32,
-    resistance: f32,
-    protection: u32,
-}
-
-// Saved equipment may encode enchantments directly or under a levels map.
-fn protection_level(stack: &[u8]) -> u32 {
-    use fastnbt::Value;
-    let Ok(Value::Compound(root)) = fastnbt::from_bytes::<Value>(stack) else {
-        return 0;
-    };
-    let Some(Value::Compound(components)) = root.get("components") else {
-        return 0;
-    };
-    let Some(Value::Compound(enchantments)) = components.get("minecraft:enchantments") else {
-        return 0;
-    };
-    let levels = match enchantments.get("levels") {
-        Some(Value::Compound(levels)) => levels,
-        Some(_) => return 0,
-        None => enchantments,
-    };
-    let level = match levels.get("minecraft:protection") {
-        Some(Value::Byte(level)) => i32::from(*level),
-        Some(Value::Short(level)) => i32::from(*level),
-        Some(Value::Int(level)) => *level,
-        _ => 0,
-    };
-    level.clamp(0, 20) as u32
-}
-
-impl Defenses {
-    fn read(entity: Entity<'_>) -> Self {
-        let resistance = effects::require()
-            .ok()
-            .and_then(|e| e.effect_instance(entity, "minecraft:resistance"))
-            .map_or(1.0, |e| {
-                (1.0 - 0.2 * (f32::from(e.amplifier) + 1.0)).max(0.0)
-            });
-        Self {
-            armor: attribute(entity, "minecraft:armor").floor() as f32,
-            toughness: attribute(entity, "minecraft:armor_toughness") as f32,
-            resistance,
-            protection: (36..=39)
-                .filter_map(|slot| entity.player_inventory_stack(slot))
-                .map(|stack| protection_level(&stack))
-                .sum(),
-        }
-    }
-
-    // CombatHelper.java:88-134 (10.18): enchantment protection follows
-    // armor and resistance. For ordinary melee, use player armor Protection;
-    // other enchantments and absorption still require native mitigation.
-    fn remaining(self, damage: f32) -> f32 {
-        let armor = (self.armor - damage / (2.0 + self.toughness / 4.0))
-            .max(self.armor / 5.0)
-            .min(20.0);
-        damage
-            * (1.0 - armor / 25.0)
-            * self.resistance
-            * (1.0 - self.protection.min(20) as f32 / 25.0)
-    }
-}
-
 fn attribute(entity: Entity<'_>, id: &str) -> f64 {
     entity.attribute_value(id).unwrap_or(0.0).max(0.0)
+}
+
+// MedievalWeaponItem.java:282-285 (10.18) subtracts the remaining
+// absorption once more after CombatHelper has consumed it.
+fn pierced_damage(damage: f32, percentage: u8, mitigated: f32, absorption: f32) -> f32 {
+    let after = (mitigated - absorption).max(0.0);
+    (f32::from(percentage) / 100.0 * (damage - after)).max(0.0)
 }
 
 fn extra_damage(
     weapon: Weapon,
     tier: Tier,
     undead: bool,
-    defenses: Defenses,
+    armor: f32,
     damage: f32,
     scale: f32,
+    mitigate: impl FnOnce(f32) -> (f32, f32),
 ) -> f32 {
     if tier.id == "silver" && undead {
-        defenses.remaining(weapon.silver_damage(tier)) * scale
-    } else if defenses.armor > 0.0 {
-        f32::from(weapon.armor_piercing) / 100.0 * (damage - defenses.remaining(damage)).max(0.0)
+        mitigate(weapon.silver_damage(tier)).0 * scale
+    } else if armor > 0.0 && weapon.armor_piercing > 0 {
+        let (remaining, absorption) = mitigate(damage);
+        pierced_damage(damage, weapon.armor_piercing, remaining, absorption)
     } else {
         0.0
     }
@@ -516,7 +459,7 @@ fn before_hit(
     item: &str,
     attacker: Entity<'_>,
     target: Entity<'_>,
-    _: &str,
+    damage_type: &str,
     damage: f32,
 ) -> f32 {
     PENDING.set(None);
@@ -538,7 +481,7 @@ fn before_hit(
         .and_then(|slot| attacker.player_inventory_stack(slot))
         .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok());
     let base = effect_attack_damage(weapon, tier, held.as_ref());
-    let defenses = Defenses::read(target);
+    let armor = attribute(target, "minecraft:armor").floor() as f32;
     let undead = tags::require()
         .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
     let mut bonus = 0.0;
@@ -588,7 +531,7 @@ fn before_hit(
     }
     let lance_wear = if impulse.is_some() {
         lance_wear(
-            defenses.armor,
+            armor,
             target.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0,
             tier,
             lance_max_damage(held.as_ref(), weapon.durability(tier)),
@@ -598,16 +541,28 @@ fn before_hit(
     } else {
         0
     };
+    let mitigate = |amount| {
+        equipment::require()
+            .ok()
+            .and_then(|api| api.damage_after_absorb(target, Some(attacker), damage_type, amount))
+            .unwrap_or((amount, 0.0))
+    };
+    let extra = extra_damage(weapon, tier, undead, armor, damage, scale, mitigate);
+    let laceration_damage = if weapon.flamebladed {
+        mitigate(damage * scale).0
+    } else {
+        0.0
+    };
     PENDING.set(Some(Pending {
         attacker: attacker.id(),
         target: target.id(),
         weapon: weapon.id,
         tier: tier.id,
-        laceration: defenses.remaining(damage * scale),
+        laceration: laceration_damage,
         impulse,
         lance_wear,
     }));
-    damage + extra_damage(weapon, tier, undead, defenses, damage, scale)
+    damage + extra
 }
 
 fn laceration(damage: f32, existing: Option<(i32, u8)>) -> (i32, u8) {
@@ -844,92 +799,62 @@ mod tests {
     #[test]
     fn armor_piercing_uses_the_mitigated_part_of_the_hit() {
         let (weapon, tier) = weapon_profile("magistuarmory:silver_stylet").unwrap();
-        let defenses = Defenses {
-            armor: 20.0,
-            toughness: 0.0,
-            resistance: 1.0,
-            protection: 0,
+        let mitigate = |amount| {
+            assert_eq!(amount, 10.0);
+            (4.0, 0.0)
         };
-        assert!((defenses.remaining(10.0) - 4.0).abs() < 0.001);
-        // MedievalWeaponItem.java:118-119,282-285: only armored victims;
-        // the piercing percentage applies to damage prevented by defenses.
-        // The stiletto's release piercing percentage is 15 (catalog fixture).
-        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
-        let no_armor = Defenses {
-            armor: 0.0,
-            ..defenses
-        };
-        assert_eq!(extra_damage(weapon, tier, false, no_armor, 10.0, 1.0), 0.0);
-        let resistance = Defenses {
-            resistance: 0.8,
-            ..defenses
-        };
-        // CombatHelper.java:97-103: Resistance I leaves 80% of damage.
-        assert!((extra_damage(weapon, tier, false, resistance, 10.0, 1.0) - 1.02).abs() < 0.001);
-        // Piercing does not apply the attack scale a second time.
-        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 0.5) - 0.9).abs() < 0.001);
+        assert!((extra_damage(weapon, tier, false, 20.0, 10.0, 1.0, mitigate) - 0.9).abs() < 0.001);
+        assert_eq!(
+            extra_damage(weapon, tier, false, 0.0, 10.0, 1.0, |_| panic!("unarmored")),
+            0.0
+        );
+        assert!(
+            (extra_damage(weapon, tier, false, 20.0, 10.0, 1.0, |_| (3.2, 0.0)) - 1.02).abs()
+                < 0.001
+        );
+        assert!((extra_damage(weapon, tier, false, 20.0, 10.0, 0.5, mitigate) - 0.9).abs() < 0.001);
     }
     #[test]
     fn silver_bonus_scales_and_takes_precedence_over_piercing() {
         let (weapon, silver) = weapon_profile("magistuarmory:silver_stylet").unwrap();
         let (_, iron) = weapon_profile("magistuarmory:iron_stylet").unwrap();
-        let defenses = Defenses {
-            armor: 20.0,
-            toughness: 0.0,
-            resistance: 1.0,
-            protection: 0,
-        };
-        let no_armor = Defenses {
-            armor: 0.0,
-            ..defenses
-        };
         // CombatHelper.java:61-64: round 6 / weapon speed to two decimal places.
         assert!((weapon.silver_damage(silver) - 3.75).abs() < 0.001);
         // MedievalWeaponItem.java:110,116-119,270-277: undead only, scaled
         // by attack strength, even without armor; never stack with piercing.
-        assert!((extra_damage(weapon, silver, true, no_armor, 10.0, 0.5) - 1.875).abs() < 0.001);
-        assert!((extra_damage(weapon, silver, true, defenses, 10.0, 0.5) - 0.515625).abs() < 0.001);
+        assert!(
+            (extra_damage(weapon, silver, true, 0.0, 10.0, 0.5, |amount| (amount, 0.0)) - 1.875)
+                .abs()
+                < 0.001
+        );
+        assert!(
+            (extra_damage(weapon, silver, true, 20.0, 10.0, 0.5, |amount| {
+                assert_eq!(amount, 3.75);
+                (1.03125, 0.0)
+            }) - 0.515625)
+                .abs()
+                < 0.001
+        );
         assert_eq!(
-            extra_damage(weapon, silver, false, no_armor, 10.0, 1.0),
+            extra_damage(weapon, silver, false, 0.0, 10.0, 1.0, |_| panic!(
+                "unarmored"
+            )),
             0.0
         );
-        assert_eq!(extra_damage(weapon, iron, true, no_armor, 10.0, 1.0), 0.0);
-        assert!((extra_damage(weapon, iron, true, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
+        assert_eq!(
+            extra_damage(weapon, iron, true, 0.0, 10.0, 1.0, |_| panic!("unarmored")),
+            0.0
+        );
+        assert!(
+            (extra_damage(weapon, iron, true, 20.0, 10.0, 1.0, |_| (4.0, 0.0)) - 0.9).abs() < 0.001
+        );
     }
     #[test]
-    fn melee_estimate_includes_worn_protection_after_resistance() {
-        use fastnbt::Value;
-        let enchantments = HashMap::from([
-            ("minecraft:protection".to_owned(), Value::Int(4)),
-            ("minecraft:projectile_protection".to_owned(), Value::Int(4)),
-        ]);
-        let stack = |enchantments| {
-            fastnbt::to_bytes(&crate::map([(
-                "components",
-                crate::map([("minecraft:enchantments", enchantments)]),
-            )]))
-            .unwrap()
-        };
-        let direct = stack(Value::Compound(enchantments.clone()));
-        let nested = stack(crate::map([("levels", Value::Compound(enchantments))]));
-        let protection = protection_level(&direct) + protection_level(&nested);
-        assert_eq!(protection, 8);
-        assert_eq!(protection_level(&[]), 0);
-        let defenses = Defenses {
-            armor: 20.0,
-            toughness: 0.0,
-            resistance: 0.8,
-            protection,
-        };
-        // 10 -> 4 after armor -> 3.2 after Resistance I -> 2.176 after Protection VIII.
-        assert!((defenses.remaining(10.0) - 2.176).abs() < 0.001);
-        let (weapon, tier) = weapon_profile("magistuarmory:iron_stylet").unwrap();
-        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 1.0) - 1.1736).abs() < 0.001);
-        let capped = Defenses {
-            protection: 40,
-            ..defenses
-        };
-        assert!((capped.remaining(10.0) - 0.64).abs() < 0.001);
+    fn piercing_subtracts_remaining_absorption_again_and_clamps() {
+        assert!((pierced_damage(10.0, 15, 2.176, 0.0) - 1.1736).abs() < 0.001);
+        assert!((pierced_damage(10.0, 15, 4.0, 2.0) - 1.2).abs() < 0.001);
+        assert!((pierced_damage(10.0, 15, 0.0, 8.0) - 1.5).abs() < 0.001);
+        assert_eq!(pierced_damage(10.0, 15, 11.0, 0.0), 0.0);
     }
 
     #[test]

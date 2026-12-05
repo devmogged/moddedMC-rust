@@ -54,6 +54,44 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    /// Require native source-aware combat mitigation and absorption consumption.
+    pub fn require_damage_after_absorb(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, damage_after_absorb))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.damage_after_absorb",
+                version: 1,
+            })
+    }
+
+    /// Native armor, enchantments, resistance and absorption for this source.
+    /// Does not hurt health or armor. Consumes absorption and returns
+    /// (remaining damage, remaining absorption).
+    pub fn damage_after_absorb(
+        self,
+        target: Entity<'_>,
+        attacker: Option<Entity<'_>>,
+        damage_type: &str,
+        damage: f32,
+    ) -> Option<(f32, f32)> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, damage_after_absorb))?;
+        let mut absorption = 0.0;
+        // SAFETY: table field is size checked; both handles and output are borrowed.
+        let remaining = unsafe {
+            ((&raw const (*api).damage_after_absorb).read())(
+                target.raw(),
+                attacker.map_or(std::ptr::null(), Entity::raw),
+                s(damage_type),
+                damage,
+                &raw mut absorption,
+            )
+        };
+        remaining.is_finite().then_some((remaining, absorption))
+    }
+
     /// Require the native melee recovery query.
     pub fn require_player_attack_strength(self) -> Result<(), InterfaceUnavailable> {
         self.0
