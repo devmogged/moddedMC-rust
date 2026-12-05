@@ -875,9 +875,11 @@ fn actor_event(event: Event<'_>) -> bool {
             let input = driver
                 .filter(|_| !dockyard::working(event.world, actor.entity))
                 .and_then(|rider| {
-                    api.entities
-                        .with_entity(event.world, rider, |p| api.controls.input(actor.entity, p))
-                        .flatten()
+                    api.entities.with_entity(event.world, rider, |p| {
+                        // An NPC's submitted frame expires after one tick.
+                        // A seated helmsman with no keys still has the helm.
+                        api.controls.input(actor.entity, p).unwrap_or_default()
+                    })
                 });
             let mut cargo_fill = 0.;
             if let Some(live) = LIVE.lock().unwrap().get(&id) {

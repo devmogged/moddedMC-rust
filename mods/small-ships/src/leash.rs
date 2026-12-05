@@ -314,9 +314,13 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if tied {
         return UseResult::Success;
     }
-    let mut cast_off = false;
+    // Leashable.java:295-298 consumes even the repeated click during
+    // the cast-off delay. Passing it to vanilla can remove the native knot.
+    if moored.is_empty() {
+        return UseResult::Pass;
+    }
     for (id, uuid, time) in moored {
-        if now.saturating_sub(time) < 10 {
+        if !can_cast_off(now, time) {
             continue;
         }
         api.entities.with_entity(ctx.world, id, |ship| {
@@ -324,7 +328,7 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
                 return;
             }
             if let Some(observed) = api.leashes.holder(ship) {
-                cast_off |= if observed == LeashHolder::Unbound {
+                if observed == LeashHolder::Unbound {
                     if ctx.creative {
                         save(ship, None)
                     } else {
@@ -336,11 +340,11 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
             }
         });
     }
-    if cast_off {
-        UseResult::Success
-    } else {
-        UseResult::Pass
-    }
+    UseResult::Success
+}
+
+fn can_cast_off(now: i64, tied: i64) -> bool {
+    now.saturating_sub(tied) >= 10
 }
 
 // Leashable.java:119-219: reconnect saved player UUIDs, expire after 100 ticks,
@@ -480,6 +484,15 @@ mod tests {
         assert_eq!(tension([10., 0., 0.]), Rope::Pull([0.4, 0., 0.]));
         assert_eq!(tension([10.01, 0., 0.]), Rope::Snap);
         assert_eq!(tension([0., 0., 0.]), Rope::Slack);
+    }
+
+    #[test]
+    fn cast_off_waits_ten_ticks_even_after_clock_rollback() {
+        assert!(!can_cast_off(99, 100));
+        assert!(!can_cast_off(100, 100));
+        assert!(!can_cast_off(109, 100));
+        assert!(can_cast_off(110, 100));
+        assert!(can_cast_off(111, 100));
     }
 
     #[test]
