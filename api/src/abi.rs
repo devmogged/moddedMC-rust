@@ -6726,6 +6726,8 @@ pub struct EquipmentV1 {
     /// the remaining absorption to `absorption_after` and return remaining damage.
     pub damage_after_absorb: unsafe extern "C" fn(EntityRef, EntityRef, Str, f32, *mut f32) -> f32,
     pub on_blocking_hurt: unsafe extern "C" fn(Reg, Str, BlockingHurtFn) -> i32,
+    /// Incoming damage caused by a living entity holding the registered main-hand item.
+    pub on_causing_weapon_hurt: unsafe extern "C" fn(Reg, Str, WeaponHitFn) -> i32,
 }
 
 pub type SpawnEquipmentFn = unsafe extern "C" fn(WorldRef, EntityRef, f32);
@@ -6789,7 +6791,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, player_attack_strength), 144);
         assert_eq!(offset_of!(EquipmentV1, damage_after_absorb), 152);
         assert_eq!(offset_of!(EquipmentV1, on_blocking_hurt), 160);
-        assert_eq!(size_of::<EquipmentV1>(), 168);
+        assert_eq!(offset_of!(EquipmentV1, on_causing_weapon_hurt), 168);
+        assert_eq!(size_of::<EquipmentV1>(), 176);
         assert_eq!(offset_of!(SpawnRandom, next_u64), 8);
         assert_eq!(size_of::<SpawnRandom>(), 16);
     }

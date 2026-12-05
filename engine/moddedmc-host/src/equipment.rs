@@ -56,6 +56,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     player_attack_strength,
     damage_after_absorb,
     on_blocking_hurt,
+    on_causing_weapon_hurt,
 };
 
 unsafe extern "C" fn damage_after_absorb(
@@ -168,6 +169,7 @@ pub enum Hook {
     Weapon(abi::WeaponHitFn),
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
     Blocking(abi::BlockingHurtFn),
+    CausingWeapon(abi::WeaponHitFn),
     Spawn(abi::SpawnEquipmentFn),
     VanillaSpawn(abi::VanillaSpawnFn),
 }
@@ -178,6 +180,7 @@ struct Hooks {
     weapon: HashMap<String, abi::WeaponHitFn>,
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
     blocking: HashMap<String, abi::BlockingHurtFn>,
+    causing_weapon: HashMap<String, abi::WeaponHitFn>,
     spawn: HashMap<String, Vec<abi::SpawnEquipmentFn>>,
     vanilla_spawn: HashMap<String, Vec<abi::VanillaSpawnFn>>,
 }
@@ -199,6 +202,7 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
                     | (Hook::Weapon(_), Hook::Weapon(_))
                     | (Hook::SuccessfulWeapon(_), Hook::SuccessfulWeapon(_))
                     | (Hook::Blocking(_), Hook::Blocking(_))
+                    | (Hook::CausingWeapon(_), Hook::CausingWeapon(_))
             )
     });
     if duplicate {
@@ -221,6 +225,15 @@ unsafe extern "C" fn on_weapon_hit(reg: Reg, item: Str, callback: abi::WeaponHit
 unsafe extern "C" fn on_blocking_hurt(reg: Reg, item: Str, callback: abi::BlockingHurtFn) -> i32 {
     // SAFETY: forwarded from the registering caller.
     unsafe { stage(reg, item, Hook::Blocking(callback)) }
+}
+
+unsafe extern "C" fn on_causing_weapon_hurt(
+    reg: Reg,
+    item: Str,
+    callback: abi::WeaponHitFn,
+) -> i32 {
+    // SAFETY: forwarded from the registering caller.
+    unsafe { stage(reg, item, Hook::CausingWeapon(callback)) }
 }
 
 unsafe extern "C" fn on_successful_weapon_hit(
@@ -429,6 +442,9 @@ pub fn register(staged: Vec<(String, Hook)>) {
             }
             Hook::Blocking(callback) => {
                 hooks.blocking.insert(item, callback);
+            }
+            Hook::CausingWeapon(callback) => {
+                hooks.causing_weapon.insert(item, callback);
             }
             Hook::Spawn(callback) => {
                 if hooks.spawn.is_empty() && !install_spawn_equipment_hook(spawn_equipment) {
@@ -732,6 +748,71 @@ unsafe extern "C" fn living_use_state(raw: abi::EntityRef) -> i32 {
     active_hand(living).map_or(0, |hand| {
         (if hand == Hand::Right { 1 } else { 2 }) | (i32::from(living.is_blocking()) << 2)
     })
+}
+
+/// Observe damage caused by a living entity's currently held weapon.
+pub struct CausingWeaponHurtHandler;
+
+impl EventRwHandler<EntityDamageEvent> for CausingWeaponHurtHandler {
+    fn handle<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        event: &'a mut EntityDamageEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.cancelled()
+                || lock(&HOOKS)
+                    .as_ref()
+                    .is_none_or(|hooks| hooks.causing_weapon.is_empty())
+            {
+                return;
+            }
+            let Some(cause) = event.causing_entity_id else {
+                return;
+            };
+            let Some((world, target, attacker)) = server.worlds.load().iter().find_map(|world| {
+                Some((
+                    world.clone(),
+                    world.get_entity_by_id(event.entity_id)?,
+                    world.get_entity_by_id(cause)?,
+                ))
+            }) else {
+                return;
+            };
+            if target.get_living_entity().is_none() || attacker.get_living_entity().is_none() {
+                return;
+            }
+            let Some(stack) = held_stack(attacker.as_ref(), true) else {
+                return;
+            };
+            let item = stack.item.registry_key;
+            let Some(callback) = lock(&HOOKS)
+                .as_ref()
+                .and_then(|hooks| hooks.causing_weapon.get(item).copied())
+            else {
+                return;
+            };
+            let name = crate::mob_ai::damage_type_name(server, &event.damage_type);
+            let attacker: &dyn EntityBase = attacker.as_ref();
+            let target: &dyn EntityBase = target.as_ref();
+            let adjusted = crate::mob_ai::with_damage_source(event, || {
+                // SAFETY: borrowed world, entity handles and ids live through callback.
+                unsafe {
+                    callback(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        Str::new(item.as_bytes()),
+                        ptr::from_ref(&attacker).cast(),
+                        ptr::from_ref(&target).cast(),
+                        Str::new(name.as_bytes()),
+                        event.damage,
+                    )
+                }
+            });
+            if adjusted.is_finite() && adjusted >= 0.0 {
+                event.damage = adjusted;
+            }
+        })
+    }
 }
 
 /// Dispatch a content item's reaction to incoming damage during active blocking,

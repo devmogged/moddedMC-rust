@@ -26,7 +26,7 @@ const LACERATION_MAX_AMPLIFIER: u8 = 2;
 const LACERATION_TICKS_PER_DAMAGE: f32 = 50.0;
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
-    equipment::require()?.require_successful_weapon_hit()?;
+    equipment::require()?.require_causing_weapon_hurt()?;
     equipment::require()?.require_player_attack_strength()?;
     equipment::require()?.require_damage_after_absorb()?;
     equipment::require()?.require_blocking_hurt()?;
@@ -271,8 +271,10 @@ pub fn register_weapon(
 ) -> Result<(), RegistrationError> {
     if special(weapon, tier) {
         let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        equipment.on_weapon_hit(reg, id, before_hit)?;
-        equipment.on_successful_weapon_hit(reg, id, after_hit)?;
+        equipment.on_causing_weapon_hurt(reg, id, causing_hit)?;
+        if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
+            equipment.on_weapon_hit(reg, id, before_hit)?;
+        }
     }
     if weapon.block_limit > 0.0 {
         equipment::require()
@@ -486,7 +488,6 @@ struct Pending {
     target: i32,
     weapon: &'static str,
     tier: &'static str,
-    laceration: f32,
     impulse: Option<[f64; 3]>,
     lance_wear: u32,
 }
@@ -543,7 +544,7 @@ fn before_hit(
     item: &str,
     attacker: Entity<'_>,
     target: Entity<'_>,
-    damage_type: &str,
+    _damage_type: &str,
     damage: f32,
 ) -> f32 {
     PENDING.set(None);
@@ -557,17 +558,11 @@ fn before_hit(
     {
         return damage;
     }
-    if weapon.id != "chivalrylance" && victim_blocks_with_medieval_item(target) {
-        return damage;
-    }
     let held = attacker
         .player_selected_slot()
         .and_then(|slot| attacker.player_inventory_stack(slot))
         .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok());
-    let base = effect_attack_damage(weapon, tier, held.as_ref());
     let armor = attribute(target, "minecraft:armor").floor() as f32;
-    let undead = tags::require()
-        .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
     let mut bonus = 0.0;
     let mut impulse = None;
     // A stock client's direct mounted strike stands in for the release's
@@ -605,14 +600,6 @@ fn before_hit(
         return damage;
     }
     let damage = damage + bonus;
-    let scale = damage / base.max(f32::EPSILON);
-    // MedievalWeaponItem.java:105-122 (10.18): the dismount precedes damage
-    // resolution and does not require a successful health-damaging hit.
-    if halberd_dismount(weapon, target.vehicle().is_some(), scale, || {
-        rand::random_range(0..20)
-    }) {
-        target.stop_riding();
-    }
     let lance_wear = if impulse.is_some() {
         lance_wear(
             armor,
@@ -625,28 +612,84 @@ fn before_hit(
     } else {
         0
     };
-    let mitigate = |amount| {
-        equipment::require()
-            .ok()
-            .and_then(|api| api.damage_after_absorb(target, Some(attacker), damage_type, amount))
-            .unwrap_or((amount, 0.0))
-    };
-    let extra = extra_damage(weapon, tier, undead, armor, damage, scale, mitigate);
-    let laceration_damage = if weapon.flamebladed {
-        mitigate(damage * scale).0
-    } else {
-        0.0
-    };
     PENDING.set(Some(Pending {
         attacker: attacker.id(),
         target: target.id(),
         weapon: weapon.id,
         tier: tier.id,
-        laceration: laceration_damage,
         impulse,
         lance_wear,
     }));
-    damage + extra
+    damage
+}
+
+// CommonEvents.java dispatches through the causing entity, including mobs and
+// indirect hits. Secondary damage uses its own release damage type and can
+// trigger the native hurt cooldown independently of the original hit.
+fn causing_hit(
+    world: World<'_>,
+    item: &str,
+    attacker: Entity<'_>,
+    target: Entity<'_>,
+    source: &str,
+    damage: f32,
+) -> f32 {
+    if additional_source(source) || damage <= 0.0 || victim_blocks_with_medieval_item(target) {
+        return damage;
+    }
+    let Some((weapon, tier)) = weapon_profile(item) else {
+        return damage;
+    };
+    let held = equipment::require()
+        .ok()
+        .and_then(|api| api.living_held_stack(attacker, true))
+        .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok());
+    let scale = damage / effect_attack_damage(weapon, tier, held.as_ref()).max(f32::EPSILON);
+    if weapon.id == "chivalrylance" {
+        apply_lance_impact(world, item, attacker, target, damage);
+    }
+    if halberd_dismount(weapon, target.vehicle().is_some(), scale, || {
+        rand::random_range(0..20)
+    }) {
+        target.stop_riding();
+    }
+    let armor = attribute(target, "minecraft:armor").floor() as f32;
+    let undead = tags::require()
+        .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
+    let mitigate = |amount| {
+        equipment::require()
+            .ok()
+            .and_then(|api| api.damage_after_absorb(target, Some(attacker), source, amount))
+            .unwrap_or((amount, 0.0))
+    };
+    let secondary = if tier.id == "silver" && undead {
+        Some("magistuarmory:silver")
+    } else if weapon.armor_piercing > 0 && armor > 0.0 {
+        Some("magistuarmory:armor_piercing")
+    } else {
+        None
+    };
+    if let Some(kind) = secondary {
+        let bonus = extra_damage(weapon, tier, undead, armor, damage, scale, mitigate);
+        target.hurt_by(attacker.id(), kind, damage + bonus);
+    }
+    if weapon.flamebladed {
+        let absorbed = mitigate(damage * scale).0;
+        if target.type_id().trim_start_matches("minecraft:") != "creeper" {
+            let existing = effects::require()
+                .ok()
+                .and_then(|e| e.effect_instance(target, LACERATION))
+                .map(|e| (e.duration, e.amplifier));
+            let (duration, amplifier) = laceration(absorbed, existing);
+            if duration > 0 {
+                if existing.is_some() {
+                    target.remove_effect(LACERATION);
+                }
+                target.add_effect(LACERATION, duration, amplifier, true, true);
+            }
+        }
+    }
+    damage
 }
 
 fn laceration(damage: f32, existing: Option<(i32, u8)>) -> (i32, u8) {
@@ -659,7 +702,13 @@ fn laceration(damage: f32, existing: Option<(i32, u8)>) -> (i32, u8) {
     })
 }
 
-fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<'_>, dealt: f32) {
+fn apply_lance_impact(
+    world: World<'_>,
+    item: &str,
+    attacker: Entity<'_>,
+    target: Entity<'_>,
+    dealt: f32,
+) {
     let Some(pending) = PENDING.take() else {
         return;
     };
@@ -673,19 +722,6 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
         || dealt <= 0.0
     {
         return;
-    }
-    if weapon.flamebladed && target.type_id().trim_start_matches("minecraft:") != "creeper" {
-        let existing = effects::require()
-            .ok()
-            .and_then(|e| e.effect_instance(target, LACERATION))
-            .map(|e| (e.duration, e.amplifier));
-        let (duration, amplifier) = laceration(pending.laceration, existing);
-        if duration > 0 {
-            if existing.is_some() {
-                target.remove_effect(LACERATION);
-            }
-            target.add_effect(LACERATION, duration, amplifier, true, true);
-        }
     }
     if let Some(impulse) = pending.impulse {
         let speed = attribute(attacker, "minecraft:attack_speed");
