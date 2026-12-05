@@ -2079,7 +2079,9 @@ mod block_world_layout {
             664
         );
         assert_eq!(offset_of!(BlockWorldV1, min_y), 672);
-        assert_eq!(offset_of!(BlockWorldV1, can_transform_block), 680);
+        assert_eq!(offset_of!(BlockWorldV1, random_int), 680);
+        assert_eq!(offset_of!(BlockWorldV1, random_double), 688);
+        assert_eq!(offset_of!(BlockWorldV1, can_transform_block), 696);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
