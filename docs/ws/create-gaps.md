@@ -556,7 +556,18 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   visible rigging and stable presentation. The earlier dark floor-level
   box was intersecting the ground; no lighting change is justified by it.
   Report `run/70-chain-package-lighting-v1.json`. Moving package animation
-  and full release rendering parity remain separate acceptance checks.
+  is now exercised by `tests/client/create-logistics-chain-package-motion.txt`
+  (101/101 on the same final archive and server; four screenshots inspected).
+  The package and rigging move together at 16 RPM, stop, reverse, and remain
+  singly owned with the exact eleven-emerald payload after restart. Forward
+  chain position changes from 1.9771198 to 3.1771228, then the opposite endpoint
+  owns position 2.647879. The first run failed its post-restart visual-cell
+  expectation: Java 6.0.10 `prepareStats` retains direction at zero speed,
+  but `ChainConveyorBlockEntity.write/read` does not serialize `reversed`.
+  A fresh stopped block therefore uses default geometry. The revised fixture
+  asserts the relocated body/rigging and retained payload rather than imposing
+  a new persistence format. Report `run/70-chain-package-motion-v2.json`.
+  Exact interpolation and full release rendering parity remain separate.
   The actual-client `tests/client/create-logistics-chain-cost.txt` also passes
   91/91 on the same archive, DLL and server. One main-inventory chain, one
   selected chain and one of three component-marked offhand chains buy the

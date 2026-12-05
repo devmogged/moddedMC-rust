@@ -406,8 +406,12 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   The [elevated package lighting fixture](../tests/client/create-logistics-chain-package-lighting.txt)
   passes 72/72: body and rigging each report skylight 15 before and after
   restart. Both captures show the textured suspended package and rigging;
-  the earlier dark floor-level capture intersected the ground. Moving
-  presentation remains a separate check.
+  the earlier dark floor-level capture intersected the ground. The
+  [motion fixture](../tests/client/create-logistics-chain-package-motion.txt)
+  passes 101/101, including visible body/rigging relocation, reversal and
+  exact package persistence. Four captures inspected. Stopped reversed
+  geometry resets after restart as in the released Java serialization.
+  Exact interpolation remains a separate check.
   Connect an eight-block span with one chain in the selected slot, one in the
   main inventory and three in the offhand; exactly three are consumed, preserving
   the remaining offhand components. Duplicate and insufficient-cost attempts
