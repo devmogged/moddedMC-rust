@@ -378,29 +378,28 @@ pub fn advance(world: World<'_>, mob: Entity<'_>) {
     let _ = mobs.set_state(mob, &state.encode());
 }
 
-fn needs_visit(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+pub(crate) fn needs_visit(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let (Some(target), Some(owner), Some(mobs), Some(api)) =
         (&state.upkeep, state.owner, MOBS.get(), MOB_AI.get())
     else {
         return false;
     };
-    if state.order == Order::Protect
-        || target_position(world, target).is_none_or(|location| {
-            !claim_protection::upkeep_allowed(world, owner, block_at(location))
-                || !mob
-                    .view()
-                    .is_some_and(|v| distance(v.position, location) <= 10000.0)
-        })
-    {
+    if state.order == Order::Protect {
         return false;
     }
-    target.forced
+    let requested = target.forced
         || wages_due(state)
         || (target.cooldown == 0
             && state.food_reserve.is_empty()
             && mobs.health(mob).is_some_and(|(health, maximum)| {
                 state.needs_to_eat(health, maximum, api.target(mob).is_some())
-            }))
+            }));
+    requested
+        && target_position(world, target).is_some_and(|location| {
+            mob.view()
+                .is_some_and(|v| distance(v.position, location) <= 10000.0)
+                && claim_protection::upkeep_allowed(world, owner, block_at(location))
+        })
 }
 
 fn plain(stack: &[u8]) -> bool {
@@ -613,6 +612,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
     let radius = if upkeep.entity.is_some() { 50.0 } else { 9.0 };
     if distance(at, target) <= radius {
         api.stop(mob);
+        let _ = api.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
         if mob.vehicle().is_some() {
             let _ = mob.stop_riding();
             return false;

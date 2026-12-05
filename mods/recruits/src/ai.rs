@@ -1417,6 +1417,7 @@ fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit
     };
     let eligible = ai.target(mob).is_none()
         && crate::orders::can_fire(state)
+        && !crate::upkeep::needs_visit(world, mob, state)
         && crate::ammo::available(state, crate::config::require_arrows());
     if !eligible {
         return false;
@@ -1637,7 +1638,9 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         clear_cavalry_charge(mob.id());
         clear_melee_pathing(mob.id());
     }
-    if state.route.as_ref().is_some_and(|route| route.retreating()) {
+    if state.route.as_ref().is_some_and(|route| route.retreating())
+        || crate::upkeep::needs_visit(world, mob, state)
+    {
         return false;
     }
     let Some(target) = ai.target(mob) else {

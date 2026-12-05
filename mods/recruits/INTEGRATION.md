@@ -451,7 +451,9 @@ Do not report any tests run until their actual output is inspected.
   clears the current combat target (CommandEvents.java:710–724). The pending
   visit survives reload and clears after transfer. Movement orders cancel a
   manual visit and restore its cooldown without deleting the assigned source
-  (CommandEvents.java:183–190,302–306). Chest animation remains a gap.
+  (CommandEvents.java:183–190,302–306). Melee, ranged and strategic fire yield
+  to a valid upkeep visit; recruits face their supply on arrival.
+  Chest animation remains a gap.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the restart-time `FoodBlackList` string
   array in `server.json` (defaults: poisonous potato, spider eye and pufferfish).
