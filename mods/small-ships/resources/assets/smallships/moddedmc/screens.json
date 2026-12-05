@@ -1,0 +1,24 @@
+{
+  "rename_ship": {
+    "version": 2,
+    "title": "Rename ship",
+    "width": 220,
+    "height": 110,
+    "texture": "textures/gui/rename_ship.png",
+    "textureWidth": 220,
+    "textureHeight": 110,
+    "color": -12566464,
+    "atlases": {},
+    "tabs": [],
+    "lists": [
+      {"source":"rows","x":12,"y":38,"width":196,"count":3,"spacing":15,"field":"label","actionField":"action","inputActionField":"typed","closeField":"close"}
+    ],
+    "labels": [
+      {"field":"current","x":12,"y":5,"width":196,"lines":1},
+      {"field":"hint","x":12,"y":94,"width":196,"lines":1}
+    ],
+    "layers": [],
+    "controls": [],
+    "input": {"x":12,"y":18,"width":196,"height":16,"maxLength":21}
+  }
+}

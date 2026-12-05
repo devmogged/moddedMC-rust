@@ -28,7 +28,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   leash recovery.
   Kit placement now clips the five-block eye ray against actual loaded
   fluid shapes and solid colliders, including dry sites, and rejects
-  overlapping native entity bodies. Hull translation uses a rotated solid
+  overlapping native entity bodies. The eye-ray veto now follows the
+  upstream eye-containment test using native pickable, non-spectator entities,
+  including nonliving entities. Special pick-radius inflation is still absent
+  from the native engine. Hull translation uses a rotated solid
   volume rather than nine water-only samples. The actor settles toward
   the observed water surface or a solid floor with bounded vertical steps.
   Terrain sweeps and partial turn clipping now use the released square hull
@@ -38,6 +41,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   crew damage, decaying shove and the shared rearm distance. The two ship
   records are written independently and this path needs runtime verification. This
   approximates vanilla boat immersion; exact friction remains unavailable.
+  Propulsion and rudder input now require loaded water contact at the
+  waterline, and are suspended while dry, towed or locked for dockyard work.
   Ship leads use named NBT compounds and store fence coordinates. The vanilla
   lead item hook can transfer ships to native fence knots or cast them off
   after the ten-tick delay. Fence moorings survive unloaded posts and restore
@@ -76,8 +81,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Exact dockyard crash/restart testing remains pending.
   Individual cannon slots now support paid installation and timed removal,
   returning one cannon at the yard. The dockyard supports a free rename
-  from the held name tag and reset to the hull name. Arbitrary text entry
-  requires a companion menu text input. Cannon installation is exclusive to
+  from the held name tag and reset to the hull name. The companion's existing
+  token-validated text editor supports free names up to 21 UTF-16 units;
+  renaming is also allowed during the selected ship's own yard service.
+  Cannon installation is exclusive to
   paid dockyard jobs; using a held cannon aboard no longer fits it.
   Individual shield anchors, staff/sail banners and sail dye now support timed
   dockyard work using the selected inventory slot. Removed shields and banners
@@ -89,7 +96,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   main-inventory slot independently, including different component-bearing
   stacks, and aggregates repeated uses of the same slot into one exact debit.
   An expired service lease remains reserved while its yard is unloaded or
-  still holds the matching unfinished job. Sail banner rendering, arbitrary text input
+  still holds the matching unfinished job. Sail banner rendering
   and cross-mod shield registration remain unavailable.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
@@ -106,9 +113,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   iron nugget), with their separate caps and 5–9 point rolls.
 - [ ] Complete struck-part damage and dockyard repair. Verify exact wreck
   interactions and shield returns.
-  Paid repairs and shield returns are implemented above. Ordinary native
-  attacks still lack a struck-region identifier: the damage-source position
-  is not a hit location. Controlled cannon sweeps retain their exact region.
+  Paid repairs and shield returns are implemented above. Native multipart
+  regions are published and ordinary attacks with a struck region route
+  mast damage to canvas. Controlled cannon sweeps retain their exact region.
+  Native attack and wreck interaction scenarios remain to be verified.
 - [x] Audit `ShipItems`, Fabric item registration and release recipe data.
   All 77 ship kits, eight materials/weapons/ammo items, dockyard and nine
   crafting recipes are registered. Seven ship construction recipes are quoted.
@@ -118,7 +126,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   the file is missing or invalid. Item and tag ingredients are resolved
   against the live inventory, including cross-mod item IDs. Overlapping tag
   rows cannot double-charge the same stack. A paid job retains its original
-  timer across recipe reloads. Add-on hull types still require registration
+  timer across recipe reloads. Construction quotes and build buttons now
+  sort by the live recipe's wood and iron value, including item tag membership.
+  Add-on hull types still require registration
   and geometry support; dockyard block loot is already registered.
 - [x] Audit `SmallShipsConfig` and client state. Core sailing, wind, damage and
   dockyard quote settings are present. Stock displays and optional licensed
@@ -140,8 +150,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   does not read windMaxSpeedInfluence or use the legacy paddling modifier
   for propulsion; actual oar factors are hull-specific. Cruising collision
   pushes living targets and applies the configured forward-only damage,
-  excluding crew and respecting team and player damage rules. Non-player
-  helm policy accepts an externally mounted, configured NPC in the actual
+  excluding crew and respecting team and player damage rules.
+  Cruising knockback inherits the resolved hull displacement (including vertical
+  and lateral motion), as in the release's addition to ship movement.
+  Non-player helm policy accepts an externally mounted, configured NPC in the actual
   helm seat and reads its host-submitted control frame. Disallowed riders are
   removed, including the release's known vanilla WaterAnimal types, and other
   passenger seats never acquire control. The policy uses registered mob IDs
