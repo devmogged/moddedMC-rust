@@ -174,6 +174,7 @@ impl Mod for SmallShips {
             EntitiesExtension::MobGeometry,
             EntitiesExtension::Damage,
             EntitiesExtension::EntityEvents,
+            EntitiesExtension::Pickable,
         ] {
             entities.require_extension(extension)?;
         }
@@ -877,15 +878,14 @@ fn actor_event(event: Event<'_>) -> bool {
             let driver = current_seats(api, event.world, actor.entity, &passengers)
                 .and_then(|(_, driver)| driver);
             helm = driver;
-            let input = driver
-                .filter(|_| !dockyard::working(event.world, actor.entity))
-                .and_then(|rider| {
-                    api.entities.with_entity(event.world, rider, |p| {
-                        // An NPC's submitted frame expires after one tick.
-                        // A seated helmsman with no keys still has the helm.
-                        api.controls.input(actor.entity, p).unwrap_or_default()
-                    })
-                });
+            let locked = dockyard::working(event.world, actor.entity);
+            let input = driver.filter(|_| !locked).and_then(|rider| {
+                api.entities.with_entity(event.world, rider, |p| {
+                    // An NPC's submitted frame expires after one tick.
+                    // A seated helmsman with no keys still has the helm.
+                    api.controls.input(actor.entity, p).unwrap_or_default()
+                })
+            });
             let mut cargo_fill = 0.;
             if let Some(live) = LIVE.lock().unwrap().get(&id) {
                 cargo_fill = cargo::fill_fraction(&live.cargo_fills);
@@ -912,16 +912,14 @@ fn actor_event(event: Event<'_>) -> bool {
                 })
             });
             let (leashed, pull) = leash::tick(api, event.world, actor.entity);
-            let (motion, intermediate_sail) = if leashed {
-                // Ship.java:860: neither sail nor oars propel a leashed ship.
-                ship.speed = 0.;
-                ship.rudder = 0.;
-                ship.sail_cooldown = ship.sail_cooldown.saturating_sub(1);
-                ship.tick_obstacle_hold();
-                if input.is_none() {
-                    ship.sail = 0;
-                }
-                (pull, None)
+            let wet = view.as_ref().is_some_and(|view| {
+                placement::in_water(event.world, &ship, view.position) == Some(true)
+            });
+            let (motion, intermediate_sail) = if leashed || locked || !wet {
+                // The release only applies propulsion and rudder input in water,
+                // with neither a tow nor a dockyard lock.
+                ship.suspend_propulsion(driver.is_some());
+                (if leashed { pull } else { [0.; 3] }, None)
             } else {
                 let step = ship.advance_with_cargo(
                     input,
@@ -933,6 +931,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 );
                 (step.motion, step.intermediate_sail)
             };
+            let mut hull_motion = [0.; 3];
             if let Some(view) = view {
                 clear_breakthrough(api, event.world, actor.entity, &ship, view.position);
                 let impulse = damage::take_ram_impulse(id);
@@ -985,6 +984,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 }
                 if allowed != [0.; 3] {
                     actor.entity.move_by(allowed);
+                    hull_motion = allowed;
                 }
                 if blocked {
                     if leashed {
@@ -1026,7 +1026,14 @@ fn actor_event(event: Event<'_>) -> bool {
                 damage::publish_regions(api, actor.entity, &ship);
             }
             if ship.wreck.afloat() {
-                damage::cruising_collision(api, event.world, actor.entity, &ship, driver);
+                damage::cruising_collision(
+                    api,
+                    event.world,
+                    actor.entity,
+                    &ship,
+                    driver,
+                    hull_motion,
+                );
                 if let Some(view) = actor.entity.view() {
                     let [x, y, z] = view.position;
                     if cruising_swim(ship.speed, water(event.world, [x, y - 0.25, z])) {

@@ -515,13 +515,27 @@ impl ServiceState<'_> {
     }
 }
 
+enum Rename<'a> {
+    Held,
+    Reset,
+    Text(&'a str),
+}
+
+fn literal_ship_name(text: &str) -> Option<Option<String>> {
+    if text.encode_utf16().count() > 21 || text.chars().any(char::is_control) {
+        return None;
+    }
+    let text = text.trim();
+    Some((!text.is_empty()).then(|| serde_json::json!({"text": text}).to_string()))
+}
+
 fn rename_at_yard(
     world: World<'_>,
     rider: Entity<'_>,
     yard: Pos,
     incarnation: u64,
     target: [u8; 16],
-    reset: bool,
+    rename: Rename<'_>,
 ) -> Option<()> {
     let api = API.get()?;
     let _guard = crate::SHIP_ACTION_LOCK.lock().unwrap();
@@ -530,29 +544,38 @@ fn rename_at_yard(
     if snapshot.incarnation != incarnation
         || !is_yard(snapshot.state)
         || build.is_some()
-        || fields.contains_key(SERVICE_KEY)
         || !rider.may_build()
     {
         return None;
     }
-    let name = if reset {
-        None
-    } else {
-        let slot = crate::supplies::Slot::read(rider, rider.player_selected_slot()?)?;
-        let component: serde_json::Value =
-            serde_json::from_str(&crate::name_tag::tag_name(&slot.stack)?).ok()?;
-        let text = component
-            .as_str()
-            .or_else(|| component.get("text").and_then(serde_json::Value::as_str))?
-            .trim();
-        if text.encode_utf16().count() > 21 {
-            return None;
+    let name = match rename {
+        Rename::Reset => None,
+        Rename::Text(text) => literal_ship_name(text)?,
+        Rename::Held => {
+            let slot = crate::supplies::Slot::read(rider, rider.player_selected_slot()?)?;
+            let component: serde_json::Value =
+                serde_json::from_str(&crate::name_tag::tag_name(&slot.stack)?).ok()?;
+            let text = component
+                .as_str()
+                .or_else(|| component.get("text").and_then(serde_json::Value::as_str))?
+                .trim();
+            literal_ship_name(text)?
         }
-        (!text.is_empty()).then(|| serde_json::json!({"text": text}).to_string())
     };
     let id = api.mobs.by_uuid(world, &target)?;
     api.entities.with_entity(world, id, |actor| {
-        if api.mobs.uuid(actor) != Some(target) || working(world, actor) {
+        if api.mobs.uuid(actor) != Some(target) {
+            return None;
+        }
+        let claim = active_reservation(world, actor).ok()?;
+        if claim
+            .as_ref()
+            .is_some_and(|claim| !claim.belongs_to(world.dimension_id().unwrap_or_default(), yard))
+            || (fields.contains_key(SERVICE_KEY)
+                && !claim
+                    .as_ref()
+                    .is_some_and(|claim| yard_holds_claim(&fields, claim, target) == Ok(true)))
+        {
             return None;
         }
         let before = api.actors.data(actor)?;
@@ -1427,6 +1450,7 @@ struct Candidate {
     sail_banner: bool,
     sail_color: u8,
     working: bool,
+    name: String,
 }
 
 #[derive(Default)]
@@ -1516,6 +1540,15 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
                         sail_banner: saved.sail_banner.is_some(),
                         sail_color: saved.sail_color,
                         working: claim.is_some(),
+                        name: crate::name_tag::published_name(&saved)
+                            .and_then(|name| serde_json::from_str::<serde_json::Value>(&name).ok())
+                            .and_then(|value| {
+                                value
+                                    .as_str()
+                                    .or_else(|| value.get("text")?.as_str())
+                                    .map(str::to_owned)
+                            })
+                            .unwrap_or_else(|| TYPES[kind].into()),
                     })
                 })
                 .flatten()
@@ -1703,7 +1736,7 @@ fn construction_preview(
     } else {
         0
     };
-    let Some(body) = construction::quote(wood, creative, &stock) else {
+    let Some((body, kinds)) = construction::quote(wood, creative, &stock) else {
         return;
     };
     let mut buttons = vec![MenuButton {
@@ -1721,7 +1754,8 @@ fn construction_preview(
         }
     }
     let config = crate::config::get();
-    for (kind, name) in TYPES.iter().enumerate() {
+    for kind in kinds {
+        let name = TYPES[kind];
         if !config.buildable(kind) {
             continue;
         }
@@ -1766,6 +1800,20 @@ fn show(
     }];
     let body = if let Some(i) = index {
         let ship = &ships[i];
+        if let Some(dimension) = world.dimension_id() {
+            buttons.push(MenuButton {
+                label: "Rename ship".into(),
+                tooltip: "Edit the ship name without paying.".into(),
+                action: format!(
+                    "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{}/rename",
+                    yard.x,
+                    yard.y,
+                    yard.z,
+                    hex(dimension.as_bytes()),
+                    hex(&ship.uuid)
+                ),
+            });
+        }
         if !discovery.working {
             let Some(dimension) = world.dimension_id() else {
                 return;
@@ -1914,6 +1962,52 @@ fn show(
         title: "Dockyard".into(),
         body,
         buttons,
+    });
+}
+
+fn show_rename(player: &Player<'_>, prefix: &str, current: &str) {
+    let reset = format!("{prefix}/229");
+    let save = format!("{prefix}/rename");
+    player.show_menu(&Menu {
+        title: "Rename ship".into(),
+        body: format!("Current name: {current}. Type a name in the companion, or use a named tag."),
+        buttons: vec![
+            MenuButton {
+                label: "Use held name tag".into(),
+                tooltip: String::new(),
+                action: format!("{prefix}/228"),
+            },
+            MenuButton {
+                label: "Reset ship name".into(),
+                tooltip: String::new(),
+                action: reset.clone(),
+            },
+            MenuButton {
+                label: "Close".into(),
+                tooltip: String::new(),
+                action: "smallships:dockyard/close".into(),
+            },
+            MenuButton {
+                label: String::new(),
+                action: "moddedmc:pack_screen".into(),
+                tooltip: serde_json::json!({
+                    "id": "smallships:rename_ship",
+                    "state": {
+                        "title": "Rename ship",
+                        "current": current,
+                        "keyboard_rows": true,
+                        "hint": "Enter a name (up to 21 characters)",
+                        "rows": [
+                            {"label":"Save name", "action": reset, "typed": save, "free_text": true, "close":true},
+                            {"label":"Reset ship name", "action": reset, "close":true},
+                            {"label":"Use held name tag", "action": format!("{prefix}/228"), "close":true}
+                        ]
+                    },
+                    "actions": {(reset):false, (save.clone()):true, (format!("{prefix}/228")):false},
+                    "free_text_actions": [save]
+                }).to_string(),
+            },
+        ],
     });
 }
 
@@ -2142,7 +2236,10 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             },
         );
         ctx.action_bar(&progress);
-        return BlockUseResult::Consume;
+        // Service work still allows the selected ship to be renamed for free.
+        if job(&snapshot).is_none_or(|(_, build)| build.is_some()) {
+            return BlockUseResult::Consume;
+        }
     }
     let discovery = candidates(ctx.world, ctx.position, rider.id());
     let index = discovery.selection(None, 0);
@@ -2171,7 +2268,7 @@ pub fn click(player: Player<'_>, action: &str) {
     if path == "close" {
         return;
     }
-    let mut parts = path.split('/');
+    let mut parts = path.splitn(7, '/');
     let (
         Some(x),
         Some(y),
@@ -2203,6 +2300,8 @@ pub fn click(player: Player<'_>, action: &str) {
     ) else {
         return;
     };
+    let rename_editor = direction == "rename";
+    let rename_text = direction.strip_prefix("rename/");
     let batch = if direction.starts_with(['b', 's', 'p']) {
         let Some(batch) = parse_batch_action(direction) else {
             return;
@@ -2211,7 +2310,9 @@ pub fn click(player: Player<'_>, action: &str) {
     } else {
         None
     };
-    let direction = if batch.is_some() {
+    let direction = if rename_editor || rename_text.is_some() {
+        229
+    } else if batch.is_some() {
         SERVICE_ACTION
     } else {
         let Ok(direction) = direction.parse::<i32>() else {
@@ -2249,6 +2350,38 @@ pub fn click(player: Player<'_>, action: &str) {
             return;
         }
         let discovery = candidates(world, yard, rider.id());
+        if matches!(direction, 228 | 229) {
+            let target = uuid.to_be_bytes();
+            let Some(ship) = discovery
+                .ships
+                .iter()
+                .find(|ship| ship.uuid == target && (!discovery.working || ship.working))
+            else {
+                player.action_bar("Ship changed or out of range.");
+                return;
+            };
+            if rename_editor {
+                let prefix = format!(
+                    "smallships:dockyard/{x}/{y}/{z}/{incarnation}/{dimension}/{uuid:032x}"
+                );
+                show_rename(&player, &prefix, &ship.name);
+                return;
+            }
+            let rename = if let Some(text) = rename_text {
+                Rename::Text(text)
+            } else if direction == 229 {
+                Rename::Reset
+            } else {
+                Rename::Held
+            };
+            let result = rename_at_yard(world, rider, yard, incarnation, target, rename);
+            player.action_bar(if result.is_some() {
+                "Ship name updated."
+            } else {
+                "Cannot rename: check the name and ship."
+            });
+            return;
+        }
         if discovery.working {
             player.action_bar("Dockyard service reservation active.");
             return;
@@ -2307,22 +2440,6 @@ pub fn click(player: Player<'_>, action: &str) {
             return;
         }
         if direction >= SERVICE_ACTION {
-            if matches!(direction, 228 | 229) {
-                let result = rename_at_yard(
-                    world,
-                    rider,
-                    yard,
-                    incarnation,
-                    uuid.to_be_bytes(),
-                    direction == 229,
-                );
-                player.action_bar(if result.is_some() {
-                    "Ship name updated."
-                } else {
-                    "Cannot rename: check the held name tag and ship."
-                });
-                return;
-            }
             let Some(operation) = service_from_code(direction) else {
                 return;
             };
@@ -2544,6 +2661,7 @@ mod tests {
             sail_banner: false,
             sail_color: 0,
             working,
+            name: "Cog".into(),
         };
         let mut ships = [ship(1, false), ship(2, false), ship(3, false)];
         assert_eq!(selected(&ships, None, 0), Some(0));
@@ -2559,6 +2677,17 @@ mod tests {
         };
         assert_eq!(discovery.selection(None, 0), None);
         assert_eq!(discovery.selection(Some([1; 16]), 1), None);
+    }
+
+    #[test]
+    fn dockyard_literal_names_preserve_slashes_and_bound_utf16_length() {
+        assert_eq!(
+            literal_ship_name("  Dawn / 星  "),
+            Some(Some(r#"{"text":"Dawn / 星"}"#.into()))
+        );
+        assert_eq!(literal_ship_name("   "), Some(None));
+        assert_eq!(literal_ship_name(&"🌊".repeat(11)), None);
+        assert_eq!(literal_ship_name("bad\nname"), None);
     }
 
     #[test]

@@ -926,7 +926,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, on_hurt_cooldown), 704);
         assert_eq!(offset_of!(EntitiesV1, discard_villager), 712);
         assert_eq!(offset_of!(EntitiesV1, burning_raid_banner), 720);
-        assert_eq!(size_of::<EntitiesV1>(), 728);
+        assert_eq!(offset_of!(EntitiesV1, is_pickable), 728);
+        assert_eq!(size_of::<EntitiesV1>(), 736);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2562,6 +2563,8 @@ pub struct EntitiesV1 {
     pub discard_villager: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// A burning dropped item matching the native raid captain banner, including count and components.
     pub burning_raid_banner: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Native hit selection eligibility, including nonliving entities; excludes spectators.
+    pub is_pickable: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
