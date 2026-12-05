@@ -901,7 +901,7 @@ fn armor_color(path: &str) -> Option<i32> {
     })
 }
 
-fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
+fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
     pavise::tick(world, events);
     let Some(entities) = ENTITIES.get() else {
         return;
@@ -929,10 +929,8 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         });
     }
     // MedievalShieldItem.java:102-108 and JoustingItem.java:29-34 also apply to mobs.
-    // shortcut: refresh every second until a native equipment tick hook is available.
-    if now.is_multiple_of(20)
-        && let Ok(equipment) = moddedmc_api::equipment::require()
-    {
+    // Their inventory ticks refresh effects and equipment on every tick.
+    if let Ok(equipment) = moddedmc_api::equipment::require() {
         for id in entities.entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0) {
             entities.with_entity(world, id, |entity| {
                 if entity.view().is_some_and(|view| {

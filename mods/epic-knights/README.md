@@ -103,8 +103,7 @@ recipes or additional equipment.
   full-set bonus. Its warning appears in item lore. Nonplayer living entities
   wearing a jousting piece in its matching slot also receive Slowness II for
   40 ticks without particles (JoustingItem.java:29-34). The loaded-entity
-  scan refreshes both penalties once per second, so nonplayer onset and remaining
-  duration on removal can differ by up to 19 ticks from the per-tick release.
+  scan refreshes both penalties every tick, matching the release cadence.
   All 100 shields use native directional blocking, five-tick activation,
   vanilla disable cooldown, material repair tags and release damage limits.
   Damage above the material-adjusted limit is applied separately with the
@@ -141,9 +140,8 @@ recipes or additional equipment.
   exposes them in stock attribute tooltips. The active penalty also adds two
   red warning lines, clearing them on restoration.
   Both held weapon stacks on nonplayer living entities use the same penalty
-  transition during the once-per-second equipment scan, preserving other
-  components and native drop chances. Per-tick nonplayer timing and live
-  multiplayer verification remain pending.
+  transition during the per-tick equipment scan, preserving other
+  components and native drop chances. Live multiplayer verification remains pending.
   Incoming damage hooks implement release armor piercing, silver undead
   bonuses (taking precedence over piercing), halberd dismount and flameblade
   laceration for living causing entities, including mobs. Native mitigation
