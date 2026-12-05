@@ -870,10 +870,7 @@ unsafe extern "C" fn award_stat(raw: EntityRef, category: Str, stat: Str, amount
     true
 }
 
-pub(crate) fn stat_id(
-    category: pumpkin_data::statistic::StatisticCategory,
-    stat: &str,
-) -> Option<i32> {
+pub fn stat_id(category: pumpkin_data::statistic::StatisticCategory, stat: &str) -> Option<i32> {
     use pumpkin_data::statistic::StatisticCategory;
     match category {
         StatisticCategory::Custom => custom_stat_id(stat),
