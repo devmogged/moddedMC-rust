@@ -115,7 +115,7 @@ the issue, that pin governs.
 | Simple Storage Network | unclaimed (held by Noel-Alex, worker-23) | doing (Noel-Alex, #47) | Separate origin/ws/simple-storage-network; ghost-grid Crafter feeder draft, not main accepted; topology, transaction, terminal and runtime checks. |
 | Small Ships | sting-raider | doing (sting-raider, #198) | Native helm/zoom af9195da, pack assets; complete sailing, collision/passenger/cargo and client verification. |
 | Sophisticated Backpacks | sting-raider | doing (sting-raider, #204) | Linked storage, six portable cooking variants, anvil, void/compacting/infinity, loot and dye; d56f096a remaining portable/upgrade and client parity. |
-| Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Normal barrel inventories in all six tiers, recipes, comparator output and hopper transfers. Remaining variants, upgrades, network controls and screens are open. |
+| Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Normal barrels and single chests in all six tiers, recipes, comparator output and hopper transfers. Remaining variants, upgrades, network controls and screens are open. |
 | Steam 'n' Rails | unclaimed | todo | After Create train acceptance; pin 1.7.3, port tracks/rolling stock/schedules. |
 | Waystones | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #16) | Wayshrine demo is not Waystones; no main waystones crate; honor existing claim, full variants/teleport/costs/menus remain. |
 
