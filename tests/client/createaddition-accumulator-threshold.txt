@@ -1,0 +1,118 @@
+# Actual client: non-controller accumulator threshold, Nixie and hysteresis.
+seed 12345
+area -8 96 -8 10 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 10 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 10 110 8 minecraft:air
+cmd setblock 0 100 1 createaddition:modular_accumulator
+cmd setblock 0 100 2 createaddition:modular_accumulator
+cmd setblock 1 100 1 createaddition:modular_accumulator
+cmd setblock 1 100 2 createaddition:modular_accumulator
+tick 20
+cmd data get block 0 100 1 EnergyCapacity
+expect following block data: 8000000$
+cmd setblock 2 100 1 create:stockpile_switch[facing=west,level=0,powered=false,target=wall]
+cmd data merge block 0 100 1 {EnergyContent:{energy:2000000}}
+tick 40
+cmd data get block 2 100 1 CurrentAmount
+expect following block data: 25$
+cmd data get block 2 100 1 CurrentMinAmount
+expect following block data: 0$
+cmd data get block 2 100 1 CurrentMaxAmount
+expect following block data: 100$
+cmd setblock 5 100 1 create:nixie_tube[double_face=floor,facing=north,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[3.5,100,-1.5],"yaw":0,"pitch":20}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with create:display_link
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,100.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,100,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[2.5,100.99,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,1]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if block 2 101 1 create:display_link[facing=up]
+expect Test passed
+cmd clear TestClient create:display_link 0
+expect No items were found
+client hotbar_select {"slot":1}
+client look_at {"pos":[2.5,101.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,101,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+tick 40
+cmd data get block 2 101 1 Source.Id
+expect following block data: "create:fill_level"$
+cmd data get block 2 101 1 Source.Mode
+expect following block data: 0$
+cmd data get block 5 100 1 RawCustomText
+expect following block data: .*25%.*
+client camera {"pos":[4.5,100,1.5],"yaw":90,"pitch":20}
+client look_at {"pos":[2.99,100.2,1.2]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,1]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+tick 10
+cmd data get block 2 100 1 OnAboveAmount
+expect following block data: 100$
+cmd data get block 2 100 1 OffBelowAmount
+expect following block data: 65$
+client screenshot {"name":"threshold-wrench-units","hide_hud":false}
+cmd data merge block 0 100 1 {EnergyContent:{energy:8000000}}
+tick 40
+cmd data get block 2 100 1 CurrentAmount
+expect following block data: 100$
+cmd execute if block 2 100 1 create:stockpile_switch[powered=true]
+expect Test passed
+cmd data get block 5 100 1 RawCustomText
+expect following block data: .*100%.*
+client camera {"pos":[5.5,100,-0.5],"yaw":0,"pitch":35}
+client screenshot {"name":"threshold-nixie-full","hide_hud":true}
+cmd data merge block 0 100 1 {EnergyContent:{energy:6000000}}
+tick 40
+cmd execute if block 2 100 1 create:stockpile_switch[powered=true]
+expect Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[5.5,100,-0.5],"yaw":0,"pitch":35}
+tick 40
+cmd data get block 2 100 1 CurrentAmount
+expect following block data: 75$
+cmd data get block 2 100 1 OffBelowAmount
+expect following block data: 65$
+cmd execute if block 2 100 1 create:stockpile_switch[powered=true]
+expect Test passed
+cmd data get block 5 100 1 RawCustomText
+expect following block data: .*75%.*
+cmd data merge block 0 100 1 {EnergyContent:{energy:5200000}}
+tick 40
+cmd data get block 2 100 1 CurrentAmount
+expect following block data: 65$
+cmd execute if block 2 100 1 create:stockpile_switch[powered=false]
+expect Test passed
+cmd data get block 5 100 1 RawCustomText
+expect following block data: .*65%.*
+client screenshot {"name":"threshold-nixie-restart","hide_hud":true}
+client assert_no_render_errors
+stop
