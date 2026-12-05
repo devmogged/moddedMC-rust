@@ -25,7 +25,8 @@ public final class PlacementPresentations {
     private static final int MAX_PACKET = 1024, MAX_LEASES = 8, MAX_TTL = 40;
     private static final double CYCLE_MILLIS = 2500.0;
     private static final Map<Identifier, Lease> leases = new LinkedHashMap<>();
-    private static final Set<Identifier> managedKeys = new LinkedHashSet<>();
+    private static final LinkedHashSet<Identifier> managedKeys = new LinkedHashSet<>();
+    private static volatile Set<Identifier> managedSnapshot = Set.of();
     private static volatile Map<Identifier, LeaseView> visible = Map.of();
     private static Object level;
     private static long tick;
@@ -93,11 +94,13 @@ public final class PlacementPresentations {
         managedKeys.remove(key);
         managedKeys.add(key);
         while (managedKeys.size() > MAX_LEASES) managedKeys.remove(managedKeys.iterator().next());
+        managedSnapshot = Set.copyOf(managedKeys);
     }
 
     private static void reset() {
         leases.clear();
         managedKeys.clear();
+        managedSnapshot = Set.of();
         visible = Map.of();
         lastDraw = Map.of();
         tick = 0;
@@ -113,7 +116,7 @@ public final class PlacementPresentations {
 
     static float alpha(Identifier key, long wallClockMillis) {
         LeaseView view = visible.get(key);
-        if (view == null) return managedKeys.contains(key) ? 0.0f : 1.0f;
+        if (view == null) return managedSnapshot.contains(key) ? 0.0f : 1.0f;
         return alpha(view.activation(), wallClockMillis, view.opacity());
     }
 
