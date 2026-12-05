@@ -4,7 +4,13 @@ use moddedmc_api::{
     item_input::{self, Offer, OutputQuery, Take},
 };
 
-use crate::{API, MENU, View, barrel, inventory::Inventory, pages::Page};
+use crate::{
+    API, MENU, View,
+    blocks::{Family, STORAGE, storage},
+    inventory::Inventory,
+    pages::Page,
+    shulkers,
+};
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let input = item_input::require()?;
@@ -20,27 +26,30 @@ pub(crate) fn register(
     input.register(registry, blocks, receive)?;
     input.register_outputs(
         registry,
-        crate::BARRELS
+        STORAGE
             .iter()
-            .map(|barrel| (barrel.id, barrel.slots as u32)),
+            .map(|storage| (storage.id, storage.slots as u32)),
         extract,
     )?;
     input.register_output_candidates(registry, blocks, candidates)
 }
 
 fn snapshot(world: World<'_>, pos: Pos, state: u32) -> Option<(EntitySnapshot, Inventory)> {
-    let barrel = barrel(state)?;
+    let storage = storage(state)?;
     let snapshot = world.entity_snapshot(pos)?;
     if snapshot.state != state {
         return None;
     }
-    let inventory = Inventory::read(&snapshot.nbt, barrel.slots)?;
+    let inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
     Some((snapshot, inventory))
 }
 
 fn receive(offer: Offer<'_>) -> u32 {
     let accept = || {
         let api = API.get()?;
+        if !shulkers::accepts(storage(offer.state)?, offer.stack) {
+            return None;
+        }
         let capacity = api.stacks.info(offer.stack)?.max_count;
         let (snapshot, mut inventory) = snapshot(offer.world, offer.position, offer.state)?;
         let slot = inventory.insert_one(offer.stack, capacity)?;
@@ -73,11 +82,13 @@ fn persist(
     slot: usize,
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
-    let page = Page::containing(barrel(snapshot.state)?.slots, slot)?;
+    let storage = storage(snapshot.state)?;
+    let page = Page::containing(storage.slots, slot)?;
     let view = View {
         position: pos,
         incarnation: snapshot.incarnation,
         page: page.index,
+        reject_shulkers: storage.family == Family::Shulker,
     };
     let stacks = page.stacks(&inventory)?;
     let saved = inventory.encode()?;
