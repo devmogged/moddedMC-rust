@@ -238,28 +238,27 @@ mod tests {
             .set_held_item(ItemStack::new(1, &Item::DIAMOND));
         reject(token);
         let token = capture();
-        {
-            let screen = player.current_screen_handler.lock().unwrap().clone();
-            let screen = screen.lock().unwrap();
-            *screen.get_behaviour().cursor_stack.lock().unwrap() =
-                ItemStack::new(2, &Item::GOLD_INGOT)
-        };
+        let screen = player.current_screen_handler.lock().unwrap().clone();
+        let screen_guard = screen.lock().unwrap();
+        *screen_guard.get_behaviour().cursor_stack.lock().unwrap() =
+            ItemStack::new(2, &Item::GOLD_INGOT);
+        drop(screen_guard);
+        drop(screen);
         reject(token);
         let token = capture();
-        {
-            let previous = player.current_screen_handler.lock().unwrap().clone();
-            let cursor = previous
-                .lock()
-                .unwrap()
-                .get_behaviour()
-                .cursor_stack
-                .lock()
-                .unwrap()
-                .clone();
-            let replacement = PlayerScreenHandler::new(player.inventory(), None, 0, None);
-            *replacement.get_behaviour().cursor_stack.lock().unwrap() = cursor;
-            *player.current_screen_handler.lock().unwrap() = Arc::new(Mutex::new(replacement))
-        };
+        let previous = player.current_screen_handler.lock().unwrap().clone();
+        let cursor = previous
+            .lock()
+            .unwrap()
+            .get_behaviour()
+            .cursor_stack
+            .lock()
+            .unwrap()
+            .clone();
+        let replacement = PlayerScreenHandler::new(player.inventory(), None, 0, None);
+        *replacement.get_behaviour().cursor_stack.lock().unwrap() = cursor;
+        *player.current_screen_handler.lock().unwrap() = Arc::new(Mutex::new(replacement));
+        drop(previous);
         reject(token);
         let superseded = capture();
         let fresh = capture();
