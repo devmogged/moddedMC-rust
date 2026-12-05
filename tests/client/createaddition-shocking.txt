@@ -24,9 +24,13 @@ cmd item replace entity @e[tag=shock_exposed,limit=1] armor.legs with minecraft:
 cmd item replace entity @e[tag=shock_exposed,limit=1] armor.feet with minecraft:air
 client join
 client wait_resource_pack
+cmd tp TestClient 0.5 100 4.5
 client camera {"pos":[0.5,100,4.5],"yaw":180,"pitch":20}
 client-step 20 wait_ticks {"ticks":20}
 cmd setblock -1 100 1 createaddition:creative_energy
+cmd data merge block 0 100 1 {energy:1000}
+cmd data get block 0 100 1 energy
+expect block data: 1000$
 cmd setblock 1 100 1 minecraft:redstone_block
 client-step 30 wait_ticks {"ticks":30}
 cmd data get entity TestClient active_effects[0].id
@@ -86,6 +90,7 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack
+cmd tp TestClient 0.5 100 4.5
 client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".energy
 expect following entity data: 5000$

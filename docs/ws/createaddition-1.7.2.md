@@ -321,26 +321,36 @@ Shared engine ef77c87bc847, port 25610, seed 20261126; log
 `run/additions-shocking-v1/scenario.log`. Create SHA-256
 `c30f6d44795eb56a036509f66a74b704e0ac212a5ceba0ace20e117d472c5463`;
 Additions SHA-256 `8a2b7b990e3207db5450eecda5bcaa436942b4a4155fb579f2f775dc4f5ce5e5`.
-No added block states. Native effect icon and particle appearance require a
-real companion client check.
+No added block states. Real-client effect presentation is tracked separately
+under #2082.
 
 Real-client Shocking v1 executed 52 passing steps on retained #2044
 artifacts before reconnect was rejected (client timed out). The actual
 player and exposed mob had the registered effect and exact zero movement
 speed; the armored mob had no effect. Loud zap playback and restored
-movement speed after expiry passed. Both inspected frames lacked the
-effect icon, so shared companion projection remains #2082. Amulet steps
-were not run. Server SHA-256 BC49111FEA7B9C43706E3A7A2721E3677C105B00FB395D8F7389F952B4204DDF;
-Create 15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A;
-Additions 524A36B229695FF46CCF8E10737F68005EDE722002B0F68BC56F397A575C8536.
-Evidence `cache/ca-render-final/evidence/shocking-client-v1/`, run
+movement speed after expiry passed. Amulet steps were not run. Server SHA-256
+BC49111FEA7B9C43706E3A7A2721E3677C105B00FB395D8F7389F952B4204DDF; Create
+15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A; Additions
+524A36B229695FF46CCF8E10737F68005EDE722002B0F68BC56F397A575C8536. Evidence
+`cache/ca-render-final/evidence/shocking-client-v1/`, run
 `6152ee2ebb3240761e69e8b8c4a45d18/run-000001a2464b527b-299a6a3a41844597b4aea36fc56585a9`.
-The revised `tests/client/createaddition-shocking.txt` moves the amulet
-before restart, waits for actual zap playback, freezes for active effect
-and exact charge/marker observations, then checks expiry and saved
-inventory after reconnect. V2 was blocked twice by the graphical slot
-and once by the client readiness deadline before gameplay. It remains
-pending execution; the v1 prefix does not establish a full v2 pass.
+
+Corrected real-client v2 passed all 101 steps on the 26.3 companion, with
+fresh Additions package `A236D26A3C13A061F6393691C5165C008BB233D811B4A9B9EE7841D08680D593`,
+Create `15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A`,
+server `FC2893A18C4B8FEE23FB75DB9A4E662AF7AB333773C7838ADF8A333680C71CD0`,
+and client harness `7E6331B92873FD54ED843FAC80322C4E5422A0552411230378070A2AF85924F1`.
+The checks confirmed actual player and exposed-mob effects, exact zero speed,
+full chainmail immunity, expiry and speed restoration, 4950-to-5000 capacitor
+charging, amulet tooltip/bar, and saved charge/marker after reconnect. The
+inspected Tesla frame has a transient large gold swirl at the upper left that
+is absent after expiry; the amulet-active frame shows no status icon. Native
+effect icon projection remains open under #2082. The committed scenario now
+matches the tested fixture byte for byte (SHA-256
+`9A830A31165FB9479C6C61B2321D297BAC2E825E3F26411EA466489CBCF7F0EC`). Report,
+client/server logs and all five inspected screenshots are in
+`cache/ca-render-final/evidence/shocking-client-v16/`; run
+`7a2983e1f59f8c5e75c47d0a76f79b0e/run-000001a2480a42aa-d496c32453fa4011aa560afca2e09c0c`.
 
 Crushing and data checkpoint: restored five release crushing recipes (diamond
 grit and the four Create ochrum/tuff overrides), common material/tool tags and
