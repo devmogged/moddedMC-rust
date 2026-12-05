@@ -906,24 +906,22 @@ unsafe extern "C" fn raid_wave_leader(raw: EntityRef) -> bool {
         return false;
     }
     let wave = raider.get_wave();
-    entity
-        .world
-        .load()
-        .raids
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(id)
-        .is_some_and(|raid| {
-            let uuid = entity.entity_uuid;
-            raid.is_active()
-                && !raid.is_over()
-                && !raid.is_stopped()
-                && raid.group_to_leader_map.get(&wave) == Some(&uuid)
-                && raid
-                    .group_raider_map
-                    .get(&wave)
-                    .is_some_and(|members| members.contains(&uuid))
-        })
+    let world = entity.world.load();
+    // Raid spawns invoke entity-added hooks while the registry is locked.
+    let Ok(raids) = world.raids.try_lock() else {
+        return false;
+    };
+    raids.get(id).is_some_and(|raid| {
+        let uuid = entity.entity_uuid;
+        raid.is_active()
+            && !raid.is_over()
+            && !raid.is_stopped()
+            && raid.group_to_leader_map.get(&wave) == Some(&uuid)
+            && raid
+                .group_raider_map
+                .get(&wave)
+                .is_some_and(|members| members.contains(&uuid))
+    })
 }
 
 unsafe extern "C" fn close_to_village(raw: WorldRef, pos: abi::Pos, sections: u32) -> i32 {

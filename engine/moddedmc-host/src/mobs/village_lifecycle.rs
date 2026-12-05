@@ -188,7 +188,9 @@ mod tests {
 
     #[tokio::test]
     async fn patrol_leader_and_village_proximity_follow_native_state() -> std::io::Result<()> {
-        use crate::mobs::{close_to_village, configure_raider_patrol, raid_wave_leader};
+        use crate::mobs::{
+            close_to_village, configure_raider_patrol, raid_member, raid_wave_leader,
+        };
         use pumpkin_core::{entity::r#type::from_type, world::raid::Raid};
         use pumpkin_data::{data_component_impl::EquipmentSlot, item::Item, poi_type::PoiType};
         use pumpkin_util::difficulty::Difficulty;
@@ -241,9 +243,10 @@ mod tests {
         let uuid = entity.get_entity().entity_uuid;
         let mut raid = Raid::new(1, BlockPos::new(8, 64, 8), Difficulty::Normal);
         raid.join_raid(1, uuid, &base);
+        assert_eq!(raider.get_raider_data().raid_id.load(), Some(1));
+        assert_eq!(raider.get_wave(), 1);
         raid.group_to_leader_map.insert(1, uuid);
-        raider.get_raider_data().raid_id.store(Some(1));
-        raider.set_wave(1);
+        world.spawn_entity_non_save(base.clone());
         world
             .raids
             .lock()
@@ -261,6 +264,7 @@ mod tests {
         // SAFETY: the world and entity handles remain live for every call.
         unsafe {
             assert_eq!(close_to_village(raw_world, center, 2), 0);
+            assert!(raid_member(raw_world, raw));
             assert!(raid_wave_leader(raw));
             assert!(!configure_raider_patrol(raw, center, false, false));
         }
@@ -273,6 +277,21 @@ mod tests {
         );
         // SAFETY: the world remains live during the call.
         assert_eq!(unsafe { close_to_village(raw_world, center, 0) }, 1);
+
+        if let Some(raid) = world
+            .raids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(1)
+        {
+            raid.stop(&world);
+        }
+        assert_eq!(raider.get_raider_data().raid_id.load(), None);
+        // SAFETY: the world and entity remain borrowed during both calls.
+        unsafe {
+            assert!(!raid_member(raw_world, raw));
+            assert!(!raid_wave_leader(raw));
+        }
 
         drop(base);
         world.level.shutdown().await;
