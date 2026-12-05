@@ -2219,6 +2219,23 @@ Create `0E284D90CCFA7545699EBB1E0FE300D7811F8B224B0BED585D16C4CAD455FC3D`,
 Additions `9F6535C45666CBF0CA46A7E23161721C587436AB8C02AAE5418C769F2857D1AA`,
 matching embedded DLL `0B3A2E543AE798698F7F77162DBF77AFE7FC08689A0200394A53FEC5719D1A21`.
 Report `cache/ca-render-final/report-relay-goggles-v1.json`, compact evidence
-`cache/ca-render-final/evidence/relay-goggles-v1/`. Dependency delivery and
-rebased CI remain outstanding; the run does not establish complete visual
-parity or current-main release acceptance.
+`cache/ca-render-final/evidence/relay-goggles-v1/`.
+
+Integrated refresh for #2044: full changed-package root gate and pack build
+passed at `47942296e` (base `629708595`, engine gitlink `c4f6caecc510`).
+Fresh Create and Additions DLLs were packaged with unchanged released assets
+and verified against the embedded DLL hashes. Actual-client v2 passed 73/73,
+including restart and zero render diagnostics. All three screenshots inspected:
+floor and wall relays are textured, and the focused-bank HUD correctly shows
+Push 1 FE/t and Pull 0 FE/t. Exact outlines and wire attachment still require
+their shared fixes; this is relay tooltip acceptance, not whole-mod parity.
+Server SHA256 `BC49111FEA7B9C43706E3A7A2721E3677C105B00FB395D8F7389F952B4204DDF`,
+harness `7E6331B92873FD54ED843FAC80322C4E5422A0552411230378070A2AF85924F1`,
+Create `15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A`,
+Additions `524A36B229695FF46CCF8E10737F68005EDE722002B0F68BC56F397A575C8536`,
+Create DLL `C764DD7ABD4D31FECC7F2A7FF3332D166ABDF5BD6EB47A7CFB343318E867DBC4`,
+Additions DLL `468C2421A4F1944ADB7F3173CC25767A4A149BE01E070D8706A0D4B1A17255C9`.
+Report and captures: `cache/ca-render-final/evidence/relay-goggles-v2/`;
+run `c412d44c9f1af91dddaf5cfc368cd950/run-000001a244d06961-86a1630632be495ba2b7be386d1fa2c5`.
+The subsequent rebase onto `a3562851b` changes Saints Dragons only, leaving
+all exercised server, mod, asset and scenario inputs unchanged.
