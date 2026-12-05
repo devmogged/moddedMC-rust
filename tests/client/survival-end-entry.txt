@@ -1,0 +1,20 @@
+# A Survival client changes dimension through an already active End portal.
+seed 12345
+area -2 149 -2 2 154 2
+properties gamemode=survival
+properties simulation-distance=3
+properties view-distance=3
+start
+cmd fill -2 149 -2 2 149 2 minecraft:stone
+cmd setblock 0 150 0 minecraft:end_portal
+client join
+client wait_chunks
+cmd tp TestClient 0.5 150 0.5 90 0
+tick 400
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_end"}
+cmd execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon,distance=0..]
+expect Test passed
+client camera {"pos":[100.5,49,0.5],"yaw":90,"pitch":-14}
+client screenshot {"name":"end-entry"}
+stop

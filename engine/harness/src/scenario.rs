@@ -390,7 +390,10 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
     let hand = |value| matches!(value, "main" | "off");
     let hotbar = |value: &str| value.parse::<u8>().is_ok_and(|slot| slot <= 8);
     match (verb, args.as_slice()) {
-        ("await-teleport" | "inventory-close" | "release-item" | "particles-clear", [])
+        (
+            "await-teleport" | "inventory-close" | "release-item" | "particles-clear" | "respawn",
+            [],
+        )
         | ("physics", ["off" | "manual"])
         | ("fly", ["on" | "off"])
         | ("input", ["none"])
