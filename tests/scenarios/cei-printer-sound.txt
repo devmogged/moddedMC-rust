@@ -1,0 +1,49 @@
+# Release 2.5.4 emits a spout sound at the committed start of printing.
+# Starvation, the remaining processing ticks and restart must not emit it.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 1029.5 100 1026.5 90 0
+wait 3
+cmd fill 1021 100 1021 1034 106 1032 minecraft:air
+cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
+cmd setblock 1031 100 1026 create:depot
+cmd setblock 1031 102 1026 create_enchantment_industry:printer[facing=west]
+cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":2,"minecraft:mending":1}]
+bot hotbar 0
+wait 1
+bot use 1031 102 1026 west
+await-cmd 5 block data: "minecraft:enchanted_book" && data get block 1031 102 1026 PrintingTemplate.id
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:124}}}]}
+cmd summon minecraft:item 1031.5 101.2 1026.5 {Item:{id:"minecraft:book",count:1,components:{"minecraft:custom_name":"Sound control"}},PickupDelay:32767s}
+wait 3
+reject \[bot\] sound: create:spout$
+await-cmd 5 block data: 124$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1029.5 100 1026.5
+wait 3
+reject \[bot\] sound: create:spout$
+cmd data merge block 1031 102 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:130}}}]}
+await 5 \[bot\] sound: create:spout$
+wait 4
+reject \[bot\] sound: create:spout$
+await-cmd 5 block data: 5$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 block data: "minecraft:enchanted_book" && data get block 1031 100 1026 HeldItem.Item.id
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1029.5 100 1026.5
+wait 3
+reject \[bot\] sound: create:spout$
+await-cmd 5 block data: 5$ && data get block 1031 102 1026 Tanks[0].TankContent.Fluid.amount
+bot quit
+stop

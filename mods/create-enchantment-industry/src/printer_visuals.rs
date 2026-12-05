@@ -1,17 +1,21 @@
 //! Released CEI 2.5.4 printer nozzle and piston partials.
+use crate::enchanting::LegacyRandom;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
     content::{self, ContentEvent, World},
+    effects::{self, Effects, SOUND_BLOCKS},
     stacks::{self, Displays, ItemDisplay, ItemStacks},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, hash_map::RandomState},
+    hash::{BuildHasher, Hasher},
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
 static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
 const PARTS: [&str; 3] = ["nozzle_top", "nozzle_bottom", "piston"];
 type Tag = HashMap<String, Value>;
 type WorldVisuals = HashMap<Pos, Visual>;
@@ -20,6 +24,7 @@ static WORLDS: LazyLock<Mutex<HashMap<usize, WorldVisuals>>> = LazyLock::new(Mut
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = DISPLAYS.set(stacks::require_displays()?);
     let _ = STACKS.set(stacks::require()?);
+    let _ = EFFECTS.set(effects::require()?);
     Ok(())
 }
 
@@ -73,11 +78,26 @@ fn template_pose(pos: Pos, facing: usize, block_item: bool) -> ItemDisplay {
     }
 }
 
+fn printer_sound(world: World<'_>, pos: Pos) {
+    if let Some(&effects) = EFFECTS.get() {
+        let mut rng = LegacyRandom::new(RandomState::new().build_hasher().finish() as i64);
+        effects.play_sound(
+            world,
+            [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5),
+            "create:spout",
+            SOUND_BLOCKS,
+            0.75,
+            0.9 + 0.2 * rng.float(),
+        );
+    }
+}
+
 #[derive(Default)]
 struct Visual {
     parts: [Option<i32>; 3],
     tank: crate::printer_tank_visual::TankVisual,
     template: Option<(i32, usize, Value)>,
+    last_ticks: Option<i32>,
 }
 
 impl Visual {
@@ -199,6 +219,15 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 _ => None,
             })
             .unwrap_or(-1);
+        // A restored in-progress operation does not replay the start sound.
+        // Observe committed state rather than playing it from a transport proposal.
+        if visual
+            .last_ticks
+            .is_some_and(|previous| ticks >= 0 && ticks > previous)
+        {
+            printer_sound(world, pos);
+        }
+        visual.last_ticks = Some(ticks);
         visual.show(world, displays, pos, ticks);
         visual.tank.tick(world, displays, pos, data.as_ref());
         if let Some(facing) = crate::printer::kind(snapshot.state) {
