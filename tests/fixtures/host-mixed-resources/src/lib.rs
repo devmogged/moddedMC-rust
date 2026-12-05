@@ -344,7 +344,36 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
         let insert = delta < 0;
         let amount = delta.unsigned_abs();
         if operation == 4 || operation == 6 {
+            let unloaded = [Participant {
+                position: pos(1_000_000, 1_000_000),
+                expected: &before,
+                replacement: &replacement,
+            }];
             for invalid in [
+                transfer.compare(
+                    world,
+                    pos(1_000_000, 1_000_000),
+                    1,
+                    state,
+                    provider.as_ref(),
+                    WATER,
+                    components,
+                    amount,
+                    insert,
+                    &edits,
+                ),
+                transfer.compare(
+                    world,
+                    at,
+                    1,
+                    state,
+                    provider.as_ref(),
+                    WATER,
+                    components,
+                    amount,
+                    insert,
+                    &unloaded,
+                ),
                 transfer.compare(
                     world,
                     at,
@@ -407,6 +436,24 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
                 ),
             ] {
                 if invalid {
+                    return Some(false);
+                }
+            }
+            if let Some(snapshot) = &provider {
+                let mut stale = snapshot.clone();
+                stale.incarnation = stale.incarnation.wrapping_add(1);
+                if transfer.compare(
+                    world,
+                    at,
+                    1,
+                    state,
+                    Some(&stale),
+                    WATER,
+                    components,
+                    amount,
+                    insert,
+                    &edits,
+                ) {
                     return Some(false);
                 }
             }
