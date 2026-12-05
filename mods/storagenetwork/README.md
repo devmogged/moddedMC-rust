@@ -193,6 +193,18 @@ engine gitlink `5390dc5ea8eb3505b17bc058378adce707d8748c`, SHA-256
 `A1FE7AB706AC6E01B16D93263F7986A1E2CAC99B2B9E659FA4B5E7373F7351D1`
 (provenance: #2050 real-client acceptance comment). No new screenshot acceptance is claimed.
 
+Catalogue refreshes now check the original entry-point incarnation before applying sort,
+direction or pagination controls. A removed and replaced root cannot authorize a stale menu
+to read the replacement network. The real-client regression
+`tests/client/storagenetwork-stale-catalogue.txt` passed 55/55 steps: an open remote retained
+18 emeralds after replacement, both sort controls refused to refresh it, and an explicit
+reopen displayed seven diamonds without changing the barrel contents. Both catalogue
+screenshots were inspected. Report: `cache/w7-ssn-stale-catalogue-v1.json`; package SHA-256
+`6938B7E795566767787F80306BE5ECEE90107928DD9282774CDA34228DBE5547`.
+All 69 crate tests and strict crate Clippy passed. This used the same diagnostic engine
+5390dc5e above, not current-main acceptance; the fixture exercises sorting and direction,
+while pagination uses the same guard. Durable item withdrawal remains dependent on #2043.
+
 The crate includes pure unit tests for topology, ambiguous roots, size limits, NBT identity and
 component preservation, sort modes, allow/deny filters, partial deposits, denied transfers, and
 4-item import/export conservation, upgrade persistence, and hopper self-transfer protection.
