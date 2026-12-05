@@ -58,8 +58,8 @@ unsafe extern "C" fn destination(dimension: Str, out: *mut abi::DimensionDestina
             min_y: world.dimension.min_y,
             max_y: world.dimension.min_y + world.dimension.height,
             border: bounds,
-        };
-    }
+        }
+    };
     true
 }
 
@@ -95,7 +95,7 @@ unsafe extern "C" fn personal_respawn(
             y: point.position.0.y,
             z: point.position.0.z,
         };
-        (sink.put)(sink.ctx, 0, Str::from(dimension));
-    }
+        (sink.put)(sink.ctx, 0, Str::from(dimension))
+    };
     true
 }
