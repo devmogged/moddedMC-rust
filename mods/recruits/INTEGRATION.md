@@ -472,7 +472,9 @@ Do not report any tests run until their actual output is inspected.
   equippable components can specify their own sound. Merely stocking spare
   gear or arrows does not play the equip sound.
   Owners receive a message when the destination is invalid, missing,
-  contains no eligible food, or fails to supply any food.
+  contains no eligible food, or fails to supply all three requested food items.
+  Chest opening is triggered once when eligible food is found, after wage and
+  equipment transfers, instead of opening for empty or non-food inventories.
   An inaccessible inventory resolves any due wage attempt and ends the visit
   with a cooldown instead of monopolizing the upkeep goal.
   When the assigned block container is unavailable on arrival, the port

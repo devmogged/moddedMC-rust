@@ -729,11 +729,6 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
         }
         return;
     };
-    if let Source::Block(position, _) = source
-        && let Some(containers) = CONTAINERS.get()
-    {
-        let _ = containers.open_chest_for(world, *position, 30);
-    }
     if wages_due(state) {
         // Each extraction journals its credit with the source debit. After
         // a crash or an interrupted visit, only collect the unpaid balance.
@@ -782,6 +777,14 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
         }
         if let Some(stack) = source.stack(slot) {
             if item_id(&stack).is_some_and(|id| food_eligible(&stack, &id)) {
+                // The source opens the chest only when it finds edible food,
+                // after the payment and re-equipment attempts.
+                if !found_food
+                    && let Source::Block(position, _) = source
+                    && let Some(containers) = CONTAINERS.get()
+                {
+                    let _ = containers.open_chest_for(world, *position, 30);
+                }
                 found_food = true;
             }
             remaining = remaining.saturating_sub(debit(
@@ -794,17 +797,18 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
             ));
         }
     }
-    if remaining == 3 {
-        notify_owner(
-            world,
-            mob,
-            state.owner,
-            if found_food {
-                "Could not store food from the upkeep inventory"
-            } else {
-                "No edible food in the upkeep inventory"
-            },
-        );
+    if remaining != 0 {
+        let message = if !found_food {
+            "No edible food in the upkeep inventory".to_owned()
+        } else if remaining == 3 {
+            "Could not store food from the upkeep inventory".to_owned()
+        } else {
+            format!(
+                "Could only collect {} of 3 food items from the upkeep inventory",
+                3 - remaining
+            )
+        };
+        notify_owner(world, mob, state.owner, &message);
     }
     if let Some(mut current) = ai::state(mob)
         && let Some(upkeep) = &mut current.upkeep
