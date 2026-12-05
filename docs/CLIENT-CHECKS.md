@@ -345,7 +345,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   screenshots inspected. The follow-up local asset-pack candidate passes
   120/120, with exact released wheel, shaft and guard meshes, shaft rotation
   at both speed signs and five inspected screenshots. Production local-jar
-  conversion (#926), scrolling UVs and sloped client checks remain open.
+  conversion (#926) and scrolling UVs remain open. The
+  [sloped actual-client fixture](../tests/client/create-logistics-chain-slope.txt)
+  passes 101/101, including survival placement, released guard geometry,
+  both directed strands, reversal, restart and removal. Four screenshots
+  inspected, with both strands clearly visible from the elevated viewpoint.
   Ride a straight strand with a wrench,
   stop and reverse the motor, sneak to dismount, then remount after restart
   and replace the wrench; the server-side bot scenario passes these checks.

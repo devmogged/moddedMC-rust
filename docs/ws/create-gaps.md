@@ -475,7 +475,15 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   Report: `cache/70-chain-mesh-d5dc-client-v3/117cbd3ac0981a04d628c9b06cd0d70b/run-000001a2459024e2-352ba3eec82b4be6bf6592e0ee955383/report.json`.
   Production local-jar conversion and dynamic strand UV rate/phase remain
   requested on #926; the tested archive used the explicit local asset pack.
-  Sloped graphical coverage also remains open.
+  Sloped actual-client fixture passes 101/101: survival connection consumes
+  three chains, both directed strands meet the raised endpoint, both guards
+  use the released mesh and exterior lighting, reversal and restart preserve
+  geometry and speed, and removal clears both strands and guards. Four
+  screenshots inspected (initial, reversed, restarted and removed).
+  Archive `2ACCF13CAFEAF85BD3D2EBD0A74F227FFEC10DB05558E9DFB987F8720B5C67F2`,
+  DLL `ECF614284E9510D3501B968FBD211CFAB6D02D37A45ACEA7E15C491B66EBF6F7`,
+  shared server `106C319C7E02B58F2BA57604AA4A7EC4203352BF465946CE361B53DF50F26A7A`.
+  Report: `cache/70-chain-slope-client-v2/07355e33c2302765ddba56b8df673554/run-000001a245f16e95-89eb2637ea5842cbb570f0c530ce22e3/report.json`.
   Server-owned chain riding follows release strand and loop geometry, motor
   speed and direction, and releases on sneak, loss of a rideable item or link.
   `create-logistics-chain-riding.txt` passed fresh/restart on SHA-256
