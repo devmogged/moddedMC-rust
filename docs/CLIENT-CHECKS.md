@@ -235,9 +235,10 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   block data. Headless lifecycle scenario passed; graphical fixture
   [packager visuals](../tests/client/create-logistics-packager-visuals.txt)
   checks actual redstone output, partial models, sounds, restart and cleanup.
-  First graphical run reached the camera step (13/93) but the camera
-  was one block above the fixture floor and fell; fixed both camera
-  positions. The retry was blocked by the occupied client slot.
+  Corrected outward fixture passed 93/93 actual-client steps, including
+  both timed sounds, exact package extraction, restart and display cleanup.
+  Inspected captures show moving/settled package projection but near-black
+  machine bodies in daylight; visual acceptance remains open (#1978, #2014).
 
 - **[review]** Place Packagers facing a chest from each of the six directions and power them.
   Expect the correct model orientation, a package appearing at the front after
@@ -247,7 +248,9 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   chest, and no duplicate package. Restart before pickup and repeat.
   Dedicated [inward animation fixture](../tests/client/create-logistics-packager-inward.txt)
   exercises survival interaction, the visible inserted box, exact payload,
-  both sounds, settled display state and restart. Client execution is pending.
+  both sounds, settled display state and restart. Actual client passed 68/68
+  steps, including exact diamond/emerald payload and no duplicate package.
+  Inspected active/restart captures still show a near-black machine body.
 - **[auto]** Send fragmented orders through a Re-Packager. Expect incomplete orders to remain
   in the input chest, completed orders to emerge in packages with their original
   destination, and recipe packages to preserve their grid layout.

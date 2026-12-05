@@ -229,12 +229,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   hatch/tray/held package per machine, preserved payloads and display removal
   on extraction/break, on archive SHA-256
   `050477DFCAAC0642101B8D2F53998B619EC03C60A0608F73326016101B65FBD6`,
-  cached server `357c113fa37b`. Actual client visual and audio acceptance
-  remains pending: the first graphical fixture reached 13/93 checks before
-  its camera fell one block to the floor; corrected camera coordinates,
-  then the retry was blocked by the occupied graphical slot. Separate
-  `tests/client/create-logistics-packager-inward.txt` exercises survival
-  insertion and the inward half-cycle; not yet executed.
+  cached server `357c113fa37b`. Current-base archive
+  `33FC3BA43FDECCBDD046AEC9EFADBF2B5899B059A9A54F1C90BC18E00F2C5875`
+  and server `991939AF4E0727446D65581B5B51B46ABBB4AC5FCF26B9DB3A8536BAEE2D7ADA`
+  (engine `a7689bc090d8`) passed 93/93 outward and 68/68 inward actual-client
+  steps. Both sounds, exact inventory conservation, restart and display
+  cleanup passed. Reports are under `cache/70-packager-animation-a768-client-v6`
+  and `cache/70-packager-inward-a768-client-v3`. Inspected moving, active and
+  restart captures show near-black machine bodies over a lit floor;
+  #1978 and candidate #2014 remain relevant. Candidate server
+  `4E583B371CC407793F04931958FAB54E386BB37476D9E3B36240BE1034BC0CF0`
+  inward run was blocked before execution by the occupied graphical slot.
 - Port inventory slice: 257 additional states (one Frogport and 16 states
   per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
   address-aware automation insertion and Frogport extraction, managed inventory
