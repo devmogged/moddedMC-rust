@@ -11,6 +11,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import org.slf4j.LoggerFactory;
@@ -22,14 +23,32 @@ public final class ItemGauges {
 
     private ItemGauges() {}
 
-    public record Gauge(String dataKey, int capacity, int barColor, int textColor, String unit) {
+    public record Wear(String prefix, int offset) {
+        int amount(byte[] data) {
+            if (offset + 2 > data.length) return 0;
+            for (int i = 0; i < prefix.length(); i++) {
+                if (data[i] != prefix.charAt(i)) return 0;
+            }
+            return Byte.toUnsignedInt(data[offset]) | (Byte.toUnsignedInt(data[offset + 1]) << 8);
+        }
+    }
+
+    public record Gauge(String dataKey, int capacity, int barColor, int textColor, String unit, Wear wear) {
         public int amount(ItemStack stack) {
-            return Math.max(0, stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
-                    .copyTag().getIntOr(dataKey, 0));
+            var tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+            return wear == null ? Math.max(0, tag.getIntOr(dataKey, 0))
+                    : tag.getByteArray(dataKey).map(wear::amount).orElse(0);
         }
 
         public int width(int amount) {
-            return Math.round(Math.clamp((float) amount / capacity, 0f, 1f) * 13f);
+            float fraction = Math.clamp((float) amount / capacity, 0f, 1f);
+            return Math.round((wear == null ? fraction : 1f - fraction) * 13f);
+        }
+
+        public int color(int amount) {
+            if (wear == null) return barColor;
+            float remaining = 1f - Math.clamp((float) amount / capacity, 0f, 1f);
+            return Mth.hsvToRgb(remaining / 3f, 1f, 1f);
         }
 
         public Component tooltip(int amount) {
@@ -76,7 +95,17 @@ public final class ItemGauges {
                     || unit.getBytes(StandardCharsets.UTF_8).length > 16 || unit.codePoints().anyMatch(Character::isISOControl)) {
                 throw new IOException("Invalid item gauge declaration");
             }
-            result.put(id, new Gauge(key, capacity, barColor, textColor, unit));
+            Wear wear = null;
+            if (definition.has("wear")) {
+                var layout = definition.getAsJsonObject("wear");
+                String prefix = layout.get("prefix").getAsString();
+                int offset = layout.get("offset").getAsBigDecimal().intValueExact();
+                if (!prefix.matches("[a-zA-Z0-9]{1,32}") || offset < prefix.length() || offset > 1022) {
+                    throw new IOException("Invalid item wear layout");
+                }
+                wear = new Wear(prefix, offset);
+            }
+            result.put(id, new Gauge(key, capacity, barColor, textColor, unit, wear));
         }
         return Map.copyOf(result);
     }
