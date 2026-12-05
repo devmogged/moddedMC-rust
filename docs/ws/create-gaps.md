@@ -253,8 +253,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   passes 48/48 with 15 daylight, 0 enclosed, 15 reopened/restarted; inspected
   captures show normally lit hatch/tray but black body. Reports are under
   `cache/70-packager-strict-light-fixed-v3` and `cache/70-packager-part-lighting-v1`.
-  Full `tests/client/create-logistics-packager-lighting.txt` acceptance remains
-  pending a combined host build; no full visual parity claim.
+  Full `tests/client/create-logistics-packager-lighting.txt` now passes 55/55
+  twice on the integrated server (SHA-256
+  `D4F8CC0D5588B3630295DFABFFB4745D36017151F8CEB6546C1CAA3C490601AE`,
+  documented build 70ffa9b5b on 086bab977), including the rebuilt archive
+  `91EA7CF37E8C87B04957C05DF98925C8A0A1187BC7ABA10912F60BB792850233`.
+  Current-base fmt, strict Clippy, 419/419 tests and fresh/restart headless
+  lifecycle all pass. The extracted body, hatch and tray skylight is 15
+  in daylight, zero enclosed and 15 reopened/restarted. Both frames show
+  textured geometry. Report: `cache/70-packager-rebased-light-v1/01a5aef708d35546f4c271629db5ecf5/run-000001a244cd026c-ef30ff6d51a44adc9ce5da22d7457c2c/report.json`.
+  Headless log: `run/70-packager-rebased-headless-v1.log`. Integrated
+  animation captures remain pending; the earlier captures were dark.
 - Port inventory slice: 257 additional states (one Frogport and 16 states
   per dyed Postbox), 18 package slots, full-stack NBT with sparse slot indices,
   address-aware automation insertion and Frogport extraction, managed inventory

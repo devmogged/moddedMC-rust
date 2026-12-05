@@ -243,8 +243,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   verifies the actual exterior-light marker and extracted skylight of each
   part and body. The independent mod-part diagnostic passed 48/48: hatch and
   tray sample 15 in daylight, 0 enclosed, 15 after reopening and restart.
-  Inspected captures show lit hatch/tray and a still-dark host body; the full
-  fixture requires an integrated host carrying #2014 and recipe discovery.
+  The integrated host carrying #2014 and recipe discovery now passes the full
+  fixture 55/55, repeated on the rebuilt current-base archive: body, hatch and
+  tray extract skylight 15 in daylight, 0 enclosed, and 15 after reopening
+  and restart. Both captured frames show textured machine geometry. Animated
+  inward/outward captures on the integrated host are still to be refreshed.
 
 - **[review]** Place Packagers facing a chest from each of the six directions and power them.
   Expect the correct model orientation, a package appearing at the front after
