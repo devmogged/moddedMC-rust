@@ -1,0 +1,83 @@
+# Seed 42. Copy the pending-teleport config files to RunDir/config/compasses.
+# Copy the fixture ops.json to RunDir/data. Omit -Fresh to retain those files.
+mods target/mods/compasses.mmc
+start
+expect moddedmc: loaded compasses
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
+bot hotbar 0
+wait 0.5
+bot use-item main
+await 10 \[bot\] dialog: .*Nature's Compass
+bot click-label minecraft:birch_forest
+await 45 Found minecraft:birch_forest at X -287, Z 6 in minecraft:overworld
+bot expect tracker 36 minecraft:overworld -287 6
+cmd forceload add -287 6
+await-cmd 30 ^Test passed$ && execute if loaded -287 63 6
+cmd fill -287 -64 6 -287 319 6 minecraft:air
+await 10 Successfully filled
+# A listed level-zero operator can request relocation, but an empty column refuses it.
+bot use-item main
+await 10 \[bot\] dialog button: Teleport
+bot click-label Teleport
+await 15 No safe landing was found
+cmd setblock -287 60 6 minecraft:smooth_stone
+cmd setblock -287 64 6 minecraft:smooth_stone
+cmd setblock -287 120 6 minecraft:smooth_stone
+# Permission revocation invalidates a displayed button. Creative never grants teleport.
+bot use-item main
+await 10 \[bot\] dialog button: Teleport
+cmd deop tester
+cmd gamemode creative tester
+bot click-label Teleport
+await 10 Compass teleport is unavailable for this player or target
+bot use-item main
+await 10 \[bot\] dialog: .*Nature's Compass
+reject \[bot\] dialog button: Teleport
+# The exact stack must remain in hand, even if it is elsewhere in the inventory.
+cmd op tester
+bot use-item main
+await 10 \[bot\] dialog button: Teleport
+bot hotbar 1
+bot click-label Teleport
+await 10 Hold the same compass in the target dimension
+bot hotbar 0
+bot quit
+stop
+start
+expect moddedmc: loaded compasses
+botstart tester
+await 25 \[bot\] joined as tester
+bot expect tracker 36 minecraft:overworld -287 6
+bot hotbar 0
+bot use-item main
+await 10 \[bot\] dialog button: Teleport
+bot click-label Teleport
+await 15 \[bot\] teleported to Vector3 .*x: -286\.5, y: 65\.0, z: 6\.5
+bot expect pos -286.5 65 6.5 within 0.2
+# Both items use the same guarded path. Search a real random-spread structure.
+cmd tp tester 0.5 85 0.5
+cmd item replace entity tester hotbar.1 with explorerscompass:explorerscompass
+bot hotbar 1
+wait 0.5
+bot use-item main
+await 10 \[bot\] dialog: .*Explorer's Compass
+bot click-label Next page
+await 10 \[bot\] dialog button: minecraft:desert_pyramid
+bot click-label minecraft:desert_pyramid
+await 45 Found minecraft:desert_pyramid at X -1376, Z -1760 in minecraft:overworld
+bot expect tracker 37 minecraft:overworld -1376 -1760
+cmd forceload add -1376 -1760
+await-cmd 30 ^Test passed$ && execute if loaded -1376 63 -1760
+cmd fill -1376 -64 -1760 -1376 319 -1760 minecraft:air
+await 10 Successfully filled
+cmd setblock -1376 62 -1760 minecraft:smooth_stone
+bot use-item main
+await 10 \[bot\] dialog button: Teleport
+bot click-label Teleport
+await 15 \[bot\] teleported to Vector3 .*x: -1375\.5, y: 63\.0, z: -1759\.5
+bot expect pos -1375.5 63 -1759.5 within 0.2
+bot quit
+stop

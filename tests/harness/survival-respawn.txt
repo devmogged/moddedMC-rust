@@ -1,0 +1,25 @@
+# Death drops inventory at the death site and the player can respawn at the set spawn.
+seed 12345
+area 0 150 0 15 156 15
+start
+cmd fill 0 150 0 15 150 15 minecraft:stone
+cmd gamerule minecraft:keep_inventory false
+bot join survivor
+cmd tp survivor 12.5 151 12.5
+bot survivor await-teleport
+bot survivor physics manual
+bot survivor physics-tick 2
+cmd spawnpoint survivor 1 151 1
+cmd item replace entity survivor hotbar.0 with minecraft:oak_planks 4
+bot survivor expect slot 36 minecraft:oak_planks 4
+tick 65
+cmd damage survivor 100 minecraft:generic_kill
+tick 20
+probe execute positioned 12.5 151 12.5 if entity @e[type=minecraft:item,distance=..10,nbt={Item:{id:"minecraft:oak_planks",count:4}}]
+expect Test passed
+bot survivor respawn
+bot survivor await-teleport
+tick 65
+bot survivor expect pos 1.5 151 1.5 within 1
+bot survivor expect slot 36 minecraft:air 0
+stop
