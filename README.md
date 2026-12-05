@@ -106,7 +106,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_food` | v1 | `eat` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
-| `moddedmc:private_mesh` | v1 | `show` |
+| `moddedmc:private_mesh` | v1, v2 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |

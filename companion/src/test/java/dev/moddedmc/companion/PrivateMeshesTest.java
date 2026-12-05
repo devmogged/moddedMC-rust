@@ -13,8 +13,12 @@ class PrivateMeshesTest {
     }
 
     private static byte[] packet(int ttl, int flags, String texture, float coordinate) {
+        return packet(1, ttl, flags, texture, coordinate);
+    }
+
+    private static byte[] packet(int version, int ttl, int flags, String texture, float coordinate) {
         ByteBuffer buffer = ByteBuffer.allocate(512);
-        buffer.put((byte) 1);
+        buffer.put((byte) version);
         id(buffer, "test:preview");
         id(buffer, "minecraft:overworld");
         buffer.put((byte) ttl);
@@ -58,5 +62,42 @@ class PrivateMeshesTest {
         assertNull(PrivateMeshes.decode(Arrays.copyOf(valid, valid.length - 1)));
         assertNull(PrivateMeshes.decode(Arrays.copyOf(valid, valid.length + 1)));
         assertFalse(PrivateMeshes.decode(valid).geometry().firstPersonOnly());
+    }
+
+    @Test void v2LightFlagsAreOptInAndBounded() {
+        var lit = PrivateMeshes.decode(packet(2, 3, 15, "test:textures/wire.png", 1));
+        assertNotNull(lit);
+        assertTrue(lit.geometry().worldLight());
+        assertTrue(lit.geometry().stripLight());
+        assertTrue(lit.geometry().firstPersonOnly());
+        assertFalse(PrivateMeshes.decode(packet(3, 1, "test:textures/wire.png", 1)).geometry().worldLight());
+        assertNull(PrivateMeshes.decode(packet(2, 3, 8, "test:textures/wire.png", 1)));
+        assertNull(PrivateMeshes.decode(packet(2, 3, 16, "test:textures/wire.png", 1)));
+        assertNull(PrivateMeshes.decode(packet(3, 3, 0, "test:textures/wire.png", 1)));
+        var quad = lit.geometry().quads().getFirst();
+        assertEquals(PrivateMeshes.lightPosition(lit.geometry(), quad, 0),
+                PrivateMeshes.lightPosition(lit.geometry(), quad, 1));
+        assertEquals(PrivateMeshes.lightPosition(lit.geometry(), quad, 2),
+                PrivateMeshes.lightPosition(lit.geometry(), quad, 3));
+        assertNotEquals(PrivateMeshes.lightPosition(lit.geometry(), quad, 0),
+                PrivateMeshes.lightPosition(lit.geometry(), quad, 2));
+    }
+
+    @Test void interpolationRefreshAndSnap() {
+        var before = PrivateMeshes.decode(packet(2, 3, 6, "test:textures/wire.png", 1)).geometry();
+        var after = PrivateMeshes.decode(packet(2, 3, 6, "test:textures/wire.png", 2)).geometry();
+        var first = PrivateMeshes.replace(null, before, 0, 3);
+        var next = PrivateMeshes.replace(first, after, 100, 4);
+        assertEquals(before, next.sample(100));
+        assertEquals(1.5f, next.sample(25_000_100L).quads().getFirst().vertices().get(1).x());
+        assertEquals(after, next.sample(50_000_100L));
+        var refresh = PrivateMeshes.replace(next, after, 25_000_100L, 5);
+        assertEquals(1.5f, refresh.sample(25_000_100L).quads().getFirst().vertices().get(1).x());
+        var retarget = PrivateMeshes.replace(refresh, before, 25_000_100L, 6);
+        assertEquals(1.5f, retarget.sample(25_000_100L).quads().getFirst().vertices().get(1).x());
+        var snap = PrivateMeshes.decode(packet(2, 3, 2, "test:textures/wire.png", 3)).geometry();
+        assertEquals(snap, PrivateMeshes.replace(retarget, snap, 25_000_100L, 7).sample(25_000_100L));
+        var changed = PrivateMeshes.decode(packet(2, 3, 6, "test:textures/other.png", 3)).geometry();
+        assertEquals(changed, PrivateMeshes.replace(retarget, changed, 25_000_100L, 8).sample(25_000_100L));
     }
 }
