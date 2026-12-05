@@ -1,4 +1,4 @@
-//! Option-free stock-client substitutes for released dragon particle effects.
+//! Released dragon particle effects and stock-client fallbacks.
 use moddedmc_api::{
     Pos,
     content::{UNLOADED_STATE, World},
@@ -6,6 +6,7 @@ use moddedmc_api::{
     entities::{Entity, EntityView},
     tick_count,
 };
+use std::{collections::HashMap, sync::Mutex};
 
 use crate::{EFFECTS, flight};
 
@@ -65,31 +66,83 @@ fn wake_sample(
     )
 }
 
-/// RideableFlyingDragon.tickNearWaterFlightSplash: sample exposed water under
-/// the nine body probes and emit the released four-frame wake behind the dragon.
-pub(crate) fn flight_wake(world: World<'_>, mob: Entity<'_>, view: EntityView) {
+#[derive(Clone, Copy, Default)]
+struct FlightEffects {
+    tick: u64,
+    aerial: bool,
+    takeoff: bool,
+}
+
+static FLIGHT_EFFECTS: Mutex<Option<HashMap<i32, FlightEffects>>> = Mutex::new(None);
+
+pub(crate) fn flight_effects(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    clip: Option<&str>,
+) {
     let now = tick_count();
-    let volitans = crate::MOBS
-        .get()
-        .is_some_and(|mobs| mobs.kind(mob) == Some("saintsdragons:volitans"));
-    let aerial = flight::released_active(mob.id())
-        || crate::rider_flight::airborne(mob.id(), now)
-        || (volitans && crate::combat_volitans::rescue_state(mob).1);
+    let combat_flying = match crate::MOBS.get().and_then(|mobs| mobs.kind(mob)) {
+        Some("saintsdragons:volitans") => crate::combat_volitans::rescue_state(mob).1,
+        Some("saintsdragons:raevyx") => crate::combat_raevyx::rescue_state(mob).1,
+        Some("saintsdragons:ignivorus") => crate::combat_ignivorus::rescue_state(mob).1,
+        _ => false,
+    };
+    let aerial =
+        flight::active(mob.id()) || crate::rider_flight::airborne(mob.id(), now) || combat_flying;
+    let rider_clip = crate::rider_flight::visual_clip(mob.id(), now);
+    let takeoff = flight::autonomous_takeoff(mob.id())
+        || rider_clip == Some("takeoff")
+        || clip == Some("takeoff");
+    let landing = flight::landing(mob.id()) == Some(true)
+        || matches!(rider_clip, Some("landing" | "landed"))
+        || matches!(clip, Some("landing" | "landed"));
+    let previous = {
+        let mut lock = FLIGHT_EFFECTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let states = lock.get_or_insert_default();
+        if now.is_multiple_of(100) {
+            states.retain(|_, state| now.saturating_sub(state.tick) <= 2);
+        }
+        states
+            .insert(
+                mob.id(),
+                FlightEffects {
+                    tick: now,
+                    aerial: (aerial || takeoff) && (!view.on_ground || takeoff),
+                    takeoff,
+                },
+            )
+            .filter(|state| now.saturating_sub(state.tick) <= 1)
+            .unwrap_or_default()
+    };
+    if mob
+        .water_contact()
+        .is_some_and(|(water, _, lava)| water || lava)
+    {
+        return;
+    }
+    if takeoff && !previous.takeoff {
+        ground_dust_burst(world, mob, view, 48, 0.65);
+    } else if previous.aerial && !previous.takeoff && view.on_ground && !takeoff {
+        ground_dust_burst(world, mob, view, 56, 0.78);
+    }
     if !aerial
         || view.on_ground
-        || flight::landing(mob.id()) == Some(true)
-        || flight::autonomous_takeoff(mob.id())
-        || matches!(
-            crate::rider_flight::visual_clip(mob.id(), now),
-            Some("takeoff" | "landing" | "landed")
-        )
-        || mob
-            .water_contact()
-            .is_some_and(|(water, _, lava)| water || lava)
+        || takeoff
+        || landing
         || !(now.wrapping_add(mob.id() as u64)).is_multiple_of(3)
     {
         return;
     }
+    flight_dust(world, mob, view);
+    flight_wake(world, mob, view);
+}
+
+/// RideableFlyingDragon.tickNearWaterFlightSplash: sample exposed water under
+/// the nine body probes and emit the released four-frame wake behind the dragon.
+fn flight_wake(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     let (Some(body), Some(effects), Some(content)) =
         (mob.body(), EFFECTS.get(), crate::CONTENT.get())
     else {
@@ -211,16 +264,51 @@ pub fn dive_sonic_ring(world: World<'_>, mob: Entity<'_>, view: EntityView, dire
     }
 }
 
-/// RideableFlyingDragon.tickNearGroundFlightDust. The host has no custom dust
-/// texture or forced per-viewer delivery; cloud is a stock-client substitute.
-pub fn flight_dust(world: World<'_>, mob: Entity<'_>, view: EntityView) {
-    if view.on_ground
-        || flight::landing(mob.id()) == Some(true)
-        || !(tick_count().wrapping_add(mob.id() as u64)).is_multiple_of(3)
-    {
-        return;
+fn emit_dust(world: World<'_>, at: [f64; 3], velocity: [f64; 3]) {
+    let Some(effects) = EFFECTS.get() else { return };
+    if cfg!(feature = "original-assets") {
+        effects.custom_particles(
+            world,
+            "saintsdragons:dragon_dust",
+            at,
+            velocity,
+            1.0,
+            0,
+            128.0,
+        );
+    } else {
+        effects.particles(world, "minecraft:cloud", at, velocity, 1.0, 0);
     }
-    let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
+}
+
+fn ground_dust_burst(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    count: usize,
+    radius_scale: f64,
+) {
+    let Some(body) = mob.body() else { return };
+    let radius = ((body.max[0] - body.min[0]) * radius_scale).max(1.35);
+    for _ in 0..count {
+        let (sin, cos) = (unit_random() * std::f64::consts::TAU).sin_cos();
+        let distance = radius * (0.3 + unit_random());
+        let speed = 0.28 + unit_random() * 0.34;
+        emit_dust(
+            world,
+            [
+                view.position[0] + cos * distance,
+                body.min[1] + 0.08,
+                view.position[2] + sin * distance,
+            ],
+            [cos * speed, 0.08 + unit_random() * 0.14, sin * speed],
+        );
+    }
+}
+
+/// RideableFlyingDragon.tickNearGroundFlightDust.
+fn flight_dust(world: World<'_>, mob: Entity<'_>, view: EntityView) {
+    let Some(body) = mob.body() else {
         return;
     };
     let [x, _, z] = view.position;
@@ -263,17 +351,14 @@ pub fn flight_dust(world: World<'_>, mob: Entity<'_>, view: EntityView) {
         let distance = radius * unit_random();
         let (sin, cos) = angle.sin_cos();
         let radial_speed = 0.04 + unit_random() * 0.07;
-        effects.particles(
+        emit_dust(
             world,
-            "minecraft:cloud",
             [x + cos * distance, y + 0.08, z + sin * distance],
             [
                 drift[0] + cos * radial_speed,
                 0.03 + unit_random() * 0.06,
                 drift[1] + sin * radial_speed,
             ],
-            1.0,
-            0,
         );
     }
 }
