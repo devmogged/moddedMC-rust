@@ -1296,13 +1296,13 @@ fn magnet_xp_take(
     if orb.value == 0 || orb.count == 0 {
         return Some(false);
     }
-    let targets = inception::ordered(&store, id, &members, inception::upgrades_enabled());
+    let targets = inception::ordered(&store, id, &members, inception::inventories_enabled());
     let requested = orb.total.min(u64::from(u32::MAX)) as u32;
     let mut moved = fill_orb_points(&mut store, &targets, requested)?;
     let left = orb.total.checked_sub(u64::from(moved))?;
     // A multi-unit orb with a large fractional remainder needs a second
     // entity record. Until that is supported, take only complete units.
-    if left > i16::MAX as u64 && !left.is_multiple_of(u64::from(orb.value)) {
+    if i16::try_from(left).is_err() && !left.is_multiple_of(u64::from(orb.value)) {
         let whole = moved / orb.value * orb.value;
         store = Store::decode(&before)?;
         moved = fill_orb_points(&mut store, &targets, whole)?;
