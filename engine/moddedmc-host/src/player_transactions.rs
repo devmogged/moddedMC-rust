@@ -1864,7 +1864,7 @@ pub unsafe extern "C" fn spawn_journaled(
             return false;
         }
         return !crate::interaction::has_staged_hand_use(player)
-            && spawn_from_player(&world, player, &edits, output, None).is_some();
+            && spawn_from_player(&world, player, &edits, || Some(vec![output]), None).is_some();
     }
     if !player.is_null() || count != 0 || !slots.is_null() || archive.is_null() == block.is_null() {
         return false;
@@ -2031,25 +2031,24 @@ unsafe extern "C" fn compare_staged_actor_spawn(
     let Some((world, _, output)) = prepare_journaled_actor(settings) else {
         return false;
     };
-    spawn_from_player(&world, player, &[edit], output, Some(hands)).is_some()
+    spawn_from_player(&world, player, &[edit], || Some(vec![output]), Some(hands)).is_some()
 }
 
 fn player_spawn_transfer(
     player: Uuid,
     before: Vec<u8>,
     after: Vec<u8>,
-    output: TransferEdit,
+    outputs: Vec<TransferEdit>,
 ) -> Transfer {
+    let mut edits = vec![TransferEdit {
+        target: Target::Player(player),
+        before: Some(before),
+        after: Some(after),
+    }];
+    edits.extend(outputs);
     Transfer {
         id: Uuid::new_v4(),
-        edits: vec![
-            TransferEdit {
-                target: Target::Player(player),
-                before: Some(before),
-                after: Some(after),
-            },
-            output,
-        ],
+        edits,
     }
 }
 
@@ -2070,7 +2069,59 @@ pub fn fixture_staged_actor_spawn(
         image.player,
         before,
         after,
-        publication(plan)?,
+        vec![publication(plan)?],
+    ))
+}
+
+pub fn launch_from_player_hand(
+    world: &World,
+    player: &Player,
+    stack: abi::StackRef,
+    expected: Str,
+    replacement: Str,
+    plan: impl FnOnce() -> Option<Vec<TransferEdit>>,
+) -> bool {
+    let Some(hands) = crate::interaction::transaction_item_hands(player) else {
+        return false;
+    };
+    let Some(slot) = hands.active_slot(stack) else {
+        return false;
+    };
+    staged_projectile_edit(slot, expected, replacement, player.is_creative())
+        .is_some_and(|edit| spawn_from_player(world, player, &[edit], plan, Some(hands)).is_some())
+}
+
+fn staged_projectile_edit(
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+    creative: bool,
+) -> Option<Edit> {
+    if replacement.len != 0 {
+        return staged_spawn_edit(slot, expected, replacement, creative);
+    }
+    let expected = crate::stacks::read_exact_stack(expected)?;
+    (!creative && !expected.is_empty() && expected.item_count == 1).then_some(Edit {
+        slot,
+        expected,
+        replacement: ItemStack::EMPTY.clone(),
+    })
+}
+
+#[cfg(test)]
+pub fn fixture_staged_projectile_launch(
+    mut image: Image,
+    replacement: Str,
+    expected: Str,
+    shots: &[DropPlan],
+) -> Option<Transfer> {
+    let edit = staged_projectile_edit(usize::from(image.selected), expected, replacement, false)?;
+    let (before, after) = player_slot_images(&mut image, &[edit])?;
+    Some(player_spawn_transfer(
+        image.player,
+        before,
+        after,
+        shots.iter().map(publication).collect::<Option<_>>()?,
     ))
 }
 
@@ -2078,7 +2129,7 @@ fn spawn_from_player(
     world: &World,
     player: &Player,
     edits: &[Edit],
-    output: TransferEdit,
+    plan: impl FnOnce() -> Option<Vec<TransferEdit>>,
     staged: Option<crate::interaction::ItemHands>,
 ) -> Option<()> {
     let server = world.server.upgrade()?;
@@ -2102,6 +2153,7 @@ fn spawn_from_player(
             }) {
                 return None;
             }
+            let outputs = plan()?;
             let prepared = prepare(player.inventory(), edits)?;
             let path = saved_data::world_save_path(world);
             let (checkpoint, metadata) =
@@ -2121,7 +2173,7 @@ fn spawn_from_player(
                 checkpoint.player,
                 checkpoint.before,
                 checkpoint.after,
-                output,
+                outputs,
             );
             let mut storage =
                 menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);

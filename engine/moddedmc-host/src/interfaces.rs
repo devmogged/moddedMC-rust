@@ -158,6 +158,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_FIRE).cast()
         }
+        (abi::JOURNALED_PROJECTILE_LAUNCH, 1) => {
+            ptr::from_ref(&crate::journaled_projectiles::JOURNALED_LAUNCH).cast()
+        }
         (abi::PROJECTILE_WORLD, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::PROJECTILE_WORLD).cast()

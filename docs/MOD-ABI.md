@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-105 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+106 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -178,6 +178,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:journaled_container_extract` | v1 | `register`, `extract` |
 | `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
 | `moddedmc:journaled_ground_take` | v1 | `take_one` |
+| [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1 | `compare_hand` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
@@ -2252,6 +2253,10 @@ actor for publication after retirement. Use a fresh actor UUID per action
 and perform any associated effects only after success. False leaves the
 stack and actor uncommitted. A committed pending decision requires startup
 recovery. This interface leaves reload and item-use control to the caller.
+
+### `moddedmc:journaled_projectile_launch`
+
+`compare_hand(world, player, stack, expected, replacement, shots, count)` replaces the exact active hand image during staged item use and durably queues 1–64 leased native arrows, snowballs or fireballs owned by that player. Each shot specifies a fresh UUID, a loaded in-bounds position and finite motion with each component within ±10 blocks/tick so native reload preserves it. A nonempty replacement keeps the same item and count. An empty replacement removes a single-item stack in survival. Creative permits an unchanged nonempty stack. False means no committed decision. True means the hand edit and every UUID are committed, and publication can follow asynchronously. Resolve by UUID and renew the ordinary three-tick lease. The mod owns its flight state and any restart reconciliation. Unowned and arbitrary vanilla projectiles are outside this contract. Require `projectile_world::require_journaled_launch()`.
 
 ### `moddedmc:managed_mob_transactions`
 
