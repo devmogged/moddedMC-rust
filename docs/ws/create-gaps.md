@@ -549,6 +549,14 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   `run/70-ray-final-v2-create-logistics-chain-riding.log`; baseline
   `run/70-ray-baseline-create-logistics-chain-riding.log`; final actual client
   `run/70-chain-background-ray-final-v4.json`.
+  Elevated `tests/client/create-logistics-chain-package-lighting.txt` passes
+  72/72 on the same final archive and server. Exactly one body and rigging
+  display each report skylight 15 before and after restart. Both framebuffer
+  captures inspected: a textured cardboard box hangs below the strand with
+  visible rigging and stable presentation. The earlier dark floor-level
+  box was intersecting the ground; no lighting change is justified by it.
+  Report `run/70-chain-package-lighting-v1.json`. Moving package animation
+  and full release rendering parity remain separate acceptance checks.
   The actual-client `tests/client/create-logistics-chain-cost.txt` also passes
   91/91 on the same archive, DLL and server. One main-inventory chain, one
   selected chain and one of three component-marked offhand chains buy the

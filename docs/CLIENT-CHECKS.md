@@ -403,6 +403,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   candidate passes headless targeting/pickup and the same 119/119 real-client
   fixture; four final captures inspected. The unchanged archive reproduces the same four
   straight-riding motion failures; riding acceptance remains unresolved.
+  The [elevated package lighting fixture](../tests/client/create-logistics-chain-package-lighting.txt)
+  passes 72/72: body and rigging each report skylight 15 before and after
+  restart. Both captures show the textured suspended package and rigging;
+  the earlier dark floor-level capture intersected the ground. Moving
+  presentation remains a separate check.
   Connect an eight-block span with one chain in the selected slot, one in the
   main inventory and three in the offhand; exactly three are consumed, preserving
   the remaining offhand components. Duplicate and insufficient-cost attempts
