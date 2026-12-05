@@ -119,6 +119,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     register_criterion_trigger,
     fire_criterion_trigger,
     death_source: crate::mob_ai::death_source,
+    ready_for_shearing,
 };
 
 static VILLAGER_WORK: Mutex<Vec<abi::VillagerWorkFn>> = Mutex::new(Vec::new());
@@ -310,6 +311,14 @@ unsafe extern "C" fn set_age(raw: EntityRef, age: i32) -> bool {
     }
     ageable.set_age(age);
     true
+}
+
+unsafe extern "C" fn ready_for_shearing(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the duration of this call.
+    (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.as_shearable())
+        .is_some_and(|mob| mob.ready_for_shearing())
 }
 
 unsafe extern "C" fn love_ticks(raw: EntityRef, out: *mut i32) -> bool {

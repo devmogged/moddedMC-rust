@@ -5729,6 +5729,10 @@ fn key_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
         mob_catcher::capture_key(world, player, action, phase);
         return;
     }
+    if action == "sophisticatedbackpacks:tool_swap" {
+        tool_swapper::key_swap(world, player);
+        return;
+    }
     if let Some(index) = TOGGLE_KEYS.iter().position(|key| *key == action) {
         toggle_upgrade_action(world, player, index);
         return;
@@ -6201,14 +6205,24 @@ impl Mod for Backpacks {
             )?;
         let actions =
             player_actions::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        actions.add(
+            reg,
+            "sophisticatedbackpacks:tool_swap",
+            "key.sophisticatedbackpacks.tool_swap",
+            "key.keyboard.unknown",
+            player_actions::ACTION_PRESSED,
+            key_action,
+        )?;
         for (index, key) in TOGGLE_KEYS.into_iter().enumerate() {
-            // The client action interface does not carry modifier combinations.
-            // Leave these rebindable instead of stealing the bare Z/X keys.
             actions.add(
                 reg,
                 key,
                 &format!("key.sophisticatedbackpacks.toggle_upgrade_{}", index + 1),
-                "key.keyboard.unknown",
+                match index {
+                    0 => "alt+key.keyboard.z",
+                    1 => "alt+key.keyboard.x",
+                    _ => "key.keyboard.unknown",
+                },
                 player_actions::ACTION_PRESSED,
                 key_action,
             )?;

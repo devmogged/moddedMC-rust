@@ -1755,6 +1755,9 @@ pub struct BlockWorldV1 {
     ) -> bool,
     /// Minimum build Y of the live dimension; i32::MIN for an invalid world.
     pub min_y: unsafe extern "C" fn(WorldRef) -> i32,
+    /// Test a stack's native block transformation without changing the world.
+    /// Returns 1 for a match, 0 for no match, -1 for an unavailable cell or invalid input.
+    pub can_transform_block: unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1892,7 +1895,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, min_y) + size_of::<usize>()
+            offset_of!(BlockWorldV1, can_transform_block) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1925,6 +1928,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, place_block_item), 648);
         assert_eq!(offset_of!(BlockWorldV1, place_block_item_journaled), 656);
         assert_eq!(offset_of!(BlockWorldV1, min_y), 664);
+        assert_eq!(offset_of!(BlockWorldV1, can_transform_block), 672);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -5019,6 +5023,8 @@ pub struct MobsV1 {
     /// Read the lethal source during this mob's death callback. IDs of absent
     /// entities are -1; the damage type is written into the sink.
     pub death_source: unsafe extern "C" fn(EntityRef, *mut i32, *mut i32, Sink) -> bool,
+    /// Whether the live mob implements shearing and is currently ready for it.
+    pub ready_for_shearing: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -5447,7 +5453,7 @@ mod mobs_layout {
         );
         assert_eq!(
             size_of::<MobsV1>(),
-            offset_of!(MobsV1, death_source) + size_of::<usize>()
+            offset_of!(MobsV1, ready_for_shearing) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

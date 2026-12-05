@@ -2291,6 +2291,17 @@ impl Mobs {
         self.love_ticks(entity).map(|ticks| ticks > 0)
     }
 
+    pub fn ready_for_shearing(self, entity: Entity<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, ready_for_shearing))
+        else {
+            return false;
+        };
+        // SAFETY: the appended field was checked and the entity is borrowed.
+        unsafe { ((&raw const (*api).ready_for_shearing).read())(entity.raw()) }
+    }
+
     pub fn set_love_ticks(self, entity: Entity<'_>, ticks: i32) -> bool {
         let Some(api) = self
             .0
