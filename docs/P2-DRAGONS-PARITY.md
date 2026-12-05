@@ -332,6 +332,11 @@ picking up the spent arrow after a restart. The flight and impact renderer
 remains part of the projectile parity work. Ivy's incoming friendly hits and combat targeting now use her own owner-trust, village-defender and native-alliance rules instead of the dragon kin rule (IvyTheDragonMerchant.java:1560-1585,1895-1916). Wild Cindervanes are not automatically friendly to wild Ivy. Native projectile hit ordering remains to verify. Volitans rejects poison via the effect veto; exact projectile-specific immunity remains to check.
 [Arrow of Venom scenario](../tests/scenarios/p2z-saints-dragons-venom-arrow.txt)
 
+Ivy's timed melee and venom attacks retain the target selected at attack start.
+An invalid or out-of-range melee impact cancels subsequent combo hits and the
+jab-cross retreat. The jab-cross retreat occurs at tick 15 in either stance.
+The committed-target regression test and runtime scenario still need execution.
+
 The eight binders capture an owned dragon and release it with the same UUID,
 health, name, and saved mod state. The stock-client ground checks cover all
 eight species, blocked release, wild capture denial, and a restart with a

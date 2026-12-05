@@ -2154,6 +2154,7 @@ struct Fight {
     projectile_punish_until: u64,
     owner_synced: bool,
     target: Option<i32>,
+    impact_target: Option<i32>,
     start: u64,
     ready: u64,
     hook_ready: u64,
@@ -2168,6 +2169,16 @@ struct Fight {
     sword_damage: Option<f32>,
     stance: bool,
     entering_until: u64,
+}
+
+impl Fight {
+    fn apply_committed_impact(&mut self, hit: impl FnOnce(i32) -> bool) {
+        if let Some(target) = self.impact_target
+            && !hit(target)
+        {
+            self.impact_target = None;
+        }
+    }
 }
 
 static FIGHTS: LazyLock<Mutex<HashMap<i32, Fight>>> = LazyLock::new(Mutex::default);
@@ -2717,6 +2728,7 @@ fn retreat_recovery_tick(
     {
         // Urgent food overrides an ongoing attack and the retreat cooldown.
         state.move_ = None;
+        state.impact_target = None;
         state.retreat = Some(Retreat {
             kind,
             ticks: 0,
@@ -2853,6 +2865,7 @@ fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
         && state.stance
     {
         state.move_ = None;
+        state.impact_target = None;
         state.retreat = None;
         state.stance = false;
         state.target = None;
@@ -2947,6 +2960,7 @@ fn begin_reactive_stance(world: World<'_>, ivy: Entity<'_>, target: i32, now: u6
         state.stance = true;
         state.sword_damage = sword;
         state.move_ = None;
+        state.impact_target = None;
         state.retreat = None;
         state.dodging = false;
         state.ready = now + if sword.is_some() { 17 } else { 10 };
@@ -3130,6 +3144,7 @@ fn start_reactive_dodge(world: World<'_>, ivy: Entity<'_>, at: [f64; 3], now: u6
     let state = states.entry(ivy.id()).or_default();
     state.sword_damage = sword_damage;
     state.move_ = Some(action);
+    state.impact_target = state.target;
     state.dodging = true;
     state.start = now;
     state.dodge_ready = now + if counter { 26 } else { 20 };
@@ -3606,7 +3621,8 @@ fn update_armor(world: World<'_>, ivy: Entity<'_>) {
     }
 }
 
-fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Option<f32>) {
+// Java clears impactTargetId after a miss so later combo frames cannot hit.
+fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Option<f32>) -> bool {
     let (Some(ai), Some(mobs), Some(entities), Some(body), Some(from)) = (
         MOB_AI.get(),
         MOBS.get(),
@@ -3614,19 +3630,19 @@ fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Op
         ivy.body(),
         ivy.view(),
     ) else {
-        return;
+        return false;
     };
     entities.with_entity(world, id, |target| {
         let (Some(other), Some(view)) = (target.body(), target.view()) else {
-            return;
+            return false;
         };
         let range = [hit.range, 1.15, hit.range];
         if !enemy(world, ivy, target)
             || !(0..3).all(|i| {
-                body.min[i] - range[i] <= other.max[i] && body.max[i] + range[i] >= other.min[i]
+                body.min[i] - range[i] < other.max[i] && body.max[i] + range[i] > other.min[i]
             })
         {
-            return;
+            return false;
         }
         if hit.nudge > 0.0 {
             ivy.change(&EntityChange {
@@ -3678,7 +3694,8 @@ fn impact(world: World<'_>, ivy: Entity<'_>, id: i32, hit: Hit, sword_damage: Op
                 ..EntityChange::default()
             });
         }
-    });
+        true
+    }).unwrap_or(false)
 }
 
 /// IvyCombatBrain's melee stance, timed attacks and cooldowns.
@@ -3699,6 +3716,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
             let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(state) = states.get_mut(&ivy.id()) {
                 state.move_ = None;
+                state.impact_target = None;
                 state.retreat = None;
                 state.stance = false;
                 state.dodging = false;
@@ -3720,11 +3738,15 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
         states.remove(&ivy.id()).unwrap_or_default()
     };
-    if state.target != Some(id) || !state.stance {
+    if state.target != Some(id) {
         state.target = Some(id);
+        state.dash_read = DashRead::default();
+    }
+    if !state.stance {
         state.sword_damage = equipped_weapon(world, ivy);
         state.stance = true;
         state.move_ = None;
+        state.impact_target = None;
         state.dodging = false;
         state.retreat = None;
         state.dash_read = DashRead::default();
@@ -3741,10 +3763,12 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         let elapsed = now.saturating_sub(state.start);
         let sword_dash = action.clip == DASH[1].clip;
         if THROW.iter().any(|throw| throw.clip == action.clip) {
-            if matches!(elapsed, 6 | 14) {
-                throw_venom(world, ivy, id);
+            if matches!(elapsed, 6 | 14) && let Some(target) = state.impact_target {
+                throw_venom(world, ivy, target);
             }
-            if elapsed == 19 {
+            if elapsed == 19
+                && let Some(at) = state.impact_target.and_then(|target| target_position(world, ivy, target))
+            {
                 ivy.change(&EntityChange {
                     mask: SET_MOTION,
                     motion: forward_impulse(view.position, at, view.motion, 0.82, 0.03),
@@ -3755,7 +3779,9 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
                 state.ready = now + 30;
             }
         }
-        if (action.clip == DASH[0].clip && elapsed == 3) || (sword_dash && elapsed == 4) {
+        if ((action.clip == DASH[0].clip && elapsed == 3) || (sword_dash && elapsed == 4))
+            && let Some(at) = state.impact_target.and_then(|target| target_position(world, ivy, target))
+        {
             ivy.change(&EntityChange {
                 mask: SET_MOTION,
                 motion: forward_impulse(
@@ -3769,10 +3795,22 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
             });
         }
         for &hit in action.hits.iter().filter(|hit| hit.tick == elapsed) {
-            impact(world, ivy, id, hit, state.sword_damage);
+            let sword_damage = state.sword_damage;
+            state.apply_committed_impact(|target| impact(world, ivy, target, hit, sword_damage));
+        }
+        if elapsed == 15
+            && (action.clip == BOXING[2].clip || action.clip == SWORD[2].clip)
+            && let Some(at) = state.impact_target.and_then(|target| target_position(world, ivy, target))
+        {
+            ivy.change(&EntityChange {
+                mask: SET_MOTION,
+                motion: forward_impulse(at, view.position, view.motion, 1.25, 0.04),
+                ..EntityChange::default()
+            });
         }
         if elapsed >= action.duration {
             state.move_ = None;
+            state.impact_target = None;
             state.dodging = false;
         }
     } else if distance > 2.45 {
@@ -3781,6 +3819,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
             ai.stop(ivy);
             state.sword_damage = equipped_weapon(world, ivy);
             state.move_ = Some(THROW[usize::from(state.sword_damage.is_some())]);
+            state.impact_target = Some(id);
             state.start = now;
             state.projectile_ready = now + 100;
             state.combo_ready = now + 30;
@@ -3795,6 +3834,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
                 ai.stop(ivy);
                 state.sword_damage = equipped_weapon(world, ivy);
                 state.move_ = Some(DASH[usize::from(state.sword_damage.is_some())]);
+                state.impact_target = Some(id);
                 state.start = now;
                 state.ready = now + 30;
                 state.combo_ready = now + 30;
@@ -3839,6 +3879,7 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
                 state.combo_ready = now + 30;
             }
             state.move_ = Some(action);
+            state.impact_target = Some(id);
         }
     }
     FIGHTS
@@ -4271,6 +4312,26 @@ mod tests {
             forward_impulse(from, [3.0, 0.0, 0.0], [0.0; 3], 0.85, 0.03),
             [0.85, 0.03, 0.0]
         );
+    }
+
+    #[test]
+    fn committed_combo_keeps_original_target_until_a_miss() {
+        let mut fight = Fight {
+            target: Some(8),
+            impact_target: Some(4),
+            ..Default::default()
+        };
+        fight.apply_committed_impact(|id| {
+            assert_eq!(id, 4);
+            true
+        });
+        fight.apply_committed_impact(|id| {
+            assert_eq!(id, 4);
+            false
+        });
+        fight.apply_committed_impact(|_| panic!("missed combo must not hit again"));
+        assert_eq!(fight.target, Some(8));
+        assert_eq!(fight.impact_target, None);
     }
 
     #[test]
