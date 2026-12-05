@@ -710,7 +710,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         entities
             .with_entity(world, id, |target| {
                 abilities::enemy(world, mob, target)
-                    || (holding(mob, id) && !crate::allies::is_ally(world, mob, target))
+                    || (holding(mob, id) && !crate::abilities::impact_ally(world, mob, target))
             })
             .unwrap_or(false)
     };

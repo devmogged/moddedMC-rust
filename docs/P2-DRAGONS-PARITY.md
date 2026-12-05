@@ -1,5 +1,10 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Shared dragon combat target selection now excludes village defenders as well as
+trusted allies, including captive retention and Raevyx beam checks, following
+DragonEntity.canTarget and DragonTargetingHelper.isVillageDefender.
+Regression coverage added; live verification pending.
+
 Cindervane, Raevyx, Ignivorus and Volitans juveniles now have zero flying
 speed, including legacy saved juveniles; maturity restores the configured
 adult base. Nulljaw keeps its configured flying speed even as a baby, as
