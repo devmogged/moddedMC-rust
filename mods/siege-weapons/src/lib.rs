@@ -34,7 +34,7 @@ use moddedmc_api::{
     items::{self, Item, Items},
     lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
-    native_entity::{self, ActorKind, Actors, Event, Phase, Spawn, Transactions},
+    native_entity::{self, ActorKind, ActorPublication, Actors, Event, Phase, Spawn, Transactions},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
 };
@@ -75,6 +75,7 @@ struct Apis {
     actors: Actors,
     actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
+    actor_publication: ActorPublication,
     displays: BlockDisplays,
     saved: SavedData,
     stacks: ItemStacks,
@@ -181,6 +182,7 @@ impl Mod for SiegeWeapons {
             actors,
             actor_controls: native_entity::require_controls()?,
             actor_transactions: native_entity::require_transactions()?,
+            actor_publication: native_entity::require_actor_publication()?,
             displays,
             saved,
             stacks: stacks::require()?,
@@ -587,6 +589,52 @@ fn on_actor(event: Event<'_>) -> bool {
                             position,
                             machine,
                         };
+                        // The durable publication interface accepts root actors
+                        // without serialized passengers. Player passengers are
+                        // saved separately; a mounted NPC still needs the
+                        // existing live-only path until the host supports it.
+                        let npc_driver = !shots.is_empty()
+                            && driver.is_some_and(|id| {
+                                runtime
+                                    .apis
+                                    .entities
+                                    .with_entity(event.world, id, |rider| {
+                                        rider
+                                            .view()
+                                            .is_some_and(|view| view.kind & ENTITY_PLAYER == 0)
+                                    })
+                                    .unwrap_or(false)
+                            });
+                        if !shots.is_empty() && !npc_driver {
+                            if publish_launch(
+                                runtime,
+                                event.world,
+                                event.actor,
+                                &bytes,
+                                &key,
+                                &record,
+                                &shots,
+                            ) {
+                                cache_insert(key.clone(), record.clone());
+                                if record.machine.kind() == WeaponKind::Ballista {
+                                    let (sound, volume) = audio::shot(WeaponKind::Ballista);
+                                    play_sound(runtime, event.world, position, sound, volume);
+                                }
+                            }
+                            // Rejection leaves both source preimages intact.
+                            // Never fall back to individual spawns or write a
+                            // spent/restored state after an unsuccessful CAS.
+                            if let Some(record) = cache_get(&key) {
+                                draw_machine(
+                                    runtime,
+                                    event.world,
+                                    event.actor.uuid,
+                                    position,
+                                    &record.machine,
+                                );
+                            }
+                            return true;
+                        }
                         cache_insert(key.clone(), record.clone());
                         let index_saved = if record.machine.revision != previous_revision
                             || position_changed
@@ -2371,27 +2419,137 @@ fn segment_aabb_hit(
     Some(enter)
 }
 
-fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16]) -> bool {
-    let Some(mut projectile) = Projectile::new_configured(shot, config::get()) else {
-        return false;
-    };
+struct PreparedProjectile {
+    shot: Shot,
+    uuid: [u8; 16],
+    data: Vec<u8>,
+}
+
+impl PreparedProjectile {
+    fn spawn(&self) -> Spawn<'_> {
+        Spawn {
+            uuid: self.uuid,
+            position: self.shot.origin,
+            width: self.shot.ammunition.projectile_size(),
+            height: self.shot.ammunition.projectile_size(),
+            physics: false,
+            data: &self.data,
+        }
+    }
+}
+
+fn prepare_projectile(
+    shot: Shot,
+    parent: [u8; 16],
+    config: config::Config,
+) -> Option<PreparedProjectile> {
+    let mut projectile = Projectile::new_configured(shot, config)?;
     projectile.source_machine = Some(parent);
-    let Some(data) = encode_actor(&ActorData::Projectile(projectile)) else {
+    Some(PreparedProjectile {
+        shot,
+        uuid: new_actor_uuid(),
+        data: encode_actor(&ActorData::Projectile(projectile))?,
+    })
+}
+
+/// Check the source payload and prepare every pellet before submitting the
+/// single host decision. A partial or malformed batch cannot consume ammo.
+fn prepare_launch(
+    expected: &[u8],
+    shots: &[Shot],
+    parent: [u8; 16],
+    config: config::Config,
+) -> Option<Vec<PreparedProjectile>> {
+    let ActorData::Machine(machine) = serde_json::from_slice(expected).ok()? else {
+        return None;
+    };
+    if !machine.validate() || machine.health <= 0.0 {
+        return None;
+    }
+    let ammunition = match machine.weapon {
+        physics::Weapon::Catapult { ammunition, .. }
+        | physics::Weapon::Ballista { ammunition, .. } => ammunition?,
+    };
+    if shots.len() != ammunition.pellets()
+        || shots.iter().enumerate().any(|(index, shot)| {
+            shot.ammunition != ammunition
+                || usize::from(shot.pellet_index) != index
+                || usize::from(shot.pellet_count) != shots.len()
+        })
+    {
+        return None;
+    }
+    shots
+        .iter()
+        .map(|&shot| prepare_projectile(shot, parent, config))
+        .collect()
+}
+
+fn publish_launch(
+    runtime: Runtime,
+    world: World<'_>,
+    actor: native_entity::Actor<'_>,
+    expected: &[u8],
+    key: &str,
+    record: &MachineRecord,
+    shots: &[Shot],
+) -> bool {
+    let Some(prepared) = prepare_launch(expected, shots, actor.uuid, config::get()) else {
         return false;
     };
-    let uuid = new_actor_uuid();
-    let spawn = Spawn {
-        uuid,
-        position: shot.origin,
-        width: shot.ammunition.projectile_size(),
-        height: shot.ammunition.projectile_size(),
-        physics: false,
-        data: &data,
+    let Some(replacement) = encode_actor(&ActorData::Machine(record.machine.clone())) else {
+        return false;
+    };
+    let archive_before = runtime.apis.saved.read(&world, runtime.machine_index);
+    let mut records: BTreeMap<String, MachineRecord> = match archive_before.as_deref() {
+        Some(bytes) if bytes.len() <= 4 * 1024 * 1024 => {
+            let Ok(records) = serde_json::from_slice(bytes) else {
+                return false;
+            };
+            records
+        }
+        Some(_) => return false,
+        None => BTreeMap::new(),
+    };
+    if records
+        .get(key)
+        .is_some_and(|existing| existing.machine.revision >= record.machine.revision)
+    {
+        return false;
+    }
+    records.insert(key.to_owned(), record.clone());
+    let Some(archive_after) = encode_machine_index(&records) else {
+        return false;
+    };
+    let outputs: Vec<_> = prepared
+        .iter()
+        .map(|projectile| (runtime.actor_kind, projectile.spawn()))
+        .collect();
+    runtime.apis.actor_publication.compare_publish(
+        world,
+        actor.entity,
+        actor.uuid,
+        native_entity::PayloadEdit {
+            expected,
+            replacement: &replacement,
+        },
+        moddedmc_api::block_output::ArchiveEdit {
+            key: runtime.machine_index,
+            expected: archive_before.as_deref(),
+            replacement: &archive_after,
+        },
+        &outputs,
+    )
+}
+
+fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16]) -> bool {
+    let Some(projectile) = prepare_projectile(shot, parent, config::get()) else {
+        return false;
     };
     runtime
         .apis
         .actors
-        .spawn(&world, runtime.actor_kind, &spawn)
+        .spawn(&world, runtime.actor_kind, &projectile.spawn())
 }
 
 fn read_machines(runtime: Runtime, world: World<'_>) -> BTreeMap<String, MachineRecord> {
@@ -2463,6 +2621,15 @@ fn write_machines(
     world: World<'_>,
     records: &BTreeMap<String, MachineRecord>,
 ) -> bool {
+    encode_machine_index(records).is_some_and(|bytes| {
+        runtime
+            .apis
+            .saved
+            .write(&world, runtime.machine_index, &bytes)
+    })
+}
+
+fn encode_machine_index(records: &BTreeMap<String, MachineRecord>) -> Option<Vec<u8>> {
     if records.len() > MAX_MACHINES
         || records.iter().any(|(key, record)| {
             key.len() != 32
@@ -2473,17 +2640,11 @@ fn write_machines(
                 || !record.machine.validate()
         })
     {
-        return false;
+        return None;
     }
     serde_json::to_vec(records)
         .ok()
         .filter(|bytes| bytes.len() <= 4 * 1024 * 1024)
-        .is_some_and(|bytes| {
-            runtime
-                .apis
-                .saved
-                .write(&world, runtime.machine_index, &bytes)
-        })
 }
 
 fn encode_actor(data: &ActorData) -> Option<Vec<u8>> {
@@ -2521,6 +2682,52 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durable_launch_requires_a_complete_loaded_round() {
+        for (kind, ammo) in [
+            (WeaponKind::Catapult, Ammunition::Cluster),
+            (WeaponKind::Ballista, Ammunition::BallistaBolt),
+        ] {
+            let owner = [1; 16];
+            let parent = [2; 16];
+            let origin = [10.0, 64.0, -2.0];
+            let mut machine = Machine::new(kind, owner, 0.0).unwrap();
+            assert!(machine.load_ammunition(ammo));
+            let loaded = encode_actor(&ActorData::Machine(machine.clone())).unwrap();
+            let shots = (0..40)
+                .map(|_| machine.tick(true, origin, owner))
+                .find(|shots| !shots.is_empty())
+                .unwrap();
+            let config = config::Config::default();
+            let prepared = prepare_launch(&loaded, &shots, parent, config).unwrap();
+            assert_eq!(prepared.len(), ammo.pellets());
+            assert_eq!(
+                prepared
+                    .iter()
+                    .map(|p| p.uuid)
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len(),
+                shots.len()
+            );
+            for output in &prepared {
+                let ActorData::Projectile(projectile) =
+                    serde_json::from_slice(&output.data).unwrap()
+                else {
+                    panic!("expected projectile");
+                };
+                assert_eq!(projectile.source_machine, Some(parent));
+                assert_eq!(projectile.ammunition, ammo);
+                assert_eq!(projectile.position, origin);
+            }
+            assert!(prepare_launch(&loaded, &shots[..shots.len() - 1], parent, config).is_none());
+            let mut invalid = shots.clone();
+            invalid[0].pellet_count = 0;
+            assert!(prepare_launch(&loaded, &invalid, parent, config).is_none());
+            let spent = encode_actor(&ActorData::Machine(machine)).unwrap();
+            assert!(prepare_launch(&spent, &shots, parent, config).is_none());
+        }
+    }
 
     #[test]
     fn horse_gallop_tracks_speed_and_tick_cadence() {
