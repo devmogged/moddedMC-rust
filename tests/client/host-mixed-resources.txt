@@ -7,6 +7,8 @@ cmd fill 0 149 0 8 149 4 minecraft:stone
 cmd fill 0 150 0 8 152 4 minecraft:air
 cmd setblock 1 150 1 mixed_resource_probe:ledger
 cmd data merge block 1 150 1 {ItemsCount:10,Fluid:2000}
+cmd setblock 1 150 2 mixed_resource_probe:ledger
+cmd data merge block 1 150 2 {Transfers:0}
 cmd setblock 2 150 3 minecraft:barrel
 cmd setblock 3 150 3 minecraft:chest[facing=north,type=left]
 cmd setblock 4 150 3 minecraft:chest[facing=north,type=right]
@@ -84,5 +86,7 @@ cmd data get block 1 150 1 ItemsCount
 expect block data: 6$
 cmd data get block 1 150 1 Fluid
 expect block data: 2000$
+cmd data get block 1 150 2 Transfers
+expect block data: 7$
 client assert_no_render_errors
 stop

@@ -19,6 +19,7 @@ struct Fixture;
 const LEDGER: &str = "mixed_resource_probe:ledger";
 const TANK: &str = "mixed_resource_probe:tank";
 const SOURCE: Pos = pos(1, 1);
+const AUDIT: Pos = pos(1, 2);
 const WATER: &str = "minecraft:water";
 const MARK: &[u8] = b"exact-fluid-components";
 static PENDING: AtomicU64 = AtomicU64::new(0);
@@ -138,23 +139,50 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
     }
     nbt.insert(key.into(), Value::Int(next));
     let replacement = fastnbt::to_bytes(&nbt).ok()?;
-    let edits = [Participant {
+    let audit = world.entity_snapshot(AUDIT)?;
+    let mut audit_nbt: Tag = fastnbt::from_bytes(&audit.nbt).ok()?;
+    let audit_next = value(&audit_nbt, "Transfers")?.checked_add(1)?;
+    audit_nbt.insert("Transfers".into(), Value::Int(audit_next));
+    let audit_replacement = fastnbt::to_bytes(&audit_nbt).ok()?;
+    let primary = Participant {
         position: SOURCE,
         expected: &before,
         replacement: &replacement,
-    }];
-    let unchanged = [Participant {
-        position: SOURCE,
-        expected: &before,
-        replacement: &before.nbt,
-    }];
-    let mut stale = before.clone();
+    };
+    let edits = [
+        primary,
+        Participant {
+            position: AUDIT,
+            expected: &audit,
+            replacement: &audit_replacement,
+        },
+    ];
+    let unchanged = [
+        Participant {
+            position: SOURCE,
+            expected: &before,
+            replacement: &before.nbt,
+        },
+        Participant {
+            position: AUDIT,
+            expected: &audit,
+            replacement: &audit.nbt,
+        },
+    ];
+    let mut stale = audit.clone();
     stale.incarnation = stale.incarnation.wrapping_add(1);
-    let stale_edits = [Participant {
-        position: SOURCE,
-        expected: &stale,
-        replacement: &replacement,
-    }];
+    let stale_edits = [
+        Participant {
+            position: SOURCE,
+            expected: &before,
+            replacement: &replacement,
+        },
+        Participant {
+            position: AUDIT,
+            expected: &stale,
+            replacement: &audit_replacement,
+        },
+    ];
     if operation == 8 {
         let at = pos(7, 3);
         let state = read(world, at)?;
@@ -213,7 +241,8 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
                     &unloaded,
                 )
                 && c.stack(0) == Some(expected)
-                && world.entity_snapshot(SOURCE)?.nbt == before.nbt,
+                && world.entity_snapshot(SOURCE)?.nbt == before.nbt
+                && world.entity_snapshot(AUDIT)?.nbt == audit.nbt,
         );
     }
     if operation <= 3 {
@@ -400,7 +429,14 @@ fn run(world: World<'_>, operation: u64) -> Option<bool> {
         }
     }
     let after = world.entity_snapshot(SOURCE)?;
-    Some(value(&fastnbt::from_bytes::<Tag>(&after.nbt).ok()?, key) == Some(next))
+    let audit_after = world.entity_snapshot(AUDIT)?;
+    Some(
+        value(&fastnbt::from_bytes::<Tag>(&after.nbt).ok()?, key) == Some(next)
+            && value(
+                &fastnbt::from_bytes::<Tag>(&audit_after.nbt).ok()?,
+                "Transfers",
+            ) == Some(audit_next),
+    )
 }
 
 fn tick(world: World<'_>, _: u64, _: &[content::ContentEvent]) {
