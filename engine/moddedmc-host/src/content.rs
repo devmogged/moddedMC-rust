@@ -10036,79 +10036,79 @@ mod tests {
         }
     }
 
+    fn overflow_cube_registration(index: usize) -> (usize, super::Registration) {
+        let state = super::RegisteredState {
+            properties: std::collections::BTreeMap::new(),
+            comparator_output: None,
+            luminance: None,
+            face_support: None,
+            connections: None,
+            predicates: None,
+            water_fill: None,
+            physical: Block::STONE.default_state,
+            shape: Vec::new(),
+            outline_shape: None,
+            collision_callback: None,
+            visual: crate::content_pack::StateAssets {
+                model: format!("test:block/cube_{index}"),
+                rotating_model: if index % 2 == 0 {
+                    String::new()
+                } else {
+                    "test:block/shaft".into()
+                },
+                overflow_body: String::new(),
+                x: 90,
+                y: 90,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                bounded: false,
+                uvlock: false,
+                straight_stair_display: false,
+                block_display_carrier: None,
+                scaffolding: None,
+                trapdoor: false,
+                wall: None,
+                pane: false,
+                beacon_color: None,
+                glass_render: None,
+            },
+        };
+        let registration = super::Registration {
+            id: format!("test:cube_{index:04}"),
+            name: String::new(),
+            entity: "test:cube".into(),
+            default_entity: false,
+            item_model: String::new(),
+            item_alias: None,
+            item_components: None,
+            states: vec![state],
+            material: None,
+            placement: None,
+            native_placement: None,
+            item_input: None,
+            item_insert_plan: None,
+            item_extract_plan: None,
+            item_output: None,
+            item_output_candidates: None,
+            item_output_view: None,
+            random_tick: None,
+            comparator_output: None,
+            tooltip: None,
+            physics: None,
+            landing_damage_multiplier: None,
+            allows_sneak_use: false,
+            fire: None,
+            copper_stage: None,
+            copper_ids: None,
+            model_tints: std::collections::BTreeMap::new(),
+        };
+        (0, registration)
+    }
+
     /// More distinct cube looks than the stock pool holds still register (#170): the first looks
     /// keep their own carriers and the rest share one carrier and draw a static display.
     #[test]
     fn looks_beyond_the_carrier_pool_fall_back_to_displays() -> std::io::Result<()> {
-        let mut blocks: Vec<_> = (0..2000)
-            .map(|index| {
-                let state = super::RegisteredState {
-                    properties: std::collections::BTreeMap::new(),
-                    comparator_output: None,
-                    luminance: None,
-                    face_support: None,
-                    connections: None,
-                    predicates: None,
-                    water_fill: None,
-                    physical: Block::STONE.default_state,
-                    shape: Vec::new(),
-                    outline_shape: None,
-                    collision_callback: None,
-                    visual: crate::content_pack::StateAssets {
-                        model: format!("test:block/cube_{index}"),
-                        rotating_model: if index % 2 == 0 {
-                            String::new()
-                        } else {
-                            "test:block/shaft".into()
-                        },
-                        overflow_body: String::new(),
-                        x: 90,
-                        y: 90,
-                        orientation: [0.0, 0.0, 0.0, 1.0],
-                        bounded: false,
-                        uvlock: false,
-                        straight_stair_display: false,
-                        block_display_carrier: None,
-                        scaffolding: None,
-                        trapdoor: false,
-                        wall: None,
-                        pane: false,
-                        beacon_color: None,
-                        glass_render: None,
-                    },
-                };
-                let registration = super::Registration {
-                    id: format!("test:cube_{index:04}"),
-                    name: String::new(),
-                    entity: "test:cube".into(),
-                    default_entity: false,
-                    item_model: String::new(),
-                    item_alias: None,
-                    item_components: None,
-                    states: vec![state],
-                    material: None,
-                    placement: None,
-                    native_placement: None,
-                    item_input: None,
-                    item_insert_plan: None,
-                    item_extract_plan: None,
-                    item_output: None,
-                    item_output_candidates: None,
-                    item_output_view: None,
-                    random_tick: None,
-                    comparator_output: None,
-                    tooltip: None,
-                    physics: None,
-                    landing_damage_multiplier: None,
-                    allows_sneak_use: false,
-                    fire: None,
-                    copper_stage: None,
-                    copper_ids: None,
-                    model_tints: std::collections::BTreeMap::new(),
-                };
-                (0, registration)
-            })
-            .collect();
+        let mut blocks: Vec<_> = (0..2000).map(overflow_cube_registration).collect();
         let definitions = super::block_definitions(&mut blocks)?;
         let carriers: Vec<_> = definitions
             .iter()
