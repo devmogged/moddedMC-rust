@@ -1,0 +1,61 @@
+# Client-local ghost breathing, activation, cue projection, clear and lease expiry.
+seed 12062026
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+client join
+client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":15}
+client wait_chunks
+cmd abi_mesh_show
+client-step 10 wait_ticks {"ticks":10}
+client assert_placement_presentation {"visible":true,"frame":0,"minimum_activation":10}
+client screenshot {"name":"placement-north"}
+client set_hud_hidden {"hidden":true}
+client assert_placement_presentation {"visible":false}
+client set_hud_hidden {"hidden":false}
+client wait_ticks {"ticks":1}
+client assert_placement_presentation {"visible":true,"frame":0,"minimum_activation":10}
+# Turn away while staying in place: the cue follows actual partial-tick view projection.
+client camera {"pos":[0.5,150,5.5],"yaw":0,"pitch":15}
+client wait_ticks {"ticks":24}
+client assert_placement_presentation {"visible":true,"frame":8,"minimum_activation":10}
+cmd abi_place_retarget
+client-step 24 wait_ticks {"ticks":24}
+client assert_placement_presentation {"visible":true,"frame":10,"minimum_activation":10}
+client screenshot {"name":"placement-retargeted"}
+# Invalid target fades by two activation ticks; a new target reuses the same lease.
+cmd abi_place_invalid
+client-step 2 wait_ticks {"ticks":2}
+client assert_placement_presentation {"visible":true,"minimum_activation":6}
+client-step 4 wait_ticks {"ticks":4}
+client assert_placement_presentation {"visible":false}
+cmd abi_place_retarget
+client-step 10 wait_ticks {"ticks":10}
+client assert_placement_presentation {"visible":true,"frame":10,"minimum_activation":10}
+# Explicit deselection clears immediately; stopping refreshes expires the lease.
+client sneak {"ticks":1,"phase":"hold"}
+cmd abi_place_sneak
+client-step 5 wait_ticks {"ticks":5}
+client assert_placement_presentation {"visible":false}
+client sneak {"ticks":1,"phase":"release"}
+cmd abi_place_retarget
+client-step 10 wait_ticks {"ticks":10}
+client assert_placement_presentation {"visible":true,"minimum_activation":10}
+cmd abi_mesh_clear
+client-step 1 wait_ticks {"ticks":1}
+client assert_placement_presentation {"visible":false}
+cmd abi_mesh_show
+client-step 2 wait_ticks {"ticks":2}
+client assert_placement_presentation {"visible":true}
+cmd abi_mesh_expire
+client-step 10 wait_ticks {"ticks":10}
+client assert_placement_presentation {"visible":false}
+client assert_no_render_errors
+client disconnect
+stop

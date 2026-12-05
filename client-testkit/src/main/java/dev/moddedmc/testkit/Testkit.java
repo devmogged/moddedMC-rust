@@ -47,7 +47,7 @@ public final class Testkit implements FabricClientGameTest {
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "assert_item_context", "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_block_tooltip", "assert_measurement",
+        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -665,6 +665,53 @@ public final class Testkit implements FabricClientGameTest {
         }
     }
 
+    private JsonObject assertPlacementPresentation(Wire.Request r) {
+        requireConnected();
+        if (!r.args().has("visible") || !r.args().get("visible").isJsonPrimitive()
+                || !r.args().getAsJsonPrimitive("visible").isBoolean())
+            throw new IllegalArgumentException("Expected visible boolean");
+        boolean expectedVisible = r.args().get("visible").getAsBoolean();
+        int expectedFrame = r.args().has("frame") ? Wire.integer(r.args(), "frame", 0, 15) : -1;
+        int minimumActivation = r.args().has("minimum_activation")
+                ? Wire.integer(r.args(), "minimum_activation", 0, 10) : 0;
+        double alphaTolerance = r.args().has("alpha_tolerance") ? r.args().get("alpha_tolerance").getAsDouble() : 0.005;
+        if (!Double.isFinite(alphaTolerance) || alphaTolerance < 0 || alphaTolerance > 0.1)
+            throw new IllegalArgumentException("alpha_tolerance must be in 0..0.1");
+        JsonObject observed = ctx.computeOnClient(mc -> PlacementPresentationProbe.sample());
+        if (!PlacementPresentationProbe.installed()) throw blocked("UNSUPPORTED", "Placement presentation render probe unavailable");
+        if (!expectedVisible) {
+            if (observed != null && observed.has("visible") && observed.get("visible").getAsBoolean())
+                throw fail("ASSERTION", "Placement cue should be hidden; observed " + observed);
+            return observed == null ? Wire.object("visible", false) : observed;
+        }
+        if (observed == null || !observed.has("visible") || !observed.get("visible").getAsBoolean())
+            throw fail("ASSERTION", "Expected visible placement cue; observed " + observed);
+        if (expectedFrame >= 0 && observed.get("frame").getAsInt() != expectedFrame)
+            throw fail("ASSERTION", "Expected direction frame " + expectedFrame + "; observed " + observed);
+        if (observed.get("activation").getAsInt() < minimumActivation)
+            throw fail("ASSERTION", "Placement activation below " + minimumActivation + "; observed " + observed);
+        long phase = observed.get("phase_millis").getAsLong();
+        int activation = observed.get("activation").getAsInt();
+        double opacity = observed.get("opacity").getAsDouble();
+        double expectedAlpha = (0.55 - 0.2 * Math.cos(2 * Math.PI * phase / 2500.0)) * opacity * activation / 10.0;
+        if (Math.abs(observed.get("alpha").getAsDouble() - expectedAlpha) > alphaTolerance)
+            throw fail("ASSERTION", "Placement alpha does not match client wall-clock formula; observed " + observed);
+        double expectedCueAlpha = expectedAlpha * expectedAlpha;
+        if (Math.abs(observed.get("cue_alpha").getAsDouble() - expectedCueAlpha) > alphaTolerance)
+            throw fail("ASSERTION", "Placement cue alpha is not the squared ghost alpha; observed " + observed);
+        return observed;
+    }
+
+    private JsonObject setHudHidden(Wire.Request r) {
+        requireConnected();
+        if (!r.args().has("hidden") || !r.args().get("hidden").isJsonPrimitive()
+                || !r.args().getAsJsonPrimitive("hidden").isBoolean())
+            throw new IllegalArgumentException("Expected hidden boolean");
+        boolean hidden = r.args().get("hidden").getAsBoolean();
+        ctx.runOnClient(mc -> CaptureState.hideHud = hidden);
+        return Wire.object("hud_hidden", hidden);
+    }
+
     static boolean meshMatches(JsonObject observed, int count, JsonArray expectedLayers) {
         if (observed.get("count").getAsInt() != count || observed.get("carriers").getAsInt() != count)
             return false;
@@ -1223,6 +1270,8 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_item_displays" -> assertItemDisplays(a);
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
             case "assert_display_mesh" -> assertDisplayMesh(r);
+            case "assert_placement_presentation" -> assertPlacementPresentation(r);
+            case "set_hud_hidden" -> setHudHidden(r);
             case "assert_block_tooltip" -> assertBlockTooltip(r);
             case "assert_measurement" -> assertMeasurement(r);
             case "assert_item_tint" -> itemTint(a);

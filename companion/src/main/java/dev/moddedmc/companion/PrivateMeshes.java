@@ -34,7 +34,7 @@ public final class PrivateMeshes {
 
     record Vertex(float x, float y, float z, float u, float v) {}
     record Quad(List<Vertex> vertices, float nx, float ny, float nz) {}
-    record Geometry(Identifier texture, Vec3 origin, int color, boolean firstPersonOnly, List<Quad> quads) {}
+    record Geometry(Identifier key, Identifier texture, Vec3 origin, int color, boolean firstPersonOnly, List<Quad> quads) {}
     record Update(Identifier key, Identifier dimension, int ttl, Geometry geometry) {}
     private record Lease(Geometry geometry, long deadline) {}
 
@@ -141,7 +141,7 @@ public final class PrivateMeshes {
                 normal.normalize();
                 quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z()));
             }
-            return new Update(key, dimension, ttl, new Geometry(texture, origin, color, flags == 1, List.copyOf(quads)));
+            return new Update(key, dimension, ttl, new Geometry(key, texture, origin, color, flags == 1, List.copyOf(quads)));
         } catch (RuntimeException invalid) {
             return null;
         }
@@ -155,11 +155,12 @@ public final class PrivateMeshes {
             pose.pushPose();
             pose.translate(offset.x, offset.y, offset.z);
             int color = mesh.color();
+            int alpha = Math.clamp(Math.round((color >>> 24) * PlacementPresentations.alpha(mesh.key(), System.currentTimeMillis())), 0, 255);
             collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(mesh.texture()), (matrix, out) -> {
                 for (var quad : mesh.quads()) {
                     for (var vertex : quad.vertices()) {
                         out.addVertex(matrix, vertex.x(), vertex.y(), vertex.z())
-                                .setColor((color >>> 16) & 255, (color >>> 8) & 255, color & 255, color >>> 24)
+                                .setColor((color >>> 16) & 255, (color >>> 8) & 255, color & 255, alpha)
                                 .setUv(vertex.u(), vertex.v()).setOverlay(OverlayTexture.NO_OVERLAY)
                                 .setLight(0xF000F0).setNormal(matrix, quad.nx(), quad.ny(), quad.nz());
                     }

@@ -3205,6 +3205,7 @@ pub type UseBlockFn = unsafe extern "C" fn(
 pub const EFFECTS: &str = "moddedmc:effects";
 pub const LIGHTNING: &str = "moddedmc:lightning";
 pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
+pub const PLACEMENT_PRESENTATION: &str = "moddedmc:placement_presentation";
 
 /// Four textured vertices in winding order: local x, y, z, u, v.
 #[repr(C)]
@@ -3229,6 +3230,14 @@ pub struct PrivateMeshV1 {
         *const PrivateMeshQuad,
         usize,
     ) -> bool,
+}
+
+/// Per-viewer client animation and HUD direction for a server-authorized placement target.
+#[repr(C)]
+pub struct PlacementPresentationV1 {
+    pub size: usize,
+    /// Refresh or clear a named placement lease. Cue is 0 (disabled), 1 (triangle), or 2 (texture).
+    pub show: unsafe extern "C" fn(WorldRef, i32, Str, Vec3, u8, bool, u8, Str, f32) -> bool,
 }
 
 #[cfg(test)]
