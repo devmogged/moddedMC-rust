@@ -1883,6 +1883,7 @@ struct WorldState {
 
 struct Overlay {
     entity: Arc<ItemDisplayEntity>,
+    body: Option<Arc<ItemDisplayEntity>>,
     phase: f32,
     state: BlockStateId,
     moving: bool,
@@ -2176,6 +2177,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             visual: content_pack::StateAssets {
                 model: model.into(),
                 rotating_model: rotating.into(),
+                overflow_body: String::new(),
                 x: state.x,
                 y: state.y,
                 orientation: state.orientation,
@@ -4448,6 +4450,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                             if visual.rotating_model.is_empty() {
                                 visual.rotating_model = std::mem::take(&mut visual.model);
                                 visual.bounded = true;
+                                visual.orientation =
+                                    content_pack::blockstate_orientation(visual.x, visual.y);
+                            } else {
+                                visual.overflow_body = std::mem::take(&mut visual.model);
                             }
                             overflowed += 1;
                             overflow
@@ -4593,11 +4599,15 @@ fn assign_block_display_carriers(
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
         for (state, definition) in registered.states.iter().zip(&mut block.states) {
             let visual = &mut definition.visual;
-            if !visual.bounded {
+            if !visual.bounded && visual.overflow_body.is_empty() {
                 continue;
             }
             let look = (
-                visual.rotating_model.clone(),
+                if visual.overflow_body.is_empty() {
+                    visual.rotating_model.clone()
+                } else {
+                    visual.overflow_body.clone()
+                },
                 visual.x,
                 visual.y,
                 visual.uvlock,
@@ -6049,6 +6059,63 @@ fn update_overlay_clip(overlay: &mut Overlay, clip: &str) {
     clip.clone_into(&mut overlay.clip);
 }
 
+fn remove_overlay(world: &World, overlay: &Overlay) {
+    world.remove_entity(overlay.entity.as_ref());
+    if let Some(body) = &overlay.body {
+        world.remove_entity(body.as_ref());
+    }
+}
+
+fn overlay_display(
+    world: &Arc<World>,
+    pos: BlockPos,
+    id: &str,
+    orientation: [f32; 4],
+    bounded: bool,
+    wall: Option<content_walls::WallSelector>,
+) -> Arc<ItemDisplayEntity> {
+    let y_offset = if bounded { 0.0 } else { 0.5 };
+    let center = Vector3::new(
+        f64::from(pos.0.x) + 0.5,
+        f64::from(pos.0.y) + y_offset,
+        f64::from(pos.0.z) + 0.5,
+    );
+    let entity = Entity::new(world.clone(), center, &EntityType::ITEM_DISPLAY);
+    entity.set_has_no_gravity(true);
+    let display = ItemDisplayEntity::transient(entity);
+    display.init_data_tracker();
+    let mut stack = ItemStack::new(1, &Item::PAPER);
+    stack.set_data_component(ItemModelImpl {
+        id: Cow::Owned(id.to_owned()),
+    });
+    // Both static bodies and rotating shafts represent exposed block geometry,
+    // but their display origins lie inside a potentially opaque carrier.
+    // Sample the surrounding world light rather than forcing full brightness.
+    let mut custom = NbtCompound::new();
+    custom.put_bool("moddedmc:display_light_exterior", true);
+    stack.set_data_component(CustomDataImpl::new(custom));
+    if let Some(wall) = wall {
+        stack.set_data_component(wall.component());
+        // Keep the wall render just outside the matching stock carrier.
+        display.display.set_scale(Vector3::new(
+            content_walls::WALL_OVERLAY_SCALE,
+            content_walls::WALL_OVERLAY_SCALE,
+            content_walls::WALL_OVERLAY_SCALE,
+        ));
+    }
+    display.set_item(stack);
+    display.display.set_right_rotation(orientation);
+    if bounded {
+        // Java anchors its culling box at the entity's lower Y.
+        display.display.set_translation(Vector3::new(0.0, 0.5, 0.0));
+        display.display.set_display_width(1.0);
+        display.display.set_display_height(1.0);
+        // New trackers receive the initial non-default metadata when they pair.
+        display.get_entity().synched_data.clear_dirty();
+    }
+    display
+}
+
 #[allow(clippy::too_many_lines)]
 fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     if world.players.load().is_empty() {
@@ -6056,7 +6123,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
             .get_mut(&world.uuid)
             .map_or_else(HashMap::new, |state| std::mem::take(&mut state.displays));
         for overlay in displays.into_values() {
-            world.remove_entity(overlay.entity.as_ref());
+            remove_overlay(world, &overlay);
         }
         return;
     }
@@ -6076,7 +6143,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
     displays.retain(|pos, overlay| {
         let keep = blocks.get(pos) == Some(&overlay.state);
         if !keep {
-            world.remove_entity(overlay.entity.as_ref());
+            remove_overlay(world, overlay);
         }
         keep
     });
@@ -6085,48 +6152,22 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
             continue;
         };
         let overlay = displays.entry(pos).or_insert_with(|| {
-            let y_offset = if model.bounded { 0.0 } else { 0.5 };
-            let center = Vector3::new(
-                f64::from(pos.0.x) + 0.5,
-                f64::from(pos.0.y) + y_offset,
-                f64::from(pos.0.z) + 0.5,
+            let display = overlay_display(
+                world,
+                pos,
+                &model.id,
+                model.orientation,
+                model.bounded,
+                model.wall,
             );
-            let entity = Entity::new(world.clone(), center, &EntityType::ITEM_DISPLAY);
-            entity.set_has_no_gravity(true);
-            let display = ItemDisplayEntity::transient(entity);
-            display.init_data_tracker();
-            let mut stack = ItemStack::new(1, &Item::PAPER);
-            stack.set_data_component(ItemModelImpl {
-                id: Cow::Owned(model.id.clone()),
+            let body = model.body.as_ref().map(|body| {
+                let display = overlay_display(world, pos, &body.id, body.orientation, true, None);
+                world.spawn_entity_non_save(display.clone());
+                display
             });
-            if model.bounded {
-                // The static model replaces a block's exterior, whereas the
-                // display entity is anchored inside its possibly opaque carrier.
-                let mut custom = NbtCompound::new();
-                custom.put_bool("moddedmc:display_light_exterior", true);
-                stack.set_data_component(CustomDataImpl::new(custom));
-            }
-            if let Some(wall) = model.wall {
-                stack.set_data_component(wall.component());
-                // Keep the wall render just outside the matching stock carrier.
-                display.display.set_scale(Vector3::new(
-                    content_walls::WALL_OVERLAY_SCALE,
-                    content_walls::WALL_OVERLAY_SCALE,
-                    content_walls::WALL_OVERLAY_SCALE,
-                ));
-            }
-            display.set_item(stack);
-            display.display.set_right_rotation(model.orientation);
-            if model.bounded {
-                // Java anchors its culling box at the entity's lower Y.
-                display.display.set_translation(Vector3::new(0.0, 0.5, 0.0));
-                display.display.set_display_width(1.0);
-                display.display.set_display_height(1.0);
-                // New trackers receive the initial non-default metadata when they pair.
-                display.get_entity().synched_data.clear_dirty();
-            }
             let mut overlay = Overlay {
                 entity: display,
+                body,
                 phase: 0.0,
                 state,
                 moving: true,
@@ -9670,6 +9711,7 @@ mod tests {
                     visual: crate::content_pack::StateAssets {
                         model: "test:block/glass".into(),
                         rotating_model: String::new(),
+                        overflow_body: String::new(),
                         x: 0,
                         y: 0,
                         orientation: [0.0, 0.0, 0.0, 1.0],
@@ -10014,9 +10056,14 @@ mod tests {
                     collision_callback: None,
                     visual: crate::content_pack::StateAssets {
                         model: format!("test:block/cube_{index}"),
-                        rotating_model: String::new(),
-                        x: 0,
-                        y: 0,
+                        rotating_model: if index % 2 == 0 {
+                            String::new()
+                        } else {
+                            "test:block/shaft".into()
+                        },
+                        overflow_body: String::new(),
+                        x: 90,
+                        y: 90,
                         orientation: [0.0, 0.0, 0.0, 1.0],
                         bounded: false,
                         uvlock: false,
@@ -10070,15 +10117,40 @@ mod tests {
         let displays: Vec<_> = blocks
             .iter()
             .zip(&carriers)
-            .filter(|((_, block), _)| block.states[0].visual.bounded)
+            .filter(|((_, block), _)| {
+                let visual = &block.states[0].visual;
+                visual.bounded || !visual.overflow_body.is_empty()
+            })
             .collect();
         assert!(!displays.is_empty(), "the test should overflow the pool");
         let overflow = *displays[0].1;
         for ((_, block), carrier) in &displays {
             let visual = &block.states[0].visual;
             assert_eq!(**carrier, overflow);
-            assert!(visual.model.is_empty() && visual.rotating_model.starts_with("test:block/"));
+            assert!(visual.model.is_empty());
+            if visual.bounded {
+                assert!(visual.rotating_model.starts_with("test:block/cube_"));
+                assert_eq!(
+                    visual.orientation,
+                    super::content_pack::blockstate_orientation(90, 90)
+                );
+                assert!(visual.overflow_body.is_empty());
+            } else {
+                assert_eq!(visual.rotating_model, "test:block/shaft");
+                assert!(visual.overflow_body.starts_with("test:block/cube_"));
+                assert_eq!(visual.orientation, [0.0, 0.0, 0.0, 1.0]);
+            }
         }
+        assert!(
+            displays
+                .iter()
+                .any(|((_, b), _)| b.states[0].visual.bounded)
+        );
+        assert!(
+            displays
+                .iter()
+                .any(|((_, b), _)| !b.states[0].visual.overflow_body.is_empty())
+        );
         let own: Vec<_> = carriers
             .iter()
             .filter(|&&carrier| carrier != overflow)
