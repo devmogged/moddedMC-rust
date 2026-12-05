@@ -3,12 +3,13 @@ use moddedmc_api::{
     content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
 };
 
-use crate::API;
+use crate::{API, shulkers};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Family {
     Barrel,
     Chest,
+    Shulker,
 }
 
 pub(crate) struct Storage {
@@ -92,6 +93,42 @@ pub(crate) const STORAGE: &[Storage] = &[
         132,
         Family::Chest,
     ),
+    Storage::new(
+        "sophisticatedstorage:shulker_box",
+        "Shulker Box",
+        27,
+        Family::Shulker,
+    ),
+    Storage::new(
+        "sophisticatedstorage:copper_shulker_box",
+        "Copper Shulker Box",
+        45,
+        Family::Shulker,
+    ),
+    Storage::new(
+        "sophisticatedstorage:iron_shulker_box",
+        "Iron Shulker Box",
+        54,
+        Family::Shulker,
+    ),
+    Storage::new(
+        "sophisticatedstorage:gold_shulker_box",
+        "Gold Shulker Box",
+        81,
+        Family::Shulker,
+    ),
+    Storage::new(
+        "sophisticatedstorage:diamond_shulker_box",
+        "Diamond Shulker Box",
+        108,
+        Family::Shulker,
+    ),
+    Storage::new(
+        "sophisticatedstorage:netherite_shulker_box",
+        "Netherite Shulker Box",
+        132,
+        Family::Shulker,
+    ),
 ];
 
 const CHEST_SHAPE: &[ShapeBox] = &[ShapeBox {
@@ -102,13 +139,13 @@ const CHEST_HARDNESS: f32 = 2.5;
 const NETHERITE_EXPLOSION_RESISTANCE: f32 = 1200.0;
 
 const HORIZONTAL: [(&str, i16); 4] = [("north", 0), ("east", 90), ("south", 180), ("west", 270)];
-const BARREL_FACES: [(&str, i16, i16); 6] = [
+pub(crate) const FACES: [(&str, i16, i16); 6] = [
+    ("down", 180, 0),
+    ("up", 0, 0),
     ("north", 90, 0),
-    ("east", 90, 90),
     ("south", 90, 180),
     ("west", 90, 270),
-    ("up", 0, 0),
-    ("down", 180, 0),
+    ("east", 90, 90),
 ];
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -121,19 +158,28 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 "sophisticatedstorage:block/chest",
                 CHEST_SHAPE,
             ),
+            Family::Shulker => (
+                "minecraft:shulker_box",
+                "sophisticatedstorage:block/shulker_box",
+                &[][..],
+            ),
         };
         let definitions: Vec<_> = match storage.family {
-            Family::Barrel => BARREL_FACES
-                .into_iter()
-                .map(|(face, x, y)| {
-                    (
-                        format!("facing={face}"),
-                        format!("minecraft:barrel[facing={face},open=false]"),
-                        x,
-                        y,
-                    )
-                })
-                .collect(),
+            Family::Barrel | Family::Shulker => if storage.family == Family::Barrel {
+                [2, 5, 3, 4, 1, 0].map(|index| FACES[index])
+            } else {
+                FACES
+            }
+            .into_iter()
+            .map(|(face, x, y)| {
+                let physical = if storage.family == Family::Barrel {
+                    format!("{template}[facing={face},open=false]")
+                } else {
+                    format!("{template}[facing={face}]")
+                };
+                (format!("facing={face}"), physical, x, y)
+            })
+            .collect(),
             Family::Chest => HORIZONTAL
                 .into_iter()
                 .flat_map(|(face, y)| {
@@ -188,6 +234,19 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 template,
             )?;
         }
+        if storage.family == Family::Shulker {
+            shulkers::set_item_defaults(reg, storage)?;
+            if storage.id == "sophisticatedstorage:netherite_shulker_box" {
+                physics.set(
+                    reg,
+                    storage.id,
+                    2.0,
+                    NETHERITE_EXPLOSION_RESISTANCE,
+                    false,
+                    template,
+                )?;
+            }
+        }
     }
     Ok(())
 }
@@ -209,6 +268,10 @@ fn place(p: Placement<'_>) -> Option<u32> {
     let storage = storage(p.state)?;
     let properties = match storage.family {
         Family::Barrel => format!("facing={}", barrel_face(p.yaw, p.pitch)),
+        Family::Shulker => {
+            // The placement hook reports the face toward the supporting block.
+            format!("facing={}", FACES.get(usize::from(p.face ^ 1))?.0)
+        }
         Family::Chest => {
             let index = ((p.yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize;
             let wet = p.world.fluid_id(p.position)?.as_str() == "minecraft:water";
