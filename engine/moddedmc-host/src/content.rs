@@ -10051,7 +10051,7 @@ mod tests {
             collision_callback: None,
             visual: crate::content_pack::StateAssets {
                 model: format!("test:block/cube_{index}"),
-                rotating_model: if index % 2 == 0 {
+                rotating_model: if index.is_multiple_of(2) {
                     String::new()
                 } else {
                     "test:block/shaft".into()
