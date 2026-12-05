@@ -465,6 +465,49 @@ mod tests {
     const A: &str = "00000000000000000000000000000001";
     const B: &str = "fc000000000000000000000000000001";
 
+    #[test]
+    fn native_frame_claim_visibility_survives_reload_and_missing_shards_fail_closed() {
+        let mut store = Memory::default();
+        let native = crate::state::NativeSite {
+            uuid: A.into(),
+            family: "frame".into(),
+        };
+        let container = native.container();
+        let index = shard_for(&container).unwrap();
+        assert_eq!(
+            native_claimed(&store, index, &container, [1; 16]),
+            Some(false)
+        );
+        let mut shard = load_or_init(&mut store, index).unwrap();
+        let stack = vec![1, 2, 3];
+        let id = shard
+            .archive
+            .open_native(&native, [1; 16], MAX_ID, || Some(vec![Some(stack.clone())]))
+            .unwrap();
+        let record = shard.archive.get_mut(id, [1; 16]).unwrap();
+        assert!(
+            record
+                .replace_if_matches([Some(&[9][..])].into_iter(), [None].into_iter())
+                .is_none()
+        );
+        record
+            .replace_if_matches([Some(stack.as_slice())].into_iter(), [None].into_iter())
+            .unwrap();
+        assert!(store.write(index, &shard.encode().unwrap()));
+        assert_eq!(
+            native_claimed(&store, index, &container, [1; 16]),
+            Some(true)
+        );
+        assert_eq!(
+            native_claimed(&store, index, &container, [2; 16]),
+            Some(false)
+        );
+        let reloaded = read_initialized(&store, index).unwrap();
+        assert_eq!(reloaded.archive.get(id, [1; 16]).unwrap().slots(), [None]);
+        store.shards.remove(&index);
+        assert_eq!(native_claimed(&store, index, &container, [1; 16]), None);
+    }
+
     fn fixture() -> (Memory, i64, i64, i64) {
         let mut legacy = Archive::default();
         let a = legacy

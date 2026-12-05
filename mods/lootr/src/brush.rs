@@ -114,11 +114,56 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
             Some(snapshot.incarnation),
         )?;
         PROGRESS.lock().ok()?.remove(&target);
-        if claimed && !ctx.creative {
-            if let Some(worn) = runtime.api.stacks.damage(stack, 1) {
-                ctx.stack.write(&worn);
-            }
+        if claimed
+            && !ctx.creative
+            && let Some(worn) = runtime.api.stacks.damage(stack, 1)
+        {
+            ctx.stack.write(&worn);
         }
     }
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_is_independent_and_expires() {
+        let target = Target {
+            dimension: "minecraft:overworld".into(),
+            position: [1, 64, 2],
+            incarnation: 1,
+            player: [1; 16],
+        };
+        let other = Target {
+            player: [2; 16],
+            ..target.clone()
+        };
+        let replacement = Target {
+            incarnation: 2,
+            ..target.clone()
+        };
+        let mut progress = HashMap::<Target, Progress>::new();
+        let mut advance = |key: Target, now: i64| {
+            progress
+                .entry(key)
+                .or_insert(Progress {
+                    hits: 0,
+                    last: now - INTERVAL,
+                })
+                .advance(now)
+        };
+        assert!(!advance(target.clone(), 0));
+        assert!(!advance(target.clone(), 1));
+        assert!(!advance(target.clone(), 10));
+        assert!(!advance(other.clone(), 10));
+        assert!(!advance(target.clone(), 20));
+        assert!(!advance(replacement, 20));
+        assert!(advance(target, 30));
+        assert!(!advance(other.clone(), 111));
+        assert!(!advance(other.clone(), 121));
+        assert!(!advance(other.clone(), 131));
+        assert!(advance(other, 141));
+    }
 }
