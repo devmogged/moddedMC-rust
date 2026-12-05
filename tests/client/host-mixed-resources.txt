@@ -5,6 +5,9 @@ start
 cmd difficulty peaceful
 cmd fill 0 149 0 8 149 4 minecraft:stone
 cmd fill 0 150 0 8 152 4 minecraft:air
+cmd setblock 5 150 2 minecraft:stone
+cmd time set noon
+cmd weather clear
 cmd setblock 1 150 1 mixed_resource_probe:ledger
 cmd data merge block 1 150 1 {ItemsCount:10,Fluid:2000}
 cmd setblock 1 150 2 mixed_resource_probe:ledger
@@ -60,7 +63,7 @@ client-step 20 screen_key {"key":"enter"}
 expect mixed resource probe tag=4 passed=true
 cmd execute if block 5 150 3 minecraft:water_cauldron[level=1]
 expect Test passed
-client camera {"pos":[5.5,150,1.5],"yaw":0,"pitch":40}
+client camera {"pos":[5.5,151,2.5],"yaw":0,"pitch":65}
 client look_at {"pos":[5.5,150.5,3.5]}
 client screenshot {"name":"mixed-filled-cauldron","wait_chunks":false}
 client open_screen {"screen":"chat"}
