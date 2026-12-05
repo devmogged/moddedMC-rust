@@ -1,3 +1,5 @@
+mod field;
+
 use std::{collections::HashMap, sync::OnceLock};
 
 use fastnbt::Value;
@@ -171,6 +173,7 @@ fn properties(face: &Face, powered: bool) -> String {
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     for extension in [
+        WorldExtension::Dimension,
         WorldExtension::NeighborSignal,
         WorldExtension::CompareState,
         WorldExtension::ContentEntityTransaction,
@@ -186,7 +189,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
-    Ok(())
+    field::require()
 }
 
 pub(crate) fn register(
@@ -326,6 +329,7 @@ fn tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
             });
         }
     }
+    field::tick(world, events);
 }
 
 fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
