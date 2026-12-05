@@ -459,9 +459,11 @@ Do not report any tests run until their actual output is inspected.
   balance, rather than preferring the chest like the Java code. This
   prevents charging a second time after a journaled debit and interrupted
   visit; the completed debit is already recorded in the recruit's credit.
-  A temporary native viewer opens single chests for 30 ticks, using
+  A temporary native viewer opens chests (both halves for double chests) for 30 ticks, using
   Pumpkin's lid, sound and trapped-chest signal lifecycle without a menu.
   Overlapping visits extend the lease; older hosts omit the presentation.
+  Double chest logical slots resolve to the physical right or left half for
+  the journaled debit, and both halves must pass the owner's claim check.
 - Direct owner feeding now accepts native food components instead of only
   bread and cooked beef, excluding the restart-time `FoodBlackList` string
   array in `server.json` (defaults: poisonous potato, spider eye and pufferfish).

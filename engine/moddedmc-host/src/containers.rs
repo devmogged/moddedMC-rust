@@ -945,6 +945,35 @@ unsafe extern "C" fn furnace_heat(
 // might now refer to another chest.
 static CHEST_VIEWERS: Mutex<Vec<(Arc<dyn Inventory>, u16)>> = Mutex::new(Vec::new());
 
+// Resolve only loaded, reciprocal native chest halves, in vanilla RIGHT/LEFT order.
+fn chest_positions(world: &World, pos: BlockPos) -> Option<Vec<BlockPos>> {
+    let state = world.get_block_state_id_if_loaded(&pos)?;
+    let block = Block::from_state_id(state);
+    if block.id != Block::CHEST.id && block.id != Block::TRAPPED_CHEST.id {
+        return None;
+    }
+    let props = ChestLikeProperties::from_state_id(state);
+    let (direction, opposite) = match props.r#type {
+        ChestType::Single => return Some(vec![pos]),
+        ChestType::Left => (props.facing.rotate_clockwise(), ChestType::Right),
+        ChestType::Right => (props.facing.rotate_counter_clockwise(), ChestType::Left),
+    };
+    let other = pos.offset(direction.to_offset());
+    let other_state = world.get_block_state_id_if_loaded(&other)?;
+    if Block::from_state_id(other_state).id != block.id {
+        return None;
+    }
+    let other_props = ChestLikeProperties::from_state_id(other_state);
+    if other_props.facing != props.facing || other_props.r#type != opposite {
+        return None;
+    }
+    Some(if props.r#type == ChestType::Right {
+        vec![pos, other]
+    } else {
+        vec![other, pos]
+    })
+}
+
 unsafe extern "C" fn open_chest_for(raw: WorldRef, position: Pos, ticks: u16) -> bool {
     if ticks == 0 || ticks > 200 {
         return false;
@@ -953,34 +982,38 @@ unsafe extern "C" fn open_chest_for(raw: WorldRef, position: Pos, ticks: u16) ->
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };
-    let pos = block_pos(position);
-    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+    let Some(positions) = chest_positions(world, block_pos(position)) else {
         return false;
     };
-    let block = Block::from_state_id(state);
-    if (block.id != Block::CHEST.id && block.id != Block::TRAPPED_CHEST.id)
-        || ChestLikeProperties::from_state_id(state).r#type != ChestType::Single
-    {
-        return false;
-    }
-    let Some(inventory) = world
-        .get_block_entity(&pos)
-        .and_then(|entity| entity.get_container())
+    let Some(inventories) = positions
+        .iter()
+        .map(|pos| world.get_block_entity(pos)?.get_container())
+        .collect::<Option<Vec<_>>>()
     else {
         return false;
     };
     let mut viewers = crate::lock(&CHEST_VIEWERS);
-    if let Some((_, remaining)) = viewers
-        .iter_mut()
-        .find(|(existing, _)| Arc::ptr_eq(existing, &inventory))
-    {
-        *remaining = (*remaining).max(ticks);
-    } else {
-        if viewers.len() >= 4096 {
-            return false;
+    let new_count = inventories
+        .iter()
+        .filter(|inventory| {
+            !viewers
+                .iter()
+                .any(|(existing, _)| Arc::ptr_eq(existing, inventory))
+        })
+        .count();
+    if viewers.len() + new_count > 4096 {
+        return false;
+    }
+    for inventory in inventories {
+        if let Some((_, remaining)) = viewers
+            .iter_mut()
+            .find(|(existing, _)| Arc::ptr_eq(existing, &inventory))
+        {
+            *remaining = (*remaining).max(ticks);
+        } else {
+            inventory.on_open();
+            viewers.push((inventory, ticks));
         }
-        inventory.on_open();
-        viewers.push((inventory, ticks));
     }
     true
 }

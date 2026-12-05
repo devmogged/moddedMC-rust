@@ -179,10 +179,10 @@ impl Storage for PairStorage<'_, '_, '_> {
     }
 }
 
-/// Both entity lifecycle/mutation fences are already held by journal_state.
+/// Both entity lifecycle/mutation fences are already held by `journal_state`.
 pub(super) fn commit(
     mob: &mut LiveEntityStorage<'_, '_>,
-    edit: Edit,
+    edit: &Edit,
     source: &dyn EntityBase,
     slot: u32,
     expected: &ItemStack,

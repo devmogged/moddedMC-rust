@@ -2694,7 +2694,7 @@ fn journal_state(
             stack,
             amount,
         } => {
-            if !entity_container::commit(&mut storage, edit, source, slot, &stack, amount) {
+            if !entity_container::commit(&mut storage, &edit, source, slot, &stack, amount) {
                 return None;
             }
         }

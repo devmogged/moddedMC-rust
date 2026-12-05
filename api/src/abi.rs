@@ -3864,7 +3864,7 @@ pub struct ContainersV1 {
     /// Read at most MAX_CONTAINER_PAGE_SLOTS logical slots, emitting occupied
     /// slot IDs and complete saved stacks. Returns the next slot, or -1 if unavailable.
     pub page: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u32, Sink) -> i32,
-    /// Keep a loaded native single chest open for a bounded number of game ticks.
+    /// Keep a loaded native chest (including both valid double-chest halves) open for bounded game ticks.
     pub open_chest_for: unsafe extern "C" fn(WorldRef, Pos, u16) -> bool,
 }
 

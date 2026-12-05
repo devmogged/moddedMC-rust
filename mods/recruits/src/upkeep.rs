@@ -216,6 +216,66 @@ fn native_container(world: World<'_>, pos: Pos) -> bool {
     })
 }
 
+// A double chest exposes both halves through the native container interface.
+// Fail closed if either half is unavailable or outside the owner's access.
+fn block_upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> bool {
+    if !claim_protection::upkeep_allowed(world, owner, pos) {
+        return false;
+    }
+    let Some(content) = crate::CONTENT.get() else {
+        return false;
+    };
+    let mut state = [0];
+    if !world.read(&[pos], &mut state) {
+        return false;
+    }
+    let Some(description) = content.describe_state(state[0]) else {
+        return false;
+    };
+    let Some((id, properties)) = description.split_once('[') else {
+        return true;
+    };
+    if !matches!(id, "minecraft:chest" | "minecraft:trapped_chest") {
+        return true;
+    }
+    let property = |key: &str| {
+        properties
+            .trim_end_matches(']')
+            .split(',')
+            .find_map(|pair| {
+                let (name, value) = pair.split_once('=')?;
+                (name == key).then_some(value)
+            })
+    };
+    let (dx, dz) = match property("facing") {
+        Some("north") => (1, 0),
+        Some("east") => (0, 1),
+        Some("south") => (-1, 0),
+        Some("west") => (0, -1),
+        _ => return false,
+    };
+    let sign = match property("type") {
+        Some("single") => return true,
+        Some("left") => 1,
+        Some("right") => -1,
+        _ => return false,
+    };
+    let other = Pos {
+        x: pos.x + dx * sign,
+        y: pos.y,
+        z: pos.z + dz * sign,
+    };
+    claim_protection::upkeep_allowed(world, owner, other) && world.read(&[other], &mut state)
+}
+
+fn target_allowed(world: World<'_>, owner: [u8; 16], target: &Upkeep, location: [f64; 3]) -> bool {
+    if target.entity.is_some() {
+        claim_protection::upkeep_allowed(world, owner, block_at(location))
+    } else {
+        block_upkeep_allowed(world, owner, target.position)
+    }
+}
+
 /// Recheck the commander's source at the first waypoint before sharing it.
 pub(crate) fn commander_target(
     world: World<'_>,
@@ -225,7 +285,7 @@ pub(crate) fn commander_target(
 ) -> Option<Upkeep> {
     let location = target_position(world, target)?;
     if distance(at, location) >= 5000.0
-        || !claim_protection::upkeep_allowed(world, owner, block_at(location))
+        || !target_allowed(world, owner, target, location)
         || (target.entity.is_none() && !native_container(world, target.position))
     {
         return None;
@@ -290,7 +350,7 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
             let target = if let Some(position) = pos {
                 if distance(at, center(position)) > 10000.0
                     || !native_container(world, position)
-                    || !claim_protection::upkeep_allowed(world, owner, position)
+                    || !block_upkeep_allowed(world, owner, position)
                 {
                     return None;
                 }
@@ -402,9 +462,9 @@ pub fn advance(world: World<'_>, mob: Entity<'_>) {
     };
     if target_position(world, upkeep).is_none_or(|location| {
         distance(at, location) > 10000.0
-            || state.owner.is_none_or(|owner| {
-                !claim_protection::upkeep_allowed(world, owner, block_at(location))
-            })
+            || state
+                .owner
+                .is_none_or(|owner| !target_allowed(world, owner, upkeep, location))
     }) {
         let message = if upkeep.entity.is_some() {
             "Cannot reach the assigned upkeep entity"
@@ -441,7 +501,7 @@ pub(crate) fn needs_visit(world: World<'_>, mob: Entity<'_>, state: &Recruit) ->
         && target_position(world, target).is_some_and(|location| {
             mob.view()
                 .is_some_and(|v| distance(v.position, location) <= 10000.0)
-                && claim_protection::upkeep_allowed(world, owner, block_at(location))
+                && target_allowed(world, owner, target, location)
         })
 }
 
