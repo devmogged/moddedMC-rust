@@ -1510,6 +1510,16 @@ pub struct ContentItemDefinition {
     pub model: Str,
 }
 
+/// Client-only integer gauge backed by a synchronized custom-data field.
+#[repr(C)]
+pub struct ItemGaugeDefinition {
+    pub data_key: Str,
+    pub capacity: i32,
+    pub bar_color: u32,
+    pub text_color: u32,
+    pub unit: Str,
+}
+
 #[repr(C)]
 pub struct ItemsV1 {
     pub size: usize,
@@ -1521,6 +1531,9 @@ pub struct ItemsV1 {
     /// Set native ranged behavior for a staged bow or crossbow carrier.
     pub ranged_profile:
         unsafe extern "C" fn(reg: Reg, item: Str, pull_ticks: i32, projectile_speed: f32) -> i32,
+    /// Publish a presentation-only gauge for an already staged standalone item.
+    pub item_gauge:
+        unsafe extern "C" fn(reg: Reg, item: Str, definition: *const ItemGaugeDefinition) -> i32,
 }
 
 pub const ITEMS_V1_BASE_SIZE: usize = std::mem::offset_of!(ItemsV1, item_durability);

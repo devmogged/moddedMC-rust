@@ -216,6 +216,7 @@ mod tests {
                 &[ItemAssets {
                     id: "disc_fixture:machine".into(),
                     model: "minecraft:item/paper".into(),
+                    gauge: None,
                 }],
             )
             .and_then(|()| pack.jukebox_assets(std::slice::from_ref(&root)));

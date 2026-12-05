@@ -129,6 +129,33 @@ pub struct BlockAssets {
 pub struct ItemAssets {
     pub id: String,
     pub model: String,
+    pub gauge: Option<ItemGauge>,
+}
+
+/// A pack declaration, never an authoritative item component.
+#[derive(serde::Serialize)]
+pub struct ItemGauge {
+    pub data_key: String,
+    pub capacity: i32,
+    pub bar_color: u32,
+    pub text_color: u32,
+    pub unit: String,
+}
+
+impl ItemGauge {
+    pub fn valid(&self) -> bool {
+        !self.data_key.is_empty()
+            && self.data_key.len() <= 128
+            && self
+                .data_key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
+            && self.capacity > 0
+            && self.bar_color <= 0xffffff
+            && self.text_color <= 0xffffff
+            && self.unit.len() <= 16
+            && !self.unit.chars().any(char::is_control)
+    }
 }
 
 /// Opt-in client presentation of an item carrying a block-position anchor.
@@ -1605,6 +1632,7 @@ impl Pack {
     }
 
     fn standalone_items(&mut self, items: &[ItemAssets]) -> io::Result<()> {
+        let mut gauges = BTreeMap::new();
         for item in items {
             if let Some((namespace, path)) = item.id.split_once(':') {
                 self.item(
@@ -1614,7 +1642,16 @@ impl Pack {
                 self.rig(namespace, path);
                 self.mesh(namespace, path);
                 self.measurement_tool(namespace, path)?;
+                if let Some(gauge) = &item.gauge {
+                    gauges.insert(&item.id, gauge);
+                }
             }
+        }
+        if !gauges.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/item_gauges.json",
+                &serde_json::to_value(gauges)?,
+            )?;
         }
         Ok(())
     }
@@ -2719,6 +2756,49 @@ const PLACEHOLDER_PNG: &[u8] = &[
 ];
 
 #[cfg(test)]
+mod item_gauge_tests {
+    use super::{ItemAssets, ItemGauge, Pack, json};
+
+    #[test]
+    fn generated_gauge_catalog_preserves_configured_capacity_and_opt_in() -> std::io::Result<()> {
+        let mut gauge = ItemGauge {
+            data_key: "energy".into(),
+            capacity: 1800,
+            bar_color: 0x00bfff,
+            text_color: 0x55ffff,
+            unit: "⚡".into(),
+        };
+        assert!(gauge.valid());
+        gauge.capacity = 0;
+        assert!(!gauge.valid());
+        gauge.capacity = 1800;
+        let mut pack = Pack::default();
+        pack.standalone_items(&[
+            ItemAssets {
+                id: "fixture:charge".into(),
+                model: "minecraft:item/paper".into(),
+                gauge: Some(gauge),
+            },
+            ItemAssets {
+                id: "fixture:ordinary".into(),
+                model: "minecraft:item/paper".into(),
+                gauge: None,
+            },
+        ])?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&pack.files["assets/moddedmc/moddedmc/item_gauges.json"])?;
+        assert_eq!(
+            value,
+            json!({"fixture:charge": {
+                "data_key": "energy", "capacity": 1800, "bar_color": 49151,
+                "text_color": 5636095, "unit": "⚡"
+            }})
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 mod face_uv_tests {
     use super::{fit_face_uvs, json};
 
@@ -3141,6 +3221,7 @@ mod sound_volume_tests {
             &[ItemAssets {
                 id: format!("{namespace}:machine"),
                 model: "minecraft:item/paper".into(),
+                gauge: None,
             }],
         );
         ASSET_ROOTS
@@ -3179,6 +3260,7 @@ mod sound_volume_tests {
             &[ItemAssets {
                 id: format!("{namespace}:machine"),
                 model: "minecraft:item/paper".into(),
+                gauge: None,
             }],
         );
         ASSET_ROOTS
