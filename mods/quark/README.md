@@ -1108,6 +1108,23 @@ for nine successful 256-chunk probes against the pre-change engine and the
 candidate with the rule disabled/enabled. The probes found no clear
 regression at their polling resolution.
 
+## Ladders
+
+`VariantLaddersModule` registers Zeta's ten non-oak vanilla wood variants.
+`IndustrialPaletteModule` adds the iron ladder with metal break, place and hit
+sounds and ladder step and fall sounds. Each variant uses the native ladder's
+four facings, waterlogging, backing-block checks and climbing. The wood
+variants keep the ladder material and use their plank sounds. Overworld wood
+variants burn for 300 ticks. The release recipes include the four-ladder oak
+alternative for the vanilla item. The vanilla `Oak Ladder` rename and the
+ancient, azalea and blossom woodset ladders remain open.
+
+`quark-ladders.txt` passed on engine `d5dc22ff5f3a`: four spruce ladders from
+the released recipe, wet spruce and dry iron placement, mining and climbable
+tags, spruce fuel at 300 ticks, crimson/warped/iron fuel controls, both placed
+states after restart, and one exact ladder drop each when backing blocks were
+removed. MMC SHA-256 `F4DC633B7807F714085B94FABBD8C159340944195991189FA7309AC9D883ACAD`.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
