@@ -2,6 +2,7 @@
 seed 1795489417605656088
 area -5 145 -5 8 155 8
 gamerules deterministic
+properties save-player-data=true
 start
 cmd difficulty peaceful
 cmd time set noon
@@ -33,9 +34,12 @@ expect following entity data: "ClientLoop"
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_contents[0].item.count
 expect following entity data: 11
 client open_screen {"screen":"inventory"}
-client read_screen
-client assert_result {"pointer":"/slots/36/item","equals":"create:cardboard_package_10x8"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Cardboard Package"}
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect following entity data: "create:cardboard_package_10x8"
 client screenshot {"name":"chain-loop-package-inventory"}
 client close_screen
 client screenshot {"name":"chain-loop-package-after","hide_hud":true}
@@ -50,6 +54,12 @@ cmd data get block 0 150 0 LoopingPackages
 expect following block data: \[\]
 cmd clear TestClient create:cardboard_package_10x8 0
 expect Found 1 matching item
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_address
+expect following entity data: "ClientLoop"
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_contents[0].item.count
+expect following entity data: 11
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:package".package_contents[0].item.id
+expect following entity data: "minecraft:emerald"
 client screenshot {"name":"chain-loop-package-restart","hide_hud":true}
 client assert_no_render_errors
 stop
