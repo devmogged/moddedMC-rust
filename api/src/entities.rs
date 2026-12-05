@@ -1612,6 +1612,22 @@ impl crate::Player<'_> {
         }
     }
 
+    /// Resolve the player's current named permission, including explicit server grants.
+    pub fn has_named_permission(&self, name: &str) -> Option<bool> {
+        let api = TABLE.get()?.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            player_has_named_permission
+        ))?;
+        // SAFETY: checked field, callback-scoped player and borrowed name.
+        match unsafe {
+            ((&raw const (*api).player_has_named_permission).read())(self.raw, abi::Str::from(name))
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Borrow the current world and player entity while handling a player callback.
     /// Requires `EntitiesExtension::Player`, and `None` until both [`require`] and
     /// [`crate::content::require`] have succeeded.

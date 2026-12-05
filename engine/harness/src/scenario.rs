@@ -68,22 +68,23 @@ pub struct Allow {
     pub line: usize,
 }
 
-/// A file copied into the isolated world before the server first starts.
-pub struct WorldFile {
+/// A file copied into the isolated server before it first starts.
+pub struct ServerFixture {
     /// Relative to the scenario file until the runner resolves it.
     pub source: PathBuf,
-    /// Relative to the world directory.
+    pub root: &'static str,
+    /// Relative to the fixture's world or config directory.
     pub dest: PathBuf,
 }
 
-const MAX_WORLD_FILES: usize = 16;
+const MAX_SERVER_FIXTURES: usize = 16;
 
 pub struct Scenario {
     pub seed: i64,
     pub area: Area,
     pub properties: BTreeMap<String, String>,
     pub ids: BTreeMap<String, String>,
-    pub world_files: Vec<WorldFile>,
+    pub server_fixtures: Vec<ServerFixture>,
     pub steps: Vec<Step>,
     pub allows: Vec<Allow>,
 }
@@ -95,7 +96,7 @@ struct Parser {
     area: Option<Area>,
     properties: BTreeMap<String, String>,
     ids: BTreeMap<String, String>,
-    world_files: Vec<WorldFile>,
+    server_fixtures: Vec<ServerFixture>,
     explicit_rules: bool,
     started: bool,
     stopped: bool,
@@ -145,7 +146,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         area: parser.area.ok_or("scenario requires an area")?,
         properties: parser.properties,
         ids: parser.ids,
-        world_files: parser.world_files,
+        server_fixtures: parser.server_fixtures,
         steps: parser.steps,
         allows: parser.allows,
     })
@@ -263,21 +264,30 @@ impl Parser {
                 }
                 self.ids.insert(subject.into(), reference.into());
             }
-            "world-file" if self.client_mode => {
+            "world-file" | "config-file" if self.client_mode => {
+                let root = if verb == "world-file" {
+                    "world"
+                } else {
+                    "config"
+                };
                 let (source, dest) = split(rest);
-                let dest = relative_path(dest).ok_or(
-                    "world-file requires a source and a relative destination inside the world",
-                )?;
+                let dest = relative_path(dest).ok_or_else(|| {
+                    format!("{verb} requires a relative destination inside {root}")
+                })?;
                 if source.is_empty()
-                    || self.world_files.len() == MAX_WORLD_FILES
-                    || self.world_files.iter().any(|file| file.dest == dest)
+                    || self.server_fixtures.len() == MAX_SERVER_FIXTURES
+                    || self
+                        .server_fixtures
+                        .iter()
+                        .any(|file| file.root == root && file.dest == dest)
                 {
                     return Err(format!(
-                        "world-file needs a source, a unique destination and at most {MAX_WORLD_FILES} files"
+                        "{verb} needs a source, a unique destination and at most {MAX_SERVER_FIXTURES} fixture files"
                     ));
                 }
-                self.world_files.push(WorldFile {
+                self.server_fixtures.push(ServerFixture {
                     source: source.into(),
+                    root,
                     dest,
                 });
             }
@@ -791,7 +801,7 @@ mod client_tests {
     }
 
     #[test]
-    fn world_files_stay_inside_the_world() {
+    fn server_fixtures_stay_inside_their_directory() {
         let scenario = |line: &str| {
             format!(
                 "{line}\narea 0 -64 0 0 319 0\nstart\nclient join\nclient assert_model {{\"pos\":[0,64,0],\"expected\":\"minecraft:block/stone\"}}\nstop\n"
@@ -800,15 +810,27 @@ mod client_tests {
         let parsed = parse_client(&scenario(
             "world-file ../fixtures/seed.dat moddedmc/registry.dat",
         ));
-        assert!(parsed.is_ok_and(|s| s.world_files[0].dest.ends_with("registry.dat")));
+        assert!(parsed.is_ok_and(|s| {
+            let fixture = &s.server_fixtures[0];
+            fixture.root == "world" && fixture.dest.ends_with("registry.dat")
+        }));
+        let parsed = parse_client(&scenario(
+            "config-file ../fixtures/settings.toml port/settings.toml",
+        ));
+        assert!(parsed.is_ok_and(|s| {
+            let fixture = &s.server_fixtures[0];
+            fixture.root == "config" && fixture.dest.ends_with("port/settings.toml")
+        }));
         for dest in [
             "../registry.dat",
             "/registry.dat",
             "moddedmc//registry.dat",
             "a\\b",
         ] {
-            let source = scenario(&format!("world-file ../fixtures/seed.dat {dest}"));
-            assert!(parse_client(&source).is_err(), "{dest} must be rejected");
+            for verb in ["world-file", "config-file"] {
+                let source = scenario(&format!("{verb} ../fixtures/seed.dat {dest}"));
+                assert!(parse_client(&source).is_err(), "{dest} must be rejected");
+            }
         }
         let headless = "area 0 -64 0 0 319 0\nstart\nprobe time query gametime\nstop\n";
         assert!(parse(headless).is_ok());
