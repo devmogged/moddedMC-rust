@@ -438,8 +438,16 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   two guards, two full and two fractional segments, exact tangent positions
   on reversal, reconstruction after restart and complete break cleanup.
   The generated pack contains the models and released guard texture. The
-  guard is a cuboid approximation of the OBJ; UV scrolling and real-client
-  visual verification remain pending.
+  guard is a cuboid approximation of the OBJ. The real-client fixture
+  `tests/client/create-logistics-chain-spans.txt` passes 97/97 with archive
+  SHA-256 `C1287D12E67D9BA186C6B9054B4C7F8ECF9E3A95F2221413AEEDF266208536DB`
+  and integrated server `D4F8CC0D5588B3630295DFABFFB4745D36017151F8CEB6546C1CAA3C490601AE`.
+  Both guards extract skylight 15 before and after restart and disappear
+  with the strands on disconnection. Four inspected captures show textured
+  frames and guard edges; the wheel/shaft OBJ geometry is missing and the
+  guard is approximate. Exact geometry awaits the shared #926 path; UV
+  scrolling and sloped real-client verification remain open.
+  Report: `cache/70-chain-guard-light-v1/117cbd3ac0981a04d628c9b06cd0d70b/run-000001a244dc0e0f-4f5c352b5125470c9d648011cc7f050b/report.json`.
   Server-owned chain riding follows release strand and loop geometry, motor
   speed and direction, and releases on sneak, loss of a rideable item or link.
   `create-logistics-chain-riding.txt` passed fresh/restart on SHA-256

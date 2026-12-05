@@ -338,8 +338,13 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   Compare both rendered chain strands and endpoint guards, including a sloped
   connection, motor reversal and removal. The server-side span/guard geometry,
   restart reconstruction and cleanup are scenario-verified. The guard uses a
-  cuboid approximation of the released OBJ; scrolling chain UVs and real
-  graphical verification remain pending. Ride a straight strand with a wrench,
+  cuboid approximation of the released OBJ. The horizontal
+  [real-client fixture](../tests/client/create-logistics-chain-spans.txt)
+  passes 97/97: both guards sample skylight 15 before/after restart, both
+  strands reverse, and disconnection clears the spans and guards. Four
+  screenshots inspected; wheel/shaft OBJ geometry and exact guard shape
+  remain open (#926), as do scrolling UVs and sloped client checks.
+  Ride a straight strand with a wrench,
   stop and reverse the motor, sneak to dismount, then remount after restart
   and replace the wrench; the server-side bot scenario passes these checks.
   Direct endpoint wrench mounting, stopped-loop package placement, exposed-loop
