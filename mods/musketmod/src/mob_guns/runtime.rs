@@ -394,13 +394,21 @@ fn tick(
         .equipment
         .living_use_state(mob)
         .and_then(|state| state.main_hand);
-    let using_item = hand.is_some() && active.reload.is_some();
+    // RangedGunAttackGoal.isLoading observes any active use, while only our
+    // own reload may be released by the gun goal. A ready gun in the other
+    // hand remains ready, even if a different item is being used.
+    let using_item = hand.is_some();
+    let using_gun = active
+        .reload
+        .as_ref()
+        .is_some_and(|reload| reload.matches(hand, &gun));
     let decision = active.goal.tick(Tick {
         distance: distance as f32,
         visible: host.ai.can_see(mob, target),
         loaded: gun.loaded,
-        ready: gun.loaded && !using_item,
+        ready: gun.loaded && !using_gun,
         using_item,
+        using_gun,
         hard: world.difficulty() == Some(content::Difficulty::Hard),
         path_delay: 20 + (21.0 * ballistics::random_unit(&mut active.seed)) as u16,
         ready_delay_roll: (20.0 * ballistics::random_unit(&mut active.seed)) as u8,
