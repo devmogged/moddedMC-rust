@@ -1152,7 +1152,34 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     suppress: suppress_loot,
     select_default: select_default_loot,
     killer_looting_bonus: register_killer_looting_bonus,
+    append_death: append_death_loot,
 };
+
+unsafe extern "C" fn append_death_loot(raw: EntityRef, table: Str) -> bool {
+    // SAFETY: the entity and table id are borrowed for this callback.
+    let (Some(base), table) = ((unsafe { entity(raw) }), unsafe { table.str() }) else {
+        return false;
+    };
+    let (Some(mob), Some(kind)) = (base.get_mob(), registered_kind(base)) else {
+        return false;
+    };
+    if !crate::mob_ai::in_death_callback(base.get_entity().entity_id)
+        || !crate::valid_id(table)
+        || table.split_once(':').map(|(ns, _)| ns) != kind.split_once(':').map(|(ns, _)| ns)
+    {
+        return false;
+    }
+    let mut extra = mob
+        .get_mob_entity()
+        .extra_death_loot_tables
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if extra.len() >= 16 || extra.iter().any(|id| id == table) {
+        return false;
+    }
+    extra.push(table.to_owned());
+    true
+}
 
 unsafe extern "C" fn register_killer_looting_bonus(reg: Reg, kind: Str, bonus: u32) -> i32 {
     // SAFETY: the registration and kind are borrowed for this callback.

@@ -1315,6 +1315,9 @@ pub fn feed_particles(world: World<'_>, mob: Entity<'_>, happy: bool) {
 
 pub fn death(world: World<'_>, mob: Entity<'_>) {
     crate::dragon_loot::select_death_loot(mob);
+    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:moop") {
+        crate::moop::death(mob);
+    }
     crate::rider_actions::clear_flight_movement(mob);
     crate::combat_nulljaw::death(world, mob);
     if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:ignivorus") {
@@ -1463,6 +1466,20 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         return;
     };
     if crate::combat::flexing(mob) {
+        if let Some(
+            kind @ (crate::CINDERVANE | "saintsdragons:raevyx" | "saintsdragons:ignivorus"),
+        ) = mobs.kind(mob)
+        {
+            crate::rider_flight::hold_locked(
+                kind,
+                mob.id(),
+                rider.id(),
+                tick_count(),
+                view.on_ground,
+                mob.water_contact()
+                    .is_some_and(|(water, _, lava)| water || lava),
+            );
+        }
         mob.change(&EntityChange {
             mask: SET_MOTION,
             motion: [0.0; 3],
@@ -1535,6 +1552,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     if locked {
         if mobs.kind(mob) == Some("saintsdragons:raevyx") {
             crate::rider_flight::hold_locked(
+                "saintsdragons:raevyx",
                 mob.id(),
                 rider.id(),
                 tick_count(),
@@ -1591,6 +1609,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         if locked {
             // Keep the explicit flight state through ability movement locks.
             crate::rider_flight::hold_locked(
+                "saintsdragons:ignivorus",
                 mob.id(),
                 rider.id(),
                 tick_count(),
@@ -2013,6 +2032,9 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     if released_in_flight(mob) {
+        return false;
+    }
+    if mobs.kind(mob) == Some(crate::ivy::KIND) && crate::ivy::underwater(world, mob) {
         return false;
     }
     let ground_dragon = matches!(

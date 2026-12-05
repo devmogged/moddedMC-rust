@@ -319,6 +319,28 @@ impl MobLoot {
             })
     }
 
+    pub fn require_append_death(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, append_death))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.append_death",
+                version: 1,
+            })
+    }
+
+    /// Queue a separate native loot roll in the mob's death callback.
+    pub fn append_death(self, mob: Entity<'_>, table: &str) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, append_death))
+        else {
+            return false;
+        };
+        // SAFETY: field size checked; entity and table are borrowed.
+        unsafe { ((&raw const (*api).append_death).read())(mob.raw(), s(table)) }
+    }
+
     /// Add to native Looting when a mob of this kind delivers the killing blow.
     pub fn killer_looting_bonus(
         self,
