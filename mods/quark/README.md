@@ -1063,8 +1063,21 @@ translation keys. The fresh `quark-endermosh-01` scenario on engine tree
 exact saved record identity, comparator strength before and after restart,
 and ejection. The generated pack contains the original item model and texture.
 The host resolves the streaming track and song description translations from
-the local release jar (#996). The weighted End City loot entry is pending #991,
-and the optional dragon-fight client music remains unimplemented.
+the local release jar (#996). The item references the synced `quark:endermosh`
+song so the Java client can hash the stack during inventory clicks. The disc competes in the first End City treasure
+pool with the released weight of 5 and quality of 1 (#991). Set
+`addToEndCityLoot`, `lootWeight` or `lootQuality` in `config/quark/endermosh.json`
+before startup. The optional dragon-fight music is disabled by default and
+remains unimplemented.
+
+`quark-endermosh-loot.txt` passed with the host fix from #2103. A survival
+player took exactly one disc from a seed-3 End City treasure chest, retained it
+after restart, and found a second disc in a chest that was first opened after
+the restart. Both chests also produced ordinary treasure. The same seed with
+`addToEndCityLoot` disabled yielded ordinary treasure with no Endermosh disc.
+An inserted disc from the previous package kept its saved identity and
+comparator strength across the upgrade, then ejected normally.
+MMC SHA-256 `DE19803C170D0AE9342AB826C09D6B395B81F363BEFD34598655FA0139D0CF49`.
 
 SHA-256: DLL `1AF5A94C30F7DE545009307B63FA33C1DEFE8623CB6EF99FA6861BA1397B860D`,
 MMC `34B89F19FF17EC8DC7AD11829C1003CAF813951444FA852FBA39E4C95C7E3424`,
