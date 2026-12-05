@@ -347,6 +347,22 @@ fn can_cast_off(now: i64, tied: i64) -> bool {
     now.saturating_sub(tied) >= 10
 }
 
+fn knot_at(pos: [i32; 3], location: [f64; 3]) -> bool {
+    pos.into_iter()
+        .zip(location)
+        .all(|(block, axis)| axis.floor() == f64::from(block))
+}
+
+fn restored_fence_tension(pos: Pos, ship_position: [f64; 3]) -> Rope {
+    // Native knots are placed at the block's X/Z center and Y + 0.375.
+    let knot = [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.375,
+        f64::from(pos.z) + 0.5,
+    ];
+    tension(std::array::from_fn(|i| knot[i] - ship_position[i]))
+}
+
 // Leashable.java:119-219: reconnect saved player UUIDs, expire after 100 ticks,
 // break beyond ten blocks, and pull with the signed squared unit direction.
 pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) -> (bool, [f64; 3]) {
@@ -381,12 +397,9 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) -> (boo
                 Target::Player(uuid) => api.mobs.uuid(holder) == Some(uuid),
                 Target::Fence([x, y, z], _) => {
                     matches!(holder.type_id(), "minecraft:leash_knot" | "leash_knot")
-                        && holder.view().is_some_and(|v| {
-                            [x, y, z]
-                                .into_iter()
-                                .zip(v.position)
-                                .all(|(a, b)| (f64::from(a) + 0.5 - b).abs() <= 1.)
-                        })
+                        && holder
+                            .view()
+                            .is_some_and(|v| knot_at([x, y, z], v.position))
                 }
             })
             .then(|| {
@@ -421,6 +434,22 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) -> (boo
         };
     }
     if let Some(pos) = fence {
+        // The post is loaded and valid, but the host cannot recreate a
+        // distant knot. Upstream would restore it and then snap the rope.
+        if ship
+            .view()
+            .is_some_and(|view| restored_fence_tension(pos, view.position) == Rope::Snap)
+        {
+            let detached = if observed == LeashHolder::Unbound {
+                drop_saved(api, world, ship, target)
+            } else {
+                detach(api, ship, observed, true)
+            };
+            if detached {
+                sound(api, world, ship, "minecraft:entity.leash_knot.break");
+            }
+            return (!detached, [0.; 3]);
+        }
         if observed == LeashHolder::Unbound || api.leashes.detach(ship, observed, false) {
             api.leashes.attach_fence(ship, LeashHolder::Unbound, pos);
         }
@@ -493,6 +522,20 @@ mod tests {
         assert!(!can_cast_off(109, 100));
         assert!(can_cast_off(110, 100));
         assert!(can_cast_off(111, 100));
+    }
+
+    #[test]
+    fn fence_recovery_checks_exact_knot_and_rope_reach() {
+        let pos = Pos { x: -2, y: 64, z: 8 };
+        assert!(knot_at([-2, 64, 8], [-1.5, 64.375, 8.5]));
+        assert!(!knot_at([-2, 64, 8], [-0.5, 64.375, 8.5]));
+        assert!(!knot_at([-2, 64, 8], [-2.5, 64.375, 8.5]));
+        assert_eq!(
+            restored_fence_tension(pos, [8.5, 64.375, 8.5]),
+            Rope::Pull([-0.4, 0., 0.])
+        );
+        assert_eq!(restored_fence_tension(pos, [8.51, 64.375, 8.5]), Rope::Snap);
+        assert_eq!(restored_fence_tension(pos, [20., 64.375, 8.5]), Rope::Snap);
     }
 
     #[test]

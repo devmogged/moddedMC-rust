@@ -1214,3 +1214,8 @@ old steering keys or furl canvas until the helm is absent.
 fence during its ten-tick cast-off delay. The lead-item path now consumes
 that click instead of letting vanilla undo the knot. Empty-hand and
 shared mob/knot interactions remain incomplete.
+Restoring a saved mooring now verifies the knot occupies the exact saved
+post and snaps an overlong rope once that post loads, even if the host
+cannot recreate a knot beyond its attachment range. An unloaded post
+still preserves its saved rope. Knot removal versus unload remains a
+host limitation.
