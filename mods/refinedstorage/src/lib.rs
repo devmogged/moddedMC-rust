@@ -44,7 +44,7 @@ use moddedmc_api::{
     crafting::{self, Crafting, RecipeMatch},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
-    fluid_world::{self, FluidRegistry},
+    fluid_world::{self, FluidRegistration, FluidRegistry, FluidWorld, MixedFluidTransfer},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, ItemUse, ItemUsePhase,
         ItemUseResult, PlayerWillDestroy, UseBlock,
@@ -86,6 +86,7 @@ const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
 const DESTRUCTOR_PICKUP: u64 = 510;
+const DESTRUCTOR_RESOURCE: u64 = 522;
 const DETECTOR_MODE: u64 = 511;
 const DETECTOR_FUZZY: u64 = 518;
 const DETECTOR_RESOURCE: u64 = 521;
@@ -155,6 +156,9 @@ struct Runtime {
     cursor: Cursor,
     stacks: ItemStacks,
     fluid_registry: FluidRegistry,
+    fluid_registration: FluidRegistration,
+    fluid_world: FluidWorld,
+    mixed_fluid: MixedFluidTransfer,
     /// Missing on a host without tag memberships; ingredients then take only their input.
     tags: Option<Tags>,
     kind: MenuKind,
@@ -193,6 +197,9 @@ struct Early {
     cursor: Cursor,
     stacks: ItemStacks,
     fluid_registry: FluidRegistry,
+    fluid_registration: FluidRegistration,
+    fluid_world: FluidWorld,
+    mixed_fluid: MixedFluidTransfer,
     items: Items,
     item_defaults: items::ItemDefaults,
     managed: Managed,
@@ -381,6 +388,8 @@ impl Mod for RefinedStorage {
         crafting.require_selected_placement()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        let effects = effects::require()?;
+        effects.require_game_events()?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
@@ -395,12 +404,15 @@ impl Mod for RefinedStorage {
             cursor: inventory_menu::require_cursor()?,
             stacks,
             fluid_registry: fluid_world::require_registry()?,
+            fluid_registration: fluid_world::require_registration()?,
+            fluid_world: fluid_world::require()?,
+            mixed_fluid: fluid_world::require_mixed_transfer()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             managed: inventory_menu::require_managed()?,
             entities,
             mobs,
-            effects: effects::require()?,
+            effects,
         });
         Ok(())
     }
@@ -722,6 +734,9 @@ impl Mod for RefinedStorage {
                 cursor: early.cursor,
                 stacks: early.stacks,
                 fluid_registry: early.fluid_registry,
+                fluid_registration: early.fluid_registration,
+                fluid_world: early.fluid_world,
+                mixed_fluid: early.mixed_fluid,
                 tags: tags::require().ok(),
                 kind,
                 interaction: early.interaction,
@@ -1709,7 +1724,16 @@ fn show_view(
                 return false;
             };
             for (index, item) in config.filters.iter().enumerate() {
-                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
+                slots[index] = if let Some(fluid) = &config.fluid_filters[index] {
+                    let label = format!("Fluid: {}", fluid.id);
+                    let native = api.fluid_registration.by_fluid(&fluid.id);
+                    let icon = fluid_storage::bucket_item(fluid)
+                        .or_else(|| native.as_ref().map(|identity| identity.bucket.as_str()))
+                        .unwrap_or("minecraft:bucket");
+                    Stack::of(icon).and_then(|item| decorated(&item, Some(&label), &[], false))
+                } else {
+                    item.as_ref().and_then(|item| item.with_count(1))
+                };
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -1734,6 +1758,23 @@ fn show_view(
                 "minecraft:gray_dye"
             });
             slots[49] = indicator(config.redstone.icon());
+            slots[51] = Stack::of(if config.fluid_edit {
+                "minecraft:water_bucket"
+            } else {
+                "minecraft:iron_ingot"
+            })
+            .and_then(|item| {
+                decorated(
+                    &item,
+                    Some(if config.fluid_edit {
+                        "Filter resource: Fluid"
+                    } else {
+                        "Filter resource: Item"
+                    }),
+                    &[],
+                    false,
+                )
+            });
             slots[53] = indicator("minecraft:barrier");
             controls.extend([
                 Control {
@@ -1747,6 +1788,10 @@ fn show_view(
                 Control {
                     slot: 49,
                     tag: PORT_POWER,
+                },
+                Control {
+                    slot: 51,
+                    tag: DESTRUCTOR_RESOURCE,
                 },
                 Control {
                     slot: 53,
@@ -4570,21 +4615,29 @@ fn action(ctx: Action<'_>) {
                     config.pickup = !config.pickup;
                     true
                 }),
+                DESTRUCTOR_RESOURCE => destructor::update(ctx.world, session.site, |config| {
+                    config.fluid_edit = !config.fluid_edit;
+                    true
+                }),
                 PORT_POWER => destructor::update(ctx.world, session.site, |config| {
                     config.redstone = config.redstone.next();
                     true
                 }),
-                PORT_CLEAR => destructor::update(ctx.world, session.site, |config| {
-                    std::mem::take(&mut config.filters)
-                        .iter()
-                        .any(Option::is_some)
-                }),
+                PORT_CLEAR => destructor::update(
+                    ctx.world,
+                    session.site,
+                    destructor::Destructor::clear_filters,
+                ),
                 tag if (REMOVE_FILTER..REMOVE_FILTER + destructor::FILTER_SLOTS as u64)
                     .contains(&tag) =>
                 {
                     cursor_ghost(&api, &ctx).is_some_and(|held| {
                         destructor::update(ctx.world, session.site, |config| {
-                            config.set_filter((tag - REMOVE_FILTER) as usize, held.as_ref())
+                            config.set_ghost(
+                                (tag - REMOVE_FILTER) as usize,
+                                held.as_ref(),
+                                Some(api.fluid_registration),
+                            )
                         })
                     })
                 }

@@ -1,0 +1,72 @@
+# A source and the two digital cells commit exactly once across a process crash.
+mods target/mods/refinedstorage.mmc
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 4 150 4 if loaded 8 150 6
+cmd fill 2 149 2 10 149 9 minecraft:stone
+cmd fill 2 150 2 10 154 9 minecraft:air
+cmd setblock 5 150 5 refinedstorage:creative_controller
+cmd setblock 4 150 5 refinedstorage:64b_fluid_storage_block
+cmd setblock 5 150 4 refinedstorage:64b_fluid_storage_block
+cmd setblock 6 150 5 refinedstorage:destructor[facing=east]
+cmd data merge block 6 150 5 {refinedstorage_destructor:{allow:0b,signal:1b,pickup:0b,filters:[],upgrades:[]}}
+cmd data merge block 4 150 5 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:63600L}]}}
+cmd data merge block 5 150 4 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:63400L}]}}
+cmd setblock 8 150 5 minecraft:stone
+cmd setblock 7 150 4 minecraft:stone
+cmd setblock 7 150 6 minecraft:stone
+cmd setblock 7 150 5 minecraft:water[level=0]
+wait 2
+await-cmd 10 Test passed && execute if block 7 150 5 minecraft:water[level=0]
+await-cmd 10 following block data: 63600L$ && data get block 4 150 5 refinedstorage_storage_block.fluids[0].amount
+await-cmd 10 following block data: 63400L$ && data get block 5 150 4 refinedstorage_storage_block.fluids[0].amount
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if block 7 150 5 minecraft:water[level=0]
+cmd setblock 6 151 5 minecraft:redstone_block
+await-crash
+expect injected process termination at host_before_transfer_commit
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 4 150 4 if loaded 8 150 6
+# The redstone trigger may already be durable, so the restarted Destructor can
+# retry immediately. Verify conservation after that retry before rearming.
+cmd setblock 6 151 5 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 7 150 5 minecraft:air
+await-cmd 10 following block data: 64000L$ && data get block 4 150 5 refinedstorage_storage_block.fluids[0].amount
+await-cmd 10 following block data: 64000L$ && data get block 5 150 4 refinedstorage_storage_block.fluids[0].amount
+cmd setblock 6 151 5 minecraft:air
+await Changed the block
+cmd data merge block 4 150 5 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:63600L}]}}
+await Modified block data
+cmd data merge block 5 150 4 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:63400L}]}}
+await Modified block data
+cmd setblock 7 150 5 minecraft:water[level=0]
+wait 2
+await-cmd 10 Test passed && execute if block 7 150 5 minecraft:water[level=0]
+await-cmd 10 following block data: 63600L$ && data get block 4 150 5 refinedstorage_storage_block.fluids[0].amount
+await-cmd 10 following block data: 63400L$ && data get block 5 150 4 refinedstorage_storage_block.fluids[0].amount
+stop
+start-crash host_after_transfer_commit
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if block 7 150 5 minecraft:water[level=0]
+cmd setblock 6 151 5 minecraft:redstone_block
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if block 7 150 5 minecraft:air
+await-cmd 10 following block data: 64000L$ && data get block 4 150 5 refinedstorage_storage_block.fluids[0].amount
+await-cmd 10 following block data: 64000L$ && data get block 5 150 4 refinedstorage_storage_block.fluids[0].amount
+stop
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if block 7 150 5 minecraft:air
+await-cmd 10 following block data: 64000L$ && data get block 4 150 5 refinedstorage_storage_block.fluids[0].amount
+await-cmd 10 following block data: 64000L$ && data get block 5 150 4 refinedstorage_storage_block.fluids[0].amount
+reject (?i)panicked
+stop

@@ -1,0 +1,126 @@
+# v3.2.1: only complete source fluids, typed ghosts, and a whole bucket across two cells.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setblock 0 150 -1 refinedstorage:64b_fluid_storage_block
+cmd setblock 1 150 0 refinedstorage:destructor[facing=east]
+cmd setblock 3 150 0 minecraft:stone
+cmd setblock 2 150 -1 minecraft:stone
+cmd setblock 2 150 1 minecraft:stone
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:63600L}]}}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:63401L}]}}
+cmd setblock 2 150 0 minecraft:water[level=0]
+tick 40
+cmd execute if block 2 150 0 minecraft:water[level=0]
+expect Test passed
+cmd data get block -1 150 0 refinedstorage_storage_block.fluids[0].amount
+expect following block data: 63600L$
+cmd data get block 0 150 -1 refinedstorage_storage_block.fluids[0].amount
+expect following block data: 63401L$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,3.5],"yaw":180,"pitch":29}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+client-step 10 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Destructor - Allow"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":7,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+cmd data get block 1 150 0 refinedstorage_destructor.filters[7].id
+expect minecraft:water_bucket
+cmd data modify block 0 150 -1 refinedstorage_storage_block.fluids[0].amount set value 63400L
+tick 40
+cmd execute if block 2 150 0 minecraft:water[level=0]
+expect Test passed
+client-step 10 slot_click {"slot":51,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":7,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+client read_screen
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client screenshot {"name":"destructor-fluid-filter"}
+client close_screen
+tick 40
+cmd execute if block 2 150 0 minecraft:air
+expect Test passed
+cmd data get block -1 150 0 refinedstorage_storage_block.fluids[0].amount
+expect following block data: 64000L$
+cmd data get block 0 150 -1 refinedstorage_storage_block.fluids[0].amount
+expect following block data: 64000L$
+cmd data get block -1 150 0 refinedstorage_storage_block.fluid_tracked[0].actor
+expect com.refinedmods.refinedstorage.common.constructordestructor.DestructorNetworkNode
+cmd data get block 0 150 -1 refinedstorage_storage_block.fluid_tracked[0].actor
+expect com.refinedmods.refinedstorage.common.constructordestructor.DestructorNetworkNode
+client assert_sound {"id":"minecraft:item.bucket.fill","since_tick":0}
+client screenshot {"name":"destructor-drained-source"}
+cmd data get block 1 150 0 refinedstorage_destructor.fluid_filters[7].id
+expect minecraft:water
+cmd data modify block -1 150 0 refinedstorage_storage_block.fluids[0].amount set value 63000L
+cmd setblock 2 150 0 minecraft:lava[level=0]
+tick 40
+cmd execute if block 2 150 0 minecraft:lava[level=0]
+expect Test passed
+cmd setblock 2 150 0 minecraft:oak_slab[type=bottom,waterlogged=true]
+tick 40
+cmd execute if block 2 150 0 minecraft:oak_slab[type=bottom,waterlogged=true]
+expect Test passed
+cmd setblock 2 150 0 minecraft:water_cauldron[level=3]
+tick 40
+cmd execute if block 2 150 0 minecraft:water_cauldron[level=3]
+expect Test passed
+client disconnect
+# The required pack is removed asynchronously on disconnect. Let the client
+# finish that reload before beginning a new connection to the restarted server.
+client wait_ticks {"ticks":20,"timeout_ms":120000}
+restart
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,3.5],"yaw":180,"pitch":29}
+client wait_chunks
+cmd data get block 1 150 0 refinedstorage_destructor.fluid_filters[7].id
+expect minecraft:water
+cmd data get block 0 150 -1 refinedstorage_storage_block.fluid_tracked[0].actor
+expect com.refinedmods.refinedstorage.common.constructordestructor.DestructorNetworkNode
+cmd data get block -1 150 0 refinedstorage_storage_block.fluids[0].amount
+expect following block data: 63000L$
+cmd setblock 2 150 0 minecraft:water[level=0]
+tick 40
+cmd execute if block 2 150 0 minecraft:air
+expect Test passed
+cmd data get block -1 150 0 refinedstorage_storage_block.fluids[0].amount
+expect following block data: 64000L$
+client assert_no_render_errors
+client disconnect
+stop

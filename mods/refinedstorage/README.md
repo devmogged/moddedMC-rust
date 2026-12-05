@@ -276,6 +276,15 @@ It saves nine independently editable ghost filter slots (including empty slots),
 the redstone mode, pickup and four upgrades. Clicking a filter with a cursor
 stack copies its exact components without consuming it; an empty cursor clears
 the selected slot. Legacy compact filter lists load into their original indices.
+Slot 51 selects the fluid ghost factory for a plain filled bucket. A fluid ghost
+matches the fluid resource rather than the bucket item. The fluid strategy runs
+after block breaking and before item pickup. It accepts only complete liquid
+source blocks, stages the full 1000 mB across digital storage in insertion
+priority order, and commits the source removal and storage changes together
+through the durable mixed-fluid transfer interface. Insufficient total capacity
+or a rejected filter leaves the source intact. The transaction is bounded to
+eight digital cells; external fluid targets and completely voided transfers
+remain unsupported. The fluid filter and storage history survive restart.
 The four upgrade slots accept
 (four speed, one each of silk touch and fortune I to III), which drop when it is
 mined. Its menu removes an upgrade by clicking it, using the same atomic
@@ -482,7 +491,8 @@ full 3×3 native graphics and advanced filter variants,
 direct cursor-based Grid insertion gestures (the stock deposit selector is supported),
 full charging-machine integration, complete security enforcement,
 interdimensional network bridges, external Disk Interface transfers, remaining Constructor strategies,
-Destructor fluid pickup, fuzzy ore normalization or multi-disk transactions.
+Destructor external fluid targets and fully voided source pickup, fuzzy ore
+normalization or multi-disk transactions.
 The native Disk Interface uses three input and three output cartridge slots,
 with exact item components, paid upgrades, persistent typed item/fluid ghost filters,
 redstone, fuzzy matching and direction settings. Configuration Cards copy

@@ -333,20 +333,20 @@ pub(crate) fn from_bucket(item: &Stack) -> Option<Resource> {
     }))
 }
 
-struct BucketCell {
-    site: Pos,
-    before: EntitySnapshot,
-    replacement: Vec<u8>,
+pub(crate) struct BucketCell {
+    pub site: Pos,
+    pub before: EntitySnapshot,
+    pub replacement: Vec<u8>,
 }
 
 /// Plan one indivisible bucket in network priority order, without publishing
 /// partial changes. A bounded host transaction must cover every changed owner.
-fn prepare_bucket(
+pub(crate) fn prepare_bucket(
     world: World<'_>,
     targets: &[storage_policy::Target],
     resource: &Resource,
     insert: bool,
-    actor: &str,
+    actor: Option<&str>,
 ) -> Option<Vec<BucketCell>> {
     let mut remaining = BUCKET;
     let mut cells: Vec<BucketCell> = Vec::new();
@@ -355,7 +355,7 @@ fn prepare_bucket(
             continue;
         }
         let Some((before, replacement, (accepted, _))) =
-            target.prepare_fluid_move_as(world, resource, remaining, insert, Some(actor))
+            target.prepare_fluid_move_as(world, resource, remaining, insert, actor)
         else {
             continue;
         };
@@ -526,7 +526,7 @@ pub(crate) fn deposit_bucket_charged(
     let Some(empty) = Stack::of("minecraft:bucket") else {
         return false;
     };
-    let Some(cells) = prepare_bucket(world, targets, &resource, true, actor) else {
+    let Some(cells) = prepare_bucket(world, targets, &resource, true, Some(actor)) else {
         return false;
     };
     swap_bucket(api, world, entity, slot, item, &empty, &cells, charge)
@@ -685,7 +685,7 @@ fn withdraw_bucket_charged(
             else {
                 return false;
             };
-            let Some(cells) = prepare_bucket(world, &targets, resource, false, player.name())
+            let Some(cells) = prepare_bucket(world, &targets, resource, false, Some(player.name()))
             else {
                 return false;
             };
