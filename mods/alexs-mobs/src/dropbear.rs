@@ -347,7 +347,52 @@ fn spawned(world: World<'_>, mob: Entity<'_>, reason: u8, _: u64, _: bool) -> bo
     }
     false
 }
+fn landing_particles(world: World<'_>, mob: Entity<'_>) {
+    let (Some(v), Ok(fx), Ok(c)) = (mob.view(), effects::require(), content::require()) else {
+        return;
+    };
+    let unit = || (random(1 << 24) + 1) as f64 / ((1 << 24) + 1) as f64;
+    let gaussian = || (-2. * unit().ln()).sqrt() * (std::f64::consts::TAU * unit()).cos();
+    let mut i = 0;
+    while i < 20 + random(12) {
+        let angle = f64::from(v.body_yaw).to_radians() + i as f64;
+        let x = v.position[0] - f64::from(2.3_f32) * angle.sin();
+        let z = v.position[2] + f64::from(2.3_f32) * angle.cos();
+        let mut p = pos([x.floor(), v.position[1], z.floor()]);
+        loop {
+            let mut state = [0];
+            if !world.read(&[p], &mut state) {
+                break;
+            }
+            let Some(name) = c.describe_state(state[0]) else {
+                break;
+            };
+            if !matches!(
+                name.as_str(),
+                "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+            ) {
+                fx.particles_with_options(
+                    world,
+                    "minecraft:block",
+                    [x, f64::from(p.y) + f64::from(0.8_f32), z],
+                    [gaussian() * 0.07, gaussian() * 0.07, gaussian() * 0.07],
+                    1.,
+                    0,
+                    effects::ParticleOption::Block(state[0]),
+                    None,
+                );
+                break;
+            }
+            if p.y <= 2 || world.fluid_id(p).is_some_and(|f| f != "minecraft:empty") {
+                break;
+            }
+            p.y -= 1;
+        }
+        i += 1;
+    }
+}
 fn landing(world: World<'_>, mob: Entity<'_>) {
+    landing_particles(world, mob);
     let (Ok(m), Ok(es), Some(b), Some(v)) =
         (mobs::require(), entities::require(), mob.body(), mob.view())
     else {
@@ -654,6 +699,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(MobsExtension::SuccessfulSpawns)?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
+    effects::require()?.require_particle_options()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
