@@ -93,6 +93,7 @@ pub struct OverflowPage {
 }
 
 impl Grave {
+    #[allow(clippy::too_many_arguments)]
     pub fn mob(
         id: i64,
         dimension: &str,
@@ -107,8 +108,10 @@ impl Grave {
             (
                 "id",
                 fastnbt::Value::IntArray(fastnbt::IntArray::new(
-                    uuid.chunks_exact(4)
-                        .map(|part| i32::from_be_bytes(part.try_into().unwrap()))
+                    uuid.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|part| i32::from_be_bytes(*part))
                         .collect(),
                 )),
             ),
