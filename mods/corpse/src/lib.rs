@@ -5,6 +5,7 @@ mod menus;
 mod records;
 pub mod rules;
 mod settings;
+mod smoke;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -17,6 +18,7 @@ use std::{
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
     content::{self, Content, ContentEvent, World},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, EntityChange, SET_MOTION},
     inventory_menu::{self, Actions, MenuKind},
     mobs::{self, Mobs, MobsExtension},
@@ -43,6 +45,7 @@ struct Interfaces {
     content: Content,
     actors: Actors,
     entities: Entities,
+    effects: Effects,
     mobs: Mobs,
     menus: Actions,
     player_actions: Option<PlayerActions>,
@@ -75,6 +78,9 @@ impl Mod for Corpse {
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Movement)?;
+        entities.require_extension(EntitiesExtension::Players)?;
+        let effects = effects::require()?;
+        effects.require_particle_options()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         let actors = native_entity::require()?;
@@ -83,6 +89,7 @@ impl Mod for Corpse {
             content: content::require()?,
             actors,
             entities,
+            effects,
             mobs,
             menus: inventory_menu::require_actions()?,
             player_actions: player_actions::require().ok(),
@@ -653,6 +660,7 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
     let Some((_spill, mut grave)) = started else {
         return;
     };
+    let yaw = grave.yaw;
     let failed = |bytes: &[u8]| {
         runtime
             .interfaces
@@ -700,6 +708,13 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
             }
         }
     });
+    smoke::emit(
+        runtime.interfaces.effects,
+        runtime.interfaces.entities,
+        event.world,
+        view.position,
+        yaw,
+    );
 }
 
 moddedmc_api::export_mod!(Corpse);
