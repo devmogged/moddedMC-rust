@@ -310,6 +310,7 @@ struct Runtime {
     slam_impact_animation: Option<TimedClip>,
     shots: Vec<Shot>,
     breath_hits: HashMap<[u8; 16], i64>,
+    spine_drop_until: i32,
     last_hurt: Option<(i32, i32)>,
     owner_hurt: Option<(i32, i32)>,
     engagement: u64,
@@ -926,6 +927,24 @@ pub fn neutralize_venom(mob: Entity<'_>, ticks: i32) {
 
 pub(crate) fn venom_neutralized(mob: Entity<'_>) -> bool {
     Neutralized::load(mob).ticks > 0
+}
+
+// Volitans.java:1079-1080,1855-1869: only a successful loot roll starts
+// the 30-tick cooldown, measured in this dragon's own ticks.
+pub(crate) fn drop_spine_on_hit(mob: Entity<'_>, damage_type: &str) {
+    let Some(age) = mob.age() else {
+        return;
+    };
+    if with_runtime(mob, |rt| age < rt.spine_drop_until) {
+        return;
+    }
+    if mob.drop_damage_loot(
+        "saintsdragons:gameplay/dragon_drops/volitans_hit",
+        damage_type,
+    ) == Some(true)
+    {
+        with_runtime(mob, |rt| rt.spine_drop_until = age.saturating_add(30));
+    }
 }
 
 pub fn forget(id: i32) {
