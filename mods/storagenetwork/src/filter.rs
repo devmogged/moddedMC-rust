@@ -108,6 +108,12 @@ pub struct ProcessPlan {
     /// The Crafter currently contains at least part of this pattern. Keep the
     /// recipe locked until its grid empties after crafting or manual clearing.
     pub crafting_loaded: bool,
+    /// An item removed from one physical inventory while a processing transfer
+    /// is in flight. It is delivered before another source slot can be debited.
+    pub escrow: Option<Stack>,
+    /// Physical inventory identity used to avoid delivering the escrow back
+    /// into its original container after a restart.
+    pub escrow_source: Option<(Pos, u8)>,
 }
 
 impl Default for ProcessPlan {
@@ -124,6 +130,8 @@ impl Default for ProcessPlan {
             crafting_grid: Vec::new(),
             crafting_cursor: 0,
             crafting_loaded: false,
+            escrow: None,
+            escrow_source: None,
         }
     }
 }
@@ -160,6 +168,27 @@ impl ProcessPlan {
         {
             return false;
         }
+        if let Some(escrow) = &self.escrow {
+            let Some((_, face)) = self.escrow_source else {
+                return false;
+            };
+            let required = match self.phase {
+                ProcessPhase::Exporting => inputs.get(self.index),
+                ProcessPhase::Importing => self.outputs.get(self.index),
+            };
+            if face >= 6
+                || self.crafting_grid.len() == 9
+                || !required.is_some_and(|item| {
+                    item.same_item(escrow)
+                        && escrow.count > 0
+                        && escrow.count <= item.count.saturating_sub(self.progress)
+                })
+            {
+                return false;
+            }
+        } else if self.escrow_source.is_some() {
+            return false;
+        }
         match self.phase {
             ProcessPhase::Exporting => match inputs.get(self.index) {
                 Some(required) => self.progress < required.count,
@@ -180,6 +209,9 @@ impl ProcessPlan {
     /// those items remain in the actual machine. Even at zero progress, an
     /// Importing stage has already exported all its ingredients.
     pub fn can_reconfigure(&self) -> bool {
+        if self.escrow.is_some() {
+            return false;
+        }
         if !self.crafting_grid.is_empty() {
             return !self.crafting_loaded && self.pending == 0;
         }
@@ -204,6 +236,12 @@ impl ProcessPlan {
                     (Some(left), Some(right)) => left.count == right.count && left.same_item(right),
                     _ => false,
                 })
+            && match (&self.escrow, &other.escrow) {
+                (None, None) => true,
+                (Some(left), Some(right)) => left.count == right.count && left.same_item(right),
+                _ => false,
+            }
+            && self.escrow_source == other.escrow_source
     }
 
     /// Switching off continuous mode must finish a cycle whose real inputs
@@ -564,6 +602,41 @@ impl Filter {
                     None => false,
                     Some(value) => saved_flag(value)?,
                 };
+                let escrow = match state.get("escrow") {
+                    None => None,
+                    Some(Value::Compound(raw)) => {
+                        let item = Stack::parse(&fastnbt::to_bytes(raw).ok()?)?;
+                        if item.count > 64 {
+                            return None;
+                        }
+                        Some(item)
+                    }
+                    _ => return None,
+                };
+                let escrow_source = match state.get("escrowSource") {
+                    None => None,
+                    Some(Value::Compound(raw)) => {
+                        let (
+                            Some(Value::Int(x)),
+                            Some(Value::Int(y)),
+                            Some(Value::Int(z)),
+                            Some(Value::Byte(face)),
+                        ) = (raw.get("x"), raw.get("y"), raw.get("z"), raw.get("face"))
+                        else {
+                            return None;
+                        };
+                        let face = u8::try_from(*face).ok()?;
+                        (face < 6).then_some((
+                            Pos {
+                                x: *x,
+                                y: *y,
+                                z: *z,
+                            },
+                            face,
+                        ))
+                    }
+                    _ => return None,
+                };
                 ProcessPlan {
                     outputs: decoded_outputs,
                     phase,
@@ -576,6 +649,8 @@ impl Filter {
                     crafting_grid,
                     crafting_cursor,
                     crafting_loaded,
+                    escrow,
+                    escrow_source,
                 }
             }
             _ => return None,
@@ -696,78 +771,94 @@ impl Filter {
                 Some(Value::Compound(item))
             })
             .collect::<Option<Vec<_>>>()?;
-        saved.insert(
-            "process".into(),
-            Value::Compound(Compound::from([
-                ("outputs".into(), Value::List(outputs)),
-                (
-                    "phase".into(),
-                    Value::String(
-                        match self.process.phase {
-                            ProcessPhase::Exporting => "exporting",
-                            ProcessPhase::Importing => "importing",
-                        }
-                        .into(),
-                    ),
+        let mut process = Compound::from([
+            ("outputs".into(), Value::List(outputs)),
+            (
+                "phase".into(),
+                Value::String(
+                    match self.process.phase {
+                        ProcessPhase::Exporting => "exporting",
+                        ProcessPhase::Importing => "importing",
+                    }
+                    .into(),
                 ),
-                (
-                    "index".into(),
-                    Value::Int(i32::try_from(self.process.index).ok()?),
+            ),
+            (
+                "index".into(),
+                Value::Int(i32::try_from(self.process.index).ok()?),
+            ),
+            (
+                "progress".into(),
+                Value::Int(i32::try_from(self.process.progress).ok()?),
+            ),
+            (
+                "pending".into(),
+                Value::Int(i32::try_from(self.process.pending).ok()?),
+            ),
+            (
+                "always".into(),
+                Value::Byte(i8::from(self.process.always_active)),
+            ),
+            (
+                "inputFace".into(),
+                Value::Byte(i8::try_from(self.process.input_face).ok()?),
+            ),
+            (
+                "outputFace".into(),
+                Value::Byte(i8::try_from(self.process.output_face).ok()?),
+            ),
+            (
+                "craftingGrid".into(),
+                Value::List(
+                    self.process
+                        .crafting_grid
+                        .iter()
+                        .map(|cell| {
+                            cell.as_ref().map_or_else(
+                                || {
+                                    Value::Compound(Compound::from([(
+                                        "empty".into(),
+                                        Value::Byte(1),
+                                    )]))
+                                },
+                                |item| {
+                                    let mut tag = item.key.clone();
+                                    tag.insert("count".into(), Value::Int(1));
+                                    Value::Compound(tag)
+                                },
+                            )
+                        })
+                        .collect(),
                 ),
-                (
-                    "progress".into(),
-                    Value::Int(i32::try_from(self.process.progress).ok()?),
-                ),
-                (
-                    "pending".into(),
-                    Value::Int(i32::try_from(self.process.pending).ok()?),
-                ),
-                (
-                    "always".into(),
-                    Value::Byte(i8::from(self.process.always_active)),
-                ),
-                (
-                    "inputFace".into(),
-                    Value::Byte(i8::try_from(self.process.input_face).ok()?),
-                ),
-                (
-                    "outputFace".into(),
-                    Value::Byte(i8::try_from(self.process.output_face).ok()?),
-                ),
-                (
-                    "craftingGrid".into(),
-                    Value::List(
-                        self.process
-                            .crafting_grid
-                            .iter()
-                            .map(|cell| {
-                                cell.as_ref().map_or_else(
-                                    || {
-                                        Value::Compound(Compound::from([(
-                                            "empty".into(),
-                                            Value::Byte(1),
-                                        )]))
-                                    },
-                                    |item| {
-                                        let mut tag = item.key.clone();
-                                        tag.insert("count".into(), Value::Int(1));
-                                        Value::Compound(tag)
-                                    },
-                                )
-                            })
-                            .collect(),
-                    ),
-                ),
-                (
-                    "craftingCursor".into(),
-                    Value::Byte(i8::try_from(self.process.crafting_cursor).ok()?),
-                ),
-                (
-                    "craftingLoaded".into(),
-                    Value::Byte(i8::from(self.process.crafting_loaded)),
-                ),
-            ])),
-        );
+            ),
+            (
+                "craftingCursor".into(),
+                Value::Byte(i8::try_from(self.process.crafting_cursor).ok()?),
+            ),
+            (
+                "craftingLoaded".into(),
+                Value::Byte(i8::from(self.process.crafting_loaded)),
+            ),
+        ]);
+        if let Some(escrow) = &self.process.escrow {
+            let (source, face) = self.process.escrow_source?;
+            let mut item = escrow.key.clone();
+            item.insert(
+                "count".into(),
+                Value::Int(i32::try_from(escrow.count).ok()?),
+            );
+            process.insert("escrow".into(), Value::Compound(item));
+            process.insert(
+                "escrowSource".into(),
+                Value::Compound(Compound::from([
+                    ("x".into(), Value::Int(source.x)),
+                    ("y".into(), Value::Int(source.y)),
+                    ("z".into(), Value::Int(source.z)),
+                    ("face".into(), Value::Byte(i8::try_from(face).ok()?)),
+                ])),
+            );
+        }
+        saved.insert("process".into(), Value::Compound(process));
         root.insert(KEY.into(), Value::Compound(saved));
         Some(())
     }
@@ -829,6 +920,28 @@ pub fn update(
         return false;
     };
     world.compare_entity(cable, &snapshot, &new_nbt)
+}
+
+/// Build a replacement block-entity image for one durable native-slot
+/// transaction. The policy preimage must still match exactly; unrelated block
+/// entity fields are copied from the same snapshot into the replacement.
+pub fn transaction_replacement(
+    snapshot: &moddedmc_api::content::EntitySnapshot,
+    block: &str,
+    expected: &Filter,
+    replacement: &Filter,
+) -> Option<Vec<u8>> {
+    let mut root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
+    let current = Filter::decode(block, &root)?;
+    let mut current_policy = Compound::new();
+    current.encode(&mut current_policy)?;
+    let mut expected_policy = Compound::new();
+    expected.encode(&mut expected_policy)?;
+    if current_policy != expected_policy {
+        return None;
+    }
+    replacement.encode(&mut root)?;
+    fastnbt::to_bytes(&root).ok()
 }
 
 #[cfg(test)]
@@ -1211,6 +1324,91 @@ mod tests {
         assert_eq!(resumed.process.index, 1);
         assert_eq!(resumed.process.progress, 1);
         assert!(!resumed.process.can_reconfigure());
+    }
+
+    #[test]
+    fn durable_process_escrow_roundtrips_and_is_bound_to_the_active_stage() {
+        let mut cable = Filter::defaults("storagenetwork:process_kabel");
+        cable.patterns.push(sample("minecraft:iron_ore", 3, 0));
+        cable
+            .process
+            .outputs
+            .push(sample("minecraft:iron_ingot", 2, 0));
+        cable.process.pending = 1;
+        cable.process.escrow = Some(sample("minecraft:iron_ore", 2, 0));
+        cable.process.escrow_source = Some((Pos { x: 3, y: 64, z: 5 }, 2));
+        let mut root = Compound::new();
+        cable.encode(&mut root).unwrap();
+        let restored = Filter::decode("storagenetwork:process_kabel", &root).unwrap();
+        assert_eq!(restored.process.escrow.as_ref().unwrap().count, 2);
+        assert!(!restored.process.can_reconfigure());
+
+        let Some(Value::Compound(saved)) = root.get_mut(KEY) else {
+            panic!("encoded filter is missing");
+        };
+        let Some(Value::Compound(process)) = saved.get_mut("process") else {
+            panic!("encoded process is missing");
+        };
+        let mut wrong_item = sample("minecraft:diamond", 1, 0).key.clone();
+        wrong_item.insert("count".into(), Value::Int(1));
+        process.insert("escrow".into(), Value::Compound(wrong_item));
+        assert!(
+            Filter::decode("storagenetwork:process_kabel", &root).is_none(),
+            "escrow must match the exact current stage item"
+        );
+    }
+
+    #[test]
+    fn transaction_replacement_preserves_unrelated_entity_fields_and_rejects_stale_policy() {
+        let expected = Filter::defaults("storagenetwork:import_kabel");
+        let mut replacement = expected.clone();
+        replacement.needs_redstone = true;
+        let mut root = Compound::from([("foreign".into(), Value::String("preserved".into()))]);
+        expected.encode(&mut root).unwrap();
+        let snapshot = moddedmc_api::content::EntitySnapshot {
+            state: 7,
+            incarnation: 11,
+            nbt: fastnbt::to_bytes(&root).unwrap(),
+        };
+
+        let bytes = transaction_replacement(
+            &snapshot,
+            "storagenetwork:import_kabel",
+            &expected,
+            &replacement,
+        )
+        .unwrap();
+        let updated = fastnbt::from_bytes::<Compound>(&bytes).unwrap();
+        assert_eq!(
+            updated.get("foreign"),
+            Some(&Value::String("preserved".into()))
+        );
+        assert!(
+            Filter::decode("storagenetwork:import_kabel", &updated)
+                .unwrap()
+                .needs_redstone
+        );
+
+        let mut changed = expected.clone();
+        changed.needs_redstone = true;
+        let mut stale_root =
+            Compound::from([("foreign".into(), Value::String("preserved".into()))]);
+        changed.encode(&mut stale_root).unwrap();
+        let stale_snapshot = moddedmc_api::content::EntitySnapshot {
+            state: snapshot.state,
+            incarnation: snapshot.incarnation + 1,
+            nbt: fastnbt::to_bytes(&stale_root).unwrap(),
+        };
+        assert!(
+            transaction_replacement(
+                &stale_snapshot,
+                "storagenetwork:import_kabel",
+                &expected,
+                &replacement,
+            )
+            .is_none(),
+            "a slot transaction must not overwrite a newer cable policy"
+        );
     }
 
     #[test]

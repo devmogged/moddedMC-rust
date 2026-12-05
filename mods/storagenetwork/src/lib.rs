@@ -16,7 +16,7 @@ mod topology;
 use inventory::Live;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
-    containers::{self, Containers, Transfers},
+    containers::{self, Containers, MixedItemTransfer, Transfers},
     content::{self, Content, ContentEvent, World, WorldExtension},
     crafting::{self, Crafting},
     entities::{self, EntitiesExtension},
@@ -75,6 +75,7 @@ pub(crate) struct Runtime {
     pub content: Content,
     containers: Containers,
     transfers: Transfers,
+    mixed: MixedItemTransfer,
     crafting: Crafting,
     stacks: ItemStacks,
     menus: Actions,
@@ -157,6 +158,7 @@ impl Mod for StorageNetwork {
             interaction,
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
+            mixed: containers::require_mixed_item_transfer()?,
             crafting: crafting::require()?,
             stacks: stacks::require()?,
             menus: inventory_menu::require_actions()?,
@@ -294,6 +296,7 @@ impl Mod for StorageNetwork {
                 content: early.content,
                 containers: early.containers,
                 transfers: early.transfers,
+                mixed: early.mixed,
                 crafting: early.crafting,
                 stacks: early.stacks,
                 menus: early.menus,
@@ -317,6 +320,7 @@ struct Early {
     interaction: Interaction,
     containers: Containers,
     transfers: Transfers,
+    mixed: MixedItemTransfer,
     crafting: Crafting,
     stacks: ItemStacks,
     menus: Actions,
@@ -472,6 +476,7 @@ fn show_catalogue(
     let mut store = Live {
         api: api.containers,
         transfers: api.transfers,
+        mixed: api.mixed,
         world,
     };
     let Some(entries) = inventory::list(&mut store, &net) else {
@@ -876,6 +881,7 @@ fn show_drawer(player: &Player<'_>, world: World<'_>, site: Pos) -> bool {
         let mut store = Live {
             api: api.containers,
             transfers: api.transfers,
+            mixed: api.mixed,
             world,
         };
         if let Some(stacks) = inventory::list(&mut store, &net) {
@@ -1145,6 +1151,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             let mut store = Live {
                 api: api.containers,
                 transfers: api.transfers,
+                mixed: api.mixed,
                 world: ctx.world,
             };
             let Some(left) = inventory::insert_links(&mut store, &net, &original, false) else {
@@ -1399,6 +1406,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             let mut store = Live {
                 api: api.containers,
                 transfers: api.transfers,
+                mixed: api.mixed,
                 world: ctx.world,
             };
             let Some(left) = inventory::insert_links(&mut store, &net, &original, false) else {
@@ -1530,6 +1538,7 @@ fn action(ctx: Action<'_>) {
             let mut store = Live {
                 api: api.containers,
                 transfers: api.transfers,
+                mixed: api.mixed,
                 world: ctx.world,
             };
             let amount = if ctx.tag == DRAWER_EXTRACT_ONE {
@@ -1967,6 +1976,7 @@ fn action(ctx: Action<'_>) {
     let mut store = Live {
         api: api.containers,
         transfers: api.transfers,
+        mixed: api.mixed,
         world: ctx.world,
     };
     let max = api
@@ -2046,6 +2056,7 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
     let mut store = Live {
         api: api.containers,
         transfers: api.transfers,
+        mixed: api.mixed,
         world: offer.world,
     };
     let Some(remainder) =
@@ -2248,6 +2259,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let mut store = Live {
             api: api.containers,
             transfers: api.transfers,
+            mixed: api.mixed,
             world,
         };
         if !inventory::operation_allows(&mut store, net, &policy) {
@@ -2299,38 +2311,6 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             let moved = process::step(&mut store, net, port, &policy);
             if moved > 0 {
                 comparator::mark(world, net.root);
-            }
-            if moved > 0
-                && !filter::update(world, site, definition.id, |current| {
-                    if current.process.phase != policy.process.phase
-                        || current.process.index != policy.process.index
-                        || current.process.progress != policy.process.progress
-                        || current.process.pending != policy.process.pending
-                        || current.patterns.len() != policy.patterns.len()
-                        || current.process.outputs.len() != policy.process.outputs.len()
-                    {
-                        return false;
-                    }
-                    let required = match current.process.phase {
-                        filter::ProcessPhase::Exporting => current
-                            .patterns
-                            .get(current.process.index)
-                            .map_or(0, |item| item.count),
-                        filter::ProcessPhase::Importing => current
-                            .process
-                            .outputs
-                            .get(current.process.index)
-                            .map_or(0, |item| item.count),
-                    };
-                    current
-                        .process
-                        .advanced(current.patterns.len(), required, moved);
-                    true
-                })
-            {
-                moddedmc_api::error(
-                    "storagenetwork: process step completed but phase could not be checkpointed",
-                );
             }
             continue;
         }

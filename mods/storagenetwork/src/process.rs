@@ -189,13 +189,20 @@ pub fn feed_crafter(
     }
 }
 
-/// Actual units atomically moved in the current processing stage.
+/// Move one processing stack through the persisted cable escrow. The source
+/// debit and escrow write share one journal transaction; destination insertion,
+/// escrow clearing and stage progress share the next one.
 pub fn step(store: &mut impl Store, net: &Network, cable: Endpoint, policy: &Filter) -> u32 {
     if cable.role != Role::Process
-        || !policy.process.active()
         || policy.patterns.is_empty()
         || policy.process.outputs.is_empty()
     {
+        return 0;
+    }
+    if let Some(escrow) = &policy.process.escrow {
+        return deliver_escrow(store, net, cable, policy, escrow);
+    }
+    if !policy.process.active() {
         return 0;
     }
     match policy.process.phase {
@@ -203,18 +210,18 @@ pub fn step(store: &mut impl Store, net: &Network, cable: Endpoint, policy: &Fil
             let Some(pattern) = policy.patterns.get(policy.process.index) else {
                 return 0;
             };
-            export_input(store, net, cable, policy, pattern)
+            escrow_input(store, net, cable, policy, pattern)
         }
         ProcessPhase::Importing => {
             let Some(output) = policy.process.outputs.get(policy.process.index) else {
                 return 0;
             };
-            import_output(store, net, cable, policy, output)
+            escrow_output(store, cable, policy, output)
         }
     }
 }
 
-fn export_input(
+fn escrow_input(
     store: &mut impl Store,
     net: &Network,
     cable: Endpoint,
@@ -233,22 +240,33 @@ fn export_input(
             continue;
         }
         let remaining = requested.count.saturating_sub(policy.process.progress);
-        let moved = inventory::move_slots(
-            store,
+        let amount = remaining.min(entry.item.count);
+        let Some(moved) = entry.item.with_count(amount) else {
+            continue;
+        };
+        let Some(escrow) = Stack::parse(&moved) else {
+            continue;
+        };
+        let mut replacement = policy.clone();
+        replacement.process.escrow = Some(escrow);
+        replacement.process.escrow_source = Some((entry.endpoint.target, entry.endpoint.face));
+        if store.checkpoint_slot(
+            cable.cable,
+            policy,
+            &replacement,
             entry.endpoint,
             entry.slot,
-            &entry.item,
-            machine,
-            remaining.min(entry.item.count),
-        );
-        if moved > 0 {
-            return moved;
+            &entry.item.raw,
+            &moved,
+            false,
+        ) {
+            return amount;
         }
     }
     0
 }
 
-fn import_output(
+fn escrow_output(
     store: &mut impl Store,
     net: &Network,
     cable: Endpoint,
@@ -273,16 +291,122 @@ fn import_output(
             continue;
         }
         let remaining = output.count.saturating_sub(policy.process.progress);
-        let moved = inventory::move_into_links(
-            store,
-            net,
+        let amount = remaining.min(stack.count);
+        let Some(moved) = stack.with_count(amount) else {
+            continue;
+        };
+        let Some(escrow) = Stack::parse(&moved) else {
+            continue;
+        };
+        let mut replacement = policy.clone();
+        replacement.process.escrow = Some(escrow);
+        replacement.process.escrow_source = Some((machine.target, machine.face));
+        if store.checkpoint_slot(
+            cable.cable,
+            policy,
+            &replacement,
             machine,
             slot,
-            &stack,
-            remaining.min(stack.count),
-        );
-        if moved > 0 {
-            return moved;
+            &stack.raw,
+            &moved,
+            false,
+        ) {
+            return amount;
+        }
+    }
+    0
+}
+
+fn deliver_escrow(
+    store: &mut impl Store,
+    net: &Network,
+    cable: Endpoint,
+    policy: &Filter,
+    escrow: &Stack,
+) -> u32 {
+    let Some((source, _)) = policy.process.escrow_source else {
+        return 0;
+    };
+    let targets: Vec<Endpoint> = match policy.process.phase {
+        ProcessPhase::Exporting => {
+            let target = Endpoint {
+                face: policy.process.input_face,
+                ..cable
+            };
+            if target.target == source {
+                Vec::new()
+            } else {
+                vec![target]
+            }
+        }
+        ProcessPhase::Importing => net
+            .endpoints
+            .iter()
+            .copied()
+            .filter(|endpoint| endpoint.role == Role::Link && endpoint.target != source)
+            .filter(|endpoint| {
+                net.filters
+                    .get(&endpoint.cable)
+                    .is_none_or(|filter| filter.allows(escrow))
+            })
+            .collect(),
+    };
+    let Some(required) = (match policy.process.phase {
+        ProcessPhase::Exporting => policy.patterns.get(policy.process.index),
+        ProcessPhase::Importing => policy.process.outputs.get(policy.process.index),
+    }) else {
+        return 0;
+    };
+    for target in targets {
+        let Some(slots) = store.slots(target) else {
+            continue;
+        };
+        for slot in 0..slots.min(inventory::MAX_SLOTS as u32) {
+            let expected = store.stack(target, slot).unwrap_or_default();
+            let Some(remainder) = store.insert_slot(target, slot, &escrow.raw, true) else {
+                continue;
+            };
+            let accepted = if remainder.is_empty() {
+                escrow.count
+            } else {
+                let Some(rest) = Stack::parse(&remainder) else {
+                    continue;
+                };
+                if !rest.same_item(escrow) || rest.count >= escrow.count {
+                    continue;
+                }
+                escrow.count - rest.count
+            };
+            if accepted == 0 || accepted > required.count.saturating_sub(policy.process.progress) {
+                continue;
+            }
+            let Some(moved) = escrow.with_count(accepted) else {
+                continue;
+            };
+            let leftover = (accepted < escrow.count)
+                .then(|| escrow.with_count(escrow.count - accepted))
+                .flatten()
+                .and_then(|raw| Stack::parse(&raw));
+            let mut replacement = policy.clone();
+            replacement.process.escrow = leftover;
+            if replacement.process.escrow.is_none() {
+                replacement.process.escrow_source = None;
+            }
+            replacement
+                .process
+                .advanced(policy.patterns.len(), required.count, accepted);
+            if store.checkpoint_slot(
+                cable.cable,
+                policy,
+                &replacement,
+                target,
+                slot,
+                &expected,
+                &moved,
+                true,
+            ) {
+                return accepted;
+            }
         }
     }
     0
@@ -313,6 +437,7 @@ mod tests {
     #[derive(Default)]
     struct Machine {
         bins: HashMap<(Pos, u8), Vec<Option<Vec<u8>>>>,
+        checkpoints: HashMap<Pos, Filter>,
     }
     impl Store for Machine {
         fn slots(&mut self, ep: Endpoint) -> Option<u32> {
@@ -394,6 +519,92 @@ mod tests {
             target_bin[target_slot as usize] = src.with_count(current + moved);
             moved
         }
+
+        fn insert_slot(
+            &mut self,
+            endpoint: Endpoint,
+            slot: u32,
+            offered: &[u8],
+            simulate: bool,
+        ) -> Option<Vec<u8>> {
+            let item = Stack::parse(offered)?;
+            let current = self.stack(endpoint, slot);
+            let count = if let Some(raw) = current {
+                let present = Stack::parse(&raw)?;
+                if !present.same_item(&item) {
+                    return Some(offered.to_vec());
+                }
+                present.count
+            } else {
+                0
+            };
+            let accepted = item.count.min(64u32.saturating_sub(count));
+            if accepted == 0 {
+                return Some(offered.to_vec());
+            }
+            if !simulate {
+                let bins = self.bins.get_mut(&(endpoint.target, endpoint.face))?;
+                let destination = bins.get_mut(slot as usize)?;
+                *destination = item.with_count(count + accepted);
+            }
+            if accepted == item.count {
+                Some(Vec::new())
+            } else {
+                item.with_count(item.count - accepted)
+            }
+        }
+
+        fn checkpoint_slot(
+            &mut self,
+            cable: Pos,
+            _expected_filter: &Filter,
+            replacement_filter: &Filter,
+            endpoint: Endpoint,
+            slot: u32,
+            expected: &[u8],
+            moved: &[u8],
+            insert: bool,
+        ) -> bool {
+            let Some(bin) = self.bins.get_mut(&(endpoint.target, endpoint.face)) else {
+                return false;
+            };
+            let Some(current) = bin.get_mut(slot as usize) else {
+                return false;
+            };
+            if current.as_deref().unwrap_or_default() != expected {
+                return false;
+            }
+            let Some(moved_item) = Stack::parse(moved) else {
+                return false;
+            };
+            if insert {
+                let count = if let Some(raw) = current {
+                    let Some(existing) = Stack::parse(raw) else {
+                        return false;
+                    };
+                    if !existing.same_item(&moved_item) {
+                        return false;
+                    }
+                    existing.count
+                } else {
+                    0
+                };
+                if count + moved_item.count > 64 {
+                    return false;
+                }
+                *current = moved_item.with_count(count + moved_item.count);
+            } else {
+                let Some(existing) = current.as_ref().and_then(|raw| Stack::parse(raw)) else {
+                    return false;
+                };
+                if !existing.same_item(&moved_item) || moved_item.count > existing.count {
+                    return false;
+                }
+                *current = existing.with_count(existing.count - moved_item.count);
+            }
+            self.checkpoints.insert(cable, replacement_filter.clone());
+            true
+        }
     }
 
     #[test]
@@ -451,7 +662,13 @@ mod tests {
         assert_eq!(step(&mut machine, &net, process, &policy), 0); // not queued
         policy.process.pending = 1;
         assert_eq!(step(&mut machine, &net, process, &policy), 1);
-        policy.process.advanced(policy.patterns.len(), 1, 1);
+        policy = machine.checkpoints.remove(&process.cable).unwrap();
+        assert_eq!(
+            policy.process.escrow.as_ref().unwrap().id,
+            "minecraft:iron_ore"
+        );
+        assert_eq!(step(&mut machine, &net, process, &policy), 1);
+        policy = machine.checkpoints.remove(&process.cable).unwrap();
         assert_eq!(policy.process.phase, ProcessPhase::Importing);
         assert_eq!(machine.slots(process), None); // default cable face is not machine input
         assert_eq!(
@@ -465,7 +682,9 @@ mod tests {
         machine.bins.get_mut(&(process.target, 0)).unwrap()[0] =
             Some(item("minecraft:iron_ingot", 1));
         assert_eq!(step(&mut machine, &net, process, &policy), 1);
-        policy.process.advanced(policy.patterns.len(), 1, 1);
+        policy = machine.checkpoints.remove(&process.cable).unwrap();
+        assert_eq!(step(&mut machine, &net, process, &policy), 1);
+        policy = machine.checkpoints.remove(&process.cable).unwrap();
         assert_eq!(policy.process.phase, ProcessPhase::Exporting);
         assert_eq!(policy.process.pending, 0);
         assert_eq!(step(&mut machine, &net, process, &policy), 0);

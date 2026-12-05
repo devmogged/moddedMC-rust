@@ -8,8 +8,9 @@ use crate::{
 };
 use moddedmc_api::{
     Player,
-    containers::{Container, Containers, Transfers},
+    containers::{Container, Containers, MixedItemTransfer, Transfers},
     content::World,
+    multi_entity_cas::Participant,
 };
 
 pub const MAX_SLOTS: usize = 65_536;
@@ -29,6 +30,32 @@ pub trait Store {
         target_slot: u32,
         count: u32,
     ) -> u32;
+    /// Simulate insertion into one exact physical slot. The returned value is
+    /// the complete remainder, including an empty vector for full acceptance.
+    fn insert_slot(
+        &mut self,
+        _endpoint: Endpoint,
+        _slot: u32,
+        _stack: &[u8],
+        _simulate: bool,
+    ) -> Option<Vec<u8>> {
+        None
+    }
+    /// Apply one exact native-slot delta with the process cable's replacement
+    /// image in the same durable journal transaction.
+    fn checkpoint_slot(
+        &mut self,
+        _cable: moddedmc_api::Pos,
+        _expected_filter: &Filter,
+        _replacement_filter: &Filter,
+        _endpoint: Endpoint,
+        _slot: u32,
+        _expected: &[u8],
+        _moved: &[u8],
+        _insert: bool,
+    ) -> bool {
+        false
+    }
     /// Atomically consume an exact source preimage into a vanilla world drop.
     /// The live implementation deliberately rejects until #2043 supplies a durable
     /// native inventory debit and player/cursor credit; never split these writes.
@@ -48,6 +75,7 @@ pub trait Store {
 pub struct Live<'a> {
     pub api: Containers,
     pub transfers: Transfers,
+    pub mixed: MixedItemTransfer,
     pub world: World<'a>,
 }
 
@@ -82,6 +110,63 @@ impl Store for Live<'_> {
             expected,
             (target.target, target.face, target_slot),
             count,
+        )
+    }
+
+    fn insert_slot(
+        &mut self,
+        endpoint: Endpoint,
+        slot: u32,
+        stack: &[u8],
+        simulate: bool,
+    ) -> Option<Vec<u8>> {
+        self.container(endpoint)?.insert(slot, stack, simulate)
+    }
+
+    fn checkpoint_slot(
+        &mut self,
+        cable: moddedmc_api::Pos,
+        expected_filter: &Filter,
+        replacement_filter: &Filter,
+        endpoint: Endpoint,
+        slot: u32,
+        expected: &[u8],
+        moved: &[u8],
+        insert: bool,
+    ) -> bool {
+        let snapshot = self.world.entity_snapshot(cable);
+        let Some(snapshot) = snapshot else {
+            return false;
+        };
+        let Some(replacement) = crate::filter::transaction_replacement(
+            &snapshot,
+            "storagenetwork:process_kabel",
+            expected_filter,
+            replacement_filter,
+        ) else {
+            return false;
+        };
+        let mut state = [crate::content::UNLOADED_STATE];
+        if !self.world.read(&[endpoint.target], &mut state)
+            || state[0] == crate::content::UNLOADED_STATE
+        {
+            return false;
+        }
+        let participant = Participant {
+            position: cable,
+            expected: &snapshot,
+            replacement: &replacement,
+        };
+        self.mixed.compare_at(
+            self.world,
+            endpoint.target,
+            endpoint.face,
+            slot,
+            state[0],
+            expected,
+            moved,
+            insert,
+            &[participant],
         )
     }
 }

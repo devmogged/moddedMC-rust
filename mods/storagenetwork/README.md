@@ -88,18 +88,21 @@ Network mutations and topology changes invalidate the signal; a 200-tick refresh
 direct vanilla inventory edits. The notification index is rebuilt on chunk load and restart.
 
 A processing cable stores separate ingredient/output ghost lists, a pending cycle count,
-input/output machine sides, an active flag, a stage index and a persisted partially moved
-count. It stages real ingredients using host atomic slot transfers into an adjacent machine,
-waits for real output, and moves only that output back into linked storage. The collector
+input/output machine sides, an active flag, a stage index, partial progress and an exact-stack
+escrow. A source-slot debit and escrow write use the host's durable mixed-item transaction;
+destination insertion, escrow clearing and stage progress use a second transaction. A crash
+before the first decision leaves the source unchanged; after it, recovery completes the exact
+source/escrow or destination/progress decision. This prevents replaying a source debit. The
+cable waits for real machine output and moves only that output back into linked storage. The collector
 is a source-faithful one-way inventory-insertion interface for hoppers and droppers: it
 does not vacuum dropped item entities. The loaded-world automation index rebuilds from
 block events after restart.
 
 Processing checkpoint loads now reject out-of-range recipe-stage indices, already-complete
 progress counters, invalid machine faces, and importing stages without a configured input
-or output. Valid partial input/output progress remains intact across clean restarts. Saved
-filter booleans are decoded strictly as canonical NBT 0/1 bytes so malformed flags cannot
-silently change cable policy.
+or output. Escrow item identity, count, source inventory and face, and active stage are checked when
+loading the cable. Saved filter booleans are decoded strictly as canonical NBT 0/1 bytes so
+malformed flags cannot silently change cable policy.
 
 The processing cable also has a 3x3 Crafter-feeder mode. Toggle the mode in its menu, then
 right-click with one ingredient per occupied cell in row-major order; use Skip for shaped
@@ -129,10 +132,9 @@ All block and special-item identifiers are registered, but many source-specific 
 still unimplemented: virtual 3×3 remote crafting and direct recipe-output delivery, full
 inventory/expanded terminal UI, remote player GUI crafting, receiver chunkloading tickets, picker/builder
 tools, network exchange/cradle adapters and cross-dimension receiver, full search/JEI
-query semantics, item rotation and cosmetics. Ordinary processing still draws each required
-item from one matching source slot per tick and checkpoints partial progress; virtual crafting
-that consumes multiple linked storage slots and publishes a result as one durable operation
-needs shared host transaction contracts. The
+query semantics, item rotation and cosmetics. Ordinary processing draws each required item
+from one matching source slot per tick. Virtual crafting that consumes multiple linked storage
+slots and publishes a result as one durable operation still needs a multi-slot host contract. The
 drawer supports a saved item imprint, held-stack deposit, network amount display, and
 one/stack extraction through stock menu controls.
 The 30 registered block/item inventory models and nine non-cable block models now refer to
@@ -144,10 +146,10 @@ The recovered prototype referenced `withdraw_drop_durable`, which is absent from
 SDK. Requester and Drawer withdrawals currently reject without changing storage; #2043 tracks
 the required durable native slot debit and cursor or player inventory credit. The original
 `RequestMessage` sends ordinary clicks to the cursor and shift clicks to the player inventory.
-Cross-file crash-durable machine processing (slot transfer together with
-its process-stage checkpoint), atomic excess-item disposal and direct player delivery
-still require additional host transaction contracts. **Live slot-transfer atomicity
-does not establish cross-save crash durability** for processing.
+The Crafter feeder's nine slot transfers and its in-flight marker are still not one crash-atomic
+operation. Atomic excess-item disposal and direct player delivery also need host transaction
+contracts. Ordinary processing escrow uses the mixed-item journal, but its new Storage Network
+crash scenario and current-main runtime acceptance are still pending the #47 integration gate.
 
 Graph discovery is on demand against loaded chunks and does not force chunks into memory.
 Unsaved source attachment changes are rediscovered on the next graph traversal; attached
@@ -155,6 +157,13 @@ inventory identity is not a persisted incarnation. Default filters are readable 
 configuration is saved.
 
 ## Validation
+
+Ordinary processing escrow is implemented with `moddedmc:mixed_item_transfer` and has unit
+coverage for persisted escrow identity and the two-step machine cycle. The new
+`tests/scenarios/storagenetwork-processing-mixed-crash.txt` injects process termination after
+the source debit and destination insertion. This source-only slice has not yet been compiled or
+run: #47's issue gate currently forbids Cargo, packaging and server runs until the integration
+owner releases it. No runtime or client pass is claimed.
 
 Chunkload upgrade: the changed-package gate selected only Storage Network and passed formatting,
 strict Clippy, 71/71 unit tests and doc tests. The dedicated server scenario
