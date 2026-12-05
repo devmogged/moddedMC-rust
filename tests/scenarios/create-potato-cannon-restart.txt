@@ -1,0 +1,44 @@
+# Stop while the durable Potato Cannon projectile is flying, then resume it.
+mods target/mods/create.mmc
+start
+cmd tick freeze
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd forceload add 0 0 16 32
+await-cmd 20 ^Test passed && execute if loaded 8 150 24
+cmd fill 1 149 1 15 157 30 minecraft:air
+cmd fill 1 149 1 15 149 30 minecraft:smooth_stone
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd gamemode survival Gunner
+cmd tp Gunner 8.5 150 4.5 0 -3
+cmd item replace entity Gunner hotbar.0 with create:potato_cannon
+cmd item replace entity Gunner hotbar.1 with minecraft:potato 2
+cmd summon minecraft:cow 8.5 150 24 {Tags:["potato_target"],NoAI:1b,PersistenceRequired:1b}
+wait 1
+bot use-item main
+wait 0.2
+cmd tick step 2
+await-cmd 15 ^Test passed && execute positioned 8.5 150 4.5 if entity @e[type=minecraft:interaction,distance=..8]
+cmd tick step 2
+await-cmd 5 ^Test passed && execute positioned 8 151 11 if entity @e[type=minecraft:interaction,distance=..3]
+bot expect entity minecraft:item_display near 8 151 11 within 3 count 1
+await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
+await-cmd 8 data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=potato_target,limit=1] Health
+bot quit
+stop
+start
+cmd tick freeze
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+bot expect block 8 149 4 minecraft:smooth_stone
+cmd tick step 2
+wait 0.2
+await-cmd 15 ^Test passed && execute positioned 8 151 15 if entity @e[type=minecraft:interaction,distance=..8]
+cmd tick step 8
+await-cmd 5 data: 5(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=potato_target,limit=1] Health
+await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
+await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:0b}].components."minecraft:damage"
+bot expect entity minecraft:item_display near 8 151 24 within 10 count 0
+stop

@@ -1,0 +1,77 @@
+# Fire a survival Potato Cannon once, debit one potato, and hit a stationary mob.
+seed 20261126
+area 1 147 1 16 157 32
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill 1 149 1 15 157 30 minecraft:air
+cmd fill 1 149 1 15 149 30 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:potato_cannon
+cmd item replace entity TestClient hotbar.1 with minecraft:potato 2
+cmd summon minecraft:cow 8.5 150 23 {Tags:["potato_target"],NoAI:1b,PersistenceRequired:1b}
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":-3}
+client hotbar_select {"slot":0}
+client screenshot {"name":"potato-cannon-held"}
+client-step 2 use {"ticks":1}
+tick 3
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect data: 1$
+cmd execute positioned 8.5 150 4.5 if entity @e[type=minecraft:interaction,distance=..22]
+expect ^Test passed
+cmd data get entity @e[type=minecraft:interaction,limit=1] Pos
+tick 2
+cmd data get entity @e[type=minecraft:interaction,limit=1] Pos
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":0}
+client screenshot {"name":"potato-cannon-flight","hide_hud":true}
+client assert_sound {"id":"create:fwoomp","since_tick":0}
+cmd data get entity @e[type=minecraft:cow,tag=potato_target,limit=1] Health
+expect data: 10(?:\.0)?f$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 1
+cmd execute if entity @e[type=minecraft:interaction]
+expect ^Test passed
+cmd data get entity @e[type=minecraft:interaction,limit=1] Pos
+tick 8
+cmd data get entity @e[type=minecraft:cow,tag=potato_target,limit=1] Health
+expect data: 5(?:\.0)?f$
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect data: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 1$
+client assert_sound {"id":"create:potato_hit","since_tick":0}
+client assert_particle {"id":"minecraft:item","since_tick":0}
+# Fire at farmland with a real block click. One charged tank takes the wear.
+tick 15
+cmd item replace entity TestClient armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":450}]
+cmd fill 6 149 5 10 149 9 minecraft:farmland[moisture=7]
+client open_screen {"screen":"inventory"}
+client read_screen {"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":7,"color":15724527}}
+client close_screen
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":45}
+client-step 2 use {"ticks":1}
+tick 6
+cmd execute if block 7 150 5 minecraft:potatoes
+expect ^Test passed
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect data: 446$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 1$
+client open_screen {"screen":"inventory"}
+client read_screen {"bar_slot":36}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":6,"color":15724527}}
+client screenshot {"name":"potato-cannon-air-bar"}
+client close_screen
+client assert_no_render_errors
+stop
