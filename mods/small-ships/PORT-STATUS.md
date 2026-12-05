@@ -1261,6 +1261,17 @@ Cast-off now requires the resolved native holder to be a knot at the
 same saved post, as `Leashable.java:290-300` requires. A saved rope
 awaiting restoration or a stale holder is not detached by a fence click.
 
+### Partial hull contact
+
+`Ship.java:250-254,2190-2203` treats a contact as a propulsion impact
+only below one quarter of the intended horizontal travel (a squared
+movement ratio of 0.0625). The existing swept-part query now uses that
+threshold for both directions; side-sliding retains propulsion.
+The drive-only query excludes external ram impulses and vertical settling.
+Unavailable collision data remains fail-closed without inventing an
+impact. Native buoyancy, friction, and exact host-level collision physics
+remain outside this change.
+
 ### Service target destruction
 
 `DockyardBlockEntity.java:570-574,743-747,807-851` finishes the timer

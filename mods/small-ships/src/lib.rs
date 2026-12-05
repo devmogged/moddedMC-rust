@@ -471,6 +471,13 @@ fn resolve_turn(
     [-yaw.sin() * ship.speed, 0., yaw.cos() * ship.speed]
 }
 
+// Ship.java:250-254,2190-2203: a quay scrape is not an impact
+// if at least one quarter of the intended horizontal drive survives.
+fn drive_obstructed(wanted: [f64; 3], allowed: [f64; 3]) -> bool {
+    let length_squared = |v: [f64; 3]| v[0].powi(2) + v[2].powi(2);
+    length_squared(allowed) < length_squared(wanted) * 0.0625
+}
+
 // Missing terrain data is not evidence of a solid impact.
 fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
     placement::clear(world, ship, p) == Some(false)
@@ -962,6 +969,7 @@ fn actor_event(event: Event<'_>) -> bool {
                                 .any(|v| placement::touches(candidate, view.position, v))
                     })
                 };
+                let drive_motion = motion;
                 motion[0] += impulse[0];
                 motion[2] += impulse[1];
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
@@ -985,6 +993,15 @@ fn actor_event(event: Event<'_>) -> bool {
                 let mut allowed = swept.unwrap_or([0.; 3]);
                 let blocked =
                     (allowed[0] - motion[0]).abs() > 1e-5 || (allowed[2] - motion[2]).abs() > 1e-5;
+                // Test propulsion separately from the external ram impulse,
+                // which can either mask or cause a clipped translation.
+                let drive_swept = if leashed || ship.speed == 0. {
+                    None
+                } else if impulse == [0.; 2] {
+                    swept
+                } else {
+                    placement::horizontal(event.world, &ship, view.position, drive_motion, &vessels)
+                };
                 let at = std::array::from_fn(|i| view.position[i] + allowed[i]);
                 motion[1] += placement::vertical(event.world, &ship, at).unwrap_or(0.);
                 let vertical_at = [at[0], at[1] + motion[1], at[2]];
@@ -1002,29 +1019,35 @@ fn actor_event(event: Event<'_>) -> bool {
                     actor.entity.move_by(allowed);
                     hull_motion = allowed;
                 }
-                if blocked {
-                    if leashed {
-                        ship.yaw = view.yaw;
-                    }
-                    // A rejected turn or tow is not a propulsion impact.
-                    if !leashed && ship.speed != 0. {
-                        let impact_speed = ship.speed;
-                        if ship.stop_against_obstacle()
-                            && swept.is_some()
-                            && solid_hull_obstacle(event.world, &ship, next)
-                        {
-                            damage::grounding_hit(
-                                api,
-                                event.world,
-                                actor.entity,
-                                &mut ship,
-                                impact_speed,
-                                view.position,
-                            );
+                if blocked && leashed {
+                    ship.yaw = view.yaw;
+                    ship.speed = 0.;
+                    ship.rudder = 0.;
+                } else if !leashed && ship.speed != 0. {
+                    match drive_swept {
+                        Some(clipped) if drive_obstructed(drive_motion, clipped) => {
+                            let impact_speed = ship.speed;
+                            let drive_next =
+                                std::array::from_fn(|i| view.position[i] + drive_motion[i]);
+                            if ship.stop_against_obstacle()
+                                && solid_hull_obstacle(event.world, &ship, drive_next)
+                            {
+                                damage::grounding_hit(
+                                    api,
+                                    event.world,
+                                    actor.entity,
+                                    &mut ship,
+                                    impact_speed,
+                                    view.position,
+                                );
+                            }
                         }
-                    } else {
-                        ship.speed = 0.;
-                        ship.rudder = 0.;
+                        None => {
+                            // Missing collision data cannot establish an impact.
+                            ship.speed = 0.;
+                            ship.rudder = 0.;
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -2082,6 +2105,24 @@ mod content_tests {
             assert!(motion[0].abs() < 1e-5);
             assert!((motion[2] - speed).abs() < 1e-5);
         }
+    }
+
+    #[test]
+    fn obstacle_stop_requires_less_than_a_quarter_of_horizontal_drive() {
+        for direction in [-1., 1.] {
+            let wanted = [direction, 0., 0.];
+            assert!(drive_obstructed(wanted, [0.; 3]));
+            assert!(drive_obstructed(wanted, [direction * 0.249, 0., 0.]));
+            assert!(!drive_obstructed(wanted, [direction * 0.25, 0., 0.]));
+            assert!(!drive_obstructed(wanted, [direction * 0.99, 0., 0.]));
+            assert!(!drive_obstructed(
+                [direction, 0., direction],
+                [0., 0., direction],
+            ));
+            // Vertical settling cannot mask blocked horizontal drive.
+            assert!(drive_obstructed(wanted, [0., 1., 0.]));
+        }
+        assert!(!drive_obstructed([0.; 3], [0.; 3]));
     }
 
     #[test]
