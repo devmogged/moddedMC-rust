@@ -1470,7 +1470,11 @@ impl Machine {
     }
 
     fn receive(&mut self, saved: &[u8], limit: u32) -> u32 {
-        self.receive_with_seed(saved, limit, seed_allowed)
+        self.receive_at(saved, limit, None)
+    }
+
+    fn receive_at(&mut self, saved: &[u8], limit: u32, now: Option<i64>) -> u32 {
+        self.receive_with_seed(saved, limit, seed_allowed, now)
     }
 
     fn receive_with_seed(
@@ -1478,6 +1482,7 @@ impl Machine {
         saved: &[u8],
         limit: u32,
         allowed_crop: impl Fn(&str) -> bool,
+        now: Option<i64>,
     ) -> u32 {
         if limit == 0 {
             return 0;
@@ -1534,7 +1539,19 @@ impl Machine {
                 self.crop_age = 0;
                 1
             }
-            Kind::IronFarm | Kind::Trader | Kind::InventoryViewer if id == capsule::ITEM => {
+            Kind::IronFarm if id == capsule::ITEM => {
+                let Some(now) = now.filter(|tick| *tick >= 0) else {
+                    return 0;
+                };
+                let accepted = self.install_single(saved);
+                if accepted == 1 {
+                    // Empty farms do not tick. Resume the saved cycle from
+                    // admission, without aging the resident during the vacancy.
+                    self.last_tick = now;
+                }
+                accepted
+            }
+            Kind::Trader | Kind::InventoryViewer if id == capsule::ITEM => {
                 self.install_single(saved)
             }
             Kind::InventoryViewer => self.villagers[0]
@@ -2453,7 +2470,12 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let residents = machine.villagers.iter().flatten().count();
         let had_seed = machine.seed.is_some();
         let had_workstation = machine.workstation.is_some();
-        let accepted = machine.receive(&saved, maximum);
+        let now = if kind == Kind::IronFarm {
+            ctx.world.game_time()
+        } else {
+            None
+        };
+        let accepted = machine.receive_at(&saved, maximum, now);
         if accepted == 0 {
             ctx.action_bar("This station cannot accept that item");
             return BlockUseResult::Success;
@@ -3815,12 +3837,12 @@ mod tests {
             "test:not_a_block",
         ] {
             assert_eq!(
-                farmer.receive_with_seed(&make_stack(rejected, 1).unwrap(), 64, allowed_crop),
+                farmer.receive_with_seed(&make_stack(rejected, 1).unwrap(), 64, allowed_crop, None),
                 0
             );
             assert_same_nbt(&farmer.write(POS).unwrap(), &before);
         }
-        assert_eq!(farmer.receive_with_seed(&seed, 64, allowed_crop), 1);
+        assert_eq!(farmer.receive_with_seed(&seed, 64, allowed_crop, None), 1);
         farmer.crop_age = 12;
         let mut farmer = Machine::read(Kind::Farmer, &farmer.write(POS).unwrap()).unwrap();
         let now = (1..1000)
@@ -3868,7 +3890,7 @@ mod tests {
         assert_eq!(iron.progress, IRON_TIME - 20);
         assert!(!iron.tick(POS, 10_000, None, &TestHarvest, |_| false));
         let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
-        assert_eq!(iron.receive(&resident, 1), 1);
+        assert_eq!(iron.receive_at(&resident, 1, Some(10_000)), 1);
         assert_eq!(iron.progress, IRON_TIME - 20);
         assert!(iron.tick(POS, 10_020, None, &TestHarvest, |_| false));
         assert_eq!(iron.progress, 0);
@@ -3878,6 +3900,40 @@ mod tests {
                 .flatten()
                 .any(|item| { stack_id(item).as_deref() == Some("minecraft:iron_ingot") })
         );
+    }
+
+    #[test]
+    fn iron_farm_reinsertion_excludes_vacant_ticks_from_cycle_and_age() {
+        let mut iron = saved(Kind::IronFarm);
+        iron.progress = IRON_TIME - 10;
+        iron.last_tick = 100;
+        iron.output[0] = make_stack("minecraft:iron_ingot", 4);
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+        let resident = iron.extract(true).unwrap();
+        let resident_age = age(&capsule::decode_item(&resident).unwrap()).unwrap();
+        assert!(!iron.tick(POS, 120, None, &TestHarvest, |_| false));
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+
+        // Admission is one tick before the next scheduled callback.
+        assert_eq!(iron.receive_at(&resident, 1, Some(139)), 1);
+        assert_eq!(iron.progress, IRON_TIME - 10);
+        assert_eq!(iron.receive_at(&resident, 1, Some(140)), 0);
+        let mut iron = Machine::read(Kind::IronFarm, &iron.write(POS).unwrap()).unwrap();
+        assert!(iron.tick(POS, 140, None, &TestHarvest, |_| false));
+        assert_eq!(iron.progress, IRON_TIME - 9);
+        assert_eq!(
+            age(iron.villagers[0].as_deref().unwrap()),
+            Some(resident_age + 1)
+        );
+        assert_eq!(stack_count(iron.output[0].as_deref().unwrap()), Some(4));
+
+        assert!(iron.tick(POS, 160, None, &TestHarvest, |_| false));
+        assert_eq!(iron.progress, 11);
+        assert_eq!(
+            age(iron.villagers[0].as_deref().unwrap()),
+            Some(resident_age + 21)
+        );
+        assert_eq!(stack_count(iron.output[0].as_deref().unwrap()), Some(8));
     }
 
     #[test]
@@ -4212,7 +4268,7 @@ mod tests {
         let seed = make_stack("minecraft:wheat_seeds", 1).unwrap();
         assert_eq!(farmer.receive_automation(&seed, 64), 0);
         assert_eq!(
-            farmer.receive_with_seed(&seed, 64, |id| id == "minecraft:wheat_seeds"),
+            farmer.receive_with_seed(&seed, 64, |id| id == "minecraft:wheat_seeds", None),
             1
         );
 
