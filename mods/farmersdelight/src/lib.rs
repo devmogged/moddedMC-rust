@@ -10,6 +10,7 @@ mod decor;
 mod drinks;
 pub mod food_values;
 mod knives;
+mod pies;
 mod pot;
 mod prepared_foods;
 mod skillet;
@@ -44,6 +45,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
         decor::RICE => decor::place_rice(context),
         decor::STRAW => decor::place_straw(context),
         wild::RICE => wild::place_rice(context),
+        id if pies::IDS.contains(&id) => pies::place(context),
         _ => soil::place(context),
     }
 }
@@ -51,6 +53,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     soil::can_survive(world, pos, state)
         .or_else(|| wild::can_survive(world, pos, state))
+        .or_else(|| pies::can_survive(world, pos, state))
         .unwrap_or_else(|| board::can_survive(world, pos, state))
 }
 
@@ -64,6 +67,7 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
 fn comparator(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> u8 {
     pot::comparator(world, pos, state)
         .or_else(|| soil::comparator(state))
+        .or_else(|| pies::comparator(state))
         .unwrap_or_else(|| board::comparator(world, pos, state))
 }
 
@@ -259,6 +263,7 @@ impl Mod for FarmersDelight {
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
         crops::start(content)?;
         board::start(content)?;
+        pies::start(content)?;
         pot::start()?;
         skillet::start()?;
         soil::start(content)?;
@@ -380,6 +385,7 @@ impl Mod for FarmersDelight {
         drinks::register(defaults, registry)?;
         baking::register(registry)?;
         board::register(*content, registry)?;
+        pies::register(*content, registry)?;
         pot::register(*content, registry)?;
         skillet::register(*content, registry)?;
         soil::register(*content, registry)?;
@@ -387,7 +393,11 @@ impl Mod for FarmersDelight {
         stove::register(*content, registry)?;
         content.on_replaced(registry, replaced)?;
         content.on_can_survive(registry, can_survive)?;
-        content.on_comparator_output(registry, &[board::ID, pot::ID, soil::COMPOST], comparator)?;
+        let comparators: Vec<_> = [board::ID, pot::ID, soil::COMPOST]
+            .into_iter()
+            .chain(pies::IDS)
+            .collect();
+        content.on_comparator_output(registry, &comparators, comparator)?;
         let automation = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         automation.register(registry, &[board::ID, pot::ID], receive)?;
         automation.register_outputs(registry, [(board::ID, 1), (pot::ID, 9)], extract)?;

@@ -57,5 +57,14 @@
     "sounds": [
       "farmersdelight:block/skillet/attack_weak"
     ]
+  },
+  "block.food.slice": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "block.wool.break"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.food.slice"
   }
 }
