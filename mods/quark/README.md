@@ -1160,6 +1160,18 @@ tags, spruce fuel at 300 ticks, crimson/warped/iron fuel controls, both placed
 states after restart, and one exact ladder drop each when backing blocks were
 removed. MMC SHA-256 `F4DC633B7807F714085B94FABBD8C159340944195991189FA7309AC9D883ACAD`.
 
+## Leaf carpets
+
+`LeafCarpetModule` adds carpets made from the eight vanilla tree leaves and
+both azalea leaves in Quark 4.1-489. Two leaves craft three matching carpets.
+They can sit on any non-air block and drop when their support disappears.
+The visible outline is one sixteenth of a block high, and players can walk
+through it. Another block can replace a leaf carpet. The released compost
+chance is 20 percent, and the original models come from the local Quark jar.
+
+The six carpets made from Quark's own foliage depend on the ancient and
+blossom tree ports. Each vanilla-leaf carpet adds one native block state.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not

@@ -16,6 +16,7 @@ mod framed_glass;
 mod glass_shards;
 mod gold_bars;
 mod ladders;
+mod leaf_carpets;
 mod map_washing;
 mod paper_decor;
 mod renewable_spore_blossoms;
@@ -346,6 +347,7 @@ impl Mod for Quark {
         abacus::require()?;
         gold_bars::require()?;
         vertical_slabs::require()?;
+        leaf_carpets::require(content, physics)?;
         Ok(())
     }
 
@@ -388,6 +390,7 @@ impl Mod for Quark {
         vertical_planks::register(content, registry)?;
         stone_palette::register(content, physics, registry)?;
         ladders::register(content, physics, registry)?;
+        leaf_carpets::register(content, physics, registry)?;
         vertical_slabs::register(content, registry)?;
         thatch_landing::register(registry)?;
         paper_decor::register(content, physics, registry)?;
