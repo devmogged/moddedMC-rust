@@ -40,7 +40,7 @@ bot cmd recruits-faction diplomacy
 await 10 red: Neutral; treaty [1-9][0-9]+s
 cmd op alice
 botselect alice
-bot cmd recruits diplomacyManager setTreatyTime red blue 0
+bot cmd recruits admin diplomacyManager setTreatyTime red blue 0
 await 10 Treaty time updated
 cmd damage bob 6 minecraft:player_attack by alice
 await 10 Applied 6 damage to bob
