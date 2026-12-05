@@ -612,24 +612,9 @@ impl Target {
             Some(tier) => Some(if tier.fluid() { tier.capacity() } else { 0 }),
         }
     }
-    /// A bucket is indivisible. No partial block edit may escape if the
-    /// selected target cannot accept or supply the whole bucket.
-    pub fn prepare_fluid(
-        &self,
-        world: World<'_>,
-        resource: &crate::fluid_storage::Resource,
-        amount: u64,
-        insert: bool,
-        actor: &str,
-    ) -> Option<(EntitySnapshot, Vec<u8>, ())> {
-        let (before, replacement, (accepted, _)) =
-            self.prepare_fluid_move_as(world, resource, amount, insert, Some(actor))?;
-        (accepted == amount).then_some((before, replacement, ()))
-    }
-
     /// Stage a partial fluid move, without committing. The quantities are
     /// (accepted, actually stored), including the configured void-excess
-    /// behavior. Bucket exchange still requires all-or-nothing above.
+    /// behavior. The caller settles all required owners together.
     pub fn prepare_fluid_move(
         &self,
         world: World<'_>,
@@ -640,7 +625,7 @@ impl Target {
         self.prepare_fluid_move_as(world, resource, amount, insert, None)
     }
 
-    fn prepare_fluid_move_as(
+    pub(crate) fn prepare_fluid_move_as(
         &self,
         world: World<'_>,
         resource: &crate::fluid_storage::Resource,
