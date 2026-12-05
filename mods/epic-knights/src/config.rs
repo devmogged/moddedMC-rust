@@ -16,6 +16,10 @@ const DEFAULT_FILE: &str = concat!(
     "disableLaceration=false\n",
     "disableTwoHanded=false\n",
     "disableWeaponBlocking=false\n",
+    "disableRandomizedParrying=false\n",
+    "disableShieldOverflow=false\n",
+    "disableSilverDamage=false\n",
+    "disableHalberdDismount=false\n",
 );
 
 #[derive(Clone, Copy)]
@@ -31,6 +35,10 @@ pub struct General {
     pub disable_laceration: bool,
     pub disable_two_handed: bool,
     pub disable_blocking: bool,
+    pub disable_randomized_parrying: bool,
+    pub disable_shield_overflow: bool,
+    pub disable_silver_damage: bool,
+    pub disable_halberd_dismount: bool,
 }
 
 const DEFAULT: General = General {
@@ -45,11 +53,15 @@ const DEFAULT: General = General {
     disable_laceration: false,
     disable_two_handed: false,
     disable_blocking: false,
+    disable_randomized_parrying: false,
+    disable_shield_overflow: false,
+    disable_silver_damage: false,
+    disable_halberd_dismount: false,
 };
 static GENERAL: OnceLock<General> = OnceLock::new();
 static PROFILES: OnceLock<Profiles> = OnceLock::new();
 
-const PROFILE_FILE: &str = "# Restart to apply. Keys use catalog IDs, shared across material tiers.\n# pike.baseAttackDamage=3\n# pavese.weight=10\n# knight_chestplate.chestplateDefense=8\n# longbow.durability=420\n# pike.enabled=false\n# iron_pike.enabled=true\n# chainmail.enabled=false\n# heavy_crossbow.enabled=false\n";
+const PROFILE_FILE: &str = "# Restart to apply. Keys use catalog IDs, shared across material tiers.\n# pike.baseAttackDamage=3\n# ranseur.canBlock=true\n# ranseur.weight=4\n# ranseur.maxBlockDamage=6\n# stylet.armorPiercing=15\n# pavese.weight=10\n# pavese.maxBlockDamage=8\n# knight_chestplate.chestplateDefense=8\n# longbow.durability=420\n# pike.enabled=false\n# iron_pike.enabled=true\n# chainmail.enabled=false\n# heavy_crossbow.enabled=false\n";
 
 #[derive(Default)]
 struct Profiles(HashMap<String, HashMap<String, String>>);
@@ -138,12 +150,8 @@ impl Profiles {
             });
         profile.two_handed =
             self.family_value(id, "twoHanded", profile.two_handed, |value| value <= 2);
-        let can_block = self.family_value(id, "canBlock", profile.block_limit > 0.0, |_| true);
-        profile.block_limit = if can_block {
-            self.family_value(id, "maxBlockDamage", profile.block_limit, finite)
-        } else {
-            0.0
-        };
+        profile.can_block = self.family_value(id, "canBlock", profile.can_block, |_| true);
+        profile.block_limit = self.family_value(id, "maxBlockDamage", profile.block_limit, finite);
         profile.flamebladed = self.family_value(id, "isFlamebladed", profile.flamebladed, |_| true);
         profile.halberd = self.family_value(id, "isHalberd", profile.halberd, |_| true);
         profile
@@ -343,6 +351,10 @@ impl General {
                 "disableLaceration" => result.disable_laceration = value,
                 "disableTwoHanded" => result.disable_two_handed = value,
                 "disableWeaponBlocking" => result.disable_blocking = value,
+                "disableRandomizedParrying" => result.disable_randomized_parrying = value,
+                "disableShieldOverflow" => result.disable_shield_overflow = value,
+                "disableSilverDamage" => result.disable_silver_damage = value,
+                "disableHalberdDismount" => result.disable_halberd_dismount = value,
                 _ => {}
             }
         }
@@ -363,7 +375,10 @@ impl General {
             profile.two_handed = 0;
         }
         if self.disable_blocking {
-            profile.block_limit = 0.0;
+            profile.can_block = false;
+        }
+        if self.disable_halberd_dismount {
+            profile.halberd = false;
         }
         profile
     }
@@ -539,7 +554,8 @@ mod tests {
         assert_eq!(modified.reach, 0.0);
         assert_eq!(modified.armor_piercing, 0);
         assert_eq!(modified.two_handed, 0);
-        assert_eq!(modified.block_limit, 0.0);
+        assert!(!modified.can_block);
+        assert_eq!(modified.block_limit, profile.block_limit);
         assert!(!modified.flamebladed);
         assert_eq!(modified.base, profile.base);
         assert_eq!(

@@ -136,7 +136,7 @@ fn set_raised(mut stack: StackNbt, raised: bool) -> Option<Vec<u8>> {
 // MedievalWeaponItem.java:219-229 (10.18): a shield in either hand
 // prevents a weapon from entering its blocking stance.
 fn shield_prevents_weapon_block(item: &str, main: Option<&str>, off: Option<&str>) -> bool {
-    weapon_profile(item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
+    weapon_profile(item).is_some_and(|(weapon, _)| weapon.can_block)
         && [main, off]
             .into_iter()
             .flatten()
@@ -147,7 +147,7 @@ fn shield_prevents_weapon_block(item: &str, main: Option<&str>, off: Option<&str
 // over the attacker's weapon effects. A vanilla shield does not take this branch.
 fn medieval_blocking_item(item: &str) -> bool {
     crate::shield_profile(item).is_some()
-        || weapon_profile(item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
+        || weapon_profile(item).is_some_and(|(weapon, _)| weapon.can_block)
 }
 
 fn victim_blocks_with_medieval_item(target: Entity<'_>) -> bool {
@@ -167,7 +167,7 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
         return crate::heraldry::open_bag(ctx);
     }
     if let Some(player) = ctx.player
-        && weapon_profile(ctx.item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
+        && weapon_profile(ctx.item).is_some_and(|(weapon, _)| weapon.can_block)
     {
         let main = player
             .player_selected_slot()
@@ -276,7 +276,7 @@ pub fn register_weapon(
             equipment.on_weapon_hit(reg, id, before_hit)?;
         }
     }
-    if weapon.block_limit > 0.0 {
+    if weapon.can_block {
         equipment::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_blocking_hurt(reg, id, blocking_hurt)?;
@@ -343,13 +343,22 @@ fn blocking_hurt(
     if additional_source(source) || damage <= 0.0 {
         return 0;
     }
+    let config = crate::config::general();
     let (limit, parried) = if let Some((shield, tier)) = crate::shield_profile(item) {
-        (shield.max_block_damage(tier), true)
+        let limit = if config.disable_shield_overflow {
+            f32::INFINITY
+        } else {
+            shield.max_block_damage(tier)
+        };
+        (limit, true)
     } else if let Some((weapon, _)) = weapon_profile(item) {
         let explosion = matches!(source, "minecraft:explosion" | "minecraft:player_explosion");
         (
             weapon.block_limit,
-            !explosion && parry_succeeds(weapon.weight, direct, rand::random_range(0..18)),
+            !explosion
+                && direct
+                && (config.disable_randomized_parrying
+                    || parry_succeeds(weapon.weight, direct, rand::random_range(0..18))),
         )
     } else {
         return 0;
@@ -654,8 +663,9 @@ fn causing_hit(
         target.stop_riding();
     }
     let armor = attribute(target, "minecraft:armor").floor() as f32;
-    let undead = tags::require()
-        .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
+    let undead = !crate::config::general().disable_silver_damage
+        && tags::require()
+            .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
     let mitigate = |amount| {
         equipment::require()
             .ok()
@@ -855,7 +865,7 @@ mod tests {
         for weapon in crate::catalog::WEAPONS {
             let id = format!("magistuarmory:iron_{}", weapon.id);
             if let Some((profile, _)) = weapon_profile(&id) {
-                assert_eq!(medieval_blocking_item(&id), profile.block_limit > 0.0);
+                assert_eq!(medieval_blocking_item(&id), profile.can_block);
             }
         }
     }

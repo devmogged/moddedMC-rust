@@ -265,7 +265,7 @@ fn weapon_components(
             map([("item_damage_per_attack", Value::Int(0))]),
         );
     }
-    if profile.block_limit > 0.0 {
+    if profile.can_block {
         components.insert("minecraft:blocks_attacks".into(), blocking_component());
         components.insert(
             "minecraft:break_sound".into(),
@@ -308,7 +308,7 @@ fn weapon_lore(profile: catalog::Weapon, tier: catalog::Tier) -> Value {
     if profile.two_handed > 0 {
         line(format!("Two-handed level {}", profile.two_handed), "blue");
     }
-    if profile.block_limit > 0.0 {
+    if profile.can_block {
         line(
             format!("Release block limit: {}", profile.block_limit),
             "blue",
@@ -1510,7 +1510,7 @@ mod tests {
             .chain(catalog::SPECIAL_WEAPONS.iter().map(|(profile, _)| profile))
         {
             let components = weapon_components(profile.id, *profile, iron);
-            if profile.block_limit > 0.0 {
+            if profile.can_block {
                 assert_eq!(
                     components.get("minecraft:break_sound"),
                     Some(&text("minecraft:item.shield.break")),

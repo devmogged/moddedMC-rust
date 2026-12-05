@@ -106,33 +106,18 @@ recipes or additional equipment.
   scan refreshes both penalties once per second, so nonplayer onset and remaining
   duration on removal can differ by up to 19 ticks from the per-tick release.
   All 100 shields use native directional blocking, five-tick activation,
-  vanilla disable cooldown and block wear, material repair tags, and their
-  release damage limits (including fractional material bonuses). Netherite
-  shields are fire resistant. Shields retain the native shield carrier's lack
-  of enchanting-table enchantability (MedievalShieldItem.java:46-48,63-71;
-  ShieldsSupply.java:26-28). Excess damage remains part of the original hit
-  rather than being dealt as a separate release damage source. Native wear
-  uses the blocked amount; the release's additional attacker-dependent wear
-  and weight-dependent maximum use duration require host support.
-  Block-capable melee weapons use native directional blocking, five-tick
-  activation and their material-independent release damage caps. They also use
-  the shield break sound when the item breaks, as the release shares the shield
-  properties with blocking weapons (MedievalWeaponItem.java:46-48;
-  MedievalShieldItem.java:63-71). Other melee weapons retain their carrier's
-  break sound. The native damage-type filter allows ordinary melee attacks
-  (including mace and spear)
-  but excludes projectiles and explosions. This approximates the release's
-  direct-hit check; unusual or custom direct damage types are not covered.
-  The server rejects weapon blocking when a vanilla or Epic Knights shield
-  is held in either hand. Client selection of the shield over the weapon
-  and shields supplied by unrelated mods are not reproduced.
-  Blocking weapons require the native player's fully recovered attack strength
-  at partial tick zero and current attack speed (MedievalWeaponItem.java:203-205).
-  No separate attack-attempt history is maintained. This follows Pumpkin's
-  native timer; its reset behavior still requires live comparison with the
-  release. Shields are unaffected. Random parry checks,
-  weight-dependent use duration, separate overflow damage and custom wear
-  remain pending.
+  vanilla disable cooldown, material repair tags and release damage limits.
+  Damage above the material-adjusted limit is applied separately with the
+  release additional damage source. Attacker-dependent durability wear
+  is added before native block wear. Netherite shields are fire resistant;
+  shields retain their native lack of enchanting-table enchantability.
+  Blocking weapons use the same native shield properties. The release
+  direct-hit check and uniform integer roll from 0 through 17 determine
+  parry success; a roll must exceed the weapon weight. Indirect hits and
+  explosions fail the parry. Failed parries and overflow apply separate
+  damage. The server rejects weapon blocking when a vanilla or Epic Knights
+  shield is held in either hand or player attack strength is below full.
+  Weight-dependent use duration and live combat verification remain pending.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs, one-item stack limits and blue italic
   attachment-slot hints (ArmorDecorationItem.java:99-104; en_us.json:425-426),
@@ -157,34 +142,19 @@ recipes or additional equipment.
   transition during the once-per-second equipment scan, preserving other
   components and native drop chances. Per-tick nonplayer timing and live
   multiplayer verification remain pending.
-  Player melee hooks implement release armor piercing, silver undead bonuses
-  (which take precedence over piercing), halberd dismount rolls, and flameblade
-  laceration with a server-side max-health modifier. Bonus calculations
-  approximate source mitigation using armor, toughness, resistance and
-  the vanilla Protection enchantment on the target player's worn armor
-  (CombatHelper.java:88-134). Protection is summed and capped at 20 points;
-  nonplayer equipment, other enchantments, absorption consumption and custom
-  damage sources are not reproduced. Halberd dismount rolls use a uniform integer from 0
-  through 19 scaled by incoming damage relative to the active weapon damage
-  modifier. Special-effect attack scaling uses the release's built-in base
-  attack damage, selecting the penalized modifier when the held stack has
-  a positive two-handed penalty marker, regardless of saved attribute overrides
-  (MedievalWeaponItem.java:84-87,110-122,156-165). The SDK has no access to the
-  world's seeded random stream, so the mod uses its own random generator.
+  Incoming damage hooks implement release armor piercing, silver undead
+  bonuses (taking precedence over piercing), halberd dismount and flameblade
+  laceration for living causing entities, including mobs. Native mitigation
+  accounts for armor, toughness, source-aware enchantments, resistance and
+  absorption consumption. Silver and piercing apply their release-specific
+  secondary damage sources before the original hit continues.
+  Halberd dismount rolls use a uniform integer from 0 through 19 scaled by
+  incoming damage relative to the active built-in weapon damage modifier.
+  The mod uses its own random generator rather than the world's seeded stream.
   Active medieval shields and blocking weapons take precedence over attacker
-  special effects, as in CommonEvents.java:77-92. Vanilla shields do not
-  suppress those effects through this rule.
-  The player hit hooks do not expose
-  nonplayer attackers. Laceration lasts for its calculated duration: the
-  released effect inherits MobEffect.shouldApplyEffectTickThisTick (false in
-  26.3), so its conditional applyEffectTick method is not invoked. Exact piercing needs a source-aware native mitigation
-  calculation (including invulnerability and enchantments), read/write access
-  to current absorption, and a melee hook that can replace the original hit
-  with the release damage source instead of adding damage before native
-  mitigation. Silver additionally needs the ability to apply the source-specific
-  mitigated bonus before scaling it and preserve the source's replacement-hit
-  semantics (without mitigating the bonus again). The custom client icon
-  requires client effect registry synchronization.
+  special effects, as in CommonEvents.java:77-92. Vanilla shields do not.
+  Laceration applies the server-side max-health modifier for its calculated
+  duration. The custom client icon requires client effect registry synchronization.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
   A successful charge immediately raises the surviving lance, before a player
@@ -204,9 +174,8 @@ recipes or additional equipment.
   When impact wear actually breaks a lance, it drops two sticks plus the
   release's material-specific recovery items. Native break handling prevents
   duplicate recovery from the release's repeated pre-wear break callback;
-  ordinary wear and creative immunity are preserved. Fully blocked or rejected
-  hits and model animation remain pending. Nonplayer melee, exact weapon parry
-  and shield overflow remain pending. The longbow now uses the release's 36-tick
+  ordinary wear and creative immunity are preserved. Mob lance collision,
+  client collision packets and model animation remain pending. The longbow uses the release's 36-tick
   quadratic draw curve and 4.3 projectile speed, while the heavy crossbow uses
   a 50-tick charge (modified by Quick Charge), 4.3 arrow speed and 2.15 firework
   speed. Both use native ammunition, durability and enchantment handling.
@@ -311,7 +280,10 @@ recipes or additional equipment.
   key=value lines: monster equipment enablement, hard-only restriction, default
   chance, replacement of native equipment, surcoat eligibility, and switches
   disabling attack reach, lance collision, armor piercing, laceration,
-  two-handed penalties, and weapon blocking. Changes require a restart.
+  two-handed penalties, and weapon blocking. Optional native-port switches
+  default to false: `disableRandomizedParrying` (always parry direct non-explosion
+  hits), `disableShieldOverflow` (no shield overflow), `disableSilverDamage`, and
+  `disableHalberdDismount`. Changes require a restart.
 - The same directory contains `profiles.txt`, with optional
   `catalog_id.field=value` overrides. Melee and shield IDs are shared
   across materials (for example `pike` or `pavese`);
