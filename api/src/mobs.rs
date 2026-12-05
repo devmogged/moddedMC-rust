@@ -247,7 +247,7 @@ impl MobLifecycle {
             unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.ok()?;
         let mut value = false;
         // SAFETY: the appended field is size-checked and arguments are borrowed.
-        unsafe { ((&raw const (*api).no_ai).read())(entity.raw(), &mut value) }.then_some(value)
+        unsafe { (api.no_ai)(entity.raw(), &mut value) }.then_some(value)
     }
 
     /// Native Monster classification; registered logical species may differ from their carrier.
@@ -256,8 +256,7 @@ impl MobLifecycle {
             unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.ok()?;
         let mut value = false;
         // SAFETY: the appended field is size-checked and arguments are borrowed.
-        unsafe { ((&raw const (*api).monster_class).read())(entity.raw(), &mut value) }
-            .then_some(value)
+        unsafe { (api.monster_class)(entity.raw(), &mut value) }.then_some(value)
     }
 }
 
