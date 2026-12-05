@@ -728,6 +728,74 @@ mod tests {
         }
     }
 
+    fn managed_cell_checkpoint(
+        world: &World,
+        server: &Server,
+        position: BlockPos,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use crate::menu_checkpoint::{Image, fixture_journal, transfer::player::PlayerStorage};
+        use crate::saved_data::Transaction;
+
+        let player = uuid::Uuid::new_v4();
+        let (journal, before_nbt) = fixture_journal(player, "test:managed_cell", b"");
+        let before = journal.pending.before.clone();
+        let after = journal.pending.after.clone();
+        server
+            .player_data_storage
+            .save_menu_snapshot(&player, None, before_nbt)?;
+        let (state, incarnation, tag) = world.content_entity_snapshot(&position).unwrap();
+        assert_eq!(tag.get_int("count"), Some(5));
+        let mut replacement = tag.clone();
+        replacement.put_int("count", 1);
+        let expected_bytes = Nbt::from(tag.clone()).write_canonical();
+        let replacement_bytes = Nbt::from(replacement.clone()).write_canonical();
+        let raw = std::ptr::from_ref(world).cast();
+        let pos = abi::Pos {
+            x: position.0.x,
+            y: position.0.y,
+            z: position.0.z,
+        };
+        let compare = |identity| {
+            // SAFETY: world, position and both canonical images live for this call.
+            unsafe {
+                (crate::content::WORLD.compare_content_entity)(
+                    raw,
+                    pos,
+                    state.as_u32(),
+                    identity,
+                    abi::Str::new(&expected_bytes),
+                    abi::Str::new(&replacement_bytes),
+                )
+            }
+        };
+        let mut disk = PlayerStorage(&server.player_data_storage);
+        let target = Target::Player(player);
+        let mut rejected =
+            Transaction::new(raw, "test").with_checkpoint(Some(journal.pending), true);
+        assert!(!rejected.persist_external(|| compare(incarnation.wrapping_add(1))));
+        assert!(!rejected.checkpoint_committed);
+        assert_eq!(disk.read(&target), Ok(Some(before)));
+        assert_eq!(world.content_entity_snapshot(&position).unwrap().2, tag);
+
+        let (journal, _) = fixture_journal(player, "test:managed_cell", b"");
+        let mut accepted =
+            Transaction::new(raw, "test").with_checkpoint(Some(journal.pending), true);
+        assert!(accepted.persist_external(|| compare(incarnation)));
+        assert!(accepted.checkpoint_committed);
+        assert!(!accepted.persist_external(|| compare(incarnation)));
+        assert_eq!(disk.read(&target), Ok(Some(after.clone())));
+        let image = Image::decode(player, &after).unwrap();
+        let actual = world.content_entity_snapshot(&position).unwrap();
+        assert_eq!(actual.1, incarnation);
+        assert_eq!(actual.2, replacement);
+        assert_eq!(
+            u32::from(image.cursor.item_count) + u32::try_from(actual.2.get_int("count").unwrap())?,
+            5
+        );
+        assert!(crate::saved_data::external_checkpoint().is_none());
+        Ok(())
+    }
+
     #[test]
     fn multi_cell_settlement_checks_live_preimages() -> std::io::Result<()> {
         let result = std::process::Command::new(std::env::current_exe()?)
@@ -881,6 +949,7 @@ mod tests {
             settle_content_entities(&world, &cells),
             Err(ReplayError::Stale)
         );
+        managed_cell_checkpoint(&world, &server, cells[2].position)?;
         server.shutdown().await;
         drop(world);
         drop(server);

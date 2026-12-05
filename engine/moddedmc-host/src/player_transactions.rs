@@ -30,6 +30,9 @@ use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
+pub mod custody;
+pub mod managed_mob;
+
 #[derive(Clone, Copy)]
 pub enum PickupHook {
     Legacy(abi::ItemPickupFn),
@@ -197,6 +200,10 @@ unsafe extern "C" fn snapshot_player(raw: EntityRef, out: abi::Sink) -> bool {
     let Some(image) = image else {
         return false;
     };
+    emit_snapshot(&image, &out)
+}
+
+fn emit_snapshot(image: &Image, out: &abi::Sink) -> bool {
     let Some(fields) = image
         .slots
         .iter()
@@ -2844,16 +2851,24 @@ fn payload_tag(bytes: Str) -> Option<NbtTag> {
 }
 
 #[derive(Clone, Copy)]
-enum PayloadKind {
+enum PayloadKind<'a> {
     Actor,
     Mob,
+    ManagedMob(managed_mob::Admission<'a>),
 }
 
-impl PayloadKind {
+impl PayloadKind<'_> {
     const fn keys(self) -> (&'static str, &'static str) {
         match self {
             Self::Actor => ("native_actor", "native_actor_data"),
-            Self::Mob => ("mob", "state"),
+            Self::Mob | Self::ManagedMob(_) => ("mob", "state"),
+        }
+    }
+
+    const fn registered_kind(self) -> Option<&'static str> {
+        match self {
+            Self::ManagedMob(admission) => Some(admission.kind),
+            Self::Actor | Self::Mob => None,
         }
     }
 }
@@ -2862,18 +2877,30 @@ impl PayloadKind {
 /// compound. Ordinary actor writes and save snapshots use this same lock.
 fn actor_matches(
     saved: &NbtCompound,
-    kind: PayloadKind,
+    kind: PayloadKind<'_>,
+    payload: Option<&(NbtTag, NbtTag)>,
+    edits: &[DataEdit],
+) -> bool {
+    actor_matches_payload(saved, kind.keys(), kind.registered_kind(), payload, edits)
+}
+
+fn actor_matches_payload(
+    saved: &NbtCompound,
+    (marker, key): (&str, &str),
+    registered_kind: Option<&str>,
     payload: Option<&(NbtTag, NbtTag)>,
     edits: &[DataEdit],
 ) -> bool {
     let Some(namespace) = saved.get_compound("moddedmc") else {
         return false;
     };
-    let (marker, key) = kind.keys();
-    matches!(namespace.get(marker), Some(NbtTag::String(_)))
+    let Some(NbtTag::String(name)) = namespace.get(marker) else {
+        return false;
+    };
+    registered_kind.is_none_or(|expected| &**name == expected)
         && payload.is_none_or(|(expected, _)| {
             namespace.get(key) == Some(expected)
-                || (matches!(kind, PayloadKind::Mob)
+                || (marker == "mob"
                     && namespace.get(key).is_none()
                     && matches!(expected, NbtTag::ByteArray(bytes) if bytes.is_empty()))
         })
@@ -2885,7 +2912,7 @@ fn actor_matches(
 /// Called only after `actor_matches` succeeds under the same custom-data guard.
 fn commit_actor(
     saved: &mut NbtCompound,
-    kind: PayloadKind,
+    kind: PayloadKind<'_>,
     payload: Option<(NbtTag, NbtTag)>,
     edits: Vec<DataEdit>,
 ) {
@@ -2918,6 +2945,19 @@ fn actor_record_after(
     let mut after = record.clone();
     after.put_compound("data", replacement.clone());
     Some(after)
+}
+
+fn actor_entity_edit(
+    dimension: &str,
+    record: &NbtCompound,
+    after: &NbtCompound,
+) -> Option<TransferEdit> {
+    let id = record.get_uuid("UUID")?;
+    Some(TransferEdit {
+        target: Target::Entity(id),
+        before: Some(entity::encode(dimension, id, record)?),
+        after: Some(entity::encode(dimension, id, after)?),
+    })
 }
 
 fn direct_player_checkpoint(
@@ -3098,7 +3138,7 @@ pub unsafe extern "C" fn set_actor_data_journaled(
 fn durable_actor_compare(
     world: &World,
     actor: &Entity,
-    kind: PayloadKind,
+    kind: PayloadKind<'_>,
     player: Option<&Player>,
     slots: &[Edit],
     payload: Option<(NbtTag, NbtTag)>,
@@ -3114,6 +3154,7 @@ fn durable_actor_compare(
     if actor.is_removed()
         || !std::ptr::eq(world, actor.world.load().as_ref())
         || actor.get_vehicle().is_some()
+        || matches!(kind, PayloadKind::ManagedMob(guard) if !guard.matches(actor))
     {
         return None;
     }
@@ -3164,11 +3205,9 @@ fn durable_actor_compare(
         edits: Vec::new(),
     };
     if record != after_record {
-        transfer.edits.push(TransferEdit {
-            target: Target::Entity(id),
-            before: Some(entity::encode(&dimension, id, &record)?),
-            after: Some(entity::encode(&dimension, id, &after_record)?),
-        });
+        transfer
+            .edits
+            .push(actor_entity_edit(&dimension, &record, &after_record)?);
     }
     let external_call = external.is_some();
     let (checkpoint, metadata) =
@@ -3264,7 +3303,7 @@ type PreparedActor<'a> = (MutexGuard<'a, NbtCompound>, Option<Prepared<'a>>);
 
 fn prepare_actor<'a>(
     saved: &'a Mutex<NbtCompound>,
-    kind: PayloadKind,
+    kind: PayloadKind<'_>,
     inventory: Option<&'a PlayerInventory>,
     slots: &[Edit],
     payload: Option<&(NbtTag, NbtTag)>,
@@ -3476,6 +3515,68 @@ fn player_block_transfer(
         id: Uuid::new_v4(),
         edits,
     }
+}
+
+/// A managed menu already holds the native player inventory and save fences.
+/// Settle its exact player image with the complete loaded backing cell.
+pub fn compare_managed_block(
+    world: &World,
+    position: BlockPos,
+    before: BlockCellSnapshot,
+    replacement: NbtCompound,
+    checkpoint: ExternalCheckpoint,
+) -> Option<()> {
+    let server = world.server.upgrade()?;
+    let path = saved_data::world_save_path(world);
+    if before.incarnation == 0
+        || checkpoint.path != path
+        || server.player_data_storage.save_root()? != world.level.level_folder.root_folder
+    {
+        return None;
+    }
+    let gate = world.try_entity_checkpoint()?;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let state = before.state;
+    let pos = [position.0.x, position.0.y, position.0.z];
+    let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
+        let (mut storage, cell_edit) = LiveCellStorage::prepare(
+            &server,
+            cell,
+            dimension,
+            pos,
+            before,
+            state,
+            Some(replacement),
+            menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+        )?;
+        let persisted = server
+            .player_data_storage
+            .save_menu_preimage(
+                &checkpoint.player,
+                checkpoint.before_order,
+                checkpoint.before_nbt,
+            )
+            .ok()?;
+        if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
+            return None;
+        }
+        let transfer = player_block_transfer(
+            checkpoint.player,
+            checkpoint.before,
+            checkpoint.after,
+            cell_edit,
+        );
+        match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("managed block menu requires recovery")
+            }
+            TransferOutcome::Applied => Some(()),
+        }
+    })?;
+    debug_assert!(change.is_none());
+    saved_data::acknowledge_external_checkpoint();
+    Some(())
 }
 
 #[cfg(test)]
@@ -3712,6 +3813,43 @@ pub fn compare_callback_entity(
     }
     player.sync_hand_slot(edit.slot, edit.replacement);
     true
+}
+
+#[cfg(test)]
+pub fn fixture_managed_mob_transfer(
+    before: &Image,
+    after: &Image,
+    record: &NbtCompound,
+    payload: &abi::ManagedMobStateEdit,
+    kind: &str,
+) -> Option<Transfer> {
+    let saved = record.get_compound("data")?;
+    let payload = (
+        payload_tag(payload.expected)?,
+        payload_tag(payload.replacement)?,
+    );
+    if !actor_matches_payload(saved, ("mob", "state"), Some(kind), Some(&payload), &[]) {
+        return None;
+    }
+    let mut replacement = saved.clone();
+    commit_actor(
+        &mut replacement,
+        PayloadKind::Mob,
+        Some(payload),
+        Vec::new(),
+    );
+    let after_record = actor_record_after(record, saved, &replacement)?;
+    Some(Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            actor_entity_edit("world", record, &after_record)?,
+            TransferEdit {
+                target: Target::Player(before.player),
+                before: Some(before.encode()?),
+                after: Some(after.encode()?),
+            },
+        ],
+    })
 }
 
 #[cfg(test)]
@@ -4041,6 +4179,37 @@ mod tests {
         assert_eq!(after.get_int("Unrelated"), Some(42));
         assert!(actor_record_after(&record, &replacement, &current).is_none());
         assert_eq!(record.get_compound("data"), Some(&current));
+    }
+
+    #[test]
+    fn managed_mob_state_rejects_stale_payload_and_kind() {
+        let mut namespace = NbtCompound::new();
+        namespace.put_string("mob", "fixture:recruit".into());
+        namespace.put("state", NbtTag::ByteArray(Box::new([1, 2, 3])));
+        let mut saved = NbtCompound::new();
+        saved.put_compound("moddedmc", namespace);
+        let original = saved.clone();
+        let payload = (
+            NbtTag::ByteArray(Box::new([1, 2, 3])),
+            NbtTag::ByteArray(Box::new([4, 5])),
+        );
+        let matches = |saved: &NbtCompound, kind| {
+            actor_matches_payload(saved, ("mob", "state"), Some(kind), Some(&payload), &[])
+        };
+        assert!(!matches(&saved, "fixture:other"));
+        assert_eq!(saved, original);
+        assert!(matches(&saved, "fixture:recruit"));
+        commit_actor(
+            &mut saved,
+            PayloadKind::Mob,
+            Some(payload.clone()),
+            Vec::new(),
+        );
+        assert!(!matches(&saved, "fixture:recruit"));
+        assert_eq!(
+            saved.get_compound("moddedmc").unwrap().get("state"),
+            Some(&payload.1)
+        );
     }
 
     #[test]

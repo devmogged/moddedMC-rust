@@ -239,6 +239,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NATIVE_ENTITIES).cast()
         }
+        (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE).cast()
+        }
         (abi::STAGED_ACTOR_SPAWN, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_transactions::STAGED_ACTOR_SPAWN).cast()
