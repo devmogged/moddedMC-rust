@@ -210,7 +210,7 @@ pub(crate) fn tick(world: World<'_>) {
             }
         } else {
             let (_, _, recruits) = counts(world, at, 32.);
-            if recruits > 1 {
+            if recruits >= config::max_village_recruits() {
                 let _ = entities.with_entity(world, id, |mob| {
                     if mobs.uuid(mob) == Some(uuid)
                         && units::natural_snapshot(mob).is_some_and(|data| natural_golem(&data))

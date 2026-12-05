@@ -113,8 +113,8 @@ Village conversion runs near loaded players. By default, an adult unemployed
 villager can become a noble after about 60–90 seconds when at least seven
 villagers and no existing noble are within 100 blocks. Its custom name and
 original inventory snapshot are preserved. Naturally spawned iron golems
-can instead become village defenders (or be removed when more than one
-recruit is already nearby); player-built golems are excluded. Defenders
+can instead become village defenders (or be removed when the nearby recruit
+count reaches `MaxSpawnRecruitsInVillage`, default 1); player-built golems are excluded. Defenders
 stay near their spawn, attack monsters and players with sufficiently negative
 nearby villager gossip reputation, and become ordinary recruits if hired.
 Disable these mechanisms separately with `NobleVillagerSpawns` and

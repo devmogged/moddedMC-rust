@@ -13,6 +13,7 @@ struct Settings {
     noble_without_villagers: bool,
     disable_noble_spawns: bool,
     disable_golem_override: bool,
+    max_village_recruits: Option<u16>,
     profession_block_trades: bool,
     hire_costs: [Option<u16>; 6],
     hire_currency: Option<String>,
@@ -285,6 +286,10 @@ fn parse(text: &str) -> Option<Settings> {
     if let Some(value) = object.get("ShouldFactionManagingBeAllowed") {
         settings.factions.manage = value.as_bool()?;
     }
+    if let Some(value) = object.get("MaxSpawnRecruitsInVillage") {
+        settings.max_village_recruits =
+            Some(value.as_u64().filter(|n| (1..=1453).contains(n))? as u16);
+    }
     if settings.factions.max_player_npcs == 0 {
         return None;
     }
@@ -455,6 +460,15 @@ pub(crate) fn golem_override() -> bool {
     !SETTINGS.get().is_some_and(|s| s.disable_golem_override)
 }
 
+pub(crate) fn max_village_recruits() -> usize {
+    usize::from(
+        SETTINGS
+            .get()
+            .and_then(|s| s.max_village_recruits)
+            .unwrap_or(1),
+    )
+}
+
 pub(crate) fn profession_block_trades() -> bool {
     SETTINGS.get().is_some_and(|s| s.profession_block_trades)
 }
@@ -602,6 +616,19 @@ mod tests {
                 .noble_without_villagers
         );
         assert!(parse(r#"{"NobleVillagerNeedsVillagers":"false"}"#).is_none());
+    }
+
+    #[test]
+    fn village_recruit_limit_uses_source_bounds() {
+        assert_eq!(parse("{}").unwrap().max_village_recruits.unwrap_or(1), 1);
+        assert_eq!(
+            parse(r#"{"MaxSpawnRecruitsInVillage":4}"#)
+                .unwrap()
+                .max_village_recruits,
+            Some(4)
+        );
+        assert!(parse(r#"{"MaxSpawnRecruitsInVillage":0}"#).is_none());
+        assert!(parse(r#"{"MaxSpawnRecruitsInVillage":1454}"#).is_none());
     }
 
     #[test]
