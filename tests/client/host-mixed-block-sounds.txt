@@ -1,5 +1,6 @@
 # #2029: released Quark iron ladder sound roles; shared carrier and vanilla controls.
 # Stage Create, Quark (without production ladders), and the mixed-sound fixture.
+# Set MODDEDMC_ASSET_JARS to the exact Create and Quark release jars.
 seed 12345
 area -4 145 -6 16 160 6
 properties gamemode=creative
@@ -14,9 +15,11 @@ cmd fill 2 150 0 2 155 0 quark:iron_ladder[facing=north,waterlogged=false]
 cmd setblock 4 151 0 quark:warped_ladder[facing=north,waterlogged=false]
 cmd setblock 6 151 0 quark:spruce_ladder[facing=north,waterlogged=false]
 cmd setblock 8 151 0 minecraft:ladder[facing=north,waterlogged=false]
+tick 10
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[2,151,0],"expected":"quark:block/iron_ladder"}
 client screenshot {"name":"mixed-iron-ladder"}
 cmd gamemode survival TestClient
@@ -39,6 +42,7 @@ client-step 70 move {"direction":"forward","ticks":50}
 client assert_sound {"id":"minecraft:block.ladder.step"}
 cmd gamemode creative TestClient
 client camera {"pos":[4.5,150,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[4,151,0],"expected":"quark:moddedmc/display/warped_ladder/0"}
 client look_at {"pos":[4.5,151.5,0.9]}
 client-step 10 attack {"ticks":1}
