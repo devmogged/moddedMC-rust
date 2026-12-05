@@ -16,6 +16,12 @@ cmd setblock 3 150 0 create:package_frogport
 cmd setblock 4 150 0 minecraft:comparator[facing=west]
 cmd setblock 5 150 0 minecraft:redstone_lamp
 cmd setblock 3 151 0 minecraft:hopper[facing=down]
+# Backtanks and logistics must share the SDK's one dynamic comparator callback.
+cmd setblock 0 150 -1 create:copper_backtank[facing=south,waterlogged=false]
+cmd data merge block 0 150 -1 {Air:900}
+cmd setblock 0 150 0 minecraft:comparator[facing=north]
+cmd setblock 0 150 1 minecraft:redstone_lamp
+cmd setblock 1 150 0 minecraft:stone
 tick 20
 client join
 client wait_resource_pack
@@ -24,7 +30,7 @@ client wait_chunks
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[-3,150,0],"expected":"create:moddedmc/display/packager/12"}
 client assert_model {"pos":[3,150,0],"expected":"create:moddedmc/display/package_frogport/0"}
-cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=false] if block 5 150 0 minecraft:redstone_lamp[lit=false]
+cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=false] if block 5 150 0 minecraft:redstone_lamp[lit=false] if block 0 150 1 minecraft:redstone_lamp[lit=true]
 expect ^Test passed$
 client screenshot {"name":"logistics-comparators-empty","hide_hud":true}
 cmd item replace block -3 150 -1 container.0 with minecraft:diamond 17
@@ -33,7 +39,7 @@ cmd item replace block 3 151 0 container.0 with create:cardboard_package_12x12[m
 tick 40
 cmd setblock -2 150 0 minecraft:air
 tick 4
-cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=true] if block 5 150 0 minecraft:redstone_lamp[lit=true]
+cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=true] if block 5 150 0 minecraft:redstone_lamp[lit=true] if block 0 150 1 minecraft:redstone_lamp[lit=true]
 expect ^Test passed$
 cmd data get block -3 150 0 HeldBox
 expect following block data:.*count: 17.*minecraft:diamond
@@ -51,7 +57,7 @@ client wait_chunks
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[-3,150,0],"expected":"create:moddedmc/display/packager/12"}
 client assert_model {"pos":[3,150,0],"expected":"create:moddedmc/display/package_frogport/0"}
-cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=true] if block 5 150 0 minecraft:redstone_lamp[lit=true]
+cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=true] if block 5 150 0 minecraft:redstone_lamp[lit=true] if block 0 150 1 minecraft:redstone_lamp[lit=true]
 expect ^Test passed$
 client screenshot {"name":"logistics-comparators-restart","hide_hud":true}
 # Funnel output of the frogport to a container after matching the destination.
@@ -61,7 +67,7 @@ cmd data merge block 3 150 0 {AddressFilter:"Depot"}
 cmd setblock -3 149 0 minecraft:hopper[facing=down]
 cmd setblock -3 148 0 minecraft:chest
 tick 40
-cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=false] if block 5 150 0 minecraft:redstone_lamp[lit=false]
+cmd execute if block -5 150 0 minecraft:redstone_lamp[lit=false] if block 5 150 0 minecraft:redstone_lamp[lit=false] if block 0 150 1 minecraft:redstone_lamp[lit=true]
 expect ^Test passed$
 cmd data get block -3 148 0 Items
 expect following block data:.*count: 17.*minecraft:diamond
