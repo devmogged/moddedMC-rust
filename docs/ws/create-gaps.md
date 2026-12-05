@@ -479,7 +479,12 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   block break. Stale dialog actions are rejected; full inventories prevent filter
   removal/replacement rather than silently losing items. The category scenario
   verifies two-player isolation and restart. The fallback supports up to 64
-  categories; typed rename and the released client GUI need client verification.
+  categories. The standalone category name editor accepts the released 28 UTF-16
+  units and punctuation. The fresh/restart category-name scenario passed on
+  archive SHA-256 `85861BC98906EB6FAC83CC4322385CF0792B5D575ED09A69D37B522C7972ED8A`:
+  exact filter data, stale and oversized submission rejection, persisted name,
+  and one returned filter. The real-client fixture exists but was blocked by the
+  occupied graphical slot; the released client GUI remains outstanding.
   Loaded-dimension stock sources share the same network, with dimension-qualified
   identities, priorities, order fragments and exact debit/rollback. A strict order
   of 25 fails with the Nether link disabled; enabling it produces 12 Overworld

@@ -417,6 +417,11 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   remove filters, and break the ticker. Exact item refunds, stale actions and
   persistence pass the bot scenario. Verify the actual category GUI and typed
   rename with the client; full inventory currently prevents removal/replacement.
+  [Category name scenario](../tests/scenarios/create-logistics-category-name.txt)
+  passes punctuation, stale and oversized submission rejection, exact filter
+  preservation, restart and return. The dedicated
+  [client category name fixture](../tests/client/create-logistics-category-name.txt)
+  was blocked before execution by an occupied graphical slot.
 - **[review]** Connect two stock sources at the same coordinates in separate loaded dimensions.
   Disable the remote link and verify a strict shortage leaves both inventories
   unchanged; enable it and request 25 diamonds (12 local, 13 remote). Both
