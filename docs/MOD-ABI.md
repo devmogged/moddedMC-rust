@@ -1358,6 +1358,8 @@ and the handler receives the item id. Require the table with
 
 `bind(reg, item, mob)` associates an item carried by `minecraft:cod_bucket` with a custom mob carried by cod, salmon, tropical fish, or pufferfish. Both definitions must already be staged by the same mod. Each item and mob can participate in one binding. Pumpkin handles water-bucket pickup, release, and the carrier's bucket data, including health, name and persistent flags. The item and released fish keep their registered mod identities.
 
+`bind_lava(reg, item, mob)` (offset 16 on 64-bit) uses the same mob carriers and metadata with a `minecraft:lava_bucket` item carrier. Pickup requires a lava bucket and release places lava rather than water. Require `FishBuckets::require_lava` at startup; older hosts retain the water-only prefix.
+
 ## Spawn eggs (`moddedmc:spawn_eggs` v1)
 
 Require `mobs::require_spawn_eggs()` during startup. `bind(reg, item, mob)`

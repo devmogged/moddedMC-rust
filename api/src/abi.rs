@@ -5370,6 +5370,8 @@ pub struct FishBucketsV1 {
     pub size: usize,
     /// Associate a staged COD_BUCKET-carried item and a staged fish-carried mob.
     pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
+    /// Associate a staged LAVA_BUCKET-carried item and a staged fish-carried mob.
+    pub bind_lava: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
 }
 
 pub const SPAWN_EGGS: &str = "moddedmc:spawn_eggs";

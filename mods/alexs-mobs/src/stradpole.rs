@@ -1,11 +1,11 @@
 //! Living stradpole, including the straddler's thrown offspring (1.22.9).
 use super::random;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, World},
     effects,
     entities::{self, Entity, EntityChange, MotionHit},
-    interaction::{self, UseMob, UseOnBlock, UseResult},
+    interaction::{self, UseMob, UseResult},
     items::{self, Item},
     mob_ai::{self, native_goal_kind},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -23,7 +23,6 @@ struct State {
     despawn_ticks: u16,
     bounces: u8,
     launched: bool,
-    from_bucket: bool,
 }
 impl State {
     fn load(m: mobs::Mobs, e: Entity<'_>) -> Self {
@@ -310,18 +309,6 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
 fn grows(roll: u64) -> bool {
     roll < 45
 }
-fn sound(world: World<'_>, p: [f64; 3], id: &str) {
-    if let Ok(fx) = effects::require() {
-        fx.play_sound(world, p, id, 5, 1., 1.);
-    }
-}
-fn stack(id: &str) -> Option<Vec<u8>> {
-    fastnbt::to_bytes(&std::collections::HashMap::from([
-        ("id", fastnbt::Value::String(id.into())),
-        ("count", fastnbt::Value::Int(1)),
-    ]))
-    .ok()
-}
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(e), Ok(m), Ok(t)) = (click.mob, mobs::require(), tags::require()) else {
         return UseResult::Pass;
@@ -353,88 +340,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         }
         return UseResult::Success;
     }
-    if item == "minecraft:lava_bucket" {
-        if stack(BUCKET).is_none_or(|b| !click.give(&b)) {
-            return UseResult::Fail;
-        }
-        if !click.creative {
-            click.stack.shrink(1);
-        }
-        sound(click.world, v.position, "minecraft:item.bucket.fill_fish");
-        e.discard();
-        return UseResult::Success;
-    }
     UseResult::Pass
-}
-pub(super) fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
-    let (Ok(m), Ok(es), Ok(c)) = (mobs::require(), entities::require(), content::require()) else {
-        return UseResult::Fail;
-    };
-    let Some(&[dx, dy, dz]) = [
-        [0, -1, 0],
-        [0, 1, 0],
-        [0, 0, -1],
-        [0, 0, 1],
-        [-1, 0, 0],
-        [1, 0, 0],
-    ]
-    .get(click.face as usize) else {
-        return UseResult::Fail;
-    };
-    let p = Pos {
-        x: click.position.x + dx,
-        y: click.position.y + dy,
-        z: click.position.z + dz,
-    };
-    if !air(click.world, p) && !lava(click.world, p) {
-        return UseResult::Fail;
-    }
-    let mut before = [0];
-    let Some(lava_state) = c.state("minecraft:lava[level=0]") else {
-        return UseResult::Fail;
-    };
-    if !click.world.read(&[p], &mut before) || click.stack.count() == 0 {
-        return UseResult::Fail;
-    }
-    if click.world.write(&[abi::BlockUpdate {
-        position: p,
-        state: lava_state,
-        flags: abi::UPDATE_ALL,
-    }]) != 1
-    {
-        return UseResult::Fail;
-    }
-    let at = [p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5];
-    let Some(id) = m.spawn(click.world, KIND, at) else {
-        click.world.write(&[abi::BlockUpdate {
-            position: p,
-            state: before[0],
-            flags: abi::UPDATE_ALL,
-        }]);
-        return UseResult::Fail;
-    };
-    es.with_entity(click.world, id, |e| {
-        m.make_persistent(e);
-        State {
-            from_bucket: true,
-            ..Default::default()
-        }
-        .save(m, e);
-    });
-    if !click.creative {
-        if stack("minecraft:bucket").is_none_or(|b| !click.give(&b)) {
-            es.with_entity(click.world, id, |e| e.discard());
-            click.world.write(&[abi::BlockUpdate {
-                position: p,
-                state: before[0],
-                flags: abi::UPDATE_ALL,
-            }]);
-            return UseResult::Fail;
-        }
-        click.stack.shrink(1);
-    }
-    sound(click.world, at, "minecraft:item.bucket.empty_lava");
-    UseResult::Success
 }
 fn death(_: World<'_>, e: Entity<'_>) {
     if let Ok(l) = mobs::require_loot() {
@@ -448,6 +354,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     es.require_extension(entities::EntitiesExtension::NativeMotion)?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
+    mobs::require_fish_buckets()?.require_lava()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -511,6 +418,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             model: "minecraft:item/lava_bucket",
         },
     )?;
+    mobs::require_fish_buckets()
+        .map_err(missing)?
+        .bind_lava(reg, BUCKET, KIND)?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;
