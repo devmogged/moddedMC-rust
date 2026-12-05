@@ -2644,6 +2644,12 @@ at startup when the corresponding group is mandatory.
 - `entity_vertical_collision(EntityRef) -> i32` (appended at byte 696) reads the
   native vertical movement collision flag (1 true, 0 false, -1 invalid entity).
   SDK `Entity::vertical_collision()` returns None on older hosts.
+- `trace_motion(EntityRef, context, ProjectileFilter, *mut Pos, *mut u8, *mut i32) -> i32`
+  (appended at byte 704) queries the entity's current motion against collider shapes
+  and filtered entities, without moving it or invoking impacts. Returns 0 for a
+  miss, 1 with block position and face (down, up, north, south, west, east), 2
+  with entity ID, or -1 for invalid input. SDK `Entity::trace_motion` returns
+  `Option<MotionHit>`; require `EntitiesExtension::MotionTrace` for this feature.
 - `EntitiesExtension::OnGroundSpawnPosition` requires
   `on_ground_spawn_position(WorldRef, Str, Pos) -> bool` (appended at byte 688).
   SDK `Entities::on_ground_spawn_position(world, kind, pos)` evaluates vanilla

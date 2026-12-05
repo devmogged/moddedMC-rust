@@ -695,6 +695,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    entities::require()?.require_extension(entities::EntitiesExtension::VerticalCollision)?;
     content::require()?.require_extension(WorldExtension::Surface)?;
     mobs::require()?.require_extension(MobsExtension::SuccessfulSpawns)?;
     mobs::require_loot()?.require_select_default()?;

@@ -887,7 +887,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, display_name), 680);
         assert_eq!(offset_of!(EntitiesV1, on_ground_spawn_position), 688);
         assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 696);
-        assert_eq!(size_of::<EntitiesV1>(), 704);
+        assert_eq!(offset_of!(EntitiesV1, trace_motion), 704);
+        assert_eq!(size_of::<EntitiesV1>(), 712);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2504,6 +2505,16 @@ pub struct EntitiesV1 {
     pub on_ground_spawn_position: unsafe extern "C" fn(WorldRef, Str, Pos) -> bool,
     /// Native vertical collision flag: 1 true, 0 false, -1 unknown.
     pub entity_vertical_collision: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Read-only sweep along current motion with a borrowed entity filter.
+    /// Returns 0 miss, 1 block (position and face), 2 entity (ID), -1 invalid.
+    pub trace_motion: unsafe extern "C" fn(
+        EntityRef,
+        *const c_void,
+        ProjectileFilter,
+        *mut Pos,
+        *mut u8,
+        *mut i32,
+    ) -> i32,
 }
 
 #[repr(C)]

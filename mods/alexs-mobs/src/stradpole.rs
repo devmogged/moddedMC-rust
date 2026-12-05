@@ -4,7 +4,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, World},
     effects,
-    entities::{self, Entity, EntityChange},
+    entities::{self, Entity, EntityChange, MotionHit},
     interaction::{self, UseMob, UseOnBlock, UseResult},
     items::{self, Item},
     mob_ai::{self, native_goal_kind},
@@ -124,30 +124,37 @@ pub(super) fn launch(
             ..Default::default()
         }
         .save(m, e);
+        let yaw = velocity[0].atan2(velocity[2]).to_degrees() as f32;
+        let pitch = velocity[1]
+            .atan2(velocity[0].powi(2) + velocity[2].powi(2))
+            .to_degrees() as f32;
         e.change(&EntityChange {
-            mask: entities::SET_MOTION,
+            mask: entities::SET_MOTION
+                | entities::SET_YAW
+                | entities::SET_BODY_YAW
+                | entities::SET_HEAD_YAW,
             motion: velocity,
+            yaw,
+            body_yaw: yaw,
+            head_yaw: yaw,
             ..Default::default()
         });
+        e.set_pitch(pitch);
     })
     .is_some()
 }
-// Full-cube entry face; the block raycast does not expose its actual shape face.
-fn bounce_axis(from: [f64; 3], velocity: [f64; 3], block: Pos) -> usize {
-    let min = [block.x as f64, block.y as f64, block.z as f64];
-    (0..3)
-        .filter(|&i| velocity[i].abs() > 1e-9)
-        .max_by(|&a, &b| {
-            let t = |i: usize| {
-                (min[i] + if velocity[i] < 0. { 1. } else { 0. } - from[i]) / velocity[i]
-            };
-            t(a).total_cmp(&t(b))
-        })
-        .unwrap_or(1)
+fn bounce_axis(face: u8) -> usize {
+    match face {
+        4 | 5 => 0,
+        2 | 3 => 2,
+        _ => 1,
+    }
 }
-fn swim_motion(mut v: [f64; 3]) -> [f64; 3] {
+fn swim_motion(mut v: [f64; 3], has_target: bool) -> [f64; 3] {
     v = v.map(|x| x * 0.9);
-    v[1] -= 0.05;
+    if !has_target {
+        v[1] -= 0.05;
+    }
     v
 }
 fn swim_target(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
@@ -209,16 +216,23 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
             "minecraft:player",
         );
     }
-    let wet = liquid(world, pos(v.position));
+    let wet = e
+        .water_contact()
+        .is_some_and(|(water, _, lava)| water || lava);
     m.set_no_gravity(e, wet);
     m.set_on_fire(e, 0);
     let mut motion = v.motion;
     if s.launched {
-        let to = std::array::from_fn(|i| v.position[i] + motion[i]);
-        // shortcut: world raycast returns only the nearest entity, so a friendly
-        // stradpole can hide a farther target for one tick.
-        if let Some((block, hit)) = world.raycast(v.position, to, Some(e.id())) {
-            if let Some(id) = hit {
+        e.change(&EntityChange {
+            mask: entities::SET_BODY_YAW,
+            body_yaw: v.yaw,
+            ..Default::default()
+        });
+        match e.trace_motion(|candidate| {
+            !matches!(m.kind(candidate), Some(KIND | super::straddler::KIND))
+                && m.game_mode(candidate) != Some(3)
+        }) {
+            Some(MotionHit::Entity(id)) => {
                 let parent = s.parent.and_then(|uuid| m.by_uuid(world, &uuid));
                 if let Some(parent) = parent {
                     es.with_entity(world, parent, |source| {
@@ -233,12 +247,9 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                         es.with_entity(world, id, |target| {
                             if target.view().is_some_and(|v| {
                                 v.kind & (entities::ENTITY_LIVING | entities::ENTITY_PLAYER) != 0
-                            }) && !matches!(m.kind(target), Some(KIND | super::straddler::KIND))
-                                && m.game_mode(target) != Some(3)
-                            {
-                                if m.hurt_from(target, e, source, "minecraft:mob_projectile", 3.)
-                                    == Some(true)
-                                {
+                            }) {
+                                if target.flags() & entities::ENTITY_BLOCKING == 0 {
+                                    m.hurt_from(target, e, source, "minecraft:mob_projectile", 3.);
                                     super::straddler::knockback(
                                         target,
                                         source_view.position,
@@ -251,12 +262,19 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                     });
                 }
             }
-            if s.launched
-                && let Some(block) = block
-            {
-                let axis = bounce_axis(v.position, motion, block);
-                s.bounce(&mut motion, axis, e.age().unwrap_or_default() as u64);
+            Some(MotionHit::Block { pos: block, face }) => {
+                if world
+                    .collision_shape(block)
+                    .is_some_and(|shape| !shape.is_empty())
+                {
+                    s.bounce(
+                        &mut motion,
+                        bounce_axis(face),
+                        e.age().unwrap_or_default() as u64,
+                    );
+                }
             }
+            _ => {}
         }
     } else if wet
         && random(10) == 0
@@ -268,7 +286,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         ai.look_at(e, target);
     }
     if wet {
-        motion = swim_motion(motion);
+        motion = swim_motion(motion, ai.target(e).is_some());
     }
     if !wet && v.on_ground {
         let offset = || (random(10000) as f64 / 5000. - 1.) * 0.2;
@@ -424,6 +442,10 @@ fn death(_: World<'_>, e: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    let es = entities::require()?;
+    es.require_extension(entities::EntitiesExtension::WaterContact)?;
+    es.require_extension(entities::EntitiesExtension::MotionTrace)?;
+    es.require_extension(entities::EntitiesExtension::NativeMotion)?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     Ok(())
@@ -518,17 +540,18 @@ mod tests {
         assert!(!s.launched);
         assert!((v[0] - 1.).abs() < 1e-9);
         assert_eq!(
-            bounce_axis([0., 0.5, 0.5], [2., 0., 0.], Pos { x: 1, y: 0, z: 0 }),
-            0
+            (0..6).map(bounce_axis).collect::<Vec<_>>(),
+            [1, 1, 2, 2, 0, 0]
         );
         assert!(!State::default().expired());
     }
     #[test]
     fn growth_and_swim() {
         assert_eq!((0..100).filter(|&r| grows(r)).count(), 45);
-        let v = swim_motion([1., 0., -1.]);
+        let v = swim_motion([1., 0., -1.], false);
         assert!(
             (v[0] - 0.9).abs() < 1e-9 && (v[1] + 0.05).abs() < 1e-9 && (v[2] + 0.9).abs() < 1e-9
         );
+        assert_eq!(swim_motion([1., 0., -1.], true), [0.9, 0., -0.9]);
     }
 }

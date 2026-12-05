@@ -8031,6 +8031,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     display_name: crate::entities::display_name,
     on_ground_spawn_position: crate::mobs::on_ground_spawn_position,
     entity_vertical_collision,
+    trace_motion,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -8141,6 +8142,61 @@ unsafe extern "C" fn entity_vertical_collision(raw: abi::EntityRef) -> i32 {
 unsafe extern "C" fn entity_in_wall(raw: abi::EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for this synchronous call.
     unsafe { entity(raw) }.map_or(-1, |base| i32::from(base.get_entity().is_in_wall()))
+}
+
+unsafe extern "C" fn trace_motion(
+    raw: abi::EntityRef,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    pos: *mut Pos,
+    face: *mut u8,
+    id: *mut i32,
+) -> i32 {
+    use pumpkin_core::entity::projectile::{ProjectileHit, trace_projectile_ordered};
+    use pumpkin_world::clip::ClipBlock;
+    // SAFETY: entity and outputs are borrowed for this synchronous call.
+    let (Some(source), Some(pos), Some(face), Some(id)) = (
+        unsafe { entity(raw) },
+        unsafe { pos.as_mut() },
+        unsafe { face.as_mut() },
+        unsafe { id.as_mut() },
+    ) else {
+        return -1;
+    };
+    let base = source.get_entity();
+    let velocity = base.velocity.load();
+    if base.is_removed()
+        || !velocity.length_squared().is_finite()
+        || velocity.length_squared() > 64. * 64.
+    {
+        return -1;
+    }
+    match trace_projectile_ordered(
+        source,
+        |candidate| {
+            // SAFETY: the caller's filter is borrowed synchronously.
+            unsafe { filter(context, (&raw const candidate).cast()) }
+        },
+        ClipBlock::Collider,
+        0.3,
+        false,
+    ) {
+        Some(ProjectileHit::Entity { entity, .. }) => {
+            *id = entity.get_entity().entity_id;
+            2
+        }
+        Some(ProjectileHit::Block {
+            pos: hit,
+            face: side,
+            world_border: false,
+            ..
+        }) => {
+            *pos = crate::native::pos(hit);
+            *face = side as u8;
+            1
+        }
+        _ => 0,
+    }
 }
 
 unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {
