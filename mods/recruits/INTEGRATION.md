@@ -580,7 +580,10 @@ Do not report any tests run until their actual output is inspected.
 - Equipment records encode full stack NBT, not just armor values. Sneak-use
   of gear when its matching slot is occupied supplies a backup; normal use
   still replaces equipment explicitly. The nine shared reserve slots retain
-  at most eight food items, and deposits check the 64 KiB state budget.
+  at most eight food stacks, and deposits check the 64 KiB state budget.
+  As in RecruitSimpleContainer.addItem, matching item/components fill existing
+  stacks before new slots, using the native item stack limit. Eating decrements
+  a single item; legacy one-item reserves retain their saved representation.
   Record v19 preserves spare gear alongside earlier trailers. Weapons and
   armor broken by mod-owned durability select a compatible spare using
   the source's vanilla weapon/armor priorities and same-item wear, and

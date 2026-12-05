@@ -719,7 +719,13 @@ pub(crate) fn eat_reserved(state: &mut Recruit) -> Option<f32> {
             (food.nutrition >= 0 && food.saturation.is_finite() && food.saturation >= 0.0)
                 .then_some((slot, food))
         })?;
-    state.food_reserve.remove(slot);
+    let item = &state.food_reserve[slot];
+    let count = crate::model::stack_count(item)?;
+    if count == 1 {
+        state.food_reserve.remove(slot);
+    } else {
+        state.food_reserve[slot] = crate::model::with_stack_count(item, count - 1)?;
+    }
     state.eat(food.nutrition, food.saturation);
     Some(food.saturation)
 }

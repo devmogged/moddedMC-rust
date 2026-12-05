@@ -153,7 +153,7 @@ Passive**. Other stock-client shortcuts:
 | Bell | Order nearby same-group soldiers to hold |
 | Sneak + bell | Dismiss this soldier, restoring its original villager and saved inventory |
 | Bread or cooked beef | Feed the soldier and heal up to four health points |
-| Sneak + food | Fill the soldier's eight-item reserve for automatic eating (except messenger parcels) |
+| Sneak + food | Fill the soldier's eight-slot food reserve for automatic eating (except messenger parcels) |
 | Emerald | Restore morale when periodic payment is disabled |
 | Sneak + configured recruitment currency | Prepay wages when periodic payment is enabled |
 
@@ -211,7 +211,7 @@ and food remainder effects. Chest/entity resupply remains unavailable.
 Sneak-right-click an owned recruit with compatible equipment while its
 matching slot is occupied to store one spare. Normal right-click replaces
 the equipment as before. Spares and food share nine reserve slots (at most
-eight food items). A broken weapon, armor piece or shield selects a
+eight food stacks, merged by item and components up to the native stack limit). A broken weapon, armor piece or shield selects a
 compatible spare using vanilla weapon/armor values and wear; spare stacks
 survive reload and drop with the inventory.
 Set `RecruitsMaxXpLevel` in `server.json` and restart to change the

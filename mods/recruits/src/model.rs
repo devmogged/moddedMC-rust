@@ -329,6 +329,43 @@ pub(crate) fn item_id(stack: &[u8]) -> Option<String> {
     }
 }
 
+pub(crate) fn stack_count(stack: &[u8]) -> Option<u32> {
+    let fields: std::collections::HashMap<String, fastnbt::Value> =
+        fastnbt::from_bytes(stack).ok()?;
+    let count = match fields.get("count").or_else(|| fields.get("Count"))? {
+        fastnbt::Value::Int(value) => u32::try_from(*value).ok()?,
+        fastnbt::Value::Byte(value) => u32::try_from(*value).ok()?,
+        _ => return None,
+    };
+    (count > 0 && count <= 99).then_some(count)
+}
+
+pub(crate) fn with_stack_count(stack: &[u8], count: u32) -> Option<Vec<u8>> {
+    if !(1..=99).contains(&count) {
+        return None;
+    }
+    if stack_count(stack) == Some(count) {
+        return Some(stack.to_vec());
+    }
+    let mut fields: std::collections::HashMap<String, fastnbt::Value> =
+        fastnbt::from_bytes(stack).ok()?;
+    fields.remove("Count");
+    fields.insert("count".into(), fastnbt::Value::Int(count as i32));
+    let encoded = fastnbt::to_bytes(&fields).ok()?;
+    (encoded.len() <= MAX_EQUIPMENT_ITEM_BYTES).then_some(encoded)
+}
+
+fn same_stack_components(first: &[u8], second: &[u8]) -> bool {
+    let fields = |stack: &[u8]| {
+        let mut fields: std::collections::HashMap<String, fastnbt::Value> =
+            fastnbt::from_bytes(stack).ok()?;
+        fields.remove("count");
+        fields.remove("Count");
+        Some(fields)
+    };
+    fields(first).is_some_and(|first| fields(second) == Some(first))
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recruit {
     pub class: Class,
@@ -881,22 +918,63 @@ impl Recruit {
     }
 
     pub(crate) fn stock_food(&mut self, item: Vec<u8>, count: u32) -> u32 {
-        if item.is_empty() || item.len() > MAX_EQUIPMENT_ITEM_BYTES {
+        let max = moddedmc_api::stacks::require()
+            .ok()
+            .and_then(|api| api.info(&item))
+            .map_or(1, |info| info.max_count);
+        self.stock_food_with_limit(item, count, max)
+    }
+
+    fn stock_food_with_limit(&mut self, item: Vec<u8>, count: u32, max: u32) -> u32 {
+        if item.is_empty()
+            || item.len() > MAX_EQUIPMENT_ITEM_BYTES
+            || stack_count(&item) != Some(1)
+            || !(1..=99).contains(&max)
+        {
             return 0;
         }
-        let slots = count.min(
-            8usize
-                .saturating_sub(self.food_reserve.len())
-                .min(9usize.saturating_sub(self.food_reserve.len() + self.spare_equipment.len()))
-                as u32,
-        );
+        let mut remaining = count;
+        for existing in &mut self.food_reserve {
+            if remaining == 0 {
+                break;
+            }
+            if !same_stack_components(existing, &item) {
+                continue;
+            }
+            let Some(current) = stack_count(existing) else {
+                continue;
+            };
+            let accepted = remaining.min(max.saturating_sub(current));
+            if accepted != 0
+                && let Some(next) = with_stack_count(existing, current + accepted)
+            {
+                *existing = next;
+                remaining -= accepted;
+            }
+        }
+        let slots = 8usize
+            .saturating_sub(self.food_reserve.len())
+            .min(9usize.saturating_sub(self.food_reserve.len() + self.spare_equipment.len()));
         // Leave space for the other bounded record trailers (e.g. a new
         // movement order or retained faction) before taking any player items.
-        let room = (moddedmc_api::mobs::MAX_STATE - 512).saturating_sub(self.encode().len() + 3);
-        let accepted = slots.min((room / (item.len() + 2)) as u32);
-        self.food_reserve
-            .extend((0..accepted).map(|_| item.clone()));
-        accepted
+        let mut room =
+            (moddedmc_api::mobs::MAX_STATE - 512).saturating_sub(self.encode().len() + 3);
+        for _ in 0..slots {
+            let accepted = remaining.min(max);
+            if accepted == 0 {
+                break;
+            }
+            let Some(next) = with_stack_count(&item, accepted) else {
+                break;
+            };
+            if room < next.len() + 2 {
+                break;
+            }
+            room -= next.len() + 2;
+            self.food_reserve.push(next);
+            remaining -= accepted;
+        }
+        count - remaining
     }
 
     pub(crate) fn stock_equipment(&mut self, item: Vec<u8>) -> bool {
@@ -1178,6 +1256,7 @@ impl Recruit {
                 }
                 let item = items.get(2..2 + length)?;
                 item_id(item)?;
+                stack_count(item)?;
                 food_reserve.push(item.to_vec());
                 items = &items[2 + length..];
             }
@@ -2140,6 +2219,25 @@ mod tests {
         assert_eq!(restored, recruit);
         assert_eq!(restored.food_reserve.remove(0), bread);
         assert_eq!(Recruit::decode(&restored.encode()).unwrap(), restored);
+    }
+
+    #[test]
+    fn food_reserve_stacks_matching_components_up_to_item_limit() {
+        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
+        let bread = stack("minecraft:bread").unwrap();
+        let apple = stack("minecraft:apple").unwrap();
+        assert_eq!(recruit.stock_food_with_limit(bread.clone(), 70, 64), 70);
+        assert_eq!(recruit.stock_food_with_limit(apple, 3, 64), 3);
+        assert_eq!(recruit.stock_food_with_limit(bread, 4, 64), 4);
+        assert_eq!(
+            recruit
+                .food_reserve
+                .iter()
+                .map(|item| stack_count(item).unwrap())
+                .collect::<Vec<_>>(),
+            [64, 10, 3]
+        );
+        assert_eq!(Recruit::decode(&recruit.encode()), Some(recruit));
     }
 
     #[test]
