@@ -1,0 +1,70 @@
+# Upstream CollectionItemStackHandler is a one-way external inventory insert
+# interface. Vanilla hopper exports into this block, and its saved deny-list
+# filter rejects matching items without extracting any network items.
+mods target\mods\storagenetwork.mmc
+start
+expect registered block storagenetwork:collector
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[facing=east]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd setblock 1026 100 1026 storagenetwork:collector
+cmd setblock 1026 100 1027 minecraft:hopper[facing=north,enabled=true]
+cmd item replace block 1026 100 1027 container.0 with minecraft:emerald 10
+wait 5
+cmd data get block 1026 100 1027 Items
+wait 0.5
+expect \[\]
+cmd data get block 1028 100 1025 Items[0].count
+wait 0.5
+expect 10
+# Install deny-list ghost rule for diamonds, then ask the hopper to export them.
+cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+bot hotbar 0
+bot use 1026 100 1026
+wait 0.5
+cmd item replace block 1026 100 1027 container.0 with minecraft:diamond 5
+wait 4
+cmd data get block 1026 100 1027 Items[0].count
+wait 0.5
+expect 5
+cmd data get block 1028 100 1025 Items
+wait 0.5
+reject minecraft:diamond
+bot quit
+stop
+# Deny-list survives restart and still refuses actual hopper transfers.
+start
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 4
+cmd data get block 1026 100 1027 Items[0].count
+wait 0.5
+expect 5
+# Sneak-right-click removes the exact ghost rule without consuming the item.
+cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 1026 100 1026
+wait 0.5
+bot input none
+wait 5
+cmd data get block 1026 100 1027 Items
+wait 0.5
+expect \[\]
+cmd data get block 1028 100 1025 Items
+wait 0.5
+expect minecraft:diamond
+reject (?i)panicked|failed to return undelivered items|\[bot\] error:
+bot quit
+stop

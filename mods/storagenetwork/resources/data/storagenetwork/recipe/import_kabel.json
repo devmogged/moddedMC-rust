@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " k ",
+    "kpk",
+    " k "
+  ],
+  "key": {
+    "k": "storagenetwork:kabel",
+    "p": "minecraft:hopper"
+  },
+  "result": {
+    "id": "storagenetwork:import_kabel",
+    "count": 4
+  }
+}

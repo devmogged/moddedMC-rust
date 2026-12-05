@@ -1,0 +1,88 @@
+# A real export cable combines the OP network-count upgrade with a powered-only
+# redstone switch. Its saved comparator and power requirement survive restart.
+mods target\mods\storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[facing=east]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 6
+cmd setblock 1026 100 1026 storagenetwork:export_kabel[facing=south]
+cmd setblock 1026 100 1027 minecraft:barrel
+# Add a filter and install the OP upgrade.
+cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+bot hotbar 0
+bot use 1026 100 1026
+wait 0.5
+cmd item replace entity tester hotbar.0 with storagenetwork:operation_upgrade 1
+bot use 1026 100 1026
+wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+bot input sneak
+wait 0.5
+bot use 1026 100 1026
+wait 0.5
+bot input none
+# While OP limit is 0 in LESS mode, network count 6 cannot trigger export.
+wait 3
+cmd data get block 1026 100 1027 Items
+wait 0.5
+expect \[\]
+# Select GREATER via two clicks and enable redstone-only mode.
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 1026 100 1026
+wait 1
+bot inventory-click 25 left
+wait 0.5
+bot inventory-click 25 left
+wait 0.5
+bot inventory-click 51 left
+wait 0.5
+bot inventory-close
+wait 3
+cmd data get block 1026 100 1027 Items
+wait 0.5
+expect \[\]
+# Real neighbor power permits extraction while the OP condition is true.
+cmd setblock 1026 101 1026 minecraft:redstone_block
+wait 3
+cmd data get block 1026 100 1027 Items[0].count
+wait 0.5
+expect 4
+cmd data get block 1028 100 1025 Items[0].count
+wait 0.5
+expect 2
+cmd setblock 1026 101 1026 minecraft:air
+wait 2
+cmd data get block 1028 100 1025 Items[0].count
+wait 0.5
+expect 2
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 3
+cmd data get block 1026 100 1027 Items[0].count
+wait 0.5
+expect 4
+cmd setblock 1026 101 1026 minecraft:redstone_block
+wait 3
+cmd data get block 1028 100 1025 Items
+wait 0.5
+expect \[\]
+cmd data get block 1026 100 1027 Items
+wait 0.5
+expect minecraft:diamond
+reject (?i)panicked|failed to restore|\[bot\] error:
+bot quit
+stop

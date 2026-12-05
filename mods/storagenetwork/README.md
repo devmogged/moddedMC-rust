@@ -1,0 +1,176 @@
+# Simple Storage Network — native port
+
+This in-progress drop-in mod targets **Simple Storage Network 26.1.2-1.13.2** on the Minecraft Java
+26.3 companion client. The upstream source of truth is
+[`Lothrazar/Storage-Network`, `trunk/26.1.2`](https://github.com/Lothrazar/Storage-Network/tree/trunk/26.1.2),
+in particular `SsnRegistry.java`, `NetworkModuleDefault.java`, `TileCableWithFacing.java`,
+`CapabilityConnectableDefault.java`, `CapabilityImportExportDefault.java`, and `ItemRemote.java`.
+The `resources/data/storagenetwork/recipe/` folder contains all 31 upstream recipe JSON files,
+and `loot_table/blocks/` contains the 16 original block loot tables.
+Reference source: `2eef5d842cacbe04b0765331bd3a83b6a5ae4dc9`; the latest release was
+rechecked on Modrinth on 2026-12-05. The recovered implementation is being validated under #47.
+
+## Implemented
+
+The native registry includes all 16 upstream blocks and the 14 independently registered items.
+The base network cable now defines the four-pixel center and six optional arms from
+`ShapeBuilder`, at most one inventory connection, and waterlogging. It recomputes connections
+on placement, neighbor changes and load. Its generated models use vanilla iron textures pending
+original artwork integration; the remaining cable types still need matching geometry.
+Request tables and inventory
+terminals show a paged component-aware inventory catalogue; selecting a stack extracts at most one
+stack from a linked container only when the durable withdrawal operation is available. The menu provides the
+original Amount, Name, and Mod sort modes and direction toggle. Sneak-clicking a request terminal
+with a held stack attempts a deposit, preserving the accepted remainder. Inventory, crafting, and
+expanded remotes can be bound to a root and use the same stock catalogue from any loaded location
+in that dimension. All six bindable tools have a maximum stack size of one. Rebinding preserves
+existing tool data and rejects malformed data; collector, picker and builder no longer open the
+inventory remote's menu. Their specialized actions still need implementation.
+
+Network discovery traverses loaded adjacent network nodes, rejects a missing or ambiguous root,
+and caps the graph at 4,096 nodes. It only exposes inventories reachable through explicit link
+cables; one external inventory is counted once even when multiple links touch it, including
+opposite halves of a vanilla double chest. This includes the copper-chest oxidation
+and wax variants supported by Minecraft Java 26.3. A shared double chest is addressed through a
+single canonical half so import/export cables cannot transfer between its own two views;
+the highest-priority link wins when duplicate links have different filters. Link and import
+filters default to deny lists and export filters default to empty allow lists. Players can
+right-click with an item to add a ghost filter or sneak-right-click to remove one, then open a
+vanilla menu to toggle allow/deny or component matching, clear filters, or remove individual ghost
+items. There are 18 ghost slots and their saved counts provide stock thresholds. Stock quotas
+count all same-ID variants when component matching is off and only the exact component variant
+when it is on. Link, import and export cables can be set to require adjacent redstone power;
+cable priorities select the
+first storage connection offered a request or deposit. Filter state is saved within the cable
+block entity through version-independent, exact NBT compare-and-update, preserving unrelated
+fields and backward-compatible defaults.
+
+Import/export cables use `moddedmc:containers` v1 against adjacent vanilla inventories. The
+vanilla-compatible 30-tick default operation interval and default transfer rate of four items are
+based on upstream `ConfigRegistry` and `CapabilityImportExportDefault`. The host's
+`containers::require_transfers()` performs a live atomic slot move using the complete source
+slot NBT as its preimage, with fresh NBT after each partial target-slot insertion. A rejected
+host transfer returns zero without extracting anything, so there is no transfer rollback path.
+Every subsequent target is also rechecked against the original item identity: a hopper replacing
+the source slot between linked destinations cannot route a different component variant under
+the old stack's filter permission.
+An upgrade rack persists four upgrades per import/export cable. `single_upgrade` limits transfers
+to one, `stack_upgrade` permits a full stack, and `speed_upgrade` / `slow_upgrade` adjust the
+interval, with source-matching precedence. A rotating 128-port work budget and per-port due times
+prevent starvation when many cables are loaded. All due cables in the same graph reuse one scan.
+Stock upgrade maintains a destination target count on export or source reserve on import.
+The OP upgrade optionally gates transfers on total linked-network count with less-than,
+equal or greater-than comparison. VOID upgrades are recognized but leave unaccepted items
+in their source inventory until the host exposes an atomic consume/discard operation.
+Cable redstone, priority and OP conditions have stock-menu controls and survive restart.
+The `moddedmc:item_input` ABI also accepts simulated and actual one-item hopper/dropper deposits
+at the root and terminals, then routes them into linked inventories without bouncing back into
+the offering hopper.
+
+A processing cable stores separate ingredient/output ghost lists, a pending cycle count,
+input/output machine sides, an active flag, a stage index and a persisted partially moved
+count. It stages real ingredients using host atomic slot transfers into an adjacent machine,
+waits for real output, and moves only that output back into linked storage. The collector
+is a source-faithful one-way inventory-insertion interface for hoppers and droppers: it
+does not vacuum dropped item entities. The loaded-world automation index rebuilds from
+block events after restart.
+
+Processing checkpoint loads now reject out-of-range recipe-stage indices, already-complete
+progress counters, invalid machine faces, and importing stages without a configured input
+or output. Valid partial input/output progress remains intact across clean restarts. Saved
+filter booleans are decoded strictly as canonical NBT 0/1 bytes so malformed flags cannot
+silently change cable policy.
+
+The processing cable also has a 3x3 Crafter-feeder mode. Toggle the mode in its menu, then
+right-click with one ingredient per occupied cell in row-major order; use Skip for shaped
+recipe holes. The result preview and validity check use Minecraft's live built-in/datapack
+recipe matcher. Queue or enable continuous mode to fill the adjacent vanilla Crafter's exact
+nine inventory slots from linked storage, including patterns spread across multiple chests.
+Unexpected items, occupied empty cells, overfilled slots, or non-Crafter targets fail closed.
+The target must expose its nine-slot inventory through the containers ABI; disabled Crafter
+slots that a pattern needs simply remain unfilled.
+The feeder does not synthesize results or pulse redstone: vanilla Crafter redstone behavior
+performs the craft and ejects its result to its normal adjacent output inventory. Link that
+output inventory separately if crafted results should return to the network. Recipe edits
+remain locked while the Crafter contains staged ingredients, including after a restart where
+the saved in-flight marker must be reconstructed from the live nine slots. Each occupied
+pattern cell stores one concrete ingredient stack; the engine validates that choice against
+the actual recipe/tag rules. Slot transfers are individually atomic, but the nine transfers
+and the cable's in-flight marker are not one cross-block crash transaction.
+
+Once a machine has received any ingredient, recipe requirements and input/output faces
+are locked until the cycle completes. This preserves the persisted stage cursor and
+prevents an edit from attempting to stage the same ingredients again. Switching off
+continuous processing completes an already in-flight cycle before stopping.
+
+## Current limitations and host dependencies
+
+All block and special-item identifiers are registered, but many source-specific behaviors are
+still unimplemented: virtual 3×3 remote crafting and direct recipe-output delivery, full
+inventory/expanded terminal UI, remote player GUI crafting, chunkloading upgrade tickets, dynamic comparator output, picker/builder
+tools, network exchange/cradle adapters and cross-dimension receiver, full search/JEI
+query semantics, item rotation and cosmetics. Ordinary processing still draws each required
+item from one matching source slot per tick and checkpoints partial progress; virtual crafting
+that consumes multiple linked storage slots and publishes a result as one durable operation
+needs shared host transaction contracts. The
+drawer supports a saved item imprint, held-stack deposit, network amount display, and
+one/stack extraction through stock menu controls.
+The stock UI shows vanilla carrier item models, not the original mod's custom textures.
+
+The recovered prototype referenced `withdraw_drop_durable`, which is absent from the current
+SDK. Requester and Drawer withdrawals currently reject without changing storage; #2043 tracks
+the required durable native slot debit and cursor or player inventory credit. The original
+`RequestMessage` sends ordinary clicks to the cursor and shift clicks to the player inventory.
+Cross-file crash-durable machine processing (slot transfer together with
+its process-stage checkpoint), atomic excess-item disposal and direct player delivery
+still require additional host transaction contracts. **Live slot-transfer atomicity
+does not establish cross-save crash durability** for processing.
+
+Graph discovery is on demand against loaded chunks and does not force chunks into memory.
+Unsaved source attachment changes are rediscovered on the next graph traversal; attached
+inventory identity is not a persisted incarnation. Default filters are readable before any
+configuration is saved.
+
+## Validation
+
+The crate includes pure unit tests for topology, ambiguous roots, size limits, NBT identity and
+component preservation, sort modes, allow/deny filters, partial deposits, denied transfers, and
+4-item import/export conservation, upgrade persistence, and hopper self-transfer protection.
+New pure tests cover redstone and NBT restart compatibility, operation comparisons,
+stock quotas with component matching toggled, fail-closed void excess, process stages,
+exact-preimage partial slot transfers, cable priority, double-chest deduplication,
+strict persisted policy/stage validation, source-slot replacement across filtered
+destinations, positional Crafter slot filling across linked containers, shaped 3x3 pattern
+validation plus cursor/in-flight restart persistence, safe processing recipe edits, and
+continuous-mode shutdown during a queued cycle.
+The following dedicated scenario fixtures cover real blocks:
+
+`tests/scenarios/storagenetwork-request-restart.txt`,
+`storagenetwork-disconnect.txt`, `storagenetwork-import-export.txt`,
+`storagenetwork-export-filter.txt`, `storagenetwork-remote.txt`,
+`storagenetwork-sort-controls.txt`, `storagenetwork-upgrades-restart.txt`,
+`storagenetwork-hopper-input.txt`, `storagenetwork-redstone-link-restart.txt`,
+`storagenetwork-stock-export-restart.txt`,
+`storagenetwork-stock-import-components.txt`,
+`storagenetwork-processing-furnace-restart.txt`,
+`storagenetwork-processing-inflight-edit-restart.txt`,
+`storagenetwork-processing-stop-restart.txt`,
+`storagenetwork-multiplayer-stale-request-restart.txt`,
+`storagenetwork-double-chest-multilink-restart.txt`,
+`storagenetwork-copper-double-chest-restart.txt`,
+and `storagenetwork-collector-restart.txt`.
+
+The recovered port and remote binding changes passed 65/65 crate library tests and rustfmt
+on the W7 isolated target at base `4e8f13c4f`. The gameplay and real-client scenarios have not
+yet been accepted. The legacy world-drop withdrawal fixtures also need replacement with
+cursor/inventory delivery checks when #2043 lands. To reproduce the unit and runtime checks:
+
+```powershell
+cargo test -p storagenetwork
+scripts\pack-mod.ps1 -Crate storagenetwork
+scripts\scenario.ps1 -Scenario tests\scenarios\storagenetwork-request-restart.txt -RunDir run\storagenetwork-request -Fresh
+```
+
+For every source change, use `cargo fmt --check`, targeted crate tests, and relevant scenarios
+before treating functionality as validated. The crate is distributed as a normal `.mmc` and has
+no compile-time dependency on the engine's Pumpkin types.

@@ -1,0 +1,66 @@
+# Two players see the same single diamond in linked storage. Alice requests it;
+# Bob's stale stock catalogue must not grant a second copy. A restart must not
+# resurrect the extracted stack.
+mods target\mods\storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+botstart alice
+botstart bob
+wait 3
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd tp alice 1023.5 101 1025.5
+cmd tp bob 1030.5 101 1025.5
+wait 2
+cmd fill 1021 100 1021 1033 105 1031 minecraft:air
+cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[facing=east]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 1
+botselect alice
+bot use 1025 100 1025
+wait 0.5
+bot expect slot 0 minecraft:diamond 1
+botselect bob
+bot use 1025 100 1025
+wait 0.5
+bot expect slot 0 minecraft:diamond 1
+botselect alice
+bot inventory-click 0 left
+wait 0.5
+bot inventory-close
+botselect bob
+bot inventory-click 0 left
+wait 0.5
+bot inventory-close
+cmd execute positioned 1030.5 101 1025.5 unless entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"minecraft:diamond"}}]
+wait 0.5
+expect Test passed
+cmd data get block 1028 100 1025 Items
+wait 0.5
+expect \[\]
+bot use 1025 100 1025
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart bob
+wait 3
+cmd tp bob 1030.5 101 1025.5
+wait 2
+bot use 1025 100 1025
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+cmd data get block 1028 100 1025 Items
+wait 0.5
+expect \[\]
+reject (?i)panicked|failed to return undelivered items|\[bot\] error:
+bot quit
+stop
