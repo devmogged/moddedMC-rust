@@ -3592,6 +3592,25 @@ pub fn fixture_block_compare_transfer(
     ))
 }
 
+#[cfg(test)]
+pub fn fixture_multi_cell_transfer(
+    mut image: Image,
+    slots: &[abi::PlayerSlotEdit],
+    mut edits: Vec<TransferEdit>,
+) -> Option<Transfer> {
+    let slots = parse_edits(slots, true)?;
+    let (before, after) = player_slot_images(&mut image, &slots)?;
+    edits.push(menu_checkpoint::transfer::block::player_participant(
+        image.player,
+        before,
+        after,
+    ));
+    Some(Transfer {
+        id: Uuid::new_v4(),
+        edits,
+    })
+}
+
 fn compare_block(
     world: &World,
     player: &Player,
@@ -3964,6 +3983,97 @@ unsafe extern "C" fn compare_plain_archive(
         item: std::ptr::null(),
     };
     compare_archive_impl(raw, player, &raw const edit, None, false)
+}
+
+pub unsafe extern "C" fn compare_multi_cells(
+    raw: WorldRef,
+    player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    slot_count: usize,
+    cells: *const abi::ContentEntityEdit,
+    cell_count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if !(1..=41).contains(&slot_count)
+        || slots.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cell_count)
+        || cells.is_null()
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: handles and bounded descriptor arrays are borrowed for this call.
+    let (Some(world), Some(player), Some(edits), Some(cells)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(player).and_then(EntityBase::get_player),
+            parse_edits(std::slice::from_raw_parts(slots, slot_count), true),
+            std::slice::from_raw_parts(cells, cell_count)
+                .iter()
+                .map(menu_checkpoint::transfer::block::decode_participant)
+                .collect::<Option<Vec<_>>>(),
+        )
+    }) else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref()) {
+        return false;
+    }
+    let Ok(staged) = crate::interaction::transaction_hand(player) else {
+        return false;
+    };
+    // SAFETY: a non-null archive descriptor is borrowed for this call.
+    let archive = if let Some(archive) = unsafe { archive.as_ref() } {
+        let Some(edit) = crate::block_output::archive_edit(archive) else {
+            return false;
+        };
+        Some(edit)
+    } else {
+        None
+    };
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let prepared = prepare(player.inventory(), &edits)?;
+            if edits
+                .iter()
+                .any(|edit| !staged.matches(player, edit.slot, &edit.expected))
+            {
+                return None;
+            }
+            let (checkpoint, metadata) = direct_player_checkpoint(
+                player,
+                &prepared,
+                save,
+                &edits,
+                saved_data::world_save_path(world),
+            )?;
+            menu_checkpoint::transfer::block::settle_content_entities_with_player(
+                world,
+                &cells,
+                archive,
+                player,
+                checkpoint,
+                || {
+                    player.menu_checkpoint.store(metadata);
+                    prepared.commit(&edits);
+                    for edit in &edits {
+                        if !same(&edit.expected, &edit.replacement) {
+                            staged.mirror(edit.slot, &edit.replacement);
+                        }
+                    }
+                },
+            )
+            .ok()
+        });
+    if result.is_none() {
+        return false;
+    }
+    sync_slot_edits(player, edits);
+    true
 }
 
 unsafe extern "C" fn compare_item_use(

@@ -5401,6 +5401,120 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::unwrap_used, clippy::too_many_lines)]
+    fn direct_player_multi_cell_crash_replays_once() -> std::io::Result<()> {
+        use moddedmc_api::abi::{PlayerSlotEdit, Str};
+
+        for (boundary, committed) in [
+            ("host_before_transfer_commit", false),
+            ("host_after_transfer_commit", true),
+        ] {
+            let root = std::env::temp_dir().join(format!("mmc-player-cells-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let player = Uuid::new_v4();
+            let (_, mut nbt) = fixture_journal(player, "fixture:player_cells", b"");
+            let mut image = Image::from_nbt(player, &nbt).unwrap();
+            image.slots[0] = ItemStack::new(7, &Item::DIAMOND);
+            image.revision = 1;
+            image.write_nbt(&mut nbt).unwrap();
+            let storage = death_player_storage(&root);
+            storage.save_menu_snapshot(&player, None, nbt).unwrap();
+            let old = Nbt::from(image.slots[0].to_nbt().unwrap()).write_canonical();
+            let new =
+                Nbt::from(ItemStack::new(2, &Item::DIAMOND).to_nbt().unwrap()).write_canonical();
+            let cells = [1, 2].map(|x| Target::Cell {
+                dimension: String::new(),
+                pos: [x, 64, 2],
+            });
+            let edits = vec![
+                TransferEdit {
+                    target: cells[0].clone(),
+                    before: Some(vec![1]),
+                    after: Some(vec![3]),
+                },
+                TransferEdit {
+                    target: cells[1].clone(),
+                    before: Some(vec![2]),
+                    after: Some(vec![5]),
+                },
+                TransferEdit {
+                    target: Target::Archive("fixture:player_cells".into()),
+                    before: None,
+                    after: Some(b"settled".to_vec()),
+                },
+            ];
+            let transfer = crate::player_transactions::fixture_multi_cell_transfer(
+                image,
+                &[PlayerSlotEdit {
+                    slot: 0,
+                    expected: Str::new(&old),
+                    replacement: Str::new(&new),
+                }],
+                edits,
+            )
+            .unwrap();
+            persist(&path, &HashMap::new())?;
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let result = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::transfer_crash_child",
+                    "--nocapture",
+                ])
+                .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(!result.status.success(), "{result:?}");
+            assert_ne!(result.status.code(), Some(101), "{result:?}");
+            let values = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(
+                values.contains_key(&super::transfer_key(transfer.id)),
+                committed
+            );
+            let mut adapter = CursorStorage {
+                player: PlayerStorage(&storage),
+                source: DiskImages {
+                    values: HashMap::from([
+                        (cells[0].clone(), vec![1]),
+                        (cells[1].clone(), vec![2]),
+                    ]),
+                    ..DiskImages::default()
+                },
+            };
+            for _ in 0..2 {
+                super::recover_transfers(&path, &mut adapter).unwrap();
+                let actual = Image::decode(
+                    player,
+                    &adapter.read(&Target::Player(player)).unwrap().unwrap(),
+                )
+                .unwrap();
+                let first = adapter.read(&cells[0]).unwrap().unwrap()[0];
+                let second = adapter.read(&cells[1]).unwrap().unwrap()[0];
+                assert_eq!(actual.slots[0].item_count + first + second, 10);
+                assert_eq!(
+                    (actual.slots[0].item_count, first, second),
+                    if committed { (2, 3, 5) } else { (7, 1, 2) }
+                );
+                assert_eq!(actual.revision, if committed { 2 } else { 1 });
+                assert_eq!(adapter.source.writes, if committed { 2 } else { 0 });
+                let values = decode(&std::fs::read(&path)?).unwrap();
+                assert_eq!(
+                    values.get("fixture:player_cells").map(Vec::as_slice),
+                    committed.then_some(b"settled".as_slice())
+                );
+                assert!(!values.contains_key(&super::transfer_key(transfer.id)));
+                saves().remove(&path);
+            }
+            drop(storage);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
     #[allow(clippy::unwrap_used)]
     fn cursor_swap_recovers_after_player_write_before_source_debit() -> std::io::Result<()> {
         use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};

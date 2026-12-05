@@ -12,6 +12,62 @@ pub struct MultiEntityCas(&'static abi::MultiEntityCasV1);
 #[derive(Clone, Copy)]
 pub struct MultiEntityArchiveCas(&'static abi::MultiEntityCasV1Archive);
 
+#[derive(Clone, Copy)]
+pub struct MultiEntityPlayerCas(&'static abi::MultiEntityCasV2);
+
+pub fn require_player() -> Result<MultiEntityPlayerCas, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v2 table.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiEntityPlayerCas)
+}
+
+impl MultiEntityPlayerCas {
+    /// Journal exact physical player slots (including equipment), loaded cells
+    /// and an optional persisted archive. The cursor and selection are unchanged.
+    pub fn compare_player(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        participants: &[Participant<'_>],
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+    ) -> bool {
+        if !(1..=41).contains(&slots.len()) {
+            return false;
+        }
+        let Some(edits) = encode_participants(participants) else {
+            return false;
+        };
+        let slots = slots
+            .iter()
+            .map(|slot| abi::PlayerSlotEdit {
+                slot: slot.slot,
+                expected: abi::Str::new(slot.expected),
+                replacement: abi::Str::new(slot.replacement),
+            })
+            .collect::<Vec<_>>();
+        let archive = archive.map(|archive| abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        });
+        // SAFETY: all handles, arrays and bytes are borrowed for this call.
+        unsafe {
+            (self.0.compare_player)(
+                world.raw(),
+                player.raw(),
+                slots.as_ptr(),
+                slots.len(),
+                edits.as_ptr(),
+                edits.len(),
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
+
 /// An exact preimage from `World::entity_snapshot` and its full replacement.
 pub struct Participant<'a> {
     pub position: abi::Pos,
