@@ -66,6 +66,19 @@ Fluid defaults: seed oil viscosity 2000, density 1400; bioethanol viscosity
 2500, density 1600. Both have level decrease 2, tick rate 15, slope find
 distance 6, explosion resistance 100, one bucket per item stack.
 
+## Current main checkpoint — 2026-12-06
+
+The owner-approved logical block-state limit for this issue is 410 (issue
+comment 7439420953); this does not change stock-client carrier capacity or
+the ABI. The bioethanol native world-fluid implementation and its native and
+26.3 client scenarios are on `main` from PR #1955's candidate files. The
+current README now reflects both native fluids and the 410-state budget.
+PR #1955 is behind current `main` and still needs a fresh rebase, current-main
+changed-package check, exact integrated native/client reruns, updated PR
+description and required Check before it can merge. Existing prior-base
+evidence remains recorded under the bioethanol checkpoint below; it is not
+current-main acceptance.
+
 ## Acceptance checklist
 
 - [x] Native kinetic service with cross-DLL world scenario and restart (PR #73).
