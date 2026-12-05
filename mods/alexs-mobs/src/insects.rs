@@ -13,6 +13,7 @@ use moddedmc_api::{
 
 pub const ROACH_TICK: u64 = 11;
 const ROACH: &str = "alexsmobs:cockroach";
+const ROACH_BREED: &str = "alexsmobs:cockroach_breedables";
 pub(super) const FLY: &str = "alexsmobs:fly";
 const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
 pub(super) const ANT: &str = "alexsmobs:leafcutter_ant";
@@ -103,6 +104,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, ANT)?;
+    mobs.add_breeding_goal(reg, ROACH, 2, 1.)?;
+    mobs.on_bred(reg, ROACH, roach_bred)?;
     ai.add_goal(
         reg,
         &Goal {
@@ -269,6 +272,7 @@ const SPAWNS: &[SpawnPool] = &[
 pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
+    mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(MobsExtension::ConversionSpawn)?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
@@ -405,6 +409,15 @@ fn flag(state: &super::MobNbt, key: &str) -> bool {
 
 fn save_roach(mob: Entity<'_>, state: &super::MobNbt) -> bool {
     fastnbt::to_bytes(state).is_ok_and(|bytes| mob.set_data(ROACH, &bytes))
+}
+
+fn roach_bred(_: World<'_>, _: Entity<'_>, _: Entity<'_>, baby: Entity<'_>) {
+    let mut state = roach_state(baby);
+    state.insert("Breaded".into(), fastnbt::Value::Byte(1));
+    save_roach(baby, &state);
+    if let Ok(mobs) = mobs::require() {
+        mobs.make_persistent(baby);
+    }
 }
 
 fn next_egg() -> i32 {
@@ -698,7 +711,32 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
             UseResult::Success
         }
         Some(MOSQUITO) => super::warped_mosco::feed_mixture(click, mob, held.as_deref()),
-        Some("alexsmobs:cockroach") => maraca(click, mob, held.as_deref()),
+        Some(ROACH) => {
+            let result = maraca(click, mob, held.as_deref());
+            if result != UseResult::Pass {
+                return result;
+            }
+            if held
+                .as_deref()
+                .is_some_and(|id| super::pack2_items::tagged(ROACH_BREED, id))
+            {
+                return if click
+                    .player
+                    .is_some_and(|player| mobs.feed_breeding(mob, player, &mut click.stack))
+                {
+                    UseResult::Success
+                } else {
+                    UseResult::Fail
+                };
+            }
+            if held
+                .as_deref()
+                .is_some_and(|id| mobs.is_breeding_food(mob, id))
+            {
+                return UseResult::Fail;
+            }
+            UseResult::Pass
+        }
         _ => UseResult::Pass,
     }
 }
