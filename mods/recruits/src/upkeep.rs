@@ -676,7 +676,14 @@ impl Source<'_> {
     }
 }
 
-fn debit(mob: Entity<'_>, source: &Source<'_>, slot: u32, stack: &[u8], supply: Supply) -> u32 {
+fn debit(
+    world: World<'_>,
+    mob: Entity<'_>,
+    source: &Source<'_>,
+    slot: u32,
+    stack: &[u8],
+    supply: Supply,
+) -> u32 {
     let (Some(mobs), Ok(stacks)) = (MOBS.get(), stacks::require()) else {
         return 0;
     };
@@ -692,6 +699,7 @@ fn debit(mob: Entity<'_>, source: &Source<'_>, slot: u32, stack: &[u8], supply: 
     }
     if matches!(supply, Supply::Equipment) {
         let _ = units::sync_equipment_attributes(mob, &next);
+        units::play_equipment_sound(world, mob, stack);
     }
     amount
 }
@@ -745,6 +753,7 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
                 }
                 if let Some(stack) = source.stack(slot) {
                     remaining = remaining.saturating_sub(debit(
+                        world,
                         mob,
                         source,
                         slot,
@@ -762,7 +771,7 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
     }
     for slot in 0..slots {
         if let Some(stack) = source.stack(slot) {
-            let _ = debit(mob, source, slot, &stack, Supply::Equipment);
+            let _ = debit(world, mob, source, slot, &stack, Supply::Equipment);
         }
     }
     let mut remaining = 3u32;
@@ -775,8 +784,14 @@ fn visit(world: World<'_>, mob: Entity<'_>, state: &Recruit, source: &Source<'_>
             if item_id(&stack).is_some_and(|id| food_eligible(&stack, &id)) {
                 found_food = true;
             }
-            remaining =
-                remaining.saturating_sub(debit(mob, source, slot, &stack, Supply::Food(remaining)));
+            remaining = remaining.saturating_sub(debit(
+                world,
+                mob,
+                source,
+                slot,
+                &stack,
+                Supply::Food(remaining),
+            ));
         }
     }
     if remaining == 3 {

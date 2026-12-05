@@ -696,6 +696,49 @@ pub(crate) fn spare_slot(class: Class, item: &[u8]) -> Option<usize> {
     Some(slot)
 }
 
+fn equipment_sound(id: &str, bytes: &[u8]) -> Option<String> {
+    if let Ok(fields) = fastnbt::from_bytes::<Nbt>(bytes)
+        && let Some(Value::Compound(components)) = fields.get("components")
+        && let Some(Value::Compound(equippable)) = components.get("minecraft:equippable")
+    {
+        if let Some(Value::String(sound)) = equippable.get("equip_sound") {
+            return Some(sound.clone());
+        }
+        return Some("minecraft:item.armor.equip_generic".into());
+    }
+    if equipment_slot(id, bytes)? < 2 {
+        return None;
+    }
+    let material = match id.strip_prefix("minecraft:") {
+        Some("elytra") => "elytra",
+        Some("turtle_helmet") => "turtle",
+        Some(name) if name.starts_with("chainmail_") => "chain",
+        Some(name) if name.starts_with("golden_") => "gold",
+        Some(name) => match name.split('_').next()? {
+            material @ ("leather" | "iron" | "diamond" | "netherite" | "copper") => material,
+            _ => "generic",
+        },
+        None => "generic",
+    };
+    Some(format!("minecraft:item.armor.equip_{material}"))
+}
+
+pub(crate) fn play_equipment_sound(world: World<'_>, mob: Entity<'_>, bytes: &[u8]) {
+    if let (Some(effects), Some(view), Some(id)) =
+        (crate::EFFECTS.get(), mob.view(), item_id(bytes))
+        && let Some(sound) = equipment_sound(&id, bytes)
+    {
+        let _ = effects.play_sound(
+            world,
+            view.position,
+            &sound,
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            1.0,
+            1.0,
+        );
+    }
+}
+
 pub(crate) fn play_break_sound(world: World<'_>, mob: Entity<'_>) {
     if let (Some(effects), Some(view)) = (crate::EFFECTS.get(), mob.view()) {
         let seed = moddedmc_api::tick_count() ^ (mob.id() as u64);
@@ -875,6 +918,7 @@ fn equip(
     if !ctx.creative {
         ctx.stack.shrink(1);
     }
+    play_equipment_sound(ctx.world, mob, &bytes);
     notify(Some(player), &format!("Equipped {id}"));
     UseResult::Success
 }
@@ -2919,6 +2963,27 @@ mod tests {
         assert_eq!(equipment_slot("example:hood", &modded), Some(5));
         assert_eq!(
             equipment_slot("minecraft:apple", &item("minecraft:apple", 1)),
+            None
+        );
+    }
+
+    #[test]
+    fn equipment_sounds_match_vanilla_materials_and_ignore_weapons() {
+        for (id, sound) in [
+            ("minecraft:chainmail_boots", "chain"),
+            ("minecraft:golden_helmet", "gold"),
+            ("minecraft:diamond_leggings", "diamond"),
+            ("minecraft:turtle_helmet", "turtle"),
+            ("minecraft:elytra", "elytra"),
+            ("minecraft:carved_pumpkin", "generic"),
+        ] {
+            assert_eq!(
+                equipment_sound(id, &item(id, 1)),
+                Some(format!("minecraft:item.armor.equip_{sound}"))
+            );
+        }
+        assert_eq!(
+            equipment_sound("minecraft:bow", &item("minecraft:bow", 1)),
             None
         );
     }

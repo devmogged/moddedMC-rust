@@ -468,6 +468,9 @@ Do not report any tests run until their actual output is inspected.
   manual visit and restore its cooldown without deleting the assigned source
   (CommandEvents.java:183–190,302–306). Melee, ranged and strategic fire yield
   to a valid upkeep visit; recruits face their supply on arrival.
+  Successful armor transfers play the vanilla material's equip sound; explicit
+  equippable components can specify their own sound. Merely stocking spare
+  gear or arrows does not play the equip sound.
   Owners receive a message when the destination is invalid, missing,
   contains no eligible food, or fails to supply any food.
   An inaccessible inventory resolves any due wage attempt and ends the visit
