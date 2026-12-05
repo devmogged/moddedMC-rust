@@ -1,0 +1,116 @@
+# Stage tests/fixtures/corpse-access/ops.json into RunDir/data and corpse-synced.toml
+# into RunDir/config. Omit -Fresh to retain the two fixtures.
+mods target/mods/corpse.mmc
+start
+expect moddedmc: loaded corpse
+cmd gamerule minecraft:keep_inventory false
+botstart owner
+await 30 \[bot\] joined as owner
+cmd gamemode spectator owner
+cmd forceload add 1025 1025
+cmd tp owner 1025.5 300 1025.5
+await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
+cmd fill 1024 299 1024 1031 299 1031 minecraft:quartz_block
+await 15 Successfully filled 64 block
+cmd gamemode survival owner
+cmd item replace entity owner armor.head with minecraft:diamond_helmet
+cmd kill owner
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2]
+bot respawn
+await 10 \[bot\] did: respawn
+await 10 ^\[bot\] teleported to Vector3
+cmd tp owner 1025.5 300 1027.5 180 25
+wait 2
+bot use-entity interaction 1025.5 300 1025.5 main
+await 10 ^\[bot\] did: use-entity interaction
+wait 0.5
+bot expect slot 0 minecraft:diamond_helmet 1
+bot inventory-close
+botstart moderator
+await 30 \[bot\] joined as moderator
+cmd gamemode creative moderator
+cmd tp moderator 1025.5 300 1027.5 180 25
+wait 2
+bot use-entity interaction 1025.5 300 1025.5 main
+await 10 ^\[bot\] did: use-entity interaction
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot cmd deathhistory owner
+await 10 \[bot\] dialog: .*Death History
+bot click-label Show items
+wait 0.5
+bot expect slot 0 minecraft:diamond_helmet 1
+bot expect slot 8 minecraft:air 0
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect slot 0 minecraft:diamond_helmet 1
+bot inventory-close
+cmd clear moderator minecraft:diamond_helmet 0
+await 10 No items were found on player moderator
+bot cmd deathhistory owner
+await 10 \[bot\] dialog: .*Death History
+bot click-label Death location
+await 10 ^\[bot\] chat: (?=.*Death location)(?=.*suggest_command)(?=.*/execute in )
+bot cmd deathhistory owner
+await 10 \[bot\] dialog: .*Death History
+cmd deop moderator
+await 10 no longer
+bot click-label Show items
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot cmd deathhistory owner
+wait 0.5
+reject \[bot\] dialog: .*Death History
+botstart builder
+await 30 \[bot\] joined as builder
+cmd tp builder 1025.5 300 1027.5 180 25
+wait 2
+bot use-entity interaction 1025.5 300 1025.5 main
+await 10 ^\[bot\] did: use-entity interaction
+wait 0.5
+bot expect slot 0 minecraft:air 0
+botstart administrator
+await 30 \[bot\] joined as administrator
+cmd tp administrator 1025.5 300 1027.5 180 25
+wait 2
+bot use-entity interaction 1025.5 300 1025.5 main
+await 10 ^\[bot\] did: use-entity interaction
+wait 0.5
+bot expect slot 0 minecraft:diamond_helmet 1
+bot inventory-close
+botselect owner
+bot quit
+botselect administrator
+bot cmd deathhistory a16b7a49-8123-3301-87e4-b304fddd0625
+await 10 \[bot\] dialog: .*Death History
+bot click-label Show items
+wait 0.5
+bot expect slot 0 minecraft:diamond_helmet 1
+bot inventory-close
+cmd tick freeze
+cmd tick rate 100
+cmd tick step 820
+wait 16
+cmd tick unfreeze
+cmd save-all flush
+await 30 Saved the game
+bot quit
+botselect moderator
+bot quit
+botselect builder
+bot quit
+stop
+start
+expect moddedmc: loaded corpse
+botstart moderator
+await 30 \[bot\] joined as moderator
+cmd tp moderator 1025.5 300 1027.5 180 25
+await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
+wait 2
+bot use-entity interaction 1025.5 300 1025.5 main
+await 10 ^\[bot\] did: use-entity interaction
+wait 0.5
+bot expect slot 0 minecraft:diamond_helmet 1
+bot inventory-close
+bot quit
+stop

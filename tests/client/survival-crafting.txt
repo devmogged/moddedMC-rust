@@ -1,0 +1,40 @@
+# Verify the vanilla crafting screen in Survival and keep the crafted item across a restart.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 minecraft:crafting_table
+client join
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_log
+live 60000
+client wait_ticks {"ticks":65}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:oak_log"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":0}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client screenshot {"name":"oak-planks-crafting"}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":37,"button":0}
+client close_screen
+cmd clear TestClient minecraft:oak_planks 0
+expect Found 4 matching item
+freeze
+client disconnect
+restart
+client reconnect
+cmd clear TestClient minecraft:oak_planks 0
+expect Found 4 matching item
+stop
