@@ -2008,7 +2008,7 @@ fn staged_spawn_edit(
         return (expected.item_count == 1 && expected.next_damage_will_break()).then_some(Edit {
             slot,
             expected,
-            replacement: ItemStack::EMPTY,
+            replacement: ItemStack::EMPTY.clone(),
         });
     }
     let replacement = crate::stacks::read_exact_stack(replacement)?;
