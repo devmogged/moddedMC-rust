@@ -1202,3 +1202,19 @@ original yard is unloaded or retains the matching unfinished service record.
 The original job can resume when its yard and actor load again; a malformed
 yard record fails closed. Exact three-participant crash recovery and live
 menu behavior remain unverified.
+
+### Idle NPC helm and repeated mooring clicks
+
+The release checks the actual driver seat before furling canvas
+(`Ship.java:743-770`, `Sailable.java:33-43`). A seated, eligible helm
+with an expired input frame now supplies neutral keys; it does not reuse
+old steering keys or furl canvas until the helm is absent.
+`Leashable.java:295-298` also consumes a repeated click on a moored
+fence during its ten-tick cast-off delay. The lead-item path now consumes
+that click instead of letting vanilla undo the knot. Empty-hand and
+shared mob/knot interactions remain incomplete.
+Restoring a saved mooring now verifies the knot occupies the exact saved
+post and snaps an overlong rope once that post loads, even if the host
+cannot recreate a knot beyond its attachment range. An unloaded post
+still preserves its saved rope. Knot removal versus unload remains a
+host limitation.
