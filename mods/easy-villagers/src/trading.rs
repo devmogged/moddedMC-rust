@@ -71,18 +71,54 @@ impl Stack {
     }
 
     fn identical(&self, other: &Stack) -> bool {
-        self.id == other.id && self.fields.get("components") == other.fields.get("components")
+        fn patch(stack: &Stack) -> Option<&Value> {
+            stack.fields.get("components").filter(
+                |value| !matches!(value, Value::Compound(components) if components.is_empty()),
+            )
+        }
+        // The host may reserialize an absent patch as an empty compound.
+        // Both represent an unmodified item and share the same slot capacity.
+        self.id == other.id && patch(self) == patch(other)
     }
 
     // AutoTraderTileentity.java:93-108 tests the ItemCost predicate, not
     // stack identity. An unconstrained cost accepts any stack of its item.
     fn matches_cost(&self, cost: &Stack) -> bool {
-        self.id == cost.id
-            && match cost.fields.get("components") {
-                None => true,
-                Some(Value::Compound(required)) if required.is_empty() => true,
-                _ => self.identical(cost),
+        if self.id != cost.id {
+            return false;
+        }
+        let Some(Value::Compound(required)) = cost.fields.get("components") else {
+            return true;
+        };
+        if required.is_empty() {
+            return true;
+        }
+        // ItemCost predicates constrain only the listed components. Resolve
+        // effective native values, including item defaults, through the host.
+        if let Some(stacks) = crate::RUNTIME.get().and_then(|runtime| runtime.stacks) {
+            let (Some(actual), Some(expected)) = (write_stack(self), write_stack(cost)) else {
+                return false;
+            };
+            return required.keys().all(|id| {
+                if id.starts_with('!') {
+                    return self.identical(cost);
+                }
+                stacks
+                    .component(&expected, id)
+                    .is_some_and(|value| stacks.component(&actual, id).as_ref() == Some(&value))
+            });
+        }
+        // Standalone tests have no item registry: compare explicit values.
+        let Some(Value::Compound(actual)) = self.fields.get("components") else {
+            return false;
+        };
+        required.iter().all(|(id, value)| {
+            if id.starts_with('!') {
+                self.identical(cost)
+            } else {
+                actual.get(id) == Some(value)
             }
+        })
     }
 
     fn stack_limit(&self) -> i32 {
@@ -493,6 +529,95 @@ fn get_offer_for(
     })
 }
 
+fn priced_offer(
+    villager: &Compound,
+    selected: usize,
+    manual: bool,
+    player: Option<[u8; 16]>,
+    hero_amplifier: Option<u8>,
+    max_count: &impl Fn(&[u8]) -> Option<u32>,
+) -> Option<(Offer, u32)> {
+    let selected = get_recipes(villager)?.get(selected)?;
+    let reputation = if crate::config::get().universal_reputation {
+        universal_reputation(villager)
+    } else if manual {
+        player.map_or(0, |uuid| personal_reputation(villager, uuid))
+    } else {
+        0
+    };
+    let mut offer = get_offer_for(selected, manual, reputation, hero_amplifier)?;
+    let limit = actual_stack_limit(&offer.a, max_count)?;
+    if !(1..=MAX_STACK as u32).contains(&limit) {
+        return None;
+    }
+    offer.a.count = offer.a.count.min(limit as i32);
+    if let Some(cost) = offer.b.as_ref() {
+        let limit = actual_stack_limit(cost, max_count)?;
+        if !(1..=MAX_STACK as u32).contains(&limit) || cost.count > limit as i32 {
+            return None;
+        }
+    }
+    let result_limit = actual_stack_limit(&offer.result, max_count)?;
+    (1..=MAX_STACK as u32)
+        .contains(&result_limit)
+        .then_some((offer, result_limit))
+}
+
+/// Stock-client substitute for the source's three trade-preview slots.
+/// Use exactly the prices and item limits the transaction will use.
+fn describe_offer(
+    saved: &[u8],
+    selected: usize,
+    manual: bool,
+    player: Option<[u8; 16]>,
+    hero_amplifier: Option<u8>,
+    max_count: impl Fn(&[u8]) -> Option<u32>,
+) -> Option<String> {
+    let villager: Compound = fastnbt::from_bytes(saved).ok()?;
+    crate::capsule::validate_mob(saved).ok()?;
+    let count = get_recipes(&villager)?.len();
+    let (offer, _) = priced_offer(
+        &villager,
+        selected,
+        manual,
+        player,
+        hero_amplifier,
+        &max_count,
+    )?;
+    let label = |stack: &Stack| {
+        format!(
+            "{} {}",
+            stack.count,
+            stack.id.strip_prefix("minecraft:").unwrap_or(&stack.id)
+        )
+    };
+    let mut costs = label(&offer.a);
+    if let Some(b) = offer.b.as_ref() {
+        costs.push_str(&format!(" + {}", label(b)));
+    }
+    Some(format!(
+        "Offer {}/{}: {} -> {} ({} left)",
+        selected + 1,
+        count,
+        costs,
+        label(&offer.result),
+        (offer.max_uses - offer.uses).max(0)
+    ))
+}
+
+pub(crate) fn offer_feedback(
+    saved: &[u8],
+    selected: usize,
+    manual: bool,
+    player: Option<[u8; 16]>,
+    hero_amplifier: Option<u8>,
+) -> Option<String> {
+    let stacks = crate::RUNTIME.get()?.stacks?;
+    describe_offer(saved, selected, manual, player, hero_amplifier, |saved| {
+        stacks.info(saved).map(|info| info.max_count)
+    })
+}
+
 fn subtract(input: &mut [Option<Stack>; SLOTS], needed: &Stack) -> bool {
     let mut count = needed.count;
     for slot in input.iter_mut().flatten() {
@@ -743,36 +868,15 @@ impl Machine {
         let mut villager: Compound =
             fastnbt::from_bytes(&self.villager).map_err(|_| TradeError::InvalidVillager)?;
         crate::capsule::validate_mob(&self.villager).map_err(|_| TradeError::InvalidVillager)?;
-        let recipes = get_recipes(&villager).ok_or(TradeError::InvalidOffer)?;
-        let selected = recipes.get(self.selected).ok_or(TradeError::InvalidOffer)?;
-        let reputation = if crate::config::get().universal_reputation {
-            universal_reputation(&villager)
-        } else if manual {
-            player.map_or(0, |uuid| personal_reputation(&villager, uuid))
-        } else {
-            0
-        };
-        let mut offer = get_offer_for(selected, manual, reputation, hero_amplifier)
-            .ok_or(TradeError::InvalidOffer)?;
-        let cost_limit =
-            actual_stack_limit(&offer.a, &max_count).ok_or(TradeError::InvalidOffer)?;
-        if cost_limit == 0 || cost_limit > MAX_STACK as u32 {
-            return Err(TradeError::InvalidOffer);
-        }
-        // MerchantOffer.getCostA clamps the computed demand/discounted price
-        // to the item's actual registry maximum, not an assumed 64.
-        offer.a.count = offer.a.count.min(cost_limit as i32);
-        if let Some(cost) = offer.b.as_ref() {
-            let limit = actual_stack_limit(cost, &max_count).ok_or(TradeError::InvalidOffer)?;
-            if limit == 0 || limit > MAX_STACK as u32 || cost.count > limit as i32 {
-                return Err(TradeError::InvalidOffer);
-            }
-        }
-        let result_limit =
-            actual_stack_limit(&offer.result, &max_count).ok_or(TradeError::InvalidOffer)?;
-        if result_limit == 0 || result_limit > MAX_STACK as u32 {
-            return Err(TradeError::InvalidOffer);
-        }
+        let (offer, result_limit) = priced_offer(
+            &villager,
+            self.selected,
+            manual,
+            player,
+            hero_amplifier,
+            &max_count,
+        )
+        .ok_or(TradeError::InvalidOffer)?;
         if offer.uses >= offer.max_uses {
             return Err(TradeError::OutOfStock);
         }
@@ -924,6 +1028,41 @@ mod tests {
     }
 
     #[test]
+    fn stock_offer_feedback_matches_transaction_and_remaining_stock() {
+        let mut machine = machine(1);
+        let mut villager: Compound = fastnbt::from_bytes(&machine.villager).unwrap();
+        let Some(Value::Compound(offers)) = villager.get_mut("Offers") else {
+            panic!("missing offers");
+        };
+        let Some(Value::List(recipes)) = offers.get_mut("Recipes") else {
+            panic!("missing recipes");
+        };
+        let Value::Compound(offer) = &mut recipes[0] else {
+            panic!("missing offer");
+        };
+        offer.insert(
+            "buyB".into(),
+            Value::Compound(fastnbt::from_bytes(&stack("minecraft:carrot", 2)).unwrap()),
+        );
+        machine.villager = fastnbt::to_bytes(&villager).unwrap();
+        let feedback = |machine: &Machine| {
+            describe_offer(&machine.villager, 0, false, None, None, |_| Some(64)).unwrap()
+        };
+        assert_eq!(
+            feedback(&machine),
+            "Offer 1/1: 4 emerald + 2 carrot -> 3 bread (1 left)"
+        );
+        machine.input[0] = Some(stack("minecraft:emerald", 4));
+        machine.input[1] = Some(stack("minecraft:carrot", 2));
+        assert_eq!(machine.trade_once().unwrap().uses, 1);
+        assert!(machine.input.iter().all(Option::is_none));
+        assert_eq!(
+            feedback(&machine),
+            "Offer 1/1: 4 emerald + 2 carrot -> 3 bread (0 left)"
+        );
+    }
+
+    #[test]
     fn unconstrained_trade_accepts_named_payment_and_preserves_remainder() {
         let mut machine = machine(2);
         let mut named = read_stack(&stack("minecraft:emerald", 6)).unwrap();
@@ -944,6 +1083,70 @@ mod tests {
                 .count,
             3
         );
+    }
+
+    #[test]
+    fn constrained_trade_requires_matching_components_but_preserves_extra_data() {
+        let mut machine = machine(2);
+        let mut villager: Compound = fastnbt::from_bytes(&machine.villager).unwrap();
+        let Some(Value::Compound(offers)) = villager.get_mut("Offers") else {
+            panic!("missing offers");
+        };
+        let Some(Value::List(recipes)) = offers.get_mut("Recipes") else {
+            panic!("missing recipes");
+        };
+        let Value::Compound(offer) = &mut recipes[0] else {
+            panic!("missing offer");
+        };
+        let Some(Value::Compound(buy)) = offer.get_mut("buy") else {
+            panic!("missing payment");
+        };
+        buy.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_name".into(),
+                Value::String("Payment".into()),
+            )])),
+        );
+        machine.villager = fastnbt::to_bytes(&villager).unwrap();
+        let mut wrong = read_stack(&stack("minecraft:emerald", 4)).unwrap();
+        wrong.fields.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_name".into(),
+                Value::String("Other".into()),
+            )])),
+        );
+        let wrong_bytes = write_stack(&wrong).unwrap();
+        machine.input[0] = Some(wrong_bytes.clone());
+        let saved = machine.villager.clone();
+        assert!(machine.trade_once().is_err());
+        assert_eq!(machine.villager, saved);
+        assert_eq!(machine.input[0], Some(wrong_bytes.clone()));
+        assert!(machine.output.iter().all(Option::is_none));
+
+        let mut payment = read_stack(&stack("minecraft:emerald", 5)).unwrap();
+        let components = Value::Compound(Compound::from([
+            (
+                "minecraft:custom_name".into(),
+                Value::String("Payment".into()),
+            ),
+            (
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([("marker".into(), Value::Int(42))])),
+            ),
+        ]));
+        payment
+            .fields
+            .insert("components".into(), components.clone());
+        machine.input[1] = Some(write_stack(&payment).unwrap());
+        assert_eq!(machine.trade_once().unwrap().uses, 1);
+        assert_eq!(machine.input[0], Some(wrong_bytes));
+        let remainder = read_stack(machine.input[1].as_ref().unwrap()).unwrap();
+        assert_eq!(remainder.count, 1);
+        assert_eq!(remainder.fields.get("components"), Some(&components));
+        let result = read_stack(machine.output[0].as_ref().unwrap()).unwrap();
+        assert_eq!((result.id.as_str(), result.count), ("minecraft:bread", 3));
     }
 
     #[test]
@@ -1417,6 +1620,50 @@ mod tests {
         );
         assert_eq!(machine.input, before.input);
         assert_eq!(machine.villager, before.villager);
+    }
+
+    #[test]
+    fn full_input_bank_accepts_only_capacity_with_empty_native_component_patch() {
+        let mut machine = machine(10);
+        machine.input[0] = Some(stack("minecraft:emerald", 63));
+        machine.input[1] = Some(stack("minecraft:diamond", 64));
+        machine.input[2] = Some(stack("minecraft:iron_ingot", 64));
+        machine.input[3] = Some(stack("minecraft:gold_ingot", 64));
+        let before = machine.input.clone();
+        let mut incoming = read_stack(&stack("minecraft:emerald", 2)).unwrap();
+        incoming
+            .fields
+            .insert("components".into(), Value::Compound(Compound::new()));
+        assert_eq!(
+            machine.insert_input(&write_stack(&incoming).unwrap(), 64),
+            1
+        );
+        assert_eq!(
+            read_stack(machine.input[0].as_ref().unwrap())
+                .unwrap()
+                .count,
+            64
+        );
+        assert_eq!(&machine.input[1..], &before[1..]);
+        let full = machine.input.clone();
+        assert_eq!(
+            machine.insert_input(&write_stack(&incoming).unwrap(), 64),
+            0
+        );
+        assert_eq!(machine.input, full);
+
+        incoming.count = 1;
+        machine.input[3] = None;
+        assert_eq!(
+            machine.insert_input(&write_stack(&incoming).unwrap(), 64),
+            1
+        );
+        assert_eq!(
+            read_stack(machine.input[3].as_ref().unwrap())
+                .unwrap()
+                .count,
+            1
+        );
     }
 
     #[test]

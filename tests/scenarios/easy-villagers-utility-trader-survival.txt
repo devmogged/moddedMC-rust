@@ -137,12 +137,17 @@ bot use 1026 101 1025
 wait 1
 cmd clear alice easy_villagers:villager 0
 await 3 No items were found
+cmd item replace entity alice hotbar.5 with minecraft:air
+await 5 Replaced a slot
+bot hotbar 5
 bot input sneak
 bot use 1026 101 1025
 bot input none
 wait 1
 cmd clear alice easy_villagers:villager 0
 await 3 Found 1 matching item
+bot expect slot 41 easy_villagers:villager 1
+await 5 \[bot\] expect inventory ok slot 41
 bot use 1027 100 1025 up
 wait 2
 cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] UUID
