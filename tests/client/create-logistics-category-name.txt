@@ -1,0 +1,63 @@
+# Actual client: rename an installed filter through the category editor, with
+# punctuation and more than the address editor's 25 UTF-16-unit limit.
+seed 12345
+area -8 145 -8 8 155 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 155 8 minecraft:air
+cmd setblock 0 150 0 create:stock_ticker[facing=south]
+cmd setblock 1 150 0 create:blaze_burner
+tick 10
+cmd data merge block 0 150 0 {Freq:[I;10,20,30,40],PreviousAddress:"Depot",Categories:[{id:"create:filter",count:1,components:{"minecraft:custom_name":"Gems","minecraft:custom_data":{"create:list_filter":{Items:[{id:"minecraft:diamond",count:1}],Deny:0b,RespectComponents:0b}}}}]}
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":20}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stock Ticker"}
+# Two non-action focus targets precede the stock dialog's ordered actions.
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+client screenshot {"name":"stock-category-list"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+client screenshot {"name":"stock-category-detail"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
+client-step 8 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stock category"}
+client type_text {"text":"Metals / Gems: priority #1234"}
+client screenshot {"name":"stock-category-name-typed"}
+client-step 8 screen_key {"key":"enter"}
+cmd data get block 0 150 0 Categories
+expect following block data:.*Metals / Gems: priority #1234
+cmd data get block 0 150 0 Categories[0].components."minecraft:custom_data"."create:list_filter".Items[0].id
+expect following block data: "minecraft:diamond"$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 150 0 Categories
+expect following block data:.*Metals / Gems: priority #1234
+client assert_no_render_errors
+stop

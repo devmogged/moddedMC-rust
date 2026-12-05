@@ -27,9 +27,9 @@ await 5 dialog button: Rename category
 bot click-label Rename category
 await 8 \[bot\].*create:stock_category_name.*Gems
 bot screen-click name_action Metals / Gems: priority #123
+await 5 dialog button: Rename category
 await-cmd 8 following block data:.*Metals / Gems: priority #123.* && data get block 3354 100 3354 Categories
 await-cmd 8 following block data: "minecraft:diamond" && data get block 3354 100 3354 Categories[0].components."minecraft:custom_data"."create:list_filter".Items[0].id
-await 5 dialog button: Rename category
 bot screen-click name_action stale
 wait 0.5
 await-cmd 8 following block data:.*Metals / Gems: priority #123.* && data get block 3354 100 3354 Categories
