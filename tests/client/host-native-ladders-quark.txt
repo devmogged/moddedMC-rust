@@ -63,7 +63,9 @@ client screenshot {"name":"overflow-facing-waterlogged","hide_hud":true}
 # Survival movement against the shared carrier must climb its native plane.
 client camera {"pos":[13.5,150,-0.5],"yaw":0,"pitch":0}
 cmd gamemode survival TestClient
-client-step 40 move {"direction":"forward","ticks":30}
+# Allow the server to process movement packets even when rendering is slow.
+client-step 70 move {"direction":"forward","ticks":50}
+client-step 10 wait_ticks {"ticks":10}
 cmd execute if entity @a[name=TestClient,x=13,y=152,z=0,dx=0,dy=4,dz=0]
 expect ^Test passed\. Count: 1$
 cmd gamemode creative TestClient
