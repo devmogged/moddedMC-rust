@@ -14,10 +14,14 @@ use pumpkin_core::{
     server::Server,
     world::{BlockCellSnapshot, DURABLE_ENTITY_MARKER, World},
 };
-use pumpkin_data::{BlockStateId, entity::EntityType};
+use pumpkin_data::{BlockStateId, entity::EntityType, item_stack::ItemStack};
 use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_util::math::vector3::Vector3;
 use uuid::Uuid;
+
+mod archive_drops;
+pub use archive_drops::TABLE as ARCHIVE_DROPS;
+pub use archive_drops::transfer as archive_drop_batch_transfer;
 
 pub static TABLE: abi::BlockOutputV1BreakDrops = abi::BlockOutputV1BreakDrops {
     base: abi::BlockOutputV1Protected {
@@ -108,20 +112,10 @@ pub fn archive_edit(raw: &abi::OutputArchiveEdit) -> Option<Edit> {
 }
 
 pub fn archive_drop_transfer(archive: Edit, plan: &DropPlan) -> Option<Transfer> {
-    if !matches!(archive.target, Target::Archive(_)) || archive.before.is_none() {
+    if archive.before.is_none() {
         return None;
     }
-    Some(Transfer {
-        id: Uuid::new_v4(),
-        edits: vec![
-            archive,
-            Edit {
-                target: Target::Publication(plan.id()?),
-                before: None,
-                after: Some(plan.encode()?),
-            },
-        ],
-    })
+    archive_drop_batch_transfer(archive, std::slice::from_ref(plan))
 }
 
 /// Reserve the absent output UUID and commit the already persisted source
@@ -223,6 +217,15 @@ pub fn ground_drop_plans(
     position: Vector3<f64>,
     stacks: &[Str],
 ) -> Option<Vec<DropPlan>> {
+    ground_drop_plans_with(world, position, stacks, crate::stacks::read_stack)
+}
+
+fn ground_drop_plans_with(
+    world: &World,
+    position: Vector3<f64>,
+    stacks: &[Str],
+    read: fn(Str) -> Option<ItemStack>,
+) -> Option<Vec<DropPlan>> {
     if stacks.len() > abi::MAX_BLOCK_BREAK_DROPS
         || ![position.x, position.y, position.z]
             .into_iter()
@@ -246,7 +249,7 @@ pub fn ground_drop_plans(
             if stack.len == 0 || stack.len > abi::MAX_STACK_BYTES || stack.ptr.is_null() {
                 return None;
             }
-            let stack = crate::stacks::read_stack(stack)?;
+            let stack = read(stack)?;
             if stack.is_empty() || stack.item_count > stack.get_max_stack_size() {
                 return None;
             }
