@@ -2199,3 +2199,26 @@ matching packed DLL `CA11FA5D800ECA1227A0982FEA0B8480EF1C6AD4D3B50A372179E7C031D
 Report `cache/ca-render-final/report-rolling-particles-v1.json`, compact
 evidence `cache/ca-render-final/evidence/rolling-particles-v1/`. Full run
 removed after evidence retention. No claim of full current-main acceptance.
+
+Relay goggles: select the focused network from the validated world-space hit
+location supplied by the additive block tooltip context (#1996/#2028). Match
+the release's orientation-dependent first-available socket order, including
+the input fallback when every socket of the focused output bank is occupied.
+The provider checks the live endpoint and graph before reading pushed FE;
+it does not mutate network topology. No new block states. Additions unit
+suite passed 111/111, including both sides of the exact midpoint in every
+orientation and the exhausted output-bank case. Actual-client
+`tests/client/createaddition-relay-goggles.txt` v1 passed 73/73: both floor
+and wall banks, real survival wire links, live 1 FE/t versus 0 FE/t on the
+separate networks, restart, source removal and unequipped absence. All three
+frames inspected: the correct localized rows and normally textured relay
+are visible; oversized selection boxes and floating wire tips remain.
+Source `a86caad5f` on the tooltip-hit dependency `b5a7b13b8`; retained
+server SHA256 `4FBA2053C7D7B48E41E124110F4ECC912F4A4EA54609C68750EE5E67381E1945`,
+Create `0E284D90CCFA7545699EBB1E0FE300D7811F8B224B0BED585D16C4CAD455FC3D`,
+Additions `9F6535C45666CBF0CA46A7E23161721C587436AB8C02AAE5418C769F2857D1AA`,
+matching embedded DLL `0B3A2E543AE798698F7F77162DBF77AFE7FC08689A0200394A53FEC5719D1A21`.
+Report `cache/ca-render-final/report-relay-goggles-v1.json`, compact evidence
+`cache/ca-render-final/evidence/relay-goggles-v1/`. Dependency delivery and
+rebased CI remain outstanding; the run does not establish complete visual
+parity or current-main release acceptance.
