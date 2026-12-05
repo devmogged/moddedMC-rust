@@ -2,6 +2,7 @@ mod automation;
 mod blocks;
 mod inventory;
 mod pages;
+mod shulkers;
 
 use std::sync::OnceLock;
 
@@ -48,6 +49,9 @@ impl Mod for SophisticatedStorage {
         content.require_extension(WorldExtension::ChestObstruction)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        shulkers::require(content, interaction)?;
+        let stacks = stacks::require()?;
+        stacks.require_portable_block_entity()?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         inventory_menu::require_durable_checkpoint()?;
         automation::require()?;
@@ -56,7 +60,7 @@ impl Mod for SophisticatedStorage {
             content,
             interaction,
             menus: inventory_menu::require_managed()?,
-            stacks: stacks::require()?,
+            stacks,
         });
         Ok(())
     }
@@ -64,6 +68,7 @@ impl Mod for SophisticatedStorage {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(api.content, registry)?;
+        shulkers::register(api.content, api.interaction, registry)?;
         let blocks: Vec<_> = blocks::STORAGE.iter().map(|storage| storage.id).collect();
         api.content
             .on_comparator_output(registry, &blocks, comparator)?;
@@ -76,7 +81,7 @@ impl Mod for SophisticatedStorage {
             change_inventory,
             pages::action,
             valid_menu,
-            |_, _, _| true,
+            shulkers::allows_menu,
             |_, _| (1 << pages::MAX_MENU_SLOTS) - 1,
         )?;
         MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)
@@ -88,16 +93,18 @@ struct View {
     position: Pos,
     incarnation: u64,
     page: u8,
+    reject_shulkers: bool,
 }
 
 impl View {
-    fn encode(self) -> [u8; 21] {
-        let mut context = [0; 21];
+    fn encode(self) -> [u8; 22] {
+        let mut context = [0; 22];
         context[..4].copy_from_slice(&self.position.x.to_le_bytes());
         context[4..8].copy_from_slice(&self.position.y.to_le_bytes());
         context[8..12].copy_from_slice(&self.position.z.to_le_bytes());
         context[12..20].copy_from_slice(&self.incarnation.to_le_bytes());
         context[20] = self.page;
+        context[21] = u8::from(self.reject_shulkers);
         context
     }
 
@@ -110,6 +117,7 @@ impl View {
             },
             incarnation: u64::from_le_bytes(context.get(12..20)?.try_into().ok()?),
             page: *context.get(20)?,
+            reject_shulkers: *context.get(21)? != 0,
         })
     }
 
@@ -133,6 +141,15 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     if !event.main_hand {
         return BlockUseResult::Pass;
     }
+    if storage.family == Family::Shulker
+        && shulkers::can_open(event.world, event.position, event.state) != Some(true)
+    {
+        return if event.with_item {
+            BlockUseResult::Fail
+        } else {
+            BlockUseResult::Pass
+        };
+    }
     if event.with_item {
         return BlockUseResult::TryEmptyHand;
     }
@@ -150,6 +167,7 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         position: event.position,
         incarnation: snapshot.incarnation,
         page: 0,
+        reject_shulkers: storage.family == Family::Shulker,
     };
     if snapshot.state == event.state && open_view(event.world, &player, view, storage, &snapshot) {
         BlockUseResult::Consume
@@ -267,9 +285,14 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         return;
     }
     // The replacement hook runs before the old block entity is removed.
-    let Some(stacks) = world
-        .block_entity(event.position)
-        .and_then(|bytes| Inventory::read(&bytes, before.slots)?.stacks())
+    let Some(saved) = world.block_entity(event.position) else {
+        return;
+    };
+    if before.family == Family::Shulker && shulkers::portable(before, &saved).is_some() {
+        return;
+    }
+    let Some(stacks) =
+        Inventory::read(&saved, before.slots).and_then(|inventory| inventory.stacks())
     else {
         return;
     };
