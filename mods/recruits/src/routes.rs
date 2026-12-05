@@ -175,7 +175,7 @@ impl ActiveRoute {
 type Id = [u8; 16];
 
 // Resolve only the explicitly assigned UUIDs, never the current loaded group.
-fn squad(world: World<'_>, mob: Entity<'_>, leader: &Recruit) -> Vec<(Id, i32)> {
+fn squad(world: World<'_>, mob: Entity<'_>, leader: &Recruit) -> Vec<(Member, i32)> {
     let (Some(owner), Some(group), Some(entities), Some(mobs)) =
         (leader.owner, leader.group, ENTITIES.get(), MOBS.get())
     else {
@@ -191,13 +191,13 @@ fn squad(world: World<'_>, mob: Entity<'_>, leader: &Recruit) -> Vec<(Id, i32)> 
     let Some(army) = routes.army(owner, leader_id) else {
         return Vec::new();
     };
-    if !selection.contains(army.group) {
+    if !selection.contains(army.group) || army.leader_epoch != leader.ownership_epoch {
         return Vec::new();
     }
     army.members
         .iter()
-        .filter_map(|uuid| {
-            let id = mobs.by_uuid(world, uuid)?;
+        .filter_map(|member| {
+            let id = mobs.by_uuid(world, &member.id())?;
             if id == mob.id() {
                 return None;
             }
@@ -205,9 +205,10 @@ fn squad(world: World<'_>, mob: Entity<'_>, leader: &Recruit) -> Vec<(Id, i32)> 
                 .with_entity(world, id, |unit| {
                     (unit.flags() & ENTITY_ALIVE != 0
                         && ai::state(unit).is_some_and(|state| {
-                            member_matches(&selection, owner, *uuid, mobs.uuid(unit), &state)
+                            member_matches(&selection, owner, member.id(), mobs.uuid(unit), &state)
+                                && member.epoch() == state.ownership_epoch
                         }))
-                    .then_some((*uuid, id))
+                    .then_some((*member, id))
                 })
                 .flatten()
         })
@@ -252,12 +253,15 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
         let mut health = 0.0;
         let mut morale = 0.0;
         let mut count = 0.0;
-        for (uuid, id) in &members {
+        for (member, id) in &members {
             let _ = entities.with_entity(world, *id, |unit| {
-                if mobs.uuid(unit) != Some(*uuid) {
+                if mobs.uuid(unit) != Some(member.id()) {
                     return;
                 }
                 if let (Some((hp, _)), Some(recruit)) = (mobs.health(unit), ai::state(unit)) {
+                    if recruit.owner != Some(owner) || recruit.ownership_epoch != member.epoch() {
+                        return;
+                    }
                     health += f64::from(hp);
                     morale += f64::from(recruit.morale);
                     count += 1.0;
@@ -280,16 +284,17 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
         return false;
     }
     let _ = api.set_target(world, mob, None);
-    for (uuid, id) in members {
+    for (identity, id) in members {
         let _ = entities.with_entity(world, id, |unit| {
-            if mobs.uuid(unit) != Some(uuid) || unit.flags() & ENTITY_ALIVE == 0 {
+            if mobs.uuid(unit) != Some(identity.id()) || unit.flags() & ENTITY_ALIVE == 0 {
                 return;
             }
             let Some(mut member) = ai::state(unit) else {
                 return;
             };
             if !selection.as_ref().is_some_and(|selection| {
-                member_matches(selection, owner, uuid, mobs.uuid(unit), &member)
+                member_matches(selection, owner, identity.id(), mobs.uuid(unit), &member)
+                    && member.ownership_epoch == identity.epoch()
             }) {
                 return;
             }
@@ -321,11 +326,15 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
     let completed = route.resupplying
         && route.resupply_seconds <= 1
         && !pending(&state)
-        && !squad(world, mob, &state).into_iter().any(|(uuid, id)| {
+        && !squad(world, mob, &state).into_iter().any(|(identity, id)| {
             entities
                 .with_entity(world, id, |unit| {
-                    mobs.uuid(unit) == Some(uuid)
-                        && ai::state(unit).is_some_and(|state| pending(&state))
+                    mobs.uuid(unit) == Some(identity.id())
+                        && ai::state(unit).is_some_and(|member| {
+                            member.owner == state.owner
+                                && member.ownership_epoch == identity.epoch()
+                                && pending(&member)
+                        })
                 })
                 .unwrap_or(false)
         });
@@ -472,8 +481,33 @@ struct Routes {
 struct Army {
     owner: Id,
     leader: Id,
+    #[serde(default)]
+    leader_epoch: u64,
     group: Id,
-    members: Vec<Id>,
+    members: Vec<Member>,
+}
+
+/// Older archives stored bare UUIDs; those refer only to the original tenure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum Member {
+    Current { id: Id, epoch: u64 },
+    Legacy(Id),
+}
+
+impl Member {
+    fn id(self) -> Id {
+        match self {
+            Self::Current { id, .. } | Self::Legacy(id) => id,
+        }
+    }
+
+    fn epoch(self) -> u64 {
+        match self {
+            Self::Current { epoch, .. } => epoch,
+            Self::Legacy(_) => 0,
+        }
+    }
 }
 
 fn load(world: World<'_>) -> Option<Routes> {
@@ -504,22 +538,34 @@ impl Routes {
             .retain(|army| army.owner != owner || army.leader != leader);
     }
 
-    fn assign_army(&mut self, owner: Id, leader: Id, group: Id, mut members: Vec<Id>) -> bool {
-        members.sort_unstable();
-        members.dedup();
-        members.retain(|id| *id != leader);
+    fn assign_army(
+        &mut self,
+        owner: Id,
+        leader: Id,
+        leader_epoch: u64,
+        group: Id,
+        mut members: Vec<Member>,
+    ) -> bool {
+        members.sort_unstable_by_key(|member| member.id());
+        members.dedup_by_key(|member| member.id());
+        members.retain(|member| member.id() != leader);
         if group == owner || members.is_empty() || members.len() > MAX_ARMY_MEMBERS {
             return false;
         }
         self.clear_army(owner, leader);
         // A recruit can belong to only one army for its current owner.
         for army in self.armies.iter_mut().filter(|army| army.owner == owner) {
-            army.members.retain(|id| members.binary_search(id).is_err());
+            army.members.retain(|member| {
+                members
+                    .binary_search_by_key(&member.id(), |candidate| candidate.id())
+                    .is_err()
+            });
         }
         self.armies.retain(|army| !army.members.is_empty());
         self.armies.push(Army {
             owner,
             leader,
+            leader_epoch,
             group,
             members,
         });
@@ -884,7 +930,9 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 }),
                 13..=15 => {
                     let selected = selected?;
-                    let Some(group) = owned_leader_group(world, sender, owner, selected) else {
+                    let Some((group, leader_epoch)) =
+                        owned_leader_group(world, sender, owner, selected)
+                    else {
                         return Some(Err(
                             "Select your own nearby living patrol leader with a group",
                         ));
@@ -892,7 +940,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     match tag - FIRST {
                         13 => {
                             let members = nearby_members(world, sender, owner, group, selected)?;
-                            if !routes.assign_army(owner, selected, group, members) {
+                            if !routes.assign_army(owner, selected, leader_epoch, group, members) {
                                 return Some(Err(
                                     "Assign a named or banner group with 1–512 nearby recruits",
                                 ));
@@ -945,7 +993,12 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     }
 }
 
-fn owned_leader_group(world: World<'_>, sender: Entity<'_>, owner: Id, selected: Id) -> Option<Id> {
+fn owned_leader_group(
+    world: World<'_>,
+    sender: Entity<'_>,
+    owner: Id,
+    selected: Id,
+) -> Option<(Id, u64)> {
     let (mobs, entities, body) = (MOBS.get()?, ENTITIES.get()?, sender.body()?);
     let id = mobs.by_uuid(world, &selected)?;
     if !entities
@@ -970,7 +1023,7 @@ fn owned_leader_group(world: World<'_>, sender: Entity<'_>, owner: Id, selected:
             {
                 return None;
             }
-            state.group
+            Some((state.group?, state.ownership_epoch))
         })
         .flatten()
 }
@@ -981,7 +1034,7 @@ fn nearby_members(
     owner: Id,
     group: Id,
     leader: Id,
-) -> Option<Vec<Id>> {
+) -> Option<Vec<Member>> {
     let (mobs, entities, body) = (MOBS.get()?, ENTITIES.get()?, sender.body()?);
     let selection = crate::groups::resolve_id(world, owner, group);
     Some(
@@ -1002,7 +1055,10 @@ fn nearby_members(
                         (uuid != leader
                             && mob.flags() & ENTITY_ALIVE != 0
                             && member_matches(&selection, owner, uuid, Some(uuid), &state))
-                        .then_some(uuid)
+                        .then_some(Member::Current {
+                            id: uuid,
+                            epoch: state.ownership_epoch,
+                        })
                     })
                     .flatten()
             })
@@ -1085,23 +1141,33 @@ mod tests {
         let first = [3; 16];
         let second = [4; 16];
         let group = [5; 16];
-        let member = [6; 16];
-        let unloaded = [7; 16];
-        assert!(routes.assign_army(owner, first, group, vec![member, unloaded, member, first]));
-        assert!(routes.assign_army(other, first, group, vec![member]));
+        let member = Member::Current {
+            id: [6; 16],
+            epoch: 3,
+        };
+        let unloaded = Member::Legacy([7; 16]);
+        assert!(routes.assign_army(
+            owner,
+            first,
+            2,
+            group,
+            vec![member, unloaded, member, Member::Legacy(first)]
+        ));
+        assert!(routes.assign_army(other, first, 0, group, vec![member]));
         let mut restored: Routes =
             serde_json::from_slice(&serde_json::to_vec(&routes).unwrap()).unwrap();
         assert_eq!(
             restored.army(owner, first).unwrap().members,
             vec![member, unloaded]
         );
-        assert!(restored.assign_army(owner, second, group, vec![member]));
+        assert_eq!(restored.army(owner, first).unwrap().leader_epoch, 2);
+        assert!(restored.assign_army(owner, second, 1, group, vec![member]));
         assert_eq!(restored.army(owner, first).unwrap().members, vec![unloaded]);
         assert_eq!(restored.army(other, first).unwrap().members, vec![member]);
         restored.clear_army(owner, second);
         assert!(restored.army(owner, second).is_none());
         assert!(restored.army(other, first).is_some());
-        assert!(!restored.assign_army(owner, first, owner, vec![member]));
+        assert!(!restored.assign_army(owner, first, 2, owner, vec![member]));
     }
 
     #[test]
@@ -1113,6 +1179,8 @@ mod tests {
         let mut state = Recruit::new(Class::Recruit, [0.; 3]);
         assert!(state.hire(owner, [0.; 3]));
         assert!(selection.assign(&mut state, owner));
+        let saved_identity = Member::Legacy(member);
+        assert_eq!(state.ownership_epoch, saved_identity.epoch());
         assert!(member_matches(
             &selection,
             owner,
@@ -1136,6 +1204,21 @@ mod tests {
             Some(member),
             &state
         ));
+        assert!(state.transfer(other, owner));
+        assert!(selection.assign(&mut state, owner));
+        assert!(member_matches(
+            &selection,
+            owner,
+            member,
+            Some(member),
+            &state
+        ));
+        let restored = Recruit::decode(&state.encode()).unwrap();
+        assert_eq!(restored.ownership_epoch, 2);
+        assert_ne!(restored.ownership_epoch, saved_identity.epoch());
+        assert!(state.release(None));
+        assert!(state.hire(owner, [0.; 3]));
+        assert_eq!(state.ownership_epoch, 3);
     }
 
     #[test]
