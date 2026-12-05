@@ -31,6 +31,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_damage_after_absorb()?;
     equipment::require()?.require_blocking_hurt()?;
     equipment::require()?.require_blocking_use_duration()?;
+    equipment::require()?.require_player_attack_aimed()?;
     let entities = moddedmc_api::entities::require()?;
     entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
@@ -223,12 +224,37 @@ pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
     let Some(item) = player.player_inventory_item(slot) else {
         return;
     };
-    if !weapon_profile(&item).is_some_and(|(w, _)| w.id == "chivalrylance")
-        || player.player_item_ready(&item, 0)
-    {
+    let Some((weapon, tier)) = weapon_profile(&item).filter(|(w, _)| w.id == "chivalrylance")
+    else {
+        return;
+    };
+    if !player.player_item_ready(&item, 0) {
+        raise_lance(world, player, slot, &item);
         return;
     }
-    raise_lance(world, player, slot, &item);
+    let Some(stack) = player
+        .player_inventory_stack(slot)
+        .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok())
+    else {
+        return;
+    };
+    if lance_raised(&stack) != Some(false) || player.vehicle().is_none() {
+        return;
+    }
+    let Some(view) = player.view() else { return };
+    let (mass, mount) = mass_and_mount(world, player);
+    let Some(mount) = mount else { return };
+    let dir = direction(view.yaw, view.pitch);
+    let speed = dir.iter().zip(mount.motion).map(|(d, v)| d * v).sum();
+    if charge_bonus(speed, mount.minimum, mass, weapon.damage(tier)) <= 0.0 {
+        return;
+    }
+    if let Ok(api) = equipment::require() {
+        AUTOMATIC_CHARGE.set(true);
+        api.player_attack_aimed(player, weapon.reach);
+        AUTOMATIC_CHARGE.set(false);
+        PENDING.set(None);
+    }
 }
 
 fn raised_lance_replacement(before: &[u8], item: &str) -> Option<Vec<u8>> {
@@ -516,6 +542,7 @@ struct Pending {
     tier: &'static str,
     impulse: Option<[f64; 3]>,
     lance_wear: u32,
+    dismount: bool,
 }
 
 // LanceItem.java:153-161 (10.18): armored or blocking victims can consume
@@ -563,7 +590,10 @@ fn drop_broken_lance(world: World<'_>, attacker: Entity<'_>, tier: Tier) {
 
 // The native pre/post hooks are synchronous on the same thread. Replace the
 // pending record on every relevant pre-hit, including rejected hits.
-thread_local! { static PENDING: Cell<Option<Pending>> = const { Cell::new(None) }; }
+thread_local! {
+    static PENDING: Cell<Option<Pending>> = const { Cell::new(None) };
+    static AUTOMATIC_CHARGE: Cell<bool> = const { Cell::new(false) };
+}
 
 fn before_hit(
     world: World<'_>,
@@ -591,8 +621,8 @@ fn before_hit(
     let armor = attribute(target, "minecraft:armor").floor() as f32;
     let mut bonus = 0.0;
     let mut impulse = None;
-    // A stock client's direct mounted strike stands in for the release's
-    // client collision packet. An immediate strike is the dismount attempt.
+    // Native view-ray charges and manual mounted strikes share the same impact.
+    // Only a direct attack click requests dismounting.
     if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
         if held.as_ref().and_then(lance_raised) != Some(false)
             || !attacker.player_item_ready(item, 0)
@@ -645,6 +675,7 @@ fn before_hit(
         tier: tier.id,
         impulse,
         lance_wear,
+        dismount: !AUTOMATIC_CHARGE.get(),
     }));
     damage
 }
@@ -773,7 +804,9 @@ fn apply_lance_impact(
             if let Some(entities) = ENTITIES.get() {
                 entities.with_entity(world, mount.id, push);
             }
-            target.stop_riding();
+            if pending.dismount {
+                target.stop_riding();
+            }
         } else {
             push(target);
         }

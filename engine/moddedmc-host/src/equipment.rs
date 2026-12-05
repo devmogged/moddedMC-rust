@@ -60,7 +60,59 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_blocking_hurt,
     on_causing_weapon_hurt,
     blocking_use_duration,
+    player_attack_aimed,
 };
+
+unsafe extern "C" fn player_attack_aimed(raw: abi::EntityRef, bonus_reach: f32) -> bool {
+    use pumpkin_util::math::vector3::Vector3;
+    use pumpkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
+
+    // SAFETY: the player is borrowed for this synchronous call.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    if player.is_spectator() || !player.living_entity.is_alive() || !bonus_reach.is_finite() {
+        return false;
+    }
+    let reach = (if player.is_creative() { 5.0 } else { 4.5 }) + f64::from(bonus_reach);
+    if !(0.0..=256.0).contains(&reach) {
+        return false;
+    }
+    let source = player.get_entity();
+    let eye = player.eye_position();
+    let end = eye
+        + Vector3::rotation_vector(f64::from(source.pitch.load()), f64::from(source.yaw.load()))
+            * reach;
+    let world = player.world();
+    let block = world.clip(&ClipContext::new(
+        eye,
+        end,
+        ClipBlock::Outline,
+        ClipFluid::None,
+    ));
+    let end = if block.is_miss { end } else { block.location };
+    let Some((target, _, _)) =
+        world
+            .ray_trace_entities(eye, end)
+            .into_iter()
+            .find(|(target, _, _)| {
+                target.can_hit()
+                    && !target.is_spectator()
+                    && !player.is_passenger_of_same_vehicle(target.as_ref())
+            })
+    else {
+        return false;
+    };
+    if !target
+        .get_living_entity()
+        .is_some_and(LivingEntity::is_alive)
+    {
+        return false;
+    }
+    player.attack(&target);
+    true
+}
 
 unsafe extern "C" fn damage_after_absorb(
     target: abi::EntityRef,

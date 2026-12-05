@@ -163,11 +163,11 @@ recipes or additional equipment.
   can switch slots; the inventory tick also raises a selected lance during
   cooldown (LanceItem.java:164-168,218-223). Guarded edits preserve impact wear
   and other stack data.
-  A direct player strike substitutes for the source's automatic collision
-  packet and five-tick click window (the host has no lance collision or
-  attack-click timing hook for this mechanic); a qualifying direct strike
-  always attempts dismount. Targets sharing the attacker's root vehicle
-  are excluded. Nonqualifying living-target strikes
+  The server checks the mounted player's view ray each tick for an automatic
+  lance collision, using native outline clipping and the normal attack path.
+  A qualifying direct strike also attempts dismount; automatic strikes do not.
+  The release's five-tick click window is not yet represented. Targets sharing
+  the attacker's root vehicle are excluded. Nonqualifying living-target strikes
   deal zero damage. Successful lance impacts use the release's one-point
   ordinary wear or randomized armor/blocking-dependent wear based on material,
   charge bonus and the held stack's maximum durability, including positive

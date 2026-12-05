@@ -103,6 +103,29 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_player_attack_aimed(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, player_attack_aimed))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.player_attack_aimed",
+                version: 1,
+            })
+    }
+
+    /// Perform a native melee attack on a living target in the player's view.
+    /// Reach is the bonus above 4.5 blocks (5 in creative mode).
+    pub fn player_attack_aimed(self, player: Entity<'_>, bonus_reach: f32) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, player_attack_aimed))
+        else {
+            return false;
+        };
+        // SAFETY: size-checked table and borrowed player.
+        unsafe { ((&raw const (*api).player_attack_aimed).read())(player.raw(), bonus_reach) }
+    }
+
     pub fn require_blocking_use_duration(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
