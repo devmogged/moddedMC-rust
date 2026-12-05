@@ -863,7 +863,19 @@ unsafe extern "C" fn award_stat(raw: EntityRef, category: Str, stat: Str, amount
     if amount <= 0 {
         return false;
     }
-    let id = match category {
+    let Some(id) = stat_id(category, stat) else {
+        return false;
+    };
+    player.increment_stat(category, id, amount);
+    true
+}
+
+pub(crate) fn stat_id(
+    category: pumpkin_data::statistic::StatisticCategory,
+    stat: &str,
+) -> Option<i32> {
+    use pumpkin_data::statistic::StatisticCategory;
+    match category {
         StatisticCategory::Custom => custom_stat_id(stat),
         StatisticCategory::Killed | StatisticCategory::KilledBy => {
             EntityType::from_name(stat.strip_prefix("minecraft:").unwrap_or(stat))
@@ -873,10 +885,7 @@ unsafe extern "C" fn award_stat(raw: EntityRef, category: Str, stat: Str, amount
             pumpkin_data::Block::from_registry_key(stat).map(|block| i32::from(block.id.as_u16()))
         }
         _ => pumpkin_data::item::Item::from_registry_key(stat).map(|item| i32::from(item.id)),
-    };
-    let Some(id) = id else { return false };
-    player.increment_stat(category, id, amount);
-    true
+    }
 }
 
 unsafe extern "C" fn boolean_gamerule(raw: WorldRef, rule: Str) -> i32 {
