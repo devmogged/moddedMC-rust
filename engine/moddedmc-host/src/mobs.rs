@@ -129,6 +129,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     mount_stable_seat,
     stable_passenger_seat,
     mob_clicked_hit,
+    ready_for_shearing,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -441,6 +442,14 @@ unsafe extern "C" fn set_age(raw: EntityRef, age: i32) -> bool {
     }
     ageable.set_age(age);
     true
+}
+
+unsafe extern "C" fn ready_for_shearing(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the duration of this call.
+    (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.as_shearable())
+        .is_some_and(pumpkin_core::entity::shearable::Shearable::ready_for_shearing)
 }
 
 unsafe extern "C" fn love_ticks(raw: EntityRef, out: *mut i32) -> bool {
@@ -1209,16 +1218,19 @@ unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     true
 }
 
-pub static MOB_STORAGE: abi::MobStorageV1Lookup = abi::MobStorageV1Lookup {
-    base: abi::MobStorageV1Transfer {
-        base: abi::MobStorageV1 {
-            size: size_of::<abi::MobStorageV1Lookup>(),
-            save: save_mob,
-            restore: restore_mob,
+pub static MOB_STORAGE: abi::MobStorageV1Clone = abi::MobStorageV1Clone {
+    base: abi::MobStorageV1Lookup {
+        base: abi::MobStorageV1Transfer {
+            base: abi::MobStorageV1 {
+                size: size_of::<abi::MobStorageV1Clone>(),
+                save: save_mob,
+                restore: restore_mob,
+            },
+            transfer: transfer_mob,
         },
-        transfer: transfer_mob,
+        lookup: lookup_mob,
     },
-    lookup: lookup_mob,
+    clone_snapshot: clone_mob_snapshot,
 };
 
 // Serialize transfers so two simultaneous recalls cannot move the same UUID twice.
@@ -1353,6 +1365,83 @@ unsafe extern "C" fn save_mob(raw: EntityRef, out: Sink) -> bool {
         return false;
     }
     // SAFETY: the bytes and sink live through this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+fn reidentify_snapshot(
+    bytes: &[u8],
+    original: Uuid,
+    new: Uuid,
+    carrier: &EntityType,
+) -> Option<Vec<u8>> {
+    if bytes.len() > abi::MAX_STACK_BYTES || original == new || new.is_nil() {
+        return None;
+    }
+    let mut reader = Cursor::new(bytes);
+    let mut saved = Nbt::read(&mut NbtReadHelperJava::new(&mut reader))
+        .ok()?
+        .root_tag;
+    if reader.position() != bytes.len() as u64
+        || saved.get_uuid("UUID") != Some(original)
+        || vanilla(saved.get_string("id")?) != Some(carrier)
+        || saved.child_tags.contains_key("Passengers")
+    {
+        return None;
+    }
+    saved.put_uuid("UUID", new);
+    let bytes = Nbt::from(saved).write_canonical();
+    (bytes.len() <= abi::MAX_STACK_BYTES).then(|| bytes.to_vec())
+}
+
+#[test]
+fn reidentify_preserves_snapshot_except_for_entity_uuid() {
+    let original = Uuid::from_bytes([1; 16]);
+    let new = Uuid::from_bytes([2; 16]);
+    let mut saved = NbtCompound::new();
+    saved.put_string("id", "minecraft:villager".into());
+    saved.put_uuid("UUID", original);
+    saved.put_string("CustomName", "Test".into());
+    let bytes = Nbt::from(saved.clone()).write_canonical();
+    let cloned = reidentify_snapshot(&bytes, original, new, &EntityType::VILLAGER);
+    saved.put_uuid("UUID", new);
+    assert_eq!(
+        cloned.as_deref(),
+        Some(Nbt::from(saved).write_canonical().as_ref())
+    );
+    assert!(reidentify_snapshot(&bytes, new, original, &EntityType::VILLAGER).is_none());
+    assert!(reidentify_snapshot(&bytes, original, original, &EntityType::VILLAGER).is_none());
+}
+
+unsafe extern "C" fn clone_mob_snapshot(
+    kind: Str,
+    saved: Str,
+    original: *const [u8; 16],
+    uuid: *mut [u8; 16],
+    out: Sink,
+) -> bool {
+    if original.is_null() || uuid.is_null() || saved.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: kind, snapshot and UUID buffers are borrowed for this call.
+    let (kind, bytes, original) =
+        unsafe { (kind.str(), saved.bytes(), Uuid::from_bytes(*original)) };
+    let carrier = if kind == "minecraft:villager" {
+        &EntityType::VILLAGER
+    } else {
+        let types = types();
+        let Some(kind) = types.get(kind) else {
+            return false;
+        };
+        kind.carrier
+    };
+    let new = Uuid::new_v4();
+    let Some(bytes) = reidentify_snapshot(bytes, original, new, carrier) else {
+        return false;
+    };
+    // SAFETY: the UUID output is valid for this synchronous call.
+    unsafe { uuid.write(*new.as_bytes()) };
+    // SAFETY: the sink and borrowed bytes are valid for this synchronous call.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
 }

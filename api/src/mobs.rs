@@ -415,6 +415,36 @@ pub fn require_lookup() -> Result<MobLookup, InterfaceUnavailable> {
     unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobLookup)
 }
 
+#[derive(Clone, Copy)]
+pub struct MobClone(&'static abi::MobStorageV1Clone);
+
+pub fn require_clone() -> Result<MobClone, InterfaceUnavailable> {
+    // SAFETY: interface negotiation checks the complete appended table size.
+    unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobClone)
+}
+
+impl MobClone {
+    /// Copy the snapshot while assigning a new entity UUID, without spawning it.
+    pub fn snapshot(
+        self,
+        kind: &str,
+        nbt: &[u8],
+        original: [u8; 16],
+    ) -> Option<([u8; 16], Vec<u8>)> {
+        let mut uuid = [0; 16];
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: all buffers and the sink remain live for this synchronous call.
+        unsafe {
+            (self.0.clone_snapshot)(s(kind), abi::Str::new(nbt), &original, &raw mut uuid, sink)
+        }
+        .then_some((uuid, bytes))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MobLocation {
     /// Save-relative dimension folder. Empty for the root dimension.
@@ -2609,6 +2639,17 @@ impl Mobs {
 
     pub fn is_in_love(self, entity: Entity<'_>) -> Option<bool> {
         self.love_ticks(entity).map(|ticks| ticks > 0)
+    }
+
+    pub fn ready_for_shearing(self, entity: Entity<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, ready_for_shearing))
+        else {
+            return false;
+        };
+        // SAFETY: the appended field was checked and the entity is borrowed.
+        unsafe { ((&raw const (*api).ready_for_shearing).read())(entity.raw()) }
     }
 
     pub fn set_love_ticks(self, entity: Entity<'_>, ticks: i32) -> bool {

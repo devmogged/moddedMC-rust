@@ -146,6 +146,16 @@ pub(super) fn live_placement(
     id: u64,
     placement: &PlacedCarrier,
 ) -> bool {
+    // External automation still needs canonical routing and custody fencing.
+    store.group_view(id, 0).is_none() && live_endpoint(world, store, id, placement)
+}
+
+pub(super) fn live_endpoint(
+    world: World<'_>,
+    store: &Store,
+    id: u64,
+    placement: &PlacedCarrier,
+) -> bool {
     let Some((_, tier)) = single_bag(&placement.stack) else {
         return false;
     };

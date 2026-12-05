@@ -1677,7 +1677,7 @@ impl Pack {
             tracing::warn!("moddedmc: invalid display parts in {path}");
             return Ok(());
         };
-        for (name, part) in parts {
+        for (name, mut part) in parts {
             let id = format!("{namespace}:moddedmc/parts/{name}");
             if !valid_model(&id) {
                 continue;
@@ -1689,6 +1689,13 @@ impl Pack {
             {
                 self.item(&item_path, model)?;
             } else if part.get("model").is_some_and(Value::is_object) {
+                // A tinted model descriptor references the same shipped model graph
+                // as a simple string entry; collect it before emitting the item.
+                if let Some(model) = part["model"].get_mut("model")
+                    && let Some(id) = model.as_str()
+                {
+                    *model = Value::String(self.model(id).to_owned());
+                }
                 self.json(&item_path, &part)?;
             }
             self.mesh(namespace, &format!("moddedmc/parts/{name}"));

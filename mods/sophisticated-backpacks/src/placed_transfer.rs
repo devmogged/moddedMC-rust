@@ -41,7 +41,7 @@ fn session_matches(
             && observed.state == cell.state
             && matches_entity(p, &observed.nbt)
             && !store.nested(id)
-            && store.group_view(id, tier).is_none()
+            && store.bags.get(&store.canonical(id)).is_some_and(Bag::valid)
     })
 }
 
@@ -52,7 +52,7 @@ pub(super) fn authorize(
     tier: u8,
     cell: Session,
 ) -> bool {
-    if !within_reach(player, cell.pos()) || !player.may_build() {
+    if !within_reach(player, cell.pos()) {
         return false;
     }
     let Some(store) = read(world) else {
@@ -115,7 +115,7 @@ pub(super) fn retire_sessions(world: World<'_>, events: &[content::ContentEvent]
                 });
                 !unloaded
                     && ctx.owner.matches(entity)
-                    && authorize(actual, entity, ctx.bag, ctx.tier, cell)
+                    && authorized_context(actual, entity, ctx)
                     && entity.as_player().is_some_and(|player| {
                         (!ctx.admin || host.menus.gamemaster(&player))
                             && host.cursor.get(&player, kind, ctx.menu).is_some()
@@ -124,9 +124,9 @@ pub(super) fn retire_sessions(world: World<'_>, events: &[content::ContentEvent]
             .unwrap_or(false);
         if !live
             && let Ok(mut views) = ACTIVE.try_lock()
-            && views.get(&ctx.bag).is_some_and(|v| v.context == ctx)
+            && views.get(&ctx.root().0).is_some_and(|v| v.context == ctx)
         {
-            views.remove(&ctx.bag);
+            views.remove(&ctx.root().0);
         }
     }
 }
@@ -205,14 +205,17 @@ fn placement_facing(yaw: f32) -> HorizontalFacing {
     }
 }
 
+fn clear_placement(player: Entity<'_>, position: Pos) -> bool {
+    let origin = [position.x, position.y, position.z].map(f64::from);
+    let min = std::array::from_fn(|i| origin[i] + f64::from(SHAPE[0].min[i]) / 16.0);
+    let max = std::array::from_fn(|i| origin[i] + f64::from(SHAPE[0].max[i]) / 16.0);
+    let center = origin.map(|v| v + 0.5);
+    player.collision_box_clear(center, min, max) == Some(true)
+}
+
 pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseResult {
     if tier(event.item).is_none() || !event.sneaking {
         return UseResult::Pass;
-    }
-    // Creative placement needs an independently cloned storage identity (and
-    // nested/linked identities), rather than consuming the original carrier.
-    if event.creative {
-        return UseResult::Fail;
     }
     let Some(player) = event.player else {
         return UseResult::Fail;
@@ -243,19 +246,26 @@ pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseRes
     ) else {
         return UseResult::Fail;
     };
-    let position = Pos { x, y, z };
+    let adjacent = Pos { x, y, z };
     let Ok(content) = content::require() else {
         return UseResult::Fail;
     };
     let mut state = [0];
-    if !event.world.read(&[position], &mut state)
-        || !within_reach(player, position)
-        || !player.may_build()
-    {
+    let replaceable = |position| replaceable_cell(event.world, position);
+    if !event.world.read(&[event.position], &mut state) {
         return UseResult::Fail;
     }
+    let position = if replaceable(event.position) {
+        event.position
+    } else {
+        if !event.world.read(&[adjacent], &mut state) || !replaceable(adjacent) {
+            return UseResult::Fail;
+        }
+        adjacent
+    };
     let waterlogged = empty_state(content, true) == Some(state[0]);
-    if empty_state(content, waterlogged) != Some(state[0]) {
+    if !within_reach(player, position) || !player.may_build() || !clear_placement(player, position)
+    {
         return UseResult::Fail;
     }
     let facing = placement_facing(view.yaw);
@@ -267,11 +277,14 @@ pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseRes
             raw,
             facing,
             waterlogged,
+            expected_state: state[0],
+            creative: event.creative,
         },
     );
     UseResult::Success
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn place_held(
     world: World<'_>,
     player: Entity<'_>,
@@ -279,8 +292,11 @@ pub(super) fn place_held(
     raw: &[u8],
     facing: HorizontalFacing,
     waterlogged: bool,
+    expected_state: u32,
+    creative: bool,
 ) -> bool {
-    if !within_reach(player, position) || !player.may_build() {
+    if !within_reach(player, position) || !player.may_build() || !clear_placement(player, position)
+    {
         return false;
     }
     let Some(snapshot) = HOST.get().and_then(|h| h.transfers.snapshot(player)) else {
@@ -298,7 +314,17 @@ pub(super) fn place_held(
         (false, true) => 40,
         _ => return false,
     };
-    place(world, player, position, slot, raw, facing, waterlogged) == Some(true)
+    place(
+        world,
+        player,
+        position,
+        slot,
+        raw,
+        facing,
+        waterlogged,
+        expected_state,
+        creative,
+    ) == Some(true)
 }
 
 fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
@@ -482,7 +508,9 @@ fn protected_break(world: World<'_>, pos: Pos, state: u32) -> bool {
         // A rejected journal attempt leaves the cell and its menu intact.
         // STORE_LOCK excludes managed commits until successful retirement.
         if committed {
-            views.retain(|_, view| view.context.bag != plan.id || view.context.placed.is_none());
+            views.retain(|_, view| {
+                view.context.root().0 != plan.id || view.context.placed.is_none()
+            });
         }
         Some(committed)
     })() == Some(true)
@@ -591,8 +619,15 @@ fn empty_state(content: content::Content, waterlogged: bool) -> Option<u32> {
     })
 }
 
-/// Reserve or move exactly one held carrier into the observed air/source-water
+fn replaceable_cell(world: World<'_>, position: Pos) -> bool {
+    world
+        .block_movement_properties(position)
+        .is_some_and(|properties| properties.replaceable && !properties.has_block_entity)
+}
+
+/// Reserve, move, or clone exactly one held carrier into the observed replaceable
 /// cell. The ledger and physical entity receive the same immutable stack.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn place(
     world: World<'_>,
     player: Entity<'_>,
@@ -601,10 +636,15 @@ pub(super) fn place(
     expected_stack: &[u8],
     facing: HorizontalFacing,
     waterlogged: bool,
+    expected: u32,
+    creative: bool,
 ) -> Option<bool> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let views = ACTIVE.try_lock().ok()?;
     let host = HOST.get()?;
+    if (host.mobs.game_mode(player)? == 1) != creative || !replaceable_cell(world, position) {
+        return None;
+    }
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)?;
     let mut store = match before.as_deref() {
@@ -626,8 +666,10 @@ pub(super) fn place(
         return None;
     }
     let content = content::require().ok()?;
-    let expected = empty_state(content, waterlogged)?;
     let replacement_state = content.state(&state_selector(tier, facing, waterlogged)?)?;
+    if world.can_survive(position, replacement_state) != Some(true) {
+        return None;
+    }
     let placement = PlacedCarrier {
         dimension: world.dimension_id()?.into(),
         position: [position.x, position.y, position.z],
@@ -635,9 +677,10 @@ pub(super) fn place(
         waterlogged,
         stack,
     };
-    let (id, after) = store.plan_placement(placement, &snapshot.slots, slot, &snapshot.cursor)?;
+    let (id, after) =
+        store.plan_placement_mode(placement, &snapshot.slots, slot, &snapshot.cursor, creative)?;
     let nbt = fastnbt::to_bytes(&entity_fields(store.placed.get(&id)?)).ok()?;
-    commit(
+    let committed = commit(
         world,
         player,
         key,
@@ -653,7 +696,18 @@ pub(super) fn place(
             replacement_state,
             replacement: Some(&nbt),
         },
-    )
+    )?;
+    if committed {
+        host.effects.play_sound(
+            world,
+            [position.x, position.y, position.z].map(|v| f64::from(v) + 0.5),
+            "minecraft:block.wool.place",
+            moddedmc_api::effects::SOUND_BLOCKS,
+            1.0,
+            0.8,
+        );
+    }
+    Some(committed)
 }
 
 /// Restore the exact carrier to the empty selected hand, restoring source
@@ -724,7 +778,7 @@ pub(super) fn take(
     )?;
     if committed {
         if let Ok(mut views) = ACTIVE.try_lock() {
-            views.retain(|_, view| view.context.bag != id || view.context.placed.is_none());
+            views.retain(|_, view| view.context.root().0 != id || view.context.placed.is_none());
         }
         player.player_item_ready(&item, PICKUP_COOLDOWN);
         host.effects.play_sound(

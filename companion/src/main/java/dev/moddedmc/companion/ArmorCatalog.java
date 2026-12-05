@@ -35,7 +35,7 @@ public final class ArmorCatalog {
     private static final Identifier EMPTY_SLOT = Identifier.withDefaultNamespace("air");
 
     public record ItemPart(Identifier model, List<Float> offset, float yaw,
-                           List<Float> pivot, float spinX) {}
+                           List<Float> pivot, float spinX, List<String> tintKeys) {}
 
     public record AirBar(String dataKey, int base, int perLevel, Identifier enchantment, int color) {
         public int width(ItemStack stack) {
@@ -126,9 +126,13 @@ public final class ArmorCatalog {
             if (parts.isEmpty() || parts.size() > 16) throw new IllegalArgumentException("invalid armor item parts");
             for (var value : parts) {
                 var part = value.getAsJsonObject();
+                List<String> tintKeys = part.has("tint_keys")
+                    ? ids(part, "tint_keys").stream().map(Identifier::toString).toList()
+                    : List.of();
+                if (tintKeys.size() > 4) throw new IllegalArgumentException("too many armor tint keys");
                 itemParts.add(new ItemPart(Identifier.parse(part.get("model").getAsString()),
                     vector(part, "offset"), bounded(part, "yaw", 360),
-                    vector(part, "pivot"), bounded(part, "spin_x", 360)));
+                    vector(part, "pivot"), bounded(part, "spin_x", 360), tintKeys));
             }
         }
         var inner = id(json, "inner_texture");

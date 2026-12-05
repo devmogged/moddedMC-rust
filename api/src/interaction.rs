@@ -397,6 +397,91 @@ pub enum InteractionExtension {
     GlobalBlockPermission,
     ExplosionBlocks,
     ItemUseControl,
+    RecipeTaken,
+    ExplosionResistance,
+    RecipePermission,
+    RecipeDropped,
+}
+
+pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
+static RECIPE_DROPPED: OnceLock<RecipeDroppedCallback> = OnceLock::new();
+
+unsafe extern "C" fn recipe_dropped(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    item: abi::EntityRef,
+    result: abi::Str,
+) {
+    guard("recipe dropped", (), || {
+        if let (Some(callback), Some(world), Some(player), Some(item)) = (
+            RECIPE_DROPPED.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+            Entity::borrowed(item),
+        ) {
+            // SAFETY: the host borrows the exact result for this callback.
+            callback(world, player, item, unsafe { result.bytes() });
+        }
+    });
+}
+
+pub type RecipePermissionCallback = fn(World<'_>, Entity<'_>, &[u8], &[u8]) -> bool;
+static RECIPE_PERMISSION: OnceLock<RecipePermissionCallback> = OnceLock::new();
+
+unsafe extern "C" fn recipe_permission(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    input: abi::Str,
+    result: abi::Str,
+) -> bool {
+    guard("recipe permission", false, || {
+        let (Some(callback), Some(world), Some(player)) = (
+            RECIPE_PERMISSION.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) else {
+            return false;
+        };
+        // SAFETY: the host borrows both saved stacks for this callback.
+        callback(world, player, unsafe { input.bytes() }, unsafe {
+            result.bytes()
+        })
+    })
+}
+
+pub type RecipeTakenCallback = fn(World<'_>, Entity<'_>, &[u8]);
+static RECIPE_TAKEN: OnceLock<RecipeTakenCallback> = OnceLock::new();
+
+unsafe extern "C" fn recipe_taken(world: abi::WorldRef, player: abi::EntityRef, stack: abi::Str) {
+    guard("recipe taken", (), || {
+        if let (Some(callback), Some(world), Some(player)) = (
+            RECIPE_TAKEN.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) {
+            // SAFETY: the host borrows the saved result for this callback.
+            callback(world, player, unsafe { stack.bytes() });
+        }
+    });
+}
+
+pub type ExplosionResistanceCallback = fn(World<'_>) -> Vec<(Pos, f32)>;
+static EXPLOSION_RESISTANCE: OnceLock<ExplosionResistanceCallback> = OnceLock::new();
+
+unsafe extern "C" fn explosion_resistance(
+    world: abi::WorldRef,
+    ctx: *mut std::ffi::c_void,
+    put: unsafe extern "C" fn(*mut std::ffi::c_void, Pos, f32),
+) {
+    guard("explosion resistance", (), || {
+        if let (Some(callback), Some(world)) = (EXPLOSION_RESISTANCE.get(), World::borrowed(world))
+        {
+            for (position, resistance) in callback(world) {
+                // SAFETY: the host's sink and context are borrowed for this call.
+                unsafe { put(ctx, position, resistance) };
+            }
+        }
+    });
 }
 
 /// Global player block permission, including creative operator status.
@@ -1746,6 +1831,22 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),
                 "moddedmc:interaction.explosion_blocks",
             ),
+            InteractionExtension::RecipeTaken => (
+                std::mem::offset_of!(abi::InteractionV1, on_recipe_taken),
+                "moddedmc:interaction.recipe_taken",
+            ),
+            InteractionExtension::ExplosionResistance => (
+                std::mem::offset_of!(abi::InteractionV1, on_explosion_resistance),
+                "moddedmc:interaction.explosion_resistance",
+            ),
+            InteractionExtension::RecipePermission => (
+                std::mem::offset_of!(abi::InteractionV1, on_recipe_permission),
+                "moddedmc:interaction.recipe_permission",
+            ),
+            InteractionExtension::RecipeDropped => (
+                std::mem::offset_of!(abi::InteractionV1, on_recipe_dropped),
+                "moddedmc:interaction.recipe_dropped",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -2137,6 +2238,79 @@ impl Interaction {
         // SAFETY: the table size was checked and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_explosion_blocks).read())(reg.reg, explosion_blocks)
+        })
+    }
+
+    /// Observe a taken recipe result after the Java inventory screen is unlocked.
+    pub fn on_recipe_taken(
+        self,
+        reg: &mut Registry<'_>,
+        callback: RecipeTakenCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::RecipeTaken)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        RECIPE_TAKEN
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_recipe_taken).read())(reg.reg, recipe_taken)
+        })
+    }
+
+    /// Observe a thrown crafting or smithing result and its exact spawned item entity.
+    /// Called after the native screen is unlocked.
+    pub fn on_recipe_dropped(
+        self,
+        reg: &mut Registry<'_>,
+        callback: RecipeDroppedCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::RecipeDropped)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        RECIPE_DROPPED
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_recipe_dropped).read())(reg.reg, recipe_dropped)
+        })
+    }
+
+    /// Register a read-only admission callback for every nonempty recipe input.
+    /// False denies taking a crafting or smithing result.
+    pub fn on_recipe_permission(
+        self,
+        reg: &mut Registry<'_>,
+        callback: RecipePermissionCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::RecipePermission)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        RECIPE_PERMISSION
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_recipe_permission).read())(reg.reg, recipe_permission)
+        })
+    }
+
+    /// Supply additional finite, nonnegative resistance before each explosion.
+    pub fn on_explosion_resistance(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ExplosionResistanceCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::ExplosionResistance)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        EXPLOSION_RESISTANCE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_explosion_resistance).read())(
+                reg.reg,
+                explosion_resistance,
+            )
         })
     }
 

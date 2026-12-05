@@ -257,6 +257,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     min_y,
     random_int,
     random_double,
+    can_transform_block,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -269,6 +270,47 @@ unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
 unsafe extern "C" fn random_double(raw: WorldRef) -> f64 {
     // SAFETY: the caller borrows the world for this call.
     unsafe { world(raw) }.map_or(f64::NAN, World::next_gameplay_double)
+}
+
+unsafe extern "C" fn can_transform_block(raw: WorldRef, pos: Pos, face: u8, stack: Str) -> i32 {
+    use pumpkin_data::data_component_impl::BlockTransformerImpl;
+    // SAFETY: the caller borrows the world for this synchronous observation.
+    let (Some(world), Some(face), Some(stack)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+        crate::stacks::read_stack(stack),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return -1;
+    };
+    let Some(transformer) = stack
+        .get_data_component::<BlockTransformerImpl>()
+        .and_then(BlockTransformerImpl::get_transformer)
+    else {
+        return 0;
+    };
+    let unavailable = std::cell::Cell::new(false);
+    let get_block = |dx: i8, dy: i8, dz: i8| {
+        let offset = BlockPos(pos.0 + Vector3::new(i32::from(dx), i32::from(dy), i32::from(dz)));
+        world.get_block_state_id_if_loaded(&offset).map_or_else(
+            || {
+                unavailable.set(true);
+                state.to_block()
+            },
+            |state| state.to_block(),
+        )
+    };
+    let matches = transformer
+        .transform(state.to_block(), state, face, &get_block)
+        .is_some();
+    if unavailable.get() {
+        -1
+    } else {
+        i32::from(matches)
+    }
 }
 
 unsafe extern "C" fn min_y(raw: WorldRef) -> i32 {
