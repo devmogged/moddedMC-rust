@@ -35,13 +35,14 @@ Additional implemented mechanics:
 - Firearm fluid admission now samples the actual eye-level fluid height for both water and lava, retaining the creative exemption and passing through rejected item use as in the source.
 - Resuming at the final cocking stage starts a one-tick use and completes without another cartridge, following `GunItem.java:196-204,365-371`.
 - Player reload completion now follows the current Quick Charge timing on the staged use tick, rather than a duration fixed at start. An interrupted uncommitted stage remains empty, and a completed first stage still requires an exact cartridge debit. This covers changes to the live Quick Charge reduction during a held reload.
+- Native projectile cues use the 1.5.4 fly-by and water-hit sound identifiers. A dry, unobstructed tick sends each eligible non-owner player a cue at the projection of their eyes onto the movement segment; a new water surface contact broadcasts the attenuated water-hit cue. The per-pellet cosmetic roll and pitch ranges follow the release without consuming gameplay randomness.
 - Projectile damage uses the host's effective PvP and friendly-fire query and the configured PvP multiplier; non-PvP damage uses native team admission. The shared impact path now also applies the configured mob multiplier for non-player owners against either player or non-player targets (`BulletEntity.java:308-343`, 1.5.4).
 - Swept water entry uses the host's actual fluid surface clip and applies fractional-tick drag, extinguishing and energy attenuation; lava entry stops a projectile. Initial water contact scans the source bullet's 0.5-block bounding box against native fluid heights, including neighboring cells.
 - Previous-frame hitbox fallback uses the current nearby entity query and translates missed boxes using native previous positions; terrain and nearer native hits still occlude the fallback. Owner clearance uses the native vehicle-group predicate, and ordinary pickable nonliving entities participate through a current-box fallback.
 
 Remaining parity:
 - Exact previous-frame multipart hit regions and uninflated native swept contact, permission-aware tagged block changes, native block-specific projectile callbacks after fluid arbitration, and native combat/dispenser random streams require host support.
-- Scoped zoom, fly-by and water-hit audio, pillager charging and holding poses, cocking animation, and client model predicates remain incomplete.
+- Scoped zoom, client-local projectile particles and block-material impact audio, pillager charging and holding poses, cocking animation, and client model predicates remain incomplete. Fly-by and water-hit sounds are routed by the server rather than the source client's local simulation.
 - Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.
 - Native enchantment admission covers the bundled source tags; runtime changes to the independent gun enchantment tags and promotion of vanilla supported-only datapack additions to primary admission remain incomplete (see HOST-REQUIREMENTS.md).
 

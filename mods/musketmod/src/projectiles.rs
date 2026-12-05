@@ -10,7 +10,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{ENTITY_LIVING, ENTITY_NO_PHYSICS},
     content::{self, Content, ContentEvent, World, WorldExtension},
-    effects::{self, Effects},
+    effects::{self, Effects, SOUND_NEUTRAL},
     entities::{self, ENTITY_ALIVE, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidGeometry},
     interaction::Stack,
@@ -48,6 +48,7 @@ struct Bullet {
     flight: Flight,
     flame: bool,
     impact_roll: f64,
+    cue_seed: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -122,6 +123,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     effects.require_pvp()?;
     effects.require_projectile_owner()?;
     effects.require_game_events()?;
+    effects.require_player_sound()?;
     let _ = HOST.set(Host {
         content,
         entities,
@@ -189,6 +191,7 @@ fn fire_dispenser(world: World<'_>, position: Pos, facing: u8) -> Option<()> {
             flight,
             flame: false,
             impact_roll: ballistics::random_unit(&mut seed),
+            cue_seed: seed ^ (id as u64).rotate_left(32),
         });
     host.effects
         .play_sound(world, origin.0, "musketmod:dispenser_fire", 4, 2.5, 1.0);
@@ -329,6 +332,7 @@ pub(super) fn fire_with(
             flight,
             flame,
             impact_roll: ballistics::random_unit(&mut seed),
+            cue_seed: seed ^ (id as u64).rotate_left(32),
         });
     }
     if !consume_loaded() {
@@ -391,6 +395,87 @@ pub(super) fn reload_sound(world: World<'_>, player: Entity<'_>, cue: crate::Rel
             sound_category(view.kind),
             0.8,
             1.0,
+        );
+    }
+}
+
+// BulletEntity.java:113-116. Keep cosmetic draws independent of the
+// projectile's gameplay spread and block-impact probability.
+fn cue_roll(pellets: u8, seed: &mut u64) -> bool {
+    pellets == 1 || ballistics::random_unit(seed) < 1.5 / f64::from(pellets)
+}
+
+fn cue_energy(flight: Flight, movement: Vec3) -> f32 {
+    Flight {
+        velocity: movement,
+        ..flight
+    }
+    .energy_fraction() as f32
+}
+
+fn fly_by_position(segment: Segment, eye: Vec3) -> Option<Vec3> {
+    let movement = segment.to.plus(segment.from.scale(-1.0));
+    let direction = movement.normalized()?;
+    let projection = direction.dot(eye.plus(segment.from.scale(-1.0)));
+    (projection > 0.0 && projection < movement.length())
+        .then(|| segment.from.plus(direction.scale(projection)))
+}
+
+fn fly_by(host: &Host, world: World<'_>, bullet: &mut Bullet, segment: Segment) {
+    if !cue_roll(bullet.flight.pellets, &mut bullet.cue_seed) {
+        return;
+    }
+    // Source selects players intersecting the swept bullet box inflated by
+    // eight blocks. The server sends each eligible listener their own cue.
+    let min = std::array::from_fn(|i| {
+        segment.from.0[i].min(segment.to.0[i]) - if i == 1 { 8.0 } else { 8.25 }
+    });
+    let max = std::array::from_fn(|i| {
+        segment.from.0[i].max(segment.to.0[i]) + if i == 1 { 8.5 } else { 8.25 }
+    });
+    let volume = cue_energy(bullet.flight, segment.to.plus(segment.from.scale(-1.0)));
+    for id in host.entities.entities_in(world, min, max, bullet.id) {
+        if id == bullet.owner {
+            continue;
+        }
+        host.entities.with_entity(world, id, |listener| {
+            let Some(view) = listener
+                .view()
+                .filter(|view| view.kind & ENTITY_PLAYER != 0)
+            else {
+                return;
+            };
+            let Some(eye_height) = listener.eye_height() else {
+                return;
+            };
+            let mut eye = view.position;
+            eye[1] += eye_height;
+            let Some(position) = fly_by_position(segment, Vec3(eye)) else {
+                return;
+            };
+            let pitch = 0.92 + 0.16 * ballistics::random_unit(&mut bullet.cue_seed) as f32;
+            host.effects.play_player_sound(
+                listener,
+                position.0,
+                "musketmod:bullet_fly_by",
+                SOUND_NEUTRAL,
+                volume,
+                pitch,
+            );
+        });
+    }
+}
+
+fn water_hit(host: &Host, world: World<'_>, bullet: &mut Bullet, position: Vec3, movement: Vec3) {
+    if cue_roll(bullet.flight.pellets, &mut bullet.cue_seed) {
+        let pitch = 0.95 + 0.1 * ballistics::random_unit(&mut bullet.cue_seed) as f32;
+        host.effects.play_sound(
+            world,
+            position.0,
+            "musketmod:bullet_water_hit",
+            SOUND_NEUTRAL,
+            cue_energy(bullet.flight, movement),
+            pitch,
         );
     }
 }
@@ -535,12 +620,25 @@ fn step(
             target = Some((id, 1.0));
             bounds
         });
-    if !water && !apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit) {
-        return false;
-    }
+    let fluid = if water {
+        FluidEntry::Water(None)
+    } else {
+        let Some(fluid) =
+            apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit)
+        else {
+            return false;
+        };
+        fluid
+    };
     let movement = segment.to.plus(segment.from.scale(-1.0));
+    if let FluidEntry::Water(Some(position)) = fluid {
+        water_hit(host, world, b, position, movement);
+    }
     match hit {
         ProjectileStep::Miss(position) => {
+            if matches!(fluid, FluidEntry::Dry) {
+                fly_by(host, world, b, segment);
+            }
             b.flight.position = Vec3(position);
             true
         }
@@ -710,6 +808,14 @@ fn previous_entity_hit(
     result
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum FluidEntry {
+    Dry,
+    // A new surface entry has a cue position; continued water contact and
+    // contact coincident with another hit have none.
+    Water(Option<Vec3>),
+}
+
 fn apply_fluid_entry(
     host: &Host,
     world: World<'_>,
@@ -717,7 +823,7 @@ fn apply_fluid_entry(
     carrier: Entity<'_>,
     segment: &mut Segment,
     hit: &mut ProjectileStep,
-) -> bool {
+) -> Option<FluidEntry> {
     let position = match *hit {
         ProjectileStep::Miss(position)
         | ProjectileStep::Block(position)
@@ -730,7 +836,7 @@ fn apply_fluid_entry(
     let movement = segment.to.plus(segment.from.scale(-1.0));
     let speed = movement.length();
     if speed <= f64::EPSILON {
-        return true;
+        return Some(FluidEntry::Dry);
     }
     let Some((entry, lava)) = first_fluid_entry(clipped, |pos| {
         let fluid = world.fluid_id(pos)?;
@@ -741,13 +847,15 @@ fn apply_fluid_entry(
             .clip(world, pos, clipped.from.0, clipped.to.0)
             .map(|point| (Vec3(point), is_lava(&fluid)))
     }) else {
-        return true;
+        return Some(FluidEntry::Dry);
     };
     let hit_distance = clipped.to.plus(clipped.from.scale(-1.0)).length();
     let collision = !matches!(hit, ProjectileStep::Miss(_));
     if lava {
-        return collision && entry >= hit_distance;
+        return (collision && entry >= hit_distance).then_some(FluidEntry::Dry);
     }
+    let surface = (!collision || entry < hit_distance)
+        .then(|| segment.from.plus(movement.scale(entry / speed)));
     let (new_speed, reaches_hit) = water_speed(speed, entry, collision.then_some(hit_distance));
     let movement = movement.scale(new_speed / speed);
     segment.to = segment.from.plus(movement);
@@ -759,7 +867,7 @@ fn apply_fluid_entry(
         carrier.set_position(segment.to.0);
         *hit = ProjectileStep::Miss(segment.to.0);
     }
-    true
+    Some(FluidEntry::Water(surface))
 }
 
 /// The source uses the bullet itself as the attacker when its owner is absent.
@@ -992,6 +1100,44 @@ mod tests {
             assert_eq!(reload_sound_id(cue), format!("musketmod:{expected}"));
             assert!(aliases[expected].is_object());
         }
+        for expected in ["bullet_fly_by", "bullet_water_hit", "dispenser_fire"] {
+            assert!(aliases[expected].is_object());
+        }
+    }
+
+    #[test]
+    fn fly_by_uses_the_listener_projection_inside_the_swept_segment() {
+        let segment = Segment {
+            from: Vec3([0.0, 2.0, 0.0]),
+            to: Vec3([8.0, 2.0, 0.0]),
+        };
+        assert_eq!(
+            fly_by_position(segment, Vec3([3.0, 3.0, 4.0])),
+            Some(Vec3([3.0, 2.0, 0.0]))
+        );
+        for x in [-1.0, 0.0, 8.0, 9.0] {
+            assert_eq!(fly_by_position(segment, Vec3([x, 2.0, 1.0])), None);
+        }
+        assert_eq!(
+            fly_by_position(
+                Segment {
+                    to: segment.from,
+                    ..segment
+                },
+                segment.from
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn projectile_cue_rolls_are_unconditional_for_single_bullets() {
+        let mut seed = 123;
+        assert!(cue_roll(1, &mut seed));
+        assert_eq!(seed, 123);
+        let count = (0..900).filter(|_| cue_roll(9, &mut seed)).count();
+        // The source rolls 1.5 / pellet count, independently of hit odds.
+        assert!((110..190).contains(&count), "{count}");
     }
 
     #[test]
