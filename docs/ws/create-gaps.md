@@ -138,6 +138,16 @@ Single-line board sources use released alphabet, numeric, and wide-pixel flap la
 
 External single-line Display Link providers can now declare numeric or wide-pixel progress layouts per mode through the existing `create:display_sources` registration flags. Unflagged modes retain the alphabet layout; conflicting flags and multiline layout overrides are rejected. Registration and layout selection are unit-covered. Additions accumulator provider adoption and its live board/restart scenario are tracked with #67.
 
+The mechanical Cuckoo Clock crafts from a plank, Andesite Casing and a clock. A shaft
+at the rear drives the hands and the two figures. Display Links read twelve- and
+twenty-four-hour time or a stopwatch reset by redstone. The restart scenario keeps
+the running stopwatch's start tick, shows the elapsed time, and shows dashes at zero
+speed. The 26.3 client crafted and placed the clock, saw both figures, heard their
+sounds and read the frozen clock time after restart. The stopwatch uses the server's
+saved game time ([#2108](https://github.com/devmogged/moddedMC-rust/issues/2108)).
+The Mysterious Cuckoo Clock and Weighted Ejector remain tracked in
+[#898](https://github.com/devmogged/moddedMC-rust/issues/898).
+
 Toolbox Deposit all matching items implements the selected-box release disposal action in the stock-client equip dialog. It scans all 36 main inventory/hotbar slots, fills only previously filtered compatible compartments, preserves exact component-bearing overflow and removes the player's bindings to that toolbox. The fresh/restart scenario verifies a full 256-item compartment, overflow, untouched mismatched/unfiltered items and disconnection even when the bound compartment and hotbar slot are empty. The release radial-menu multi-box shortcut remains a client gap.
 
 Smart Observer reads owned vault groups, Toolbox physical slots (not compartment ghost filters), and the Creative Crate's maximum-sized sample. The same read-only inventory path supports presence, count, list and package-address sources. Fresh/restart owned-storage scenario verifies combined vault counts, split membership, Toolbox filtering, unchanged inventories and bottomless sample clearing. Other mods' arbitrary item handlers and multi-tank handlers remain unexposed.
