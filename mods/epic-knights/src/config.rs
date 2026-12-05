@@ -376,6 +376,7 @@ impl General {
         }
         if self.disable_blocking {
             profile.can_block = false;
+            profile.block_limit = 0.0;
         }
         if self.disable_halberd_dismount {
             profile.halberd = false;
@@ -596,7 +597,7 @@ mod tests {
         assert_eq!(modified.armor_piercing, 0);
         assert_eq!(modified.two_handed, 0);
         assert!(!modified.can_block);
-        assert_eq!(modified.block_limit, profile.block_limit);
+        assert_eq!(modified.block_limit, 0.0);
         assert!(!modified.flamebladed);
         assert_eq!(modified.base, profile.base);
         assert_eq!(
