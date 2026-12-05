@@ -3516,6 +3516,68 @@ fn player_block_transfer(
     }
 }
 
+/// A managed menu already holds the native player inventory and save fences.
+/// Settle its exact player image with the complete loaded backing cell.
+pub fn compare_managed_block(
+    world: &World,
+    position: BlockPos,
+    before: BlockCellSnapshot,
+    replacement: NbtCompound,
+    checkpoint: ExternalCheckpoint,
+) -> Option<()> {
+    let server = world.server.upgrade()?;
+    let path = saved_data::world_save_path(world);
+    if before.incarnation == 0
+        || checkpoint.path != path
+        || server.player_data_storage.save_root()? != world.level.level_folder.root_folder
+    {
+        return None;
+    }
+    let gate = world.try_entity_checkpoint()?;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let state = before.state;
+    let pos = [position.0.x, position.0.y, position.0.z];
+    let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
+        let (mut storage, cell_edit) = LiveCellStorage::prepare(
+            &server,
+            cell,
+            dimension,
+            pos,
+            before,
+            state,
+            Some(replacement),
+            menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+        )?;
+        let persisted = server
+            .player_data_storage
+            .save_menu_preimage(
+                &checkpoint.player,
+                checkpoint.before_order,
+                checkpoint.before_nbt,
+            )
+            .ok()?;
+        if Image::from_nbt(checkpoint.player, &persisted)?.encode()? != checkpoint.before {
+            return None;
+        }
+        let transfer = player_block_transfer(
+            checkpoint.player,
+            checkpoint.before,
+            checkpoint.after,
+            cell_edit,
+        );
+        match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+            TransferOutcome::Rejected(_) => None,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("managed block menu requires recovery")
+            }
+            TransferOutcome::Applied => Some(()),
+        }
+    })?;
+    debug_assert!(change.is_none());
+    saved_data::acknowledge_external_checkpoint();
+    Some(())
+}
+
 #[cfg(test)]
 pub fn fixture_block_compare_transfer(
     mut image: Image,

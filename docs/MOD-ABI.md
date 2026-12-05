@@ -1832,6 +1832,14 @@ original block entity incarnation and any resident generation; on each click,
 compare the current record's decoded slots with `Change::before_slots`, then
 encode the proposed complete record and pass the current snapshot to this helper.
 Unloaded, replaced or concurrently modified block entities reject the transaction.
+On hosts with managed block checkpoint support, a native menu player checkpoint
+and the complete loaded backing cell are committed in the same durable transfer
+journal through this helper (also through a single `world.compare_entity` call
+inside `commit_external`). The cell and player preimages must be checkpointable
+and share a save root. A rejected decision leaves both inventories unchanged;
+an interrupted committed decision is recovered before admission. Do not write
+the backing record separately or perform another backing CAS in the same callback.
+Outside a native menu checkpoint, the existing live compare behavior is retained.
 `Managed::mutate` accepts a world, kind, inventory ID, complete replacement
 slot NBT and access arrays, and a synchronous persistence closure. It
 serializes with clicks and updates shared state only after successful
