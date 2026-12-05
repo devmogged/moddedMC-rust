@@ -2310,3 +2310,36 @@ Report `cache/ca-render-final/report-bioethanol-world-v1.json`, run
 compact evidence `cache/ca-render-final/evidence/bioethanol-world-v1/`.
 This is candidate gameplay evidence, not full-pack coexistence or release
 acceptance.
+
+Candidate refresh at `84cb342be` on `dfa2d0692`: gated SDK 148/148,
+Additions 111/111 and strict Clippy passed. A fresh matching DLL
+`A8CECFE5B5EEAE74314273B3526791B021F6497A800896FC5256BF6279183E94`
+was embedded into Additions package
+`B6376D8DF0DCD3E19ABD5E147488AEF442B070C54E4DA930BC2B45B232BF496E`,
+with both released fluid textures and retained Create
+`A03454624F8238B176B9967A11B24063E79F6CCBA75E3C7DB5ECD0CA9DD6EF0A`.
+The first native refresh used server
+`F17479E9FB984AEB3493B30D9B71B06F5D04D85FB895709DF1A70500A13D8243`
+and failed registration: `missing required interface moddedmc:items version 1`.
+Only Create loaded; the eight fluid assertion failures do not exercise the
+candidate. The item gauge now follows the existing ranged profile ABI field;
+the older retained server is incompatible with that current table layout.
+Failed run `run/additions-bioethanol-dfa2d069-v1/scenario.log`; use a matching
+current integrated server for the discriminating rerun. Cap remains 410/400.
+
+Matching integrated server build (Pumpkin `5390dc5ea8eb3505b17bc058378adce707d8748c`)
+passed on the same source; pack-dev SHA-256
+`FC2893A18C4B8FEE23FB75DB9A4E662AF7AB333773C7838ADF8A333680C71CD0`,
+bot SHA-256 `2D21D8F908D2123E9BCFFB0C5CDDCA8736886299E0DA126793CB8C18D22A2A57`.
+Native v2 passed all assertions, including dispenser placement, exact levels
+0/2/4/6, restart, bucket recovery, complete drainage, separate seed oil and
+non-renewable source behavior. Real-client v2 passed 50/50 on those exact
+server and package artifacts, using harness SHA-256
+`7E6331B92873FD54ED843FAC80322C4E5422A0552411230378070A2AF85924F1`.
+All three captures inspected: translucent yellow stepped fluid, same geometry
+after restart under darker daylight, and empty floor with recovered bucket.
+Report and captures `cache/ca-render-final/evidence/bioethanol-dfa2d069-v2/`.
+Native v3 repeated the pass with retained log
+`run/additions-bioethanol-dfa2d069-v3/scenario.log`.
+This resolves the stale ABI test-artifact failure, not the 410/400 cap or
+shared native-fluid slope rendering limitation (#1907).
