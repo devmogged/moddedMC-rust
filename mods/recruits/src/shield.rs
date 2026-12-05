@@ -5,7 +5,8 @@ use std::{
 };
 
 use moddedmc_api::{
-    InterfaceUnavailable,
+    InterfaceUnavailable, RegistrationError, Registry,
+    abi::BlockingResolution,
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     equipment::{self, Equipment, Slot},
@@ -43,9 +44,38 @@ pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     stacks.require_damage()?;
     let equipment = equipment::require()?;
     equipment.require_living_actions()?;
+    equipment.require_living_use_details()?;
+    equipment.require_blocking_hit()?;
     let _ = STACKS.set(stacks);
     let _ = EQUIPMENT.set(equipment);
     Ok(())
+}
+
+pub(crate) fn register(reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
+    let Some(equipment) = EQUIPMENT.get() else {
+        return Err(RegistrationError::InvalidDefinition);
+    };
+    equipment.on_blocking_hit(reg, kind, true, blocked_hit)
+}
+
+fn blocked_hit(hit: &equipment::BlockingHit<'_>) -> BlockingResolution {
+    let mut resolution = BlockingResolution {
+        blocked: hit.blocked,
+        wear: hit.wear,
+    };
+    if hit.main_hand || hit.item.trim_start_matches("minecraft:") != "shield" {
+        return resolution;
+    }
+    resolution.wear = WEAR_PER_CALL;
+    if hit.disable_ticks > 0
+        && let Some(state) = ai::state(hit.defender)
+    {
+        shields()
+            .entry(hit.defender.id())
+            .or_default()
+            .disabled_until = tick_count() + u64::from(disable_ticks(state.class));
+    }
+    resolution
 }
 
 /// Observations used by UseShield.java:65-96.
@@ -214,8 +244,8 @@ fn threat(
                 })
                 || (weapon.as_deref() == Some("minecraft:bow")
                     && equipment
-                        .living_use_state(enemy)
-                        .is_some_and(|use_state| use_state.main_hand == Some(true)))
+                        .living_use_details(enemy)
+                        .is_some_and(|use_state| use_state.elapsed > 0))
                 || (weapon.as_deref() == Some("minecraft:crossbow")
                     && equipment
                         .living_held_stack(enemy, true)
@@ -260,9 +290,6 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
     let using = equipment
         .living_use_state(mob)
         .is_some_and(|use_state| use_state.main_hand == Some(false));
-    if shield.raised && !using {
-        shield.disabled_until = now + u64::from(disable_ticks(state.class));
-    }
     if shield.saved.as_deref() == saved && saved.is_some() {
         let native = equipment
             .living_held_stack(mob, false)
@@ -289,7 +316,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
             now < shield.swinging_until,
         );
     if wants && equipment.start_living_use(mob, false, 0) {
-        if !shield.raised {
+        if !shield.raised || !using {
             let _ = health.set_attribute(mob, "minecraft:movement_speed", 0.12);
             shield.raised = true;
             shield.raised_at = now;

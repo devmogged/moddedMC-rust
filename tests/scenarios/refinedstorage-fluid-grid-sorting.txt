@@ -66,6 +66,14 @@ bot expect slot 0 minecraft:lava_bucket 1
 bot inventory-click 51 left
 wait 0.5
 bot expect slot 51 minecraft:comparator 1
+bot expect slot 0 minecraft:water_bucket 1
+bot expect slot 1 minecraft:lava_bucket 1
+bot inventory-click 52 left
+wait 0.5
+bot expect slot 0 minecraft:lava_bucket 1
+bot expect slot 1 minecraft:water_bucket 1
+bot inventory-click 52 left
+wait 0.5
 bot inventory-click 51 left
 wait 0.5
 bot expect slot 51 minecraft:clock 1

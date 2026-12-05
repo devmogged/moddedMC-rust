@@ -1,4 +1,4 @@
-# Package the built probe and the same two recipes used by the server scenario.
+# Package the built probe and the same recipes and tags used by the server scenario.
 param(
     [Parameter(Mandatory)] [string]$Library,
     [Parameter(Mandatory)] [string]$OutDir

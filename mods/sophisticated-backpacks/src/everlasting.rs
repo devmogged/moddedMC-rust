@@ -28,13 +28,8 @@ fn motion(phase: Option<&[u8]>, wet: Option<bool>, velocity: [f64; 3]) -> Motion
     }
 }
 
-fn below_world(dimension: Option<&str>, y: f64) -> bool {
-    // shortcut: needs host dimension minimum Y for custom dimensions.
-    match dimension {
-        Some("minecraft:overworld") => y < -63.0,
-        Some("minecraft:the_nether" | "minecraft:the_end") => y < 1.0,
-        _ => false,
-    }
+fn below_world(min_y: Option<i32>, y: f64) -> bool {
+    min_y.is_some_and(|floor| y < f64::from(floor) + 1.0)
 }
 
 fn set_motion(entity: Entity<'_>, velocity: [f64; 3]) -> bool {
@@ -72,7 +67,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
             }
             let [x, y, z] = view.position;
             let phase = entity.data(PHASE_KEY);
-            let wet = if below_world(world.dimension_id(), y) {
+            let wet = if below_world(world.min_y(), y) {
                 Some(true)
             } else {
                 entity.water_contact().map(|(water, _, lava)| water || lava)
@@ -110,8 +105,8 @@ pub(super) fn tick(world: World<'_>, now: u64) {
             }
         });
     }
-    // shortcut: needs host per-position block explosion resistance override;
-    // static block physics cannot distinguish an upgraded placed backpack.
+    // Placed backpacks are removed from the explosion's destruction list.
+    // Ray propagation still uses the static block resistance.
     // shortcut: needs host item explosion-ignore hook to suppress knockback;
     // the existing item-loss veto already prevents explosion damage/removal.
 }
@@ -162,12 +157,12 @@ mod tests {
 
     #[test]
     fn void_threshold_matches_vanilla_dimensions() {
-        assert!(below_world(Some("minecraft:overworld"), -63.01));
-        assert!(!below_world(Some("minecraft:overworld"), -63.0));
-        for dim in ["minecraft:the_nether", "minecraft:the_end"] {
-            assert!(below_world(Some(dim), 0.99));
-            assert!(!below_world(Some(dim), 1.0));
-        }
-        assert!(!below_world(Some("example:custom"), -100.0));
+        assert!(below_world(Some(-64), -63.01));
+        assert!(!below_world(Some(-64), -63.0));
+        assert!(below_world(Some(0), 0.99));
+        assert!(!below_world(Some(0), 1.0));
+        assert!(below_world(Some(-128), -127.01));
+        assert!(!below_world(Some(-128), -127.0));
+        assert!(!below_world(None, -100.0));
     }
 }

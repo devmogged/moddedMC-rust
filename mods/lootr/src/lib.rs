@@ -3,6 +3,7 @@ mod admin;
 pub mod journal;
 mod lifecycle;
 mod notifications;
+mod pot;
 mod progression;
 mod scheduler;
 mod shards;
@@ -34,6 +35,7 @@ use std::sync::{LazyLock, Mutex, OnceLock};
 #[derive(Clone, Copy)]
 struct Interfaces {
     conversion: Conversion,
+    archive_drops: moddedmc_api::block_output::ArchiveDrops,
     content: Content,
     physics: moddedmc_api::block_physics::BlockPhysics,
     interaction: Interaction,
@@ -100,21 +102,26 @@ impl Mod for Lootr {
         content.require_extension(WorldExtension::StructureBounds)?;
         content.require_block_material()?;
         content.require_comparator_output()?;
+        content.require_sneak_use()?;
         moddedmc_api::block_light::require()?;
         moddedmc_api::items::require_block_defaults()?;
         moddedmc_api::block_physics::require()?.require_state_predicates()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::CriterionTriggers)?;
+        mobs.require_extension(MobsExtension::CustomStatistics)?;
+        mobs.require_extension(MobsExtension::AdvancementCompletion)?;
         // Require the joint archive/player/cursor checkpoint, including the
         // authoritative pre-click image. No archive-only fallback is safe.
         inventory_menu::require_durable_checkpoint()?;
         let _ = API.set(Interfaces {
-            conversion: container_conversion::require()?,
+            conversion: container_conversion::require()?.require_extended()?,
+            archive_drops: moddedmc_api::block_output::require_archive_drops()?,
             content,
             physics: moddedmc_api::block_physics::require()?,
             interaction,
@@ -278,6 +285,8 @@ impl Mod for Lootr {
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .add(registry, "lootr", "Lootr administration", 2, &command_nodes)?;
         api.interaction.on_use_block(registry, used)?;
+        api.interaction
+            .on_block_attack_start(registry, pot::attacked)?;
         api.interaction
             .on_player_block_permission(registry, block_permission)?;
         api.conversion.register(registry, convert)?;
@@ -722,6 +731,9 @@ fn begin_manual_timer(
     chest: &ChestData,
     decay: bool,
 ) -> Option<i64> {
+    if container_kind(runtime.api.content, world, pos)?.pot() {
+        return None;
+    }
     let now = clock(world)?;
     let config = POLICY.get()?;
     let dimension = world.dimension_id()?;
@@ -876,7 +888,9 @@ fn probe_loaded(
     let pos = moddedmc_api::Pos { x, y, z };
     // Do not assign IDs, initialize shards, or roll loot merely by loading a block.
     let snapshot = world.entity_snapshot(pos)?;
-    variants::kind(runtime.api.content, snapshot.state)?;
+    if variants::kind(runtime.api.content, snapshot.state)?.pot() {
+        return None;
+    }
     let chest: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
     let index = shards::shard_for(&chest.id)?;
     let mut shard = archive(runtime, world, index)?;
@@ -1385,6 +1399,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     };
     if variants::is_trophy(runtime.api.content, context.state) {
         return BlockUseResult::Pass;
+    }
+    if variants::kind(runtime.api.content, context.state).is_some_and(variants::Variant::pot) {
+        return pot::used(runtime, context);
     }
     // LootrChestBlock overrides useWithoutItem only. Vanilla runs that
     // fallback for the main hand and does not open a menu from off-hand use.

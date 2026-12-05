@@ -368,9 +368,14 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
     if kind == "saintsdragons:cindervane" {
         mobs.set_seat_offset(mob, 1, [0.0, 2.0, -0.25]);
     }
-    if kind == crate::wild::VARASUCHUS && !grabbed {
-        // The Java helper is the native horse side search, including live
-        // rider handedness, pose, and floor checks.
+    if !grabbed
+        && matches!(
+            kind,
+            crate::wild::VARASUCHUS | "saintsdragons:stegonaut" | "saintsdragons:atroxiia"
+        )
+    {
+        // GroundDragonRiderControllerHelper uses the horse-style side search.
+        // Live widths, the rider's main hand, and the permitted poses come from the host.
         mobs.set_ground_side_dismount(mob);
         return;
     }
@@ -379,15 +384,6 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
         candidates.push([1.8, seat[1] + 0.2, 0.1]);
     } else if kind == "saintsdragons:ignivorus" {
         candidates.push([0.0, 0.0, 2.0]);
-    } else if matches!(kind, "saintsdragons:stegonaut" | "saintsdragons:atroxiia") {
-        // GroundDragonRiderControllerHelper scans the two sides up to the
-        // dragon's bounding box top + 0.75. The ABI supplies fixed local
-        // offsets, so handedness, pose and yaw-dependent width normalization
-        // remain host-side limitations.
-        let (width, min_y, max_y) = mob.body().map_or((3.4, 0.0, 5.0), |b| {
-            (b.max[0] - b.min[0], b.min[1], b.max[1])
-        });
-        candidates.extend(ground_dismount_candidates(width, min_y, max_y));
     } else {
         let nulljaw = kind == "saintsdragons:nulljaw";
         let angles: &[i32] = if nulljaw {
@@ -406,15 +402,6 @@ pub fn configure_seats(mob: Entity<'_>, kind: &str, grabbed: bool) {
         candidates.push([0.0, 0.0, 2.0]);
     }
     mobs.set_dismount_offsets(mob, &candidates);
-}
-
-fn ground_dismount_candidates(width: f64, min_y: f64, max_y: f64) -> Vec<[f64; 3]> {
-    let radius = (width + 0.6 + 1e-5) / 2.0;
-    let last_y = ((max_y + 0.75).ceil() - min_y.floor() - 1.0).clamp(0.0, 255.0) as i32;
-    [-radius, radius]
-        .into_iter()
-        .flat_map(|x| (0..=last_y).map(move |y| [x, f64::from(y), 0.0]))
-        .collect()
 }
 
 pub fn is_tamed(mob: Entity<'_>) -> bool {
@@ -2042,10 +2029,7 @@ pub fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     }
     // `DragonFollowOwnerBehaviour` excludes sleep-locked dragons.
-    // shortcut: owner bed state is unavailable in the ABI; only roost sleep exists today.
-    if mobs.kind(mob) == Some(crate::wild::VARASUCHUS)
-        && crate::roost::sleep_clip(mob.id()).is_some()
-    {
+    if crate::roost::sleep_clip(mob.id()).is_some() {
         return false;
     }
     let Some(at) = mob.view().map(|view| view.position) else {
@@ -2134,19 +2118,6 @@ mod tests {
         assert_eq!(ground_follow_tuning(false, 401.0), (20.0, 8.0, 1.1));
         assert_eq!(ground_follow_tuning(true, 100.0), (10.0, 8.0, 0.7));
         assert_eq!(ground_follow_tuning(true, 100.01), (10.0, 8.0, 1.1));
-    }
-
-    #[test]
-    fn ground_dismount_search_respects_body_height_and_side_order() {
-        let short = ground_dismount_candidates(2.0, 100.0, 101.5);
-        assert_eq!(short.len(), 6);
-        assert_eq!(short[0][1], 0.0);
-        assert_eq!(short[2][1], 2.0);
-        assert!(short[0][0] < -1.3 && short[3][0] > 1.3);
-        let tall = ground_dismount_candidates(3.0, 100.25, 107.25);
-        assert_eq!(tall.len(), 16);
-        assert_eq!(tall[7][1], 7.0);
-        assert_eq!(tall[8][1], 0.0);
     }
 
     #[test]

@@ -239,6 +239,14 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NATIVE_ENTITIES).cast()
         }
+        (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE).cast()
+        }
+        (abi::STAGED_ACTOR_SPAWN, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::STAGED_ACTOR_SPAWN).cast()
+        }
         (abi::SERVICES, 1) => ptr::from_ref(&crate::services::SERVICES).cast(),
         (abi::PLAYER_ACTIONS, 1) => {
             native::request_pre_world();
@@ -265,6 +273,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ATOMIC_GIVE, 2) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V2).cast(),
         (abi::ATOMIC_GIVE, 3) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V3).cast(),
         (abi::ATOMIC_GIVE, 4) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V4).cast(),
+        (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS).cast()
@@ -282,6 +291,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CONTAINER_CONVERSION, 1) => {
             ptr::from_ref(&crate::content::CONTAINER_CONVERSION).cast()
         }
+        (abi::PRIVATE_CONTAINERS, 1) => ptr::from_ref(&crate::private_container::TABLE).cast(),
         (abi::CONTAINER_LOOT, 1) => ptr::from_ref(&crate::container_loot::CONTAINER_LOOT).cast(),
         (abi::ITEM_INPUT, 1) => ptr::from_ref(&crate::content::ITEM_INPUT).cast(),
         (abi::TAGS, 1) => ptr::from_ref(&crate::tags::TAGS).cast(),
@@ -293,7 +303,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
         (abi::PLAYER_EXPERIENCE, 1) => ptr::from_ref(&crate::interaction::PLAYER_EXPERIENCE).cast(),
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),
+        (abi::SCOREBOARD, 1) => ptr::from_ref(&crate::scoreboard::TABLE).cast(),
         (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
+        (abi::WORLD_POINTS, 1) => ptr::from_ref(&crate::world_points::API).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),
         (abi::WORLDGEN_FEATURES, 1) => {
             native::request_pre_world();

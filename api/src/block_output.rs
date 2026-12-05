@@ -40,6 +40,60 @@ pub struct ArchiveEdit<'a> {
     pub replacement: &'a [u8],
 }
 
+#[derive(Clone, Copy)]
+pub struct ArchiveDrops(&'static abi::ArchiveDropsV1);
+
+pub fn require_archive_drops() -> Result<ArchiveDrops, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:archive_drops v1.
+    unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 1) }.map(ArchiveDrops)
+}
+
+impl ArchiveDrops {
+    /// Compare a claim archive and queue every output from the same decision.
+    /// An optional source snapshot guards an unchanged loaded content entity.
+    /// An empty output list still commits the claim. The mod owns the contents
+    /// of the archive and must not separately credit it or spawn the items.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        origin: [f64; 3],
+        stacks: &[&[u8]],
+        archive: ArchiveEdit<'_>,
+        source: Option<(Pos, &crate::content::EntitySnapshot)>,
+    ) -> bool {
+        if stacks.len() > abi::MAX_BLOCK_BREAK_DROPS {
+            return false;
+        }
+        let stacks = stacks
+            .iter()
+            .map(|bytes| abi::Str::new(bytes))
+            .collect::<Vec<_>>();
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        let source = source.map(|(position, snapshot)| abi::OutputCellGuard {
+            position,
+            state: snapshot.state,
+            incarnation: snapshot.incarnation,
+            expected: abi::Str::new(&snapshot.nbt),
+        });
+        // SAFETY: world, stack array, archive and the optional guard are borrowed for this call.
+        unsafe {
+            (self.0.spawn)(
+                world.raw(),
+                abi::Vec3(origin),
+                stacks.as_ptr(),
+                stacks.len(),
+                &raw const archive,
+                source.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
+
 impl BlockOutputs {
     pub fn require_protection(self) -> Result<(), InterfaceUnavailable> {
         self.0

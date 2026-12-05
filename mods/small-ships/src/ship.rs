@@ -529,6 +529,21 @@ mod tests {
     }
 
     #[test]
+    fn idle_helm_keeps_canvas_but_stops_using_expired_keys() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        ship.sail = 2;
+        let yaw = ship.yaw;
+        for _ in 0..40 {
+            ship.advance(Some(0), 0);
+        }
+        assert_eq!(ship.sail, 2);
+        assert_eq!(ship.yaw, yaw);
+        assert!(ship.speed > 0.);
+        ship.advance(None, 0);
+        assert_eq!(ship.sail, 0);
+    }
+
+    #[test]
     fn sail_controls_preserve_stage_cooldown_and_reverse_priority_on_every_hull() {
         let both = PLAYER_INPUT_FORWARD | PLAYER_INPUT_BACKWARD;
         for kind in 0..TYPES.len() {

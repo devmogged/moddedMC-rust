@@ -48,22 +48,26 @@ mod mob_presentation;
 mod mobs;
 mod native;
 mod native_entity;
+mod pack_item_filter;
 mod pack_screen;
 mod player_actions;
 mod player_damage;
 mod player_death;
 mod player_transactions;
+mod private_container;
 mod private_mesh;
 mod projectile_world;
 mod resources;
 mod saved_chunk_snapshots;
 mod saved_data;
+mod scoreboard;
 mod services;
 mod stacks;
 mod stats;
 mod tags;
 mod text_localization;
 mod trade_compost;
+mod world_points;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
@@ -190,6 +194,8 @@ pub struct Staging<'a> {
     villager_work: Option<abi::VillagerWorkFn>,
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
     criterion_triggers: Vec<String>,
+    custom_statistics: Vec<String>,
+    advancement_completed: Option<abi::AdvancementCompletedFn>,
     target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
@@ -200,6 +206,7 @@ pub struct Staging<'a> {
     hurt_cooldown: Option<abi::HurtCooldownFn>,
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<native_entity::Registration>,
+    private_container: Option<abi::PrivateContainerCallback>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,
@@ -211,6 +218,7 @@ pub struct Staging<'a> {
     block_pick: Option<abi::BlockPickFn>,
     journaled_block_pick: Option<abi::JournaledBlockPickFn>,
     disabled_structure_sets: Vec<String>,
+    disabled_pack_items: Vec<String>,
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
@@ -314,8 +322,12 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::entity::mob::install_target_change_hook(mob_ai::target_changed);
     let _ = pumpkin_core::entity::effect::install_custom_effect_tick(custom_effects::tick);
     let _ = pumpkin_core::entity::install_death_name_hook(mobs::death_name);
+    let _ = pumpkin_core::world::loot::install_looting_bonus_hook(mobs::killer_looting_bonus);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_tick(mobs::lifecycle_tick);
     let _ = pumpkin_core::entity::mob::install_embedded_mob_travel(mobs::lifecycle_travel);
+    let _ = pumpkin_core::entity::mob::install_embedded_mob_travel_override(
+        mobs::lifecycle_travel_override,
+    );
     let _ = pumpkin_core::block::registry::install_block_placed_hook(block_placed);
     let _ =
         pumpkin_core::block::registry::install_block_item_placed_hook(content::block_item_placed);
@@ -327,6 +339,9 @@ pub fn attach(server: &Arc<Server>) {
     pack_screen::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
+    pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
+        Arc::new(mobs::AdvancementCompletedHandler), EventPriority::Normal, None,
+    );
     pm.register_blocking::<ServerTickStartEvent, _>(
         Arc::new(TickHandler),
         EventPriority::Normal,
@@ -654,6 +669,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         villager_work,
         ai,
         criterion_triggers,
+        custom_statistics,
+        advancement_completed,
         target_veto,
         saved_keys,
         player_death_callback,
@@ -664,6 +681,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         hurt_cooldown_callback,
         inventory_menu_kind,
         native_actor_kind,
+        private_container_kind,
         services,
         player_actions,
         equipment_hooks,
@@ -675,6 +693,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         block_pick,
         journaled_block_pick,
         disabled_structure_sets,
+        disabled_pack_items,
         worldgen_features,
         structure_replacements,
         loot_pools,
@@ -704,6 +723,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             villager_work: None,
             mob_ai: std::collections::BTreeMap::new(),
             criterion_triggers: Vec::new(),
+            custom_statistics: Vec::new(),
+            advancement_completed: None,
             target_veto: None,
             saved_keys: Vec::new(),
             player_death: None,
@@ -714,6 +735,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             hurt_cooldown: None,
             inventory_menu: inventory_menu::Registration::default(),
             native_actor: None,
+            private_container: None,
             services: Vec::new(),
             player_actions: Vec::new(),
             equipment: Vec::new(),
@@ -725,6 +747,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             block_pick: None,
             journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
+            disabled_pack_items: Vec::new(),
             worldgen_features: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
@@ -753,6 +776,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.villager_work,
             staging.mob_ai,
             staging.criterion_triggers,
+            staging.custom_statistics,
+            staging.advancement_completed,
             staging.target_veto,
             staging.saved_keys,
             staging.player_death,
@@ -763,6 +788,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.hurt_cooldown,
             staging.inventory_menu,
             staging.native_actor,
+            staging.private_container,
             staging.services,
             staging.player_actions,
             staging.equipment,
@@ -774,6 +800,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.block_pick,
             staging.journaled_block_pick,
             staging.disabled_structure_sets,
+            staging.disabled_pack_items,
             staging.worldgen_features,
             staging.structure_replacements,
             staging.loot_pools,
@@ -830,6 +857,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     for id in criterion_triggers {
         let _ = pumpkin_core::entity::player::advancement::trigger::register_custom_trigger(&id);
     }
+    mobs::register_custom_statistics(custom_statistics);
+    mobs::register_advancement_completed(advancement_completed);
     mob_ai::register_target_veto(target_veto);
     saved_data::register(module.id, saved_keys);
     player_death::register(module.id, player_death_callback);
@@ -840,6 +869,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     mob_ai::register_hurt_cooldown(hurt_cooldown_callback);
     inventory_menu::register(module.id, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
+    private_container::commit(module.id, private_container_kind);
     services::commit(services);
     player_actions::commit(player_actions);
     equipment::register(equipment_hooks);
@@ -851,6 +881,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
+    resources::commit_pack_item_filter(module.id, disabled_pack_items);
     worldgen_features::commit(worldgen_features);
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);

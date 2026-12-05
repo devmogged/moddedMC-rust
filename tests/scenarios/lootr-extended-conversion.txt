@@ -1,0 +1,26 @@
+# Native deferred loot is preserved and converted across supported container families.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 105 1024.5 0 0
+wait 2
+cmd fill 1022 105 1022 1031 108 1029 minecraft:air
+cmd fill 1022 104 1022 1031 104 1029 minecraft:stone
+cmd setblock 1023 105 1026 minecraft:trapped_chest[facing=north]
+cmd setblock 1025 105 1026 minecraft:barrel[facing=north]
+cmd setblock 1027 105 1026 minecraft:copper_chest[facing=north]
+cmd setblock 1029 105 1026 minecraft:shulker_box[facing=north]
+cmd data merge block 1023 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:123L}
+cmd data merge block 1025 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:456L}
+cmd data merge block 1027 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:789L}
+cmd data merge block 1029 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:101L}
+wait 3
+await-cmd 10 ^Test passed$ && execute if block 1023 105 1026 lootr:trapped_chest[facing=north,type=single,waterlogged=false] if block 1025 105 1026 lootr:barrel[facing=north,open=false] if block 1027 105 1026 lootr:copper_chest[facing=north,type=single,waterlogged=false] if block 1029 105 1026 lootr:shulker_box[facing=north]
+cmd data get block 1025 105 1026 LootTableSeed
+await 5 456L
+cmd data get block 1029 105 1026 LootTableSeed
+await 5 101L
+bot quit
+stop

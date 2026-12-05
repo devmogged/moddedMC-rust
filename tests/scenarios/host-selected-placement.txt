@@ -10,13 +10,21 @@ botstart tester
 await 15 \[bot\] joined as tester
 cmd item replace entity tester hotbar.0 with minecraft:diamond 1
 cmd item replace entity tester hotbar.1 with minecraft:milk_bucket 1
+cmd item replace entity tester hotbar.2 with minecraft:paper[minecraft:custom_name="Named candidate"] 2
+cmd item replace entity tester hotbar.3 with minecraft:stick 4
+cmd item replace entity tester hotbar.4 with minecraft:paper 1
+cmd item replace entity tester hotbar.5 with minecraft:oak_planks 3
 wait 1
 bot cmd placement_probe
 await selected placement tag=0 passed=true
+bot cmd discovery_probe
+await selected placement tag=2 passed=true
 cmd datapack disable "file/placement"
 wait 2
 bot cmd placement_stale
 await selected placement tag=1 passed=true
+bot cmd discovery_stale
+await selected placement tag=3 passed=true
 reject (?i)panicked|\[bot\] error:
 bot quit
 stop

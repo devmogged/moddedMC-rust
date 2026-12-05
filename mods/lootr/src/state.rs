@@ -132,6 +132,10 @@ fn owner_key(uuid: [u8; 16]) -> String {
     uuid.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+fn supported_slot_count(size: usize) -> bool {
+    size == 1 || ((9..=54).contains(&size) && size.is_multiple_of(9))
+}
+
 impl Archive {
     /// Retain the allocation high-water mark when moving an existing claim.
     pub(crate) fn partition(&self, accepts: impl Fn(&str) -> bool) -> Self {
@@ -219,8 +223,7 @@ impl Archive {
                         !site.dimension.is_empty()
                             && *sites.entry(&r.container).or_insert(site) == site
                     })
-                    && (9..=54).contains(&r.size)
-                    && r.size % 9 == 0
+                    && usize::try_from(r.size).is_ok_and(supported_slot_count)
                     && r.items.iter().all(|item| {
                         (0..r.size).contains(&item.index)
                             && slots.insert(item.index)
@@ -283,7 +286,7 @@ impl Archive {
         {
             return (record.size as usize == size).then_some(record.id);
         }
-        if !(9..=54).contains(&size) || !size.is_multiple_of(9) {
+        if !supported_slot_count(size) {
             return None;
         }
         let id = self.next_id.checked_add(1)?;
@@ -532,7 +535,7 @@ impl Record {
         let Ok(size) = usize::try_from(self.size) else {
             return Err(PreimageMismatch::InvalidSavedSize(self.size));
         };
-        if !(9..=54).contains(&size) || !size.is_multiple_of(9) {
+        if !supported_slot_count(size) {
             return Err(PreimageMismatch::InvalidSavedSize(self.size));
         }
         if expected.len() != size {
@@ -646,6 +649,42 @@ impl Record {
 mod tests {
     use super::*;
     const CHEST: &str = "00000000000000000000000000000001";
+
+    #[test]
+    fn single_slot_claim_remains_consumed_after_serialization() {
+        let mut archive = Archive::default();
+        let owner = [1; 16];
+        let stack = fastnbt::to_bytes(&HashMap::from([
+            ("id", fastnbt::Value::String("minecraft:emerald".into())),
+            ("count", fastnbt::Value::Int(1)),
+        ]))
+        .expect("encode loot stack");
+        let id = archive
+            .open(CHEST, owner, 1, || Some(vec![Some(stack.clone())]))
+            .expect("open single-slot claim");
+        archive
+            .get_mut(id, owner)
+            .expect("find claim")
+            .replace_if_matches(
+                std::iter::once(Some(stack.as_slice())),
+                std::iter::once(None),
+            )
+            .expect("consume exact stack");
+
+        let saved = fastnbt::to_bytes(&archive).expect("encode consumed claim");
+        let mut reloaded: Archive = fastnbt::from_bytes(&saved).expect("reload consumed claim");
+        assert!(reloaded.validate());
+        assert_eq!(reloaded.open(CHEST, owner, 1, || None), Some(id));
+        assert_eq!(
+            reloaded.get(id, owner).expect("reopen claim").slots(),
+            [None]
+        );
+        assert!(
+            reloaded
+                .open(CHEST, [2; 16], 2, || Some(vec![None; 2]))
+                .is_none()
+        );
+    }
 
     #[test]
     fn absent_components_and_empty_components_match_but_real_components_do_not() {

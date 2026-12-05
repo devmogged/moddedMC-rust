@@ -109,14 +109,15 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
 | `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
 | `move` | `direction` (forward/back/left/right), `ticks` | actual pos; hold then release real mapping |
-| `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1) | actual action/ticks; through normal client input |
+| `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1), `phase` (`tap` default, `hold`, `release`) | actual action/ticks; through normal client input. Hold preserves the mapping across steps until release or disconnect. |
 | `hotbar_select` | `slot` (0–8) | selected slot |
-| `key_press` | `mapping` (translation key), optional `ticks` (default 1) | resolved mapping; real input |
+| `key_press` | `mapping` (translation key), optional `ticks` (default 1), `phase` as above | resolved mapping; real input |
 | `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
 | `close_screen` | none | screen=null |
 | `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`) or `advancement` ID | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. |
 | `screen_key` | `key` (`tab`, `enter`, `select_all`) | dispatches to the active screen and returns its current class and title |
 | `screen_click` | `dx` and `dy` in GUI pixels from screen center | dispatches a left click to the current screen and reports `handled` |
+| `screen_move` | `dx` and `dy` in GUI pixels from screen center | dispatches the active screen's mouse-move event without focusing or moving the OS pointer; returns current screen |
 | `type_text` | `text` (up to 128 UTF-16 units) | sends character events to the active screen and returns the accepted character count |
 | `slot_click` | `slot`, `button` (0/1), optional `mode` (pickup/quick_move/swap/throw) | resulting screen/cursor; use native menu click path |
 | `slot_drag` | `slots` (array of indices), `button` (0/1) | resulting screen/cursor; normal quick-craft gesture |

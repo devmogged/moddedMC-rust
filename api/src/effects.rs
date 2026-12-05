@@ -238,6 +238,7 @@ pub enum ParticleOption<'a> {
     Item(&'a str),
     Block(u32),
     Dust { rgb: [u8; 3], scale: f32 },
+    EntityEffect { argb: [u8; 4] },
 }
 
 pub fn require() -> Result<Effects, InterfaceUnavailable> {
@@ -1135,6 +1136,10 @@ impl Effects {
                 options.kind = abi::PARTICLE_DUST;
                 options.rgb = u32::from_be_bytes([0, r, g, b]);
                 options.scale = scale;
+            }
+            ParticleOption::EntityEffect { argb } => {
+                options.kind = abi::PARTICLE_ENTITY_EFFECT;
+                options.rgb = u32::from_be_bytes(argb);
             }
         }
         // SAFETY: the checked table includes the callback; all references are borrowed for it.

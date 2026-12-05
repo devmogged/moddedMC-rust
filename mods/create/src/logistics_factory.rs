@@ -10,6 +10,7 @@ use crate::{
     processing_recipes::item_id,
 };
 mod connection_visual;
+mod crafting;
 mod relocation;
 mod visual;
 use fastnbt::{IntArray, Value};
@@ -1070,6 +1071,7 @@ fn issue_ingredients(
     }
     let mut groups: HashMap<Frequency, Vec<IngredientGroup>> = HashMap::new();
     let mut empty = Vec::new();
+    let mut craft_inputs = Vec::new();
     for link in connections {
         let Some((source, slot)) = link.position.location() else {
             return false;
@@ -1090,6 +1092,9 @@ fn issue_ingredients(
             empty.push(((source, slot), false));
             continue;
         };
+        if crafting::active(panel) {
+            craft_inputs.push((item.clone(), link.amount));
+        }
         let entries = groups.entry(freq).or_default();
         if let Some(group) = entries.iter_mut().find(|g| same_item(&g.item, item, true)) {
             group.amount = group.amount.saturating_add(link.amount);
@@ -1101,6 +1106,9 @@ fn issue_ingredients(
                 sources: vec![(source, slot)],
             });
         }
+    }
+    if !crafting::inputs_match(panel, &craft_inputs) {
+        return false;
     }
     // Release feedback describes availability of each consolidated ingredient,
     // not whether the later all-or-nothing packaging transaction succeeds.
@@ -1453,7 +1461,13 @@ static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex
 static CONNECTIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
 static RELOCATIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Mutex::default);
 static NONCE: AtomicU64 = AtomicU64::new(1);
-fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bool) {
+fn show(
+    player: &Player<'_>,
+    world: World<'_>,
+    mut session: Session,
+    panel: &Compound,
+    address: bool,
+) {
     session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     session.expires = moddedmc_api::tick_count().saturating_add(1200);
     let action = |op: &str| format!("{PREFIX}{}/{op}", session.nonce);
@@ -1466,9 +1480,15 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
     let body = if address {
         let set = action("set_address");
         let clear = action("clear_address");
-        buttons.push(MenuButton{label:"Edit address".into(),action:"moddedmc:pack_screen".into(),tooltip:serde_json::json!({"id":"create:logistics_config","state":{"title":"Factory Gauge","current":string(panel,"RecipeAddress"),"rows":[{"label":"Save address","action":clear,"typed":set,"close":true},{"label":"Clear address","action":clear,"close":true}]},"actions":{(set):true,(clear):false}}).to_string()});
+        buttons.push(MenuButton{label:"Edit address".into(),action:"moddedmc:pack_screen".into(),tooltip:serde_json::json!({"id":"create:logistics_config","state":{"title":"Factory Gauge","current":string(panel,"RecipeAddress"),"keyboard_rows":true,"rows":[{"label":"Save address","action":clear,"typed":set,"free_text":true,"close":true},{"label":"Clear address","action":clear,"close":true}]},"actions":{(set.clone()):true,(clear):false},"free_text_actions":[set]}).to_string()});
         format!("Address: {}", string(panel, "RecipeAddress"))
     } else {
+        let active_craft = crafting::active(panel);
+        if active_craft {
+            buttons.push(button("Deactivate crafting recipe".into(), "craft/off"));
+        } else if crafting::discover(world, session.pos, panel).is_some() {
+            buttons.push(button("Activate crafting recipe".into(), "craft/on"));
+        }
         buttons.push(button(
             format!("Target amount: {}", integer(panel, "FilterAmount", 0)),
             "noop",
@@ -1492,8 +1512,10 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
             format!("Recipe output: {}", integer(panel, "RecipeOutput", 1)),
             "noop",
         ));
-        buttons.push(button("Output +1".into(), "output/1"));
-        buttons.push(button("Output -1".into(), "output/-1"));
+        if !active_craft {
+            buttons.push(button("Output +1".into(), "output/1"));
+            buttons.push(button("Output -1".into(), "output/-1"));
+        }
         buttons.push(button("Edit destination".into(), "address"));
         buttons.push(button(
             format!("Promise expiry: {}", expiry_label(panel)),
@@ -1527,14 +1549,21 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
             .iter()
             .enumerate()
         {
-            buttons.push(button(
-                format!("Ingredient {}: {} (+1)", i + 1, c.amount),
-                &format!("ingredient/{i}/1"),
-            ));
-            buttons.push(button(
-                format!("Ingredient {} (-1)", i + 1),
-                &format!("ingredient/{i}/-1"),
-            ));
+            if active_craft {
+                buttons.push(button(
+                    format!("Ingredient {}: {}", i + 1, c.amount),
+                    "noop",
+                ));
+            } else {
+                buttons.push(button(
+                    format!("Ingredient {}: {} (+1)", i + 1, c.amount),
+                    &format!("ingredient/{i}/1"),
+                ));
+                buttons.push(button(
+                    format!("Ingredient {} (-1)", i + 1),
+                    &format!("ingredient/{i}/-1"),
+                ));
+            }
             buttons.push(button(
                 format!("Disconnect ingredient {}", i + 1),
                 &format!("remove/{i}"),
@@ -1542,12 +1571,13 @@ fn show(player: &Player<'_>, mut session: Session, panel: &Compound, address: bo
         }
         buttons.push(button("Clear filter".into(), "clear_filter"));
         format!(
-            "{} | Stock {} | Promised {} | Missing links {} | Destination {}",
+            "{} | Stock {} | Promised {} | Missing links {} | Destination {}{}",
             filter(panel).and_then(item_id).unwrap_or("No filter"),
             integer(panel, "LastLevel", 0),
             integer(panel, "LastPromised", 0),
             integer(panel, "LastUnloadedLinks", 0),
-            string(panel, "RecipeAddress")
+            string(panel, "RecipeAddress"),
+            crafting::description(panel)
         )
     };
     let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1614,7 +1644,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             return;
         };
         if op == "address" {
-            show(player, session, &panel, true);
+            show(player, world, session, &panel, true);
             return;
         }
         if op == "connect" {
@@ -1651,12 +1681,25 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let mut clear_network = None;
         match op {
             "noop" => {}
+            "craft/on" => {
+                if boolean(&fields, "Restocker")
+                    || !crafting::activate(world, session.pos, &mut panel)
+                {
+                    player.action_bar("No matching crafting recipe");
+                    show(player, world, session, &panel, false);
+                    return;
+                }
+            }
+            "craft/off" => {
+                panel.remove("Craft");
+            }
             "unit" => {
                 let v = !boolean(&panel, "UpTo");
                 flag(&mut panel, "UpTo", v);
             }
             "clear_filter" => {
                 panel.remove("Filter");
+                panel.remove("Craft");
             }
             "clear_address" => {
                 panel.remove("RecipeAddress");
@@ -1710,12 +1753,15 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             }
             _ if op.starts_with("set_address/") => {
                 let s = &op[12..];
-                if s.len() > 25 || !s.is_ascii() {
+                if !crate::logistics_config::address_valid(s) {
                     return;
                 }
                 panel.insert("RecipeAddress".into(), Value::String(s.into()));
             }
             _ if op.starts_with("amount/") || op.starts_with("output/") => {
+                if op.starts_with("output/") && crafting::active(&panel) {
+                    return;
+                }
                 let Some((kind, n)) = op.split_once('/') else {
                     return;
                 };
@@ -1746,7 +1792,11 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 }
                 if kind == "remove" {
                     disconnected = Some(connections.remove(i).position);
+                    panel.remove("Craft");
                 } else {
+                    if crafting::active(&panel) {
+                        return;
+                    }
                     let Some(delta) = parts.next().and_then(|s| s.parse::<i32>().ok()) else {
                         return;
                     };
@@ -1802,7 +1852,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                     false,
                 );
             }
-            show(player, session, &panel, false);
+            show(player, world, session, &panel, false);
         }
     });
 }
@@ -1945,6 +1995,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
             if !put_list(&mut other, "TargetedBy", &links) {
                 return Some(BlockUseResult::Fail);
             }
+            other.remove("Craft");
             put(&mut other_fields, target.slot, other);
             let connected = if target.pos == ctx.position {
                 let Some(mut outgoing) = list::<PanelPosition>(&panel, "Targeting") else {
@@ -1998,6 +2049,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     }
     show(
         &player,
+        ctx.world,
         Session {
             world: ctx.world.id(),
             pos: ctx.position,

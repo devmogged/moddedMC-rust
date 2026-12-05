@@ -162,6 +162,9 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     can_see,
     add_spawn_goal,
     prepare_horse,
+    navigation_score,
+    navigation_reaches,
+    add_vanilla_avoid,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -684,7 +687,9 @@ pub struct TypeAi {
     goals: Vec<StagedGoal>,
     navigation: Vec<NavigationGoal>,
     vanilla_tempt: Vec<VanillaTempt>,
+    vanilla_avoid: Vec<VanillaAvoid>,
     breeding: Option<(u8, f64)>,
+    carrier_breeding: bool,
     hurt: Option<abi::HurtCallback>,
     hurt_final: Option<abi::HurtFinalCallback>,
     damage_accepted: Option<abi::DamageAcceptedFn>,
@@ -698,6 +703,51 @@ pub struct TypeAi {
     death_tick: Option<abi::MobDeathTickFn>,
     death_drops: Option<abi::MobDeathDropsFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
+}
+
+#[derive(Clone)]
+struct VanillaAvoid {
+    avoid_kind: String,
+    priority: u8,
+    target_selector: bool,
+    distance: f64,
+    slow_speed: f64,
+    fast_speed: f64,
+}
+
+unsafe extern "C" fn add_vanilla_avoid(reg: Reg, def: *const abi::VanillaAvoidDefinition) -> i32 {
+    // SAFETY: the registration and definition are borrowed for this call.
+    let (staging, Some(def)) = (unsafe { native::staging(reg) }, unsafe { def.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: both strings are borrowed by the caller's definition.
+    let (kind, avoid_kind) = unsafe { (def.kind.str(), def.avoid_kind.str()) };
+    let Some(kind) = vanilla_tempt_kind(kind, def.slow_speed) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !def.distance.is_finite()
+        || !(0.0..=128.0).contains(&def.distance)
+        || def.distance == 0.0
+        || !def.fast_speed.is_finite()
+        || def.fast_speed <= 0.0
+        || !mobs::known(&staging.mobs, avoid_kind)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    staging
+        .mob_ai
+        .entry(kind.registry_key().to_owned())
+        .or_default()
+        .vanilla_avoid
+        .push(VanillaAvoid {
+            avoid_kind: avoid_kind.to_owned(),
+            priority: def.priority,
+            target_selector: def.target_selector,
+            distance: def.distance,
+            slow_speed: def.slow_speed,
+            fast_speed: def.fast_speed,
+        });
+    code::OK
 }
 
 #[derive(Clone, Copy)]
@@ -877,6 +927,10 @@ fn types() -> std::sync::MutexGuard<'static, BTreeMap<String, TypeAi>> {
     TYPES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+pub fn has_carrier_breeding(kind: &str) -> bool {
+    types().get(kind).is_some_and(|ai| ai.carrier_breeding)
+}
+
 /// The staged AI for `kind`, when it names a mod mob type registered or staged by now.
 ///
 /// # Safety
@@ -964,6 +1018,21 @@ unsafe fn stage_navigation(reg: Reg, kind: Str, navigation: NavigationGoal) -> i
 }
 
 pub unsafe extern "C" fn add_breeding_goal(reg: Reg, kind: Str, priority: u8, speed: f64) -> i32 {
+    // SAFETY: registration and kind are live for the call.
+    unsafe { stage_breeding_goal(reg, kind, priority, speed, false) }
+}
+
+pub unsafe extern "C" fn add_carrier_breeding_goal(
+    reg: Reg,
+    kind: Str,
+    priority: u8,
+    speed: f64,
+) -> i32 {
+    // SAFETY: registration and kind are live for the call.
+    unsafe { stage_breeding_goal(reg, kind, priority, speed, true) }
+}
+
+unsafe fn stage_breeding_goal(reg: Reg, kind: Str, priority: u8, speed: f64, carrier: bool) -> i32 {
     if !speed.is_finite() || speed <= 0.0 {
         return code::INVALID_DEFINITION;
     }
@@ -975,6 +1044,7 @@ pub unsafe extern "C" fn add_breeding_goal(reg: Reg, kind: Str, priority: u8, sp
         return code::DUPLICATE_ID;
     }
     ai.breeding = Some((priority, speed));
+    ai.carrier_breeding = carrier;
     code::OK
 }
 
@@ -1792,7 +1862,9 @@ pub fn register(staged: BTreeMap<String, TypeAi>) {
         entry.goals.extend(ai.goals);
         entry.navigation.extend(ai.navigation);
         entry.vanilla_tempt.extend(ai.vanilla_tempt);
+        entry.vanilla_avoid.extend(ai.vanilla_avoid);
         entry.breeding = entry.breeding.or(ai.breeding);
+        entry.carrier_breeding |= ai.carrier_breeding;
         entry.hurt = entry.hurt.or(ai.hurt);
         entry.hurt_final = entry.hurt_final.or(ai.hurt_final);
         entry.damage_accepted = entry.damage_accepted.or(ai.damage_accepted);
@@ -2083,7 +2155,7 @@ impl EventRwHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
 pub fn attach(entity: &Arc<dyn EntityBase>) {
     let Some(mob) = entity.get_mob() else { return };
     let Some(kind) = mobs::registered_kind(entity.as_ref()) else {
-        let (temptations, goals) = {
+        let (temptations, goals, avoidance) = {
             let mut types = types();
             let Some(ai) = types.get_mut(entity.get_entity().entity_type.registry_key()) else {
                 return;
@@ -2093,11 +2165,31 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
                 .iter_mut()
                 .filter_map(|tempt| Some((tempt.priority, tempt.goal()?)))
                 .collect();
-            (temptations, ai.goals.clone())
+            (temptations, ai.goals.clone(), ai.vanilla_avoid.clone())
         };
         let me = mob.get_mob_entity();
         for (priority, goal) in temptations {
             me.goals_selector.add_managed_goal(priority, Box::new(goal));
+        }
+        for avoid in avoidance {
+            use pumpkin_core::entity::ai::{
+                goal::avoid_entity::AvoidEntityGoal, target_match::TargetMatch,
+            };
+            let selector = if avoid.target_selector {
+                &me.target_selector
+            } else {
+                &me.goals_selector
+            };
+            let goal = AvoidEntityGoal::new(
+                TargetMatch::Mob,
+                avoid.distance,
+                avoid.slow_speed,
+                avoid.fast_speed,
+            )
+            .matching_logical(avoid.avoid_kind, |candidate, kind| {
+                mobs::registered_kind(candidate) == Some(kind)
+            });
+            selector.add_managed_goal(avoid.priority, Box::new(goal));
         }
         for goal in goals {
             let selector = if goal.controls & goal_control::TARGET == 0 {
@@ -2330,6 +2422,55 @@ fn actor_path_malus_without_actor_is_unavailable() {
 
 fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
     (x.is_finite() && y.is_finite() && z.is_finite()).then(|| Vector3::new(x, y, z))
+}
+
+unsafe extern "C" fn navigation_score(
+    raw: EntityRef,
+    pos: abi::Pos,
+    out: *mut abi::NavigationScore,
+) -> bool {
+    // SAFETY: the caller borrows the mob and the output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let pos = crate::content::block_pos(pos);
+    if !living.entity.world.load().is_loaded(&pos) {
+        return false;
+    }
+    let preference = mob.get_walk_target_value(&pos);
+    let mut nav = steered.navigator();
+    let path_type = nav.get_path_type(living, pos);
+    let malus = nav.get_pathfinding_malus(path_type);
+    drop(nav);
+    *out = abi::NavigationScore { preference, malus };
+    true
+}
+
+unsafe extern "C" fn navigation_reaches(raw: EntityRef, target: Vec3, distance: f32) -> i32 {
+    // SAFETY: the mob is borrowed for the callback.
+    let (Some(mob), Some(target)) = (unsafe { mob(raw) }, finite(target)) else {
+        return -1;
+    };
+    if !(0.0..=16.0).contains(&distance)
+        || [target.x, target.y, target.z]
+            .iter()
+            .any(|axis| axis.abs() > 30_000_000.)
+    {
+        return -1;
+    }
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let world = living.entity.world.load();
+    if !world.is_loaded(&pumpkin_util::math::position::BlockPos::floored_v(target)) {
+        return -1;
+    }
+    i32::from(
+        steered
+            .navigator()
+            .can_reach_within(living, target, distance),
+    )
 }
 
 unsafe extern "C" fn walk_to(raw: EntityRef, target: Vec3, speed: f64) -> bool {

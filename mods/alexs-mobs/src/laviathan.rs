@@ -24,6 +24,7 @@ const NORMAL_LOOT: &str = "alexsmobs:entities/laviathan";
 const OBSIDIAN_LOOT: &str = "alexsmobs:entities/laviathan_obsidian";
 const TACK: &str = "alexsmobs:straddle_helmet";
 const SADDLE: &str = "alexsmobs:straddle_saddle";
+const MASS_TRANSIT: &str = "alexsmobs:laviathan_four_passengers";
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -38,6 +39,9 @@ struct State {
     attacker: Option<(i32, [u8; 16])>,
     destinations: [Option<[f64; 3]>; 3],
     tempt_cooldown: u8,
+    previous_passengers: Vec<i32>,
+    dismount_cooldown: u8,
+    break_cooldown: u8,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -106,6 +110,35 @@ impl State {
             self.chill = 100 + duration as u16;
         }
         self.revenge = self.revenge.saturating_sub(1);
+    }
+
+    fn reset_transient(&mut self) {
+        self.conversion = 0;
+        self.revenge = 0;
+        self.last_hit = None;
+        self.attacker = None;
+        self.destinations = [None; 3];
+        self.tempt_cooldown = 0;
+        self.previous_passengers.clear();
+        self.dismount_cooldown = 0;
+        self.break_cooldown = 0;
+    }
+
+    fn detect_dismount(&mut self, passengers: &[i32], roll: u8) {
+        if self
+            .previous_passengers
+            .iter()
+            .any(|id| !passengers.contains(id))
+        {
+            self.dismount_cooldown = 40 + roll;
+        }
+        if self.previous_passengers.as_slice() != passengers {
+            self.previous_passengers = passengers.to_vec();
+        }
+    }
+
+    fn should_float(&self, controlled: bool) -> bool {
+        !controlled && (self.chill > 0 || self.head_gear || self.dismount_cooldown > 0)
     }
 }
 
@@ -401,16 +434,27 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
 }
 
+fn tack_remainder(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut stack: super::MobNbt = fastnbt::from_bytes(bytes).ok()?;
+    let fastnbt::Value::Int(count) = stack.get_mut("count")? else {
+        return None;
+    };
+    match *count {
+        1 => Some(Vec::new()),
+        2.. => {
+            *count -= 1;
+            fastnbt::to_bytes(&stack).ok()
+        }
+        _ => None,
+    }
+}
+
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
         return UseResult::Pass;
     };
-    let item = click
-        .stack
-        .read()
-        .as_deref()
-        .and_then(items::item)
-        .unwrap_or_default();
+    let held = click.stack.read();
+    let item = held.as_deref().and_then(items::item).unwrap_or_default();
     if items::tagged(FOOD, &item) && m.health(mob).is_some_and(|(hp, max)| hp < max) {
         if !m.heal(mob, 10.) {
             return UseResult::Fail;
@@ -420,16 +464,34 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         }
         return UseResult::Success;
     }
-    let mut s = State::load(mob);
+    let Some(before) = m.state(mob) else {
+        return UseResult::Pass;
+    };
+    let mut s = if before.is_empty() {
+        State::default()
+    } else if let Ok(state) = serde_json::from_slice(&before) {
+        state
+    } else {
+        return UseResult::Fail;
+    };
     let adult = !m.age(mob).is_some_and(|a| a < 0);
     if s.equip(&item, adult) {
-        if !s.save(mob) {
-            return UseResult::Fail;
-        }
-        if !click.creative {
-            click.stack.shrink(1);
-        }
-        return UseResult::Success;
+        let committed = if click.creative {
+            s.save(mob)
+        } else {
+            held.as_deref().is_some_and(|hand| {
+                tack_remainder(hand)
+                    .zip(serde_json::to_vec(&s).ok())
+                    .is_some_and(|(remainder, after)| {
+                        click.compare_hand_entity(hand, &remainder, &before, &after)
+                    })
+            })
+        };
+        return if committed {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
     }
     if items::tagged(BREED, &item) {
         return if m.feed_breeding(mob, player, &mut click.stack) {
@@ -458,10 +520,31 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
                 pos([v.position[0], v.position[1] + eye, v.position[2]]),
             )
         {
-            configure_seats(mob);
-            // The native mob carrier normally admits only one rider. Enforce the
-            // release's four-passenger cap here before using forced admission.
-            return if player.start_riding(mob.id(), true) {
+            if !configure_seats(m, mob) {
+                return UseResult::Fail;
+            }
+            let Some(pv) = player.view() else {
+                return UseResult::Fail;
+            };
+            let ray = rider_ray(
+                pv.position,
+                player.previous_position().unwrap_or(pv.position),
+                player.eye_height().unwrap_or(1.62),
+                pv.yaw,
+                pv.pitch,
+                v.position,
+            );
+            let occupied = riders
+                .iter()
+                .filter_map(|&id| m.stable_passenger_seat(mob, id));
+            // The release picks blocks along the rider's look ray, not the
+            // entity-interaction packet hit. A miss uses the ray endpoint.
+            let Some(seat) = seat_from_ray(ray, v.position, v.yaw, occupied, |from, to| {
+                click.world.outline(from, to).map(|hit| hit.location.0)
+            }) else {
+                return UseResult::Fail;
+            };
+            return if m.mount_stable_seat(mob, player, seat) {
                 UseResult::Success
             } else {
                 UseResult::Fail
@@ -471,23 +554,102 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Pass
 }
 
-fn configure_seats(mob: Entity<'_>) {
-    if let Ok(m) = mobs::require() {
-        for (index, (angle, radius)) in [(145_f64, 0.75), (-145., 0.75), (35., 0.95), (-35., 0.95)]
-            .into_iter()
-            .enumerate()
-        {
-            let angle = angle.to_radians();
-            m.set_seat_offset(
-                mob,
-                index,
-                [-angle.sin() * radius, 2., angle.cos() * radius],
-            );
-        }
-    }
+fn seat_offsets() -> [[f64; 3]; 4] {
+    [(145_f64, 0.75), (-145., 0.75), (35., 0.95), (-35., 0.95)].map(|(angle, radius)| {
+        let angle = angle.to_radians();
+        [angle.sin() * radius, 2., -angle.cos() * radius]
+    })
 }
 
-fn ridden_input(input: [f64; 3], pitch: f32, swimming: bool, depth: f64, height: f64) -> [f64; 3] {
+fn configure_seats(m: mobs::Mobs, mob: Entity<'_>) -> bool {
+    m.configure_stable_seats(mob, &seat_offsets())
+}
+
+fn closest_open_seat(
+    hit: [f64; 3],
+    yaw: f32,
+    occupied: impl IntoIterator<Item = usize>,
+) -> Option<usize> {
+    let mut taken = [false; 4];
+    for index in occupied {
+        if let Some(slot) = taken.get_mut(index) {
+            *slot = true;
+        }
+    }
+    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+    let local = [
+        hit[0] * cos + hit[2] * sin,
+        hit[1],
+        hit[2] * cos - hit[0] * sin,
+    ];
+    seat_offsets()
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| !taken[*i])
+        .min_by(|(_, a), (_, b)| items::distance(*a, local).total_cmp(&items::distance(*b, local)))
+        .map(|(i, _)| i)
+}
+
+fn rider_ray(
+    position: [f64; 3],
+    previous: [f64; 3],
+    eye: f64,
+    yaw: f32,
+    pitch: f32,
+    mob: [f64; 3],
+) -> ([f64; 3], [f64; 3]) {
+    let distance = items::distance(position, mob);
+    let (yaw_sin, yaw_cos) = f64::from(yaw).to_radians().sin_cos();
+    let (pitch_sin, pitch_cos) = f64::from(pitch).to_radians().sin_cos();
+    let from = [previous[0], previous[1] + eye, previous[2]];
+    let to = [
+        from[0] - yaw_sin * pitch_cos * distance,
+        from[1] - pitch_sin * distance,
+        from[2] + yaw_cos * pitch_cos * distance,
+    ];
+    (from, to)
+}
+
+fn seat_from_ray(
+    (from, to): ([f64; 3], [f64; 3]),
+    mob: [f64; 3],
+    yaw: f32,
+    occupied: impl IntoIterator<Item = usize>,
+    trace: impl FnOnce([f64; 3], [f64; 3]) -> Option<[f64; 3]>,
+) -> Option<usize> {
+    let hit = trace(from, to)?;
+    closest_open_seat(std::array::from_fn(|i| hit[i] - mob[i]), yaw, occupied)
+}
+
+fn lowest_player_seat(players: impl IntoIterator<Item = (i32, Option<usize>)>) -> Option<i32> {
+    players
+        .into_iter()
+        .filter_map(|(id, seat)| seat.filter(|&seat| seat < 4).map(|seat| (id, seat)))
+        .min_by_key(|&(_, seat)| seat)
+        .map(|(id, _)| id)
+}
+
+fn controlling_player(world: World<'_>, mob: Entity<'_>, passengers: &[i32]) -> Option<i32> {
+    let (m, es) = (mobs::require().ok()?, entities::require().ok()?);
+    lowest_player_seat(
+        passengers
+            .iter()
+            .copied()
+            .filter(|&id| {
+                es.with_entity(world, id, |e| e.type_id() == "minecraft:player") == Some(true)
+            })
+            .map(|id| (id, m.stable_passenger_seat(mob, id))),
+    )
+}
+
+fn ridden_input(
+    input: [f64; 3],
+    pitch: f32,
+    swimming: bool,
+    depth: f64,
+    height: f64,
+    horizontal_collision: bool,
+) -> [f64; 3] {
     if input[2] == 0. {
         return [0.; 3];
     }
@@ -500,7 +662,7 @@ fn ridden_input(input: [f64; 3], pitch: f32, swimming: bool, depth: f64, height:
     let reverse = if input[2] < 0. { 0.5 } else { 1. };
     [
         input[0] * 0.25,
-        y,
+        y + if horizontal_collision { 0.4 } else { 0. },
         input[2] * if swimming { 0.75 } else { 0.25 } * reverse,
     ]
 }
@@ -527,38 +689,33 @@ pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     let (water, _, lava) = mob.water_contact().unwrap_or_default();
     let swimming = water || lava || liquid(world, pos(v.position));
     let height = mob.body().map_or(HEIGHT, |b| b.max[1] - b.min[1]);
-    for rider in m.passengers(mob) {
-        if let Some(input) = es
-            .with_entity(world, rider, |player| {
-                if player.type_id() != "minecraft:player" {
-                    return None;
-                }
-                let pv = player.view()?;
-                let input = player.body()?.input;
-                mob.change(&EntityChange {
-                    mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
-                    yaw: pv.yaw,
-                    body_yaw: pv.yaw,
-                    head_yaw: pv.head_yaw,
-                    ..Default::default()
-                });
-                mob.set_pitch(pv.pitch * 0.5);
-                ai.stop(mob);
-                ai.set_target(world, mob, None);
-                Some(ridden_input(
-                    input,
-                    pv.pitch,
-                    swimming,
-                    fluid_depth(world, v.position),
-                    height,
-                ))
-            })
-            .flatten()
-        {
-            return Some(input);
+    let rider = controlling_player(world, mob, &m.passengers(mob))?;
+    es.with_entity(world, rider, |player| {
+        if player.type_id() != "minecraft:player" {
+            return None;
         }
-    }
-    None
+        let pv = player.view()?;
+        let input = player.body()?.input;
+        mob.change(&EntityChange {
+            mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
+            yaw: pv.yaw,
+            body_yaw: pv.yaw,
+            head_yaw: pv.head_yaw,
+            ..Default::default()
+        });
+        mob.set_pitch(pv.pitch * 0.5);
+        ai.stop(mob);
+        ai.set_target(world, mob, None);
+        Some(ridden_input(
+            input,
+            pv.pitch,
+            swimming,
+            fluid_depth(world, v.position),
+            height,
+            mob.horizontal_collision() == Some(true),
+        ))
+    })
+    .flatten()
 }
 
 fn float_speed(depth: f64, height: f64) -> f64 {
@@ -583,16 +740,95 @@ fn liquid_motion(motion: [f64; 3], ridden: bool, chilling: bool) -> [f64; 3] {
     motion
 }
 
+fn break_bounds(min: [f64; 3], max: [f64; 3]) -> (Pos, Pos) {
+    let mut min = pos(min.map(|v| v + 0.5));
+    let mut max = pos(max.map(|v| v + 0.5));
+    min.y -= 1;
+    max.y = (max.y + 1).min(127);
+    (min, max)
+}
+
+fn mass_transit_due(age: i32, passenger_count: usize) -> bool {
+    age > 0 && age % 40 == 0 && passenger_count > 3
+}
+
+fn break_blocks(world: World<'_>, mob: Entity<'_>, s: &mut State, ridden: bool) {
+    if s.break_cooldown > 0 {
+        s.break_cooldown -= 1;
+        return;
+    }
+    let (Ok(m), Ok(c), Ok(tags), Some(body), Some(v)) = (
+        mobs::require(),
+        content::require(),
+        tags::require(),
+        mob.body(),
+        mob.view(),
+    ) else {
+        return;
+    };
+    if !ridden
+        || m.boolean_gamerule(world, "minecraft:mob_griefing") != Some(true)
+        || super::mob_nbt(mob)
+            .is_some_and(|nbt| matches!(nbt.get("NoAI"), Some(fastnbt::Value::Byte(1))))
+    {
+        return;
+    }
+    let (min, max) = break_bounds(body.min, body.max);
+    let mut motion = v.motion;
+    let mut broke = false;
+    for x in min.x..=max.x {
+        for y in min.y..=max.y {
+            for z in min.z..=max.z {
+                let p = Pos { x, y, z };
+                let mut state = [0];
+                if !world.read(&[p], &mut state) {
+                    continue;
+                }
+                let Some(id) = c.describe_state(state[0]) else {
+                    continue;
+                };
+                let id = id.split('[').next().unwrap_or(&id);
+                // The release tag contains lily pads. The host exposes collision
+                // rather than selection shapes; lily pads have a nonempty outline.
+                if !matches!(
+                    id,
+                    "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                ) && tags.contains("block", "alexsmobs:laviathan_breakables", id)
+                    && world.fluid_id(p).as_deref() == Some("minecraft:empty")
+                    && (id == "minecraft:lily_pad"
+                        || world
+                            .collision_shape(p)
+                            .is_some_and(|shape| !shape.is_empty()))
+                    && world.destroy(p, true)
+                {
+                    motion[0] *= 0.6_f32 as f64;
+                    motion[2] *= 0.6_f32 as f64;
+                    broke = true;
+                }
+            }
+        }
+    }
+    if broke {
+        s.break_cooldown = 10;
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
+}
+
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return;
     };
     let mut s = State::load(mob);
-    if mob.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(mob, native::LOOK_AROUND, 6, 1., "");
-        g.add(mob, native::LOOK_AT_ENTITY, 7, 6., "minecraft:player");
+    if mob.age() == Some(1) {
+        s.reset_transient();
+        if let Ok(g) = mob_ai::require_goal_control() {
+            g.add(mob, native::LOOK_AROUND, 6, 1., "");
+            g.add(mob, native::LOOK_AT_ENTITY, 7, 6., "minecraft:player");
+        }
     }
     mob.set_step_height(1.3);
     if let Some((id, stamp)) = ai.last_hurt_by(mob)
@@ -620,15 +856,27 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let p = pos(v.position);
     let swimming = water || in_lava || liquid(world, p);
     let passengers = mobs::require().map_or_else(|_| Vec::new(), |m| m.passengers(mob));
+    // shortcut: there is no native passenger-removal callback. Detect a
+    // disappeared rider on the next lifecycle tick.
+    s.detect_dismount(&passengers, random(40) as u8);
     let ridden = !passengers.is_empty();
-    let controlled = s.steerable()
-        && entities::require().is_ok_and(|es| {
-            passengers.iter().any(|&id| {
-                es.with_entity(world, id, |e| e.type_id() == "minecraft:player") == Some(true)
-            })
-        });
-    if s.body_gear && ridden {
-        configure_seats(mob);
+    if s.body_gear
+        && mob.age() == Some(1)
+        && let Ok(m) = mobs::require()
+    {
+        configure_seats(m, mob);
+    }
+    let controlled = s.steerable() && controlling_player(world, mob, &passengers).is_some();
+    if mass_transit_due(mob.age().unwrap_or_default(), passengers.len())
+        && let (Ok(m), Ok(es)) = (mobs::require(), entities::require())
+    {
+        for &id in &passengers {
+            es.with_entity(world, id, |rider| {
+                if rider.type_id() == "minecraft:player" {
+                    m.fire_criterion_trigger(rider, MASS_TRANSIT, "{}");
+                }
+            });
+        }
     }
     s.chill_tick(swimming, random(chill_roll_bound(ridden)), random(500));
     if swimming {
@@ -636,8 +884,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         // Approximate depth using the contiguous column until a height query is available.
         let depth = fluid_depth(world, v.position);
         let height = mob.body().map_or(HEIGHT, |b| b.max[1] - b.min[1]);
-        let mut motion = liquid_motion(v.motion, ridden, s.chill > 0);
-        if !controlled && (s.chill > 0 || s.head_gear) {
+        let mut motion = liquid_motion(v.motion, ridden, s.chill > 0 && depth <= height * 0.5);
+        if s.should_float(controlled) {
             motion[1] = float_speed(depth, height);
         }
         mob.change(&EntityChange {
@@ -654,15 +902,25 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             if s.obsidian { "obsidian" } else { "" },
         );
     }
+    break_blocks(world, mob, &mut s, ridden);
+    s.dismount_cooldown = s.dismount_cooldown.saturating_sub(1);
     s.save(mob);
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require()?.require_extension(MobsExtension::CriterionTriggers)?;
+    content::require()?.require_extension(WorldExtension::Destroy)?;
+    content::require()?.require_extension(WorldExtension::CollisionShape)?;
     content::require()?.require_extension(WorldExtension::FluidId)?;
     content::require()?.require_extension(WorldExtension::DescribeState)?;
+    content::require()?.require_extension(WorldExtension::Outline)?;
+    entities::require()?.require_extension(EntitiesExtension::PreviousPosition)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(MobsExtension::PetsSeats)?;
+    mobs::require()?.require_extension(MobsExtension::StableSeats)?;
+    interaction::require()?
+        .require_extension(interaction::InteractionExtension::HandEntityTransaction)?;
     stacks::require()?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
@@ -675,6 +933,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    m.register_criterion_trigger(reg, MASS_TRANSIT)?;
     m.add_mob(
         reg,
         &Mob {
@@ -753,6 +1012,20 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 mod tests {
     use super::*;
     #[test]
+    fn mass_transit_requires_four_riders_on_forty_tick_cadence() {
+        assert!(!mass_transit_due(40, 3));
+        assert!(!mass_transit_due(39, 4));
+        assert!(!mass_transit_due(0, 4));
+        assert!(mass_transit_due(40, 4));
+        assert!(mass_transit_due(80, 4));
+    }
+    #[test]
+    fn ridden_block_scan_rounds_and_caps_height() {
+        let (min, max) = break_bounds([-1.5, 125.6, -0.6], [1.5, 129., 0.5]);
+        assert_eq!((min.x, min.y, min.z), (-1, 125, -1));
+        assert_eq!((max.x, max.y, max.z), (2, 127, 1));
+    }
+    #[test]
     fn riding_changes_liquid_drag_and_chill_frequency() {
         assert_eq!(chill_roll_bound(true), 200);
         assert_eq!(chill_roll_bound(false), 2000);
@@ -776,15 +1049,82 @@ mod tests {
         assert_eq!(restored.gear().collect::<Vec<_>>(), vec![TACK, SADDLE]);
         assert!(restored.steerable());
         assert!(!serde_json::from_str::<State>("{}").unwrap().steerable());
-        assert_eq!(ridden_input([1., 0., 0.], 0., true, 1., 2.), [0.; 3]);
+        assert_eq!(ridden_input([1., 0., 0.], 0., true, 1., 2., true), [0.; 3]);
         assert_eq!(
-            ridden_input([1., 0., -1.], 0., true, 2., 2.),
+            ridden_input([1., 0., -1.], 0., true, 2., 2., false),
             [0.25, 0.15, -0.375]
         );
         assert_eq!(
-            ridden_input([0., 0., 1.], 0., false, 0., 2.),
+            ridden_input([0., 0., 1.], 0., false, 0., 2., false),
             [0., -0.15, 0.25]
         );
+        let collision = ridden_input([0., 0., 1.], 0., true, 0., 2., true);
+        assert!((collision[1] - 0.25).abs() < 1e-9);
+    }
+    #[test]
+    fn tack_debit_preserves_components_and_rejects_empty_stacks() {
+        let mut stack = super::super::MobNbt::from([
+            ("id".into(), fastnbt::Value::String(TACK.into())),
+            ("count".into(), fastnbt::Value::Int(2)),
+            (
+                "components".into(),
+                fastnbt::Value::Compound(std::collections::HashMap::from([(
+                    "minecraft:custom_name".into(),
+                    fastnbt::Value::String("test".into()),
+                )])),
+            ),
+        ]);
+        let original = fastnbt::to_bytes(&stack).unwrap();
+        stack.insert("count".into(), fastnbt::Value::Int(1));
+        let remaining = tack_remainder(&original).unwrap();
+        assert_eq!(
+            fastnbt::from_bytes::<super::super::MobNbt>(&remaining).unwrap(),
+            stack
+        );
+        assert_eq!(tack_remainder(&remaining), Some(Vec::new()));
+        stack.insert("count".into(), fastnbt::Value::Int(0));
+        assert_eq!(tack_remainder(&fastnbt::to_bytes(&stack).unwrap()), None);
+        assert_eq!(tack_remainder(&[]), None);
+    }
+    #[test]
+    fn nearest_vacant_seat_uses_release_geometry_and_yaw() {
+        let seats = seat_offsets();
+        assert!(seats[0][0] > 0. && seats[0][2] > 0.);
+        assert!(seats[2][0] > 0. && seats[2][2] < 0.);
+        for (i, seat) in seats.into_iter().enumerate() {
+            assert_eq!(closest_open_seat(seat, 0., []), Some(i));
+            let rotated = [-seat[2], seat[1], seat[0]];
+            assert_eq!(closest_open_seat(rotated, 90., []), Some(i));
+            assert_ne!(closest_open_seat(seat, 0., [i]), Some(i));
+        }
+        assert_eq!(closest_open_seat(seats[0], 0., [0, 1, 2, 3]), None);
+        assert_eq!(
+            rider_ray([0., 0., -3.], [0., 0., -4.], 1.62, 0., 0., [0.; 3]),
+            ([0., 1.62, -4.], [0., 1.62, -1.])
+        );
+    }
+    #[test]
+    fn block_outline_hit_selects_seat_instead_of_packet_hit_or_endpoint() {
+        let mob = [10., 64., 20.];
+        let ray = ([10.5, 66., 17.], [10.5, 66., 21.]);
+        assert_eq!(seat_from_ray(ray, mob, 0., [], |_, to| Some(to)), Some(0));
+        assert_eq!(
+            seat_from_ray(ray, mob, 0., [], |from, to| {
+                assert_eq!((from, to), ray);
+                Some([10.5, 66., 19.])
+            }),
+            Some(2)
+        );
+        assert_eq!(seat_from_ray(ray, mob, 0., [], |_, _| None), None);
+    }
+    #[test]
+    fn lowest_occupied_player_seat_controls_independent_of_mount_order() {
+        assert_eq!(
+            lowest_player_seat([(7, Some(3)), (8, Some(1)), (9, Some(2))]),
+            Some(8)
+        );
+        assert_eq!(lowest_player_seat([(7, Some(3)), (9, Some(2))]), Some(9));
+        assert_eq!(lowest_player_seat([(7, None), (8, Some(4))]), None);
     }
     #[test]
     fn obsidian_conversion_accumulates_water_exposure_and_persists() {
@@ -815,5 +1155,24 @@ mod tests {
         assert_eq!(float_speed(0.9, 2.4), 0.);
         assert_eq!(float_speed(1.2, 2.4), 0.08);
         assert_eq!(float_speed(2.4, 2.4), 0.12);
+    }
+
+    #[test]
+    fn dismount_float_cooldown_and_unsaved_fields_reset() {
+        let mut s = State::default();
+        s.detect_dismount(&[10, 11], 0);
+        assert!(!s.should_float(false));
+        s.detect_dismount(&[11, 12], 39);
+        assert_eq!(s.dismount_cooldown, 79);
+        assert!(s.should_float(false));
+        assert!(!s.should_float(true));
+        s.chill = 100;
+        s.conversion = 299;
+        s.head_gear = true;
+        s.reset_transient();
+        assert_eq!(s.conversion, 0);
+        assert_eq!(s.dismount_cooldown, 0);
+        assert_eq!(s.chill, 100);
+        assert!(s.head_gear);
     }
 }

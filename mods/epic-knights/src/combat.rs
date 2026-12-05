@@ -10,16 +10,14 @@ use moddedmc_api::{
     effects::{self, EffectCategory, EffectModifier, EffectModifierOperation},
     entities::{EntitiesExtension, Entity},
     equipment,
-    interaction::{self, InteractionExtension, UseItem, UseResult},
+    interaction::{
+        self, InteractionExtension, ItemUse, ItemUseControl, ItemUseStagePhase, UseItem, UseResult,
+    },
     mobs::{self, MobsExtension},
     player_transactions::SlotEdit,
     stacks, tags,
 };
-use std::{
-    cell::Cell,
-    collections::HashMap,
-    sync::{LazyLock, Mutex},
-};
+use std::{cell::Cell, collections::HashMap};
 
 const LACERATION: &str = "magistuarmory:laceration";
 const RAISED: &str = "magistuarmory:lance_raised";
@@ -30,7 +28,10 @@ const LACERATION_MAX_AMPLIFIER: u8 = 2;
 const LACERATION_TICKS_PER_DAMAGE: f32 = 50.0;
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
-    equipment::require()?.require_successful_weapon_hit()?;
+    let equipment = equipment::require()?;
+    equipment.require_successful_weapon_hit()?;
+    equipment.require_blocking_hit()?;
+    equipment.require_attack_strength()?;
     let entities = moddedmc_api::entities::require()?;
     entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
@@ -41,7 +42,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
-    interaction.require_extension(InteractionExtension::PreActions)?;
+    interaction.require_extension(InteractionExtension::ItemUseControl)?;
     Ok(())
 }
 
@@ -59,12 +60,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 amount: LACERATION_HEALTH_PER_LEVEL,
                 operation: EffectModifierOperation::AddValue,
             }],
-            // shortcut: the direct health setter only accepts registered mobs;
-            // implement the release's conditional tick once it accepts all living entities.
+            // In 26.3 MobEffect.shouldApplyEffectTickThisTick returns false by
+            // default. LacerationEffect does not override it, so its
+            // applyEffectTick method is never called by the vanilla tick loop.
             |_, _, _| true,
         )?;
     let interaction = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    interaction.on_pre_attack(reg, record_attack)?;
+    interaction.on_item_use_control(reg, blocking_use)?;
     interaction.on_use_item(reg, use_item)
 }
 
@@ -144,69 +146,111 @@ fn shield_prevents_weapon_block(item: &str, main: Option<&str>, off: Option<&str
             .any(|held| held == "minecraft:shield" || crate::shield_profile(held).is_some())
 }
 
-// MedievalWeaponItem.java:203-205 (10.18) requires a fully recovered attack
-// at the instant a blocking stance starts, using the current attack speed.
-// The host exposes direct attack attempts, but not the native attack timer.
-const ATTACK_HISTORY_TICKS: u64 = 1200;
-
-#[derive(Default)]
-struct AttackHistory {
-    last: HashMap<i32, u64>,
-    last_prune: u64,
+// CommonEvents.java:77-92 gives the victim's medieval blocking item priority
+// over the attacker's weapon effects. A vanilla shield does not take this branch.
+fn medieval_blocking_item(item: &str) -> bool {
+    crate::shield_profile(item).is_some()
+        || weapon_profile(item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
 }
 
-impl AttackHistory {
-    fn record(&mut self, player: i32, now: u64) {
-        if now.saturating_sub(self.last_prune) >= ATTACK_HISTORY_TICKS {
-            self.last
-                .retain(|_, tick| now.saturating_sub(*tick) < ATTACK_HISTORY_TICKS);
-            self.last_prune = now;
+fn victim_blocks_with_medieval_item(target: Entity<'_>) -> bool {
+    let Ok(equipment) = equipment::require() else {
+        return false;
+    };
+    equipment
+        .living_use_state(target)
+        .filter(|state| state.blocking)
+        .and_then(|state| state.main_hand)
+        .and_then(|hand| equipment.living_held_item(target, hand))
+        .is_some_and(|item| medieval_blocking_item(&item))
+}
+
+// MedievalShieldItem.java:116-120 and MedievalWeaponItem.java:232-237.
+fn blocking_duration(item: &str) -> Option<std::num::NonZeroU32> {
+    let ticks = if let Some((shield, tier)) = crate::shield_profile(item) {
+        12_000.0 * shield.weight(tier)
+    } else {
+        let (weapon, _) = weapon_profile(item)?;
+        if weapon.block_limit <= 0.0 {
+            return None;
         }
-        self.last.insert(player, now);
-    }
-
-    fn ready(&self, player: i32, now: u64, speed: f64) -> bool {
-        speed > 0.0
-            && self.last.get(&player).is_none_or(|last| {
-                let elapsed = now.saturating_sub(*last).min(ATTACK_HISTORY_TICKS);
-                elapsed == ATTACK_HISTORY_TICKS || elapsed as f64 >= 20.0 / speed
-            })
-    }
+        500.0 / weapon.weight
+    };
+    std::num::NonZeroU32::new(ticks as u32)
 }
 
-static ATTACK_HISTORY: LazyLock<Mutex<AttackHistory>> =
-    LazyLock::new(|| Mutex::new(AttackHistory::default()));
+fn blocking_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, _: u32) -> ItemUseControl {
+    let Some(duration) = blocking_duration(ctx.item) else {
+        return ItemUseControl::Pass;
+    };
+    if ctx.phase != ItemUseStagePhase::Start {
+        return ItemUseControl::Handled;
+    }
+    if weapon_profile(ctx.item).is_some() {
+        let (Some(player), Ok(equipment)) = (ctx.player, equipment::require()) else {
+            return ItemUseControl::Handled;
+        };
+        let main = equipment.living_held_item(player, true);
+        let off = equipment.living_held_item(player, false);
+        if shield_prevents_weapon_block(ctx.item, main.as_deref(), off.as_deref())
+            || equipment
+                .attack_strength(player)
+                .is_none_or(|strength| strength < 1.0)
+        {
+            return ItemUseControl::Handled;
+        }
+    }
+    ItemUseControl::Start(duration)
+}
 
-fn record_attack(_: World<'_>, player: Entity<'_>, _: Entity<'_>) {
-    ATTACK_HISTORY
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .record(player.id(), moddedmc_api::tick_count());
+pub(super) fn blocking_hit(
+    hit: &equipment::BlockingHit<'_>,
+) -> moddedmc_api::abi::BlockingResolution {
+    use rand::Rng;
+    let weapon = weapon_profile(hit.item).map(|(profile, _)| profile);
+    let parried = weapon.is_none_or(|weapon| {
+        hit.direct
+            .zip(hit.attacker)
+            .is_some_and(|(direct, attacker)| direct.id() == attacker.id())
+            && !matches!(
+                hit.damage_type,
+                "minecraft:explosion" | "minecraft:player_explosion"
+            )
+            && f32::from(rand::rng().random_range(0_u8..18)) > weapon.weight
+    });
+    let attacker_weapon = hit
+        .attacker
+        .and_then(|attacker| equipment::require().ok()?.living_held_item(attacker, true));
+    let piercing = attacker_weapon
+        .as_deref()
+        .and_then(weapon_profile)
+        .map(|(weapon, _)| {
+            let fraction = f32::from(weapon.armor_piercing) / 100.0;
+            fraction / (1.0 - fraction)
+        })
+        .unwrap_or(1.0);
+    let limit = weapon
+        .map(|weapon| weapon.block_limit)
+        .or_else(|| {
+            let (shield, tier) = crate::shield_profile(hit.item)?;
+            Some(shield.max_block_damage(tier))
+        })
+        .unwrap_or(hit.blocked);
+    // The overflow remains in the native damage source.
+    let factor = if parried && hit.incoming > limit {
+        1.5 * piercing
+    } else {
+        piercing
+    };
+    moddedmc_api::abi::BlockingResolution {
+        blocked: if parried { hit.blocked.min(limit) } else { 0.0 },
+        wear: hit.wear.saturating_add((factor * hit.incoming) as i32),
+    }
 }
 
 fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     if ctx.item == crate::heraldry::BAG {
         return crate::heraldry::open_bag(ctx);
-    }
-    if let Some(player) = ctx.player
-        && weapon_profile(ctx.item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
-    {
-        let main = player
-            .player_selected_slot()
-            .and_then(|slot| player.player_inventory_item(slot));
-        let off = player.player_inventory_item(40);
-        if shield_prevents_weapon_block(ctx.item, main.as_deref(), off.as_deref()) {
-            // Pass would allow the host's native blocks_attacks fallback to start.
-            return UseResult::Fail;
-        }
-        if let Some(speed) = player.attribute_value("minecraft:attack_speed")
-            && !ATTACK_HISTORY
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .ready(player.id(), moddedmc_api::tick_count(), speed)
-        {
-            return UseResult::Fail;
-        }
     }
     if !weapon_profile(ctx.item).is_some_and(|(w, _)| w.id == "chivalrylance") {
         return UseResult::Pass;
@@ -291,8 +335,11 @@ pub fn register_weapon(
     weapon: Weapon,
     tier: Tier,
 ) -> Result<(), RegistrationError> {
+    let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    if weapon.block_limit > 0.0 {
+        equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
+    }
     if special(weapon, tier) {
-        let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         equipment.on_weapon_hit(reg, id, before_hit)?;
         equipment.on_successful_weapon_hit(reg, id, after_hit)?;
     }
@@ -555,6 +602,9 @@ fn before_hit(
     {
         return damage;
     }
+    if weapon.id != "chivalrylance" && victim_blocks_with_medieval_item(target) {
+        return damage;
+    }
     let held = attacker
         .player_selected_slot()
         .and_then(|slot| attacker.player_inventory_stack(slot))
@@ -595,6 +645,9 @@ fn before_hit(
         if impulse.is_none() {
             return 0.0;
         }
+    }
+    if victim_blocks_with_medieval_item(target) {
+        return damage;
     }
     let damage = damage + bonus;
     let scale = damage / base.max(f32::EPSILON);
@@ -752,33 +805,14 @@ mod tests {
     }
 
     #[test]
-    fn attack_readiness_uses_current_speed_and_latest_direct_attack() {
-        // MedievalWeaponItem.java:203-205 (10.18): scale(0) must equal 1.
-        let mut history = AttackHistory::default();
-        assert!(history.ready(1, 100, 1.5));
-        history.record(1, 100);
-        assert!(!history.ready(1, 100, 4.0));
-        assert!(!history.ready(1, 113, 1.5));
-        assert!(history.ready(1, 114, 1.5));
-        assert!(!history.ready(1, 114, 1.0));
-        assert!(history.ready(1, 105, 4.0));
-        assert!(history.ready(2, 100, 1.5));
-
-        history.record(1, 113);
-        assert!(!history.ready(1, 114, 1.5));
-        assert!(history.ready(1, 127, 1.5));
-        assert!(!history.ready(1, 127, 0.0));
-    }
-
-    #[test]
-    fn attack_history_expires_and_prunes_old_players() {
-        let mut history = AttackHistory::default();
-        history.record(1, 10);
-        assert!(!history.ready(1, 1209, 0.01));
-        assert!(history.ready(1, 1210, 0.01));
-        history.record(2, 1210);
-        assert!(!history.last.contains_key(&1));
-        assert!(!history.ready(2, 1210, 4.0));
+    fn shield_use_duration_is_weighted_and_not_truncated_to_u16() {
+        let shield = "magistuarmory:iron_heatershield";
+        let (profile, tier) = crate::shield_profile(shield).unwrap();
+        assert_eq!(
+            blocking_duration(shield).unwrap().get(),
+            (12_000.0 * profile.weight(tier)) as u32
+        );
+        assert!(blocking_duration(shield).unwrap().get() > u32::from(u16::MAX));
     }
 
     #[test]
@@ -804,6 +838,20 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn medieval_blocking_takes_priority_over_attacker_effects() {
+        assert!(medieval_blocking_item("magistuarmory:iron_pavese"));
+        assert!(medieval_blocking_item("magistuarmory:iron_ranseur"));
+        assert!(!medieval_blocking_item("minecraft:shield"));
+        assert!(!medieval_blocking_item("minecraft:iron_sword"));
+        for weapon in crate::catalog::WEAPONS {
+            let id = format!("magistuarmory:iron_{}", weapon.id);
+            if let Some((profile, _)) = weapon_profile(&id) {
+                assert_eq!(medieval_blocking_item(&id), profile.block_limit > 0.0);
+            }
+        }
+    }
+
     #[test]
     fn shield_in_either_hand_prevents_weapon_blocking() {
         // MedievalWeaponItem.java:219-229 checks both hands for ShieldItem.

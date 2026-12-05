@@ -15,7 +15,7 @@ const MATCH_AMPLIFIER: u64 = 186;
 const TARGET: u64 = 187;
 const MAX_FILTER_SLOTS: usize = 20;
 pub(super) const PAGE_SLOTS: usize = 8;
-pub(super) const EXTRA_PAGE: u8 = 110;
+pub(super) const EXTRA_PAGE: u8 = 127;
 pub(super) const PREVIOUS: u64 = 760;
 pub(super) const NEXT: u64 = 761;
 const DRINK_TICKS: u64 = 32;
@@ -142,24 +142,24 @@ impl Settings {
 }
 
 pub(super) fn page_start(page: u8) -> usize {
-    if (EXTRA_PAGE..EXTRA_PAGE + 14).contains(&page) {
-        (usize::from(page - EXTRA_PAGE) / 7 + 1) * PAGE_SLOTS
+    if (EXTRA_PAGE..EXTRA_PAGE + MAX_UPGRADES * 2).contains(&page) {
+        (usize::from(page - EXTRA_PAGE) / usize::from(MAX_UPGRADES) + 1) * PAGE_SLOTS
     } else {
         0
     }
 }
 
 pub(super) fn extra_filter_slot(page: u8) -> Option<usize> {
-    (EXTRA_PAGE..EXTRA_PAGE + 14)
+    (EXTRA_PAGE..EXTRA_PAGE + MAX_UPGRADES * 2)
         .contains(&page)
-        .then(|| usize::from(page - EXTRA_PAGE) % 7)
+        .then(|| usize::from(page - EXTRA_PAGE) % usize::from(MAX_UPGRADES))
 }
 
 pub(super) fn filter_page(slot: usize, start: usize) -> u8 {
     if start == 0 {
         FILTER_PAGE + slot as u8
     } else {
-        EXTRA_PAGE + ((start / PAGE_SLOTS - 1) * 7 + slot) as u8
+        EXTRA_PAGE + ((start / PAGE_SLOTS - 1) * usize::from(MAX_UPGRADES) + slot) as u8
     }
 }
 
@@ -783,6 +783,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         if let Carrier::Held(owner) = drink.carrier
             && (!owner.matches(entity)
                 || !has_bag(entity, drink.root, drink.tier)
+                || !nerfs::active_carrier(entity, drink.root, drink.tier)
                 || closed_root(host, entity, drink.root) != Some(true))
         {
             return;

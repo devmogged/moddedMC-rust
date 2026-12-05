@@ -215,8 +215,6 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     let inflate = [0.5, 2., 0.5];
     let min = std::array::from_fn(|i| body.min[i] - inflate[i]);
     let max = std::array::from_fn(|i| body.max[i] + inflate[i]);
-    // shortcut: the SDK has no native target reachability query; navigation
-    // subsequently attempts the selected close target.
     let candidate = es
         .entities_in(world, min, max, mob.id())
         .into_iter()
@@ -224,8 +222,9 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             es.with_entity(world, id, |e| {
                 eligible(e)
                     .then(|| {
-                        e.view()
-                            .map(|o| (id, items::distance(v.position, o.position)))
+                        let at = e.view()?.position;
+                        (ai.navigation_reaches(mob, at, 1.5) == Some(true))
+                            .then(|| (id, items::distance(v.position, at)))
                     })
                     .flatten()
             })
@@ -328,16 +327,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.waiting {
         ai.stop(mob);
     }
-    // shortcut: native aquatic travel is retained; approximate the source's
-    // bottom-feeding drag and upward motion when blocked in water.
-    if wet {
-        let motion = bottom_motion(v.motion, m.movement_collided(mob) == Some(true));
-        mob.change(&abi::EntityChange {
-            mask: abi::SET_MOTION,
-            motion,
-            ..Default::default()
-        });
-    }
     if let Ok(p) = mobs::require_presentation() {
         p.set(
             world,
@@ -354,14 +343,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     s.save(mob);
 }
-fn bottom_motion(motion: [f64; 3], climbing: bool) -> [f64; 3] {
-    if climbing {
-        [motion[0], motion[1] + 0.72, motion[2]]
-    } else {
-        [motion[0] * 0.4, motion[1] * 0.4 - 0.08, motion[2] * 0.4]
-    }
-}
-pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
+pub(super) fn travel_input(mob: Entity<'_>) -> Option<[f64; 3]> {
     State::load(mob).waiting.then_some([0.; 3])
 }
 fn destination(world: World<'_>, at: Pos, wet: bool, seek: bool) -> Option<[f64; 3]> {
@@ -595,6 +577,45 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
             )
         })
 }
+// EntityAlligatorSnappingTurtle.java:368–382.
+fn water_motion(motion: [f64; 3], jumping: bool) -> [f64; 3] {
+    let mut motion = motion.map(|v| v * if jumping { 1. } else { 0.4 });
+    motion[1] += if jumping { 0.72 } else { -0.08 };
+    motion
+}
+
+pub(super) fn travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
+    let Ok(physics) = mobs::require_physics() else {
+        return false;
+    };
+    if !mob.water_contact().is_some_and(|(wet, _, _)| wet) {
+        return false;
+    }
+    let Some(state) = physics.travel_state(mob) else {
+        return false;
+    };
+    if !physics.move_relative(mob, input, f64::from(state.speed)) {
+        return false;
+    }
+    if let Some(view) = mob.view() {
+        mob.move_by(view.motion);
+    }
+    if let Some(view) = mob.view() {
+        mob.change(&abi::EntityChange {
+            mask: abi::SET_MOTION,
+            motion: water_motion(view.motion, state.jumping),
+            ..Default::default()
+        });
+    }
+    true
+}
+
+#[test]
+fn water_travel_uses_jump_state_instead_of_collision() {
+    assert_eq!(water_motion([1., 0., -1.], false), [0.4, -0.08, -0.4]);
+    assert_eq!(water_motion([1., 0., -1.], true), [1., 0.72, -1.]);
+}
+
 pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
@@ -679,9 +700,9 @@ mod tests {
     use super::*;
     #[test]
     fn bottom_feeder_motion_has_drag_and_climbing_branches() {
-        assert_eq!(bottom_motion([0., 0., 0.], false), [0., -0.08, 0.]);
-        assert_eq!(bottom_motion([0.5, 0., -0.5], false), [0.2, -0.08, -0.2]);
-        assert_eq!(bottom_motion([0.5, 0., -0.5], true), [0.5, 0.72, -0.5]);
+        assert_eq!(water_motion([0., 0., 0.], false), [0., -0.08, 0.]);
+        assert_eq!(water_motion([0.5, 0., -0.5], false), [0.2, -0.08, -0.2]);
+        assert_eq!(water_motion([0.5, 0., -0.5], true), [0.5, 0.72, -0.5]);
     }
     #[test]
     fn bottom_feeder_aims_at_dry_occluding_floor_center() {

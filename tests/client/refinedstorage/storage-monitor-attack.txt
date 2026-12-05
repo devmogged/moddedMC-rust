@@ -1,0 +1,81 @@
+# Attack the side and then the configured front of a Storage Monitor.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd setblock -2 150 0 refinedstorage:1k_storage_block
+cmd setblock -1 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 0 refinedstorage:storage_monitor[facing=east]
+cmd data merge block -2 150 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_ingot",count:1},amount:70L}]}}
+cmd data merge block 0 150 0 {refinedstorage_storage_monitor:{filter:{id:"minecraft:iron_ingot",count:1}}}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20.5}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 attack {"ticks":1}
+cmd data get block -2 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 70L$
+client camera {"pos":[2.5,150,0.5],"yaw":90,"pitch":20.5}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 attack {"ticks":1}
+cmd data get block -2 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 6L$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/36/count","equals":64}
+client screenshot {"name":"storage-monitor-attack-stack"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,0.5],"yaw":90,"pitch":20.5}
+client wait_chunks
+cmd data get block -2 150 0 refinedstorage_storage_block.items[0].amount
+expect following block data: 6L$
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 10 attack {"ticks":1}
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 70 matching item
+cmd execute if block 0 150 0 refinedstorage:storage_monitor[facing=east]
+expect Test passed
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/37/count","equals":6}
+client screenshot {"name":"storage-monitor-attack-restart"}
+client close_screen
+# The fluid key is distinct from a bucket item. A front attack without an
+# empty bucket must not debit fluid; with one, exactly one bucket transfers.
+cmd setblock 0 150 0 minecraft:air
+cmd setblock 0 150 0 refinedstorage:storage_monitor[facing=east]
+cmd setblock -1 150 1 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:2000L}]}}
+cmd data merge block 0 150 0 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b}}
+client-step 10 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 10 attack {"ticks":1}
+cmd data get block -1 150 1 refinedstorage_storage_block.fluids[0].amount
+expect following block data: 2000L$
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket 1
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 attack {"ticks":1}
+cmd data get block -1 150 1 refinedstorage_storage_block.fluids[0].amount
+expect following block data: 1000L$
+client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client screenshot {"name":"storage-monitor-fluid-attack"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

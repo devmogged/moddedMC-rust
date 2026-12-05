@@ -128,6 +128,7 @@ static ITEMS: OnceLock<Items> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static FLUID_GEOMETRY: OnceLock<moddedmc_api::fluid_world::FluidGeometry> = OnceLock::new();
 
 struct SaintsDragons;
 mod effect_actors;
@@ -146,6 +147,7 @@ impl Mod for SaintsDragons {
         content.require_extension(WorldExtension::Survival)?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::FluidId)?;
+        let _ = FLUID_GEOMETRY.set(moddedmc_api::fluid_world::require_geometry()?);
         content.require_extension(WorldExtension::Weather)?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::Surface)?;
@@ -172,6 +174,7 @@ impl Mod for SaintsDragons {
         let _ = CONTENT.set(content);
         combat_volitans::require_burrow_visuals()?;
         let effects = effects::require()?;
+        effects.require_game_events()?;
         effects.require_effect_veto()?;
         effects.require_encounter_display()?;
         effects.require_block_animation()?;
@@ -256,6 +259,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::OffspringInitialization)?;
         mobs.require_extension(MobsExtension::RidingJump)?;
         mobs.require_extension(MobsExtension::GroundSideDismount)?;
+        mobs::require_physics()?;
         let _ = MOBS.set(mobs);
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
@@ -390,6 +394,11 @@ impl Mod for SaintsDragons {
         let ai = MOB_AI.get().ok_or(missing)?;
         ai.on_goal(ai::HANDLER)?;
         ai.replace_goals(registry, CINDERVANE)?;
+        mobs::require_physics().map_err(|_| missing)?.configure(
+            registry,
+            CINDERVANE,
+            rider_flight::travel,
+        )?;
         ai.on_hurt(registry, CINDERVANE, combat::hurt)?;
         ENTITIES.get().ok_or(missing)?.on_damage_accepted(
             registry,

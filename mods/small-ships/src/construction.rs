@@ -216,6 +216,58 @@ fn plank(wood: usize) -> Option<String> {
     Some(format!("minecraft:{}_planks", WOODS.get(wood)?))
 }
 
+// Repair uses the live wool tag, not a hard-coded list of vanilla colors.
+// Resolve all rows together so an overlapping datapack tag cannot reuse
+// the same inventory item for both hull and sail work.
+pub(crate) fn repair_costs(
+    wood: usize,
+    hull: Option<(u32, u32)>,
+    wool: u32,
+    stock: &Stock,
+    creative: bool,
+) -> Option<Vec<Cost>> {
+    if creative {
+        return Some(Vec::new());
+    }
+    let mut ingredients = Vec::new();
+    let plank = plank(wood)?;
+    if let Some((planks, nuggets)) = hull {
+        ingredients.extend([
+            Ingredient {
+                item: Some(plank.clone()),
+                tag: None,
+                count: planks,
+            },
+            Ingredient {
+                item: Some("minecraft:iron_nugget".into()),
+                tag: None,
+                count: nuggets,
+            },
+        ]);
+    }
+    if wool > 0 {
+        ingredients.push(Ingredient {
+            item: None,
+            tag: Some("minecraft:wool".into()),
+            count: wool,
+        });
+    }
+    let generation = API.get().map(|(resources, _, _)| resources.generation());
+    let costs = allocate(&ingredients, &plank, stock, |tag, id| {
+        if let Some((_, tags, _)) = API.get() {
+            tags.contains("item", tag, id)
+        } else {
+            cfg!(test)
+                && tag == "minecraft:wool"
+                && id
+                    .strip_prefix("minecraft:")
+                    .and_then(|id| id.strip_suffix("_wool"))
+                    .is_some_and(|color| crate::ship::SAIL_COLORS.contains(&color))
+        }
+    })?;
+    (generation == API.get().map(|(resources, _, _)| resources.generation())).then_some(costs)
+}
+
 fn default_recipe(wood: usize, kind: usize) -> Option<(Vec<Cost>, u32)> {
     let [planks, wool, string, nuggets, ingots, ticks] = *RECIPES.get(kind)?;
     let costs = [

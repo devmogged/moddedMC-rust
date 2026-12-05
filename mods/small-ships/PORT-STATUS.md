@@ -24,8 +24,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   toggle/stages, wind and biome modifiers, rowing and signed propulsion are
   implemented. Stable seats and the saved helm gate control.
 - [ ] Finish vanilla-placement and immersion parity, exact multipart movement
-  and vessel-to-vessel ramming, non-player boarding/helm policy, per-rider
-  yaw and floor-search dismounts. Finish fence mooring and leash recovery.
+  and vessel-to-vessel ramming, NPC steering inputs, fence mooring and
+  leash recovery.
   Kit placement now clips the five-block eye ray against actual loaded
   fluid shapes and solid colliders, including dry sites, and rejects
   overlapping native entity bodies. Hull translation uses a rotated solid
@@ -43,11 +43,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   after the ten-tick delay. Fence moorings survive unloaded posts and restore
   when loaded; a missing post drops its saved lead. Empty-hand fence clicks
   and atomic shared mob/ship knot interactions require a pre-block-use hook.
-  Occupied seats now search for a solid floor at the rotated seat coordinates,
-  check rider clearance, and retain the released raised-seat fallback over
-  water. Helm and NPC riders receive the ship's yaw delta; other player
-  passengers keep their look direction. Exact client view clamping, alternate
-  dismount poses and runtime verification remain outstanding.
+  Native stable seat policies search for a solid floor at each station,
+  check rider clearance, and retain the configured fallback. Helm and NPC
+  riders receive the ship's yaw delta; native yaw clamping applies.
+  Alternate dismount poses and runtime verification remain outstanding.
 - [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
   components, live stale-page rejection, cargo fill and drop handling are
   present. Construction/repair/upgrade quotes are advisory.
@@ -59,21 +58,39 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   publishes the finished actor through the host's journaled block-to-actor
   spawn. The host's bounded vessel query still cannot certify all occupancy.
   Runtime and forced-crash scenarios for this path remain unverified.
+  Construction and service jobs persist elapsed work ticks and emit the
+  released 30-tick wood sounds and 10-tick crit particles at the yard.
   Paid hull and sail repairs and individual upgrade installs/removals now
-  persist a timed block job and ship reservation using the live actor/block
-  transaction. Wool may be supplied in any color. Removal refunds are
-  retained in the block until spawned at the yard; crash atomicity of payment,
-  claim, completion, and refund delivery still requires a host journal.
+  persist a timed block job and ship reservation using the guarded actor/block
+  transaction. Combined repairs share the 160-tick base time, add the
+  released damage-scaled hull time and 80 ticks for damaged canvas, and
+  debit both materials in one job. Hull repair costs cap missing health
+  at the hull maximum, including zero-health and sinking hulls.
+  Sail repairs resolve the live wool item tag, allocating both repair rows
+  together without reusing materials across overlapping tags. Finished removal refunds now use the
+  host's journaled block-output transaction to replace the yard record and
+  publish each legal stack together; a rejected output remains pending.
+  Payment, reservation and actor completion use the existing v2
+  actor/player/block transaction, whose host implementation checkpoints the
+  participants and commits one durable decision before live publication.
+  Exact dockyard crash/restart testing remains pending.
   Individual cannon slots now support paid installation and timed removal,
   returning one cannon at the yard. The dockyard supports a free rename
   from the held name tag and reset to the hull name. Arbitrary text entry
-  requires a companion menu text input; the old field mounting path remains
-  temporarily for existing scenario compatibility.
+  requires a companion menu text input. Cannon installation is exclusive to
+  paid dockyard jobs; using a held cannon aboard no longer fits it.
   Individual shield anchors, staff/sail banners and sail dye now support timed
   dockyard work using the selected inventory slot. Removed shields and banners
   retain their exact item components in the saved refund. Legacy shield lists
-  migrate to consecutive anchors. Sail banner rendering, arbitrary text input,
-  multi-action batching and cross-mod shield registration remain unavailable.
+  migrate to consecutive anchors. A stock-menu modification batch now combines
+  distinct upgrades, cannon slots, shield anchors, banners and dye into one
+  timed job, with aggregated debit and separately journaled exact refunds.
+  Repairs remain separate. The batch menu selects each fitting's physical
+  main-inventory slot independently, including different component-bearing
+  stacks, and aggregates repeated uses of the same slot into one exact debit.
+  An expired service lease remains reserved while its yard is unloaded or
+  still holds the matching unfinished job. Sail banner rendering, arbitrary text input
+  and cross-mod shield registration remain unavailable.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.
@@ -126,8 +143,12 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   excluding crew and respecting team and player damage rules. Non-player
   helm policy accepts an externally mounted, configured NPC in the actual
   helm seat and reads its host-submitted control frame. Disallowed riders are
-  removed, and other passenger seats never acquire control. Native pre-mount
-  policy, aquatic classification and automatic boarding remain incomplete.
+  removed, including the release's known vanilla WaterAnimal types, and other
+  passenger seats never acquire control. The policy uses registered mob IDs
+  where available. Without a controlling player, living non-player entities
+  overlapping the carrier or hull (excluding masts) can board vacant seats;
+  configured NPC drivers may take the helm. Native pre-mount policy, exact
+  pushability and modded aquatic classification remain incomplete.
   Vanilla boat slowdown still needs a native boat acceleration/turn hook.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
@@ -205,7 +226,7 @@ require the durable transfer journal and block-entity coordination.
 ## Remaining parity
 
 This is a starter slice, not a full port. Live scenarios must be run by the
-coordinator. Fixed seat layouts, clicked-seat selection and explicit seat changes now use native stable actor seats. The current parity checklist above records subsequent rider rotation and floor-search work; exact automatic mob boarding/admission and alternate dismount poses still require host hooks.
+coordinator. Stable actor seats enforce living rider admission, carry the helmsman and mobs with the hull, clamp rider yaw, and look for a floor under each station before using its configured fallback. Nearby eligible mobs use hull-contact boarding; mount blacklist and driver-entity settings are configurable. NPC steering input, alternate dismount poses and live parity verification remain pending.
 Player-held leads use native connections, saved UUIDs and upstream slack/pull/snap thresholds; full mooring needs a global vanilla fence pre-interaction hook (including empty hands), vanilla mob leash-holder/transfer and empty-knot cleanup operations, knot unload versus removal detection, and native vessel velocity/buoyancy integration.
 Controlled cannon sweeps now identify ship hull and mast regions. Optional
 companion hull models are described below. Hull dimensions
@@ -216,10 +237,10 @@ hold-first ammo selection, hull/mast-specific ammo impacts, full block-impact pa
 ground cannons, sail banners, heraldry rendering, sails/hull repair,
 leashing, ship upgrades, dockyard jobs, dockyard ship construction, loot,
 sounds and animations remain.
-The release mounts cannons through dockyard work; field installation is a
-temporary shortcut until that system exists. Sail dyeing now uses the held-stack
+The release mounts cannons through dockyard work; the initial field installation
+shortcut has been removed. Sail dyeing now uses the held-stack
 actor interaction; field shields and staff banners now have separate parity slices.
-Hull damage, cannon mast damage, sinking and wreck drops are implemented; native damage callbacks lack the struck region for ordinary mast hits. Shield mitigation and sinking pose animations remain pending; live verification is pending.
+Hull damage, cannon mast damage, sinking and wreck drops are implemented. Native ordinary multipart damage now routes a struck mast to remaining canvas when sail damage is enabled, otherwise to the hull; own crew is rejected. Region-aware ABI and engine dependency are implemented; compilation, focused test execution, and live verification of this new path are pending. Sinking pose animations remain pending.
 
 ## December 1 static verification slice
 
@@ -1157,3 +1178,43 @@ attachment. The existing save and attachment rollback path is retained.
 Regression coverage checks the pending, vacant, connected and malformed
 states; CI and live verification remain pending. Fence mooring and exact
 holder loss detection still require host support.
+
+### Dockyard modification batches
+
+`DockyardBlockEntity.java:390-611,807-966` and `DockyardMenu.java` describe
+distinct modification rows, aggregate costs and duration, and persisted work.
+The stock menu binds its selection to the yard incarnation, dimension and ship
+UUID; it rechecks current rows and validates the complete plan before debiting
+any materials. Repairs are not mixed with modifications. The first saved step
+retains the legacy JSON keys and additional steps are saved alongside it.
+Completion applies the steps to one payload and at most one replacement for
+each named actor datum, clears the claim and retains refund intent in the yard
+in one guarded transaction. Each returned stack is then published using the
+existing journaled block-output operation; a rejected publication leaves the
+intent intact. Tests cover conflicting row selections, repeated cost
+aggregation, legacy save decoding and the persisted multi-step refund queue.
+Each fitting row now selects its own main-inventory slot. The final plan
+validates the live stack, reserves its exact preimage once and checks the
+combined count before any debit. A missing or out-of-range slot rejects the
+whole batch. Quick single-item fitting buttons still use the held slot.
+Lease expiry no longer lets a second yard replace a paid job while the
+original yard is unloaded or retains the matching unfinished service record.
+The original job can resume when its yard and actor load again; a malformed
+yard record fails closed. Exact three-participant crash recovery and live
+menu behavior remain unverified.
+
+### Idle NPC helm and repeated mooring clicks
+
+The release checks the actual driver seat before furling canvas
+(`Ship.java:743-770`, `Sailable.java:33-43`). A seated, eligible helm
+with an expired input frame now supplies neutral keys; it does not reuse
+old steering keys or furl canvas until the helm is absent.
+`Leashable.java:295-298` also consumes a repeated click on a moored
+fence during its ten-tick cast-off delay. The lead-item path now consumes
+that click instead of letting vanilla undo the knot. Empty-hand and
+shared mob/knot interactions remain incomplete.
+Restoring a saved mooring now verifies the knot occupies the exact saved
+post and snaps an overlong rope once that post loads, even if the host
+cannot recreate a knot beyond its attachment range. An unloaded post
+still preserves its saved rope. Knot removal versus unload remains a
+host limitation.

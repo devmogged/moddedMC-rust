@@ -2096,6 +2096,11 @@ fn tick_attack(
                 if let Some((uuid, hit, mercy)) = entities
                     .with_entity(world, id, |target| {
                         let uuid = MOBS.get()?.uuid(target)?;
+                        if !enemy(world, mob, target)
+                            || crate::abilities::village_defender(target.type_id())
+                        {
+                            return None;
+                        }
                         if electricity_immune(target) {
                             return Some((uuid, false, false));
                         }
@@ -2533,8 +2538,8 @@ fn beam_hit(
     damage: f32,
 ) -> Option<bool> {
     if !enemy(world, mob, target)
+        || crate::abilities::village_defender(target.type_id())
         || electricity_immune(target)
-        || !target.is_attackable().unwrap_or(true)
     {
         return None;
     }
@@ -3261,6 +3266,11 @@ fn rider_beam(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &State
     let max = std::array::from_fn(|i| from[i].max(to[i]) + radius);
     for id in entities.entities_in(world, min, max, mob.id()) {
         entities.with_entity(world, id, |target| {
+            // Only the ridden sweep checks attackable(); Java AI targets use
+            // isTargetValid and isAlly instead.
+            if target.is_attackable() != Some(true) {
+                return;
+            }
             beam_hit(
                 world,
                 mob,

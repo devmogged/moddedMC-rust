@@ -70,7 +70,29 @@ cmd item replace entity captain hotbar.0 with smallships:cannon 1
 await 15 Replaced a slot on captain with \[Ship cannon\]
 wait 1
 bot use-item main
+wait 1
+await-cmd 15 Found 1 matching item && clear captain smallships:cannon 0
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+wait 1
+cmd setblock 1024 300 1020 smallships:dockyard[facing=north]
+await 15 Changed the block at 1024, 300, 1020
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(0/4 cannons\)
+bot click-label Mount cannon 1
+await 15 \[bot\] chat: .*Ship service started\.
 await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+wait 12
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(1/4 cannons\)
+bot click-label Close
+cmd tp captain 1025.5 300.1 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
+wait 1
+bot use-entity interaction 1025.5 299.99 1024.3 main
+wait 1
+bot expect riding minecraft:interaction
+await 15 \[bot\] expect riding ok minecraft:interaction
 wait 1
 bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
@@ -149,16 +171,40 @@ bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
 # Occupy slots 1 and 2: the starboard volley now has two guns and port has one.
 wait 6
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+wait 1
 cmd item replace entity captain hotbar.0 with smallships:cannon 1
 await 15 Replaced a slot on captain with \[Ship cannon\]
 wait 1
-bot use-item main
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(1/4 cannons\)
+bot click-label Mount cannon 2
+await 15 \[bot\] chat: .*Ship service started\.
 await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+wait 12
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(2/4 cannons\)
+bot click-label Close
 cmd item replace entity captain hotbar.0 with smallships:cannon 1
 await 15 Replaced a slot on captain with \[Ship cannon\]
 wait 1
-bot use-item main
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(2/4 cannons\)
+bot click-label Mount cannon 3
+await 15 \[bot\] chat: .*Ship service started\.
 await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+wait 12
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(3/4 cannons\)
+bot click-label Close
+cmd tp captain 1025.5 300.1 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
+wait 1
+bot use-entity interaction 1025.5 299.99 1024.3 main
+wait 1
+bot expect riding minecraft:interaction
+await 15 \[bot\] expect riding ok minecraft:interaction
 cmd item replace entity captain hotbar.0 with smallships:cannon_ball 3
 await 15 Replaced a slot on captain with \[Cannon ball\]
 wait 1

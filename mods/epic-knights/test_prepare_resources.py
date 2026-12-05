@@ -18,6 +18,47 @@ spec.loader.exec_module(prepare)
 
 
 class PrepareResourcesTest(unittest.TestCase):
+    def test_pavise_assets_are_material_and_ordered_pattern_selectors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / "fixture.jar"
+            prefix = "assets/magistuarmory/textures/entity/"
+            with ZipFile(jar, "w") as archive:
+                for name in ("iron_pavese_pattern", "iron_pavese_nopattern", "pavese/base", "pavese/lion1"):
+                    archive.writestr(prefix + name + ".png", b"fixture")
+            with ZipFile(jar) as archive:
+                prepare.pavise_assets(archive, root)
+            assets = root / "assets/magistuarmory"
+            parts = json.loads((assets / "moddedmc/display_parts.json").read_text())
+            models = parts["pavise"]["model"]["models"]
+            self.assertEqual(len(models), 19)
+            self.assertEqual(models[0]["cases"][0]["when"], "iron")
+            geometry = json.loads((assets / "models/item/moddedmc/pavise/material_geometry.json").read_text())
+            # The 31x32 main plate uses texOffs(0, 0), 1-pixel depth.
+            # ModelPart.Cube and the placed renderer's Y/Z reversal select
+            # these exact texture islands; preserve the reversed down V.
+            plate = geometry["elements"][8]
+            self.assertEqual(plate["faces"]["east"]["uv"], [8, .25, 8.25, 8.25])
+            self.assertEqual(plate["faces"]["west"]["uv"], [0, .25, .25, 8.25])
+            self.assertEqual(plate["faces"]["up"]["uv"], [.25, 0, 8, .25])
+            self.assertEqual(plate["faces"]["down"]["uv"], [8, .25, 15.75, 0])
+            # The release mirrors only the first support cuboid.
+            mirrored, regular = geometry["elements"][9:11]
+            for face in ("north", "south", "up", "down"):
+                u0, v0, u1, v1 = regular["faces"][face]["uv"]
+                self.assertEqual(mirrored["faces"][face]["uv"], [u1, v0, u0, v1])
+            u0, v0, u1, v1 = regular["faces"]["west"]["uv"]
+            self.assertEqual(mirrored["faces"]["east"]["uv"], [u1, v0, u0, v1])
+            for index in range(1, 18):
+                selection = models[index + 1]
+                self.assertEqual(selection["index"], index)
+                lion = next(case["model"] for case in selection["cases"] if case["when"] == "lion1")
+                self.assertEqual(lion["tints"][0]["index"], index)
+                path = lion["model"].split(":")[1]
+                self.assertTrue((assets / "models" / (path + ".json")).is_file())
+                self.assertIn("pavise/assets/layers/" + str(index) + "/lion1", parts)
+            self.assertEqual((assets / "textures/block/moddedmc/pavise/patterns/lion1.png").read_bytes(), b"fixture")
+
     def test_banner_pattern_tag_uses_pattern_ids_not_item_ids(self):
         path = "data/magistuarmory/tags/banner_pattern/pattern_item/lion1.json"
         pattern = {"values": ["magistuarmory:lion1"]}
@@ -33,6 +74,26 @@ class PrepareResourcesTest(unittest.TestCase):
             ):
                 prepare.main(jar)
             self.assertEqual(json.loads((root / "resources" / path).read_text()), pattern)
+
+    def test_damage_registry_survives_disabled_item_profiles(self):
+        path = "data/magistuarmory/damage_type/additional.json"
+        tag_path = "data/minecraft/tags/damage_type/example.json"
+        definition = {"message_id": "additional", "exhaustion": 0.1, "scaling": "always"}
+        tag = {"values": ["magistuarmory:additional"]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / "fixture.jar"
+            with ZipFile(jar, "w") as archive:
+                archive.writestr(path, json.dumps(definition).encode("utf-8-sig"))
+                archive.writestr(tag_path, json.dumps(tag))
+            with patch.multiple(
+                prepare, ROOT=root, SHA1=hashlib.sha1(jar.read_bytes()).hexdigest()
+            ), patch.object(prepare, "registered_ids", return_value=set()), patch.object(
+                prepare, "add_heraldry"
+            ):
+                prepare.main(jar)
+            self.assertEqual(json.loads((root / "resources" / path).read_text()), definition)
+            self.assertEqual(json.loads((root / "resources" / tag_path).read_text()), tag)
 
     def test_empty_decoration_tag_removes_stale_generated_recipe(self):
         with tempfile.TemporaryDirectory() as directory:

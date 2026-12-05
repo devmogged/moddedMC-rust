@@ -155,6 +155,7 @@ impl Mod for Recruits {
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::MountedMobControl)?;
+        ai.require_extension(MobAiExtension::NavigationQueries)?;
         let mob_health = mobs::require_health()?;
         mob_health.require_attributes()?;
         let effects = effects::require()?;
@@ -228,6 +229,7 @@ impl Mod for Recruits {
             ai.replace_goals(reg, profile.id)?;
             ai::register(ai, reg, profile.id)?;
             ai.on_hurt(reg, profile.id, shield::hurt)?;
+            shield::register(reg, profile.id)?;
             mobs.on_death(reg, profile.id, units::died)?;
 
             if let Some(worksite) = profile.worksite {
