@@ -337,7 +337,7 @@ def main(jar, profiles=None):
     with ZipFile(jar) as archive:
         pavise_assets(archive, output)
         for entry in archive.namelist():
-            if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item|banner_pattern|tags/banner_pattern)/[a-z0-9_/]+\.json", entry):
+            if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item|banner_pattern|tags/banner_pattern|damage_type|tags/damage_type)/[a-z0-9_/]+\.json", entry):
                 continue
             data = json.loads(archive.read(entry))
             if "/tags/item/" in entry:
@@ -355,8 +355,8 @@ def main(jar, profiles=None):
                     continue
             elif "/loot_table/" in entry:
                 filter_loot(data, known)
-            # Pattern definitions and their tags refer to a separate registry.
-            elif "/banner_pattern/" not in entry and any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
+            # Pattern and damage definitions/tags use independent registries.
+            elif not any(registry in entry for registry in ("/banner_pattern/", "/damage_type/")) and any(s.startswith("magistuarmory:") and s not in known for s in strings(data)):
                 continue
             resources[entry] = data
     add_heraldry(resources, known)
@@ -410,7 +410,7 @@ def main(jar, profiles=None):
         dest = output / entry
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    for category in ("recipe", "loot_table", "tags/item"):
+    for category in ("recipe", "loot_table", "tags/item", "damage_type"):
         print(f"{category}: {sum('/' + category + '/' in name for name in resources)}")
 
 

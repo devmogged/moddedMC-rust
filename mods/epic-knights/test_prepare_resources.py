@@ -75,6 +75,26 @@ class PrepareResourcesTest(unittest.TestCase):
                 prepare.main(jar)
             self.assertEqual(json.loads((root / "resources" / path).read_text()), pattern)
 
+    def test_damage_registry_survives_disabled_item_profiles(self):
+        path = "data/magistuarmory/damage_type/additional.json"
+        tag_path = "data/minecraft/tags/damage_type/example.json"
+        definition = {"message_id": "additional", "exhaustion": 0.1, "scaling": "always"}
+        tag = {"values": ["magistuarmory:additional"]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = root / "fixture.jar"
+            with ZipFile(jar, "w") as archive:
+                archive.writestr(path, json.dumps(definition).encode("utf-8-sig"))
+                archive.writestr(tag_path, json.dumps(tag))
+            with patch.multiple(
+                prepare, ROOT=root, SHA1=hashlib.sha1(jar.read_bytes()).hexdigest()
+            ), patch.object(prepare, "registered_ids", return_value=set()), patch.object(
+                prepare, "add_heraldry"
+            ):
+                prepare.main(jar)
+            self.assertEqual(json.loads((root / "resources" / path).read_text()), definition)
+            self.assertEqual(json.loads((root / "resources" / tag_path).read_text()), tag)
+
     def test_empty_decoration_tag_removes_stale_generated_recipe(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

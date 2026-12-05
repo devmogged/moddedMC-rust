@@ -28,6 +28,9 @@ custom recipes. The default-profile importer emits 453 recipes (including
 the three native finishers), eight loot tables and 41 item tags (including
 local aliases). It also retains the 18 banner pattern definitions and their
 18 tags; the engine resolves them through the synchronized banner registry.
+The four release damage-type definitions are imported independently of item
+profiles. This preserves their registry identities for future separate-hit
+combat handling; importing the definitions alone does not implement it.
 The 32 merchant offers are registered natively rather than imported.
 
 The release does not ship advancement definitions or armor set bonuses.
