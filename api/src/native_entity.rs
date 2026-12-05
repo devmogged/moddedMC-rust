@@ -232,6 +232,15 @@ impl Actor<'_> {
         unsafe { (table.switch_seat)(self.raw, passenger_id, seat) }
     }
 
+    /// Install one policy for each configured seat, or pass an empty slice to clear them.
+    pub fn set_seat_policies(self, policies: &[SeatPolicy]) -> bool {
+        let Some(table) = RIDING.get() else {
+            return false;
+        };
+        // SAFETY: the actor and the policy array are borrowed for the call.
+        unsafe { (table.seat_policies)(self.raw, policies.as_ptr(), policies.len()) }
+    }
+
     /// Set one exact dismount offset per seat, or clear the override with an empty slice.
     pub fn set_seat_dismounts(self, offsets: &[[f64; 3]]) -> bool {
         let Some(table) = SEATS.get() else {
@@ -292,6 +301,9 @@ static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
 static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> = OnceLock::new();
 static ITEM_SPAWN: OnceLock<&'static abi::NativeEntitiesV1ItemSpawn> = OnceLock::new();
+static RIDING: OnceLock<&'static abi::NativeEntitiesV1Riding> = OnceLock::new();
+
+pub use abi::{SeatPolicy, seat_rider};
 static ITEM_SPAWN_CALLBACK: OnceLock<OnItemSpawn> = OnceLock::new();
 
 /// Plan a replacement using the exact saved stack, including its count and components.
@@ -609,6 +621,13 @@ impl Actors {
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = SEATS.set(table);
         Ok(())
+    }
+
+    pub fn require_seat_policies(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the complete published extension size is checked by require_interface.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = RIDING.set(table);
+        self.require_seats()
     }
 
     /// Read the exact click in either an actor event or held-item use callback.

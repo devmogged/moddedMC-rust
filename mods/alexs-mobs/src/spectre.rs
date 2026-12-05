@@ -338,8 +338,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     carry(world, mob, &mut s, &mut motion, v.position);
-    // shortcut: the living-mob SDK exposes gravity and velocity, but not
-    // Entity.noPhysics; the carrier still collides with terrain.
+    if let Ok(physics) = mobs::require_physics() {
+        physics.set_no_physics(mob, true);
+    }
     orient(mob, motion);
     s.save(mob);
 }

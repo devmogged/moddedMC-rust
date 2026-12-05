@@ -212,6 +212,7 @@ pub enum MobAiExtension {
     /// Add goals to native mobs and use their movement, aggression and sensing.
     VanillaGoals,
     MountedMobControl,
+    NavigationQueries,
 }
 
 #[derive(Clone, Copy)]
@@ -366,6 +367,10 @@ impl MobAi {
             MobAiExtension::MountedMobControl => (
                 std::mem::offset_of!(abi::MobAiV1, prepare_horse),
                 "moddedmc:mob_ai.mounted_mob_control",
+            ),
+            MobAiExtension::NavigationQueries => (
+                std::mem::offset_of!(abi::MobAiV1, navigation_reaches),
+                "moddedmc:mob_ai.navigation_queries",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -696,6 +701,42 @@ impl MobAi {
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).replace_goals).read())(reg.reg, s(kind))
         })
+    }
+
+    /// Native walk-target preference and path malus. Negative malus marks unsuitable cells.
+    pub fn navigation_score(
+        self,
+        mob: Entity<'_>,
+        pos: crate::Pos,
+    ) -> Option<abi::NavigationScore> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, navigation_score))?;
+        let mut score = abi::NavigationScore::default();
+        // SAFETY: the field is size checked and the entity and output are borrowed.
+        unsafe { ((&raw const (*api).navigation_score).read())(mob.raw(), pos, &raw mut score) }
+            .then_some(score)
+    }
+
+    /// Test a fresh native path without changing the current destination or path.
+    /// Distance is the accepted error for an incomplete path. None means unavailable.
+    pub fn navigation_reaches(
+        self,
+        mob: Entity<'_>,
+        target: [f64; 3],
+        distance: f32,
+    ) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, navigation_reaches))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        match unsafe {
+            ((&raw const (*api).navigation_reaches).read())(mob.raw(), abi::Vec3(target), distance)
+        } {
+            1 => Some(true),
+            0 => Some(false),
+            _ => None,
+        }
     }
 
     /// Path to `target` at `speed` times the movement speed.

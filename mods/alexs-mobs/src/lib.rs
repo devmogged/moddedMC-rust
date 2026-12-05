@@ -110,6 +110,7 @@ mod straddler;
 mod straddlite;
 mod stradpole;
 mod sugar_glider;
+mod sunbird;
 mod tasmanian_devil;
 mod tendon_whip;
 mod terrapin;
@@ -478,6 +479,9 @@ fn gazelle_tick(mob: Entity<'_>) {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if key == sunbird::FLY {
+        return sunbird::goal(phase, world, mob);
+    }
     if blobfish::owns(key) {
         return blobfish::goal(phase, key, world, mob);
     }
@@ -1182,7 +1186,9 @@ impl Mod for AlexsMobs {
         mobs.require_extension(MobsExtension::AgeAndBreeding)?;
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
         mobs::require_lifecycle()?;
+        mobs::require_physics()?;
         mob_ai::require_goal_control()?;
+        moddedmc_api::world_points::require()?;
         moddedmc_api::interaction::require()?
             .require_extension(moddedmc_api::interaction::InteractionExtension::MobUse)?;
         moddedmc_api::interaction::require()?
@@ -1191,6 +1197,7 @@ impl Mod for AlexsMobs {
         let ai = mob_ai::require()?;
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
+        ai.require_extension(MobAiExtension::NavigationQueries)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
@@ -1353,6 +1360,14 @@ impl Mod for AlexsMobs {
         froststalker::register(reg)?;
         shoebill::register(reg)?;
         alligator_snapping_turtle::register(reg)?;
+        let physics = mobs::require_physics().map_err(missing)?;
+        for kind in [
+            pack6a::SUNBIRD,
+            pack6a::SHARK,
+            alligator_snapping_turtle::KIND,
+        ] {
+            physics.configure(reg, kind, travel_override)?;
+        }
         mantis_shrimp::register(reg)?;
         mudskipper::register(reg)?;
         guster::register(reg)?;
@@ -1592,6 +1607,18 @@ impl Mod for AlexsMobs {
 }
 
 moddedmc_api::export_mod!(AlexsMobs);
+
+fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
+    let Ok(mobs) = mobs::require() else {
+        return false;
+    };
+    match mobs.kind(mob) {
+        Some(pack6a::SUNBIRD) => sunbird::travel(world, mob, input),
+        Some(pack6a::SHARK) => pack6a_combat::shark_travel(mob, input),
+        Some(alligator_snapping_turtle::KIND) => alligator_snapping_turtle::travel(mob, input),
+        _ => false,
+    }
+}
 
 #[cfg(test)]
 mod tests {

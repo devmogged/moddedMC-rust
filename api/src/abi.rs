@@ -5241,6 +5241,38 @@ pub struct MobLifecycleV1 {
         unsafe extern "C" fn(entity: EntityRef, attribute: Str, out: *mut f64) -> bool,
 }
 
+/// A complete travel step. True means the callback performed movement itself.
+pub type MobTravelOverrideFn = unsafe extern "C" fn(WorldRef, EntityRef, Vec3) -> bool;
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MobPose {
+    Standing,
+    Crouching,
+    Swimming,
+    FallFlying,
+    Sitting,
+}
+
+#[repr(C)]
+pub struct MobLifecycleV1Physics {
+    pub base: MobLifecycleV1,
+    pub configure_physics: unsafe extern "C" fn(Reg, Str, MobTravelOverrideFn) -> i32,
+    pub set_pose: unsafe extern "C" fn(EntityRef, u8) -> bool,
+    pub set_no_physics: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    pub move_relative: unsafe extern "C" fn(EntityRef, Vec3, f64) -> bool,
+    pub block_slipperiness: unsafe extern "C" fn(WorldRef, Pos) -> f32,
+    pub travel_state: unsafe extern "C" fn(EntityRef, *mut MobTravelState) -> bool,
+}
+
+/// Live movement-controller state at the native travel stage.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MobTravelState {
+    pub speed: f32,
+    pub jumping: bool,
+}
+
 /// Vanilla `Input` bits, as the client sends them.
 pub const PLAYER_INPUT_FORWARD: i32 = 1;
 pub const PLAYER_INPUT_BACKWARD: i32 = 2;
@@ -5262,6 +5294,16 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLifecycleV1, name), 24);
         assert_eq!(offset_of!(MobLifecycleV1, attribute_base), 32);
         assert_eq!(std::mem::size_of::<MobLifecycleV1>(), 40);
+        assert_eq!(offset_of!(MobLifecycleV1Physics, base), 0);
+        assert_eq!(offset_of!(MobLifecycleV1Physics, configure_physics), 40);
+        assert_eq!(offset_of!(MobLifecycleV1Physics, set_pose), 48);
+        assert_eq!(offset_of!(MobLifecycleV1Physics, set_no_physics), 56);
+        assert_eq!(offset_of!(MobLifecycleV1Physics, move_relative), 64);
+        assert_eq!(offset_of!(MobLifecycleV1Physics, block_slipperiness), 72);
+        assert_eq!(offset_of!(MobLifecycleV1Physics, travel_state), 80);
+        assert_eq!(std::mem::size_of::<MobLifecycleV1Physics>(), 88);
+        assert_eq!(offset_of!(MobTravelState, jumping), 4);
+        assert_eq!(std::mem::size_of::<MobTravelState>(), 8);
     }
 
     #[test]
@@ -5515,6 +5557,17 @@ pub struct MobAiV1 {
     pub add_spawn_goal: unsafe extern "C" fn(EntityRef, *const GoalDefinition) -> bool,
     /// Tame and saddle a living adult horse for the given owner UUID (nil for unowned).
     pub prepare_horse: unsafe extern "C" fn(EntityRef, *const [u8; 16]) -> bool,
+    /// Native walk-target preference and traversability at a loaded block.
+    pub navigation_score: unsafe extern "C" fn(EntityRef, Pos, *mut NavigationScore) -> bool,
+    /// Read-only path search: 1 reached, 0 unreachable, -1 unavailable.
+    pub navigation_reaches: unsafe extern "C" fn(EntityRef, Vec3, f32) -> i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NavigationScore {
+    pub preference: f32,
+    pub malus: f32,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -5569,7 +5622,10 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, can_see), 176);
         assert_eq!(offset_of!(MobAiV1, add_spawn_goal), 184);
         assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
-        assert_eq!(size_of::<MobAiV1>(), 200);
+        assert_eq!(offset_of!(MobAiV1, navigation_score), 200);
+        assert_eq!(offset_of!(MobAiV1, navigation_reaches), 208);
+        assert_eq!(size_of::<MobAiV1>(), 216);
+        assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
         assert_eq!(offset_of!(GoalDefinition, controls), 28);
         assert_eq!(offset_of!(GoalDefinition, callback), 32);
@@ -5859,6 +5915,33 @@ pub struct NativeEntitiesV1ItemSpawn {
     pub on_item_spawn: unsafe extern "C" fn(Reg, f32, f32, bool, NativeActorItemSpawnFn) -> i32,
 }
 
+pub mod seat_rider {
+    pub const PLAYER: u8 = 1;
+    pub const LIVING: u8 = 2;
+    pub const EQUINE: u8 = 4;
+    pub const OTHER: u8 = 8;
+    pub const ALL: u8 = PLAYER | LIVING | EQUINE | OTHER;
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct SeatPolicy {
+    /// The accepted rider classes. Equines also belong to LIVING.
+    pub allowed: u8,
+    /// Rider classes whose yaw moves by the same delta as the vehicle.
+    pub rotate: u8,
+    /// Look up and down the seat column for a floor before the exact fallback point.
+    pub floor_search: bool,
+    /// Maximum yaw away from the vehicle in either direction, 180 for no clamp.
+    pub yaw_limit: f32,
+}
+
+#[repr(C)]
+pub struct NativeEntitiesV1Riding {
+    pub base: NativeEntitiesV1ItemSpawn,
+    pub seat_policies: unsafe extern "C" fn(EntityRef, *const SeatPolicy, usize) -> bool,
+}
+
 #[test]
 fn native_entities_journaled_spawn_layout() {
     assert_eq!(
@@ -5870,6 +5953,13 @@ fn native_entities_journaled_spawn_layout() {
         size_of::<NativeEntitiesV1JournaledData>()
     );
     assert_eq!(std::mem::offset_of!(NativeEntitiesV1ItemSpawn, base), 0);
+    assert_eq!(std::mem::offset_of!(NativeEntitiesV1Riding, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(NativeEntitiesV1Riding, seat_policies),
+        size_of::<NativeEntitiesV1ItemSpawn>()
+    );
+    assert_eq!(std::mem::offset_of!(SeatPolicy, yaw_limit), 4);
+    assert_eq!(size_of::<SeatPolicy>(), 8);
     assert_eq!(
         std::mem::offset_of!(NativeEntitiesV1ItemSpawn, on_item_spawn),
         size_of::<NativeEntitiesV1JournaledSpawn>()
@@ -6301,6 +6391,44 @@ fn player_death_v1_layout() {
 pub const SERVICES: &str = "moddedmc:services";
 
 /// Queries the active generator without loading or generating chunks.
+pub const WORLD_POINTS: &str = "moddedmc:world_points";
+
+/// A consecutive run of beam blocks starting at the base of this section.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BeaconBeamSection {
+    pub rgb: u32,
+    pub height: u32,
+}
+
+#[repr(C)]
+pub struct WorldPointsV1 {
+    pub size: usize,
+    pub points: unsafe extern "C" fn(
+        WorldRef,
+        Str,
+        Pos,
+        u32,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, Pos),
+    ) -> bool,
+    pub beacon_beam: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, BeaconBeamSection),
+    ) -> bool,
+}
+
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(offset_of!(WorldPointsV1, size) == 0);
+    assert!(offset_of!(WorldPointsV1, points) == size_of::<usize>());
+    assert!(offset_of!(WorldPointsV1, beacon_beam) == 2 * size_of::<usize>());
+    assert!(size_of::<WorldPointsV1>() == 3 * size_of::<usize>());
+    assert!(size_of::<BeaconBeamSection>() == 8);
+};
+
 pub const WORLDGEN_LOOKUP: &str = "moddedmc:worldgen_lookup";
 
 #[repr(C)]

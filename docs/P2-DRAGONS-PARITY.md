@@ -25,6 +25,11 @@ The JAR contains 3,781 files, including 1,712 compiled classes. The full member 
 
 ## Gameplay
 
+Stegonaut, Atroxiia and Varasuchus use the native side dismount search with
+live widths, rider handedness and pose clearance. The mounted flight controller
+for Cindervane, Raevyx and Ignivorus now owns displacement and velocity during
+air travel. Native block contacts still run after the move.
+
 The seven internal advancement icon items from ModItems are registered separately from the 101 player-facing creative entries. Their original models are used with the asset pack; the asset-free build uses vanilla icon models.
 
 The companion exposes the eight released rider keybinds through a generic

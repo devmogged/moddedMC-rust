@@ -67,40 +67,74 @@ type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1ItemSpawn = abi::NativeEntitiesV1ItemSpawn {
-    base: abi::NativeEntitiesV1JournaledSpawn {
-        base: abi::NativeEntitiesV1JournaledData {
-            base: abi::NativeEntitiesV1DamageDetails {
-                base: abi::NativeEntitiesV1Combat {
-                    base: abi::NativeEntitiesV1Seats {
-                        visual: abi::NativeEntitiesV1Visual {
-                            base: abi::NativeEntitiesV1 {
-                                size: size_of::<abi::NativeEntitiesV1ItemSpawn>(),
-                                register: stage,
-                                spawn,
-                                data,
-                                set_data,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1Riding = abi::NativeEntitiesV1Riding {
+    base: abi::NativeEntitiesV1ItemSpawn {
+        base: abi::NativeEntitiesV1JournaledSpawn {
+            base: abi::NativeEntitiesV1JournaledData {
+                base: abi::NativeEntitiesV1DamageDetails {
+                    base: abi::NativeEntitiesV1Combat {
+                        base: abi::NativeEntitiesV1Seats {
+                            visual: abi::NativeEntitiesV1Visual {
+                                base: abi::NativeEntitiesV1 {
+                                    size: size_of::<abi::NativeEntitiesV1Riding>(),
+                                    register: stage,
+                                    spawn,
+                                    data,
+                                    set_data,
+                                },
+                                player_profile: crate::actor_visual::player_profile,
+                                show_sleeping: crate::actor_visual::show_sleeping,
                             },
-                            player_profile: crate::actor_visual::player_profile,
-                            show_sleeping: crate::actor_visual::show_sleeping,
+                            configure_seats,
+                            mount_seat,
+                            passenger_seat,
+                            switch_seat,
+                            seat_dismounts,
+                            clicked_hit,
                         },
-                        configure_seats,
-                        mount_seat,
-                        passenger_seat,
-                        switch_seat,
-                        seat_dismounts,
-                        clicked_hit,
+                        on_damage,
                     },
-                    on_damage,
+                    on_damage_details,
                 },
-                on_damage_details,
+                set_data_journaled: crate::player_transactions::set_actor_data_journaled,
             },
-            set_data_journaled: crate::player_transactions::set_actor_data_journaled,
+            spawn_journaled: crate::player_transactions::spawn_journaled,
         },
-        spawn_journaled: crate::player_transactions::spawn_journaled,
+        on_item_spawn,
     },
-    on_item_spawn,
+    seat_policies,
 };
+
+unsafe extern "C" fn seat_policies(
+    raw: abi::EntityRef,
+    entries: *const abi::SeatPolicy,
+    count: usize,
+) -> bool {
+    // SAFETY: the actor is borrowed for the call.
+    let Some(carrier) = (unsafe { content::entity(raw) }).and_then(seated_carrier) else {
+        return false;
+    };
+    if count > 64 || (count != 0 && entries.is_null()) {
+        return false;
+    }
+    let entries = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller supplies count readable seat policies.
+        unsafe { std::slice::from_raw_parts(entries, count) }
+    };
+    carrier.entity.set_seat_policies(
+        entries
+            .iter()
+            .map(|policy| pumpkin_core::entity::riding_policy::SeatPolicy {
+                allowed: policy.allowed,
+                rotate: policy.rotate,
+                floor_search: policy.floor_search,
+                yaw_limit: policy.yaw_limit,
+            })
+            .collect(),
+    )
+}
 
 type ClickedHit = Option<(i32, [f64; 3])>;
 thread_local! {

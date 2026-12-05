@@ -465,15 +465,15 @@ Do not report any tests run until their actual output is inspected.
   hold/return anchor. Ground wandering samples up to ten horizontal offsets
   within the source's 10-block search range, with a one-block step allowance.
   It checks sturdy ground, dry collision-free feet and head cells, and
-  navigation acceptance before choosing a destination; unavailable cells
-  are rejected. Native water contact expands the search to 32 blocks
+  the navigator's zero-malus requirement. It ranks candidates using native
+  walk-target preference and probes the winning path before starting travel. Native water contact expands the search to 32 blocks
   horizontally, samples elevations up to 16 blocks away and raises the
   leash to 150 blocks. If no dry candidate is reachable, the search permits
   water-filled cells over sturdy ground; collisions, lava and unknown cells
   still fail closed. The 20-block land leash and 200–249-tick cadence remain
   intact. This is a conservative approximation to the source's LandRandomPos
   and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`);
-  vanilla path-malus scoring, unsupported swimming destinations and captain
+  unsupported swimming destinations and captain
   sailing remain unimplemented.
   Wander starts and continues only without a living loaded combat target or
   with one strictly within squared distance 300 of the recruit

@@ -72,6 +72,86 @@ unsafe extern "C" fn lifecycle_travel(
     })
 }
 
+#[derive(Clone, Copy)]
+pub struct MobPhysics(&'static abi::MobLifecycleV1Physics);
+
+pub use abi::MobPose;
+
+pub type TravelOverride = fn(World<'_>, Entity<'_>, [f64; 3]) -> bool;
+static MOB_PHYSICS: OnceLock<TravelOverride> = OnceLock::new();
+
+pub fn require_physics() -> Result<MobPhysics, InterfaceUnavailable> {
+    // SAFETY: this is the size-checked extension to the published table.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobPhysics)
+}
+
+unsafe extern "C" fn travel_override(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    input: abi::Vec3,
+) -> bool {
+    guard("mob travel override", false, || {
+        let (Some(callback), Some(world), Some(mob)) = (
+            MOB_PHYSICS.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) else {
+            return false;
+        };
+        callback(world, mob, input.0)
+    })
+}
+
+impl MobPhysics {
+    /// Provide the complete movement step for a registered kind. Returning false
+    /// falls back to the configured travel input handler or the native carrier.
+    pub fn configure(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        callback: TravelOverride,
+    ) -> Result<(), RegistrationError> {
+        if !std::ptr::fn_addr_eq(*MOB_PHYSICS.get_or_init(|| callback), callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the registration and identifier are borrowed. The trampoline is static.
+        RegistrationError::from_code(unsafe {
+            (self.0.configure_physics)(reg.reg, s(kind), travel_override)
+        })
+    }
+
+    /// Set the native pose independently of its travel and gravity policies.
+    pub fn set_pose(self, mob: Entity<'_>, pose: MobPose) -> bool {
+        // SAFETY: the mob is borrowed for this call.
+        unsafe { (self.0.set_pose)(mob.raw(), pose as u8) }
+    }
+
+    /// Enable or disable native movement collision for this mod mob.
+    pub fn set_no_physics(self, mob: Entity<'_>, enabled: bool) -> bool {
+        // SAFETY: the mob is borrowed for this call.
+        unsafe { (self.0.set_no_physics)(mob.raw(), enabled) }
+    }
+
+    /// Add yaw-relative input to velocity using vanilla input normalization.
+    pub fn move_relative(self, mob: Entity<'_>, input: [f64; 3], speed: f64) -> bool {
+        // SAFETY: the mob is borrowed for this call.
+        unsafe { (self.0.move_relative)(mob.raw(), abi::Vec3(input), speed) }
+    }
+
+    pub fn block_slipperiness(self, world: World<'_>, pos: crate::Pos) -> Option<f32> {
+        // SAFETY: the world is borrowed for this call.
+        let value = unsafe { (self.0.block_slipperiness)(world.raw(), pos) };
+        value.is_finite().then_some(value)
+    }
+
+    /// Read the current movement-control speed and native jump flag.
+    pub fn travel_state(self, mob: Entity<'_>) -> Option<abi::MobTravelState> {
+        let mut state = abi::MobTravelState::default();
+        // SAFETY: the entity and output are borrowed for the call.
+        unsafe { (self.0.travel_state)(mob.raw(), &raw mut state) }.then_some(state)
+    }
+}
+
 impl MobLifecycle {
     /// Configure a mob type staged by this mod. Each callback is shared among the
     /// types in this library; it can inspect the mob's kind to dispatch.
