@@ -1,0 +1,98 @@
+# Select a suspended strand directly with a Frogport, place it, and send an
+# exact addressed package through the selected straight-chain point.
+seed 1795489417605656088
+area -5 145 -5 11 155 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 11 149 8 minecraft:smooth_stone
+cmd fill -5 150 -5 11 155 8 minecraft:air
+cmd setblock 0 149 0 create:creative_motor[facing=up]
+cmd setblock 0 150 0 create:chain_conveyor
+cmd setblock 6 150 0 create:chain_conveyor
+tick 20
+cmd kinetics 0 149 0 64
+tick 20
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_chain 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":30}
+client wait_chunks
+client look_at {"pos":[0.5,150.375,0.9]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[6.5,150,2.5],"yaw":180,"pitch":30}
+client look_at {"pos":[6.5,150.375,0.9]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 0 150 0 Connections
+expect block data:.*6, 0, 0
+cmd kinetics 6 150 0
+expect create:chain_conveyor.*Speed=64
+cmd kinetics 0 149 0 0
+tick 20
+cmd kinetics 6 150 0
+expect create:chain_conveyor.*Speed=0
+cmd fill 2 149 -1 3 149 0 minecraft:air
+cmd item replace entity TestClient hotbar.0 with create:package_frogport
+client camera {"pos":[3.5,150,4.5],"yaw":180,"pitch":21}
+client look_at {"pos":[3.5,150.375,1.217]}
+client assert_pick {"expected":null}
+client-step 8 use {"ticks":1}
+client screenshot {"name":"chain-target-selected"}
+client camera {"pos":[3.5,150,3.8],"yaw":180,"pitch":45}
+client look_at {"pos":[3.5,150,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,2]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 3 150 2 Target
+expect block data:.*connection: \[I; 6, 0, 0\].*type: "create:chain_conveyor"
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect Found no elements matching
+cmd setblock 3 149 2 minecraft:chest
+cmd data merge block 3 150 2 {AddressFilter:"ClientDepot"}
+cmd item replace entity TestClient hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"ClientDepot",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:17}}]}}]
+client camera {"pos":[2.5,150,4.5],"yaw":180,"pitch":21}
+client look_at {"pos":[2.5,150.375,1.217]}
+client assert_pick {"expected":null}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 0 150 0 TravellingPackages
+expect block data:.*ClientDepot.*count: 17.*minecraft:diamond
+cmd clear TestClient create:cardboard_package_12x12 0
+expect No items were found
+client screenshot {"name":"chain-target-pending-package"}
+client disconnect
+restart
+cmd time set noon
+cmd weather clear
+client reconnect
+client wait_resource_pack
+client camera {"pos":[3.5,150,5.5],"yaw":180,"pitch":13}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 3 150 2 Target
+expect block data:.*connection: \[I; 6, 0, 0\].*type: "create:chain_conveyor"
+cmd data get block 0 150 0 TravellingPackages
+expect block data:.*ClientDepot.*count: 17.*minecraft:diamond
+cmd kinetics 0 149 0
+expect create:creative_motor.*Speed=0
+cmd kinetics 0 149 0 64
+expect create:creative_motor.*Speed=64
+tick 20
+cmd kinetics 6 150 0
+expect create:chain_conveyor.*Speed=64
+client-step 120 wait_ticks {"ticks":120}
+cmd data get block 3 149 2 Items
+expect block data:.*ClientDepot.*count: 17.*minecraft:diamond
+cmd data get block 0 150 0 TravellingPackages
+expect block data:.*Packages: \[\]
+client screenshot {"name":"chain-target-delivered"}
+client assert_no_render_errors
+stop

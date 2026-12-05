@@ -528,6 +528,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   and reciprocal original link survive restart. Both screenshots inspected:
   the connection and insufficient-chain action bars and held counts are visible.
   Report: `run/70-chain-cost-client-v1.json`.
+  Actual-client `tests/client/create-logistics-chain-target.txt` passes 92/92
+  on the same archive, DLL and server. Direct Frogport air-use selects
+  chain position 1.9771198 on the reciprocal six-block span; the actual
+  placement consumes the port item. A 17-diamond ClientDepot package enters
+  the stopped span at position 0.9771198, persists with the selected target
+  across restart, and arrives once in the destination chest at 64 RPM.
+  All three screenshots inspected: selection action bar, textured Frogport and
+  removed package visible; the suspended package is dark at floor level.
+  Report: `run/70-chain-target-client-v2.json`. The first run failed because
+  the restarted motor was not registered when commanded; the passing run
+  adds a live tick window and verifies both endpoint speeds before delivery.
   Real-client skyhook rendering,
   third-party rideable-item dispatch and branch selection live checks remain
   pending. Direct package removal now uses the clipped native use ray (#622)

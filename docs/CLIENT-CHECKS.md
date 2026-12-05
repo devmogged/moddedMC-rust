@@ -375,7 +375,12 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   the straight segment. Send an addressed package from each direction after
   reversing the motor; confirm the target and delivered items survive restart.
   Direct selection of the rendered mid-span chain is server-side scenario
-  verified; check selection feedback and the displayed point in the real client.
+  verified. The [actual-client straight-target fixture](../tests/client/create-logistics-chain-target.txt)
+  passes 92/92: direct air-use selection and survival placement, exact target
+  and package retained across restart, and 17 diamonds delivered in one
+  addressed package after the motor resumes. Three captures inspected; the
+  selection action bar and Frogport appear, with the suspended package dark at
+  floor level. Reversal, exact selection overlay and animation remain separate.
   Put a chest under the sending Frogport with an ordinary item, a package
   addressed to that port and a package for the remote port. Only the remote
   package should leave, and only while the conveyor runs. Replace the chest
