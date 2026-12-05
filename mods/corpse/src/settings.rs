@@ -16,6 +16,7 @@ pub struct Settings {
     pub access: AccessPolicy,
     pub show_equipment: bool,
     pub fall_into_void: bool,
+    pub lava_damage: bool,
     pub history_days: i32,
 }
 
@@ -29,6 +30,7 @@ impl Default for Settings {
             },
             show_equipment: true,
             fall_into_void: false,
+            lava_damage: false,
             history_days: -1,
         }
     }
@@ -104,7 +106,8 @@ impl Settings {
             }
             ("corpse.access", "only_owner") => self.access.only_owner = value.parse().ok()?,
             ("corpse.access", "skeleton") => self.access.skeleton_public = value.parse().ok()?,
-            ("corpse", "lie_on_face" | "lava_damage") => {
+            ("corpse", "lava_damage") => self.lava_damage = value.parse().ok()?,
+            ("corpse", "lie_on_face") => {
                 if value.parse::<bool>().ok()? {
                     moddedmc_api::warn(&format!(
                         "Corpse setting {section}.{key} is pending on this server."

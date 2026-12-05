@@ -20,6 +20,7 @@ use moddedmc_api::{
     commands::{self, Argument, Branch, Commands, Node},
     content::{self, Content, ContentEvent, World},
     entities::{self, Entities, EntitiesExtension, EntityChange, SET_MOTION},
+    fluid_world::{self, FluidGeometry},
     inventory_menu::{self, Actions, MenuKind},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, Actor, ActorKind, Actors, Event, Model, Phase, SleepingVisual, Spawn},
@@ -27,6 +28,7 @@ use moddedmc_api::{
     player_death::{self, Death, PlayerDeaths},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
+    tags::{self, Tags},
 };
 use serde::Deserialize;
 
@@ -60,6 +62,7 @@ struct Interfaces {
     stacks: ItemStacks,
     archive_drops: ArchiveDrops,
     archive_discard: ArchiveDiscard,
+    fire: Option<FireDamage>,
 }
 
 #[derive(Clone, Copy)]
@@ -75,7 +78,19 @@ static INTERFACES: OnceLock<Interfaces> = OnceLock::new();
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static ARCHIVE_LOCK: Mutex<()> = Mutex::new(());
 static SPILLING: LazyLock<Mutex<HashSet<[u8; 16]>>> = LazyLock::new(Mutex::default);
-type Expiring = HashMap<usize, HashMap<[u8; 16], i64>>;
+#[derive(Clone, Copy)]
+struct Removal {
+    id: i64,
+    forced: bool,
+}
+
+#[derive(Clone, Copy)]
+struct FireDamage {
+    tags: Tags,
+    fluid: FluidGeometry,
+}
+
+type Expiring = HashMap<usize, HashMap<[u8; 16], Removal>>;
 static EXPIRING: LazyLock<Mutex<Expiring>> = LazyLock::new(Mutex::default);
 static INVENTORY_REVISION: AtomicU64 = AtomicU64::new(0);
 type EmptyCache = HashMap<[u8; 16], (u64, bool)>;
@@ -92,6 +107,15 @@ impl Mod for Corpse {
         mobs.require_extension(MobsExtension::Taming)?;
         let actors = native_entity::require()?;
         actors.require_visual()?;
+        let fire = if settings().lava_damage {
+            actors.require_damage_details()?;
+            Some(FireDamage {
+                tags: tags::require()?,
+                fluid: fluid_world::require_geometry()?,
+            })
+        } else {
+            None
+        };
         let _ = INTERFACES.set(Interfaces {
             content: content::require()?,
             actors,
@@ -107,8 +131,8 @@ impl Mod for Corpse {
             stacks: stacks::require()?,
             archive_drops: block_output::require_archive_drops()?,
             archive_discard: block_output::require_archive_discard()?,
+            fire,
         });
-        settings();
         Ok(())
     }
 
@@ -119,6 +143,9 @@ impl Mod for Corpse {
         let key = interfaces.saved.register(registry, "deaths")?;
         let preview_key = interfaces.saved.register(registry, "history_preview")?;
         let actor = interfaces.actors.register(registry, actor_event)?;
+        if interfaces.fire.is_some() {
+            interfaces.actors.on_damage(registry, on_damage)?;
+        }
         let menu = interfaces
             .menus
             .menus()
@@ -489,8 +516,13 @@ fn actor_event(event: Event<'_>) -> bool {
             remember_position(runtime, &event, id);
         }
         Phase::Tick => {
-            if advance_motion(event.actor, event.world) {
-                event.actor.entity.discard();
+            if runtime
+                .interfaces
+                .fire
+                .is_some_and(|fire| fire.touches_lava(event.world, event.actor.entity))
+                || advance_motion(event.actor, event.world)
+            {
+                queue_removal(event.world, event.actor.uuid, Removal { id, forced: true });
                 return true;
             }
             let was_skeleton = life.age_ticks >= policy.skeleton_after;
@@ -501,12 +533,7 @@ fn actor_event(event: Event<'_>) -> bool {
             event.actor.set_data(&actor_data(id, life));
             if result.remove {
                 // Archive discard is admitted only during the serial content tick.
-                EXPIRING
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .entry(event.world.id())
-                    .or_default()
-                    .insert(event.actor.uuid, id);
+                queue_removal(event.world, event.actor.uuid, Removal { id, forced: false });
             }
             if result.is_skeleton != was_skeleton {
                 let grave =
@@ -756,6 +783,76 @@ impl Drop for Spill {
     }
 }
 
+fn queue_removal(world: World<'_>, uuid: [u8; 16], removal: Removal) {
+    EXPIRING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(world.id())
+        .or_default()
+        .entry(uuid)
+        .and_modify(|existing| existing.forced |= removal.forced)
+        .or_insert(removal);
+}
+
+fn on_damage(event: native_entity::DamageEvent<'_>) -> bool {
+    let Some(runtime) = RUNTIME.get() else {
+        return false;
+    };
+    let Some(fire) = runtime.interfaces.fire else {
+        return false;
+    };
+    if event.amount < 2.0
+        || !event
+            .registry_key
+            .is_some_and(|kind| fire.tags.contains("damage_type", "minecraft:is_fire", kind))
+    {
+        return false;
+    }
+    let (Some(uuid), Some(data)) = (
+        runtime.interfaces.mobs.uuid(event.actor),
+        runtime.interfaces.actors.data(event.actor),
+    ) else {
+        return false;
+    };
+    let Some(id) = data
+        .get(..8)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(i64::from_le_bytes)
+    else {
+        return false;
+    };
+    queue_removal(event.world, uuid, Removal { id, forced: true });
+    true
+}
+
+impl FireDamage {
+    fn touches_lava(self, world: World<'_>, entity: entities::Entity<'_>) -> bool {
+        let Some(body) = entity.body() else {
+            return false;
+        };
+        let min = body.min.map(|value| value + 0.001);
+        let max = body.max.map(|value| value - 0.001);
+        for x in min[0].floor() as i32..max[0].ceil() as i32 {
+            for y in min[1].floor() as i32..max[1].ceil() as i32 {
+                for z in min[2].floor() as i32..max[2].ceil() as i32 {
+                    let pos = Pos { x, y, z };
+                    if world
+                        .fluid_id(pos)
+                        .is_some_and(|id| self.tags.contains("fluid", "minecraft:lava", &id))
+                        && self
+                            .fluid
+                            .heights(world, pos)
+                            .is_some_and(|height| f64::from(y) + f64::from(height.height) >= min[1])
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+}
+
 fn expire_queued(runtime: Runtime, world: World<'_>) {
     let queued = EXPIRING
         .lock()
@@ -764,7 +861,7 @@ fn expire_queued(runtime: Runtime, world: World<'_>) {
     let (Some(queued), Some(dimension)) = (queued, world.dimension_id()) else {
         return;
     };
-    for (uuid, id) in queued {
+    for (uuid, removal) in queued {
         let Some(entity_id) = runtime.interfaces.mobs.by_uuid(world, &uuid) else {
             continue;
         };
@@ -772,7 +869,10 @@ fn expire_queued(runtime: Runtime, world: World<'_>) {
             .interfaces
             .entities
             .with_entity(world, entity_id, |entity| {
-                expire(runtime, world, dimension, entity, uuid, id);
+                let retired = expire(runtime, world, dimension, entity, uuid, removal);
+                if removal.forced && retired != Some(true) {
+                    queue_removal(world, uuid, removal);
+                }
             });
     }
 }
@@ -783,8 +883,8 @@ fn expire(
     dimension: &str,
     entity: entities::Entity<'_>,
     uuid: [u8; 16],
-    id: i64,
-) -> Option<()> {
+    removal: Removal,
+) -> Option<bool> {
     if runtime.interfaces.mobs.uuid(entity)? != uuid {
         return None;
     }
@@ -793,12 +893,12 @@ fn expire(
     let saved = runtime.interfaces.saved;
     let expected = saved.read(&world, runtime.key)?;
     let mut replacement: Archive = fastnbt::from_bytes(&expected).ok()?;
-    let grave = replacement.get_mut(id).filter(|grave| {
+    let grave = replacement.get_mut(removal.id).filter(|grave| {
         grave.present && grave.dimension == dimension && grave.uuid() == Some(uuid)
     })?;
     // An empty timer can be queued right before a player refills the corpse.
     // Only a still-active force timer may release items from that corpse.
-    if !grave.is_empty() && !force_expiry(runtime, entity) {
+    if !grave.is_empty() && !removal.forced && !force_expiry(runtime, entity) {
         return None;
     }
     let stacks = grave.take_expiry_drops();
@@ -841,7 +941,7 @@ fn expire(
     if applied {
         INVENTORY_REVISION.fetch_add(1, Ordering::Release);
     }
-    applied.then_some(())
+    applied.then_some(retire)
 }
 
 fn force_expiry(runtime: Runtime, entity: entities::Entity<'_>) -> bool {
