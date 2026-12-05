@@ -456,6 +456,8 @@ pub const COMMAND_ENTITIES: u32 = 4;
 pub const COMMAND_PLAYER: u32 = 5;
 pub const COMMAND_PLAYERS: u32 = 6;
 pub const COMMAND_FLOAT: u32 = 7;
+pub const COMMAND_WORD: u32 = 8;
+pub const COMMAND_UUID: u32 = 9;
 
 pub type CommandEntityVisit = unsafe extern "C" fn(*mut c_void, WorldRef, EntityRef, Str);
 
@@ -498,7 +500,7 @@ pub struct CommandsV1 {
     pub integer: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut i32) -> bool,
     /// Send feedback, respecting the command source's feedback settings.
     pub feedback: unsafe extern "C" fn(source: *const c_void, message: Str),
-    /// Copy a parsed quotable string through the sink.
+    /// Copy a parsed string or word through the sink.
     pub string: unsafe extern "C" fn(source: *const c_void, name: Str, out: Sink) -> bool,
     /// Resolve a selector using its declared kind and visit borrowed entities and names.
     pub select: unsafe extern "C" fn(
@@ -526,6 +528,19 @@ pub struct CommandsV1 {
         count: usize,
     ) -> i32,
     pub float: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut f32) -> bool,
+    /// Register a tree with word and UUID arguments and an optional executable root.
+    pub add_tree: unsafe extern "C" fn(
+        reg: Reg,
+        name: Str,
+        description: Str,
+        op_level: u8,
+        root_executable: bool,
+        root_tag: u64,
+        nodes: *const CommandBranch,
+        count: usize,
+    ) -> i32,
+    /// Read a parsed UUID in network byte order.
+    pub uuid: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut [u8; 16]) -> bool,
 }
 
 pub type StopCallback = unsafe extern "C" fn();
@@ -684,7 +699,9 @@ mod layout {
         assert_eq!(offset_of!(CommandsV1, failure), 56);
         assert_eq!(offset_of!(CommandsV1, add_branches), 64);
         assert_eq!(offset_of!(CommandsV1, float), 72);
-        assert!(size_of::<CommandsV1>() >= 80);
+        assert_eq!(offset_of!(CommandsV1, add_tree), 80);
+        assert_eq!(offset_of!(CommandsV1, uuid), 88);
+        assert_eq!(size_of::<CommandsV1>(), 96);
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
@@ -927,7 +944,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, discard_villager), 712);
         assert_eq!(offset_of!(EntitiesV1, burning_raid_banner), 720);
         assert_eq!(offset_of!(EntitiesV1, is_pickable), 728);
-        assert_eq!(size_of::<EntitiesV1>(), 736);
+        assert_eq!(offset_of!(EntitiesV1, player_permission_level), 736);
+        assert_eq!(offset_of!(EntitiesV1, player_is_listed_operator), 744);
+        assert_eq!(size_of::<EntitiesV1>(), 752);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2565,6 +2584,10 @@ pub struct EntitiesV1 {
     pub burning_raid_banner: unsafe extern "C" fn(EntityRef) -> bool,
     /// Native hit selection eligibility, including nonliving entities; excludes spectators.
     pub is_pickable: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Live numeric permission level (0 through 4), or -1 if unavailable.
+    pub player_permission_level: unsafe extern "C" fn(player: PlayerRef) -> i32,
+    /// Operator-list membership (1 or 0), or -1 if unavailable.
+    pub player_is_listed_operator: unsafe extern "C" fn(player: PlayerRef) -> i32,
 }
 
 #[repr(C)]

@@ -20,6 +20,8 @@ pub enum Argument {
     Integer { min: i32, max: i32 },
     Float { min: f32, max: f32 },
     String,
+    Word,
+    Uuid,
     Entity,
     Entities,
     Player,
@@ -52,6 +54,8 @@ impl Node<'_> {
                 max.to_bits() as i32,
             ),
             Argument::String => (abi::COMMAND_STRING, 0, 0),
+            Argument::Word => (abi::COMMAND_WORD, 0, 0),
+            Argument::Uuid => (abi::COMMAND_UUID, 0, 0),
             Argument::Entity => (abi::COMMAND_ENTITY, 0, 0),
             Argument::Entities => (abi::COMMAND_ENTITIES, 0, 0),
             Argument::Player => (abi::COMMAND_PLAYER, 0, 0),
@@ -69,7 +73,26 @@ impl Node<'_> {
     }
 }
 
+impl Branch<'_> {
+    fn encode(&self) -> abi::CommandBranch {
+        abi::CommandBranch {
+            node: self.node.encode(),
+            op_level: self.op_level,
+        }
+    }
+}
+
 impl Commands {
+    pub fn require_tree(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CommandsV1, uuid))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::COMMANDS,
+                version: 1,
+            })
+    }
+
     pub fn require_branches(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::CommandsV1, float))
@@ -98,10 +121,12 @@ impl Commands {
         op_level: u8,
         nodes: &[Node<'_>],
     ) -> Result<(), RegistrationError> {
-        if nodes
-            .iter()
-            .any(|node| matches!(node.argument, Argument::Float { .. }))
-        {
+        if nodes.iter().any(|node| {
+            matches!(
+                node.argument,
+                Argument::Float { .. } | Argument::Word | Argument::Uuid
+            )
+        }) {
             return Err(RegistrationError::InvalidDefinition);
         }
         let nodes: Vec<_> = nodes.iter().map(Node::encode).collect();
@@ -130,13 +155,13 @@ impl Commands {
             .0
             .upto(offset_of!(abi::CommandsV1, add_branches))
             .ok_or(RegistrationError::InvalidDefinition)?;
-        let nodes: Vec<_> = branches
+        if branches
             .iter()
-            .map(|branch| abi::CommandBranch {
-                node: branch.node.encode(),
-                op_level: branch.op_level,
-            })
-            .collect();
+            .any(|branch| matches!(branch.node.argument, Argument::Word | Argument::Uuid))
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let nodes: Vec<_> = branches.iter().map(Branch::encode).collect();
         // SAFETY: checked field; registration and all node data are valid for this call.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).add_branches).read())(
@@ -148,6 +173,43 @@ impl Commands {
                 nodes.len(),
             )
         })
+    }
+
+    /// Register a typed tree whose root directly invokes the optional callback tag.
+    pub fn add_tree(
+        self,
+        registry: &mut Registry<'_>,
+        name: &str,
+        description: &str,
+        op_level: u8,
+        root_tag: Option<u64>,
+        branches: &[Branch<'_>],
+    ) -> Result<(), RegistrationError> {
+        self.require_tree()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        let nodes: Vec<_> = branches.iter().map(Branch::encode).collect();
+        // SAFETY: the full extension was checked and definitions are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).add_tree).read())(
+                registry.reg,
+                s(name),
+                s(description),
+                op_level,
+                root_tag.is_some(),
+                root_tag.unwrap_or_default(),
+                nodes.as_ptr(),
+                nodes.len(),
+            )
+        })
+    }
+
+    /// Return the bytes of a parsed UUID in network byte order.
+    pub fn uuid(self, command: &Command<'_>, name: &str) -> Option<[u8; 16]> {
+        let api = self.0.upto(offset_of!(abi::CommandsV1, uuid))?;
+        let mut out = [0; 16];
+        // SAFETY: checked field, live source, borrowed name and output slot.
+        unsafe { ((&raw const (*api).uuid).read())(command.source, s(name), &raw mut out) }
+            .then_some(out)
     }
 
     pub fn float(self, command: &Command<'_>, name: &str) -> Option<f32> {
@@ -260,6 +322,26 @@ unsafe extern "C" fn visit<F: FnMut(World<'_>, Entity<'_>, &str)>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tree_extension_requires_complete_prefix() {
+        let legacy = Commands(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::CommandsV1, add_tree),
+        });
+        assert!(legacy.require_branches().is_ok());
+        assert!(legacy.require_tree().is_err());
+        let truncated = Commands(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::CommandsV1>() - 1,
+        });
+        assert!(truncated.require_tree().is_err());
+        let complete = Commands(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: size_of::<abi::CommandsV1>(),
+        });
+        assert!(complete.require_tree().is_ok());
+    }
 
     #[test]
     fn branch_extension_requires_complete_prefix() {
