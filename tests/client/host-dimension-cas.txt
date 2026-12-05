@@ -23,6 +23,7 @@ client-step 20 wait_ticks {"ticks":20}
 client open_screen {"screen":"chat"}
 client type_text {"text":"/dim_send"}
 client-step 20 screen_key {"key":"enter"}
+tick 1
 expect dimension CAS tag=1 passed=true
 cmd data get block 1600 100 1600 Stock.count
 expect block data: 8$
@@ -31,6 +32,7 @@ expect block data: 22$
 client open_screen {"screen":"chat"}
 client type_text {"text":"/dim_return"}
 client-step 20 screen_key {"key":"enter"}
+tick 1
 expect dimension CAS tag=2 passed=true
 cmd data get block 1600 100 1600 Stock.count
 expect block data: 10$
@@ -39,6 +41,7 @@ expect block data: 20$
 client open_screen {"screen":"chat"}
 client type_text {"text":"/dim_deposit"}
 client-step 20 screen_key {"key":"enter"}
+tick 1
 expect dimension CAS tag=7 passed=true
 cmd execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
 expect block data: 22$
@@ -52,6 +55,7 @@ client close_screen
 client open_screen {"screen":"chat"}
 client type_text {"text":"/dim_withdraw"}
 client-step 20 screen_key {"key":"enter"}
+tick 1
 expect dimension CAS tag=8 passed=true
 cmd execute in minecraft:the_nether run data get block 1600 100 1600 Stock.count
 expect block data: 20$
