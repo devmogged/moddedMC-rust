@@ -27,6 +27,8 @@ client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Light level"}
 client screenshot {"name":"new-age-light-value-outline","hide_hud":false}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
 client assert_no_render_errors
 client disconnect
 stop
