@@ -140,8 +140,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   does not read windMaxSpeedInfluence or use the legacy paddling modifier
   for propulsion; actual oar factors are hull-specific. Cruising collision
   pushes living targets and applies the configured forward-only damage,
-  excluding crew and respecting team and player damage rules. Non-player
-  helm policy accepts an externally mounted, configured NPC in the actual
+  excluding crew and respecting team and player damage rules.
+  Cruising knockback inherits the resolved hull displacement (including vertical
+  and lateral motion), as in the release's addition to ship movement.
+  Non-player helm policy accepts an externally mounted, configured NPC in the actual
   helm seat and reads its host-submitted control frame. Disallowed riders are
   removed, including the release's known vanilla WaterAnimal types, and other
   passenger seats never acquire control. The policy uses registered mob IDs

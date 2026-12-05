@@ -933,6 +933,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 );
                 (step.motion, step.intermediate_sail)
             };
+            let mut hull_motion = [0.; 3];
             if let Some(view) = view {
                 clear_breakthrough(api, event.world, actor.entity, &ship, view.position);
                 let impulse = damage::take_ram_impulse(id);
@@ -985,6 +986,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 }
                 if allowed != [0.; 3] {
                     actor.entity.move_by(allowed);
+                    hull_motion = allowed;
                 }
                 if blocked {
                     if leashed {
@@ -1026,7 +1028,14 @@ fn actor_event(event: Event<'_>) -> bool {
                 damage::publish_regions(api, actor.entity, &ship);
             }
             if ship.wreck.afloat() {
-                damage::cruising_collision(api, event.world, actor.entity, &ship, driver);
+                damage::cruising_collision(
+                    api,
+                    event.world,
+                    actor.entity,
+                    &ship,
+                    driver,
+                    hull_motion,
+                );
                 if let Some(view) = actor.entity.view() {
                     let [x, y, z] = view.position;
                     if cruising_swim(ship.speed, water(event.world, [x, y - 0.25, z])) {

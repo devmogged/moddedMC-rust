@@ -639,12 +639,15 @@ fn is_crew(api: &Interfaces, world: World<'_>, actor: Entity<'_>, owner: Entity<
     false
 }
 
-fn collision_motion(speed: f64, yaw: f32, offset: [f64; 2]) -> [f64; 3] {
+fn collision_motion(speed: f64, hull_motion: [f64; 3], offset: [f64; 2]) -> [f64; 3] {
     let [x, z] = offset;
     let distance_squared = (x * x + z * z).max(0.1);
-    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
     let push = (1. + speed * 1.1) / distance_squared;
-    [-sin * speed + x * push, 0., cos * speed + z * push]
+    [
+        hull_motion[0] + x * push,
+        hull_motion[1],
+        hull_motion[2] + z * push,
+    ]
 }
 
 fn collision_damage(speed: f64, modifier: f64) -> f32 {
@@ -663,12 +666,13 @@ pub(crate) fn cruising_collision(
     actor: Entity<'_>,
     ship: &Ship,
     driver: Option<i32>,
+    hull_motion: [f64; 3],
 ) {
     let config = config::get();
     if !config.ship_general_collision_knock_back || ship.speed.abs() <= f64::from(0.085_f32) {
         return;
     }
-    let (Some(body), Some(view)) = (actor.body(), actor.view()) else {
+    let Some(body) = actor.body() else {
         return;
     };
     let min = [body.min[0] - 2.25, body.min[1] - 3.25, body.min[2] - 2.25];
@@ -686,10 +690,10 @@ pub(crate) fn cruising_collision(
             }
             let motion = collision_motion(
                 ship.speed,
-                view.yaw,
+                hull_motion,
                 [
-                    target_view.position[0] - view.position[0],
-                    target_view.position[2] - view.position[2],
+                    target_view.position[0] - (body.min[0] + body.max[0]) * 0.5,
+                    target_view.position[2] - (body.min[2] + body.max[2]) * 0.5,
                 ],
             );
             entity.change(&EntityChange {
@@ -1416,8 +1420,9 @@ mod tests {
         assert_eq!(collision_damage(0.08, 7.5), 0.);
         assert_eq!(collision_damage(0.3, 0.), 0.);
         assert!((collision_damage(0.3, 7.5) - 2.25).abs() < 1e-6);
-        let motion = collision_motion(0.2, 0., [2., 0.]);
+        let motion = collision_motion(0.2, [0., 0.1, 0.2], [2., 0.]);
         assert!((motion[0] - 0.61).abs() < 1e-9);
+        assert!((motion[1] - 0.1).abs() < 1e-9);
         assert!((motion[2] - 0.2).abs() < 1e-9);
     }
 
