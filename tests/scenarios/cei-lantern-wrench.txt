@@ -1,0 +1,51 @@
+# Fabric CEI 2.5.4 ExperienceLanternBlock inherits WrenchableDirectionalBlock.
+# A perpendicular click rotates clockwise around the face axis; a parallel click is a no-op.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1029.5 103 1028.5
+await-cmd 30 Test passed && execute if loaded 1020 99 1020 if loaded 1034 110 1032
+cmd fill 1020 100 1020 1034 110 1032 minecraft:air
+cmd fill 1020 99 1020 1034 99 1032 minecraft:stone
+cmd tp tester 1029.5 100 1022.5
+cmd gamemode survival tester
+cmd clear tester
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+cmd setblock 1029 100 1024 create_enchantment_industry:experience_lantern[facing=up,light=0]
+cmd data merge block 1029 100 1024 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:750}}}]}
+await-cmd 5 Test passed && execute if block 1029 100 1024 create_enchantment_industry:experience_lantern[facing=up,light=11]
+bot use 1029 100 1024 up main 0.5 1.0 0.5
+wait 0.5
+await-cmd 5 Test passed && execute if block 1029 100 1024 create_enchantment_industry:experience_lantern[facing=up,light=11]
+bot use 1029 100 1024 north main 0.5 0.5 0.25
+await-cmd 5 Test passed && execute if block 1029 100 1024 create_enchantment_industry:experience_lantern[facing=east,light=11]
+await-cmd 5 block data: 750$ && data get block 1029 100 1024 Tanks[0].TankContent.Fluid.amount
+bot use 1029 100 1024 up main 0.5 1.0 0.5
+await-cmd 5 Test passed && execute if block 1029 100 1024 create_enchantment_industry:experience_lantern[facing=south,light=11]
+await-cmd 5 block data: 750$ && data get block 1029 100 1024 Tanks[0].TankContent.Fluid.amount
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1029.5 100 1022.5
+await-cmd 5 Test passed && execute if block 1029 100 1024 create_enchantment_industry:experience_lantern[facing=south,light=11]
+await-cmd 5 block data: 750$ && data get block 1029 100 1024 Tanks[0].TankContent.Fluid.amount
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 1029 100 1024 north main 0.5 0.5 0.25
+wait 0.5
+bot input none
+await-cmd 5 Test passed && execute if block 1029 100 1024 minecraft:air
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:experience_lantern 0
+await-cmd 5 Found 1 matching item && clear tester create:wrench 0
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed
+bot quit
+stop
