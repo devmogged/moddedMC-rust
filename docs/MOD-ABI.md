@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-105 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+106 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -195,6 +195,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mob_target_veto` | v1 | `register` |
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `ready_for_shearing`, `on_spawn_context`, `spawn_with_reason` |
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
+| `moddedmc:named_projectiles` | v1 | `register`, `spawn` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
@@ -205,7 +206,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
 | `moddedmc:private_mesh` | v1 | `show` |
-| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
+| `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
@@ -1096,6 +1097,44 @@ spawn_ownerless_controlled). Require it with `projectile_world::require()`.
 - `spawn_ownerless_controlled(world, kind, position, velocity)` is the existing
   controlled projectile lease path without a shooter. Returns -1 on failure.
   Owned spawn semantics are unchanged.
+
+Version 2 preserves the v1 prefix and adds `spawn_controlled_arrow`. The
+caller supplies the complete saved ammunition and optional weapon stack;
+empty ammunition means an ordinary arrow. Spectral ammunition selects the
+native spectral entity and tipped ammunition retains native potion metadata.
+The host copies one item from each supplied stack, disallows pickup, and
+sets the normal controlled lease. The caller owns ammunition debit, damage,
+movement and impact admission. Require with `projectile_world::require_context()`.
+`arrow_stacks(arrow, sink)` reads the original saved ammunition and optional
+weapon from any native arrow, including ordinary vanilla shots. Sink key 0
+is the ammunition, key 1 is the weapon when present. `arrow_post_hurt`
+applies the native tipped, spectral and registered ammunition effects to a
+living target in the same world after the mod has accepted and applied its
+own damage. Requires a live controlled arrow; never call it for a canceled
+or rejected hit. It does not repeat base damage or discard the projectile.
+
+`block_impact(projectile, block, point)` dispatches native block-specific
+projectile effects and the land game event after an accepted non-border
+controlled sweep contact. The projectile must still have a live lease and
+be at the reported contact point. Use only once for an accepted contact
+when the sweep itself did not apply block effects.
+
+The pre-world interface `moddedmc:named_projectiles` v1 registers server-side
+projectile factories backed by the calling mod's existing native actor
+callback. Require it with `projectile_world::require_named()`; register
+each namespaced ID after registering the actor kind. IDs must be unique
+and may not use the vanilla namespace. Width and height are finite values
+in 0.001–16 blocks. Failed mod registrations do not publish staged types.
+
+`NamedProjectiles::spawn` takes the registered ID, world, non-nil UUID,
+position and bounded mod-owned payload. An empty payload invokes the
+registered `ProjectileFactory::default_payload` callback; an explicit
+payload preserves launch-specific state. Both paths require a loaded
+chunk and use the registered geometry. The actor's owner, payload and
+named ID are persisted through the ordinary native actor save path.
+`/summon <id> [pos]` and `/execute summon <id>` use the ownerless factory
+default. Raw summon NBT, named-type selector predicates and custom
+client-side entity registry/rendering are not provided by this table.
 
 The pre-world interface `moddedmc:block_physics` v1 appends
 `set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table
