@@ -361,7 +361,7 @@ fn notify_owner(world: World<'_>, mob: Entity<'_>, owner: Option<[u8; 16]>, mess
     let Some(id) = mobs.by_uuid(world, &owner) else {
         return;
     };
-    let name = mobs.name(mob).unwrap_or_else(|| "Recruit".to_owned());
+    let name = mob.display_name().unwrap_or_else(|| "Recruit".to_owned());
     let _ = entities.with_entity(world, id, |player| {
         mobs.message(player, &format!("{name}: {message}"), false)
     });
