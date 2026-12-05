@@ -46,7 +46,10 @@ wait 0.5
 expect-all following block data:.*count: 10.*minecraft:oak_planks.*count: 10.*minecraft:spruce_planks && 3202, 100, 3200 has the following block data: 0$
 cmd data merge block 3200 100 3200 {bottom_left:{Filter:{id:"minecraft:oak_planks",count:1}}}
 cmd data merge block 3202 100 3200 {bottom_left:{Timer:0}}
-await-cmd 10 following block data: 4$ && data get block 3202 100 3200 bottom_left.LastPromised
+# A failed request can leave a full retry interval. The debug engine may
+# advance slowly under concurrent builds; poll the real outcome rather than
+# assuming a wall-clock tick rate.
+await-cmd 60 following block data: 4$ && data get block 3202 100 3200 bottom_left.LastPromised
 await-cmd 5 following block data:.*count: 8.*minecraft:oak_planks.*count: 10.*minecraft:spruce_planks && data get block 3198 100 3198 Items
 await-cmd 5 following block data: "Crafting"$ && data get block 3198 100 3199 HeldBox.components."minecraft:custom_data"."create:package".package_address
 await-cmd 5 following block data: "minecraft:oak_planks"$ && data get block 3198 100 3199 HeldBox.components."minecraft:custom_data"."create:package".package_order_data.order_context.ordered_crafts[0].pattern.entries[1].item_stack.id

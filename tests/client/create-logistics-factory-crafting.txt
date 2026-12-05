@@ -25,6 +25,9 @@ client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Factory Gauge"}
 client screenshot {"name":"factory-crafting-before"}
+# Vanilla dialog warning and body precede the first action in focus order.
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
 client screen_key {"key":"tab"}
 client-step 8 screen_key {"key":"enter"}
 cmd data get block 0 150 0 bottom_left.RecipeOutput
@@ -56,6 +59,8 @@ expect following block data: 4$
 cmd data get block 0 150 0 bottom_left.Craft[4].id
 expect following block data: "minecraft:oak_planks"$
 client screenshot {"name":"factory-crafting-restarted"}
+client screen_key {"key":"tab"}
+client screen_key {"key":"tab"}
 client screen_key {"key":"tab"}
 client-step 8 screen_key {"key":"enter"}
 cmd data get block 0 150 0 bottom_left.Craft
