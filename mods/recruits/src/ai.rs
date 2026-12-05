@@ -2236,6 +2236,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 .is_multiple_of(100)
         {
             factions::sync_recruit_team(world, mob, &state);
+            crate::unit_counts::observe(world, mob, &state);
         }
     }
     if key == GUARD_TARGET

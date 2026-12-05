@@ -341,9 +341,11 @@ holds at most five players (including the leader). Set
 `FactionCreationCost`, `MaxPlayersInFaction` (0 means unlimited),
 `ShouldFactionManagingBeAllowed`, `ShouldFactionEditingBeAllowed`,
 `GlobalTeamSetting` and `GlobalTeamFriendlyFireSetting` in the mod's
-configuration. NPC caps are recorded by `MaxNPCsInFaction`,
-`MaxRecruitsForPlayer` and `unit-limit <number>`, but are not enforced
-without an unloaded-entity ownership ledger.
+configuration. NPC caps are enforced by `MaxNPCsInFaction`,
+`MaxRecruitsForPlayer` and `unit-limit <number>`. The save-global ownership
+ledger retains recruits across chunk unloading. Existing saves register their
+previously owned recruits as those entities load; operators can correct the
+stored counts via `/recruits admin unitsManager` and `factionManager`.
 
 On startup, Recruits also applies the global friendly-fire and friendly-invisibility
 settings to all existing native scoreboard teams, as in the Java release.

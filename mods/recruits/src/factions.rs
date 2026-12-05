@@ -904,7 +904,7 @@ pub(crate) fn command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
                     let id = state.team_of(uuid).ok_or("You have no faction")?;
                     let team = &state.teams[id];
                     return Ok(format!(
-                        "{}: members [{}]; requests [{}]; leader {}; unit color {}; team color {}; configured unit limits: faction {}, member {} (not enforced)",
+                        "{}: members [{}]; requests [{}]; leader {}; unit color {}; team color {}; configured unit limits: faction {}, member {}",
                         team.display_name,
                         team.members
                             .iter()
@@ -1008,6 +1008,8 @@ pub(crate) fn register_admin(nodes: &mut Vec<Node<'static>>, root: u32) {
                 ("getLeader", 0, &["Faction"][..]),
                 ("setLeader", 1, &["Faction", "Player"][..]),
                 ("delete", 2, &["Faction"][..]),
+                ("getNPCCount", 6, &["Faction"][..]),
+                ("setNPCCount", 7, &["Faction", "Amount"][..]),
             ][..],
         ),
         (
@@ -1041,7 +1043,7 @@ pub(crate) fn register_admin(nodes: &mut Vec<Node<'static>>, root: u32) {
                     name: arg,
                     argument: match arg {
                         "Player" => Argument::Player,
-                        "Minutes" => Argument::Integer {
+                        "Minutes" | "Amount" => Argument::Integer {
                             min: 0,
                             max: i32::MAX,
                         },
@@ -1056,7 +1058,7 @@ pub(crate) fn register_admin(nodes: &mut Vec<Node<'static>>, root: u32) {
 }
 
 pub(crate) fn handles_admin(tag: u64) -> bool {
-    (ADMIN_BASE..ADMIN_BASE + 6).contains(&tag)
+    (ADMIN_BASE..ADMIN_BASE + 8).contains(&tag)
 }
 
 struct AdminRequest<'a> {
@@ -1207,6 +1209,25 @@ pub(crate) fn admin_command(tag: u64, cmd: Command<'_>, commands: Commands) -> i
             let data = DATA.get().ok_or("Faction storage unavailable")?;
             let key = *KEY.get().ok_or("Faction storage unavailable")?;
             let mut state = decode(data.read(&world, key).as_deref())?;
+            if matches!(tag - ADMIN_BASE, 6 | 7) {
+                let id = faction
+                    .as_deref()
+                    .filter(|id| state.teams.contains_key(*id))
+                    .ok_or("Unknown faction")?;
+                let amount = if tag == ADMIN_BASE + 7 {
+                    Some(
+                        commands
+                            .integer(&cmd, "Amount")
+                            .and_then(|n| u32::try_from(n).ok())
+                            .ok_or("Invalid amount")?,
+                    )
+                } else {
+                    None
+                };
+                let count = crate::unit_counts::faction_count(world, &state, id, amount)
+                    .ok_or("Unit accounting unavailable")?;
+                return Ok(format!("{id} has {count} recruits"));
+            }
             let (message, changed) = administer(
                 &mut state,
                 AdminRequest {

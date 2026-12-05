@@ -27,6 +27,7 @@ mod ranged;
 mod routes;
 pub mod shield;
 mod special;
+mod unit_counts;
 pub mod units;
 mod upkeep;
 mod villages;
@@ -168,6 +169,7 @@ impl Mod for Recruits {
         commands.require_selectors()?;
         commands.require_branches()?;
         units::initialize()?;
+        unit_counts::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
         factions::initialize()?;
@@ -296,6 +298,7 @@ impl Mod for Recruits {
         })?;
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
         factions::register(reg, *commands)?;
+        unit_counts::register(reg)?;
         claim_commands::register(reg, *commands)?;
         let mut nodes = Vec::new();
         for (index, name) in ORDERS.iter().enumerate() {
@@ -519,6 +522,7 @@ impl Mod for Recruits {
         noble::register_admin(&mut nodes, admin);
         factions::register_admin(&mut nodes, admin);
         claim_commands::register_admin(&mut nodes, admin);
+        unit_counts::register_admin(&mut nodes, admin);
         let teleport = nodes.len() as u32;
         nodes.extend([
             Node {
@@ -553,6 +557,11 @@ impl Mod for Recruits {
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if matches!(tag, unit_counts::ADMIN_GET | unit_counts::ADMIN_SET) {
+            return COMMANDS.get().map_or(0, |commands| {
+                unit_counts::admin_command(tag, command, *commands)
+            });
+        }
         if tag == units::ADMIN_TELEPORT {
             return COMMANDS
                 .get()

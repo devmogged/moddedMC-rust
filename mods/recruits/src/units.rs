@@ -117,10 +117,15 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
                 let Some(mut state) = read_state(mob) else {
                     return false;
                 };
+                let previous = state.clone();
                 if mob.flags() & ENTITY_ALIVE == 0
                     || !state.transfer(owner, recipient_uuid)
                     || !write_state(mob, &state)
                 {
+                    return false;
+                }
+                if !crate::unit_counts::transition(world, mob, &state) {
+                    let _ = write_state(mob, &previous);
                     return false;
                 }
                 clear_movement_target(world, mob);
@@ -1137,6 +1142,10 @@ fn disband_with_faction(
         if !released || !write_state(mob, &dismissed) {
             return false;
         }
+        if !crate::unit_counts::transition(world, mob, &dismissed) {
+            let _ = write_state(mob, state);
+            return false;
+        }
         crate::factions::sync_recruit_team(world, mob, &dismissed);
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
@@ -1158,6 +1167,7 @@ fn disband_with_faction(
         return false;
     };
     if mob.discard() {
+        crate::unit_counts::forget(world, mob);
         crate::factions::remove_recruit_holder(world, mob);
         ai::clear(mob.id());
         if let Some(stacks) = STACKS.get() {
@@ -1232,6 +1242,7 @@ pub(crate) fn tick_payment(
             crate::config::NoPaymentAction::Despawn => {
                 removed = mob.discard();
                 if removed {
+                    crate::unit_counts::forget(world, mob);
                     crate::factions::remove_recruit_holder(world, mob);
                     ai::clear(mob.id());
                 }
@@ -1299,6 +1310,10 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         );
         return BlockUseResult::Success;
     };
+    if !crate::unit_counts::can_hire(ctx.world, owner) {
+        notify(Some(player), "Recruit limit reached");
+        return BlockUseResult::Success;
+    }
     if !convert_villager(ctx.world, class, owner, source_id, source, None) {
         notify(
             Some(player),
@@ -1360,7 +1375,10 @@ pub(crate) fn convert_villager(
         })
         .unwrap_or(false);
     if !removed {
-        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
+        let _ = entities.with_entity(world, new_id, |mob| {
+            crate::unit_counts::forget(world, mob);
+            mob.discard()
+        });
         return false;
     }
     true
@@ -1402,6 +1420,7 @@ pub(crate) fn spawn_hired(
                 && sync_equipment_attributes(mob, state)
                 && mobs.make_persistent(mob)
                 && custom_name.is_none_or(|name| mob.set_custom_name(name) == Some(true))
+                && crate::unit_counts::transition(world, mob, state)
         })
         .unwrap_or(false);
     if !initialized {
@@ -1747,6 +1766,12 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             }
             return UseResult::Fail;
         }
+        if !crate::unit_counts::transition(ctx.world, mob, &state) {
+            let _ = write_state(mob, &previous);
+            let _ = sync_equipment_attributes(mob, &previous);
+            notify(Some(player), "Recruit limit reached");
+            return UseResult::Success;
+        }
         if !ctx.creative && cost != 0 {
             ctx.stack.shrink(cost);
         }
@@ -2048,6 +2073,7 @@ fn death_inventory_drops_enabled(entity_drops: Option<bool>) -> bool {
 /// Recover material inventories of a conscripted vanilla villager if the
 /// recruit dies. The former villager is not restored alive after NPC death.
 pub fn died(world: World<'_>, mob: Entity<'_>) {
+    crate::unit_counts::forget(world, mob);
     crate::factions::remove_recruit_holder(world, mob);
     crate::chunk_loading::release(mob);
     if mob.vehicle().is_some() {
