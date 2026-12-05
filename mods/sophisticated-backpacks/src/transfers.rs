@@ -1171,7 +1171,28 @@ pub(super) fn tick(world: World<'_>, host: &Host) {
     }
 }
 
-fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<(u64, usize, u8)>> {
+#[derive(Clone, Copy)]
+struct MagnetJob {
+    bag: u64,
+    slot: usize,
+    range: u8,
+    items: bool,
+    xp: bool,
+}
+
+fn magnet_job(bag: &Bag, id: u64, slot: usize) -> Option<MagnetJob> {
+    let items = magnet_range(bag, slot);
+    let xp = magnet_xp_range(bag, slot);
+    Some(MagnetJob {
+        bag: id,
+        slot,
+        range: items.or(xp)?,
+        items: items.is_some(),
+        xp: xp.is_some(),
+    })
+}
+
+fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<MagnetJob>> {
     let _lock = STORE_LOCK.try_lock().ok()?;
     let store = read(world)?;
     let snapshot = host.transfers.snapshot(player)?;
@@ -1183,15 +1204,15 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
         }
         let bag = store.bags.get(&id)?;
         for slot in 0..bag.upgrades.len() {
-            if let Some(range) = magnet_range(bag, slot).or_else(|| magnet_xp_range(bag, slot)) {
-                jobs.push((id, slot, range));
+            if let Some(job) = magnet_job(bag, id, slot) {
+                jobs.push(job);
             }
         }
     }
     Some(jobs)
 }
 
-pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
+pub(super) fn tick_magnets(world: World<'_>, host: &Host, now: u64) {
     for id in host.entities.players(world) {
         host.entities.with_entity(world, id, |player| {
             if player.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
@@ -1201,25 +1222,30 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
             }
             let jobs = magnet_jobs(world, host, player)?;
             let position = player.view()?.position;
-            for (bag, slot, range) in jobs {
-                let (min, max) = magnet_bounds(position, range);
-                for id in host.ground.query(world, min, max, false) {
-                    host.entities.with_entity(world, id, |entity| {
-                        if let Some(raw) = host.stacks.entity_stack(entity) {
-                            pickup_inner(world, player, entity, &raw, Some((bag, slot)));
-                        }
-                    });
+            for job in jobs {
+                let (min, max) = magnet_bounds(position, job.range);
+                let target = (job.bag, job.slot);
+                if job.items {
+                    for id in host.ground.query(world, min, max, false) {
+                        host.entities.with_entity(world, id, |entity| {
+                            if let Some(raw) = host.stacks.entity_stack(entity) {
+                                pickup_inner(world, player, entity, &raw, Some(target));
+                            }
+                        });
+                    }
                 }
-                for id in host.ground.query(world, min, max, true) {
-                    host.entities.with_entity(world, id, |entity| {
-                        magnet_xp_take(world, host, entity, Some(player), None, (bag, slot));
-                    });
+                if job.xp {
+                    for id in host.ground.query(world, min, max, true) {
+                        host.entities.with_entity(world, id, |entity| {
+                            magnet_xp_take(world, host, entity, Some(player), None, target);
+                        });
+                    }
                 }
             }
             Some(())
         });
     }
-    tick_placed_magnets(world, host);
+    tick_placed_magnets(world, host, now);
 }
 
 fn placed_magnet_members(world: World<'_>, store: &Store, root: u64) -> Option<Vec<u64>> {
@@ -1389,34 +1415,87 @@ fn placed_magnet_take(
     )
 }
 
-fn tick_placed_magnets(world: World<'_>, host: &Host) {
+type MagnetCooldownKey = (usize, u64, u64, usize);
+static PLACED_MAGNET_COOLDOWNS: LazyLock<Mutex<HashMap<MagnetCooldownKey, u64>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
     let Some(store) = read(world) else { return };
+    if let Ok(mut cooldowns) = PLACED_MAGNET_COOLDOWNS.lock() {
+        cooldowns.retain(|key, until| key.0 != world.id() || *until > now);
+    }
     for (&root, placement) in &store.placed {
         if world.dimension_id() != Some(placement.dimension.as_str())
             || !pump::loaded_placement(world, placement)
         {
             continue;
         }
-        let members = inception::members(&store, root);
+        let Some(members) = placed_magnet_members(world, &store, root) else {
+            continue;
+        };
         for id in inception::upgrade_bags(&members) {
             let Some(bag) = store.bags.get(&id) else {
                 continue;
             };
             for slot in 0..bag.upgrades.len() {
-                let Some(range) = magnet_range(bag, slot).or_else(|| magnet_xp_range(bag, slot))
-                else {
+                let Some(job) = magnet_job(bag, id, slot) else {
                     continue;
                 };
-                let (min, max) = magnet_bounds(placement.position.map(f64::from), range);
-                for entity in host.ground.query(world, min, max, false) {
-                    host.entities.with_entity(world, entity, |entity| {
-                        placed_magnet_take(world, host, entity, root, (id, slot));
-                    });
+                let key = (world.id(), root, id, slot);
+                if PLACED_MAGNET_COOLDOWNS
+                    .lock()
+                    .map_or(true, |c| c.contains_key(&key))
+                {
+                    continue;
                 }
-                for entity in host.ground.query(world, min, max, true) {
-                    host.entities.with_entity(world, entity, |entity| {
-                        magnet_xp_take(world, host, entity, None, Some(root), (id, slot));
-                    });
+                let (min, max) = magnet_bounds(placement.position.map(f64::from), job.range);
+                let mut cooldown = 40;
+                if job.items {
+                    let entities = host.ground.query(world, min, max, false);
+                    let empty = entities.is_empty();
+                    let mut collected = false;
+                    for entity in entities {
+                        collected |= host
+                            .entities
+                            .with_entity(world, entity, |entity| {
+                                placed_magnet_take(world, host, entity, root, (id, slot))
+                                    == Some(true)
+                            })
+                            .unwrap_or(false);
+                    }
+                    cooldown = magnet::item_cooldown(true, empty, collected);
+                }
+                let can_fill = job.xp
+                    && inception::ordered(&store, id, &members, inception::upgrades_enabled())
+                        .iter()
+                        .any(|target| store.bags.get(target).is_some_and(xp::can_fill_orb));
+                if can_fill {
+                    let mut blocked = false;
+                    for entity in host.ground.query(world, min, max, true) {
+                        blocked = host
+                            .entities
+                            .with_entity(world, entity, |entity| {
+                                machine_remote_allowed(entity)
+                                    && magnet_xp_take(
+                                        world,
+                                        host,
+                                        entity,
+                                        None,
+                                        Some(root),
+                                        (id, slot),
+                                    ) != Some(true)
+                            })
+                            .unwrap_or(false);
+                        if blocked {
+                            break;
+                        }
+                    }
+                    cooldown = cooldown.min(magnet::xp_cooldown(true, blocked));
+                }
+                if cooldown > 10
+                    && let Ok(mut c) = PLACED_MAGNET_COOLDOWNS.lock()
+                {
+                    c.insert(key, now.saturating_add(cooldown));
                 }
             }
         }

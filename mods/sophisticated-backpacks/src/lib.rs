@@ -5446,7 +5446,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
             transfers::tick(world, host);
         }
         if now.is_multiple_of(10) {
-            transfers::tick_magnets(world, host);
+            transfers::tick_magnets(world, host, now);
         }
     }
 }

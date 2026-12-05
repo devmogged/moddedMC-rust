@@ -250,6 +250,18 @@ pub(super) fn fill_from_orb(bag: &mut Bag, points: u32) -> u32 {
     plan(bag, -(points.min(i32::MAX as u32) as i32), false).unsigned_abs()
 }
 
+pub(super) fn can_fill_orb(bag: &Bag) -> bool {
+    let cap = tank::capacity(bag, &bag.upgrades);
+    bag.upgrades
+        .iter()
+        .flatten()
+        .filter_map(|raw| tank::Tank::decode(raw))
+        .any(|state| {
+            state.fluid.as_deref().is_none_or(|id| id == FLUID)
+                && cap.saturating_sub(state.amount) >= RATIO
+        })
+}
+
 fn plan_next_exchange(
     store: &mut Store,
     members: &[u64],
