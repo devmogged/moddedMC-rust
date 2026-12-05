@@ -54,6 +54,8 @@ and audible client verification remain coordinator work.
 
 ## Known parity work remaining
 
+- Water contact now uses the release-sized, inset projectile body against the actual loaded fluid surface, including adjacent and vertically overlapping cells. Catapult rounds select the first entity or terrain hit per loaded tick (AbstractCatapultProjectile.java:74–94); bolts retain their piercing path. Unknown chunk boundaries still defer movement. Runtime validation remains open.
+
 - Ballista bolts bounce on a scoreboard-team-protected target rather than passing through it (BallistaProjectile.java:106–139); catapult rounds continue without spending damage on that contact. Accepted ballista hits apply inherited Punch I with the target's native knockback resistance. Exact controlling passengers of arbitrary vanilla vehicles and runtime verification remain open.
 - Catapult-launched explosive pots use the release's fixed 3.5 blast power despite the explosionPotDestruction setting (ExplosionPotProjectile.java:26–37; CatapultEntity.java:331–333). Restored pots instead read the configured factory value, as in the release. Regression coverage includes nondefault factory values and the fixed launch value.
 

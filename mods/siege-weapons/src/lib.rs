@@ -1585,6 +1585,41 @@ fn is_water_fluid(id: &str) -> bool {
     matches!(id, "minecraft:water" | "minecraft:flowing_water")
 }
 
+/// Match the fluid contact test against the slightly inset entity body, not
+/// the block containing its origin. A partially filled water cell only counts
+/// when its actual surface reaches the bottom of the body.
+fn projectile_water_contact(
+    position: [f64; 3],
+    size: f32,
+    mut water_height: impl FnMut(Pos) -> Option<f32>,
+) -> bool {
+    let half = f64::from(size) / 2.0;
+    let min = [
+        position[0] - half + 0.001,
+        position[1] + 0.001,
+        position[2] - half + 0.001,
+    ];
+    let max = [
+        position[0] + half - 0.001,
+        position[1] + f64::from(size) - 0.001,
+        position[2] + half - 0.001,
+    ];
+    let low = min.map(|v| v.floor() as i32);
+    let high = max.map(|v| v.ceil() as i32);
+    for x in low[0]..high[0] {
+        for y in low[1]..high[1] {
+            for z in low[2]..high[2] {
+                if water_height(Pos { x, y, z }).is_some_and(|height| {
+                    height > 0.0 && f64::from(y) + f64::from(height) >= min[1]
+                }) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 // A mounted target is checked through its controller; an unmounted target
 // is checked directly only when the causing entity is living.
 fn team_check_target(
@@ -1702,12 +1737,16 @@ fn tick_projectile(
         .map(|v| v * v)
         .sum::<f64>()
         .sqrt();
-    let cell = Pos {
-        x: previous[0].floor() as i32,
-        y: previous[1].floor() as i32,
-        z: previous[2].floor() as i32,
-    };
-    let in_water = world.fluid_id(cell).as_deref().is_some_and(is_water_fluid);
+    let in_water =
+        projectile_water_contact(previous, projectile.ammunition.projectile_size(), |pos| {
+            world
+                .fluid_id(pos)
+                .as_deref()
+                .is_some_and(is_water_fluid)
+                .then(|| runtime.apis.fluid.heights(world, pos))
+                .flatten()
+                .map(|heights| heights.height)
+        });
     if !projectile.advance(in_water) {
         actor.entity.discard();
         return false;
@@ -1723,10 +1762,20 @@ fn tick_projectile(
         );
     }
     let end = projectile.position;
-    let block = block_hit(world, previous, end);
+    let mut block = block_hit(world, previous, end);
     let block_t = block.map_or(f64::INFINITY, |contact| contact.fraction);
-    let min = std::array::from_fn(|i| previous[i].min(end[i]) - 0.8);
-    let max = std::array::from_fn(|i| previous[i].max(end[i]) + 0.8);
+    let size = f64::from(projectile.ammunition.projectile_size());
+    let half = size / 2.0;
+    let min = [
+        previous[0].min(end[0]) - half - 1.0,
+        previous[1].min(end[1]) - 1.0,
+        previous[2].min(end[2]) - half - 1.0,
+    ];
+    let max = [
+        previous[0].max(end[0]) + half + 1.0,
+        previous[1].max(end[1]) + size + 1.0,
+        previous[2].max(end[2]) + half + 1.0,
+    ];
     let ids = runtime.apis.entities.entities_matching(
         world,
         min,
@@ -1768,8 +1817,7 @@ fn tick_projectile(
             hits.push((t, target_id, id));
         }
     }
-    // Collision order must depend on geometry, not the host's entity iteration order.
-    hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    order_projectile_contacts(projectile.ammunition, &mut hits, &mut block);
     for (fraction, target_id, target_entity) in hits {
         // Both release entity-hit overrides return early when their owner
         // cannot be resolved. This also applies to nonliving siege targets.
@@ -2057,6 +2105,24 @@ struct BlockContact {
     position: Pos,
     fraction: f64,
     loaded: bool,
+}
+
+fn order_projectile_contacts(
+    ammunition: Ammunition,
+    hits: &mut Vec<(f64, [u8; 16], i32)>,
+    block: &mut Option<BlockContact>,
+) {
+    // Collision order must depend on geometry, not host iteration order.
+    hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    // AbstractCatapultProjectile invokes ProjectileUtil once per tick. Only
+    // the nearest entity OR block receives that hit; arrow piercing has its
+    // own repeated entity-hit path. Preserve an unloaded boundary for safety.
+    if ammunition != Ammunition::BallistaBolt && !hits.is_empty() {
+        hits.truncate(1);
+        if block.is_some_and(|contact| contact.loaded) {
+            *block = None;
+        }
+    }
 }
 
 fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<BlockContact> {
@@ -2619,6 +2685,58 @@ mod tests {
     }
 
     #[test]
+    fn water_contact_uses_fluid_height_and_the_projectile_body() {
+        let water_at = |x, y, z, height| {
+            move |pos: Pos| (pos.x == x && pos.y == y && pos.z == z).then_some(height)
+        };
+        let size = Ammunition::FirePot.projectile_size();
+        // A shot above the surface of flowing water is dry.
+        assert!(!projectile_water_contact(
+            [0.5, 0.5, 0.5],
+            size,
+            water_at(0, 0, 0, 0.25)
+        ));
+        assert!(projectile_water_contact(
+            [0.5, 0.2, 0.5],
+            size,
+            water_at(0, 0, 0, 0.25)
+        ));
+        // The origin may be in air while the body touches adjacent water.
+        assert!(projectile_water_contact(
+            [0.9, 0.2, 0.5],
+            size,
+            water_at(1, 0, 0, 1.0)
+        ));
+        // A smaller cluster pellet at the same origin can remain dry.
+        assert!(!projectile_water_contact(
+            [0.6, 0.2, 0.5],
+            Ammunition::Cluster.projectile_size(),
+            water_at(1, 0, 0, 1.0)
+        ));
+        assert!(projectile_water_contact(
+            [0.6, 0.2, 0.5],
+            size,
+            water_at(1, 0, 0, 1.0)
+        ));
+        // Merely touching the water cell face does not overlap its volume.
+        assert!(!projectile_water_contact(
+            [0.75, 0.2, 0.5],
+            Ammunition::Cluster.projectile_size(),
+            water_at(1, 0, 0, 1.0)
+        ));
+        assert!(projectile_water_contact(
+            [-0.1, 0.8, -0.1],
+            size,
+            water_at(-1, 1, -1, 0.125)
+        ));
+        assert!(!projectile_water_contact(
+            [0.5, 1.0, 0.5],
+            size,
+            water_at(0, 0, 0, 1.0)
+        ));
+    }
+
+    #[test]
     fn fire_pot_lights_dry_vanilla_fixtures_without_changing_other_properties() {
         for (before, after) in [
             (
@@ -2793,6 +2911,36 @@ mod tests {
             segment_aabb_hit(to, from, [0.9, -0.5, -0.5], [1.0, 0.5, 0.5], 0.0),
             Some(0.5)
         );
+    }
+
+    #[test]
+    fn catapult_resolves_one_contact_per_tick_but_arrows_can_pierce() {
+        let wall = BlockContact {
+            position: Pos { x: 3, y: 0, z: 0 },
+            fraction: 0.9,
+            loaded: true,
+        };
+        let contacts = vec![(0.7, [2; 16], 2), (0.3, [1; 16], 1)];
+        let mut hits = contacts.clone();
+        let mut block = Some(wall);
+        order_projectile_contacts(Ammunition::Cobble, &mut hits, &mut block);
+        assert_eq!(hits, [(0.3, [1; 16], 1)]);
+        assert!(block.is_none());
+
+        let mut hits = contacts.clone();
+        let mut block = Some(wall);
+        order_projectile_contacts(Ammunition::BallistaBolt, &mut hits, &mut block);
+        assert_eq!(hits, [(0.3, [1; 16], 1), (0.7, [2; 16], 2)]);
+        assert!(block.is_some());
+
+        let mut hits = contacts;
+        let mut block = Some(BlockContact {
+            loaded: false,
+            ..wall
+        });
+        order_projectile_contacts(Ammunition::FirePot, &mut hits, &mut block);
+        assert_eq!(hits.len(), 1);
+        assert!(block.is_some_and(|contact| !contact.loaded));
     }
 
     #[test]

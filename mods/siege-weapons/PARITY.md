@@ -60,6 +60,10 @@ operator/coordinator responsibilities. See PORT-STATUS.md.
 
 ## Remaining mechanic inventory and queue dependencies
 
+The projectile water test uses actual fluid height and the release body size;
+catapult rounds resolve a single entity or terrain contact per loaded tick.
+These changes still need coordinator gameplay verification.
+
 | Mechanic | Concrete residual work |
 | --- | --- |
 | Source ammo/repair use directly on actor, including vanilla cobblestone, iron nugget + plank, name tags and interaction priority | Direct main-hand use captures exact held and plank snapshots; actor tick commits the guarded slots and payload together outside the host's staged hand callback. Mounted ballista loading uses the same transaction; ammunition is spent even in creative, and air use no longer selects nearby weapons. The legacy cobble-shot bridge is registered but not accepted as source ammunition. Names persist in the actor payload and are restored on load. Crash-durable transfer and runtime verification remain open. |
