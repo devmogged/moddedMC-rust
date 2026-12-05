@@ -1835,6 +1835,20 @@ occupied; the committed scenario is the tested v4. Report
 `cache/ca-render-final/report-cake-spout-v4.json`; archived evidence
 `cache/ca-render-final/evidence/cake-spout-v4/`.
 
+Cake spout camera follow-up: v7 passed 114/114 with the same retained
+Create/Additions/server package hashes recorded above. V6 was blocked by
+the graphical slot; v7 uses its prepared three-step reconnect camera
+correction. Four frames inspected: both spouts are now visible during
+insufficient, active and completed states, and the recovered cake icons
+are visible in the hotbar. Both spout bodies remain dark (#1472);
+no nozzle motion or fluid stream is visible. Core Create spout only
+registers the static block model and lacks the released renderer's
+partial/animation/fluid submission; shared dependency #1960.
+Report `cache/ca-render-final/report-cake-spout-v7.json`, run
+`8b32e1e5a6d24231ff9f7627aba5d55c/run-000001a242c8d550-24cf3ce8c2694c20a38b5740293838e0`;
+compact evidence `cache/ca-render-final/evidence/cake-spout-v7/`.
+No new production changes or full visual acceptance claimed.
+
 Tesla discharge lifecycle: on the retained seed-oil-world packages the
 existing `ws4-createaddition-tesla-armor.txt` failed four checks (fresh
 discharge, FE debit and exposed mob health; the post-restart health was
