@@ -562,10 +562,6 @@ fn step(
     let Some(heights) = host.fluid.heights(world, cell) else {
         return false;
     };
-    let submerged = b.flight.position.0[1] < f64::from(y) + f64::from(heights.height);
-    if submerged && is_lava(&fluid) {
-        return false;
-    }
     let water = touches_water(b.flight.position, |pos| {
         if pos.x == cell.x && pos.y == cell.y && pos.z == cell.z {
             return is_water(&fluid).then_some(f64::from(heights.height));
@@ -597,7 +593,7 @@ fn step(
     else {
         return false;
     };
-    let (mut hit, mut target, block) = match contact {
+    let (mut hit, mut target, mut block) = match contact {
         ProjectileContact::Miss(position) => (ProjectileStep::Miss(position), None, None),
         ProjectileContact::Block { position, block } => {
             (ProjectileStep::Block(position), None, block)
@@ -623,16 +619,18 @@ fn step(
     let fluid = if water {
         FluidEntry::Water(None)
     } else {
-        let Some(fluid) =
-            apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit)
-        else {
-            return false;
-        };
-        fluid
+        apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit)
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
     if let FluidEntry::Water(Some(position)) = fluid {
         water_hit(host, world, b, position, movement);
+    }
+    if let FluidEntry::Lava { position, cell } = fluid {
+        // BulletEntity.java:204-208,219-249 treats lava as the selected
+        // block impact, including the land event and tagged block effects.
+        carrier.set_position(position.0);
+        hit = ProjectileStep::Block(position.0);
+        block = Some(cell);
     }
     match hit {
         ProjectileStep::Miss(position) => {
@@ -814,6 +812,7 @@ enum FluidEntry {
     // A new surface entry has a cue position; continued water contact and
     // contact coincident with another hit have none.
     Water(Option<Vec3>),
+    Lava { position: Vec3, cell: Pos },
 }
 
 fn apply_fluid_entry(
@@ -823,7 +822,7 @@ fn apply_fluid_entry(
     carrier: Entity<'_>,
     segment: &mut Segment,
     hit: &mut ProjectileStep,
-) -> Option<FluidEntry> {
+) -> FluidEntry {
     let position = match *hit {
         ProjectileStep::Miss(position)
         | ProjectileStep::Block(position)
@@ -836,9 +835,9 @@ fn apply_fluid_entry(
     let movement = segment.to.plus(segment.from.scale(-1.0));
     let speed = movement.length();
     if speed <= f64::EPSILON {
-        return Some(FluidEntry::Dry);
+        return FluidEntry::Dry;
     }
-    let Some((entry, lava)) = first_fluid_entry(clipped, |pos| {
+    let Some(contact) = first_fluid_entry(clipped, |pos| {
         let fluid = world.fluid_id(pos)?;
         if !is_water(&fluid) && !is_lava(&fluid) {
             return None;
@@ -847,12 +846,13 @@ fn apply_fluid_entry(
             .clip(world, pos, clipped.from.0, clipped.to.0)
             .map(|point| (Vec3(point), is_lava(&fluid)))
     }) else {
-        return Some(FluidEntry::Dry);
+        return FluidEntry::Dry;
     };
+    let entry = contact.distance;
     let hit_distance = clipped.to.plus(clipped.from.scale(-1.0)).length();
     let collision = !matches!(hit, ProjectileStep::Miss(_));
-    if lava {
-        return (collision && entry >= hit_distance).then_some(FluidEntry::Dry);
+    if contact.lava {
+        return lava_entry(contact, collision.then_some(hit_distance));
     }
     let surface = (!collision || entry < hit_distance)
         .then(|| segment.from.plus(movement.scale(entry / speed)));
@@ -867,7 +867,19 @@ fn apply_fluid_entry(
         carrier.set_position(segment.to.0);
         *hit = ProjectileStep::Miss(segment.to.0);
     }
-    Some(FluidEntry::Water(surface))
+    FluidEntry::Water(surface)
+}
+
+fn lava_entry(contact: FluidContact, hit: Option<f64>) -> FluidEntry {
+    // A solid or entity contact at the same distance keeps priority.
+    if hit.is_some_and(|distance| distance <= contact.distance) {
+        FluidEntry::Dry
+    } else {
+        FluidEntry::Lava {
+            position: contact.position,
+            cell: contact.cell,
+        }
+    }
 }
 
 /// The source uses the bullet itself as the attacker when its owner is absent.
@@ -967,11 +979,19 @@ fn touches_water(position: Vec3, mut water_height: impl FnMut(Pos) -> Option<f64
     false
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct FluidContact {
+    distance: f64,
+    position: Vec3,
+    cell: Pos,
+    lava: bool,
+}
+
 /// Walk the segment in voxel order, querying each cell's actual fluid shape.
 fn first_fluid_entry(
     segment: Segment,
     mut clip: impl FnMut(Pos) -> Option<(Vec3, bool)>,
-) -> Option<(f64, bool)> {
+) -> Option<FluidContact> {
     let start = segment.from.0;
     let delta = segment.to.plus(segment.from.scale(-1.0)).0;
     let mut cell = start.map(|v| v.floor() as i32);
@@ -994,8 +1014,14 @@ fn first_fluid_entry(
     });
     loop {
         let [x, y, z] = cell;
-        if let Some((point, lava)) = clip(Pos { x, y, z }) {
-            return Some((point.plus(segment.from.scale(-1.0)).length(), lava));
+        let cell = Pos { x, y, z };
+        if let Some((position, lava)) = clip(cell) {
+            return Some(FluidContact {
+                distance: position.plus(segment.from.scale(-1.0)).length(),
+                position,
+                cell,
+                lava,
+            });
         }
         let entry = next.into_iter().fold(f64::INFINITY, f64::min);
         if entry > 1.0 {
@@ -1186,7 +1212,15 @@ mod tests {
         let entry = first_fluid_entry(segment, |pos| {
             (pos.x == 2).then_some((Vec3([2.0, 0.5, 0.5]), false))
         });
-        assert_eq!(entry, Some((1.5, false)));
+        assert_eq!(
+            entry,
+            Some(FluidContact {
+                distance: 1.5,
+                position: Vec3([2.0, 0.5, 0.5]),
+                cell: Pos { x: 2, y: 0, z: 0 },
+                lava: false,
+            })
+        );
         let (speed, reaches) = water_speed(9.0, 1.5, Some(8.0));
         assert!(!reaches);
         assert!(speed > 5.4 && speed < 8.0);
@@ -1210,7 +1244,17 @@ mod tests {
         let entry = first_fluid_entry(segment, |pos| {
             (pos.x == 3).then_some((Vec3([3.0, 0.8, 0.5]), true))
         });
-        assert_eq!(entry, Some((2.5, true)));
+        let contact = entry.unwrap();
+        assert_eq!(contact.distance, 2.5);
+        assert!(contact.lava);
+        let impact = FluidEntry::Lava {
+            position: Vec3([3.0, 0.8, 0.5]),
+            cell: Pos { x: 3, y: 0, z: 0 },
+        };
+        assert_eq!(lava_entry(contact, None), impact);
+        assert_eq!(lava_entry(contact, Some(3.0)), impact);
+        assert_eq!(lava_entry(contact, Some(2.5)), FluidEntry::Dry);
+        assert_eq!(lava_entry(contact, Some(2.0)), FluidEntry::Dry);
     }
     #[test]
     fn water_contact_uses_source_bullet_bounds_before_moving() {
