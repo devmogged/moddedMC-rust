@@ -835,9 +835,19 @@ pub fn wake(mob: Entity<'_>) {
 fn rest_interrupted(
     target: bool,
     water_contact: Option<(bool, bool, bool)>,
+    in_bubble: bool,
     in_love: bool,
 ) -> bool {
-    target || in_love || water_contact.is_some_and(|(water, _, bubble)| water || bubble)
+    target || in_love || in_bubble || water_contact.is_some_and(|(water, _, _)| water)
+}
+
+fn in_bubble_column(world: World<'_>, position: [f64; 3]) -> bool {
+    let mut state = [content::UNLOADED_STATE];
+    world.read(&[pos(position)], &mut state)
+        && content::require()
+            .ok()
+            .and_then(|c| c.describe_state(state[0]))
+            .is_some_and(|id| id.split('[').next() == Some("minecraft:bubble_column"))
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
@@ -871,9 +881,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             goals.remove(mob, native::ESCAPE_DANGER, Some(2));
         }
     }
+    let water_contact = mob.water_contact();
+    let in_bubble =
+        !water_contact.is_some_and(|(water, _, _)| water) && in_bubble_column(world, v.position);
     let interrupted = rest_interrupted(
         s.target.is_some(),
-        mob.water_contact(),
+        water_contact,
+        in_bubble,
         m.is_in_love(mob) == Some(true),
     );
     s.rest_tick(interrupted);
@@ -944,9 +958,26 @@ mod tests {
     fn bubble_columns_prevent_and_interrupt_rest() {
         let mut s = State::default();
         s.begin_rest(false, 0);
-        assert!(!rest_interrupted(false, Some((false, false, false)), false));
-        assert!(rest_interrupted(false, Some((true, false, false)), false));
-        let interrupted = rest_interrupted(false, Some((false, false, true)), false);
+        assert!(!rest_interrupted(
+            false,
+            Some((false, false, false)),
+            false,
+            false
+        ));
+        assert!(rest_interrupted(
+            false,
+            Some((true, false, false)),
+            false,
+            false
+        ));
+        // The third SDK contact bit is lava, not a bubble column.
+        assert!(!rest_interrupted(
+            false,
+            Some((false, false, true)),
+            false,
+            false
+        ));
+        let interrupted = rest_interrupted(false, Some((false, false, false)), true, false);
         assert!(interrupted);
         s.rest_tick(interrupted);
         assert_eq!(s.rest, Rest::Awake);
