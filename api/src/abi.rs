@@ -814,6 +814,10 @@ mod layout {
             offset_of!(MobStorageV1Lookup, lookup),
             size_of::<MobStorageV1Transfer>()
         );
+        assert_eq!(
+            offset_of!(MobStorageV1Clone, clone_snapshot),
+            size_of::<MobStorageV1Lookup>()
+        );
         assert_eq!(offset_of!(BlockWorldV1, size), 0);
         assert_eq!(offset_of!(BlockWorldV1, read), 8);
         assert_eq!(offset_of!(BlockWorldV1, write), 16);
@@ -917,7 +921,11 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_global_block_permission), 336);
         assert_eq!(offset_of!(InteractionV1, on_explosion_blocks), 344);
         assert_eq!(offset_of!(InteractionV1, on_item_use_control), 352);
-        assert_eq!(size_of::<InteractionV1>(), 360);
+        assert_eq!(offset_of!(InteractionV1, on_recipe_taken), 360);
+        assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 368);
+        assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 376);
+        assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 384);
+        assert_eq!(size_of::<InteractionV1>(), 392);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -1843,6 +1851,9 @@ pub struct BlockWorldV1 {
     ) -> bool,
     /// Minimum build Y of the live dimension; i32::MIN for an invalid world.
     pub min_y: unsafe extern "C" fn(WorldRef) -> i32,
+    /// Test a stack's native block transformation without changing the world.
+    /// Returns 1 for a match, 0 for no match, -1 for an unavailable cell or invalid input.
+    pub can_transform_block: unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1980,7 +1991,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, min_y) + size_of::<usize>()
+            offset_of!(BlockWorldV1, can_transform_block) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2017,6 +2028,7 @@ mod block_world_layout {
             664
         );
         assert_eq!(offset_of!(BlockWorldV1, min_y), 672);
+        assert_eq!(offset_of!(BlockWorldV1, can_transform_block), 680);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -2813,7 +2825,24 @@ pub struct InteractionV1 {
     /// Filter affected explosion positions before block effects and fire.
     pub on_explosion_blocks: unsafe extern "C" fn(Reg, ExplosionBlocksFn) -> i32,
     pub on_item_use_control: unsafe extern "C" fn(Reg, ItemUseControlFn) -> i32,
+    /// Observe actual player recipe result takes after the native screen unlocks.
+    pub on_recipe_taken: unsafe extern "C" fn(Reg, RecipeTakenFn) -> i32,
+    /// Supply additional cell resistance once before explosion rays are traced.
+    pub on_explosion_resistance: unsafe extern "C" fn(Reg, ExplosionResistanceFn) -> i32,
+    /// Read-only crafting/smithing admission for each nonempty input and the result.
+    pub on_recipe_permission: unsafe extern "C" fn(Reg, RecipePermissionFn) -> i32,
+    /// Observe the actual spawned item when a crafting or smithing result is thrown.
+    pub on_recipe_dropped: unsafe extern "C" fn(Reg, RecipeDroppedFn) -> i32,
 }
+
+pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
+pub type RecipePermissionFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool;
+pub type RecipeDroppedFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str);
+pub type ExplosionResistanceFn = unsafe extern "C" fn(
+    WorldRef,
+    *mut std::ffi::c_void,
+    unsafe extern "C" fn(*mut std::ffi::c_void, Pos, f32),
+);
 
 /// Borrowed synchronous, read-only placement or destruction decision.
 #[repr(C)]
@@ -5218,6 +5247,8 @@ pub struct MobsV1 {
     pub stable_passenger_seat: unsafe extern "C" fn(EntityRef, i32) -> i32,
     /// Relative clicked hit during a registered mob interaction.
     pub mob_clicked_hit: unsafe extern "C" fn(EntityRef, *mut Vec3) -> bool,
+    /// Whether the live mob implements shearing and is currently ready for it.
+    pub ready_for_shearing: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -5361,6 +5392,14 @@ pub struct MobStorageV1Lookup {
     /// -1 unknown/ambiguous, 0 absent, 1 live, 2 dormant. For 1 and 2,
     /// writes chunk coordinates and a save-relative dimension path to the sink.
     pub lookup: unsafe extern "C" fn(WorldRef, *const [u8; 16], *mut [i32; 2], Sink) -> i32,
+}
+
+#[repr(C)]
+pub struct MobStorageV1Clone {
+    pub base: MobStorageV1Lookup,
+    /// Clone saved mob data with a fresh UUID, without spawning the entity.
+    pub clone_snapshot:
+        unsafe extern "C" fn(Str, Str, *const [u8; 16], *mut [u8; 16], Sink) -> bool,
 }
 
 pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";
@@ -5749,8 +5788,12 @@ mod mobs_layout {
             offset_of!(MobsV1, stable_passenger_seat) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, ready_for_shearing),
             offset_of!(MobsV1, mob_clicked_hit) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, ready_for_shearing) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

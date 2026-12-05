@@ -1883,6 +1883,26 @@ impl World<'_> {
         (y != i32::MIN).then_some(y)
     }
 
+    /// Probe the native tool transformation without placing, damaging or consuming anything.
+    pub fn can_transform_block(self, pos: Pos, face: u8, stack: &[u8]) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, can_transform_block))?;
+        // SAFETY: the appended field is checked and all inputs are borrowed.
+        match unsafe {
+            ((&raw const (*api).can_transform_block).read())(
+                self.raw,
+                pos,
+                face,
+                abi::Str::new(stack),
+            )
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     pub fn read(self, positions: &[Pos], states: &mut [u32]) -> bool {
         // SAFETY: both slices are live and disjoint; the output length is checked.
         positions.len() == states.len()
