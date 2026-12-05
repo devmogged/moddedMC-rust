@@ -1,5 +1,13 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Interrupted sleep releases the saved owner command when the temporary stay
+order is still present, preserving an explicit replacement order. Owner follow
+goals also yield throughout sleep. Ignivorus and Volitans expire lost movement
+and pitch-mode releases using the companion's held-input lease. The Rust
+owner order combines the Java command and ordered-to-sit fields, so releasing
+the temporary lock restores the saved order rather than retaining a stuck sit.
+Focused regression coverage; live rider and sleep verification pending.
+
 Sleep entry now checks both incoming and outgoing combat timestamps for the
 released 600-tick exclusion and follows the owner's bed only at natural night
 (`DragonSleepComponent.java`). Focused regression coverage; live verification pending.
