@@ -101,8 +101,12 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   main-inventory slot independently, including different component-bearing
   stacks, and aggregates repeated uses of the same slot into one exact debit.
   An expired service lease remains reserved while its yard is unloaded or
-  still holds the matching unfinished job. Sail banner rendering
-  and cross-mod shield registration remain unavailable.
+  still holds the matching unfinished job. Sail banner rendering remains
+  unavailable. Shield fitting now uses the reloadable item tag
+  `smallships:mountable_shields`, which includes the released Epic Knights
+  shield IDs as optional entries; addons can extend the tag. Both field and
+  dockyard installation use it. A previously fitted shield remains removable
+  if its tag membership changes. Shield rendering remains outstanding.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.

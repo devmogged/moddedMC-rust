@@ -2,11 +2,13 @@
 
 use crate::{API, Interfaces, LIVE, SHIP_ACTION_LOCK, dockyard, leash};
 use moddedmc_api::{
+    InterfaceUnavailable,
     abi::SOUND_NEUTRAL,
     entities::Entity,
     interaction::{UseMob, UseResult},
+    tags::{self, Tags},
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::OnceLock};
 
 pub(crate) const KEY: &str = "smallships:shields";
 pub(crate) const DRAKKAR: usize = 4;
@@ -14,9 +16,43 @@ pub(crate) const CAPACITY: usize = 10;
 
 type Stack = HashMap<String, fastnbt::Value>;
 
+// ShieldRegistry.java exposes an addon registration point. The native port
+// uses a reloadable item tag so an addon need not link this mod's code.
+const MOUNTABLE_SHIELDS: &str = "smallships:mountable_shields";
+static TAGS: OnceLock<Tags> = OnceLock::new();
+
+pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
+    let _ = TAGS.set(tags::require()?);
+    Ok(())
+}
+
+fn mounted_id(stack: &Stack) -> Option<&str> {
+    let Some(fastnbt::Value::String(id)) = stack.get("id") else {
+        return None;
+    };
+    if stack.get("count") != Some(&fastnbt::Value::Int(1)) {
+        return None;
+    }
+    let (namespace, path) = id.split_once(':')?;
+    let valid = |s: &str, slash| {
+        !s.is_empty()
+            && s.bytes().all(|b| {
+                b.is_ascii_lowercase()
+                    || b.is_ascii_digit()
+                    || matches!(b, b'_' | b'-' | b'.')
+                    || (slash && b == b'/')
+            })
+    };
+    (valid(namespace, false) && valid(path, true)).then_some(id.as_str())
+}
+
 fn is_shield(tag: &Stack) -> bool {
-    tag.get("id") == Some(&fastnbt::Value::String("minecraft:shield".into()))
-        && tag.get("count") == Some(&fastnbt::Value::Int(1))
+    mounted_id(tag).is_some_and(|id| {
+        id == "minecraft:shield"
+            || TAGS
+                .get()
+                .is_some_and(|tags| tags.contains("item", MOUNTABLE_SHIELDS, id))
+    })
 }
 
 // Shieldable.java:153-154 mounts a single copy even if the held stack is larger.
@@ -42,7 +78,9 @@ fn decode(bytes: &[u8]) -> Option<Shields> {
     }
     let mut mask = 0u16;
     (shields.slots.len() <= CAPACITY
-        && shields.slots.iter().all(is_shield)
+        // Previously admitted fittings remain removable after a tag reload or
+        // an addon is disabled. Only new installations require membership.
+        && shields.slots.iter().all(|stack| mounted_id(stack).is_some())
         && shields.anchors.len() == shields.slots.len()
         && shields.anchors.iter().all(|&anchor| {
             if usize::from(anchor) >= CAPACITY || mask & (1 << anchor) != 0 {
@@ -280,5 +318,29 @@ mod tests {
         };
         assert!(decode(&fastnbt::to_bytes(&malformed).unwrap()).is_none());
         assert!(decode(b"null").is_none());
+    }
+
+    #[test]
+    fn previously_mounted_addon_shield_remains_recoverable() {
+        let stack = Stack::from([
+            (
+                "id".into(),
+                fastnbt::Value::String("addon:painted_shield".into()),
+            ),
+            ("count".into(), fastnbt::Value::Int(1)),
+        ]);
+        // No registry in unit tests: an unregistered item cannot be installed.
+        assert!(single_shield(stack.clone()).is_none());
+        let saved = Shields {
+            slots: vec![stack.clone()],
+            anchors: vec![4],
+        };
+        let bytes = fastnbt::to_bytes(&saved).unwrap();
+        let (updated, returned) = change_from(Some(&bytes), 4, None).unwrap();
+        assert_eq!(decode(&updated), Some(Shields::default()));
+        assert_eq!(
+            fastnbt::from_bytes::<Stack>(&returned.unwrap()).unwrap(),
+            stack
+        );
     }
 }

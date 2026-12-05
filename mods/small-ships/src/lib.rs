@@ -142,6 +142,7 @@ impl Mod for SmallShips {
         wind::start()?;
         cargo::start()?;
         construction::start()?;
+        shields::start()?;
         let content = content::require()?;
         content.require_block_material()?;
         let interaction = interaction::require()?;
