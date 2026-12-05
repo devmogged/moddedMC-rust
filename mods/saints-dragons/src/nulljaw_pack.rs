@@ -613,7 +613,10 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
         || crate::breed::in_love(mob)
         || !mobs.passengers(mob).is_empty()
         || mob.vehicle().is_some()
-        || ai.target(mob).is_some()
+        || live_wander_target(
+            ai.target(mob)
+                .and_then(|id| entities.with_entity(world, id, |target| target.flags())),
+        )
     {
         return false;
     }
@@ -633,9 +636,13 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
         };
         anchor = parent;
     }
-    let Some((av, height)) = entities
+    let Some((av, height, eye)) = entities
         .with_entity(world, anchor, |e| {
-            Some((e.view()?, e.body().map_or(1.8, |b| b.max[1] - b.min[1])))
+            Some((
+                e.view()?,
+                e.body().map_or(1.8, |b| b.max[1] - b.min[1]),
+                e.eye_height().unwrap_or(1.62),
+            ))
         })
         .flatten()
     else {
@@ -672,7 +679,7 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
                     sin * pitch * 3.0,
                     height * if anchor == id { 1.0 } else { 0.5 }
                         + 2.5
-                        + (tick_count() as f64 * 0.2).sin() * 0.3,
+                        + (f64::from(mob.age().unwrap_or_default()) * 0.2).sin() * 0.3,
                     -cos * pitch * 3.0,
                 ],
             );
@@ -706,7 +713,10 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
             } else {
                 [0.0; 3]
             };
-            ai.look_at(mob, av.position);
+            ai.look_at(
+                mob,
+                owner_look_target(av.position, height, eye, anchor != id),
+            );
             if !crate::flight_route::motion_clear(world, mob, body, v.position, motion) {
                 crate::flight_route::blocked(mob.id());
                 motion = [0.0; 3];
@@ -722,6 +732,13 @@ pub fn follow_owner(phase: u32, world: World<'_>, mob: Entity<'_>, owner: Uuid) 
     }
 }
 
+// DragonOwnerFollowTarget.visualTarget: eyes for an unmounted owner, the
+// root vehicle's bounding-box center when mounted.
+fn owner_look_target(mut position: Point, height: f64, eyes: f64, mounted: bool) -> Point {
+    position[1] += if mounted { height * 0.5 } else { eyes };
+    position
+}
+
 #[test]
 fn owner_follow_refreshes_on_distance_or_catchup_interval() {
     let mut follow = OwnerFollow::default();
@@ -734,6 +751,18 @@ fn owner_follow_refreshes_on_distance_or_catchup_interval() {
     assert_eq!(follow.select(origin, false, 107), (small, true));
     assert_eq!(follow.select(far, true, 107), (far, true));
     assert_eq!(follow.select(far, false, 110), (far, false));
+}
+
+#[test]
+fn owner_follow_looks_at_eyes_or_mount_center() {
+    assert_eq!(
+        owner_look_target([2.0, 10.0, 3.0], 4.0, 1.5, false),
+        [2.0, 11.5, 3.0]
+    );
+    assert_eq!(
+        owner_look_target([2.0, 10.0, 3.0], 4.0, 1.5, true),
+        [2.0, 12.0, 3.0]
+    );
 }
 
 // Nulljaw.maintainGroundClearance uses body contact, not only the fluid at
