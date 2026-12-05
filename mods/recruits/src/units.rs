@@ -1985,6 +1985,7 @@ fn death_inventory_drops_enabled(entity_drops: Option<bool>) -> bool {
 /// Recover material inventories of a conscripted vanilla villager if the
 /// recruit dies. The former villager is not restored alive after NPC death.
 pub fn died(world: World<'_>, mob: Entity<'_>) {
+    crate::chunk_loading::release(mob);
     if mob.vehicle().is_some() {
         if let Some(ai) = crate::MOB_AI.get() {
             ai.stop(mob);

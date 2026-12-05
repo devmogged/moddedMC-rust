@@ -10,6 +10,7 @@
 
 pub mod ai;
 mod ammo;
+mod chunk_loading;
 mod claim_commands;
 mod claim_protection;
 mod claims;
@@ -101,6 +102,7 @@ mod trades;
 impl Mod for Recruits {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        chunk_loading::initialize()?;
         if config::profession_block_trades() {
             moddedmc_api::villager_trades::require()?;
         }
@@ -249,6 +251,7 @@ impl Mod for Recruits {
         interaction.on_use_block(reg, units::used_worksite)?;
         claim_protection::register(interaction, reg)?;
         content.on_tick(reg, |world, time, events| {
+            chunk_loading::sweep(moddedmc_api::tick_count());
             ranged::tick(world, time, events);
             patrols::tick(world, time, events);
             claim_commands::tick(world, time);

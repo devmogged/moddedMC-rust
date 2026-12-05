@@ -2203,6 +2203,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(mut state) = state(mob) else {
         return false;
     };
+    if key == GUARD_TARGET && phase == goal_phase::TICK {
+        crate::chunk_loading::refresh(world, mob, state.class, tick_count());
+    }
     if key == GUARD_TARGET
         && phase == goal_phase::TICK
         && tick_count().is_multiple_of(20)

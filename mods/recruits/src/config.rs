@@ -23,6 +23,7 @@ struct Settings {
     target_blacklist: Option<Vec<String>>,
     start_equipment: [Option<Vec<[String; 6]>>; 6],
     mount_whitelist: Option<Vec<String>>,
+    disable_chunk_loading: bool,
     claims: crate::claims::ClaimConfig,
     patrols: crate::patrols::PatrolConfig,
 }
@@ -268,6 +269,10 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => value.as_bool()?,
             None => false,
         },
+        disable_chunk_loading: match object.get("RecruitsChunkLoading") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
         ..Settings::default()
     };
     for (key, target) in [
@@ -428,6 +433,10 @@ pub(crate) fn claims() -> crate::claims::ClaimConfig {
         .map_or_else(crate::claims::ClaimConfig::default, |s| s.claims)
 }
 
+pub(crate) fn chunk_loading() -> bool {
+    SETTINGS.get().is_none_or(|s| !s.disable_chunk_loading)
+}
+
 pub(crate) fn patrols() -> crate::patrols::PatrolConfig {
     SETTINGS
         .get()
@@ -555,6 +564,22 @@ pub(crate) fn target_blacklisted(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn companion_chunk_loading_is_enabled_by_default() {
+        assert!(!parse("{}").unwrap().disable_chunk_loading);
+        assert!(
+            parse(r#"{"RecruitsChunkLoading":false}"#)
+                .unwrap()
+                .disable_chunk_loading
+        );
+        assert!(
+            !parse(r#"{"RecruitsChunkLoading":true}"#)
+                .unwrap()
+                .disable_chunk_loading
+        );
+        assert!(parse(r#"{"RecruitsChunkLoading":0}"#).is_none());
+    }
 
     #[test]
     fn payroll_config_uses_source_defaults_and_validates_bounds() {
