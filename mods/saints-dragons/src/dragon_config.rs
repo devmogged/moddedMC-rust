@@ -19,6 +19,11 @@ const SPECIES: &[&str] = &[
 ];
 static PROFILES: Mutex<Option<(u64, BTreeMap<String, Value>)>> = Mutex::new(None);
 
+/// Server-local overrides may change without a datapack generation change.
+pub(crate) fn invalidate() {
+    *PROFILES.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
 fn merge(base: &mut Value, overlay: Value) {
     if let (Some(base), Value::Object(overlay)) = (base.as_object_mut(), &overlay) {
         for (key, value) in overlay {
