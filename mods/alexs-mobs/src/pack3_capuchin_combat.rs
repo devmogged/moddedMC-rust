@@ -144,15 +144,15 @@ pub(super) fn balloon_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> boo
             nearest.is_some_and(|(_, uuid)| DartTarget { uuid, unseen: 0 }.save(mob, DART_PENDING))
         }
         goal_phase::START => {
-            if let Some(state) = DartTarget::read(mob, DART_PENDING) {
-                if let Some(id) = m.by_uuid(world, &state.uuid) {
-                    es.with_entity(world, id, |e| {
-                        if living(e) {
-                            ai.set_target(world, mob, Some(id));
-                        }
-                        state.save(mob, DART_TARGET);
-                    });
-                }
+            if let Some(state) = DartTarget::read(mob, DART_PENDING)
+                && let Some(id) = m.by_uuid(world, &state.uuid)
+            {
+                es.with_entity(world, id, |e| {
+                    if living(e) {
+                        ai.set_target(world, mob, Some(id));
+                    }
+                    state.save(mob, DART_TARGET);
+                });
             }
             mob.set_data(DART_PENDING, &[]);
             false

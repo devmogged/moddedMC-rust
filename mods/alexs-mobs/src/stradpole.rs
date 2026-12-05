@@ -269,17 +269,16 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                     });
                 }
             }
-            Some(MotionHit::Block { pos: block, face }) => {
+            Some(MotionHit::Block { pos: block, face })
                 if world
                     .collision_shape(block)
-                    .is_some_and(|shape| !shape.is_empty())
-                {
-                    s.bounce(
-                        &mut motion,
-                        bounce_axis(face),
-                        e.age().unwrap_or_default() as u64,
-                    );
-                }
+                    .is_some_and(|shape| !shape.is_empty()) =>
+            {
+                s.bounce(
+                    &mut motion,
+                    bounce_axis(face),
+                    e.age().unwrap_or_default() as u64,
+                );
             }
             _ => {}
         }
