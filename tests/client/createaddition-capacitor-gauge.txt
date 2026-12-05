@@ -79,5 +79,35 @@ client screenshot {"name":"capacitor-gauges-restart","hide_hud":false}
 client close_screen
 cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
 expect entity data: 7$
+# The independent fixture extracts FE through the actual published provider,
+# committing each proposed replacement through the guarded inventory API.
+client hotbar_select {"slot":1}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_gauge_discharge"}
+client-step 20 screen_key {"key":"enter"}
+expect abi gauge discharge moved=Some\(500\)
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":37,"bar_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Named Capacitor","1.0K⚡ / 5.0K⚡","Keep this lore"]}
+client assert_result {"pointer":"/slots/37/bar","equals":{"visible":true,"width":3,"color":49151}}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_gauge_discharge"}
+client-step 20 screen_key {"key":"enter"}
+expect abi gauge discharge moved=Some\(500\)
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_gauge_discharge"}
+client-step 20 screen_key {"key":"enter"}
+expect abi gauge discharge moved=Some\(500\)
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":37,"bar_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip","equals":["Named Capacitor","0⚡ / 5.0K⚡","Keep this lore"]}
+client assert_result {"pointer":"/slots/37/bar","equals":{"visible":false,"width":0,"color":49151}}
+client screenshot {"name":"capacitor-discharged","hide_hud":false}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".energy
+expect Found no elements matching
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
+expect entity data: 7$
 client assert_no_render_errors
 stop
