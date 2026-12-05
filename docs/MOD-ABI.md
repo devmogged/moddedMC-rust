@@ -2713,7 +2713,7 @@ ID, its released clipboard key (`Settings`, or `Speed` for signed RPM), a menu
 label, and synchronous read/write callbacks. `Context` supplies the borrowed
 world, position, exact state and live incarnation, hit face and coordinates,
 and purpose (`EDIT` or `COPY`). `EDIT` is the provider's sided value-box hit
-test; `COPY` reads the current setting for clipboard capture without that hit
+test; `COPY` reads the current setting for clipboard capture or paste without that hit
 restriction. The reading contains the released row/value and integer range,
 step and row count (one ordinary row or two signed motor rows).
 
@@ -2725,7 +2725,14 @@ released clamping, callbacks and state changes with the appropriate guarded
 world operation. Callback pointers, contexts and output storage are borrowed
 only for the synchronous call. Owners must not retain pointers or unwind.
 Clipboard right-click capture writes the released `Row`/`Value` compound under
-the registered key; left-click paste depends on the cancellable attack hook.
+the registered key. Left-click paste uses the cancellable attack hook, reads
+the target's live `COPY` preimage and dispatches the raw copied row/value to
+the owning provider's write callback. Its `COPY` hit is the block center
+(attack-start supplies a face only). The provider owns release clamping and
+conversion; the editor's selection grid is not applied to copied values.
+An attack on a registered setting with copied data is handled even if the key
+is absent or the provider declines the write; unrelated or sneaking attacks
+pass through. The clipboard stack is not consumed.
 
 moddedmc:archive_item_transfer v3 appends foreign_player_clear after the complete v2 prefix. The synchronous stack predicate returns true on conflict; false from the host means conflict or unavailable evidence. The scan covers live players in all dimensions and persisted offline player inventories and cursors, excluding the specified live entity ID (or -1 for none). Live images supersede disk snapshots. The predicate must not reenter the host. This is an admission check, not a global custody reservation or transaction fence.
 
