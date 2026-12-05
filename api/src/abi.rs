@@ -4811,6 +4811,27 @@ pub struct BlockLightV1 {
 pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 
 pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
+pub const NAMED_PROJECTILES: &str = "moddedmc:named_projectiles";
+
+/// Default payload for a fresh, ownerless projectile of the registered type.
+pub type ProjectileFactoryFn = unsafe extern "C" fn(Str, Vec3, Sink) -> bool;
+
+#[repr(C)]
+pub struct NamedProjectileSpawn {
+    pub world: WorldRef,
+    pub kind: Str,
+    pub uuid: [u8; 16],
+    pub position: Vec3,
+    /// Empty selects the registered default factory.
+    pub data: Str,
+}
+
+#[repr(C)]
+pub struct NamedProjectilesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, f32, f32, ProjectileFactoryFn) -> i32,
+    pub spawn: unsafe extern "C" fn(*const NamedProjectileSpawn) -> bool,
+}
 
 /// The saved stack is borrowed for the callback; return the exact count consumed.
 pub type DispenseItemFn = unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> u8;
@@ -4822,6 +4843,28 @@ pub struct ProjectileWorldV1 {
     pub prime_tnt: unsafe extern "C" fn(WorldRef, Pos, u32, i32) -> bool,
     pub spawn_ownerless_controlled: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3) -> i32,
 }
+
+/// Controlled arrows with complete native saved stack context.
+#[repr(C)]
+pub struct ProjectileWorldV2 {
+    pub base: ProjectileWorldV1,
+    /// Empty ammunition means a plain arrow; empty weapon means no weapon.
+    pub spawn_controlled_arrow: unsafe extern "C" fn(WorldRef, i32, Vec3, Vec3, Str, Str) -> i32,
+    /// Complete saved ammunition (key 0) and optional weapon (key 1).
+    pub arrow_stacks: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    /// Call only after the caller has applied and confirmed an accepted hit.
+    pub arrow_post_hurt: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Dispatch the confirmed controlled block contact after caller arbitration.
+    pub block_impact: unsafe extern "C" fn(EntityRef, Pos, Vec3) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ProjectileWorldV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(ProjectileWorldV2, spawn_controlled_arrow)
+            == size_of::<ProjectileWorldV1>()
+    );
+};
 
 const _: () = {
     assert!(std::mem::offset_of!(ProjectileWorldV1, register_dispense) == size_of::<usize>());

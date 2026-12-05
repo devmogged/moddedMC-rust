@@ -29,6 +29,7 @@ const DATA_NAMESPACE: &str = "moddedmc";
 const OWNER_KEY: &str = "native_actor";
 const PHYSICS_KEY: &str = "native_actor_physics";
 const DATA_KEY: &str = "native_actor_data";
+const TYPE_KEY: &str = "native_actor_type";
 
 #[derive(Clone, Copy)]
 struct Kind {
@@ -40,13 +41,21 @@ struct Kind {
     item_spawn: Option<ItemSpawn>,
 }
 
-#[derive(Clone, Copy)]
 pub struct Registration {
     id: u64,
     callback: abi::NativeEntityCallback,
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
+    named_projectiles: Vec<(String, NamedProjectile)>,
+}
+
+#[derive(Clone, Copy)]
+struct NamedProjectile {
+    kind: u64,
+    width: f32,
+    height: f32,
+    callback: abi::ProjectileFactoryFn,
 }
 
 #[derive(Clone, Copy)]
@@ -67,6 +76,14 @@ enum DamageCallback {
 type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
+static PROJECTILES: LazyLock<Mutex<HashMap<String, NamedProjectile>>> =
+    LazyLock::new(Mutex::default);
+
+pub static NAMED_PROJECTILES: abi::NamedProjectilesV1 = abi::NamedProjectilesV1 {
+    size: size_of::<abi::NamedProjectilesV1>(),
+    register: stage_named_projectile,
+    spawn: spawn_named_projectile,
+};
 
 pub static NATIVE_ENTITIES: abi::NativeEntitiesV1DamageRegion = abi::NativeEntitiesV1DamageRegion {
     base: abi::NativeEntitiesV1Riding {
@@ -344,6 +361,7 @@ unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *
         use_item: None,
         damage: None,
         item_spawn: None,
+        named_projectiles: Vec::new(),
     });
     // SAFETY: the registration borrows the output for this call.
     unsafe { out.write(id) };
@@ -357,6 +375,7 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
         use_item,
         damage,
         item_spawn,
+        named_projectiles,
     }) = binding
     {
         lock(&KINDS).insert(
@@ -373,7 +392,138 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
         if item_spawn.is_some() {
             let _ = pumpkin_core::world::install_item_spawn_replacement(replace_item_spawn);
         }
+        for (name, factory) in named_projectiles {
+            if pumpkin_core::entity::named_entity::register(&name, create_named_projectile) {
+                lock(&PROJECTILES).insert(name, factory);
+            } else {
+                tracing::error!("moddedmc: duplicate named projectile {name}");
+            }
+        }
     }
+}
+
+fn valid_projectile_name(name: &str) -> bool {
+    let Some((namespace, path)) = name.split_once(':') else {
+        return false;
+    };
+    !namespace.is_empty()
+        && namespace != "minecraft"
+        && !path.is_empty()
+        && pumpkin_util::identifier::Identifier::new(namespace.to_owned(), path.to_owned()).is_ok()
+}
+
+unsafe extern "C" fn stage_named_projectile(
+    reg: Reg,
+    name: Str,
+    width: f32,
+    height: f32,
+    callback: abi::ProjectileFactoryFn,
+) -> i32 {
+    if name.len == 0
+        || name.len > 256
+        || name.ptr.is_null()
+        || !(0.001..=16.0).contains(&width)
+        || !(0.001..=16.0).contains(&height)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the name and registration are borrowed through the call.
+    let name = unsafe { name.str() };
+    // SAFETY: the registration is borrowed through the call.
+    let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if !valid_projectile_name(name) {
+        return code::INVALID_DEFINITION;
+    }
+    if actor.named_projectiles.iter().any(|(id, _)| id == name)
+        || lock(&PROJECTILES).contains_key(name)
+    {
+        return code::DUPLICATE_ID;
+    }
+    actor.named_projectiles.push((
+        name.to_owned(),
+        NamedProjectile {
+            kind: actor.id,
+            width,
+            height,
+            callback,
+        },
+    ));
+    code::OK
+}
+
+fn prepare_named_projectile(
+    settings: &abi::NamedProjectileSpawn,
+) -> Option<(Arc<World>, Arc<InteractionEntity>)> {
+    if settings.kind.len == 0
+        || settings.kind.len > 256
+        || settings.kind.ptr.is_null()
+        || settings.data.len > abi::MAX_ENTITY_DATA_BYTES
+        || (settings.data.len != 0 && settings.data.ptr.is_null())
+        || settings.uuid == [0; 16]
+        || !settings.position.0.iter().all(|v| v.is_finite())
+    {
+        return None;
+    }
+    // SAFETY: caller borrows readable settings and name for this call.
+    let name = unsafe { settings.kind.str() };
+    let factory = lock(&PROJECTILES).get(name).copied()?;
+    let mut output = ItemSpawnPayload::default();
+    let data = if settings.data.len == 0 {
+        let sink = abi::Sink {
+            ctx: (&raw mut output).cast(),
+            put: collect_item_spawn_payload,
+        };
+        // SAFETY: the name and sink are borrowed for the synchronous call.
+        if !unsafe { (factory.callback)(settings.kind, settings.position, sink) } || output.invalid
+        {
+            return None;
+        }
+        Str::new(output.bytes.as_deref()?)
+    } else {
+        settings.data
+    };
+    let (world, carrier) = prepare_spawn(&abi::NativeEntitySpawn {
+        world: settings.world,
+        kind: factory.kind,
+        uuid: settings.uuid,
+        position: settings.position,
+        width: factory.width,
+        height: factory.height,
+        physics: false,
+        data,
+    })?;
+    carrier
+        .entity
+        .set_custom_data(DATA_NAMESPACE, TYPE_KEY, NbtTag::from(name));
+    Some((world, carrier))
+}
+
+unsafe extern "C" fn spawn_named_projectile(settings: *const abi::NamedProjectileSpawn) -> bool {
+    // SAFETY: settings are borrowed for the call.
+    let Some(settings) = (unsafe { settings.as_ref() }) else {
+        return false;
+    };
+    let Some((world, carrier)) = prepare_named_projectile(settings) else {
+        return false;
+    };
+    world.spawn_entity(carrier)
+}
+
+fn create_named_projectile(
+    name: &str,
+    world: &Arc<World>,
+    position: Vector3<f64>,
+) -> Option<Arc<dyn EntityBase>> {
+    let (_, carrier) = prepare_named_projectile(&abi::NamedProjectileSpawn {
+        world: Arc::as_ptr(world).cast(),
+        kind: Str::new(name.as_bytes()),
+        uuid: *Uuid::new_v4().as_bytes(),
+        position: abi::Vec3([position.x, position.y, position.z]),
+        data: Str::EMPTY,
+    })?;
+    Some(carrier)
 }
 
 unsafe extern "C" fn on_item_spawn(
