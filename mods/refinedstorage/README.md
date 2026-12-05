@@ -520,15 +520,18 @@ fluid amounts are in mB. The stock wired, crafting and wireless Grids offer a se
 using it with a plain vanilla water or lava bucket deposits 1000 mB, and
 clicking a listed fluid exchanges a plain empty bucket in the player's
 inventory for the corresponding filled bucket. A stacked empty bucket
-requires a free inventory slot. Both sides of a bucket exchange commit in
-one exact-preimage player/block transaction. A bucket must fit entirely
-in one drive or storage block; cross-block partial transfers are pending
-#541. Other fluids' exact identifiers and component data are retained in
+requires a free inventory slot. A full bucket can span multiple drives and
+storage blocks in priority order. All participating cells (up to eight)
+and the exact player inventory edits commit in one durable transaction
+using the player-aware multi-cell CAS from #541. Insufficient aggregate
+capacity or stock, or an operation requiring more than eight cells, leaves
+all participants unchanged. Player data persistence must be enabled.
+Other fluids' exact identifiers and component data are retained in
 storage, but their containers,
 external fluid providers, additional fluid container types and graphics remain pending.
 Wireless deposit selection exchanges a supported filled bucket when the
 network has fluid capacity; wireless extraction uses the same whole-bucket
-operation. The exact remote slot, bucket edits and storage owner are committed
+operation. The exact remote slot, bucket edits and all storage owners are committed
 together, including the source's configured insert/extract FE cost. Opening
 the fluid page and returning to items do not charge a second opening fee.
 Every fluid action rechecks the binding, dimension, range, permissions and

@@ -16,7 +16,8 @@ use moddedmc_api::{
     entities::Entity,
     interaction::UseBlock,
     inventory_menu::{Access, Action, ActionSlots, Control},
-    player_transactions::{BlockEntityEdit, SlotEdit},
+    multi_entity_cas::Participant,
+    player_transactions::SlotEdit,
 };
 use std::{
     collections::HashMap,
@@ -332,7 +333,49 @@ pub(crate) fn from_bucket(item: &Stack) -> Option<Resource> {
     }))
 }
 
-/// Replace one plain bucket and the cell in a single host transaction.
+struct BucketCell {
+    site: Pos,
+    before: EntitySnapshot,
+    replacement: Vec<u8>,
+}
+
+/// Plan one indivisible bucket in network priority order, without publishing
+/// partial changes. A bounded host transaction must cover every changed owner.
+fn prepare_bucket(
+    world: World<'_>,
+    targets: &[storage_policy::Target],
+    resource: &Resource,
+    insert: bool,
+    actor: &str,
+) -> Option<Vec<BucketCell>> {
+    let mut remaining = BUCKET;
+    let mut cells: Vec<BucketCell> = Vec::new();
+    for target in targets {
+        if cells.iter().any(|cell| cell.site == target.site) {
+            continue;
+        }
+        let Some((before, replacement, (accepted, _))) =
+            target.prepare_fluid_move_as(world, resource, remaining, insert, Some(actor))
+        else {
+            continue;
+        };
+        if cells.len() == moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
+            return None;
+        }
+        remaining = remaining.checked_sub(accepted)?;
+        cells.push(BucketCell {
+            site: target.site,
+            before,
+            replacement,
+        });
+        if remaining == 0 {
+            return Some(cells);
+        }
+    }
+    None
+}
+
+/// Replace one plain bucket and every affected cell in one durable transaction.
 /// A stack of empty buckets needs a separate free slot for the filled bucket.
 #[allow(clippy::too_many_arguments)]
 fn swap_bucket(
@@ -342,9 +385,7 @@ fn swap_bucket(
     slot: u32,
     expected: &Stack,
     result: &Stack,
-    site: Pos,
-    before: &EntitySnapshot,
-    replacement: &[u8],
+    cells: &[BucketCell],
     charge: Option<&crate::wireless_energy::Charge>,
 ) -> bool {
     if charge.is_some_and(|charge| charge.slot == slot) {
@@ -359,11 +400,6 @@ fn swap_bucket(
     if !live.same_item(expected) || live.count != expected.count {
         return false;
     }
-    let edit = BlockEntityEdit {
-        position: site,
-        expected: before,
-        replacement,
-    };
     let remaining;
     let mut slots = if live.count == 1 {
         vec![SlotEdit {
@@ -402,13 +438,16 @@ fn swap_bucket(
             replacement: &charge.after,
         });
     }
-    if slots.iter().any(|edit| edit.slot >= 36) {
-        api.player_transactions
-            .compare_equipped(world, player, &slots, Some(edit))
-    } else {
-        api.player_transactions
-            .compare(world, player, &slots, Some(edit))
-    }
+    let participants: Vec<_> = cells
+        .iter()
+        .map(|cell| Participant {
+            position: cell.site,
+            expected: &cell.before,
+            replacement: &cell.replacement,
+        })
+        .collect();
+    api.multi_entity_player
+        .compare_player(world, player, &slots, &participants, None)
 }
 
 pub fn deposit_held(
@@ -487,28 +526,10 @@ pub(crate) fn deposit_bucket_charged(
     let Some(empty) = Stack::of("minecraft:bucket") else {
         return false;
     };
-    for target in targets {
-        let Some((before, replacement, ())) =
-            target.prepare_fluid(world, &resource, BUCKET, true, actor)
-        else {
-            continue;
-        };
-        if swap_bucket(
-            api,
-            world,
-            entity,
-            slot,
-            item,
-            &empty,
-            target.site,
-            &before,
-            &replacement,
-            charge,
-        ) {
-            return true;
-        }
-    }
-    false
+    let Some(cells) = prepare_bucket(world, targets, &resource, true, actor) else {
+        return false;
+    };
+    swap_bucket(api, world, entity, slot, item, &empty, &cells, charge)
 }
 
 #[derive(Clone)]
@@ -664,28 +685,11 @@ fn withdraw_bucket_charged(
             else {
                 return false;
             };
-            for target in targets {
-                let Some((before, replacement, ())) =
-                    target.prepare_fluid(world, resource, BUCKET, false, player.name())
-                else {
-                    continue;
-                };
-                if swap_bucket(
-                    api,
-                    world,
-                    entity,
-                    slot,
-                    &bucket,
-                    &filled,
-                    target.site,
-                    &before,
-                    &replacement,
-                    charge,
-                ) {
-                    return true;
-                }
-            }
-            false
+            let Some(cells) = prepare_bucket(world, &targets, resource, false, player.name())
+            else {
+                return false;
+            };
+            swap_bucket(api, world, entity, slot, &bucket, &filled, &cells, charge)
         })
         .unwrap_or(false)
 }
