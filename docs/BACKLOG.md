@@ -88,7 +88,7 @@ the issue, that pin governs.
 | Alex's Caves | Noel-Alex | in progress | [#2093](https://github.com/devmogged/moddedMC-rust/issues/2093) tracks the 2.0.2 port. Galena crafting, cooking and construction are available. Natural cave generation and discovery remain in progress. |
 | Alex's Mobs | sting-raider | doing (sting-raider, #207) | Crow, raccoon, mimic octopus merged (4d0b5bc0/f1927f79/794f5c22); remaining species, AI, models and client parity. |
 | Chunky | W9 | done (#160) | 1.5.66 #163 merged, 9 tests and 4,225 chunks with restart; see W5 above for limitations. |
-| Corpse | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #31) | Durable death inventory and personal history #257; owner recovery was exercised; remaining source/restart/client acceptance tracked in #31. |
+| Corpse | Noel-Alex | doing (#31) | Durable forced-expiry drops and moderator history. Remaining release checks include the face-down pose and graphical despawn effects. |
 | Create More Recipes | W3 | doing (W3, #69) | Snowman cooler, block spout and smithing press landed, #208 retry; remaining fan/processing integration and all 9 recipes against release. |
 | Create | Sol; W4 #70; W5 #71 | doing (Sol/W4/W5, #30/#70/#71) | Kinetics, contraptions, belts, boilers, trains and mail (#472), packages/chain spans #555, displays/controls #520; trains, palette/doors #13-#42/#58/#64/#66 and client checks remain. |
 | Create: New Age | W2 released to host work | doing (owner client check, #68) | 36 blocks, 18 items, 652 states, 55 recipes; #558/#569/#571/#573 passed; #543/#394/#563/#568/#576-#578 and real client remain. W2 free for host. |
