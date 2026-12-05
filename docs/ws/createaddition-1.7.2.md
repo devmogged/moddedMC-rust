@@ -2178,3 +2178,24 @@ Report `cache/ca-render-final/report-connector-goggles-v8.json`, run
 compact evidence `cache/ca-render-final/evidence/connector-goggles-v8/`.
 This is compatible retained-artifact acceptance, not the final integrated
 current-main release run.
+
+Rolling mill input particles: consume the full saved input stack with the
+merged #1263 effects extension. A processing tick emits the release's
+radius-0.5 ring and signed 25-degree tangent displacement with bounded
+1/128-block jitter, only after the guarded entity write succeeds. No
+emissions while idle, stopped, output-full or empty; nearby viewers only.
+Scoped fmt, strict Clippy and 110/110 tests passed. Actual-client
+`tests/client/createaddition-rolling-particles.txt` v1 passed 51/51 on
+base `a2412dda7`: genuine hopper input, native electrum stack count seven
+and name `Mill input` with its actual sprite, vanilla copper count three
+and name `Copper input`, opposite signed drives, native observation after
+restart, and exact output counts 14/6. All two screenshots inspected:
+yellow fragments visible, but black shafts/missing static mill body remain.
+Server engine `a7689bc090d8` SHA256
+`991939AF4E0727446D65581B5B51B46ABBB4AC5FCF26B9DB3A8536BAEE2D7ADA`,
+retained Create `F9D9B5688448287186EE5B44B1D4E2EA45546C8F6EC6A80B534492E5317408E6`,
+fresh Additions `0878855098C0AC7A74CCD79CE9ACECCD1ABEB1EA573DB94102156560934FA00C`,
+matching packed DLL `CA11FA5D800ECA1227A0982FEA0B8480EF1C6AD4D3B50A372179E7C031DA1E36`.
+Report `cache/ca-render-final/report-rolling-particles-v1.json`, compact
+evidence `cache/ca-render-final/evidence/rolling-particles-v1/`. Full run
+removed after evidence retention. No claim of full current-main acceptance.

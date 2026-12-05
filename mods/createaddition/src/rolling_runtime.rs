@@ -3,7 +3,8 @@
 //! of truth for player/automation callbacks; writes compare its incarnation,
 //! state and NBT so they cannot overwrite another callback's update.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, hash_map::RandomState},
+    hash::BuildHasher,
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
@@ -14,6 +15,7 @@ use moddedmc_api::{
         self, Block, Content, ContentEvent, EntitySnapshot, Place, Placement, ShapeBox, State,
         World,
     },
+    effects::{self, Effects},
     entities::{self, ENTITY_ALIVE, ENTITY_ITEM, Entities, EntitiesExtension},
     interaction::{self, BlockUseResult, Interaction, InteractionExtension, UseBlock},
     item_input::{self, ItemInput, Offer, Take},
@@ -35,6 +37,8 @@ type Compound = HashMap<String, Value>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
+static EFFECTS: OnceLock<Effects> = OnceLock::new();
+static PARTICLE_RANDOM: OnceLock<RandomState> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static INPUT: OnceLock<ItemInput> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
@@ -67,7 +71,11 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let _ = STACKS.set(stacks::require()?);
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::Players)?;
     let _ = ENTITIES.set(entities);
+    let effects = effects::require()?;
+    effects.require_item_stack_particles()?;
+    let _ = EFFECTS.set(effects);
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
     let _ = INTERACTION.set(interaction);
@@ -500,8 +508,19 @@ impl Mill {
         }
         rest
     }
+    fn can_process(&self, rpm: f32) -> bool {
+        rpm != 0.0 && !self.output.iter().flatten().any(|item| count(item) == 64)
+    }
+
+    fn particle_input(&self, rpm: f32) -> Option<&Value> {
+        if self.timer <= 0 || !self.can_process(rpm) {
+            return None;
+        }
+        self.input.as_ref().filter(|item| count(item) > 0)
+    }
+
     fn tick(&mut self, rpm: f32, book: &Book) -> bool {
-        if rpm == 0.0 || self.output.iter().flatten().any(|item| count(item) == 64) {
+        if !self.can_process(rpm) {
             return false;
         }
         if self.timer > 0 {
@@ -794,6 +813,74 @@ fn landed(world: World<'_>, pos: Pos, book: &Book) {
     }
 }
 
+// The release emits a single input-stack particle on a radius-0.5 ring.
+// Its velocity is the difference to a point rotated by signed 25 degrees,
+// with independent 1/128-block jitter on all axes.
+fn particle_pose(pos: Pos, rpm: f32, angle: f64, jitter: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let (s, c) = angle.sin_cos();
+    let (target_s, target_c) = (angle + 25.0_f64.to_radians().copysign(f64::from(rpm))).sin_cos();
+    (
+        [
+            f64::from(pos.x) + 0.5 + 0.5 * s,
+            f64::from(pos.y) + 0.5,
+            f64::from(pos.z) + 0.5 + 0.5 * c,
+        ],
+        [
+            0.5 * (target_s - s) + jitter[0],
+            jitter[1],
+            0.5 * (target_c - c) + jitter[2],
+        ],
+    )
+}
+
+fn particle_viewers(world: World<'_>) -> Vec<(i32, [f64; 3])> {
+    let Some(entities) = ENTITIES.get() else {
+        return Vec::new();
+    };
+    entities
+        .players(world)
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |entity| {
+                    entity.view().map(|view| (id, view.position))
+                })
+                .flatten()
+        })
+        .collect()
+}
+
+fn emit_particle(
+    world: World<'_>,
+    pos: Pos,
+    rpm: f32,
+    tick: u64,
+    stack: &[u8],
+    viewers: &[(i32, [f64; 3])],
+) {
+    let Some(effects) = EFFECTS.get() else { return };
+    let random = PARTICLE_RANDOM.get_or_init(RandomState::new);
+    let center = [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5);
+    for &(id, location) in viewers {
+        if center
+            .into_iter()
+            .zip(location)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>()
+            > 32.0 * 32.0
+        {
+            continue;
+        }
+        let unit = |sample: u8| {
+            (random.hash_one((pos, tick, id, sample)) >> 11) as f64 / (1_u64 << 53) as f64
+        };
+        let angle = unit(0) * std::f64::consts::TAU;
+        let jitter = [1, 2, 3].map(|sample| (unit(sample) * 2.0 - 1.0) / 128.0);
+        let (position, motion) = particle_pose(pos, rpm, angle, jitter);
+        effects.item_stack_particles(world, stack, position, motion, 1.0, 0, Some(id));
+    }
+}
+
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent], kinetics: Kinetics) {
     let mut worlds = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
     let loaded = worlds
@@ -841,6 +928,7 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent], kinetics: Kine
         return;
     }
     let Some(book) = current() else { return };
+    let mut viewers = None;
     for (&pos, node) in loaded.iter_mut() {
         if let Some((snapshot, data, mut mill)) = snapshot(world, pos)
             && snapshot.incarnation == node.incarnation
@@ -855,8 +943,24 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent], kinetics: Kine
             let rpm = kinetics.read(world, pos).map_or(0.0, |reading| reading.rpm);
             node.upper_shaft
                 .tick(world, pos, axis(node.face), rpm, tick);
-            if mill.tick(rpm, &book) {
-                commit(world, pos, &snapshot, data, &mill);
+            let particle = mill.particle_input(rpm).and_then(|input| {
+                let viewers = viewers.get_or_insert_with(|| particle_viewers(world));
+                (!viewers.is_empty())
+                    .then(|| fastnbt::to_bytes(input).ok())
+                    .flatten()
+            });
+            if mill.tick(rpm, &book)
+                && commit(world, pos, &snapshot, data, &mill)
+                && let Some(stack) = particle
+            {
+                emit_particle(
+                    world,
+                    pos,
+                    rpm,
+                    tick,
+                    &stack,
+                    viewers.as_deref().unwrap_or_default(),
+                );
             }
             // Skip the world entity query when the input slot is already full.
             if mill
@@ -899,6 +1003,37 @@ mod tests {
             |_| 64,
         );
         book
+    }
+    #[test]
+    fn particle_gate_and_signed_release_motion() {
+        let mut mill = Mill::default();
+        mill.insert(&item("minecraft:copper_ingot", 2), 64, &book());
+        assert!(mill.particle_input(64.0).is_none());
+        mill.tick(64.0, &book());
+        assert!(mill.particle_input(0.0).is_none());
+        assert_eq!(mill.particle_input(-64.0), mill.input.as_ref());
+        mill.output[0] = Some(item("minecraft:stick", 64));
+        assert!(mill.particle_input(64.0).is_none());
+        mill.output[0] = None;
+        mill.timer = 1;
+        assert_eq!(mill.particle_input(64.0).map(count), Some(2));
+        mill.tick(64.0, &book());
+        assert!(mill.particle_input(64.0).is_none());
+        assert_eq!(mill.input.as_ref().map(count), Some(1));
+
+        let pos = Pos { x: 2, y: 4, z: -3 };
+        for angle in [0.0, 0.9, 2.2, 5.0] {
+            for rpm in [-64.0, 64.0] {
+                let (p, v) = particle_pose(pos, rpm, angle, [0.0; 3]);
+                let x = p[0] - 2.5;
+                let z = p[2] + 2.5;
+                assert!((x.hypot(z) - 0.5).abs() < 1e-12);
+                assert_eq!(p[1], 4.5);
+                assert_eq!(v[1], 0.0);
+                assert!((v[0].hypot(v[2]) - 12.5_f64.to_radians().sin()).abs() < 1e-12);
+                assert!((z * v[0] - x * v[2]).signum() == f64::from(rpm).signum());
+            }
+        }
     }
     #[test]
     fn exact_recipe_timer_and_restart() {
