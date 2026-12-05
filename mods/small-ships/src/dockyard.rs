@@ -486,7 +486,11 @@ impl ServiceState<'_> {
                     return None;
                 }
                 let replacement = if install {
-                    Some(fitted?.to_vec())
+                    let stack = fitted?;
+                    if !crate::banner::valid_bytes(stack) {
+                        return None;
+                    }
+                    Some(stack.to_vec())
                 } else {
                     None
                 };
@@ -2884,6 +2888,86 @@ mod tests {
         assert!(plan(&empty).is_none());
         let fields: Compound = fastnbt::from_bytes(&empty).unwrap();
         assert_eq!(fields["unrelated"], fastnbt::Value::Int(42));
+    }
+
+    #[test]
+    fn paid_staff_and_sail_fittings_survive_reload_and_remove_independently() {
+        let banner = |id: &str, marker| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), fastnbt::Value::String(id.into())),
+                ("count".into(), fastnbt::Value::Int(1)),
+                (
+                    "components".into(),
+                    fastnbt::Value::Compound(Compound::from([(
+                        "minecraft:custom_data".into(),
+                        fastnbt::Value::Int(marker),
+                    )])),
+                ),
+            ]))
+            .unwrap()
+        };
+        let staff = banner("minecraft:red_banner", 1);
+        let sail = banner("minecraft:blue_banner", 2);
+        let step = |sail, fitted| ServiceStep {
+            operation: Service::Banner {
+                sail,
+                install: true,
+            },
+            fitted: Some(fitted),
+            refund: None,
+            refund_stack: None,
+        };
+        let job = ServiceJob {
+            target: [7; 16],
+            claim: [1, 2, 3, 4],
+            remaining: 0,
+            elapsed: 320,
+            step: step(false, staff.clone()),
+            additional: vec![step(true, sail.clone())],
+            finished: false,
+        };
+        let bytes = service_image(Compound::new(), Some(&job)).unwrap();
+        let fields = fastnbt::from_bytes(&bytes).unwrap();
+        let job = service_job(&fields).unwrap();
+        let mut ship = crate::Ship::new(0, 0, 0.).unwrap();
+        let mut state = ServiceState::default();
+        for step in job.steps() {
+            assert_eq!(
+                state.apply(&mut ship, step.operation, step.fitted.as_deref()),
+                Some(None)
+            );
+        }
+        let mut ship: crate::Ship =
+            serde_json::from_slice(&serde_json::to_vec(&ship).unwrap()).unwrap();
+        assert!(ship.valid());
+        assert_eq!(ship.staff_banner.as_deref(), Some(staff.as_slice()));
+        assert_eq!(ship.sail_banner.as_deref(), Some(sail.as_slice()));
+        assert_eq!(
+            state.apply(
+                &mut ship,
+                Service::Banner {
+                    sail: true,
+                    install: false
+                },
+                None
+            ),
+            Some(Some(sail))
+        );
+        assert_eq!(ship.staff_banner, Some(staff));
+        assert!(ship.sail_banner.is_none());
+        assert!(
+            state
+                .apply(
+                    &mut ship,
+                    Service::Banner {
+                        sail: true,
+                        install: true
+                    },
+                    Some(b"invalid")
+                )
+                .is_none()
+        );
+        assert!(ship.sail_banner.is_none());
     }
 
     #[test]
