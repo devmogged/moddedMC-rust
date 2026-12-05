@@ -2380,7 +2380,23 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
                 return BlockUseResult::Fail;
             }
-            ctx.action_bar("Trader: selected next trade");
+            let player = ctx
+                .player
+                .and_then(|player| runtime.mobs.and_then(|mobs| mobs.uuid(player)));
+            let hero = ctx.player.and_then(|player| {
+                runtime
+                    .effects
+                    .effect_instance(player, "minecraft:hero_of_the_village")
+                    .map(|effect| effect.amplifier)
+            });
+            let feedback = machine.villagers[0].as_deref().and_then(|villager| {
+                crate::trading::offer_feedback(villager, machine.selected, true, player, hero)
+            });
+            ctx.action_bar(
+                feedback
+                    .as_deref()
+                    .unwrap_or("Trader has no available offer"),
+            );
             return BlockUseResult::Success;
         }
         let maximum = runtime
@@ -2461,8 +2477,8 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 .effect_instance(player, "minecraft:hero_of_the_village")
                 .map(|effect| effect.amplifier)
         });
-        if let Ok(result) = machine.trade_once(player_uuid, hero_amplifier, ctx.world, ctx.position)
-        {
+        let trade = machine.trade_once(player_uuid, hero_amplifier, ctx.world, ctx.position);
+        if let Ok(result) = trade {
             let Some(next) = machine.write(ctx.position) else {
                 return BlockUseResult::Fail;
             };
@@ -2474,6 +2490,24 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 result.index + 1,
                 result.uses
             ));
+            return BlockUseResult::Success;
+        }
+        if let Some(feedback) = machine.villagers[0].as_deref().and_then(|villager| {
+            crate::trading::offer_feedback(
+                villager,
+                machine.selected,
+                true,
+                player_uuid,
+                hero_amplifier,
+            )
+        }) {
+            let reason = match trade {
+                Err(crate::trading::TradeError::MissingInputs) => "Missing inputs",
+                Err(crate::trading::TradeError::OutOfStock) => "Out of stock",
+                Err(crate::trading::TradeError::FullOutputs) => "Output full",
+                _ => "Trade unavailable",
+            };
+            ctx.action_bar(&format!("{reason}: {feedback}"));
             return BlockUseResult::Success;
         }
     }

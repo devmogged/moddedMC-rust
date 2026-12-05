@@ -28,6 +28,13 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
 
 ## Source changes and evidence
 
+- Stock-client trader selection and failed manual trades now show the actual
+  selected offer's ingredients, result and remaining uses. The source preview
+  (`AutoTraderTileentity.java:159–187`) and trade execution use the same
+  pricing rules; the Rust action bar shares that calculation with its
+  transaction, including native stack limits. A focused regression covers a
+  two-ingredient trade and the exhausted offer without changing the menu.
+
 - All **eight** pinned block registrations now cover Auto Trader, Trader,
   Breeder, Incubator, Converter, Farmer, Iron Farm and Inventory Viewer.
   Seven shaped recipes follow the pinned source's ingredients; Inventory Viewer
