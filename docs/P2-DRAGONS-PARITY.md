@@ -317,6 +317,13 @@ and summoned lightning. All seven egg blocks report the hatch stage (0 to 2)
 to comparators. The Volitans scenario covers adjacent comparators and comparators
 reading through a solid block. Trampling and hatch advancements are implemented in [eggs.rs](../mods/saints-dragons/src/eggs.rs).
 
+Incubation advances one actual block crack stage on a progress threshold, then
+checks for completion, including shortened hatch durations. Each successfully
+hatched dragon emits the released native `entity_place` game event; owner
+Codex records are written only after the egg is successfully replaced.
+The threshold regression and consistent stage/progress scenario fixtures cover
+the implementation; the scenarios have not yet been rerun.
+
 The Arrow of Venom uses the released recipe and item model. Bows and crossbows
 launch it at 1.35 times normal speed with no water drag. A damaging hit clears
 the target's hurt cooldown and applies Poison II for 30 seconds and Blindness
@@ -324,6 +331,11 @@ for 5 seconds. The server scenario checks water motion, both weapons, and
 picking up the spent arrow after a restart. The flight and impact renderer
 remains part of the projectile parity work. Ivy's incoming friendly hits and combat targeting now use her own owner-trust, village-defender and native-alliance rules instead of the dragon kin rule (IvyTheDragonMerchant.java:1560-1585,1895-1916). Wild Cindervanes are not automatically friendly to wild Ivy. Native projectile hit ordering remains to verify. Volitans rejects poison via the effect veto; exact projectile-specific immunity remains to check.
 [Arrow of Venom scenario](../tests/scenarios/p2z-saints-dragons-venom-arrow.txt)
+
+Ivy's timed melee and venom attacks retain the target selected at attack start.
+An invalid or out-of-range melee impact cancels subsequent combo hits and the
+jab-cross retreat. The jab-cross retreat occurs at tick 15 in either stance.
+The committed-target regression test and runtime scenario still need execution.
 
 The eight binders capture an owned dragon and release it with the same UUID,
 health, name, and saved mod state. The stock-client ground checks cover all
@@ -1053,6 +1065,11 @@ Projectile pressure now retains individual impact IDs across the 60-tick countin
 Volitans and Varasuchus swim follow now scale their released 0.24/0.25 follow modifiers by the species swim speed (including Varasuchus configuration), with a 1.5x catch-up multiplier beyond 15 blocks (`DragonSwimFollowBehaviour.java:106-113`). The existing submerged-owner follow uses separate start/stop distances: 20/8 blocks for Volitans, 20/16 for Varasuchus, 10/8 for juveniles following an owner, and a 12-block cap on mounted-owner start distance (`VolitansBrain.java:139-145`, `VarasuchusBrain.java:151-152`, `DragonSwimFollowBehaviour.java:71-92,162-185`, `DragonBabyOwnerFollowTuning.java:4-5`, `DragonOwnerFollowTarget.java:17,42-45`). Follow transitions discard the previous route and stop with 0.8 motion damping. Parent selection, exact mounted/shore target positions, behavior eligibility and water handoff remain separate parity work.
 
 Water escape roaming now searches the released four-block perimeter rings out to 24 blocks when the 28 random columns yield no usable target. Both searches choose the highest usable water within build bounds, with the released integer-origin offsets and continuous 12–36 block random distance (`DragonWaterEscapeBehaviour.java:333-420`). The Rust controller retains its whole-body clearance checks and local ascent as a last resort; exact async routing and live escape validation remain outstanding.
+
+The no-original-assets Crucible and Nucleus item models reference the vanilla
+26.3 block model files, which exist in the client JAR; the former item model
+paths do not. The strict [fallback model scenario](../tests/client/pack/saints-dragons-fallback-models.txt)
+for #1936 awaits a real-client run.
 
 ## Ranked remaining parity work (source audit at `f07c64d`)
 

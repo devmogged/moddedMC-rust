@@ -794,7 +794,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             item_model: if cfg!(feature = "original-assets") {
                 "saintsdragons:item/draconic_crucible"
             } else {
-                "minecraft:item/blast_furnace"
+                "minecraft:block/blast_furnace"
             },
             states: &states,
         },
