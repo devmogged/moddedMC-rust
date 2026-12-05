@@ -85,7 +85,7 @@ the issue, that pin governs.
 
 | Mod | Roster owner | Status / issue | Result / what remains |
 | --- | --- | --- | --- |
-| Alex's Caves | Noel-Alex | in progress | [#2093](https://github.com/devmogged/moddedMC-rust/issues/2093) tracks the 2.0.2 port. Galena crafting and cooking are the first slice. |
+| Alex's Caves | Noel-Alex | in progress | [#2093](https://github.com/devmogged/moddedMC-rust/issues/2093) tracks the 2.0.2 port. Galena crafting, cooking and construction are available. Natural cave generation and discovery remain in progress. |
 | Alex's Mobs | sting-raider | doing (sting-raider, #207) | Crow, raccoon, mimic octopus merged (4d0b5bc0/f1927f79/794f5c22); remaining species, AI, models and client parity. |
 | Chunky | W9 | done (#160) | 1.5.66 #163 merged, 9 tests and 4,225 chunks with restart; see W5 above for limitations. |
 | Corpse | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #31) | Durable death inventory and personal history #257; owner recovery was exercised; remaining source/restart/client acceptance tracked in #31. |

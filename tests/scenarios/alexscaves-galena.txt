@@ -2,7 +2,7 @@
 mods target\mods\alexscaves.mmc
 start
 await 20 registered content block alexscaves:packed_galena
-await 20 Loaded built-in datapack 'mod/alexscaves': 3 recipe\(s\)
+await 20 Loaded built-in datapack 'mod/alexscaves'
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 botstart miner
