@@ -53,7 +53,13 @@ client assert_sound {"id":"create:potato_hit","since_tick":0}
 client assert_particle {"id":"minecraft:item","since_tick":0}
 # Fire at farmland with a real block click. One charged tank takes the wear.
 tick 15
-cmd item replace entity TestClient armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":450}]
+cmd item replace entity TestClient hotbar.2 with create:copper_backtank[minecraft:custom_data={"create:banktank_air":450}]
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":-20}
+client-step 5 hotbar_select {"slot":2}
+client-step 8 use {"ticks":3}
+cmd data get entity TestClient equipment.chest.components."minecraft:custom_data"."create:banktank_air"
+expect data: 450$
+client-step 5 hotbar_select {"slot":0}
 cmd fill 6 149 5 10 149 9 minecraft:farmland[moisture=7]
 client open_screen {"screen":"inventory"}
 client read_screen {"bar_slot":36}
