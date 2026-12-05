@@ -44,6 +44,12 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
   `ListAccessItemStacksResourceHandler`. The full-bank regression admits
   only the single available unit, rejects further input, and accepts the
   remainder after a slot is freed.
+- The crop admission predicate is now exercised as one unit with custom
+  plantable tags, block mapping, explicit ID and tag blacklist entries
+  (`FarmerTileentity.java:84–95`). Rejected seeds leave the entire saved
+  station unchanged. The datapack scenario additionally marks beetroot both
+  plantable and blacklisted while allowing nether wart, then checks the
+  mature crop and simulated golem loot as before.
 
 - All **eight** pinned block registrations now cover Auto Trader, Trader,
   Breeder, Incubator, Converter, Farmer, Iron Farm and Inventory Viewer.

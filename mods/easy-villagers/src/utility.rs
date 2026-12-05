@@ -85,11 +85,25 @@ impl Harvest for WorldHarvest<'_> {
 
 fn seed_allowed(id: &str) -> bool {
     RUNTIME.get().is_some_and(|runtime| {
-        runtime
-            .tags
-            .contains("item", "minecraft:villager_plantable_seeds", id)
-            && runtime.loot.item_block_state(id).is_some()
+        valid_crop(
+            id,
+            &crate::config::get(),
+            |tag, item| runtime.tags.contains("item", tag, item),
+            |item| runtime.loot.item_block_state(item).is_some(),
+        )
     })
+}
+
+fn valid_crop(
+    id: &str,
+    settings: &crate::config::Settings,
+    in_tag: impl Fn(&str, &str) -> bool,
+    is_block_item: impl Fn(&str) -> bool,
+) -> bool {
+    // FarmerTileentity.getSeedCrop requires all three conditions.
+    is_block_item(id)
+        && in_tag("minecraft:villager_plantable_seeds", id)
+        && settings.crop_allowed(id, in_tag)
 }
 
 const RECORD: &str = "EasyVillagersUtility";
@@ -1445,7 +1459,7 @@ impl Machine {
         &mut self,
         saved: &[u8],
         limit: u32,
-        plantable: impl Fn(&str) -> bool,
+        allowed_crop: impl Fn(&str) -> bool,
     ) -> u32 {
         if limit == 0 {
             return 0;
@@ -1497,16 +1511,7 @@ impl Machine {
                 insert(&mut self.input, saved, limit)
             }
             Kind::Farmer if id == capsule::ITEM => self.install_single(saved),
-            Kind::Farmer
-                if self.seed.is_none()
-                    && count >= 1
-                    && plantable(&id)
-                    && crate::config::get().crop_allowed(&id, |tag, item| {
-                        RUNTIME
-                            .get()
-                            .is_some_and(|runtime| runtime.tags.contains("item", tag, item))
-                    }) =>
-            {
+            Kind::Farmer if self.seed.is_none() && count >= 1 && allowed_crop(&id) => {
                 self.seed = Some(id);
                 self.crop_age = 0;
                 1
@@ -3665,11 +3670,36 @@ mod tests {
         assert!(farmer_profession(&villager));
         farmer.villagers[0] = Some(villager);
         let seed = make_stack("test:seed", 1).unwrap();
-        assert_eq!(farmer.receive_with_seed(&seed, 64, |_| false), 0);
-        assert_eq!(
-            farmer.receive_with_seed(&seed, 64, |id| id == "test:seed"),
-            1
-        );
+        let settings = crate::config::Settings {
+            crop_blacklist: vec!["test:blocked".into(), "#test:invalid".into()],
+            ..Default::default()
+        };
+        let allowed_crop = |id: &str| {
+            valid_crop(
+                id,
+                &settings,
+                |tag, item| match tag {
+                    "minecraft:villager_plantable_seeds" => item != "test:untagged",
+                    "test:invalid" => item == "test:tagged_blocked",
+                    _ => false,
+                },
+                |item| item != "test:not_a_block",
+            )
+        };
+        let before = farmer.write(POS).unwrap();
+        for rejected in [
+            "test:blocked",
+            "test:tagged_blocked",
+            "test:untagged",
+            "test:not_a_block",
+        ] {
+            assert_eq!(
+                farmer.receive_with_seed(&make_stack(rejected, 1).unwrap(), 64, allowed_crop),
+                0
+            );
+            assert_same_nbt(&farmer.write(POS).unwrap(), &before);
+        }
+        assert_eq!(farmer.receive_with_seed(&seed, 64, allowed_crop), 1);
         farmer.crop_age = 12;
         let mut farmer = Machine::read(Kind::Farmer, &farmer.write(POS).unwrap()).unwrap();
         let now = (1..1000)
