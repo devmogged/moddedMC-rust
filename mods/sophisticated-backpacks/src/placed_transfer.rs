@@ -52,7 +52,7 @@ pub(super) fn authorize(
     tier: u8,
     cell: Session,
 ) -> bool {
-    if !within_reach(player, cell.pos()) || !player.may_build() {
+    if !within_reach(player, cell.pos()) {
         return false;
     }
     let Some(store) = read(world) else {
@@ -205,6 +205,14 @@ fn placement_facing(yaw: f32) -> HorizontalFacing {
     }
 }
 
+fn clear_placement(player: Entity<'_>, position: Pos) -> bool {
+    let origin = [position.x, position.y, position.z].map(f64::from);
+    let min = std::array::from_fn(|i| origin[i] + f64::from(SHAPE[0].min[i]) / 16.0);
+    let max = std::array::from_fn(|i| origin[i] + f64::from(SHAPE[0].max[i]) / 16.0);
+    let center = origin.map(|v| v + 0.5);
+    player.collision_box_clear(center, min, max) == Some(true)
+}
+
 pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseResult {
     if tier(event.item).is_none() || !event.sneaking {
         return UseResult::Pass;
@@ -243,19 +251,28 @@ pub(super) fn placement_click(event: &mut interaction::UseOnBlock<'_>) -> UseRes
     ) else {
         return UseResult::Fail;
     };
-    let position = Pos { x, y, z };
+    let adjacent = Pos { x, y, z };
     let Ok(content) = content::require() else {
         return UseResult::Fail;
     };
     let mut state = [0];
-    if !event.world.read(&[position], &mut state)
-        || !within_reach(player, position)
-        || !player.may_build()
-    {
+    let replaceable = |state| {
+        empty_state(content, false) == Some(state) || empty_state(content, true) == Some(state)
+    };
+    if !event.world.read(&[event.position], &mut state) {
         return UseResult::Fail;
     }
+    let position = if replaceable(state[0]) {
+        event.position
+    } else {
+        if !event.world.read(&[adjacent], &mut state) || !replaceable(state[0]) {
+            return UseResult::Fail;
+        }
+        adjacent
+    };
     let waterlogged = empty_state(content, true) == Some(state[0]);
-    if empty_state(content, waterlogged) != Some(state[0]) {
+    if !within_reach(player, position) || !player.may_build() || !clear_placement(player, position)
+    {
         return UseResult::Fail;
     }
     let facing = placement_facing(view.yaw);
@@ -280,7 +297,8 @@ pub(super) fn place_held(
     facing: HorizontalFacing,
     waterlogged: bool,
 ) -> bool {
-    if !within_reach(player, position) || !player.may_build() {
+    if !within_reach(player, position) || !player.may_build() || !clear_placement(player, position)
+    {
         return false;
     }
     let Some(snapshot) = HOST.get().and_then(|h| h.transfers.snapshot(player)) else {
@@ -637,7 +655,7 @@ pub(super) fn place(
     };
     let (id, after) = store.plan_placement(placement, &snapshot.slots, slot, &snapshot.cursor)?;
     let nbt = fastnbt::to_bytes(&entity_fields(store.placed.get(&id)?)).ok()?;
-    commit(
+    let committed = commit(
         world,
         player,
         key,
@@ -653,7 +671,18 @@ pub(super) fn place(
             replacement_state,
             replacement: Some(&nbt),
         },
-    )
+    )?;
+    if committed {
+        host.effects.play_sound(
+            world,
+            [position.x, position.y, position.z].map(|v| f64::from(v) + 0.5),
+            "minecraft:block.wool.place",
+            moddedmc_api::effects::SOUND_BLOCKS,
+            1.0,
+            0.8,
+        );
+    }
+    Some(committed)
 }
 
 /// Restore the exact carrier to the empty selected hand, restoring source
@@ -724,7 +753,7 @@ pub(super) fn take(
     )?;
     if committed {
         if let Ok(mut views) = ACTIVE.try_lock() {
-            views.retain(|_, view| view.context.bag != id || view.context.placed.is_none());
+            views.retain(|_, view| view.context.root().0 != id || view.context.placed.is_none());
         }
         player.player_item_ready(&item, PICKUP_COOLDOWN);
         host.effects.play_sound(

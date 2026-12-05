@@ -657,6 +657,18 @@ impl Store {
         Some(id)
     }
 
+    /// Complete a tier transition only for the primary, uniquely held carrier.
+    /// The pure recipe finisher must never resize a saved bag during preview.
+    fn complete_carrier_tier(&mut self, id: u64, tier: u8) -> bool {
+        if self.root_lockout(id, tier).is_some() || self.canonical(id) != id {
+            return false;
+        }
+        let Some(bag) = self.bags.get_mut(&id) else {
+            return false;
+        };
+        bag.tier < tier && bag.grow(tier)
+    }
+
     fn nested(&self, id: u64) -> bool {
         self.bags
             .values()
@@ -1407,7 +1419,7 @@ fn custom_data(bytes: &[u8]) -> Option<HashMap<String, Value>> {
     };
     Some(custom)
 }
-// A recipe preview is pure: the bag grows only when the resulting carrier is opened.
+// A recipe preview is pure: the bag grows after the result enters verified player custody.
 fn finish_tier(finish: &Finish<'_>) -> Option<Finished> {
     let (old, new) = match finish.recipe.strip_prefix(RECIPE_NS)? {
         "copper_backpack" => (0, 1),
@@ -5377,6 +5389,53 @@ fn tick_cooking(
     if committed { xp } else { 0 }
 }
 
+/// Reconcile a taken tier result as soon as it is observed in player custody,
+/// including when the bag is not worn. Fence the archive and entire inventory
+/// image together, so previews, duplicate identities and stale menus cannot
+/// resize storage.
+fn complete_held_tier(
+    world: World<'_>,
+    host: &Host,
+    entity: Entity<'_>,
+    id: u64,
+    tier: u8,
+) -> Option<bool> {
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let key = *KEY.get()?;
+    let before = host.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    if store.bags.get(&id)?.tier >= tier || store.canonical(id) != id {
+        return Some(false);
+    }
+    if ACTIVE
+        .lock()
+        .ok()?
+        .keys()
+        .any(|endpoint| store.canonical(*endpoint) == id)
+    {
+        return None;
+    }
+    let snapshot = host.transfers.snapshot(entity)?;
+    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+        || !store.complete_carrier_tier(id, tier)
+    {
+        return None;
+    }
+    transfers::commit(
+        world,
+        entity,
+        host,
+        key,
+        Some(&before),
+        &store,
+        &snapshot,
+        &snapshot.slots,
+        None,
+        None,
+    )
+}
+
 fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
     let mut carriers = HashMap::<u64, Option<(Owner, u8)>>::new();
     for entity_id in host.entities.players(world) {
@@ -5412,10 +5471,11 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
             continue;
         };
         host.entities.with_entity(world, owner.entity, |entity| {
-            if !owner.matches(entity)
-                || !has_unique_loaded_carrier(world, entity, id, tier)
-                || !nerfs::active_carrier(entity, id, tier)
-            {
+            if !owner.matches(entity) || !has_unique_loaded_carrier(world, entity, id, tier) {
+                return;
+            }
+            let _ = complete_held_tier(world, host, entity, id, tier);
+            if !nerfs::active_carrier(entity, id, tier) {
                 return;
             }
             xp::tick(world, entity, id, tier);
@@ -7483,6 +7543,20 @@ mod tests {
         assert!(!bag.grow(0));
         assert_eq!(bag.items.len(), 54);
     }
+    #[test]
+    fn observed_tier_completion_only_grows_the_primary_carrier_once() {
+        let mut store = Store::default();
+        let id = store.reserve(0).unwrap();
+        let original = marker("minecraft:diamond");
+        store.bags.get_mut(&id).unwrap().items[0] = original.clone();
+        assert!(store.complete_carrier_tier(id, 2));
+        assert_eq!(store.bags[&id].items[0], original);
+        assert_eq!(store.bags[&id].tier, 2);
+        assert!(!store.complete_carrier_tier(id, 2));
+        assert!(!store.complete_carrier_tier(id, 0));
+        assert!(!store.complete_carrier_tier(999, 2));
+    }
+
     #[test]
     fn inception_requires_single_level_and_cannot_be_removed_with_children() {
         let mut store = Store::default();
