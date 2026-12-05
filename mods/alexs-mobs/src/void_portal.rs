@@ -89,17 +89,19 @@ pub(super) fn spawn_pair(
     };
     let enter = std::array::from_fn(|i| {
         if i == axis {
+            // The worm sets the attachment toward its entry. Travel offsets
+            // two blocks away from the attachment.
             if direction[i].is_sign_negative() {
-                -1
-            } else {
                 1
+            } else {
+                -1
             }
         } else {
             0
         }
     });
     let exit = if exit_up {
-        [0, 1, 0]
+        [0, -1, 0]
     } else {
         enter.map(|v| -v)
     };
@@ -260,7 +262,10 @@ fn transport(event: &Event<'_>, portal: &Portal, position: [f64; 3]) {
             if !peer.open() || peer.link?.sister != event.actor.uuid {
                 return None;
             }
-            let at = sister.view()?.position;
+            let at = sister
+                .view()?
+                .position
+                .map(|coordinate| coordinate.floor() + 0.5);
             let destination = std::array::from_fn(|i| at[i] + 2.0 * f64::from(link.direction[i]));
             Some((world.dimension_id()?, destination))
         })

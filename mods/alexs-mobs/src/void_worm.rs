@@ -592,8 +592,9 @@ fn create_portal(
         None => return false,
     };
     let exit = center(pos(exit));
+    let entry_direction = std::array::from_fn(|i| entry[i] - v.position[i]);
     if world.block_solid(pos(exit)).is_none()
-        || !super::void_portal::spawn_pair(world, entry, exit, direction, slam)
+        || !super::void_portal::spawn_pair(world, entry, exit, entry_direction, slam)
     {
         s.portal_cooldown = 50;
         return false;
