@@ -94,8 +94,10 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
             });
         return;
     }
-    if let Ok(ActorData::Machine(machine)) = serde_json::from_slice(&action.replacement) {
-        cache_insert(
+    if let Ok(ActorData::Machine(machine)) = serde_json::from_slice(&action.replacement)
+        && !cache_machine(
+            runtime,
+            world,
             uuid_key(&actor.uuid),
             MachineRecord {
                 dimension: world
@@ -105,10 +107,10 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
                 position: view.position,
                 machine,
             },
-        );
-        if !persist_cache(runtime, world) {
-            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
-        }
+            true,
+        )
+    {
+        moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
     }
     if let Some(kind) = action.loaded {
         let (sound, volume) = audio::loaded(kind);
@@ -462,8 +464,10 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
         ActorData::Cart(cart) => Some(cart.kind),
         _ => None,
     };
-    if let ActorData::Machine(machine) = data {
-        cache_insert(
+    if let ActorData::Machine(machine) = data
+        && !cache_machine(
+            runtime,
+            event.world,
             key,
             MachineRecord {
                 dimension: event
@@ -474,10 +478,10 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
                 position: view.position,
                 machine,
             },
-        );
-        if !persist_cache(runtime, event.world) {
-            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after damage");
-        }
+            true,
+        )
+    {
+        moddedmc_api::warn("siegeweapons: failed to refresh weapon index after damage");
     }
     let _ = runtime.apis.effects.emit_game_event(
         event.world,
