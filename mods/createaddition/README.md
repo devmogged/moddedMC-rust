@@ -37,10 +37,10 @@ optional docking compatibility configuration requires its corresponding
 integration. The 53 released common keys are represented; the released
 ClientConfig and ServerConfig classes are empty. The current native data
 payload retains 136 of 154 recipe paths, all 62 tag paths, all 20 block loot
-paths and 25 of 26 recipe advancements. The omitted recipes are 17 optional
-compatibility definitions (Immersive Engineering, JEED, Mekanism and
-Tinkers' Construct) and the ComputerCraft-gated Digital Adapter recipe;
-the omitted advancement is its matching acquisition criterion. Counts are
-file coverage, not proof of live execution or exact conversion.
+paths and all 26 recipe advancements. The Digital Adapter advancement is
+gated on ComputerCraft, matching its optional recipe. The remaining omitted
+recipes are 17 optional compatibility definitions (Immersive Engineering,
+JEED, Mekanism and Tinkers' Construct). Counts are file coverage, not proof
+of live execution or exact conversion.
 
 Create is a required dependency. On the coordinated Windows workspace, set the isolated `CARGO_TARGET_DIR` and run Cargo and packaging builds through the shared `.wt/build.ps1` gate using an explicit `-Rest` argument array; do not use an unconstrained Cargo invocation. The checked-in normal packer still forces release mode, contrary to the current no-release build rule. Use a gated dev build and the fixture packaging helper with `-Profile dev -SkipBuild -FixtureOnly -WithAdditions -AdditionsAssets cache/createaddition-1.7.2.jar` until the standard packer is corrected. Original art, local references and generated packages are not committed.

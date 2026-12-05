@@ -1182,13 +1182,14 @@ burner, and there is no released standalone burner item definition.
 
 Current data inventory: comparing every released data path directly with
 `mods/createaddition/resources` gives 136/154 recipe files, 62/62 tags,
-20/20 loot tables and 25/26 recipe advancements. Missing recipes are 7
+20/20 loot tables and 26/26 recipe advancements. Missing recipes are 7
 Immersive Engineering, 1 JEED, 2 Mekanism, 7 Tinkers' Construct and 1
-ComputerCraft-conditioned Digital Adapter. The sole missing advancement
-is the same Digital Adapter recipe. All 53 released common configuration
-keys are represented in the startup TOML; ClientConfig and ServerConfig
-are empty in the source. These are source/data coverage counts only;
-runtime and real-client acceptance are tracked independently.
+ComputerCraft-conditioned Digital Adapter. The Digital Adapter advancement
+is now restored with the release's `neoforge:mod_loaded` ComputerCraft
+condition, recipe criterion and unlock reward. All 53 released common
+configuration keys are represented in the startup TOML; ClientConfig and
+ServerConfig are empty in the source. These are source/data coverage counts
+only; runtime and real-client acceptance are tracked independently.
 
 Tagged solid-fuel crafting remainders: the exact 1.7.2 `tryInsert` bytecode
 calls `ItemStack.hasCraftingRemainingItem` and `getCraftingRemainingItem`
