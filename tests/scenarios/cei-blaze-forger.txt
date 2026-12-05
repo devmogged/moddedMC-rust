@@ -11,7 +11,15 @@ cmd fill 1021 99 1021 1034 99 1032 minecraft:stone
 cmd fill 1021 100 1021 1034 106 1032 minecraft:air
 cmd gamemode survival tester
 cmd clear tester
-cmd setblock 1031 100 1026 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+cmd tp tester 1029.5 100 1026.5 -90 40
+cmd item replace entity tester hotbar.0 with create_enchantment_industry:blaze_forger
+bot hotbar 0
+wait 1
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:born_talent_of_fire=true,create_enchantment_industry:blazing_fusion=false,create_enchantment_industry:sigil_casting=false,create_enchantment_industry:magic_unbinding=false}]
+bot use 1031 99 1026 up
+await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_forger[blaze=smouldering,facing=west]
+await-cmd 5 Test passed && execute if data block 1031 100 1026 Owner
+cmd tp tester 1029.5 100 1026.5 90 0
 cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:54}}},{TankContent:{}}]}
 await-cmd 5 Test passed && execute if block 1031 100 1026 create_enchantment_industry:blaze_forger[blaze=fading,facing=west]
 cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:efficiency":4},minecraft:custom_data={Marker:7}]
@@ -25,6 +33,7 @@ bot use 1031 100 1026 up main 0.5 0.875 0.5
 await-cmd 5 minecraft:efficiency: 4 && data get block 1031 100 1026 Input1.components
 await-cmd 5 Found no elements matching ActiveForging && data get block 1031 100 1026 ActiveForging
 await-cmd 5 block data: 54$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:blazing_fusion=false,create_enchantment_industry:sigil_casting=false,create_enchantment_industry:magic_unbinding=false}]
 cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:100}}},{TankContent:{}}]}
 await-cmd 5 block data: 55$ && data get block 1031 100 1026 ActiveForging.Cost
 await-cmd 5 minecraft:efficiency: 5 && data get block 1031 100 1026 ActiveForging.Output0.components
@@ -43,6 +52,7 @@ cmd data merge block 1031 100 1026 {Tanks:[{TankContent:{Fluid:{id:"create_encha
 await-cmd 20 block data: 45$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 minecraft:efficiency: 5 && data get block 1031 100 1026 Output0.components
 await-cmd 5 Marker: 7 && data get block 1031 100 1026 Output0.components
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:blazing_fusion=true,create_enchantment_industry:sigil_casting=false,create_enchantment_industry:magic_unbinding=false}]
 await-cmd 5 Found no elements matching Input0 && data get block 1031 100 1026 Input0
 await-cmd 5 Found no elements matching Input1 && data get block 1031 100 1026 Input1
 bot use 1031 100 1026 up main 0.5 0.875 0.5
@@ -67,6 +77,7 @@ await-cmd 5 block data: 55$ && data get block 1031 100 1026 ActiveForging.Cost
 await-cmd 20 block data: 45$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 minecraft:efficiency: 5 && data get block 1031 100 1026 Output0.components
 
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:blazing_fusion=true,create_enchantment_industry:sigil_casting=true,create_enchantment_industry:magic_unbinding=false}]
 await-cmd 5 Found no elements matching && data get block 1031 100 1026 Output0.components."minecraft:enchantments"."minecraft:fortune"
 bot use 1031 100 1026 up main 0.5 0.875 0.5
 await-cmd 5 Found 1 matching item && clear tester minecraft:diamond_pickaxe 0
@@ -90,6 +101,7 @@ await-cmd 5 block data: 55$ && data get block 1031 100 1026 ActiveForging.Cost
 await-cmd 20 block data: 45$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 minecraft:efficiency: 5 && data get block 1031 100 1026 Output1.components
 await-cmd 5 Marker: 9 && data get block 1031 100 1026 Output0.components
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:blazing_fusion=true,create_enchantment_industry:sigil_casting=true,create_enchantment_industry:magic_unbinding=true}]
 await-cmd 5 Found no elements matching && data get block 1031 100 1026 Output0.components."minecraft:enchantments"
 bot quit
 stop
@@ -100,6 +112,7 @@ cmd tp tester 1029.5 100 1026.5
 wait 3
 await-cmd 5 block data: 45$ && data get block 1031 100 1026 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 minecraft:efficiency: 5 && data get block 1031 100 1026 Output1.components
+await-cmd 5 Test passed && execute if entity @a[name=tester,advancements={create_enchantment_industry:blazing_fusion=true,create_enchantment_industry:sigil_casting=true,create_enchantment_industry:magic_unbinding=true}]
 bot use 1031 100 1026 up main 0.5 0.875 0.5
 await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:enchanting_template 0
 bot hotbar 1

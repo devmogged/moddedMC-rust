@@ -356,6 +356,14 @@ fn mode(data: &Tag) -> Mode {
         _ => Mode::Merge,
     }
 }
+pub(super) fn award_completion(world: World<'_>, data: &Tag) {
+    let criterion = match mode(data) {
+        Mode::Merge => crate::advancements::FUSION,
+        Mode::Apply => crate::advancements::CASTING,
+        Mode::Extract => crate::advancements::UNBINDING,
+    };
+    crate::advancements::fire_owner(world, data, criterion);
+}
 fn cancel(data: &mut Tag) {
     data.remove(ACTIVE);
     data.insert(TIME.into(), Value::Int(-1));

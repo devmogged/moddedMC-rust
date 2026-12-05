@@ -12,6 +12,9 @@ pub const POLISH: &str = "create_enchantment_industry:grind_to_polish";
 pub const GRIND: &str = "create_enchantment_industry:gone_with_the_foil";
 pub const ENCHANT: &str = "create_enchantment_industry:blazing_enchantment";
 pub const SIGIL: &str = "create_enchantment_industry:sigil_forging";
+pub const FUSION: &str = "create_enchantment_industry:blazing_fusion";
+pub const CASTING: &str = "create_enchantment_industry:sigil_casting";
+pub const UNBINDING: &str = "create_enchantment_industry:magic_unbinding";
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 type Tag = HashMap<String, Value>;
 
@@ -25,7 +28,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let mobs = MOBS.get().ok_or(RegistrationError::InvalidDefinition)?;
-    for criterion in [POLISH, GRIND, ENCHANT, SIGIL] {
+    for criterion in [POLISH, GRIND, ENCHANT, SIGIL, FUSION, CASTING, UNBINDING] {
         mobs.register_criterion_trigger(reg, criterion)?;
     }
     Ok(())
