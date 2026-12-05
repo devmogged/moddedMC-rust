@@ -110,7 +110,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_food` | v1, v2 | `finish_consumable` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
-| [moddedmc:private_containers](docs/MOD-ABI.md#moddedmcprivate_containers) | v1 | `register`, `inspect` |
+| [moddedmc:private_containers](docs/MOD-ABI.md#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
 | `moddedmc:private_mesh` | v1 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
