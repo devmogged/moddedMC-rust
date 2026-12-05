@@ -360,6 +360,7 @@ unsafe extern "C" fn disable_pack_item(reg: abi::Reg, id: Str) -> i32 {
     {
         return abi::code::INVALID_DEFINITION;
     }
+    // SAFETY: reg is the live registration supplied to this host callback.
     unsafe { crate::native::staging(reg) }
         .disabled_pack_items
         .push(id.to_owned());
@@ -369,7 +370,7 @@ unsafe extern "C" fn disable_pack_item(reg: abi::Reg, id: Str) -> i32 {
 static PACK_FILTERS: std::sync::Mutex<BTreeMap<&'static str, BTreeSet<String>>> =
     std::sync::Mutex::new(BTreeMap::new());
 
-pub(crate) fn commit_pack_item_filter(mod_id: &'static str, ids: Vec<String>) {
+pub fn commit_pack_item_filter(mod_id: &'static str, ids: Vec<String>) {
     if !ids.is_empty() {
         PACK_FILTERS
             .lock()
@@ -378,7 +379,7 @@ pub(crate) fn commit_pack_item_filter(mod_id: &'static str, ids: Vec<String>) {
     }
 }
 
-pub(crate) fn filtered_pack(mod_id: &str, source: &Path) -> Result<PathBuf, String> {
+pub fn filtered_pack(mod_id: &str, source: &Path) -> Result<PathBuf, String> {
     let ids = PACK_FILTERS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)

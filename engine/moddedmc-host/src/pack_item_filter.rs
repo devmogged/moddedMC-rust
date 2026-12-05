@@ -2,6 +2,8 @@
 //! remains immutable so removing a config exclusion restores its resources.
 use std::{
     collections::BTreeSet,
+    ffi::OsStr,
+    fmt::Write as _,
     fs, io,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
@@ -50,7 +52,10 @@ fn is_kind(path: &str, kind: &str) -> bool {
     path.strip_prefix("data/")
         .and_then(|path| path.split_once('/'))
         .and_then(|(_, path)| path.split_once('/'))
-        .is_some_and(|(category, name)| category == kind && name.ends_with(".json"))
+        .is_some_and(|(category, name)| {
+            // Minecraft resource paths have lowercase extensions.
+            category == kind && Path::new(name).extension() == Some(OsStr::new("json"))
+        })
 }
 
 fn filter_tag(value: &mut Value, disabled: &BTreeSet<String>) -> bool {
@@ -73,13 +78,9 @@ fn references_disabled(
     empty_tags: &BTreeSet<String>,
 ) -> bool {
     match value {
-        Value::String(text) => {
-            if let Some(tag) = text.strip_prefix('#') {
-                empty_tags.contains(tag)
-            } else {
-                disabled.contains(text)
-            }
-        }
+        Value::String(text) => text
+            .strip_prefix('#')
+            .map_or_else(|| disabled.contains(text), |tag| empty_tags.contains(tag)),
         Value::Array(values) => values
             .iter()
             .any(|value| references_disabled(value, disabled, empty_tags)),
@@ -226,7 +227,7 @@ fn write_pack(source: &Path, destination: &Path, disabled: &BTreeSet<String>) ->
 
 /// Content-address the generated pack by original package identity and sorted
 /// exclusions. Never edit the extraction cache or the mod's assets.
-pub(crate) fn materialize(source: &Path, disabled: &BTreeSet<String>) -> io::Result<PathBuf> {
+pub fn materialize(source: &Path, disabled: &BTreeSet<String>) -> io::Result<PathBuf> {
     if disabled.is_empty() {
         return Ok(source.to_owned());
     }
@@ -238,8 +239,10 @@ pub(crate) fn materialize(source: &Path, disabled: &BTreeSet<String>) -> io::Res
     let digest = hash.finalize();
     let fingerprint = digest[..8]
         .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+        .fold(String::with_capacity(16), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        });
     let name = source
         .file_name()
         .ok_or_else(|| io::Error::other("pack has no filename"))?
@@ -253,7 +256,7 @@ pub(crate) fn materialize(source: &Path, disabled: &BTreeSet<String>) -> io::Res
         let temp = source.with_file_name(format!("{name}-filter-{}-{serial}", std::process::id()));
         match fs::create_dir(&temp) {
             Ok(()) => break temp,
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
     };
@@ -314,5 +317,7 @@ mod tests {
         assert!(item_tag("data/test/tags/item/inner/one.json").is_some());
         assert!(item_tag("data/test/tags/banner_pattern/one.json").is_none());
         assert!(!is_kind("data/test/banner_pattern/one.json", "recipe"));
+        assert!(is_kind("data/test/recipe/one.json", "recipe"));
+        assert!(!is_kind("data/test/recipe/one.JSON", "recipe"));
     }
 }
