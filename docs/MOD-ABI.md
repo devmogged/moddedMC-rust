@@ -140,7 +140,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_output` | v1 | `item` |
 | `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile` |
 | `moddedmc:block_placement` | v1 | `set`, `set_face_support`, `set_water_fill` |
-| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y` |
+| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `random_int`, `random_double` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated` |
 | `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float` |
@@ -160,7 +160,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support` |
 | `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner` |
 | `moddedmc:entity_container_mob_extract` | v1 | `slots`, `stack`, `extract` |
-| [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength` |
+| [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
 | [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1 | `bind` |
 | `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
@@ -961,6 +961,15 @@ apply, and the Java wire stack includes the default overrides so the client
 receives the same tool and durability values. Use `items::require_defaults()`
 at startup to require the interface.
 
+The appended `add_item_with_removals(Reg, *const ContentItemDefinition, Str)`
+entry additionally accepts explicit component removals (for example,
+`"!minecraft:cooking_fuel": {}` in the stack's components compound).
+Removed carrier defaults are absent from native items and projected as
+removals on the Java wire stack. Explicit per-stack changes still take
+precedence. Item model removal is rejected. Use
+`items::require_defaults_with_removals()` to require this extension;
+the original add-item and block-default entries retain their behavior.
+
 Registered custom status effects can be declared in the native
 `minecraft:consumable` component's `on_consume_effects` list. An `apply_effects`
 compound contains `probability` (float) and an `effects` list of compounds with
@@ -1366,11 +1375,44 @@ and the handler receives the item id. Require the table with
   Individual goals are transient, so persistent behavior must be restored by
   type goals or other persisted state. The existing equipment and type-goal
   registration hooks retain their semantics.
-- `player_attack_strength(entity)` (offset 144, table size 152): read a
-  player's native melee recovery at partial tick zero using the effective
-  attack speed and a 20-tick simulation second. Invalid/non-player handles
-  return NaN; the SDK returns `None`. Require
-  `Equipment::require_player_attack_strength()` before using the query.
+- `damage_after_absorb(target, attacker, damage_type, damage, absorption_after)`
+  (offset 168 on 64-bit): apply source-specific armor, toughness, attacker
+  armor-effectiveness enchantments, resistance and damage protection. Consume
+  the target's absorption without damaging its health or armor. Return the
+  remaining damage and write the remaining absorption to the output pointer.
+  Invulnerable targets return zero damage; invalid inputs return NaN.
+  The attacker may be null. Require `Equipment::require_damage_after_absorb()`.
+- `on_blocking_hurt(reg, item, callback)` (offset 176 on 64-bit): dispatch
+  incoming damage while a living entity is blocking with the registered
+  content item, before native direction, damage reduction and durability
+  checks. The callback receives the world, item, blocker, optional causing
+  entity, whether the cause and direct source IDs coincide, damage type
+  and amount. It returns extra durability damage for that active hand
+  (zero or negative does nothing). The host checks that the hand and item
+  still match after the callback. Native blocking continues normally.
+  Require `Equipment::require_blocking_hurt()`.
+- `on_causing_weapon_hurt(reg, item, callback)` (offset 184 on 64-bit):
+  observe incoming damage to a living target from a living causing entity
+  holding this registered main-hand item, including mobs and indirect damage.
+  The callback receives the world, item ID, attacker, target, source ID and
+  raw damage before native blocking and mitigation; return finite nonnegative
+  adjusted damage. Runs before `on_blocking_hurt`. Require
+  `Equipment::require_causing_weapon_hurt()`.
+- `blocking_use_duration(reg, item, ticks)` (offset 192 on 64-bit):
+  register a nonnegative maximum blocking duration for an owned content
+  item. Applied to stacks with the native blocks-attacks component, including
+  their native blocking delay calculation. Vanilla items retain their duration.
+  Require `Equipment::require_blocking_use_duration()`.
+- `player_attack_aimed(player, bonus_reach)` (offset 200 on 64-bit): execute
+  the native player melee attack on the nearest pickable living target along
+  the view ray before an outline block hit, excluding the player's own
+  riding group. Base reach is 4.5 blocks (5 in creative mode). Returns false
+  if no target was selected. Require `Equipment::require_player_attack_aimed()`.
+- `player_stack_cooldown(player, slot, ticks)` (offset 208 on 64-bit):
+  resolve the nonempty inventory stack's native use-cooldown group.
+  With -1 return whether it is ready; with nonnegative ticks replace
+  the cooldown even if already active. Invalid player, slot or duration
+  returns false. Require `Equipment::require_player_stack_cooldown()`.
 - `EntitiesV1::is_attackable(entity)` (offset 408 on 64-bit): whether the
   entity is living, alive and can be hit (excludes spectators and marker armor
   stands). Damage immunity is checked by
@@ -3235,3 +3277,8 @@ vehicle, clamp their yaw, and search for a floor and a feasible rider pose at
 the seat's horizontal position. If the floor search finds no position, the
 host tries the configured exact seat dismount and then native dismount rules.
 Policy is restored by the mod's load callback, alongside the seat geometry.
+
+The appended block-world random extension (bytes 680 and 688) exposes
+bounded Java-compatible integers and doubles in [0, 1) from a shared
+world-seeded gameplay stream. Require WorldExtension::Random. Invalid bounds
+or worlds return -1 for integers and NaN for doubles.

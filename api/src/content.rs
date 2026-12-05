@@ -640,6 +640,7 @@ pub enum WorldExtension {
     JournaledBlockItemPlacement,
     JournaledBlockItemPlacementPlan,
     DimensionMinimumY,
+    Random,
 }
 
 /// The world's current Minecraft difficulty.
@@ -889,6 +890,10 @@ impl WorldExtension {
             Self::JournaledBlockItemPlacementPlan => (
                 std::mem::offset_of!(abi::BlockWorldV1, place_block_item_plan_journaled),
                 "moddedmc:block_world.place_block_item_plan_journaled",
+            ),
+            Self::Random => (
+                std::mem::offset_of!(abi::BlockWorldV1, random_double),
+                "moddedmc:block_world.random_double",
             ),
             Self::DimensionMinimumY => (
                 std::mem::offset_of!(abi::BlockWorldV1, min_y),
@@ -1871,6 +1876,26 @@ impl World<'_> {
         // SAFETY: the versioned entry is present, and the host returns a static name.
         let name = unsafe { ((&raw const (*self.api.ptr).dimension_id).read())(self.raw).str() };
         (!name.is_empty()).then_some(name)
+    }
+
+    /// Draw a bounded integer from the world's Java-compatible gameplay stream.
+    pub fn random_int(self, bound: i32) -> Option<i32> {
+        if bound <= 0 || !WorldExtension::Random.available(self.api) {
+            return None;
+        }
+        // SAFETY: the appended entries exist and the world is borrowed.
+        let value = unsafe { ((&raw const (*self.api.ptr).random_int).read())(self.raw, bound) };
+        (0..bound).contains(&value).then_some(value)
+    }
+
+    /// Draw a double in [0, 1) from the same world stream.
+    pub fn random_double(self) -> Option<f64> {
+        if !WorldExtension::Random.available(self.api) {
+            return None;
+        }
+        // SAFETY: the appended entries exist and the world is borrowed.
+        let value = unsafe { ((&raw const (*self.api.ptr).random_double).read())(self.raw) };
+        (0.0..1.0).contains(&value).then_some(value)
     }
 
     /// Minimum build Y, including non-vanilla dimension configurations.

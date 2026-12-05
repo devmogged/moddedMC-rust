@@ -119,12 +119,15 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     ranged_profile,
     item_gauge,
 };
-pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
-    base: abi::ItemDefaultsV1 {
-        size: size_of::<abi::ItemDefaultsV1Block>(),
-        add_item: add_item_defaults,
+pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Removals = abi::ItemDefaultsV1Removals {
+    base: abi::ItemDefaultsV1Block {
+        base: abi::ItemDefaultsV1 {
+            size: size_of::<abi::ItemDefaultsV1Removals>(),
+            add_item: add_item_defaults,
+        },
+        set_block: set_block_item_defaults,
     },
-    set_block: set_block_item_defaults,
+    add_item_with_removals: add_item_defaults_with_removals,
 };
 
 pub static STUCK_MOVEMENT: abi::StuckMovementV1 = abi::StuckMovementV1 {
@@ -252,7 +255,21 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     place_block_item_journaled,
     place_block_item_plan_journaled,
     min_y,
+    random_int,
+    random_double,
 };
+
+unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }
+        .and_then(|world| world.next_gameplay_int(bound))
+        .unwrap_or(-1)
+}
+
+unsafe extern "C" fn random_double(raw: WorldRef) -> f64 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }.map_or(f64::NAN, World::next_gameplay_double)
+}
 
 unsafe extern "C" fn min_y(raw: WorldRef) -> i32 {
     // SAFETY: the caller borrows the world for this call.
@@ -1740,6 +1757,7 @@ pub struct ItemRegistration {
     use_animation: Option<u16>,
     max_damage: Option<u16>,
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
+    removed_components: Vec<DataComponent>,
     bucket_mob: Option<String>,
     fluid_pair: Option<FluidIdentity>,
     egg_mob: Option<String>,
@@ -3314,6 +3332,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         use_animation: None,
         max_damage: None,
         components: Vec::new(),
+        removed_components: Vec::new(),
         bucket_mob: None,
         fluid_pair: None,
         egg_mob: None,
@@ -4102,32 +4121,62 @@ unsafe extern "C" fn set_block_item_defaults(reg: Reg, id: Str, defaults: Str) -
 
 type DefaultComponents = Vec<(DataComponent, Box<dyn DataComponentImpl>)>;
 
-fn read_default_components(defaults: Str, carrier: &Item) -> Option<DefaultComponents> {
+fn read_item_default_patch(
+    defaults: Str,
+    carrier: &Item,
+) -> Option<(DefaultComponents, Vec<DataComponent>)> {
     let stack = crate::stacks::read_stack(defaults)?;
     if stack.item_count != 1 || stack.item != carrier {
         return None;
     }
-    let components = stack
-        .patch
-        .into_iter()
-        .map(|(id, value)| Some((id, value?)))
-        .collect::<Option<Vec<_>>>()?;
-    for (index, (id, _)) in components.iter().enumerate() {
+    for (index, (id, _)) in stack.patch.iter().enumerate() {
         if *id == DataComponent::ItemModel
-            || components[..index]
+            || stack.patch[..index]
                 .iter()
                 .any(|(previous, _)| previous == id)
         {
             return None;
         }
     }
-    Some(components)
+    let mut components = Vec::new();
+    let mut removals = Vec::new();
+    for (id, value) in stack.patch {
+        match value {
+            Some(value) => components.push((id, value)),
+            None => removals.push(id),
+        }
+    }
+    Some((components, removals))
+}
+
+fn read_default_components(defaults: Str, carrier: &Item) -> Option<DefaultComponents> {
+    let (components, removals) = read_item_default_patch(defaults, carrier)?;
+    removals.is_empty().then_some(components)
 }
 
 unsafe extern "C" fn add_item_defaults(
     reg: Reg,
     def: *const abi::ContentItemDefinition,
     defaults: Str,
+) -> i32 {
+    // SAFETY: forward the same borrowed registration arguments.
+    unsafe { add_item_defaults_impl(reg, def, defaults, false) }
+}
+
+unsafe extern "C" fn add_item_defaults_with_removals(
+    reg: Reg,
+    def: *const abi::ContentItemDefinition,
+    defaults: Str,
+) -> i32 {
+    // SAFETY: forward the same borrowed registration arguments.
+    unsafe { add_item_defaults_impl(reg, def, defaults, true) }
+}
+
+unsafe fn add_item_defaults_impl(
+    reg: Reg,
+    def: *const abi::ContentItemDefinition,
+    defaults: Str,
+    allow_removals: bool,
 ) -> i32 {
     // SAFETY: registration and its definition remain live during the call.
     let Some(definition) = (unsafe { def.as_ref() }) else {
@@ -4137,9 +4186,12 @@ unsafe extern "C" fn add_item_defaults(
     let Some(carrier) = Item::from_registry_key(unsafe { definition.carrier.str() }) else {
         return code::INVALID_DEFINITION;
     };
-    let Some(components) = read_default_components(defaults, carrier) else {
+    let Some((components, removals)) = read_item_default_patch(defaults, carrier) else {
         return code::INVALID_DEFINITION;
     };
+    if !allow_removals && !removals.is_empty() {
+        return code::INVALID_DEFINITION;
+    }
     // SAFETY: the same borrowed definition and registration are still live.
     let result = unsafe { add_item(reg, def) };
     if result != code::OK {
@@ -4148,6 +4200,7 @@ unsafe extern "C" fn add_item_defaults(
     // SAFETY: add_item successfully staged the definition on this handle.
     if let Some(entry) = unsafe { native::staging(reg) }.content_items.last_mut() {
         entry.components = components;
+        entry.removed_components = removals;
     }
     code::OK
 }
@@ -4369,6 +4422,7 @@ fn split_items(
                     name: item.id.clone(),
                     display_name: item.name,
                     carrier: item.carrier,
+                    removed_components: item.removed_components,
                     components: {
                         let mut components = item.components;
                         if let Some(max_damage) = item.max_damage {

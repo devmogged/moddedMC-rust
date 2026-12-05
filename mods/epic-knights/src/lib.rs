@@ -13,14 +13,13 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     content::{self, Content, ContentEvent, World},
     entities::{self, Entities, EntitiesExtension},
-    equipment,
-    items::{self, Item, ItemDefaults, Items},
+    items::{self, Item, ItemDefaultsWithRemovals, Items},
     player_transactions::{self, SlotEdit, Transactions},
 };
 use std::{collections::HashMap, sync::OnceLock};
 
 static ITEMS: OnceLock<Items> = OnceLock::new();
-static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
+static DEFAULTS: OnceLock<ItemDefaultsWithRemovals> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
@@ -266,11 +265,8 @@ fn weapon_components(
             map([("item_damage_per_attack", Value::Int(0))]),
         );
     }
-    if profile.block_limit > 0.0 {
-        components.insert(
-            "minecraft:blocks_attacks".into(),
-            blocking_component(profile.block_limit, true),
-        );
+    if profile.can_block {
+        components.insert("minecraft:blocks_attacks".into(), blocking_component());
         components.insert(
             "minecraft:break_sound".into(),
             text("minecraft:item.shield.break"),
@@ -288,6 +284,12 @@ fn weapon_lore(profile: catalog::Weapon, tier: catalog::Tier) -> Value {
     let mut line = |value: String, color: &str| {
         lines.push(map([("text", text(value)), ("color", text(color))]));
     };
+    // LanceItem.java:239-247 (10.18): lance instructions precede melee traits.
+    if profile.id == "chivalrylance" {
+        line("Used only when riding".into(), "blue");
+        line("Direct charge strikes may dismount targets".into(), "blue");
+        line("Charge damage scales with mass and speed".into(), "blue");
+    }
     if tier.id == "silver" {
         line(
             format!("Release undead bonus: {}", profile.silver_damage(tier)),
@@ -312,7 +314,7 @@ fn weapon_lore(profile: catalog::Weapon, tier: catalog::Tier) -> Value {
     if profile.two_handed > 0 {
         line(format!("Two-handed level {}", profile.two_handed), "blue");
     }
-    if profile.block_limit > 0.0 {
+    if profile.can_block {
         line(
             format!("Release block limit: {}", profile.block_limit),
             "blue",
@@ -333,12 +335,7 @@ fn ranged_components(durability: i32, pull_ticks: i32, speed: f32) -> HashMap<St
         ("minecraft:max_damage".into(), Value::Int(durability)),
         ("minecraft:max_stack_size".into(), Value::Int(1)),
         // ModItemsProvider.java:185,194 does not register either weapon as fuel.
-        // shortcut: zero burn time prevents consumption but not slot insertion;
-        // remove the inherited fuel component when item defaults support removal.
-        (
-            "minecraft:cooking_fuel".into(),
-            map([("burn_time", Value::Int(0))]),
-        ),
+        ("!minecraft:cooking_fuel".into(), map([])),
         (
             "minecraft:enchantable".into(),
             map([("value", Value::Int(1))]),
@@ -365,21 +362,9 @@ fn shield(
     if !register_enabled(reg, &format!("magistuarmory:{path}"))? {
         return Ok(());
     }
-    register_equipment(
-        reg,
-        path,
-        name,
-        "shield",
-        shield_components(config::shield(profile), tier),
-    )?;
-    equipment::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_blocking_hit(
-            reg,
-            &format!("magistuarmory:{path}"),
-            false,
-            combat::blocking_hit,
-        )
+    let profile = config::shield(profile);
+    register_equipment(reg, path, name, "shield", shield_components(profile, tier))?;
+    combat::register_shield(reg, &format!("magistuarmory:{path}"), profile, tier)
 }
 
 fn shield_components(profile: catalog::Shield, tier: catalog::Tier) -> HashMap<String, Value> {
@@ -400,10 +385,7 @@ fn shield_components_with_repair(
     let mut components = equipment_components(profile.durability(tier), 1, repair, Vec::new());
     // MedievalShieldItem.java:46-48,63-71 (10.18) does not add enchantability.
     components.remove("minecraft:enchantable");
-    components.insert(
-        "minecraft:blocks_attacks".into(),
-        blocking_component(profile.max_block_damage(tier), false),
-    );
+    components.insert("minecraft:blocks_attacks".into(), blocking_component());
     components.insert(
         "minecraft:break_sound".into(),
         text("minecraft:item.shield.break"),
@@ -420,36 +402,13 @@ fn shield_components_with_repair(
 
 // MedievalWeaponItem.java:46-48,188-191 and MedievalShieldItem.java:63-69
 // (10.18): blocking weapons share the shield's native blocking properties.
-fn blocking_component(limit: f32, weapon: bool) -> Value {
-    // The release blocks normally, then deals a separate hit for damage above
-    // its limit. The native component instead leaves that excess in the original hit.
-    // shortcut: preserve the original damage source for overflow until the host can retype it.
-    let mut reduction = HashMap::from([
+fn blocking_component() -> Value {
+    // The release uses a full native block and a separate overflow hit.
+    let reduction = HashMap::from([
         ("horizontal_blocking_angle".into(), Value::Float(90.0)),
-        ("base".into(), Value::Float(limit)),
-        ("factor".into(), Value::Float(0.0)),
+        ("base".into(), Value::Float(0.0)),
+        ("factor".into(), Value::Float(1.0)),
     ]);
-    if weapon {
-        // MedievalWeaponItem.java:213-216,252-259 (10.18): only direct
-        // non-explosion hits can be parried. Native reductions see damage
-        // types rather than the source entities; allow ordinary melee types.
-        reduction.insert(
-            "type".into(),
-            Value::List(
-                [
-                    "player_attack",
-                    "mob_attack",
-                    "mob_attack_no_aggro",
-                    "sting",
-                    "mace_smash",
-                    "spear",
-                ]
-                .into_iter()
-                .map(|kind| text(format!("minecraft:{kind}")))
-                .collect(),
-            ),
-        );
-    }
     map([
         ("block_delay_seconds", Value::Float(0.25)),
         ("disable_cooldown_scale", Value::Float(1.0)),
@@ -948,7 +907,7 @@ fn armor_color(path: &str) -> Option<i32> {
     })
 }
 
-fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
+fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
     pavise::tick(world, events);
     let Some(entities) = ENTITIES.get() else {
         return;
@@ -976,10 +935,8 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         });
     }
     // MedievalShieldItem.java:102-108 and JoustingItem.java:29-34 also apply to mobs.
-    // shortcut: refresh every second until a native equipment tick hook is available.
-    if now.is_multiple_of(20)
-        && let Ok(equipment) = moddedmc_api::equipment::require()
-    {
+    // Their inventory ticks refresh effects and equipment on every tick.
+    if let Ok(equipment) = moddedmc_api::equipment::require() {
         for id in entities.entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0) {
             entities.with_entity(world, id, |entity| {
                 if entity.view().is_some_and(|view| {
@@ -1018,7 +975,7 @@ impl Mod for EpicKnights {
         let items = items::require()?;
         items.require_ranged_profile()?;
         let _ = ITEMS.set(items);
-        let _ = DEFAULTS.set(items::require_defaults()?);
+        let _ = DEFAULTS.set(items::require_defaults_with_removals()?);
         let _ = TRANSACTIONS.set(player_transactions::require()?);
         let entities = entities::require()?;
         for extension in [
@@ -1547,7 +1504,7 @@ mod tests {
             .chain(catalog::SPECIAL_WEAPONS.iter().map(|(profile, _)| profile))
         {
             let components = weapon_components(profile.id, *profile, iron);
-            if profile.block_limit > 0.0 {
+            if profile.can_block {
                 assert_eq!(
                     components.get("minecraft:break_sound"),
                     Some(&text("minecraft:item.shield.break")),

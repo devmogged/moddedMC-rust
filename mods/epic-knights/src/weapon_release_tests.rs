@@ -410,10 +410,8 @@ fn all_release_melee_variants_have_expected_components_and_properties() {
             );
             let components = weapon_components(&id, weapon, tier);
             // MedievalWeaponItem.java:46-48,188-191,260-267 and
-            // MedievalShieldItem.java:63-69 (10.18): only block-capable
-            // weapons receive blocking properties; the cap is material-independent.
-            // MedievalWeaponItem.java:213-216,252-259: indirect hits and
-            // explosions cannot be parried. The native type filter approximates this.
+            // MedievalShieldItem.java:63-69 (10.18): native blocking is full;
+            // the damage event separately decides whether a parry succeeds.
             assert_eq!(
                 components.get("minecraft:blocks_attacks"),
                 (block > 0.0)
@@ -424,19 +422,8 @@ fn all_release_melee_variants_have_expected_components_and_properties() {
                             "damage_reductions",
                             Value::List(vec![map([
                                 ("horizontal_blocking_angle", Value::Float(90.0)),
-                                ("base", Value::Float(block)),
-                                ("factor", Value::Float(0.0)),
-                                (
-                                    "type",
-                                    Value::List(vec![
-                                        text("minecraft:player_attack"),
-                                        text("minecraft:mob_attack"),
-                                        text("minecraft:mob_attack_no_aggro"),
-                                        text("minecraft:sting"),
-                                        text("minecraft:mace_smash"),
-                                        text("minecraft:spear"),
-                                    ])
-                                ),
+                                ("base", Value::Float(0.0)),
+                                ("factor", Value::Float(1.0)),
                             ])])
                         ),
                         (
@@ -551,6 +538,22 @@ fn weapon_lore_preserves_release_traits_through_two_handed_transition() {
 }
 
 #[test]
+fn lance_lore_precedes_melee_traits() {
+    let (weapon, tier) = weapon_profile("magistuarmory:iron_chivalrylance").unwrap();
+    let Value::List(lines) = weapon_lore(weapon, tier) else {
+        panic!("expected lance lore list");
+    };
+    let expected = [
+        "Used only when riding",
+        "Direct charge strikes may dismount targets",
+        "Charge damage scales with mass and speed",
+    ]
+    .map(|value| map([("text", text(value)), ("color", text("blue"))]));
+    assert_eq!(lines.get(..3), Some(expected.as_slice()));
+    assert!(lines.len() > expected.len());
+}
+
+#[test]
 fn ranged_release_defaults() {
     assert_eq!(
         RANGED_WEAPONS,
@@ -571,13 +574,10 @@ fn ranged_release_defaults() {
 }
 
 #[test]
-fn ranged_weapons_override_inherited_furnace_burn_time() {
+fn ranged_weapons_remove_inherited_furnace_fuel() {
     for &(id, _, durability, pull, speed) in RANGED_WEAPONS {
         let components = ranged_components(durability, pull, speed);
-        assert_eq!(
-            components["minecraft:cooking_fuel"],
-            map([("burn_time", Value::Int(0))]),
-            "{id}"
-        );
+        assert_eq!(components["!minecraft:cooking_fuel"], map([]), "{id}");
+        assert!(!components.contains_key("minecraft:cooking_fuel"));
     }
 }
