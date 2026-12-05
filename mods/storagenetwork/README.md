@@ -120,7 +120,10 @@ that consumes multiple linked storage slots and publishes a result as one durabl
 needs shared host transaction contracts. The
 drawer supports a saved item imprint, held-stack deposit, network amount display, and
 one/stack extraction through stock menu controls.
-The stock UI shows vanilla carrier item models, not the original mod's custom textures.
+The 30 registered block/item inventory models and nine non-cable block models now refer to
+the released artwork. The 94 imported MIT-licensed model/texture files match the pinned
+reference byte for byte; existing upstream model credit is preserved. Cable world geometry and
+textures still need full multipart parity, and the released custom menu layout remains pending.
 
 The recovered prototype referenced `withdraw_drop_durable`, which is absent from the current
 SDK. Requester and Drawer withdrawals currently reject without changing storage; #2043 tracks
@@ -137,6 +140,19 @@ inventory identity is not a persisted incarnation. Default filters are readable 
 configuration is saved.
 
 ## Validation
+
+The original-art slice compiled and passed 67/67 library tests (the workspace library test
+command also passed). The release package SHA-256 was
+`49B2F89E3469D9520B83491213E3F19B495F0EB212E0B657216F291B9C299D7C`.
+The new `tests/client/storagenetwork-release-art.txt` covers the nine world models and the
+remote/upgrade/cable inventory artwork. Its first run joined the isolated client but failed
+before model assertions because the camera was teleported above the floor and fell to Y=150.
+The corrected floor-level camera run was blocked by the occupied graphical slot. Reports:
+`cache/w7-ssn-release-art-client.json` and `cache/w7-ssn-release-art-client-v2.json`. The
+diagnostic server was a copied, hash-verified artifact from the matching engine/host base,
+engine gitlink `5390dc5ea8eb3505b17bc058378adce707d8748c`, SHA-256
+`A1FE7AB706AC6E01B16D93263F7986A1E2CAC99B2B9E659FA4B5E7373F7351D1`
+(provenance: #2050 real-client acceptance comment). No new screenshot acceptance is claimed.
 
 The crate includes pure unit tests for topology, ambiguous roots, size limits, NBT identity and
 component preservation, sort modes, allow/deny filters, partial deposits, denied transfers, and

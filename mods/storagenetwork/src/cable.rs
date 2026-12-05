@@ -125,7 +125,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             id: ID,
             display_name: "Network Cable",
             entity: ID,
-            item_model: "storagenetwork:item/native_cable",
+            item_model: "storagenetwork:item/kabel",
             states: &states,
         },
         Some(blocks::placed),
