@@ -33,6 +33,8 @@ cmd execute if block 1 152 0 minecraft:air
 expect Test passed
 cmd data get block 0 151 0 Bearing.Contraption.Blocks.BlockList[].Data.Tanks[0].TankContent.Fluid.amount
 expect block data: 750$
+client wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,152,-1],"model":"create_enchantment_industry:experience_lantern","count":1,"min_sky_light":14}
 client screenshot {"name":"lantern-mounted","hide_hud":true}
 cmd summon minecraft:experience_orb 0.5 152.8 -0.5 {Value:7s,Count:1,UUID:[I;0,0,0,6903]}
 tick 10
@@ -50,6 +52,7 @@ cmd data get block 0 152 -1 Marker
 expect block data: 69$
 client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[0,152,-1],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/43"}
+client assert_item_displays {"pos":[0,152,-1],"model":"create_enchantment_industry:experience_lantern","count":0}
 client screenshot {"name":"lantern-settled","hide_hud":true}
 client disconnect
 restart
@@ -61,7 +64,9 @@ cmd execute if block 0 152 -1 create_enchantment_industry:experience_lantern[fac
 expect Test passed
 cmd data get block 0 152 -1 Tanks[0].TankContent.Fluid.amount
 expect block data: 757$
+client-step 10 wait_ticks {"ticks":10}
 client assert_model {"pos":[0,152,-1],"expected":"create_enchantment_industry:moddedmc/display/experience_lantern/43"}
+client assert_item_displays {"pos":[0,152,-1],"model":"create_enchantment_industry:experience_lantern","count":0}
 client screenshot {"name":"lantern-settlement-restarted","hide_hud":true}
 client assert_no_render_errors
 stop
