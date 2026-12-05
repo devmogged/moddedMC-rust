@@ -764,6 +764,11 @@ mod layout {
             size_of::<JournaledGroundTakeV1Custody>()
         );
         assert_eq!(offset_of!(JournaledGroundTakeV1Placed, base), 0);
+        assert_eq!(offset_of!(MultiEntityCasV1Archive, base), 0);
+        assert_eq!(
+            offset_of!(MultiEntityCasV1Archive, compare_archive),
+            size_of::<MultiEntityCasV1>()
+        );
         assert_eq!(
             offset_of!(JournaledGroundTakeV1Placed, compare_placed_item),
             size_of::<JournaledGroundTakeV1ItemCustody>()
@@ -4261,6 +4266,18 @@ pub struct MultiEntityCasV1 {
         world: WorldRef,
         entities: *const ContentEntityEdit,
         count: usize,
+    ) -> bool,
+}
+
+#[repr(C)]
+pub struct MultiEntityCasV1Archive {
+    pub base: MultiEntityCasV1,
+    /// Compare the cells and one registered archive in the same durable decision.
+    pub compare_archive: unsafe extern "C" fn(
+        WorldRef,
+        *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
     ) -> bool,
 }
 

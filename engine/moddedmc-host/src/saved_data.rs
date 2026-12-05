@@ -6585,7 +6585,101 @@ mod tests {
                 .collect(),
             ..DiskImages::default()
         };
-        let _ = super::commit_transfer(&root.join("data.nbt"), &transfer, &mut disk);
+        let path = root.join("data.nbt");
+        let _ = if transfer
+            .edits
+            .iter()
+            .any(|edit| matches!(edit.target, Target::Archive(_)))
+        {
+            super::commit_persisted_archive_transfer(&path, &transfer, &mut disk)
+        } else {
+            super::commit_transfer(&path, &transfer, &mut disk)
+        };
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn multi_cell_archive_decision_survives_process_abort() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-cell-archive-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root)?;
+        let path = root.join("data.nbt");
+        let key = "fixture:craft_job";
+        let transfer = Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Cell {
+                        dimension: "world".into(),
+                        pos: [1, 64, 2],
+                    },
+                    before: Some(vec![9]),
+                    after: Some(vec![3]),
+                },
+                TransferEdit {
+                    target: Target::Cell {
+                        dimension: "world".into(),
+                        pos: [17, 64, 2],
+                    },
+                    before: Some(vec![2]),
+                    after: Some(vec![7]),
+                },
+                TransferEdit {
+                    target: Target::Archive(key.into()),
+                    before: Some(vec![0]),
+                    after: Some(vec![1]),
+                },
+            ],
+        };
+        persist(&path, &HashMap::from([(key.into(), vec![0])]))?;
+        std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "saved_data::tests::multi_cell_decision_abort_child",
+                "--nocapture",
+            ])
+            .env("MODDEDMC_TEST_CELL_ROOT", &root)
+            .env("MODDEDMC_TEST_CELL_ID", transfer.id.to_string())
+            .env("MODDEDMC_CRASH_AT", "host_after_transfer_commit")
+            .current_dir(&root)
+            .output()?;
+        assert!(!result.status.success(), "{result:?}");
+        assert_ne!(result.status.code(), Some(101), "{result:?}");
+        let staged = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(staged[key], vec![1]);
+        assert_eq!(
+            Transfer::decode(transfer.id, &staged[&super::transfer_key(transfer.id)]),
+            Some(transfer.clone())
+        );
+        let cells = &transfer.edits[..2];
+        for boundary in 0..=cells.len() {
+            persist(&path, &staged)?;
+            saves().remove(&path);
+            let mut disk = DiskImages {
+                values: cells
+                    .iter()
+                    .map(|edit| (edit.target.clone(), edit.before.clone().unwrap()))
+                    .collect(),
+                ..DiskImages::default()
+            };
+            for edit in &cells[..boundary] {
+                disk.apply(edit).unwrap();
+            }
+            for _ in 0..2 {
+                assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                saves().remove(&path);
+            }
+            assert_eq!(disk.writes, 2);
+            for edit in cells {
+                assert_eq!(disk.read(&edit.target).unwrap(), edit.after);
+            }
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(key.into(), vec![1])])
+            );
+        }
+        std::fs::remove_dir_all(root)
     }
 
     #[test]

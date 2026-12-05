@@ -275,9 +275,12 @@ pub struct ContentEntitySettlement {
     pub replacement: NbtCompound,
 }
 
-pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1 = abi::MultiEntityCasV1 {
-    size: size_of::<abi::MultiEntityCasV1>(),
-    compare: compare_entities,
+pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1Archive = abi::MultiEntityCasV1Archive {
+    base: abi::MultiEntityCasV1 {
+        size: size_of::<abi::MultiEntityCasV1Archive>(),
+        compare: compare_entities,
+    },
+    compare_archive: compare_entities_archive,
 };
 
 pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
@@ -323,6 +326,42 @@ unsafe extern "C" fn compare_entities(
         return false;
     };
     settle_content_entities(world, &cells).is_ok()
+}
+
+unsafe extern "C" fn compare_entities_archive(
+    raw: abi::WorldRef,
+    entities: *const abi::ContentEntityEdit,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if raw.is_null()
+        || entities.is_null()
+        || archive.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+    {
+        return false;
+    }
+    // SAFETY: the ABI borrows the world and initialized descriptors for this call.
+    let (Some(world), entities, archive) = (unsafe {
+        (
+            crate::content::world(raw),
+            std::slice::from_raw_parts(entities, count),
+            &*archive,
+        )
+    }) else {
+        return false;
+    };
+    let Some(cells) = entities
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let Some(archive) = crate::block_output::archive_edit(archive) else {
+        return false;
+    };
+    settle_content_entities_with_archive(world, &cells, Some(archive)).is_ok()
 }
 
 fn settlement_edits(
@@ -443,8 +482,17 @@ pub fn settle_content_entities(
     world: &World,
     cells: &[ContentEntitySettlement],
 ) -> Result<(), ReplayError> {
+    settle_content_entities_with_archive(world, cells, None)
+}
+
+fn settle_content_entities_with_archive(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    archive: Option<Edit>,
+) -> Result<(), ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
-    let edits = settlement_edits(&dimension, cells)?;
+    let mut edits = settlement_edits(&dimension, cells)?;
+    edits.extend(archive);
     let cells = cells
         .iter()
         .map(|cell| CellSettlement {
@@ -561,7 +609,16 @@ fn settle_cells(
                 dimension,
                 cells,
             };
-            match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+            let outcome = if transfer
+                .edits
+                .iter()
+                .any(|edit| matches!(edit.target, Target::Archive(_)))
+            {
+                saved_data::commit_persisted_archive_transfer(&path, &transfer, &mut storage)
+            } else {
+                saved_data::commit_transfer(&path, &transfer, &mut storage)
+            };
+            match outcome {
                 TransferOutcome::Rejected(error) => Err(error),
                 TransferOutcome::Applied => Ok(()),
                 TransferOutcome::CommittedPending(_) => {
@@ -694,6 +751,14 @@ mod tests {
     use super::*;
 
     fn compare(world: &World, cells: &[ContentEntitySettlement]) -> bool {
+        compare_with_archive(world, cells, None)
+    }
+
+    fn compare_with_archive(
+        world: &World,
+        cells: &[ContentEntitySettlement],
+        archive: Option<&abi::OutputArchiveEdit>,
+    ) -> bool {
         let images: Vec<_> = cells
             .iter()
             .map(|cell| {
@@ -720,11 +785,58 @@ mod tests {
             .collect();
         // SAFETY: the live world, descriptor array and NBT all outlive the call.
         unsafe {
-            (MULTI_ENTITY_CAS.compare)(
-                std::ptr::from_ref(world).cast(),
-                edits.as_ptr(),
-                edits.len(),
+            let raw = std::ptr::from_ref(world).cast();
+            archive.map_or_else(
+                || (MULTI_ENTITY_CAS.base.compare)(raw, edits.as_ptr(), edits.len()),
+                |archive| {
+                    (MULTI_ENTITY_CAS.compare_archive)(raw, edits.as_ptr(), edits.len(), archive)
+                },
             )
+        }
+    }
+
+    fn archive_cell_checkpoint(world: &World, cells: &mut [ContentEntitySettlement]) {
+        use crate::saved_data;
+        let key = 9876;
+        saved_data::register("test", vec![(key, "multi_cell_archive".into())]);
+        let path = saved_data::world_save_path(world);
+        let stored = "test:multi_cell_archive";
+        for (cell, count) in cells.iter_mut().zip([1, 5, 5]) {
+            cell.expected.entity = Some(cell.replacement.clone());
+            cell.replacement.put_int("count", count);
+        }
+        let archive = abi::OutputArchiveEdit {
+            key,
+            expected_present: false,
+            expected: abi::Str::new(b""),
+            replacement: abi::Str::new(b"1"),
+        };
+        let stale_archive = abi::OutputArchiveEdit {
+            expected_present: true,
+            ..archive
+        };
+        assert!(!compare_with_archive(world, cells, Some(&stale_archive)));
+        let incarnation = cells[2].expected.incarnation;
+        cells[2].expected.incarnation = incarnation.wrapping_add(1);
+        assert!(!compare_with_archive(world, cells, Some(&archive)));
+        cells[2].expected.incarnation = incarnation;
+        assert_eq!(saved_data::pickup_archive_image(&path, stored), None);
+        for cell in cells.iter() {
+            assert_eq!(
+                world.content_entity_snapshot(&cell.position).unwrap().2,
+                *cell.expected.entity.as_ref().unwrap()
+            );
+        }
+        assert!(compare_with_archive(world, cells, Some(&archive)));
+        assert!(!compare_with_archive(world, cells, Some(&archive)));
+        assert_eq!(
+            saved_data::pickup_archive_image(&path, stored),
+            Some(b"1".to_vec())
+        );
+        for cell in cells {
+            let (_, incarnation, tag) = world.content_entity_snapshot(&cell.position).unwrap();
+            assert_eq!(incarnation, cell.expected.incarnation);
+            assert_eq!(tag, cell.replacement);
         }
     }
 
@@ -949,6 +1061,7 @@ mod tests {
             settle_content_entities(&world, &cells),
             Err(ReplayError::Stale)
         );
+        archive_cell_checkpoint(&world, &mut cells);
         managed_cell_checkpoint(&world, &server, cells[2].position)?;
         server.shutdown().await;
         drop(world);
