@@ -115,7 +115,7 @@ pub(super) fn retire_sessions(world: World<'_>, events: &[content::ContentEvent]
                 });
                 !unloaded
                     && ctx.owner.matches(entity)
-                    && authorize(actual, entity, ctx.bag, ctx.tier, cell)
+                    && authorized_context(actual, entity, ctx)
                     && entity.as_player().is_some_and(|player| {
                         (!ctx.admin || host.menus.gamemaster(&player))
                             && host.cursor.get(&player, kind, ctx.menu).is_some()
@@ -124,9 +124,9 @@ pub(super) fn retire_sessions(world: World<'_>, events: &[content::ContentEvent]
             .unwrap_or(false);
         if !live
             && let Ok(mut views) = ACTIVE.try_lock()
-            && views.get(&ctx.bag).is_some_and(|v| v.context == ctx)
+            && views.get(&ctx.root().0).is_some_and(|v| v.context == ctx)
         {
-            views.remove(&ctx.bag);
+            views.remove(&ctx.root().0);
         }
     }
 }
@@ -500,7 +500,9 @@ fn protected_break(world: World<'_>, pos: Pos, state: u32) -> bool {
         // A rejected journal attempt leaves the cell and its menu intact.
         // STORE_LOCK excludes managed commits until successful retirement.
         if committed {
-            views.retain(|_, view| view.context.bag != plan.id || view.context.placed.is_none());
+            views.retain(|_, view| {
+                view.context.root().0 != plan.id || view.context.placed.is_none()
+            });
         }
         Some(committed)
     })() == Some(true)

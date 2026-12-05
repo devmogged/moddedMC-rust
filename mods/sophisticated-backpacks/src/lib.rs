@@ -64,6 +64,7 @@ const OPEN_CHILD: u64 = 16;
 const FILTER_PAGE: u8 = 16;
 fn placed_page_supported(page: u8) -> bool {
     page <= UPGRADES
+        || (SELECTOR..SELECTOR + UPGRADES).contains(&page)
         || (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
         || alchemy::extra_filter_slot(page).is_some()
         || processing::cooking_page_kind(page).is_some()
@@ -709,10 +710,18 @@ impl Store {
         self.lockout(id, tier, parent).is_none()
     }
     fn child_lockout(&self, id: u64, tier: u8, parent: Parent) -> Option<&'static str> {
-        if let Some(message) = self.record_lockout(id, tier) {
-            return Some(message);
-        }
-        self.child_reference_lockout(id, tier, parent, false)
+        self.child_lockout_at(id, tier, parent, false)
+    }
+
+    fn child_lockout_at(
+        &self,
+        id: u64,
+        tier: u8,
+        parent: Parent,
+        placed: bool,
+    ) -> Option<&'static str> {
+        self.record_lockout(id, tier)
+            .or_else(|| self.child_reference_lockout(id, tier, parent, placed))
     }
 
     fn child_reference_lockout(
@@ -747,6 +756,9 @@ impl Store {
         {
             return Some("Nested backpack carrier changed or is missing.");
         }
+        if self.group_view(id, tier).is_some() {
+            return Some("Linked backpack cannot be nested.");
+        }
         if self.bags[&id].has_inception() {
             return Some("Nested backpack cannot have an Inception upgrade.");
         }
@@ -767,7 +779,7 @@ impl Store {
     fn live_context(&self, world: World<'_>, ctx: Context) -> bool {
         self.valid_context(ctx)
             && ctx.placed.is_none_or(|cell| {
-                placed_transfer::live_session(world, self, ctx.bag, ctx.carrier_tier(), cell)
+                placed_transfer::live_session(world, self, ctx.root().0, ctx.root().1, cell)
             })
     }
     fn recipe_bag_mut(&mut self, ctx: Context) -> Option<&mut Bag> {
@@ -789,18 +801,30 @@ impl Store {
         raw.as_mut()
     }
     fn context_lockout(&self, ctx: Context) -> Option<&'static str> {
-        let (_, carrier_tier) = ctx.root();
+        let (root, carrier_tier) = ctx.root();
         if let Some(cell) = ctx.placed {
-            if ctx.parent.is_some()
-                || ctx.link.is_some()
+            if ctx.link.is_some()
                 || !placed_page_supported(ctx.page)
-                || !self.placed.get(&ctx.bag).is_some_and(|p| {
-                    p.position == cell.position && single_bag(&p.stack) == Some((ctx.bag, ctx.tier))
+                || !self.placed.get(&root).is_some_and(|p| {
+                    p.position == cell.position
+                        && single_bag(&p.stack) == Some((root, carrier_tier))
                 })
-                || self.nested(ctx.bag)
-                || self.group_view(ctx.bag, ctx.tier).is_some()
+                || self.nested(root)
+                || self.group_view(root, carrier_tier).is_some()
+                || !self
+                    .bags
+                    .get(&root)
+                    .is_some_and(|bag| bag.valid() && bag.tier == carrier_tier)
             {
                 return Some("Placed backpack ownership changed.");
+            }
+            if let Some(parent) = ctx.parent {
+                return self
+                    .child_lockout_at(ctx.bag, ctx.tier, parent, true)
+                    .or_else(|| {
+                        (self.bags[&ctx.bag].tier != ctx.tier || ctx.selector_page().is_some())
+                            .then_some("Nested backpack view changed.")
+                    });
             }
             return None;
         }
@@ -857,7 +881,7 @@ impl Store {
         let (tier, identity) =
             carrier(&raw).ok_or("Nested backpack carrier is malformed or invalid.")?;
         if let Identity::Existing(id) = identity {
-            return match self.child_lockout(id, tier, parent) {
+            return match self.child_lockout_at(id, tier, parent, ctx.placed.is_some()) {
                 Some(message) => Err(message),
                 None => Ok((id, tier, parent, false)),
             };
@@ -1176,6 +1200,8 @@ enum Destination {
 fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) => placed_page_supported(page),
+        Destination::Child(_) => (SELECTOR..SELECTOR + UPGRADES).contains(&page),
+        Destination::Parent => true,
         Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
             processing::craft_index(page).is_some()
         }
@@ -1628,7 +1654,11 @@ fn active(context: Context) -> bool {
 
 fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
     if let Some(cell) = ctx.placed {
-        placed_transfer::authorize(world, entity, ctx.bag, ctx.tier, cell)
+        placed_transfer::authorize(world, entity, ctx.root().0, ctx.root().1, cell)
+            && (ctx.parent.is_none()
+                || (read(world).is_some_and(|store| store.valid_context(ctx))
+                    && !carries_id(entity, ctx.bag)
+                    && no_foreign_carrier(world, Some(entity.id()), ctx.bag)))
     } else {
         has_unique_loaded_carrier(world, entity, ctx.root().0, ctx.root().1)
     }
@@ -1889,9 +1919,7 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(mut store) = read(world) else {
         return;
     };
-    if let Some(cell) = ctx.placed
-        && !placed_transfer::live_session(world, &store, ctx.bag, ctx.tier, cell)
-    {
+    if ctx.placed.is_some() && !store.live_context(world, ctx) {
         return;
     }
     let Some(before) = event.change.before_slots() else {
@@ -2784,6 +2812,14 @@ fn open(
                         .ok_or("Nested backpack selector is no longer active.")?;
                     let (id, tier, parent, initialized) =
                         store.select_child(context, slot, &expected)?;
+                    if carries_id(entity, id)
+                        || !no_foreign_carrier(world, Some(entity.id()), id)
+                        || host.transfers.snapshot(entity).is_none_or(|snapshot| {
+                            stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+                        })
+                    {
+                        return Err("Nested backpack carrier is duplicated or unavailable.");
+                    }
                     Ok((id, tier, 0, Some(parent), initialized))
                 }
             }
@@ -3376,6 +3412,13 @@ fn open(
         }
     } else if let Some((memory, storage_page)) = ctx.settings_page() {
         control(45, u64::from(storage_page), "minecraft:arrow");
+        if !ctx.display_page() {
+            control(
+                52,
+                u64::from(DISPLAY_PAGE + storage_page),
+                "minecraft:item_frame",
+            );
+        }
         if ctx.display_page() {
             control(46, DISPLAY_ROTATE_LEFT, "minecraft:arrow");
             control(47, DISPLAY_ROTATE_RIGHT, "minecraft:arrow");
@@ -3563,7 +3606,6 @@ fn open(
         if !bag.upgrades.is_empty() {
             control(49, u64::from(UPGRADES), "minecraft:smithing_table");
         }
-        control(46, u64::from(DISPLAY_PAGE + page), "minecraft:item_frame");
         control(50, u64::from(MEMORY_PAGE + page), "minecraft:book");
         control(51, u64::from(NOSORT_PAGE + page), "minecraft:barrier");
         if ctx.infinity == 0 {
@@ -3577,7 +3619,7 @@ fn open(
         {
             control(48, u64::from(processing::PAGE), "minecraft:crafting_table");
         }
-        if placed.is_none() && ctx.inception && parent.is_none() {
+        if ctx.inception && parent.is_none() {
             control(47, u64::from(SELECTOR + page), "minecraft:bundle");
         }
     }
@@ -4350,7 +4392,16 @@ fn action(event: Action<'_>) {
         return;
     }
     if let Some((memory, page)) = ctx.settings_page() {
-        if event.tag == u64::from(page) {
+        if !ctx.display_page() && event.tag == u64::from(DISPLAY_PAGE + page) {
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::From {
+                    context: ctx,
+                    destination: Destination::Page(DISPLAY_PAGE + page),
+                },
+            );
+        } else if event.tag == u64::from(page) {
             queue(
                 event.world,
                 ctx.owner,
@@ -4582,7 +4633,7 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
     };
     if !store.valid_context(ctx)
         || ctx.placed.is_some_and(|cell| {
-            !placed_transfer::live_session(event.world, &store, ctx.bag, ctx.tier, cell)
+            !placed_transfer::live_session(event.world, &store, ctx.root().0, ctx.root().1, cell)
         })
     {
         return;
@@ -4729,7 +4780,7 @@ fn edit_auto_cooking(event: &Action<'_>, ctx: Context, kind: crafting::CookingKi
     if !active(ctx)
         || !store.valid_context(ctx)
         || ctx.placed.is_some_and(|cell| {
-            !placed_transfer::live_session(event.world, &store, ctx.bag, ctx.tier, cell)
+            !placed_transfer::live_session(event.world, &store, ctx.root().0, ctx.root().1, cell)
         })
     {
         return;
@@ -4840,7 +4891,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     };
     if !store.valid_context(ctx)
         || ctx.placed.is_some_and(|cell| {
-            !placed_transfer::live_session(event.world, &store, ctx.bag, ctx.tier, cell)
+            !placed_transfer::live_session(event.world, &store, ctx.root().0, ctx.root().1, cell)
         })
     {
         return;
@@ -5530,6 +5581,11 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
         {
             open_cooking.push(ctx);
         }
+        // A child view shares the parent's admission. Never independently
+        // mutate that archive while its native projection is open.
+        if active_context.is_some_and(|ctx| ctx.parent.is_some()) {
+            continue;
+        }
         let mut members = inception::members(&store, id);
         members.retain(|&member| {
             member == id
@@ -5568,7 +5624,8 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
     // Live menus must publish cooking slot changes through the native menu
     // transaction, never by independently rewriting the backing archive.
     for ctx in open_cooking {
-        tick_cooking(world, host, ctx.owner, ctx.bag, ctx.tier, Some(ctx), None);
+        let (root, tier) = ctx.root();
+        tick_cooking(world, host, ctx.owner, root, tier, Some(ctx), None);
     }
 }
 
@@ -7046,10 +7103,12 @@ mod tests {
         ] {
             assert!(restored.valid_context(Context { page, ..placed_ctx }));
         }
-        assert!(!restored.valid_context(Context {
-            page: SELECTOR,
-            ..placed_ctx
-        }));
+        assert!(placed_destination_supported(
+            SELECTOR,
+            Destination::Child(0)
+        ));
+        assert!(!placed_destination_supported(0, Destination::Child(0)));
+        assert!(placed_destination_supported(0, Destination::Parent));
         assert!(!restored.valid_context(Context {
             page: JUKEBOX_PAGE,
             ..placed_ctx
@@ -7081,11 +7140,37 @@ mod tests {
             },
             &proposed,
         ));
+        restored.bags.get_mut(&7).unwrap().upgrades[0] = marker(INCEPTION);
+        let child = identified("sophisticatedbackpacks:backpack", 9);
+        restored.bags.insert(9, Bag::new(0));
+        restored.bags.get_mut(&7).unwrap().items[1] = Some(child.clone());
+        let selector = Context {
+            page: SELECTOR,
+            inception: true,
+            ..placed_ctx
+        };
+        let (id, tier, parent, initialized) = restored
+            .select_child(selector, 1, &Some(child.clone()))
+            .unwrap();
+        assert_eq!((id, tier, initialized), (9, 0, false));
+        let child_ctx = Context {
+            bag: id,
+            tier,
+            parent: Some(parent),
+            ..placed_ctx
+        };
+        assert_eq!(child_ctx.root(), (7, 0));
+        assert!(restored.valid_context(child_ctx));
+        restored.bags.get_mut(&7).unwrap().items[2] = Some(child);
+        assert!(!restored.valid_context(child_ctx));
+        restored.bags.get_mut(&7).unwrap().items[2] = None;
+        assert!(restored.valid_context(child_ctx));
         // Removing the ledger entry is safe only as part of the eventual
         // host's atomic block-to-item transfer. The same storage then opens.
         restored.placed.remove(&7);
         assert!(restored.accessible(7, 0, None));
         assert!(!restored.valid_context(placed_ctx));
+        assert!(!restored.valid_context(child_ctx));
     }
 
     #[test]
