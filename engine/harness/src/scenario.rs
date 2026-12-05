@@ -438,6 +438,9 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
         ("attack", [entity, position @ ..]) => {
             pumpkin_data::entity::EntityType::from_name(entity).is_some() && coords(position)
         }
+        ("attack-dragon-part", [part, position @ ..]) => {
+            part.parse::<u8>().is_ok_and(|part| (1..=8).contains(&part)) && coords(position)
+        }
         ("interact", [entity, x, y, z, which]) => {
             pumpkin_data::entity::EntityType::from_name(entity).is_some()
                 && coords(&[x, y, z])

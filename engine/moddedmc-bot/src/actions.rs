@@ -167,6 +167,21 @@ pub async fn perform(
             let entity_id = player.lock().await.entities.target(name, anchor)?;
             send(writer, &SAttack { entity_id }).await
         }
+        ("attack-dragon-part", [part, coords @ ..]) => {
+            let part = part
+                .parse::<i32>()
+                .ok()
+                .filter(|part| (1..=8).contains(part))
+                .ok_or("expected a dragon part ID offset from 1 to 8")?;
+            let anchor = vector(coords)?;
+            let parent = player
+                .lock()
+                .await
+                .entities
+                .target("minecraft:ender_dragon", anchor)?;
+            let entity_id = VarInt(parent.0.wrapping_add(part));
+            send(writer, &SAttack { entity_id }).await
+        }
         ("interact" | "use-entity", [name, x, y, z, hand]) => {
             let anchor = vector(&[x, y, z])?;
             use_entity(

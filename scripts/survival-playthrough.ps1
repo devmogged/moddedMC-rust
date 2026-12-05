@@ -5,12 +5,19 @@ param(
     [Parameter(Mandatory)] [string]$Subject,
     [Parameter(Mandatory)] [string]$Bot,
     [string]$Mods,
-    [ValidateSet('mining', 'first-night', 'supplies', 'zombie-combat', 'villager-job', 'redstone', 'respawn',
-        'nether-entry', 'structures', 'brewing', 'stronghold-eye', 'end-arena')]
-    [string[]]$Stage = @('mining', 'first-night', 'supplies', 'zombie-combat', 'villager-job',
-        'redstone', 'respawn', 'nether-entry', 'structures', 'brewing', 'stronghold-eye', 'end-arena'),
+    [ValidateSet('mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'villager-job', 'villager-trade',
+        'redstone', 'respawn',
+        'pack-smoke', 'nether-entry', 'structures', 'nether-barter', 'nether-eyes', 'brewing',
+        'smithing', 'grindstone', 'anvil',
+        'stronghold-eye', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city')]
+    [string[]]$Stage = @('pack-smoke', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow',
+        'villager-job', 'villager-trade',
+        'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'nether-entry',
+        'structures', 'nether-barter', 'nether-eyes', 'brewing',
+        'stronghold-eye', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city'),
     [switch]$Client,
     [ValidateRange(1024, 65534)] [int]$ClientPort = 27460,
+    [ValidateRange(1024, 65534)] [int]$RestartPort = 27462,
     [switch]$KeepWorlds
 )
 $ErrorActionPreference = 'Stop'
@@ -21,6 +28,7 @@ $subjectPath = (Resolve-Path -LiteralPath $Subject).Path
 $botPath = (Resolve-Path -LiteralPath $Bot).Path
 $artifacts = @($harnessPath, $serverJarPath, $subjectPath, $botPath)
 $modArgs = @()
+$packages = @()
 if ($Mods) {
     $modsPath = (Resolve-Path -LiteralPath $Mods).Path
     $packages = @(Get-ChildItem -LiteralPath $modsPath -Filter '*.mmc' -File | Sort-Object Name)
@@ -31,7 +39,8 @@ if ($Mods) {
 
 $root = Split-Path $PSScriptRoot -Parent
 $runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
-$runRoot = Join-Path $root "run/survival-playthrough/$runId"
+$runRelative = "run/survival-playthrough/$runId"
+$runRoot = Join-Path $root $runRelative
 New-Item -ItemType Directory -Path $runRoot -Force | Out-Null
 Get-FileHash -Algorithm SHA256 -LiteralPath $artifacts |
     Select-Object Hash, Path |
@@ -43,25 +52,71 @@ $scenarios = @{
     'first-night' = 'survival-first-night.txt'
     'supplies' = 'survival-supplies.txt'
     'zombie-combat' = 'survival-zombie-combat.txt'
+    'passive-follow' = 'survival-passive-follow.txt'
     'villager-job' = 'survival-villager-job.txt'
     'redstone' = 'repeater-chain.txt'
     'respawn' = 'survival-respawn.txt'
+    'smithing' = 'survival-smithing.txt'
+    'grindstone' = 'survival-grindstone.txt'
+    'anvil' = 'survival-anvil.txt'
     'nether-entry' = 'survival-nether-entry.txt'
     'structures' = 'survival-structures.txt'
     'brewing' = 'survival-brewing.txt'
     'stronghold-eye' = 'survival-stronghold-eye.txt'
     'end-arena' = 'survival-end-arena.txt'
+    'dragon-parts' = 'survival-dragon-parts.txt'
 }
 $clientScenarios = @{
     'first-night' = 'survival-crafting.txt'
     'end-arena' = 'survival-end-entry.txt'
 }
+$restartScenarios = @{
+    'pack-smoke' = 'survival-pack-smoke.txt'
+    'villager-trade' = 'survival-villager-trade.txt'
+    'nether-barter' = 'survival-nether-barter.txt'
+    'nether-eyes' = 'survival-nether-eyes.txt'
+    'end-restart' = 'survival-end-restart.txt'
+    'dragon-victory' = 'survival-dragon-victory.txt'
+    'end-gateway' = 'survival-end-gateway.txt'
+    'end-city' = 'survival-end-city.txt'
+}
+if ($packages.Name -contains 'corpse.mmc') { $restartScenarios['respawn'] = 'corpse-history.txt' }
 $keepArgs = @()
 if ($KeepWorlds) { $keepArgs += '--keep' }
 $failed = $false
 Push-Location $root
 try {
+    $modDirective = @()
+    if ($packages.Count -and @($Stage | Where-Object { $restartScenarios.ContainsKey($_) }).Count) {
+        $stagedMods = Join-Path $runRoot 'mods'
+        New-Item -ItemType Directory -Path $stagedMods | Out-Null
+        Copy-Item -LiteralPath $packages.FullName -Destination $stagedMods
+        $modDirective = @("mods $runRelative/mods/*.mmc")
+    }
     foreach ($name in $Stage) {
+        if ($restartScenarios.ContainsKey($name)) {
+            $scenario = Join-Path 'tests/scenarios' $restartScenarios[$name]
+            $stagedScenario = Join-Path $runRoot "$name.txt"
+            $steps = foreach ($line in Get-Content -LiteralPath $scenario) {
+                if ($line -match '^mods\s') { continue }
+                $line
+                if ($name -eq 'pack-smoke' -and $packages.Count -and $line -eq 'start') {
+                    "await 10 moddedmc: loaded $($packages.Count) mods in"
+                }
+            }
+            ($modDirective + @($steps)) |
+                Set-Content -LiteralPath $stagedScenario -Encoding UTF8
+            $argsForRestart = @('-NoProfile', '-File', 'scripts/scenario.ps1', '-Scenario', $stagedScenario,
+                '-RunDir', "$runRelative/$name", '-Fresh', '-Port', $RestartPort, '-Seed', 12345,
+                '-Exe', $subjectPath, '-BotExe', $botPath)
+            if ($KeepWorlds) { $argsForRestart += '-Keep' }
+            & powershell.exe @argsForRestart | Set-Content -LiteralPath (Join-Path $runRoot "$name.log") -Encoding UTF8
+            $code = $LASTEXITCODE
+            Write-Host "$name exit code $code"
+            $failed = $failed -or ($code -ne 0)
+            continue
+        }
+        if (!$scenarios.ContainsKey($name)) { continue }
         $scenario = Join-Path 'tests/harness' $scenarios[$name]
         $run = Join-Path $runRoot $name
         $argsForRun = @('run', $scenario, '--reference', "vanilla:$serverJarPath",

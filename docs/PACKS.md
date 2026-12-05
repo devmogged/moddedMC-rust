@@ -24,6 +24,12 @@ pi = "aarch64-unknown-linux-gnu"
 
 Server settings such as view distance are not part of a pack yet. Set them in each server's own config.
 
+The [BUJA manifest](../packs/buja/pack.toml) lists native ports with drop-in
+entry points. Create: Central Kitchen currently supplies a Rust library for
+recipe unpacking. For local client acceptance, build Saint's Dragons with
+`scripts/pack-saints-dragons.ps1` and the pinned, approved assets. Stage any
+private builds and their assets in an ignored local directory.
+
 ## What the builder does
 
 ```powershell
