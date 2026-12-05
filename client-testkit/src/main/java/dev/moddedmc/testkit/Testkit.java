@@ -196,6 +196,13 @@ public final class Testkit implements FabricClientGameTest {
         requireConnected();
         String id = Wire.string(r.args(), "id");
         net.minecraft.resources.Identifier.parse(id);
+        if (kind.equals("particle") && r.args().has("item_stack")) {
+            if (!id.equals("minecraft:item")) throw new IllegalArgumentException("item_stack requires minecraft:item");
+            var stack = r.args().getAsJsonObject("item_stack");
+            kind = "item_particle";
+            id = Observations.itemParticleKey(Wire.string(stack, "item"), Wire.string(stack, "model"),
+                    Wire.integer(stack, "count", 1, 99), Wire.string(stack, "name"), Wire.string(stack, "sprite"));
+        }
         long since = r.args().has("since_tick")
             ? Wire.integer(r.args(), "since_tick", 0, Integer.MAX_VALUE) : sincePreviousCommand;
         if (since > Observations.clientTick()) throw new IllegalArgumentException("Future observation tick");

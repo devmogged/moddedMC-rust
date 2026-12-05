@@ -1038,6 +1038,56 @@ impl Effects {
             })
     }
 
+    /// Require full-stack item particles without changing the original particle options.
+    pub fn require_item_stack_particles(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, item_stack_particles))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.item_stack_particles",
+                version: 1,
+            })
+    }
+
+    /// Emit item particles from the complete saved stack (see `crate::stacks`).
+    /// The host projects native item identity and components into the Java packet.
+    /// None broadcasts; Some targets a single loaded player. Count zero uses vanilla
+    /// directional particle semantics. False for invalid input or an older host.
+    #[allow(clippy::too_many_arguments)]
+    pub fn item_stack_particles(
+        self,
+        world: World<'_>,
+        stack: &[u8],
+        position: [f64; 3],
+        spread: [f64; 3],
+        speed: f32,
+        count: u32,
+        viewer: Option<i32>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, item_stack_particles))
+        else {
+            return false;
+        };
+        if stack.is_empty() || stack.len() > abi::MAX_STACK_BYTES || viewer.is_some_and(|id| id < 0)
+        {
+            return false;
+        }
+        // SAFETY: checked table prefix; world and stack are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).item_stack_particles).read())(
+                world.raw(),
+                abi::Str::new(stack),
+                abi::Vec3(position),
+                abi::Vec3(spread),
+                speed,
+                count,
+                viewer.unwrap_or(-1),
+            )
+        }
+    }
+
     /// Send a simple, item, block/falling_dust, or dust particle. Viewer None broadcasts.
     /// False on older hosts or for invalid options or viewer.
     #[allow(clippy::too_many_arguments)]
@@ -1305,7 +1355,7 @@ mod tests {
     #[test]
     fn orb_debit_requires_both_appended_fields() {
         for size in offset_of!(abi::EffectsV1, experience_orb_snapshot)
-            ..std::mem::size_of::<abi::EffectsV1>()
+            ..offset_of!(abi::EffectsV1, item_stack_particles)
         {
             let effects = Effects(InterfacePrefix {
                 ptr: std::ptr::null(),
@@ -1319,6 +1369,26 @@ mod tests {
             size: std::mem::size_of::<abi::EffectsV1>(),
         });
         assert!(effects.require_orb_debit().is_ok());
+    }
+
+    #[test]
+    fn item_stack_particles_require_complete_appended_field() {
+        let start = offset_of!(abi::EffectsV1, item_stack_particles);
+        let end = start + std::mem::size_of::<usize>();
+        for size in start..end {
+            let effects = Effects(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(effects.require_particle_options().is_ok());
+            assert!(effects.require_orb_debit().is_ok());
+            assert!(effects.require_item_stack_particles().is_err());
+        }
+        let effects = Effects(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: end,
+        });
+        assert!(effects.require_item_stack_particles().is_ok());
     }
 
     #[test]
