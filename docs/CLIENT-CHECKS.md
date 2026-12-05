@@ -1163,6 +1163,8 @@ sounds; native fresh/restart tests verify four-item debit and FE conservation.
 
 **[passed]** Stationary connector goggles: [client scenario](../tests/client/createaddition-connector-goggles.txt) passed 71/71 on compatible retained artifacts, including all three connector types, four modes, live 1 FE/t and zero usage, restart, source removal and unequipped absence. Four inspected frames confirm the live rows; cube outlines and detached wire tips remain #1370. Relay bank selection still needs #1996 and integrated current-main acceptance remains open.
 
+**[passed]** Rolling input particles: [client scenario](../tests/client/createaddition-rolling-particles.txt) passed 51/51 on the full-stack particle host, including real hopper insertion, both signed drives, matching native and vanilla input model/count/name/sprite, restart and exact 14 electrum rods and six copper rods. Two inspected frames show the native yellow fragments before and after restart. Static mill body and shaft lighting remain open; this does not establish complete machinery animation parity.
+
 **[review]** Network and storage configuration: use the fixtures under
 `tests/fixtures/createaddition-{wire,accumulator,pei}-config`. Link the
 20-block small and 40-block large wire pairs, check the powered light, and
