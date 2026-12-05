@@ -2240,7 +2240,6 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     super::pack3_peel::register(reg)?;
-    super::pack3_pouch::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     let mobs = mobs::require().map_err(missing)?;
     // shortcut: carrier models and native goals are temporary; exact geometry,
@@ -2255,6 +2254,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    // Pouch and chest death callbacks require their mob types to be staged.
+    super::pack3_pouch::register(reg)?;
     let interaction = interaction::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
     super::pack3_emu::register(reg)?;
