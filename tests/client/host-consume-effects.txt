@@ -13,7 +13,11 @@ client join
 client wait_resource_pack
 cmd tp TestClient 0.5 100 -3.5
 client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":0}
-cmd item replace entity TestClient hotbar.0 with abi_consume_effects:fruit 2
+# Hold one fruit and keep a second in a different slot. The real client repeats
+# use while the key is held, so a slow client must not consume the spare too.
+# The native server scenario separately verifies decrementing a two-item stack.
+cmd item replace entity TestClient hotbar.0 with abi_consume_effects:fruit 1
+cmd item replace entity TestClient hotbar.2 with abi_consume_effects:fruit 1
 client hotbar_select {"slot":0}
 client-step 20 wait_ticks {"ticks":20}
 client open_screen {"screen":"chat"}
@@ -37,15 +41,16 @@ cmd clear TestClient abi_consume_effects:fruit 0
 expect Found 1 matching item
 client screenshot {"name":"consumed-fruit"}
 client open_screen {"screen":"inventory"}
-client read_screen {"tooltip_slot":36}
-client assert_result {"pointer":"/slots/36/count","equals":1}
-client slot_click {"slot":36,"button":0}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client slot_click {"slot":38,"button":0}
 client slot_click {"slot":37,"button":0}
 client close_screen
 cmd data get entity TestClient Inventory[{Slot:1b}].count
 expect entity data: 1$
 cmd effect clear TestClient
-cmd item replace entity TestClient hotbar.0 with abi_consume_effects:persistent_fruit 2
+cmd item replace entity TestClient hotbar.0 with abi_consume_effects:persistent_fruit 1
+cmd item replace entity TestClient hotbar.2 with abi_consume_effects:persistent_fruit 1
 client hotbar_select {"slot":0}
 client-step 20 wait_ticks {"ticks":20}
 client-step 50 use {"ticks":40}
