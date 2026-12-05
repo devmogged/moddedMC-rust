@@ -1508,25 +1508,35 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1Classification = abi::MobLifecycleV1Classification {
-    base: abi::MobLifecycleV1Physics {
-        base: abi::MobLifecycleV1 {
-            size: size_of::<abi::MobLifecycleV1Classification>(),
-            configure: configure_lifecycle,
-            age: native_age,
-            name: native_name,
-            attribute_base: native_attribute_base,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1MonsterCategory = abi::MobLifecycleV1MonsterCategory {
+    base: abi::MobLifecycleV1Classification {
+        base: abi::MobLifecycleV1Physics {
+            base: abi::MobLifecycleV1 {
+                size: size_of::<abi::MobLifecycleV1MonsterCategory>(),
+                configure: configure_lifecycle,
+                age: native_age,
+                name: native_name,
+                attribute_base: native_attribute_base,
+            },
+            configure_physics,
+            set_pose: set_mob_pose,
+            set_no_physics: set_mob_no_physics,
+            move_relative: move_mob_relative,
+            block_slipperiness,
+            travel_state: mob_travel_state,
         },
-        configure_physics,
-        set_pose: set_mob_pose,
-        set_no_physics: set_mob_no_physics,
-        move_relative: move_mob_relative,
-        block_slipperiness,
-        travel_state: mob_travel_state,
+        no_ai: native_no_ai,
+        monster_class: native_monster_class,
     },
-    no_ai: native_no_ai,
-    monster_class: native_monster_class,
+    monster_category: native_monster_category,
 };
+
+unsafe extern "C" fn native_monster_category(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.is_some_and(|entity| {
+        entity.get_entity().entity_type.category == &pumpkin_data::entity::MobCategory::MONSTER
+    })
+}
 
 #[derive(Clone, Copy, Default)]
 struct Lifecycle {

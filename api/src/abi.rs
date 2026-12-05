@@ -5803,6 +5803,18 @@ pub struct MobLifecycleV1Classification {
     pub monster_class: unsafe extern "C" fn(EntityRef, *mut bool) -> bool,
 }
 
+#[repr(C)]
+pub struct MobLifecycleV1MonsterCategory {
+    pub base: MobLifecycleV1Classification,
+    /// Test the entity type's native spawn category, even after it has died.
+    pub monster_category: unsafe extern "C" fn(EntityRef) -> bool,
+}
+
+const _: () = assert!(
+    std::mem::offset_of!(MobLifecycleV1MonsterCategory, monster_category)
+        == size_of::<MobLifecycleV1Classification>()
+);
+
 /// Live movement-controller state at the native travel stage.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]

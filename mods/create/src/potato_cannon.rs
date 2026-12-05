@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    mobs::{self, EffectProjectileContact, Mobs, MobsExtension},
+    mobs::{self, EffectProjectileContact, Mobs, MobsExtension, MonsterCategory},
     native_entity::{Event, Phase},
 };
 
@@ -24,6 +24,7 @@ use projectile::{Flight, Step};
 pub(crate) const ID: &str = "create:potato_cannon";
 const DURABILITY: u16 = 100;
 static MOBS: OnceLock<Mobs> = OnceLock::new();
+static MONSTERS: OnceLock<MonsterCategory> = OnceLock::new();
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let mobs = mobs::require()?;
@@ -36,6 +37,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     effects.require_particle_options()?;
     effects.require_projectile_owner()?;
     visuals::require()?;
+    let _ = MONSTERS.set(mobs::require_monster_category()?);
     let _ = MOBS.set(mobs);
     Ok(())
 }

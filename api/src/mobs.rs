@@ -260,6 +260,22 @@ impl MobLifecycle {
     }
 }
 
+/// Query the native Monster spawn category, including ghasts, slimes and phantoms.
+#[derive(Clone, Copy)]
+pub struct MonsterCategory(&'static abi::MobLifecycleV1MonsterCategory);
+
+pub fn require_monster_category() -> Result<MonsterCategory, InterfaceUnavailable> {
+    // SAFETY: this is the size-checked lifecycle suffix with the category query.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MonsterCategory)
+}
+
+impl MonsterCategory {
+    pub fn contains(self, entity: Entity<'_>) -> bool {
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { (self.0.monster_category)(entity.raw()) }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct MobPresentation(&'static abi::MobPresentationV1);
 

@@ -14,6 +14,7 @@ use moddedmc_api::{
 use crate::{CONTENT, EFFECTS, ENTITIES, STACKS, entities::ENTITY_ALIVE, offset, states};
 
 use super::{
+    MONSTERS,
     projectile::{Flight, other_projectile},
     projectile_type::{BlockHit, Effect, EntityHit, ProjectileType},
 };
@@ -364,9 +365,6 @@ pub(super) fn entity_contact(
             if target.type_id() == "enderman" {
                 return true;
             }
-            if target.as_player().is_some() {
-                crate::advancements::award(event.world, shot.owner, "create:potato_cannon");
-            }
             if !ty
                 .on_entity_hit
                 .as_ref()
@@ -381,9 +379,16 @@ pub(super) fn entity_contact(
                 [x, z],
                 (ty.reload_ticks < 10).then_some(ty.reload_ticks.saturating_add(10)),
             );
-            ty.sticky
-                && target.flags() & ENTITY_ALIVE != 0
-                && shot.stick(mobs, target, hit).is_some()
+            let alive = target.flags() & ENTITY_ALIVE != 0;
+            let defeated_monster = !alive
+                && MONSTERS
+                    .get()
+                    .is_some_and(|category| category.contains(target));
+            let hit_other_player = target.as_player().is_some() && owner != Some(target_id);
+            if defeated_monster || hit_other_player {
+                crate::advancements::award(event.world, shot.owner, "create:potato_cannon");
+            }
+            ty.sticky && alive && shot.stick(mobs, target, hit).is_some()
         })
         .unwrap_or(false)
 }

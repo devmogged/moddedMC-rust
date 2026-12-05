@@ -1503,6 +1503,10 @@ to receive typed world and entity handles in callbacks.
   `name(entity)` returns plain text with a custom name taking priority.
   The appended `no_ai(entity)` reads the native mob flag without serializing
   NBT; returns no value for non-mobs or older host table prefixes. The appended `monster_class(entity)` returns the native carrier Monster classification; logical mods can distinguish their own species independently.
+  The appended `monster_category(entity)` is available through
+  `mobs::require_monster_category()`. It tests the carrier's spawn category and
+  accepts dead entities. It includes kinds such as ghasts and slimes that do not
+  inherit the native Monster class.
   `attribute_base(entity, attribute)` reads the unmodified base value of a
   recognized attribute on a living entity, without serializing its NBT.
 
