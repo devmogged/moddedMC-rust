@@ -107,8 +107,8 @@ pub(super) fn tick(world: World<'_>, now: u64) {
     }
     // Placed backpacks are removed from the explosion's destruction list.
     // Ray propagation still uses the static block resistance.
-    // shortcut: needs host item explosion-ignore hook to suppress knockback;
-    // the existing item-loss veto already prevents explosion damage/removal.
+    // Dropped items use the host item explosion-immunity hook, which skips
+    // both damage and knockback. Placed blocks still use static blast resistance.
 }
 
 #[cfg(test)]

@@ -1,0 +1,254 @@
+{
+  "backpack": {
+    "items": [
+      "minecraft:air",
+      "sophisticatedbackpacks:backpack",
+      "minecraft:air",
+      "minecraft:air"
+    ],
+    "item_parts": [
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/body",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:main_color",
+          "sophisticatedbackpacks:main_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/trim",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:accent_color",
+          "sophisticatedbackpacks:accent_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/backpack_buckle",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ]
+      }
+    ]
+  },
+  "copper_backpack": {
+    "items": [
+      "minecraft:air",
+      "sophisticatedbackpacks:copper_backpack",
+      "minecraft:air",
+      "minecraft:air"
+    ],
+    "item_parts": [
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/body",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:main_color",
+          "sophisticatedbackpacks:main_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/trim",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:accent_color",
+          "sophisticatedbackpacks:accent_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/copper_backpack_buckle",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ]
+      }
+    ]
+  },
+  "iron_backpack": {
+    "items": [
+      "minecraft:air",
+      "sophisticatedbackpacks:iron_backpack",
+      "minecraft:air",
+      "minecraft:air"
+    ],
+    "item_parts": [
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/body",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:main_color",
+          "sophisticatedbackpacks:main_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/trim",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:accent_color",
+          "sophisticatedbackpacks:accent_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/iron_backpack_buckle",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ]
+      }
+    ]
+  },
+  "gold_backpack": {
+    "items": [
+      "minecraft:air",
+      "sophisticatedbackpacks:gold_backpack",
+      "minecraft:air",
+      "minecraft:air"
+    ],
+    "item_parts": [
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/body",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:main_color",
+          "sophisticatedbackpacks:main_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/trim",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:accent_color",
+          "sophisticatedbackpacks:accent_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/gold_backpack_buckle",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ]
+      }
+    ]
+  },
+  "diamond_backpack": {
+    "items": [
+      "minecraft:air",
+      "sophisticatedbackpacks:diamond_backpack",
+      "minecraft:air",
+      "minecraft:air"
+    ],
+    "item_parts": [
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/body",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:main_color",
+          "sophisticatedbackpacks:main_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/trim",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:accent_color",
+          "sophisticatedbackpacks:accent_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/diamond_backpack_buckle",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ]
+      }
+    ]
+  },
+  "netherite_backpack": {
+    "items": [
+      "minecraft:air",
+      "sophisticatedbackpacks:netherite_backpack",
+      "minecraft:air",
+      "minecraft:air"
+    ],
+    "item_parts": [
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/body",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:main_color",
+          "sophisticatedbackpacks:main_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/trim",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ],
+        "tint_keys": [
+          "sophisticatedcore:accent_color",
+          "sophisticatedbackpacks:accent_color"
+        ]
+      },
+      {
+        "model": "sophisticatedbackpacks:moddedmc/parts/backpack/netherite_backpack_buckle",
+        "offset": [
+          0,
+          0.375,
+          0.4
+        ]
+      }
+    ]
+  }
+}
