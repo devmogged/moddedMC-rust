@@ -82,7 +82,7 @@ fn restored(
     let Some(tag) = tag.filter(|tag| !tag.is_empty()) else {
         return (state, None);
     };
-    if let Some(Value::String(id)) = tag.get("id")
+    if let Some(Value::String(id)) = tag.get("RecruitsType").or_else(|| tag.get("id"))
         && let Some(kind) = Class::from_id(id)
         && EGGS.iter().any(|(egg, _)| *egg == kind)
     {
@@ -238,7 +238,16 @@ fn written_egg(state: &Recruit, name: String, team: Option<String>) -> Option<Ve
         return None;
     }
     let mut tag = Nbt::from([
-        ("id".into(), Value::String(state.class.profile().id.into())),
+        // The native typed entity-data codec resolves vanilla entity IDs;
+        // the custom recruit ID is carried in a separate preserved NBT field.
+        (
+            "id".into(),
+            Value::String(state.class.profile().carrier.into()),
+        ),
+        (
+            "RecruitsType".into(),
+            Value::String(state.class.profile().id.into()),
+        ),
         ("Name".into(), Value::String(name)),
         (
             "FollowState".into(),
@@ -694,6 +703,22 @@ mod tests {
         source.restore_needs(Some(61.5), Some(87.75));
         source.add_arrows(16);
         let raw = written_egg(&source, "Veteran".into(), None).unwrap();
+        let stack: Nbt = fastnbt::from_bytes(&raw).unwrap();
+        let data = stack
+            .get("components")
+            .and_then(compound)
+            .unwrap()
+            .get("minecraft:entity_data")
+            .and_then(compound)
+            .unwrap();
+        assert_eq!(
+            data.get("id"),
+            Some(&Value::String("minecraft:villager".into()))
+        );
+        assert_eq!(
+            data.get("RecruitsType"),
+            Some(&Value::String("recruits:recruit_shieldman".into()))
+        );
         let (restored, name) = restored(Class::Recruit, [10.; 3], &raw, None);
         assert_eq!(name.as_deref(), Some("Veteran"));
         assert_eq!(restored.class, source.class);

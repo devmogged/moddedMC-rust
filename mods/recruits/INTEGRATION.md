@@ -21,6 +21,10 @@ The source module contains:
   into an empty selected hand. It preserves native fields represented by
   `EntityTag` and does not remove the original recruit. Extra native reserves
   that cannot fit the source's nine reserve slots are rejected rather than lost.
+  Generated eggs use the stock carrier ID in `minecraft:entity_data` because
+  the native typed component codec rejects custom entity IDs. The original
+  recruit class is retained in `RecruitsType`; legacy source `id` is still
+  accepted by the restoration path when supplied as raw NBT.
   Custom client appearance and transient AI flags are not represented.
   The optional `corpse:mob_death` v1 provider receives the recruit's complete
   equipment and reserves, plus valid saved conscript inventory and modern
@@ -694,8 +698,9 @@ Do not report any tests run until their actual output is inspected.
   RecruitRangedCrossbowAttackGoal.java:102–105,173–231). The visibility counter
   accumulates during reload, so continuous sight permits shooting on the tick
   after aiming. Losing ammunition, switching targets, leaving ranged combat
-  or stopping the goal cancels transient charge. Native charged item state,
-  loading animation/sound remain unsupported. Strategic fire uses the stock
+  or stopping the goal cancels transient charge. The source load-completion
+  sound plays when the charge becomes loaded. Native charged item state and
+  loading animation remain unsupported. Strategic fire uses the stock
   `strategic-fire` and `strategic-fire-off` commands, the source's distance
   bands and high-arc launch calculation, a 20-tick draw and distance-dependent
   cooldown (RecruitStrategicFire.java:33–139; BowmanEntity.java:208–244).
