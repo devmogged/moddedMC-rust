@@ -35,6 +35,7 @@ cmd data get block 2 149 0 Items[0].components."minecraft:custom_data".Marker
 expect has the following block data: 47\b
 cmd clear TestClient minecraft:diamond 0
 expect No items were found
+client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
 client screenshot {"name":"bound-collector-pickup","hide_hud":false}
 client disconnect
 restart

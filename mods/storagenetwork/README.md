@@ -178,6 +178,11 @@ restart persistence, missing-root fallback and no render errors. The earlier fai
 player saving disabled was correct fail-closed behavior of the durable snapshot interface.
 Report: `cache/w7-ssn-collector-client-persist2.json`; both screenshots inspected in
 `cache/client-runs/f3a1b5a4ce5ec296de02fa4a1b374414/run-000001a24530518f-933adf35f167444784e46ec493448ac3/client/screenshots`.
+The collector now plays the release's private pickup sound after a complete ground-stack
+transfer (volume 0.2, pitch 1.0). The updated graphical scenario passed 59/59 steps,
+including the sound assertion, against the same diagnostic engine. Report:
+`cache/w7-ssn-collector-sound-client.json`; package SHA-256
+`441DBD620779BD6D68B1EDA04A262D94F873B44EF5A215598D151C994720768C`.
 
 The recovered port and remote binding changes passed 65/65 crate library tests after rebasing
 onto `c67dc8e3a`. A diagnostic run against W7's older local engine binary initially rejected
