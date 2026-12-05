@@ -434,16 +434,27 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
 }
 
+fn tack_remainder(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut stack: super::MobNbt = fastnbt::from_bytes(bytes).ok()?;
+    let fastnbt::Value::Int(count) = stack.get_mut("count")? else {
+        return None;
+    };
+    match *count {
+        1 => Some(Vec::new()),
+        2.. => {
+            *count -= 1;
+            fastnbt::to_bytes(&stack).ok()
+        }
+        _ => None,
+    }
+}
+
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
         return UseResult::Pass;
     };
-    let item = click
-        .stack
-        .read()
-        .as_deref()
-        .and_then(items::item)
-        .unwrap_or_default();
+    let held = click.stack.read();
+    let item = held.as_deref().and_then(items::item).unwrap_or_default();
     if items::tagged(FOOD, &item) && m.health(mob).is_some_and(|(hp, max)| hp < max) {
         if !m.heal(mob, 10.) {
             return UseResult::Fail;
@@ -453,16 +464,34 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         }
         return UseResult::Success;
     }
-    let mut s = State::load(mob);
+    let Some(before) = m.state(mob) else {
+        return UseResult::Pass;
+    };
+    let mut s = if before.is_empty() {
+        State::default()
+    } else if let Ok(state) = serde_json::from_slice(&before) {
+        state
+    } else {
+        return UseResult::Fail;
+    };
     let adult = !m.age(mob).is_some_and(|a| a < 0);
     if s.equip(&item, adult) {
-        if !s.save(mob) {
-            return UseResult::Fail;
-        }
-        if !click.creative {
-            click.stack.shrink(1);
-        }
-        return UseResult::Success;
+        let committed = if click.creative {
+            s.save(mob)
+        } else {
+            held.as_deref().is_some_and(|hand| {
+                tack_remainder(hand)
+                    .zip(serde_json::to_vec(&s).ok())
+                    .is_some_and(|(remainder, after)| {
+                        click.compare_hand_entity(hand, &remainder, &before, &after)
+                    })
+            })
+        };
+        return if committed {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
     }
     if items::tagged(BREED, &item) {
         return if m.feed_breeding(mob, player, &mut click.stack) {
@@ -802,6 +831,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
     mobs::require()?.require_extension(MobsExtension::PetsSeats)?;
+    interaction::require()?
+        .require_extension(interaction::InteractionExtension::HandEntityTransaction)?;
     stacks::require()?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
@@ -941,6 +972,31 @@ mod tests {
         );
         let collision = ridden_input([0., 0., 1.], 0., true, 0., 2., true);
         assert!((collision[1] - 0.25).abs() < 1e-9);
+    }
+    #[test]
+    fn tack_debit_preserves_components_and_rejects_empty_stacks() {
+        let mut stack = super::super::MobNbt::from([
+            ("id".into(), fastnbt::Value::String(TACK.into())),
+            ("count".into(), fastnbt::Value::Int(2)),
+            (
+                "components".into(),
+                fastnbt::Value::Compound(std::collections::HashMap::from([(
+                    "minecraft:custom_name".into(),
+                    fastnbt::Value::String("test".into()),
+                )])),
+            ),
+        ]);
+        let original = fastnbt::to_bytes(&stack).unwrap();
+        stack.insert("count".into(), fastnbt::Value::Int(1));
+        let remaining = tack_remainder(&original).unwrap();
+        assert_eq!(
+            fastnbt::from_bytes::<super::super::MobNbt>(&remaining).unwrap(),
+            stack
+        );
+        assert_eq!(tack_remainder(&remaining), Some(Vec::new()));
+        stack.insert("count".into(), fastnbt::Value::Int(0));
+        assert_eq!(tack_remainder(&fastnbt::to_bytes(&stack).unwrap()), None);
+        assert_eq!(tack_remainder(&[]), None);
     }
     #[test]
     fn obsidian_conversion_accumulates_water_exposure_and_persists() {
