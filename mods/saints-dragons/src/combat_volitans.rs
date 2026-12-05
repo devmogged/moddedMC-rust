@@ -4249,7 +4249,9 @@ fn step_shot(
     if let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) {
         for id in entities.entities_in(world, bounds.min, bounds.max, mob.id()) {
             entities.with_entity(world, id, |target| {
-                if !enemy(world, mob, target) {
+                if !enemy(world, mob, target)
+                    || crate::abilities::village_defender(target.type_id())
+                {
                     return;
                 }
                 let (Some(uuid), Some(body)) = (mobs.uuid(target), target.body()) else {
