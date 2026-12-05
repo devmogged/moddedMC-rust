@@ -250,8 +250,9 @@ fn breath_drain() -> f32 {
 }
 
 // VolitansBreathAbility throttles emission by the dragon's own tick count.
-fn breath_emission_due(entity_age: Option<i32>, world_tick: u64) -> bool {
-    entity_age.map_or_else(|| world_tick.is_multiple_of(2), |age| age & 1 == 0)
+fn breath_emission_tick(entity_age: Option<i32>, world_tick: u64) -> Option<u64> {
+    let tick = entity_age.map_or(world_tick, |age| age as u64);
+    tick.is_multiple_of(2).then_some(tick)
 }
 
 fn bite_push(v: EntityView, motion: [f64; 3]) -> [f64; 3] {
@@ -309,6 +310,7 @@ struct Runtime {
     movement_animation: Option<TimedClip>,
     slam_impact_animation: Option<TimedClip>,
     shots: Vec<Shot>,
+    last_breath_emission: Option<u64>,
     breath_hits: HashMap<[u8; 16], i64>,
     spine_drop_until: i32,
     last_hurt: Option<(i32, i32)>,
@@ -330,6 +332,55 @@ struct Runtime {
     flight_visuals: FlightVisuals,
     burrow_shaking: bool,
     sitting: SitTransition,
+}
+
+impl Runtime {
+    // VolitansBreathStream shares one emission gate and bounded stream across
+    // every caller, without evicting unrelated spine projectiles.
+    fn emit_breath(
+        &mut self,
+        tick: u64,
+        origin: [f64; 3],
+        direction: [f64; 3],
+        poison: bool,
+        learning_token: u64,
+        stats: crate::dragon_config::VolitansBreathStats,
+    ) {
+        if self.last_breath_emission == Some(tick) {
+            return;
+        }
+        let Some(section) = breath::Section::new(direction) else {
+            return;
+        };
+        self.last_breath_emission = Some(tick);
+        if self
+            .shots
+            .iter()
+            .filter(|shot| shot.breath_section.is_some())
+            .count()
+            >= breath::LIFETIME as usize
+            && let Some(oldest) = self
+                .shots
+                .iter()
+                .position(|shot| shot.breath_section.is_some())
+        {
+            self.shots.remove(oldest);
+        }
+        self.shots.push(Shot {
+            kind: if poison {
+                ShotKind::Poison
+            } else {
+                ShotKind::Water
+            },
+            pos: origin,
+            velocity: unit(direction).map(|x| x * breath::SPEED),
+            age: 0,
+            display: None,
+            learning_token,
+            breath_stats: Some(stats),
+            breath_section: Some(section),
+        });
+    }
 }
 
 #[derive(Default)]
@@ -2535,23 +2586,17 @@ fn run_action(
                 save(mob, &s);
                 if let Some(center) = aim {
                     a.learning_firing += 1;
-                    if !breath_emission_due(mob.age(), tick_count()) {
+                    let Some(tick) = breath_emission_tick(mob.age(), tick_count()) else {
                         return true;
-                    }
-                    rt.shots.push(Shot {
-                        kind: if a.poison {
-                            ShotKind::Poison
-                        } else {
-                            ShotKind::Water
-                        },
-                        pos: origin,
-                        velocity: unit(offset(center, origin)).map(|x| x * breath::SPEED),
-                        age: 0,
-                        display: None,
-                        learning_token: learning::token(mob),
-                        breath_stats: Some(crate::dragon_config::volitans_breath_stats(a.poison)),
-                        breath_section: breath::Section::new(offset(center, origin)),
-                    });
+                    };
+                    rt.emit_breath(
+                        tick,
+                        origin,
+                        offset(center, origin),
+                        a.poison,
+                        learning::token(mob),
+                        crate::dragon_config::volitans_breath_stats(a.poison),
+                    );
                 }
             }
         }
@@ -3535,22 +3580,15 @@ fn run_rider_action(
                 if !can_continue {
                     return false;
                 }
-                if breath_emission_due(mob.age(), tick_count()) {
-                    let direction = look_dir(look.yaw, look.pitch);
-                    rt.shots.push(Shot {
-                        kind: if a.poison {
-                            ShotKind::Poison
-                        } else {
-                            ShotKind::Water
-                        },
-                        pos: breath_origin(mob, v, v.head_yaw, v.pitch),
-                        velocity: direction.map(|x| x * breath::SPEED),
-                        age: 0,
-                        display: None,
-                        learning_token: 0,
-                        breath_stats: Some(crate::dragon_config::volitans_breath_stats(a.poison)),
-                        breath_section: breath::Section::new(direction),
-                    });
+                if let Some(tick) = breath_emission_tick(mob.age(), tick_count()) {
+                    rt.emit_breath(
+                        tick,
+                        breath_origin(mob, v, v.head_yaw, v.pitch),
+                        look_dir(look.yaw, look.pitch),
+                        a.poison,
+                        0,
+                        crate::dragon_config::volitans_breath_stats(a.poison),
+                    );
                 }
             }
         }
@@ -5183,10 +5221,46 @@ mod tests {
     }
     #[test]
     fn breath_emission_uses_dragon_age_over_world_tick() {
-        assert!(breath_emission_due(Some(12), 101));
-        assert!(!breath_emission_due(Some(13), 100));
-        assert!(breath_emission_due(None, 100));
-        assert!(!breath_emission_due(None, 101));
+        assert_eq!(breath_emission_tick(Some(12), 101), Some(12));
+        assert_eq!(breath_emission_tick(Some(13), 100), None);
+        assert_eq!(breath_emission_tick(None, 100), Some(100));
+        assert_eq!(breath_emission_tick(None, 101), None);
+    }
+    #[test]
+    fn breath_emission_deduplicates_and_evicts_only_oldest_breath() {
+        let mut rt = Runtime::default();
+        let stats = crate::dragon_config::VolitansBreathStats {
+            damage: 1.8,
+            poison_ticks: 80,
+            poison_amplifier: 0,
+        };
+        let origin = [0.0; 3];
+        let direction = [1.0, 0.0, 0.0];
+        rt.emit_breath(0, origin, origin, false, 0, stats);
+        assert!(rt.shots.is_empty());
+        rt.emit_breath(0, origin, direction, false, 0, stats);
+        rt.emit_breath(0, origin, direction, true, 999, stats);
+        assert_eq!(rt.shots.len(), 1);
+        rt.shots.push(Shot {
+            kind: ShotKind::Spine,
+            pos: origin,
+            velocity: direction,
+            age: 0,
+            display: None,
+            learning_token: 0,
+            breath_stats: None,
+            breath_section: None,
+        });
+        for i in 1..=u64::from(breath::LIFETIME) {
+            rt.emit_breath(i * 2, origin, direction, true, i, stats);
+        }
+        assert_eq!(rt.shots.len(), breath::LIFETIME as usize + 1);
+        assert!(rt.shots[0].kind == ShotKind::Spine);
+        assert_eq!(rt.shots[1].learning_token, 1);
+        assert_eq!(
+            rt.shots.last().unwrap().learning_token,
+            u64::from(breath::LIFETIME)
+        );
     }
     #[test]
     fn ending_poison_breath_restores_water_without_refilling_energy() {
