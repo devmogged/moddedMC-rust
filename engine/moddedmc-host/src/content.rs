@@ -118,6 +118,7 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     crafting_remainder,
     ranged_profile,
     item_gauge,
+    item_wear_gauge,
 };
 pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
     base: abi::ItemDefaultsV1 {
@@ -252,6 +253,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     place_block_item_journaled,
     place_block_item_plan_journaled,
     min_y,
+    safe_landing_near_loaded,
 };
 
 unsafe extern "C" fn min_y(raw: WorldRef) -> i32 {
@@ -1461,12 +1463,7 @@ fn landing_hazard(id: BlockStateId) -> bool {
     ) || Fluid::of_block_state(id).id != Fluid::EMPTY.id
 }
 
-fn landing_column(
-    bottom: i32,
-    top: i32,
-    surface: i32,
-    state_at: impl Fn(i32) -> Option<BlockStateId>,
-) -> Option<i32> {
+fn safe_standing_at(y: i32, state_at: &impl Fn(i32) -> Option<BlockStateId>) -> Option<bool> {
     let free = |id: BlockStateId| {
         !landing_hazard(id)
             && BlockState::from_id(id)
@@ -1474,24 +1471,87 @@ fn landing_column(
                 .next()
                 .is_none()
     };
+    let (support, feet, head) = (state_at(y - 1)?, state_at(y)?, state_at(y + 1)?);
+    Some(
+        !landing_hazard(support)
+            && BlockState::from_id(support).is_side_solid(BlockDirection::Up)
+            && free(feet)
+            && free(head),
+    )
+}
+
+fn landing_column(
+    bottom: i32,
+    top: i32,
+    surface: i32,
+    state_at: impl Fn(i32) -> Option<BlockStateId>,
+) -> Option<i32> {
     // Both feet and head must be inside build height, with support below.
     let first = bottom.checked_add(1)?;
     let last = top.checked_sub(1)?.min(surface.saturating_add(1));
     for y in (first..=last).rev() {
-        let (Some(support), Some(feet), Some(head)) =
-            (state_at(y - 1), state_at(y), state_at(y + 1))
-        else {
-            return None;
-        };
-        if !landing_hazard(support)
-            && BlockState::from_id(support).is_side_solid(BlockDirection::Up)
-            && free(feet)
-            && free(head)
-        {
+        if safe_standing_at(y, &state_at)? {
             return Some(y);
         }
     }
     None
+}
+
+fn landing_nearest(
+    bottom: i32,
+    top: i32,
+    hint: i32,
+    state_at: impl Fn(i32) -> Option<BlockStateId>,
+) -> Option<i32> {
+    let lower = bottom.checked_add(1)?;
+    let upper = top.checked_sub(1)?;
+    if lower > upper {
+        return None;
+    }
+    let hint = hint.clamp(lower, upper);
+    let distance = (i64::from(upper) - i64::from(hint)).max(i64::from(hint) - i64::from(lower));
+    for offset in 0..=distance {
+        for y in [
+            Some(i64::from(hint) + offset),
+            (offset != 0).then_some(i64::from(hint) - offset),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(|y| i32::try_from(y).ok())
+        .filter(|y| (lower..=upper).contains(y))
+        {
+            if safe_standing_at(y, &state_at)? {
+                return Some(y);
+            }
+        }
+    }
+    None
+}
+
+unsafe extern "C" fn safe_landing_near_loaded(raw: WorldRef, x: i32, z: i32, hint: i32) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return i32::MIN;
+    };
+    let pos = BlockPos::new(x, 0, z);
+    if !World::is_valid_horizontally(pos)
+        || !lock(&world.worldborder).is_within_bounds(f64::from(x) + 0.5, f64::from(z) + 0.5, -0.3)
+    {
+        return i32::MAX;
+    }
+    world
+        .level
+        .read_chunk_sync(&pos.chunk_position(), |chunk| {
+            landing_nearest(world.get_bottom_y(), world.get_top_y(), hint, |y| {
+                chunk.section.get_block_absolute_y(
+                    x.rem_euclid(16) as usize,
+                    y,
+                    z.rem_euclid(16) as usize,
+                )
+            })
+            .unwrap_or(i32::MAX)
+        })
+        .unwrap_or(i32::MIN)
 }
 
 unsafe extern "C" fn safe_landing_y(raw: WorldRef, x: i32, z: i32) -> i32 {
@@ -1625,6 +1685,43 @@ mod landing_tests {
         );
         assert_eq!(column(&[&Block::AIR; 5], 0), None);
         assert_eq!(column(&[&Block::STONE, &Block::AIR], 0), None);
+    }
+
+    #[test]
+    fn finds_nearest_safe_floor_with_upward_ties() {
+        let floor = [
+            &Block::STONE,
+            &Block::AIR,
+            &Block::AIR,
+            &Block::STONE,
+            &Block::AIR,
+            &Block::AIR,
+            &Block::STONE,
+            &Block::AIR,
+            &Block::AIR,
+        ];
+        let scan = |hint| {
+            landing_nearest(0, 8, hint, |y| {
+                floor.get(y as usize).map(|block| block.default_state.id)
+            })
+        };
+        assert_eq!(scan(2), Some(1));
+        assert_eq!(scan(3), Some(4));
+        assert_eq!(
+            landing_nearest(0, 7, 3, |y| {
+                Some(
+                    if y == 0 || y == 4 {
+                        Block::STONE
+                    } else {
+                        Block::AIR
+                    }
+                    .default_state
+                    .id,
+                )
+            }),
+            Some(5)
+        );
+        assert_eq!(scan(i32::MAX), Some(7));
     }
 
     #[test]
@@ -3467,7 +3564,57 @@ unsafe extern "C" fn item_gauge(
         bar_color: definition.bar_color,
         text_color: definition.text_color,
         unit: unit.into(),
+        wear: None,
     };
+    stage_item_gauge(staging, item, gauge)
+}
+
+unsafe extern "C" fn item_wear_gauge(
+    reg: Reg,
+    item: Str,
+    definition: *const abi::ItemWearGaugeDefinition,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the definition and strings are borrowed by the registration call.
+    let Some(definition) = (unsafe { definition.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.data_key.len > 128 || definition.prefix.len > 32 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the staging state and borrowed strings remain live for this call.
+    let (staging, item, key, prefix) = unsafe {
+        (
+            native::staging(reg),
+            item.str(),
+            definition.data_key.str(),
+            definition.prefix.str(),
+        )
+    };
+    stage_item_gauge(
+        staging,
+        item,
+        content_pack::ItemGauge {
+            data_key: key.into(),
+            capacity: definition.capacity,
+            bar_color: 0,
+            text_color: 0,
+            unit: String::new(),
+            wear: Some(content_pack::ItemWear {
+                prefix: prefix.into(),
+                offset: definition.offset,
+            }),
+        },
+    )
+}
+
+fn stage_item_gauge(
+    staging: &mut crate::Staging<'_>,
+    item: &str,
+    gauge: content_pack::ItemGauge,
+) -> i32 {
     if item.starts_with("minecraft:") || !gauge.valid() {
         return code::INVALID_DEFINITION;
     }
@@ -8150,6 +8297,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     is_pickable: crate::entities::is_pickable,
     player_permission_level: crate::entities::player_permission_level,
     player_is_listed_operator: crate::entities::player_is_listed_operator,
+    player_has_named_permission: crate::entities::player_has_named_permission,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::drinks::MILK_BOTTLE;
 
 const PIE_CRUST: &str = "farmersdelight:pie_crust";
+const CAKE_FROM_MILK_BOTTLE: &str = "farmersdelight:cake_from_milk_bottle";
 static CRAFTING: OnceLock<Crafting> = OnceLock::new();
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
@@ -20,7 +21,7 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     CRAFTING
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
-        .finish_recipes(registry, &[PIE_CRUST], finish)
+        .finish_recipes(registry, &[PIE_CRUST, CAKE_FROM_MILK_BOTTLE], finish)
 }
 
 #[derive(Deserialize)]

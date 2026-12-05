@@ -12,6 +12,11 @@ pub enum Ingredient {
     Tag {
         tag: String,
     },
+    Compound {
+        #[serde(rename = "type")]
+        kind: String,
+        children: Vec<Ingredient>,
+    },
     ItemAbility {
         #[serde(rename = "type")]
         kind: String,
@@ -24,6 +29,11 @@ impl Ingredient {
         match self {
             Self::Item { item } => !item.is_empty(),
             Self::Tag { tag } => !tag.is_empty(),
+            Self::Compound { kind, children } => {
+                kind == "neoforge:compound"
+                    && !children.is_empty()
+                    && children.iter().all(Self::valid)
+            }
             Self::ItemAbility { kind, action } => {
                 kind == "farmersdelight:item_ability" && !action.is_empty()
             }
@@ -40,6 +50,9 @@ impl Ingredient {
         match self {
             Self::Item { item } => item == item_id,
             Self::Tag { tag } => has_tag(item_id, tag),
+            Self::Compound { children, .. } => children
+                .iter()
+                .any(|child| child.matches(item_id, has_tag, has_ability)),
             Self::ItemAbility { action, .. } => has_ability(item_id, action),
         }
     }
@@ -119,7 +132,7 @@ impl CuttingBoardRecipe {
         if recipe.kind != "farmersdelight:cutting"
             || recipe.ingredients.len() != 1
             || recipe.tool.is_empty()
-            || recipe.result.len() > 4
+            || !(1..=4).contains(&recipe.result.len())
             || !recipe.ingredients.iter().all(Ingredient::valid)
             || !recipe.tool.iter().all(Ingredient::valid)
             || !recipe.result.iter().all(|r| {
@@ -151,6 +164,10 @@ impl CuttingBoardRecipe {
         self.sound.as_ref().map(|sound| sound.sound_id.as_str())
     }
 
+    pub fn matches_input(&self, input_id: &str, has_tag: impl Fn(&str, &str) -> bool) -> bool {
+        self.ingredients[0].matches(input_id, &has_tag, &|_, _| false)
+    }
+
     pub fn roll_results(
         &self,
         fortune_level: u32,
@@ -169,16 +186,18 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
+    fn recipe_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/data/farmersdelight/recipe")
+    }
+
     fn fixture(name: &str) -> CuttingBoardRecipe {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/cutting")
-            .join(format!("{name}.json"));
+        let path = recipe_dir().join("cutting").join(format!("{name}.json"));
         CuttingBoardRecipe::from_json(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
     #[test]
     fn every_original_cutting_fixture_parses_and_preserves_source_fields() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cutting");
+        let root = recipe_dir().join("cutting");
         let mut count = 0;
         let mut optional_sounds = 0;
         let mut partial_chances = 0;
@@ -199,6 +218,33 @@ mod tests {
         assert_eq!(count, 72);
         assert_eq!(optional_sounds, 21);
         assert_eq!(partial_chances, 8);
+    }
+
+    #[test]
+    fn released_salvaging_recipes_match_compound_ingredients() {
+        let root = recipe_dir().join("salvaging");
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 33);
+        for entry in std::fs::read_dir(&root).unwrap() {
+            let path = entry.unwrap().path();
+            let json = std::fs::read_to_string(&path).unwrap();
+            assert!(
+                CuttingBoardRecipe::from_json(&json).is_ok(),
+                "{}",
+                path.display()
+            );
+        }
+        let recipe = CuttingBoardRecipe::from_json(
+            &std::fs::read_to_string(root.join("oak_furniture.json")).unwrap(),
+        )
+        .unwrap();
+        for id in [
+            "minecraft:oak_door",
+            "minecraft:oak_hanging_sign",
+            "farmersdelight:oak_cabinet",
+        ] {
+            assert!(recipe.matches_input(id, |_, _| false));
+        }
+        assert!(!recipe.matches_input("minecraft:spruce_door", |_, _| true));
     }
 
     #[test]
@@ -303,10 +349,7 @@ mod tests {
 
     #[test]
     fn validate_recipe_type_and_structural_limits() {
-        let original = std::fs::read_to_string(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cutting/gravel.json"),
-        )
-        .unwrap();
+        let original = std::fs::read_to_string(recipe_dir().join("cutting/gravel.json")).unwrap();
         let mut data: serde_json::Value = serde_json::from_str(&original).unwrap();
         data["type"] = serde_json::json!("minecraft:crafting_shaped");
         assert!(CuttingBoardRecipe::from_json(&data.to_string()).is_err());

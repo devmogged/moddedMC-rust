@@ -1,0 +1,42 @@
+# Sample every registered offer from each narrowed pool without injecting the mod's offers.
+mods target\mods\farmersdelight.mmc
+datapack tests\fixtures\farmersdelight-trades deterministic-crop-trades
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1023 1024 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd fill 1020 104 1020 1031 104 1031 minecraft:smooth_stone
+cmd summon minecraft:villager 1025.5 105 1027.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:1},Tags:["fd_novice"]}
+cmd summon minecraft:villager 1027.5 105 1025.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Tags:["fd_apprentice"]}
+cmd summon minecraft:wandering_trader 1023.5 105 1025.5 {NoAI:1b,DespawnDelay:48000,Tags:["fd_wanderer"]}
+wait 1
+bot use-entity villager 1025.5 105 1027.5 main
+await-cmd 5 has the following entity data: 26$ && data get entity @e[tag=fd_novice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:onion"}}].buy.count
+await-cmd 5 has the following entity data: 26$ && data get entity @e[tag=fd_novice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:tomato"}}].buy.count
+await-cmd 5 has the following entity data: 2$ && data get entity @e[tag=fd_novice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:onion"}}].xp
+bot inventory-close
+bot use-entity villager 1027.5 105 1025.5 main
+await-cmd 5 has the following entity data: 16$ && data get entity @e[tag=fd_apprentice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:cabbage"}}].buy.count
+await-cmd 5 has the following entity data: 20$ && data get entity @e[tag=fd_apprentice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:rice"}}].buy.count
+await-cmd 5 has the following entity data: 5$ && data get entity @e[tag=fd_apprentice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:rice"}}].xp
+bot inventory-close
+bot use-entity wandering_trader 1023.5 105 1025.5 main
+await-cmd 5 has the following entity data: 1$ && data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:cabbage_seeds"}}].buy.count
+await-cmd 5 has the following entity data: 1$ && data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:tomato_seeds"}}].buy.count
+await-cmd 5 has the following entity data: 1$ && data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:rice"}}].buy.count
+await-cmd 5 has the following entity data: 1$ && data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:onion"}}].maxUses
+bot inventory-close
+bot quit
+stop
+
+start
+cmd forceload add 1023 1024 1024 1024
+await-cmd 15 has the following entity data: 26$ && data get entity @e[tag=fd_novice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:onion"}}].buy.count
+await-cmd 5 has the following entity data: 20$ && data get entity @e[tag=fd_apprentice,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:rice"}}].buy.count
+await-cmd 5 has the following entity data: 1$ && data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:onion"}}].maxUses
+stop

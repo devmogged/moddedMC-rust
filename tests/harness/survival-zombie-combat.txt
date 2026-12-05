@@ -1,0 +1,24 @@
+# Let a zombie close on a Survival player, then damage it with a sword packet.
+seed 12345
+area 0 150 0 12 156 12
+properties difficulty=normal
+start
+cmd fill 0 150 0 12 150 12 minecraft:stone
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+bot join survivor
+cmd tp survivor 5.5 151 6.5 270 0
+bot survivor await-teleport
+bot survivor physics manual
+bot survivor physics-tick 2
+cmd item replace entity survivor hotbar.0 with minecraft:iron_sword
+tick 65
+cmd summon minecraft:zombie 8.5 151 6.5 {Tags:["combat_fixture"],IsBaby:0b}
+tick 75
+cmd data get entity survivor Health
+expect entity data: (?:[1-9]|1[0-9])(?:\.[0-9]+)?f$
+bot survivor attack minecraft:zombie 8.5 151 6.5
+tick 2
+cmd data get entity @e[type=minecraft:zombie,tag=combat_fixture,limit=1] Health
+expect entity data: (?:[1-9]|1[0-9])(?:\.[0-9]+)?f$
+stop

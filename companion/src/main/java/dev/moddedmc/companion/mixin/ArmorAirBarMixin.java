@@ -48,7 +48,7 @@ abstract class ArmorAirBarMixin {
             result.setReturnValue(bar.color());
         } else {
             var gauge = Companion.itemGauge(stack);
-            if (gauge != null) result.setReturnValue(gauge.barColor());
+            if (gauge != null) result.setReturnValue(gauge.color(gauge.amount(stack)));
         }
     }
 
@@ -57,6 +57,6 @@ abstract class ArmorAirBarMixin {
             Player player, TooltipFlag flag, Consumer<Component> tooltip, CallbackInfo ci) {
         ItemStack stack = (ItemStack) (Object) this;
         var gauge = Companion.itemGauge(stack);
-        if (gauge != null) tooltip.accept(gauge.tooltip(gauge.amount(stack)));
+        if (gauge != null && gauge.wear() == null) tooltip.accept(gauge.tooltip(gauge.amount(stack)));
     }
 }

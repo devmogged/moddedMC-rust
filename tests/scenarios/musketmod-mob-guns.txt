@@ -30,6 +30,18 @@ cmd gamemode survival tester
 await-cmd 15 following entity data: \[B; 1B\] && data get entity @e[tag=musket_skeleton,limit=1] equipment.mainhand.components."minecraft:custom_data"."moddedmc:data"
 await-cmd 10 Found no elements matching && data get entity @e[tag=musket_skeleton,limit=1] equipment.mainhand.components."minecraft:custom_data"."moddedmc:data"
 await-cmd 5 Found no elements matching && data get entity @e[tag=musket_skeleton,limit=1] equipment.mainhand.components."minecraft:damage"
+cmd kill @e[tag=musket_skeleton]
+cmd gamemode creative tester
+cmd tp tester 1024.5 101 1024.5
+# A one-handed gun is also usable from the offhand, even when the main hand
+# contains a non-gun item. Reload and fire must mutate the offhand alone.
+cmd summon minecraft:pillager 1024.5 101 1030.5 {PersistenceRequired:1b,Tags:["musket_offhand"]}
+cmd item replace entity @e[tag=musket_offhand,limit=1] weapon.mainhand with minecraft:stick
+cmd item replace entity @e[tag=musket_offhand,limit=1] weapon.offhand with musketmod:pistol
+cmd gamemode survival tester
+await-cmd 15 following entity data: \[B; 1B\] && data get entity @e[tag=musket_offhand,limit=1] equipment.offhand.components."minecraft:custom_data"."moddedmc:data"
+await-cmd 10 Found no elements matching && data get entity @e[tag=musket_offhand,limit=1] equipment.offhand.components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 following entity data: "minecraft:stick" && data get entity @e[tag=musket_offhand,limit=1] equipment.mainhand.id
 reject (?i)panic|panicked|failed to register|\[bot\] error
 bot quit
 stop
