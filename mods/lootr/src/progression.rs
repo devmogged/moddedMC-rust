@@ -102,6 +102,8 @@ fn container_trigger(kind: Variant) -> &'static str {
         "lootr:barrel" => "lootr:barrel_opened",
         "lootr:shulker_box" => "lootr:shulker_opened",
         "lootr:decorated_pot" => "lootr:pot_opened",
+        "lootr:suspicious_sand" => "lootr:sand_brushed",
+        "lootr:suspicious_gravel" => "lootr:gravel_brushed",
         id => id,
     }
 }

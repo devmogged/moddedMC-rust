@@ -1,5 +1,6 @@
 //! Lootr per-player inventory storage.
 mod admin;
+mod brush;
 pub mod journal;
 mod lifecycle;
 mod native_containers;
@@ -737,7 +738,7 @@ fn begin_manual_timer(
     chest: &ChestData,
     decay: bool,
 ) -> Option<i64> {
-    if container_kind(runtime.api.content, world, pos)?.pot() {
+    if container_kind(runtime.api.content, world, pos)?.single_slot() {
         return None;
     }
     let now = clock(world)?;
@@ -894,7 +895,7 @@ fn probe_loaded(
     let pos = moddedmc_api::Pos { x, y, z };
     // Do not assign IDs, initialize shards, or roll loot merely by loading a block.
     let snapshot = world.entity_snapshot(pos)?;
-    if variants::kind(runtime.api.content, snapshot.state)?.pot() {
+    if variants::kind(runtime.api.content, snapshot.state)?.single_slot() {
         return None;
     }
     let chest: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
@@ -1408,6 +1409,10 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     };
     if variants::is_trophy(runtime.api.content, context.state) {
         return BlockUseResult::Pass;
+    }
+    if variants::kind(runtime.api.content, context.state).is_some_and(variants::Variant::brushable)
+    {
+        return brush::used(runtime, context);
     }
     if variants::kind(runtime.api.content, context.state).is_some_and(variants::Variant::pot) {
         return pot::used(runtime, context);
