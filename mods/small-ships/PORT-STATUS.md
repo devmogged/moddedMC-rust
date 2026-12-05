@@ -1257,6 +1257,9 @@ host limitation.
 Successful fence-knot restoration also restarts the ten-tick cast-off
 delay, as `Leashable.java:85-92,189-199,295-298` does. Rejected
 attachments retain the prior saved mooring.
+Cast-off now requires the resolved native holder to be a knot at the
+same saved post, as `Leashable.java:290-300` requires. A saved rope
+awaiting restoration or a stale holder is not detached by a fence click.
 
 ### Service target destruction
 
