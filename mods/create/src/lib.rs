@@ -338,7 +338,9 @@ impl Mod for Create {
         item_stacks.require_extension(stacks::StacksExtension::Component)?;
         item_stacks.require_extension(stacks::StacksExtension::Fuel)?;
         let _ = STACKS.set(item_stacks);
-        let _ = CRAFTING.set(crafting::require()?);
+        let crafting = crafting::require()?;
+        crafting.require_discover_recipe()?;
+        let _ = CRAFTING.set(crafting);
         backtank::start()?;
         let item_input = item_input::require()?;
         item_input.require_output()?;

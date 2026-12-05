@@ -407,6 +407,15 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
   Bot-driven editor promise expiry (never, 30 seconds, 1–30 minutes) and exact-filter
   network/local promise clearing pass across restart. Verify the controls and
   status feedback visually, including a restocker with a pending delivery.
+  Activate and deactivate a live crafting recipe from the connected gauges.
+  The [server scenario](../tests/scenarios/create-logistics-factory-crafting.txt)
+  verifies exact quantities, sparse 3x3 placement, stale ingredient rejection,
+  package order context and restart. The
+  [client scenario](../tests/client/create-logistics-factory-crafting.txt)
+  passed 66/66 on the rebased Create archive. All four captures inspected:
+  activation, active two-plank text grid/output four, same layout after restart,
+  and deactivation retaining the quantities. The actual released item-grid
+  controls and dark world models behind the dialog remain open.
   Reset a configured panel and disconnect all support links; the bot scenario
   verifies loaded reciprocal cleanup, retained network/other slots and restart.
   Check actual client feedback and panel redraw.

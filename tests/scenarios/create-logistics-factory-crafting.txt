@@ -1,0 +1,77 @@
+# The live recipe manager resolves the stick layout from an oak-plank gauge.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+wait 3
+cmd gamemode creative tester
+cmd tp tester 3202.5 105 3204.5
+wait 3
+cmd fill 3195 99 3195 3208 110 3208 minecraft:air
+cmd fill 3195 99 3195 3208 99 3208 minecraft:stone
+cmd setblock 3198 100 3198 minecraft:chest
+cmd setblock 3198 100 3199 create:packager[facing=south,powered=false]
+cmd setblock 3198 101 3199 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3206 100 3198 minecraft:chest
+cmd setblock 3206 100 3199 create:packager[facing=south,powered=false]
+cmd setblock 3206 101 3199 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd item replace block 3198 100 3198 container.0 with minecraft:oak_planks 10
+cmd item replace block 3198 100 3198 container.1 with minecraft:spruce_planks 10
+cmd setblock 3200 100 3200 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock 3202 100 3200 create:factory_gauge[face=floor,facing=south,powered=false,waterlogged=false]
+wait 1
+cmd data merge block 3198 101 3199 {Freq:[I;1,2,3,4]}
+cmd data merge block 3206 101 3199 {Freq:[I;5,6,7,8]}
+cmd data merge block 3200 100 3200 {bottom_left:{Freq:[I;1,2,3,4],Filter:{id:"minecraft:oak_planks",count:1},UpTo:1b,FilterAmount:0,Targeting:[{pos:[I;3202,100,3200],slot:"bottom_left"}]}}
+cmd data merge block 3202 100 3200 {bottom_left:{Freq:[I;5,6,7,8],Filter:{id:"minecraft:stick",count:1},UpTo:1b,FilterAmount:0,RecipeOutput:1,TargetedBy:[{position:{pos:[I;3200,100,3200],slot:"bottom_left"},amount:7,arrow_bending:-1}]}}
+cmd gamemode survival tester
+cmd clear tester
+cmd tp tester 3202.25 100 3203.5 180 30
+wait 0.5
+bot use 3202 100 3200 up main 0.25 0.125 0.75
+await 5 \[bot\] dialog button: Activate crafting recipe
+bot click-label Activate crafting recipe
+await-cmd 5 following block data: 4$ && data get block 3202 100 3200 bottom_left.RecipeOutput
+await-cmd 5 following block data: 2$ && data get block 3202 100 3200 bottom_left.TargetedBy[0].amount
+await-cmd 5 following block data: "minecraft:oak_planks"$ && data get block 3202 100 3200 bottom_left.Craft[1].id
+await-cmd 5 following block data: "minecraft:oak_planks"$ && data get block 3202 100 3200 bottom_left.Craft[4].id
+await-cmd 5 following block data: "minecraft:air"$ && data get block 3202 100 3200 bottom_left.Craft[8].id
+# Changing an ingredient gauge after activation must not ship the wrong item.
+cmd data merge block 3200 100 3200 {bottom_left:{Filter:{id:"minecraft:spruce_planks",count:1}}}
+cmd data merge block 3202 100 3200 {bottom_left:{FilterAmount:1,RecipeAddress:"Crafting",Timer:0}}
+wait 2
+cmd data get block 3198 100 3198 Items
+cmd data get block 3202 100 3200 bottom_left.LastPromised
+wait 0.5
+expect-all following block data:.*count: 10.*minecraft:oak_planks.*count: 10.*minecraft:spruce_planks && 3202, 100, 3200 has the following block data: 0$
+cmd data merge block 3200 100 3200 {bottom_left:{Filter:{id:"minecraft:oak_planks",count:1}}}
+cmd data merge block 3202 100 3200 {bottom_left:{Timer:0}}
+# A failed request can leave a full retry interval. The debug engine may
+# advance slowly under concurrent builds; poll the real outcome rather than
+# assuming a wall-clock tick rate.
+await-cmd 60 following block data: 4$ && data get block 3202 100 3200 bottom_left.LastPromised
+await-cmd 5 following block data:.*count: 8.*minecraft:oak_planks.*count: 10.*minecraft:spruce_planks && data get block 3198 100 3198 Items
+await-cmd 5 following block data: "Crafting"$ && data get block 3198 100 3199 HeldBox.components."minecraft:custom_data"."create:package".package_address
+await-cmd 5 following block data: "minecraft:oak_planks"$ && data get block 3198 100 3199 HeldBox.components."minecraft:custom_data"."create:package".package_order_data.order_context.ordered_crafts[0].pattern.entries[1].item_stack.id
+await-cmd 5 following block data: "minecraft:oak_planks"$ && data get block 3198 100 3199 HeldBox.components."minecraft:custom_data"."create:package".package_order_data.order_context.ordered_crafts[0].pattern.entries[4].item_stack.id
+await-cmd 5 following block data: "minecraft:air"$ && data get block 3198 100 3199 HeldBox.components."minecraft:custom_data"."create:package".package_order_data.order_context.ordered_crafts[0].pattern.entries[8].item_stack.id
+cmd data merge block 3202 100 3200 {bottom_left:{FilterAmount:0}}
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 3202.25 100 3203.5 180 30
+wait 2
+await-cmd 5 following block data: 4$ && data get block 3202 100 3200 bottom_left.RecipeOutput
+await-cmd 5 following block data: 2$ && data get block 3202 100 3200 bottom_left.TargetedBy[0].amount
+await-cmd 5 following block data: "minecraft:oak_planks"$ && data get block 3202 100 3200 bottom_left.Craft[4].id
+bot use 3202 100 3200 up main 0.25 0.125 0.75
+await 5 \[bot\] dialog button: Deactivate crafting recipe
+bot click-label Deactivate crafting recipe
+await-cmd 5 Found no elements matching && data get block 3202 100 3200 bottom_left.Craft
+await-cmd 5 following block data: 4$ && data get block 3202 100 3200 bottom_left.RecipeOutput
+await-cmd 5 following block data: 2$ && data get block 3202 100 3200 bottom_left.TargetedBy[0].amount
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop
