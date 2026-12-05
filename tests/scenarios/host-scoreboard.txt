@@ -1,0 +1,43 @@
+# Native objective rows, guarded mutation, vanilla commands, death statistic and restart.
+mods target/fixtures/host-842/mods/abi_scoreboard.mmc
+start
+cmd difficulty peaceful
+cmd scoreboard objectives add abi_guard health
+cmd abi_sb_prepare
+await abi scoreboard tag=0 passed=true
+cmd scoreboard players set Vanilla abi_deaths 12
+cmd execute in minecraft:the_nether run scoreboard players set CrossDim abi_deaths 4
+cmd scoreboard objectives setdisplay sidebar abi_deaths
+await Set display slot sidebar to show objective Native deaths
+botstart tester
+await 30 \[bot\] joined as tester
+wait 5
+cmd gamemode survival tester
+cmd abi_sb_sync
+await abi scoreboard sync online=1 tester=0 passed=true$
+cmd kill tester
+wait 2
+bot respawn
+wait 3
+cmd abi_sb_sync
+await abi scoreboard sync online=1 tester=1 passed=true$
+cmd abi_sb_verify
+await abi scoreboard tag=2 passed=true
+bot quit
+wait 2
+cmd abi_sb_sync
+await abi scoreboard sync online=0 passed=true$
+cmd abi_sb_verify
+await abi scoreboard tag=2 passed=true
+stop
+start
+cmd abi_sb_verify
+await abi scoreboard tag=2 passed=true
+botstart tester
+await 30 \[bot\] joined as tester
+cmd abi_sb_sync
+await abi scoreboard sync online=1 tester=1 passed=true$
+cmd abi_sb_verify
+await abi scoreboard tag=2 passed=true
+bot quit
+stop

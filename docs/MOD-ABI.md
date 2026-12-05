@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-94 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+95 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -202,6 +202,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
+| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load` |
@@ -222,6 +223,30 @@ Calls are the functions in the newest version's table.
 <!-- interface-index:end -->
 
 The Rust SDK checks the host's size before reading `get_interface` and checks the returned table's size before using its functions. Require interfaces in `Mod::start` to refuse startup with a log line naming the missing interface.
+
+### Native scoreboard (`moddedmc:scoreboard` v1)
+
+The table begins with the byte size, then four C function pointers. The SDK is
+`moddedmc_api::scoreboard::require()`. Operations target the native main-save
+scoreboard shared by the normal dimensions. A row is a borrowed UTF-8 holder
+name plus a signed 32-bit score. Visitors run synchronously on a copied,
+name-sorted snapshot after the scoreboard lock is released. Names may refer to
+offline or fake score holders; they are not entity handles.
+
+* `rows` returns -1 if unavailable/invalid, 0 if missing, 1 if found (including
+  an empty objective). `ObjectiveRows` exposes those three cases.
+* `ensure_dummy` creates a missing dummy objective with the supplied plain-text
+  display name, accepts an existing dummy without changing its metadata, and
+  rejects a non-dummy objective.
+* `set_dummy_score` checks the criterion again under the mutation lock, updates
+  only an existing dummy, preserves row metadata and does not broadcast an
+  unchanged value.
+* `online_statistics` reads an existing vanilla statistic by category and ID,
+  for example `minecraft:custom` / `minecraft:deaths`, for each online player
+  using their scoreboard name. Unknown IDs and unavailable servers fail; zero
+  and an empty online set are valid. Updating those rows does not delete offline
+  scores. The native world save persists the objective and score rows through
+  regular save and graceful shutdown.
 
 `moddedmc:enchantments` v1 is a separate 32-byte table (64-bit), with
 `snapshot(item, ctx, visit)` at offset 8 and `item_enchantability(item)`
