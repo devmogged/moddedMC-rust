@@ -301,14 +301,14 @@ impl Server {
         if let Some(mods) = subject_mods {
             oracle::stage_subject_mods(mods, &dir)?;
         }
-        for file in &scenario.world_files {
-            let target = dir.join("world").join(&file.dest);
+        for file in &scenario.server_fixtures {
+            let target = dir.join(file.root).join(&file.dest);
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
             }
             fs::copy(&file.source, &target).map_err(|e| {
                 format!(
-                    "staging world-file {} at {}: {e}",
+                    "staging server fixture {} at {}: {e}",
                     file.source.display(),
                     target.display()
                 )
