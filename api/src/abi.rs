@@ -448,6 +448,26 @@ pub struct DimensionTravelV3 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct DimensionTravelV4 {
+    pub v3: DimensionTravelV3,
+    /// Guarded asynchronous move to another dimension. Accepted requests own their context
+    /// until completion. The validation callback borrows the exact player and both worlds.
+    pub guarded_dimension: unsafe extern "C" fn(
+        PlayerRef,
+        Str,
+        Vec3,
+        f32,
+        f32,
+        i32,
+        i32,
+        *const TravelHandEdit,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void, PlayerRef, WorldRef, WorldRef) -> bool,
+        ChunkCompletion,
+    ) -> bool,
+}
+
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
 pub const SAVED_CHUNK_MAX_IN_FLIGHT: usize = 16;
 pub const SAVED_CHUNK_MAX_POSITIONS: usize = 256;
@@ -736,6 +756,8 @@ mod layout {
         assert_eq!(offset_of!(DimensionTravelV3, v2), 0);
         assert_eq!(offset_of!(DimensionTravelV3, guarded_local_hand), 24);
         assert_eq!(size_of::<DimensionTravelV3>(), 32);
+        assert_eq!(offset_of!(DimensionTravelV4, guarded_dimension), 32);
+        assert_eq!(size_of::<DimensionTravelV4>(), 40);
         assert_eq!(offset_of!(BlockPlacementV2, v1), 0);
         assert_eq!(offset_of!(BlockPlacementV2, set_double_height), 32);
         assert_eq!(size_of::<BlockPlacementV2>(), 40);

@@ -179,6 +179,105 @@ impl GuardedHandTravel {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct GuardedDimensionTravel(&'static abi::DimensionTravelV4);
+
+pub fn require_guarded_dimension_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable> {
+    // SAFETY: request the entire appended table before using its new field.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(GuardedDimensionTravel)
+}
+
+pub struct DimensionTravelRequest<'a> {
+    pub dimension: &'a str,
+    pub position: [f64; 3],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub expected_points: i32,
+    pub cost: i32,
+    pub hand: Option<TravelHandEdit<'a>>,
+}
+
+impl GuardedDimensionTravel {
+    /// Submit a validated cross-dimension transfer. A successful submission returns ownership
+    /// of the callbacks asynchronously, with one completion for the durable-in-memory decision.
+    pub fn teleport<V, C>(
+        self,
+        player: &crate::Player<'_>,
+        request: DimensionTravelRequest<'_>,
+        validate: V,
+        complete: C,
+    ) -> bool
+    where
+        V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
+        C: FnOnce(bool) + Send + 'static,
+    {
+        struct Pending<V, C> {
+            validate: Option<V>,
+            complete: C,
+        }
+        unsafe extern "C" fn validate_pending<V, C>(
+            ctx: *mut c_void,
+            player: abi::PlayerRef,
+            source: abi::WorldRef,
+            destination: abi::WorldRef,
+        ) -> bool
+        where
+            V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
+        {
+            guard("dimension travel validation", false, || {
+                // SAFETY: the host invokes validation once before returning the live context.
+                let pending = unsafe { &mut *ctx.cast::<Pending<V, C>>() };
+                let (Some(validate), Some(source), Some(destination)) = (
+                    pending.validate.take(),
+                    World::borrowed(source),
+                    World::borrowed(destination),
+                ) else {
+                    return false;
+                };
+                crate::Player::new(player)
+                    .is_some_and(|player| validate(player, source, destination))
+            })
+        }
+        unsafe extern "C" fn finish_pending<V, C: FnOnce(bool)>(ctx: *mut c_void, result: bool) {
+            // SAFETY: the accepted request returns its owned context exactly once.
+            let pending = unsafe { Box::from_raw(ctx.cast::<Pending<V, C>>()) };
+            guard("dimension travel completion", (), || {
+                (pending.complete)(result)
+            });
+        }
+        let edit = request.hand.map(|hand| abi::TravelHandEdit {
+            main_hand: hand.main_hand,
+            expected: abi::Str::new(hand.expected),
+            replacement: abi::Str::new(hand.replacement),
+        });
+        let pending = Box::into_raw(Box::new(Pending {
+            validate: Some(validate),
+            complete,
+        }));
+        // SAFETY: the request borrows the descriptor only for submission.
+        let accepted = unsafe {
+            (self.0.guarded_dimension)(
+                player.raw,
+                crate::s(request.dimension),
+                abi::Vec3(request.position),
+                request.yaw,
+                request.pitch,
+                request.expected_points,
+                request.cost,
+                edit.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                pending.cast(),
+                validate_pending::<V, C>,
+                finish_pending::<V, C>,
+            )
+        };
+        if !accepted {
+            // SAFETY: a rejected request never retains or returns the context.
+            drop(unsafe { Box::from_raw(pending) });
+        }
+        accepted
+    }
+}
+
 unsafe extern "C" fn validate_travel<F: FnOnce() -> bool>(ctx: *mut c_void) -> bool {
     guard("guarded local travel", false, || {
         // SAFETY: the host invokes the borrowed callback synchronously.
