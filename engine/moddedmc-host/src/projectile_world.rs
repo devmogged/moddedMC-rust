@@ -13,6 +13,16 @@ pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
 };
 
+pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 = abi::ProjectileWorldV2 {
+    base: abi::ProjectileWorldV1 {
+        size: size_of::<abi::ProjectileWorldV2>(),
+        register_dispense: crate::content::register_dispense,
+        prime_tnt,
+        spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
+    },
+    spawn_controlled_arrow: crate::entities::spawn_controlled_arrow,
+};
+
 pub fn dispense(world: &Arc<World>, position: &BlockPos, facing: Facing, stack: &ItemStack) -> u8 {
     let Some(callback) = crate::content::dispenser_callback(stack.item.id) else {
         return 0;

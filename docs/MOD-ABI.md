@@ -203,7 +203,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | `moddedmc:private_mesh` | v1 | `show` |
-| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
+| `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
@@ -1057,6 +1057,14 @@ spawn_ownerless_controlled). Require it with `projectile_world::require()`.
 - `spawn_ownerless_controlled(world, kind, position, velocity)` is the existing
   controlled projectile lease path without a shooter. Returns -1 on failure.
   Owned spawn semantics are unchanged.
+
+Version 2 preserves the v1 prefix and adds `spawn_controlled_arrow`. The
+caller supplies the complete saved ammunition and optional weapon stack;
+empty ammunition means an ordinary arrow. Spectral ammunition selects the
+native spectral entity and tipped ammunition retains native potion metadata.
+The host copies one item from each supplied stack, disallows pickup, and
+sets the normal controlled lease. The caller owns ammunition debit, damage,
+movement and impact admission. Require with `projectile_world::require_context()`.
 
 The pre-world interface `moddedmc:block_physics` v1 appends
 `set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table

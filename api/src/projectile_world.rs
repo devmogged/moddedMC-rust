@@ -8,6 +8,42 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct ProjectileWorld(&'static abi::ProjectileWorldV1);
 
+#[derive(Clone, Copy)]
+pub struct ProjectileContext(&'static abi::ProjectileWorldV2);
+
+pub fn require_context() -> Result<ProjectileContext, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: this is the published version-two table.
+    unsafe { require_interface(abi::PROJECTILE_WORLD, 2) }.map(ProjectileContext)
+}
+
+impl ProjectileContext {
+    /// Spawn a leased arrow from native saved ammunition and weapon stacks.
+    /// Empty ammunition selects a plain arrow. The caller still owns the inventory debit.
+    pub fn spawn_controlled_arrow(
+        self,
+        world: World<'_>,
+        owner: Option<i32>,
+        position: [f64; 3],
+        velocity: [f64; 3],
+        ammunition: Option<&[u8]>,
+        weapon: Option<&[u8]>,
+    ) -> Option<i32> {
+        // SAFETY: all handles and stack bytes are borrowed for the call.
+        let id = unsafe {
+            (self.0.spawn_controlled_arrow)(
+                world.raw(),
+                owner.unwrap_or(-1),
+                abi::Vec3(position),
+                abi::Vec3(velocity),
+                abi::Str::new(ammunition.unwrap_or_default()),
+                abi::Str::new(weapon.unwrap_or_default()),
+            )
+        };
+        (id >= 0).then_some(id)
+    }
+}
+
 pub fn require() -> Result<ProjectileWorld, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: this is the published version-one table.

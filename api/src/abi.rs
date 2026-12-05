@@ -4823,6 +4823,22 @@ pub struct ProjectileWorldV1 {
     pub spawn_ownerless_controlled: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3) -> i32,
 }
 
+/// Controlled arrows with complete native saved stack context.
+#[repr(C)]
+pub struct ProjectileWorldV2 {
+    pub base: ProjectileWorldV1,
+    /// Empty ammunition means a plain arrow; empty weapon means no weapon.
+    pub spawn_controlled_arrow: unsafe extern "C" fn(WorldRef, i32, Vec3, Vec3, Str, Str) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ProjectileWorldV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(ProjectileWorldV2, spawn_controlled_arrow)
+            == size_of::<ProjectileWorldV1>()
+    );
+};
+
 const _: () = {
     assert!(std::mem::offset_of!(ProjectileWorldV1, register_dispense) == size_of::<usize>());
     assert!(std::mem::offset_of!(ProjectileWorldV1, prime_tnt) == 2 * size_of::<usize>());
