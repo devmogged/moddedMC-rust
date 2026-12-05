@@ -146,10 +146,14 @@ The recovered prototype referenced `withdraw_drop_durable`, which is absent from
 SDK. Requester and Drawer withdrawals currently reject without changing storage; #2043 tracks
 the required durable native slot debit and cursor or player inventory credit. The original
 `RequestMessage` sends ordinary clicks to the cursor and shift clicks to the player inventory.
-The Crafter feeder's nine slot transfers and its in-flight marker are still not one crash-atomic
-operation. Atomic excess-item disposal and direct player delivery also need host transaction
-contracts. Ordinary processing escrow uses the mixed-item journal, but its new Storage Network
-crash scenario and current-main runtime acceptance are still pending the #47 integration gate.
+The Crafter feeder's nine slot transfers and its in-flight marker are not one combined
+transaction. Recovery reconstructs progress from the exact live Crafter slots, so committed
+ingredient transfers are not replayed. tests/scenarios/storagenetwork-crafter-feeder-crash.txt
+is intended to verify two injected process terminations and a repeated cold restart; execution
+is pending the #47 integration gate. Atomic excess-item disposal and direct player delivery also
+need host transaction contracts. Ordinary processing escrow uses the mixed-item journal, but
+its new Storage Network crash scenario and current-main runtime acceptance are still pending the
+#47 integration gate.
 
 Graph discovery is on demand against loaded chunks and does not force chunks into memory.
 Unsaved source attachment changes are rediscovered on the next graph traversal; attached
@@ -274,7 +278,8 @@ The following dedicated scenario fixtures cover real blocks:
 `storagenetwork-double-chest-multilink-restart.txt`,
 `storagenetwork-copper-double-chest-restart.txt`,
 `storagenetwork-collector-restart.txt`, `storagenetwork-cable-recipe.txt`, and
-`storagenetwork-collector-remote.txt`, `storagenetwork-crafter-feeder.txt`.
+`storagenetwork-collector-remote.txt`, `storagenetwork-crafter-feeder.txt`, and
+`storagenetwork-crafter-feeder-crash.txt`.
 The real-client `storagenetwork-processing-menu.txt` fixture checks ordinary recipe setup and
 the visible processing menu; its first execution remains pending the shared gate.
 
