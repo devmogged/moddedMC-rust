@@ -435,23 +435,42 @@ fn nutrition(id: &str) -> i32 {
     }
 }
 
+fn effective_component(stack: &[u8], fields: &Compound, id: &str) -> Option<Value> {
+    if let Some(runtime) = RUNTIME.get() {
+        let saved = runtime.stacks?.component(stack, id)?;
+        let mut component: Compound = fastnbt::from_bytes(&saved).ok()?;
+        return component.remove("value");
+    }
+    // Pure state-machine tests have no native registry.
+    let Some(Value::Compound(components)) = fields.get("components") else {
+        return None;
+    };
+    if components.contains_key(&format!("!{id}")) {
+        return None;
+    }
+    components.get(id).cloned()
+}
+
 fn food_value(stack: &[u8]) -> i32 {
     let Some((fields, id, _)) = stack_info(stack) else {
         return 0;
     };
-    if let Some(Value::Compound(components)) = fields.get("components") {
-        // BreederTileentity.canBreed and removeBreedingItems read the
-        // effective VILLAGER_FOOD component, including explicit removal.
-        if components.contains_key("!minecraft:villager_food") {
-            return 0;
-        }
-        if let Some(Value::Compound(food)) = components.get("minecraft:villager_food")
-            && let Some(Value::Int(value)) = food.get("nutrition")
+    // BreederTileentity.canBreed and removeBreedingItems read the effective
+    // VILLAGER_FOOD, including native defaults and explicit removals.
+    match effective_component(stack, &fields, "minecraft:villager_food") {
+        Some(Value::Int(value)) => value.clamp(0, 24),
+        Some(Value::Compound(food)) => match food.get("nutrition") {
+            Some(Value::Int(value)) => (*value).clamp(0, 24),
+            _ => 0,
+        },
+        None if RUNTIME.get().is_none()
+            && !matches!(fields.get("components"), Some(Value::Compound(components)) if components.contains_key("!minecraft:villager_food")) =>
         {
-            return (*value).clamp(0, 24);
+            // Standalone tests use the vanilla defaults without a registry.
+            nutrition(&id)
         }
+        _ => 0,
     }
-    nutrition(&id)
 }
 
 fn is_weakness(bytes: &[u8]) -> bool {
@@ -464,13 +483,12 @@ fn is_weakness(bytes: &[u8]) -> bool {
     if id == capsule::ITEM {
         return false;
     }
-    let Some(Value::Compound(components)) = fields.get("components") else {
+    let Some(Value::Compound(contents)) =
+        effective_component(bytes, &fields, "minecraft:potion_contents")
+    else {
         return false;
     };
-    let Some(Value::Compound(contents)) = components.get("minecraft:potion_contents") else {
-        return false;
-    };
-    matches!(contents.get("potion"), Some(Value::String(p)) if matches!(p.as_str(), "minecraft:weakness" | "minecraft:long_weakness"))
+    matches!(contents.get("potion"), Some(Value::String(p)) if matches!(p.strip_prefix("minecraft:").unwrap_or(p), "weakness" | "long_weakness"))
 }
 
 fn take_one(bank: &mut Bank, index: usize) -> bool {
@@ -3156,6 +3174,33 @@ mod tests {
             capsule::decode_item(recovered.output[0].as_deref().unwrap()).unwrap(),
             third
         );
+    }
+
+    #[test]
+    fn breeder_reads_scalar_and_compound_food_components_after_reload() {
+        let mut machine = Machine::empty(Kind::Breeder);
+        let custom_food = |value| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String("minecraft:apple".into())),
+                ("count".into(), Value::Int(2)),
+                (
+                    "components".into(),
+                    Value::Compound(Compound::from([("minecraft:villager_food".into(), value)])),
+                ),
+            ]))
+            .unwrap()
+        };
+        let scalar = custom_food(Value::Int(7));
+        let compound = custom_food(Value::Compound(Compound::from([(
+            "nutrition".into(),
+            Value::Int(6),
+        )])));
+        assert_eq!(machine.receive(&scalar, 64), 2);
+        assert_eq!(machine.receive_automation(&compound, 64), 2);
+        let mut reloaded = Machine::read(Kind::Breeder, &machine.write(POS).unwrap()).unwrap();
+        assert!(take_breeding_food(&mut reloaded.input));
+        assert!(reloaded.input.iter().all(Option::is_none));
+        assert!(!take_breeding_food(&mut reloaded.input));
     }
 
     #[test]

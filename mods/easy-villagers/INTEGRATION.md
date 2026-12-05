@@ -55,6 +55,12 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
   The trader survival scenario retrieves the preserved resident directly
   into hotbar slot five and releases it from there, checking UUID, XP,
   level, gossip and the custom offer data.
+- Breeder and converter ingredients now resolve the native effective
+  `villager_food` and `potion_contents` components, following
+  `BreederTileentity.java:189–229` and `ConverterTileentity.java:147–152`.
+  Default components and explicit removal are respected; the food regression
+  verifies both accepted native serialization forms and exactly one
+  24-nutrition debit after reload.
 
 - All **eight** pinned block registrations now cover Auto Trader, Trader,
   Breeder, Incubator, Converter, Farmer, Iron Farm and Inventory Viewer.
