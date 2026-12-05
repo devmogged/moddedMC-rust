@@ -9,10 +9,10 @@ survival crafting recipe upstream.
 
 | Feature / item IDs | Remaining dependency or implementation | Acceptance case |
 | --- | --- | --- |
-| backpack, copper_backpack, iron_backpack, gold_backpack, diamond_backpack, netherite_backpack | Default sizes, pages, carrier identity and upgrade slots implemented. Armor-slot first initialization uses equipped CAS; native smithing rejects malformed/stacked carriers and preserves identity. Global ownership audit remains outstanding. | Fill last slot of each tier, upgrade and reopen after restart; retain contents, upgrade state and identity; reject malformed stacked carriers; test netherite fire resistance. |
+| backpack, copper_backpack, iron_backpack, gold_backpack, diamond_backpack, netherite_backpack | Release defaults and per-tier startup configuration (1–144 inventory slots, 0–10 upgrade slots), four storage pages, saved nonshrinking capacity profiles and carrier identity implemented. Armor-slot first initialization uses equipped CAS; native smithing rejects malformed/stacked carriers and preserves identity. Global ownership audit remains outstanding. | Fill last slot of each tier, upgrade and reopen after restart; retain contents, upgrade state and identity; reject malformed stacked carriers; test netherite fire resistance. |
 | pickup_upgrade, advanced_pickup_upgrade | Native contact pickup applies persistent basic/advanced filters and commits the exact dropped-item remainder with saved storage. Startup config `config/sophisticated-backpacks/pickup.json` accepts `{"filterSlots":9,"advancedFilterSlots":16}` (both 1–20; Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:175–176). Menu and matching use the configured count; excess saved templates become inactive and are discarded on the next settings save. Each enabled pickup-response upgrade (including magnet) is evaluated separately against current storage, offering only the remaining count and stopping when exhausted; insertion-triggered compaction can free space before the next response (Backpacks CommonEventHandler.java:341–355; Core InventoryHelper.java:117–134, PickupUpgradeWrapper.java:23–36, MagnetUpgradeWrapper.java:93–98). The remaining-count cap prevents overcollection across responses. Configurable row layout, carrier ownership and live verification remain. | Full player inventory, matching/rejected item, partially filled bag and competing pickup; configure slot 20 and reduce capacity without losing active templates; two eligible upgrades with compaction between responses conserve exact counts. |
 | filter_upgrade, advanced_filter_upgrade | Persistent ghost templates (9/16 by default); startup config `config/sophisticated-backpacks/filter.json` accepts `{"filterSlots":9,"advancedFilterSlots":20}` (both 1–20; Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:171–172). Menus, cursor edits and matching use the configured counts; excess saved templates are inactive and discarded on the next settings save. Direction, allow/block/storage and advanced item/mod/tag/component matching; default enabled blocklist, both directions (Core FilterLogic.java:36–37,136–139; FilterUpgradeWrapper.java:31–32,49–65). Manual storage slots bypass I/O filters (Core StorageInventorySlot.java:16,31–37); direct upgrade processing uses raw storage, and transfers through Inception apply the child's I/O filter (Backpacks InventoryModificationHandler.java:20–35; InceptionInventoryHandler.java:45–54). I/O filter ghost slots reject duplicate effective item resources (including damage and components), even when their serialized patches differ (Core FilterLogic.java:287–293). Configurable row layout, external block/item capability routing and real-client controls/verification remain. | Configure default and custom template counts including slot 20, reduce capacity, deny then allow, verify manual access and nested directional filtering, compare component variants and restart. |
-| magnet_upgrade, advanced_magnet_upgrade | Native contact and carried remote item pickup use the shared durable item transfer, per-upgrade contents filters and independent persisted item/XP toggles. The same magnet.json startup config accepts filterSlots (9) and advancedFilterSlots (16), both 1–20 (Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:173–174). Menus and matching use the configured count; reducing it disables excess templates, which are discarded on the next settings save. `config/sophisticated-backpacks/magnet.json` accepts `magnetRange` (3) and `advancedMagnetRange` (5), both 1–20. Carried magnets scan the inflated block AABB every ten ticks and compare exact stack, bag archive and carrier inventory before crediting accepted items. Finite pickup delays are permitted; never-pickup items and remote-movement prevention markers (scoreboard tag PreventRemoteMovement or native custom-data key sophisticatedcore:prevent_remote_movement) are excluded. Placed collection, Java-compatible prevention-data integration, and journaled XP orb/tank transfers remain; live verification pending. | Configure slot 20, reduce capacity and preserve active templates and toggles; put tagged items and XP orbs inside/outside configured range; rejected items remain; no second collection after restart. |
+| magnet_upgrade, advanced_magnet_upgrade | Native contact and carried remote item pickup use the shared durable item transfer, per-upgrade contents filters and independent persisted item/XP toggles. The same magnet.json startup config accepts filterSlots (9) and advancedFilterSlots (16), both 1–20 (Core FilteredUpgradeConfigBase.java:11; Backpacks Config.java:173–174). Menus and matching use the configured count; reducing it disables excess templates, which are discarded on the next settings save. `config/sophisticated-backpacks/magnet.json` accepts `magnetRange` (3) and `advancedMagnetRange` (5), both 1–20. Carried magnets scan the inflated block AABB every ten ticks and compare exact stack, bag archive and carrier inventory before crediting accepted items. Finite pickup delays are permitted; never-pickup items and remote-movement prevention markers (scoreboard tag PreventRemoteMovement or native custom-data key sophisticatedcore:prevent_remote_movement) are excluded. Placed magnets now debit ground items and credit the exact archive in one journal, with machine override markers and validated nested storage. Carried and placed magnets also journal XP orb debits with tank credits, honoring the independent XP toggle and whole-point capacity. Large stacked orbs with a fractional remainder beyond one vanilla record are collected in whole units; carried XP rechecks the inventory before committing but does not yet journal its custody guard. Placed scans respect the independent item/XP toggles and retry at ten ticks after collection or an empty eligible scan, otherwise forty ticks (Core MagnetUpgradeWrapper.java:79–114,124–138,173–194). XP admission checks whole-point tank capacity and stops on the first eligible failed insertion. Linked/open placed storage, exact cell and carrier custody fencing, Java-compatible prevention-data integration and live verification remain. | Configure slot 20, reduce capacity and preserve active templates and toggles; put tagged items and XP orbs inside/outside configured range; rejected items remain; no second collection after restart. |
 | refill_upgrade, advanced_refill_upgrade | host-backpack-transfers and backpacks-filter-settings: cursor-aware count, ANY/hotbar/offhand targets, block-pick interception. | See UPGRADE-CONTRACT; test each target and failed comparison. |
 | deposit_upgrade, advanced_deposit_upgrade, restock_upgrade, advanced_restock_upgrade | Sneak-use container transfers with per-upgrade filters. Parent-installed deposit traverses validated Inception inventories in configured order, respecting each child's output filter and restoring rejected transfers to the original child slot (Backpacks DepositUpgradeWrapper.java:47–65, InceptionUpgradeWrapper.java:38–54, InceptionInventoryHandler.java:45–54). Restock schedules non-GUI compaction for the slots that receive items and applies it to the same saved-bag candidate before committing the actual extraction (Backpacks RestockUpgradeWrapper.java:53–62; Core InventoryHandler.java:110, CompactingUpgradeWrapper.java:49). Parent-installed restock traverses the same validated Inception inventories, applies child input filters and commits the accepted count across all receiving bags (Backpacks RestockUpgradeWrapper.java:53–62, InceptionInventoryHandler.java:45–54). Child-installed deposit upgrades run in wrapper order when Inception upgrades are enabled, using only their own inventory and revalidating child ownership before each debit (Backpacks InventoryInteractionHelper.java:47–54, InceptionUpgradeWrapper.java:69–75, DepositUpgradeWrapper.java:47–65). Child-installed restock also runs in wrapper order when contained upgrades are enabled, filling only its own raw inventory and revalidating ownership before each extraction (Backpacks RestockUpgradeWrapper.java:53–62). Cross-container crash atomicity and worn-backpack targeting remain. | Partially filled source/destination, configured rejected items, parent deposit with nested-first order and child output filter, parent restock with nested-first order, partial capacity and child input filter, restock-triggered compaction frees space before the next source slot, child-only restock fills its own bag, leaves parent and siblings untouched, and rejects duplicate child carriers; concurrent hopper and restart conserve counts. |
 | refill_upgrade, advanced_refill_upgrade | Cursor-aware count, ANY/hotbar/offhand targets, block-pick interception. Loaded, unlinked placed backpacks also refill nearby players every five ticks when their collision boxes intersect the block AABB expanded by three blocks, using the same exact archive/player-slot comparison and Inception routing as carried refill (Backpacks RefillUpgradeWrapper.java:53–54,105–149, specifically the entity query at line 112). Linked placed routing and live verification remain. | Test each target, failed comparison, players partly overlapping the placed backpack's range with feet outside it, and players touching the range boundary without overlap; preserve counts and reject unloaded or duplicated carriers. |
@@ -43,15 +43,15 @@ survival crafting recipe upstream.
 | tank_upgrade, pump_upgrade, advanced_pump_upgrade, xp_pump_upgrade, battery_upgrade | Persistent tanks, transactional multi-tank bucket input, bounded XP exchange, native Mending proposals committed with the exact equipment and XP debit, and battery processing that preserves the individual transfer limits between closed-bag ticks. Startup config `config/sophisticated-backpacks/battery.json` accepts `{"maxInputOutput":20}` (1–1000 FE per row per tick before stack scaling; Core BatteryUpgradeConfig.java:17–19, BatteryUpgradeWrapper.java:100–104, BatteryUpgradeItem.java:80–82). The configured limit also applies to stationary energy transfers. Nested and placed upgrade routing remains supported. Battery capacity uses the startup energyPerSlotRow setting (10,000 FE by default, range 500–50,000) for processing, menu display, stationary capability and admission/downgrade checks (Core BatteryUpgradeConfig.java:12–13; BatteryUpgradeItem.java:59–77,84–85). Configurable stack multiplier ratio, external capabilities and live verification remain. | Fill/drain both directions; exact default and configured limits, filters, incompatible fluid, XP boundary and restart. |
 | tank_upgrade, pump_upgrade, advanced_pump_upgrade, xp_pump_upgrade, battery_upgrade | Persistent tanks, transactional multi-tank bucket input, bounded XP exchange, native Mending proposals committed with the exact equipment and XP debit, and battery processing that preserves the individual transfer limits between closed-bag ticks. Startup config `config/sophisticated-backpacks/battery.json` accepts `{"maxInputOutput":20}` (1–1000 FE per row per tick before stack scaling; Core BatteryUpgradeConfig.java:17–19, BatteryUpgradeWrapper.java:100–104, BatteryUpgradeItem.java:80–82). The configured limit also applies to stationary energy transfers. Nested and placed upgrade routing remains supported. Battery capacity uses the startup energyPerSlotRow setting (10,000 FE by default, range 500–50,000) for processing, menu display, stationary capability and admission/downgrade checks (Core BatteryUpgradeConfig.java:12–13; BatteryUpgradeItem.java:59–77,84–85). Battery startup config also accepts `{"stackMultiplierRatio":1.0}` (0–5), applying `1 + ratio * (stack multiplier - 1)` to capacity and transfer rate, including candidate capacity checks; negative results clamp to zero for unsigned energy storage (Core BatteryUpgradeConfig.java:14–16; BatteryUpgradeItem.java:74–85; BatteryUpgradeWrapper.java:100–104). External capabilities and live verification remain. | Fill/drain both directions; exact default and configured limits, filters, incompatible fluid, XP boundary and restart. |
 | jukebox_upgrade, advanced_jukebox_upgrade | Record selection, playlist and native playback lifecycle with carried/nested anchors; a verified owner can retire stale playback from another dimension. Lost or stale playback clears the active track without discarding the pending playlist or previous-track history; explicit stop clears both (Core JukeboxUpgradeWrapper.java:182–192,198–213,235–241). Placed and linked playback still require appropriate host anchors. | Insert/play/stop, switch tracks, lose the playback session and resume the pending queue with previous-track history intact, move between worn/placed states, logout and restart. |
-| everlasting_upgrade | Native pre-loss veto protects identified bags from damage, age expiry and void removal. Dropped bags rise in water, lava or below the vanilla dimension floor, hover after leaving liquid, extinguish fire and emit happy-villager particles. The rise-to-hover transition now requires confirmed dry contact; a failed host fluid query cannot permanently stop the ascent (Backpacks EverlastingBackpackItemEntity.java:21–45,49–50). Custom dimension floors, placed explosion resistance, explosion knockback immunity and runtime verification remain. | Compare normal and everlasting dropped bags through expiration, damage and restart; verify rise, hover and a temporarily unavailable fluid query. |
+| everlasting_upgrade | Native pre-loss veto protects identified bags from damage, age expiry and void removal. Dropped bags rise in water, lava or below the vanilla dimension floor, hover after leaving liquid, extinguish fire and emit happy-villager particles. The rise-to-hover transition now requires confirmed dry contact; a failed host fluid query cannot permanently stop the ascent (Backpacks EverlastingBackpackItemEntity.java:21–45,49–50). Uses the live dimension floor, resolves linked carriers through their canonical storage, and excludes verified placed everlasting backpacks from explosion destruction. Blast propagation resistance, mob-caused destruction, explosion knockback immunity and runtime verification remain. | Compare normal and everlasting dropped bags through expiration, damage and restart; verify rise, hover and a temporarily unavailable fluid query. |
 | jukebox_upgrade, advanced_jukebox_upgrade | Record selection, playlist and native playback lifecycle with carried/nested anchors; a verified owner can retire stale playback from another dimension. Lost or stale playback clears the active track without discarding the pending playlist or previous-track history; explicit stop clears both (Core JukeboxUpgradeWrapper.java:182–192,198–213,235–241). Editing an occupied active disc slot preserves playback when the resolved song and duration are unchanged (Core JukeboxUpgradeWrapper.java:54–65); a changed or removed song retires native playback without resetting the remaining queue/history, and removing a disc prunes its slot from both lists (219–233). Placed and linked playback still require appropriate host anchors. | Insert/play/stop, switch tracks, change an active disc's metadata without interrupting the same song or queue, remove the active disc and resume the pending queue with previous-track history intact, lose the playback session, move between worn/placed states, logout and restart. |
-| everlasting_upgrade | Native pre-loss veto protects identified bags from damage, age expiry and void removal. Release-specific buoyancy, particles and runtime verification remain. | Compare normal and everlasting dropped bags through expiration, damage and restart. |
-| inception_upgrade | One-level nesting, navigation and removal guards; persisted inventory order and independent server switches; nested pickup/refill, feeding, alchemy, fluid pumps, XP, tank/battery processing. External aggregate energy capability requires a world-aware transactional provider. | Existing inception/nested-view scenarios; nested pickup/refill only when permitted, no self/cycle or duplicate carriers. |
+| everlasting_upgrade | Native pre-loss veto protects identified bags from damage, age expiry and void removal; buoyancy uses the live dimension floor, and verified placed carriers are excluded from explosion destruction. Linked carriers resolve their canonical upgrade. Blast propagation, explosion knockback and runtime verification remain. | Compare normal and everlasting dropped bags through expiration, damage and restart. |
+| inception_upgrade | One-level nesting, navigation and removal guards; persisted inventory order (also editable on verified placed carriers) and independent server switches; nested pickup/refill, feeding, alchemy, fluid pumps, XP, tank/battery processing. Nested fluid handlers follow the contained-upgrade switch. External aggregate energy capability requires a world-aware transactional provider. | Existing inception/nested-view scenarios; nested pickup/refill only when permitted, no self/cycle or duplicate carriers. |
 | Settings and permissions | backpacks-filter-settings: main, per-upgrade, memory, no-sort, sorting, item display and player defaults; persist exact identity and reject stale edits. Count sorting groups stacks by effective item and component identity (including damage), even when serialized component patches differ, before filling memory and ordinary slots (Core ItemStackKey.java:39–60; InventorySorter.java:31–34,103–110). | Configure each control, extract/reinstall upgrade, switch bag and restart; unrelated bags untouched. Count sort combines equivalent default-component patches, preserves distinct component variants and item IDs, and retains exact counts. |
 | Linked storage | Partial: one canonical saved inventory, separate non-reused group/endpoint identities, possession-based access, primary/secondary roles, first-slot Ender Linker management, secondary detach and stale page rejection. Physical player-slot/block mutations and lost-carrier recovery await the durable-transfer adapter. | Link endpoints, concurrent open/change, unlink, restart and verify group ownership/counts; coordinator live verification required. |
 | Block form and automation | Survival sneak-placement, storage pages, empty-hand pickup and protected break use the journal-backed carrier ledger and preserve the exact carrier components, inventory and installed upgrades across reloads. Break compares the exact cell, removes only the placement ledger entry, restores air or source water, and queues one carrier through the durable output journal. Admin infinity break fails closed: the protected break hook needs actor/permission and drop-policy context for Java's admin-only break message, creative no-drop and natural destruction behavior. Pickup checks the clicked cell and selected empty hand, gates admin infinity with a status message, and applies the five-tick cooldown and wool break sound after commit. Host support is needed for the Java right-click interception with an occupied offhand (native sneak-use skips block callbacks whenever either hand is occupied), refreshing an existing cooldown unconditionally, and stopping placed record audio. Creative cloning, linked placed menus, upgrade controls, rotation and hopper access remain incomplete. General replaceable-cell placement and atomic obstruction validation need host support. | Unit tests cover placement, reload, pickup, all six break tiers, water restoration, stale preimages and infinity permission fallback without losing storage or upgrades; live placement and crash recovery remain unverified. |
 | Loot and entity backpacks | All nine release chest injections use native exclusive weighted rolls, including empty outcomes, and fresh carriers without copied identities. `config/sophisticated-backpacks/loot.json` supports `{"chestLootEnabled":false}` (default true; reread after datapack reload). Mob equipment, generated contents and drop ownership remain blocked on durable-transfer and native spawn/equipment integration. | Deterministic configured loot fixture, tagged entity drop with contents, no duplicate identity; coordinator live verification pending. |
-| Dyeing and presentation | backpacks-dye: custom variable-grid dye recipe, distinct body/trim colors, worn/placed model and client display controls. | Dye with multiple inputs, preserve identity/components, verify two colors survive upgrades and restart. |
+| Dyeing and presentation | Native variable-grid dye recipes for all six tiers use the registered finisher to preserve the carrier and blend independent body/trim colors. Worn/placed model colors and client display controls remain. | Dye with multiple inputs, preserve identity/components, verify two colors survive upgrades and restart. |
 
 XP pump exchange considers later installed pumps when an earlier pump is off,
 already at its target or unable to transfer. Manual controls still address the
@@ -90,6 +90,17 @@ if that fails, partial stashes are discarded before trying player inventory.
 Both the extraction and displacement commit together (Backpacks
 RefillUpgradeWrapper.java:162–188; InceptionInventoryHandler.java:45–63,
 108–133). Live verification remains.
+
+Carried jukebox keep-alive admission follows Backpacks
+`BackpackItem.inventoryTick` (352–354): when the worn-only option is
+enabled, equipment slots and the selected main hand tick, ordinary
+inventory does not. The vanilla 26.3 Inventory and EntityEquipment
+bytecode confirms those slot arguments. Manual playback controls are
+unaffected. Sessions refresh after more than five elapsed ticks and
+expire after more than ten without a refresh; the source batches expiry
+in a world-wide ten-tick sweep, while this port expires per session.
+Invalid physical custody still retires playback immediately.
+Live audio timing and placed/linked playback remain unverified.
 
 Advanced jukebox disc capacity is configurable at startup via
 `config/sophisticated-backpacks/jukebox.json` (`{"size":16}`, default 12,
@@ -168,12 +179,44 @@ changes preserve the active prefix of potion templates and rules. Native
 finish-use effects, nonstandard consumables and splash potions remain
 dependent on host support.
 
-Unlinked placed carriers now expose the upgrade inventory, filter menus
-and cooking tabs, with the placed cell incarnation rechecked under the
-store lock before filter edits. Cursor acceptance follows the actual
-rendered ghost controls, including later alchemy pages and configured
-cooking rows. Other placed upgrade tabs and linked processing still need
-carrier-specific routing and verification.
+Unlinked placed carriers now expose the upgrade inventory, filter menus,
+cooking tabs, memory and no-sort settings, and the dedicated crafting,
+stonecutting, smithing and anvil pages. The placed cell incarnation is
+rechecked under the store lock before edits and deferred recipe actions.
+Cursor acceptance follows the actual rendered ghost controls, including
+later alchemy pages and configured cooking rows. Count sorting uses the
+installed stack capacity (Core InventorySorter.java:172–190), with native
+item capacity queried on a single-item template. Other placed upgrade
+tabs and live verification remain. Placed tank, battery, fluid pump and XP
+pump menus now use the live placed-cell checks, including cursor transfers,
+manual XP exchange and pump settings. Closed placed processing skips the
+specific open tank or battery so it is not ticked twice. Tank cursor transfers
+use the existing player-cursor/archive journal; live cell admission is checked
+before that transaction, rather than included in its durable preimage.
+
+Sort mode is saved with backpack settings (including linked canonical
+storage), selectable in the no-sort settings page. Count and tag sorting
+use the release comparators (Core InventorySorter.java:21–74); tag sorting
+queries actual host item-tag memberships and rejects the operation if they
+are unavailable. Name and mod sorting use literal custom/item names when
+present and registry paths otherwise, pending native localized hover-name
+resolution. Existing records default to the previous count sort.
+
+Carried linked endpoints now run archive-only automatic compaction, void,
+cooking, tank and battery processing on canonical storage while the group
+has no open menu. Multiple carried endpoints share one processing pass per
+tick. Linked tank and battery tabs operate on canonical storage, including
+native cursor exchanges and ticking gauges. These live tabs admit one endpoint
+at a time and retire closed sessions; other automatic menus, player-dependent
+linked upgrades and physical placement of linked carriers remain unsupported.
+
+Tier expansion across the nine-to-twelve-column boundary now fits captured
+mob rectangles and item stacks together before changing the saved inventory.
+Occupied memory/no-sort slots stay fixed; fallback compaction prioritizes
+fixed slots and larger mob rectangles, then fills gaps with ordinary stacks
+(Core InventoryLayoutFitter.java; Backpacks MobCatcherStorage.java:87–119).
+The archive growth still occurs when a verified upgraded carrier is opened
+or placed, rather than in the pure crafting preview.
 
 Crafting and stonecutting refill extract from the upgrade's own raw
 inventory, including when its backpack is nested. Inception's combined
@@ -185,7 +228,12 @@ their saved contents. Storage-bound products and remainders can populate
 empty infinity slots only when the acting player has the appropriate
 permission; occupied seeds never accept additions. A full destination
 rejects the entire recipe (Core InfinityInventoryPart.java:47–108).
-Native result-to-cursor routing and live verification remain.
+Carried linked endpoints expose the same four dedicated recipe menus and
+operate on the group's canonical upgrade and storage records, while retaining
+the physical endpoint's tier. Input changes compare the displayed upgrade
+preimage and group generation; detached endpoints cannot mutate the former
+group. Automatic linked cooking and processing, native result-to-cursor
+routing and live verification remain.
 
 Pump transfers into installed tanks honor enabled fluid void upgrades for
 canonical water/lava bucket templates. Always discards the input; Slot
@@ -198,8 +246,32 @@ resources with components, and external crash-atomic fluid exchanges
 remain host-dependent. Opaque exclusion templates fail closed for fluid
 voiding.
 
+Backpack opening, capture and five upgrade-toggle actions use the SDK's
+shared action dispatcher. Toggle keys are rebindable and default to unbound
+because the current action API cannot express Alt+Z/Alt+X. Supported filter
+upgrades toggle on the first carried backpack (canonical storage for linked
+endpoints); active menus reject toggles to avoid stale preimages. GUI hover,
+targeted inventory interaction and manual tool swapping remain.
+
 Runtime evidence: the existing eight scenarios plus upgrade-recipes are
 coordinator-run; the prior tier scenario failed and the merged namespace
 repair has not yet been exercised on a live server. The acceptance cases above
 are requirements, not completed scenarios. Do not mark #204 complete on unit
 tests or item registrations alone.
+
+Additional release-parity corrections: placed magnets retain their own
+10/40-tick deadlines, including the idle 40-tick deadline when both pickup
+toggles are off (Core MagnetUpgradeWrapper.java:79–114, 173–194). They no
+longer depend on the carried scan phase; dead item entities are rejected.
+Deposit rejection recovery compares against the exact archive produced by
+the debit rather than rebasing the refund onto an unrelated newer archive.
+If that comparison fails, the rejected remainder uses the existing player
+return path; crash-atomic external container transactions are still absent.
+Carried automatic processing uses the same equipment-slot admission as
+jukebox keep-alives (Backpacks BackpackItem.java:352). Closed carried and
+placed Inception processing skips children with foreign carriers or active
+views. A sole linked endpoint viewing native-sized storage can continue
+cooking through its existing managed projection; competing linked views
+still defer processing, with exclusivity checked again at commit.
+Linked placement, non-native linked open processing and full external
+capability parity remain unsupported. These changes require live verification.

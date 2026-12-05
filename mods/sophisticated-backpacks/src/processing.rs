@@ -122,10 +122,10 @@ pub const SMITH: u64 = 93;
 pub const VOID_FILTER: u64 = 94;
 pub const ANVIL: u64 = 95;
 pub const COOK: u64 = 96;
-pub const ANVIL_FIRST_PAGE: u8 = 72;
+pub const ANVIL_FIRST_PAGE: u8 = 84;
 pub const ANVIL_OPEN: u64 = 420;
 pub const ANVIL_TAKE: u64 = 427;
-pub const CRAFT_FIRST_PAGE: u8 = 89;
+pub const CRAFT_FIRST_PAGE: u8 = 97;
 pub const CRAFT_OPEN: u64 = 440;
 pub const CRAFT_TAKE: u64 = 447;
 pub const CRAFT_REFILL: u64 = 448;
@@ -135,7 +135,7 @@ const CRAFT_DATA: &str = "sophisticatedbackpacks:crafting";
 
 pub fn craft_index(page: u8) -> Option<usize> {
     page.checked_sub(CRAFT_FIRST_PAGE)
-        .filter(|&i| i < 7)
+        .filter(|&i| i < MAX_UPGRADES)
         .map(usize::from)
 }
 
@@ -343,7 +343,7 @@ impl RecipeStorage {
         matches: impl Fn(&[u8], &[u8]) -> bool,
         max: &impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<()> {
-        if self.infinity == 2 && !self.admin {
+        if (self.infinity == 2 && !self.admin) || !storage_allows(raw) {
             return None;
         }
         // Occupied infinity slots are immutable seeds. Only an authorized
@@ -503,7 +503,7 @@ pub fn execute_grid(
     bag.items = items;
     Ok(())
 }
-pub const STONE_FIRST_PAGE: u8 = 96;
+pub const STONE_FIRST_PAGE: u8 = 107;
 pub const STONE_OPEN: u64 = 460;
 pub const STONE_TAKE: u64 = 467;
 pub const STONE_REFILL: u64 = 468;
@@ -512,7 +512,7 @@ const STONE_DATA: &str = "sophisticatedbackpacks:stonecutter";
 
 pub fn stone_index(page: u8) -> Option<usize> {
     page.checked_sub(STONE_FIRST_PAGE)
-        .filter(|&i| i < 7)
+        .filter(|&i| i < MAX_UPGRADES)
         .map(usize::from)
 }
 
@@ -702,14 +702,14 @@ pub fn execute_stone(
     Ok(())
 }
 
-pub const SMITH_FIRST_PAGE: u8 = 103;
+pub const SMITH_FIRST_PAGE: u8 = 117;
 pub const SMITH_OPEN: u64 = 480;
 pub const SMITH_TAKE: u64 = 487;
 const SMITH_DATA: &str = "sophisticatedbackpacks:smithing";
 
 pub fn smith_index(page: u8) -> Option<usize> {
     page.checked_sub(SMITH_FIRST_PAGE)
-        .filter(|&i| i < 7)
+        .filter(|&i| i < MAX_UPGRADES)
         .map(usize::from)
 }
 
@@ -804,6 +804,9 @@ impl Smithing {
         for slot in &mut next.slots {
             debit(slot, 1)?;
         }
+        if !storage_allows(&preview.result) {
+            return None;
+        }
         insert(&mut items, &preview.result, |raw| {
             Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base))
         })?;
@@ -846,9 +849,9 @@ pub fn execute_smith(
     Ok(())
 }
 
-pub const SMELTING_PAGE: u8 = 79;
-const SMOKING_PAGE: u8 = 87;
-const BLASTING_PAGE: u8 = 88;
+pub const SMELTING_PAGE: u8 = 94;
+const SMOKING_PAGE: u8 = 95;
+const BLASTING_PAGE: u8 = 96;
 const SMELTING_DATA: &str = "sophisticatedbackpacks:smelting";
 
 pub fn cooking_page_kind(page: u8) -> Option<crafting::CookingKind> {
@@ -1462,6 +1465,9 @@ fn push_cooking_slot(
     let Some(raw) = slot.as_deref() else {
         return false;
     };
+    if !storage_allows(raw) {
+        return false;
+    }
     let Some(count) = amount(raw) else {
         return false;
     };
@@ -1647,7 +1653,7 @@ const ANVIL_DATA: &str = "sophisticatedbackpacks:anvil";
 
 pub fn anvil_index(page: u8) -> Option<usize> {
     page.checked_sub(ANVIL_FIRST_PAGE)
-        .filter(|&i| i < 7)
+        .filter(|&i| i < MAX_UPGRADES)
         .map(usize::from)
 }
 
@@ -1740,6 +1746,9 @@ impl Anvil {
             next.name = None;
         }
         let mut items = items.to_vec();
+        if !storage_allows(&result.result) {
+            return None;
+        }
         insert(&mut items, &result.result, |raw| {
             Some(stack_effects::limit(&item_id(raw)?, max(raw)?, base))
         })?;
@@ -2069,6 +2078,10 @@ pub(super) fn insert(
     insert_matching(slots, raw, same_item, max)
 }
 
+fn storage_allows(raw: &[u8]) -> bool {
+    item_id(raw).is_some_and(|id| storage_config::allows(&id))
+}
+
 fn insert_matching(
     slots: &mut [Stack],
     raw: &[u8],
@@ -2137,6 +2150,9 @@ impl Plan {
             debit(next.get_mut(slot)?, count)?;
         }
         for output in self.outputs {
+            if !storage_allows(&output) {
+                return None;
+            }
             insert_matching(&mut next, &output, &matches, &max)?;
         }
         Some(next)
@@ -2757,7 +2773,7 @@ fn advance_cooking(bag: &mut Bag, ticks: u32, max: impl Fn(&[u8]) -> Option<u32>
     }
     let excess = ticks.saturating_sub(old);
     let mut items = bag.items.clone();
-    if insert(&mut items, &job.result, max).is_none() {
+    if !storage_allows(&job.result) || insert(&mut items, &job.result, max).is_none() {
         let burned = burn_idle_fuel(&mut bag.cooking, excess);
         return (old != 0 || burned, 0);
     }

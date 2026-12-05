@@ -736,6 +736,20 @@ mod layout {
             4 * size_of::<usize>()
         );
         assert_eq!(size_of::<GroundEntitiesV1>(), 5 * size_of::<usize>());
+        assert_eq!(offset_of!(JournaledGroundTakeV1Archive, base), 0);
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Archive, compare_archive),
+            size_of::<JournaledGroundTakeV1>()
+        );
+        assert_eq!(
+            size_of::<JournaledGroundTakeV1Archive>(),
+            size_of::<JournaledGroundTakeV1>() + size_of::<usize>()
+        );
+        assert_eq!(offset_of!(JournaledGroundTakeV1Experience, base), 0);
+        assert_eq!(
+            offset_of!(JournaledGroundTakeV1Experience, compare_experience),
+            size_of::<JournaledGroundTakeV1Archive>()
+        );
         assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
         assert_eq!(
             offset_of!(FluidWorldV1Registry, registry_id),
@@ -1748,6 +1762,8 @@ pub struct BlockWorldV1 {
         *const ContentEntityEdit,
         usize,
     ) -> bool,
+    /// Minimum build Y of the live dimension; i32::MIN for an invalid world.
+    pub min_y: unsafe extern "C" fn(WorldRef) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -1885,7 +1901,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, place_block_item_journaled) + size_of::<usize>()
+            offset_of!(BlockWorldV1, min_y) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -1917,6 +1933,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, compare_native_sign_line), 640);
         assert_eq!(offset_of!(BlockWorldV1, place_block_item), 648);
         assert_eq!(offset_of!(BlockWorldV1, place_block_item_journaled), 656);
+        assert_eq!(offset_of!(BlockWorldV1, min_y), 664);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -3381,6 +3398,24 @@ pub struct JournaledGroundTakeV1 {
     /// Debit one item from the exact entity stack and credit a registered
     /// saved-data key whose current stack equals the destination preimage.
     pub take_one: unsafe extern "C" fn(EntityRef, u64, Str, Str) -> bool,
+}
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1Archive {
+    pub base: JournaledGroundTakeV1,
+    /// Debit an exact count from a saved item stack and journal the opaque
+    /// archive preimage and replacement alongside the entity. The mod accounts
+    /// for the credited items inside its archive.
+    pub compare_archive: unsafe extern "C" fn(EntityRef, u64, Str, u32, Str, Str) -> bool,
+}
+
+#[repr(C)]
+pub struct JournaledGroundTakeV1Experience {
+    pub base: JournaledGroundTakeV1Archive,
+    /// Debit an exact amount of experience and journal an opaque archive credit.
+    /// The remainder must fit in one vanilla orb record.
+    pub compare_experience:
+        unsafe extern "C" fn(EntityRef, u64, ExperienceOrbSnapshot, u64, Str, Str) -> bool,
 }
 
 /// Longest saved stack the host accepts.

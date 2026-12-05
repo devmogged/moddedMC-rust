@@ -583,6 +583,7 @@ pub enum WorldExtension {
     NativeSignLines,
     PlaceBlockItem,
     JournaledBlockItemPlacement,
+    DimensionMinimumY,
 }
 
 /// The world's current Minecraft difficulty.
@@ -828,6 +829,10 @@ impl WorldExtension {
             Self::JournaledBlockItemPlacement => (
                 std::mem::offset_of!(abi::BlockWorldV1, place_block_item_journaled),
                 "moddedmc:block_world.place_block_item_journaled",
+            ),
+            Self::DimensionMinimumY => (
+                std::mem::offset_of!(abi::BlockWorldV1, min_y),
+                "moddedmc:block_world.min_y",
             ),
             Self::MobWorldQueries => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
@@ -1752,6 +1757,16 @@ impl World<'_> {
         // SAFETY: the versioned entry is present, and the host returns a static name.
         let name = unsafe { ((&raw const (*self.api.ptr).dimension_id).read())(self.raw).str() };
         (!name.is_empty()).then_some(name)
+    }
+
+    /// Minimum build Y, including non-vanilla dimension configurations.
+    pub fn min_y(self) -> Option<i32> {
+        if !WorldExtension::DimensionMinimumY.available(self.api) {
+            return None;
+        }
+        // SAFETY: the appended entry exists and the world is borrowed.
+        let y = unsafe { ((&raw const (*self.api.ptr).min_y).read())(self.raw) };
+        (y != i32::MIN).then_some(y)
     }
 
     pub fn read(self, positions: &[Pos], states: &mut [u32]) -> bool {
