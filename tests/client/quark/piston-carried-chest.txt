@@ -1,0 +1,45 @@
+# Quark's moving chest uses the normal chest renderer and keeps its menu after restart.
+seed 12345
+area 124 147 124 138 157 138
+gamerules deterministic
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+start
+cmd time set noon
+cmd fill 124 150 124 138 157 138 minecraft:air
+cmd fill 124 149 124 138 149 138 minecraft:smooth_stone
+cmd setblock 130 150 130 minecraft:sticky_piston[facing=east]
+cmd setblock 131 150 130 minecraft:chest[facing=north,type=single]{CustomName:"Carried supplies",Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7}]}
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[132.5,150,127.6],"yaw":18.5,"pitch":20}
+client wait_chunks
+client screenshot {"name":"chest-before-push","hide_hud":true}
+cmd setblock 129 150 130 minecraft:redstone_block
+tick 1
+cmd execute if block 132 150 130 minecraft:moving_piston
+expect ^Test passed
+client screenshot {"name":"chest-during-push","hide_hud":true}
+client disconnect
+restart
+tick 8
+cmd execute if block 132 150 130 minecraft:chest[facing=north,type=single]
+expect ^Test passed
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[132.5,150,127.6],"yaw":0,"pitch":25}
+client wait_chunks
+client screenshot {"name":"chest-after-restart","hide_hud":true}
+client look_at {"pos":[132.5,150.5,130.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[132,150,130]}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Carried supplies"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client screenshot {"name":"carried-chest-inventory"}
+client close_screen
+client disconnect
+stop
