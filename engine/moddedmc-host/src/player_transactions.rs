@@ -2458,7 +2458,14 @@ unsafe extern "C" fn compare_staged_actor_pair(
     {
         return false;
     }
-    spawn_from_player(&world, player, &[edit], || Some(vec![first, second]), Some(hands)).is_some()
+    spawn_from_player(
+        &world,
+        player,
+        &[edit],
+        || Some(vec![first, second]),
+        Some(hands),
+    )
+    .is_some()
 }
 
 fn player_spawn_transfer(
