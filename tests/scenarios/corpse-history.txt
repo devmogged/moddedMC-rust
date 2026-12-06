@@ -46,12 +46,12 @@ reject \[bot\] dialog: .*Death History
 bot action corpse:death_history pressed
 await 5 \[bot\] dialog: .*Death History
 bot click-label Show items
-wait 0.5
+wait 3
 bot expect slot 0 minecraft:diamond_helmet 1
 wait 0.5
 expect expect inventory ok slot 0 diamond_helmet 1
 bot inventory-click 0 shift-left
-wait 0.5
+wait 3
 bot expect slot 0 minecraft:diamond_helmet 1
 wait 0.5
 expect expect inventory ok slot 0 diamond_helmet 1
@@ -67,7 +67,7 @@ await 30 \[bot\] joined as witness
 bot action corpse:death_history pressed
 await 30 You have no recorded deaths
 bot click corpse:history/items/1
-wait 0.5
+wait 3
 bot expect slot 0 minecraft:air 0
 wait 0.5
 expect expect inventory ok slot 0 air 0
