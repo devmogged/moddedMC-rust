@@ -34,6 +34,34 @@ mod extension_tests {
     use super::*;
 
     #[test]
+    fn active_entity_tick_end_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::ContentV1, on_active_entity_tick_end),
+        };
+        let world = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: 0,
+        };
+        assert!(
+            Content(api, world)
+                .require_active_entity_tick_end()
+                .is_err()
+        );
+        assert!(
+            Content(
+                InterfacePrefix {
+                    size: size_of::<abi::ContentV1>(),
+                    ..api
+                },
+                world,
+            )
+            .require_active_entity_tick_end()
+            .is_ok()
+        );
+    }
+
+    #[test]
     fn beacon_color_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -521,6 +549,8 @@ pub struct Placement<'a> {
 
 pub type Place = fn(Placement<'_>) -> Option<u32>;
 pub type Tick = fn(World<'_>, u64, &[ContentEvent]);
+/// Receives the completed overworld game time, position, live state and incarnation.
+pub type ActiveEntityTickEnd = fn(World<'_>, i64, Pos, u32, u64);
 pub type RandomTick = fn(World<'_>, Pos, u32);
 /// Read live world data and return an analog strength (0 to 15). Do not mutate the world.
 pub type ComparatorOutput = fn(World<'_>, Pos, u32) -> u8;
@@ -545,6 +575,9 @@ pub enum NativeBlockLootResult {
 }
 
 pub type NativeBlockLoot = fn(NativeBlockDrop<'_>) -> NativeBlockLootResult;
+
+/// Return replacement stacks for one rolled drop, or None to keep the original.
+pub type ContentBlockLoot = fn(NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>>;
 /// A synchronous shape update. The direction points from this block to its neighbor.
 pub struct NeighborShape<'a> {
     pub world: World<'a>,
@@ -659,6 +692,8 @@ pub enum WorldExtension {
     Random,
     SupportFaces,
     HarvestReplant,
+    RandomDistributions,
+    OutlineWithFluids,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -905,6 +940,10 @@ impl WorldExtension {
                 std::mem::offset_of!(abi::BlockWorldV1, update_comparator_output),
                 "moddedmc:block_world.update_comparator_output",
             ),
+            Self::OutlineWithFluids => (
+                std::mem::offset_of!(abi::BlockWorldV1, outline_with_fluids),
+                "moddedmc:block_world.outline_with_fluids",
+            ),
             Self::Outline => (
                 std::mem::offset_of!(abi::BlockWorldV1, outline),
                 "moddedmc:block_world.outline",
@@ -932,6 +971,10 @@ impl WorldExtension {
             Self::Random => (
                 std::mem::offset_of!(abi::BlockWorldV1, random_double),
                 "moddedmc:block_world.random_double",
+            ),
+            Self::RandomDistributions => (
+                std::mem::offset_of!(abi::BlockWorldV1, random_gaussian),
+                "moddedmc:block_world.random_gaussian",
             ),
             Self::DimensionMinimumY => (
                 std::mem::offset_of!(abi::BlockWorldV1, min_y),
@@ -978,9 +1021,11 @@ pub struct BlockMaterial<'a> {
 
 static WORLD_TABLE: OnceLock<InterfacePrefix<abi::BlockWorldV1>> = OnceLock::new();
 static TICK: OnceLock<Tick> = OnceLock::new();
+static ACTIVE_ENTITY_TICK_END: OnceLock<ActiveEntityTickEnd> = OnceLock::new();
 static RANDOM_TICK: OnceLock<RandomTick> = OnceLock::new();
 static COMPARATOR_OUTPUT: OnceLock<ComparatorOutput> = OnceLock::new();
 static REPLACED: OnceLock<Replaced> = OnceLock::new();
+static CONTENT_BLOCK_LOOT: OnceLock<ContentBlockLoot> = OnceLock::new();
 static NATIVE_BLOCK_LOOT: OnceLock<NativeBlockLoot> = OnceLock::new();
 static NEIGHBOR_SHAPE: OnceLock<ShapeUpdate> = OnceLock::new();
 static CAN_SURVIVE: OnceLock<CanSurvive> = OnceLock::new();
@@ -1039,6 +1084,20 @@ unsafe extern "C" fn random_tick(raw: abi::WorldRef, pos: Pos, state: u32) {
     });
 }
 
+unsafe extern "C" fn active_entity_tick_end(
+    raw: abi::WorldRef,
+    game_time: i64,
+    pos: Pos,
+    state: u32,
+    incarnation: u64,
+) {
+    guard("active content entity tick end", (), || {
+        if let Some((world, callback)) = World::borrowed(raw).zip(ACTIVE_ENTITY_TICK_END.get()) {
+            callback(world, game_time, pos, state, incarnation);
+        }
+    });
+}
+
 unsafe extern "C" fn comparator_output(raw: abi::WorldRef, pos: Pos, state: u32) -> u8 {
     guard("content comparator output", 0, || {
         World::borrowed(raw)
@@ -1076,6 +1135,37 @@ unsafe extern "C" fn native_block_loot(
             }
             NativeBlockLootResult::Discard => 2,
         }
+    })
+}
+
+unsafe extern "C" fn content_block_loot(
+    raw: abi::WorldRef,
+    position: Pos,
+    state: u32,
+    block_entity: abi::Str,
+    stack: abi::Str,
+    out: abi::Sink,
+) -> bool {
+    guard("content block loot", false, || {
+        let Some((world, callback)) = World::borrowed(raw).zip(CONTENT_BLOCK_LOOT.get()) else {
+            return false;
+        };
+        // SAFETY: the host lends both inputs for this call.
+        let (entity, stack) = unsafe { (block_entity.bytes(), stack.bytes()) };
+        let Some(stacks) = callback(NativeBlockDrop {
+            world,
+            position,
+            state,
+            block_entity: (!entity.is_empty()).then_some(entity),
+            stack,
+        }) else {
+            return false;
+        };
+        for (index, stack) in stacks.iter().enumerate() {
+            // SAFETY: the host copies each replacement synchronously.
+            unsafe { (out.put)(out.ctx, index as u64, abi::Str::new(stack)) };
+        }
+        true
     })
 }
 
@@ -1394,6 +1484,52 @@ impl Content {
         })
     }
 
+    /// Require serial post-simulation ticks for active content block entities.
+    pub fn require_active_entity_tick_end(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                on_active_entity_tick_end
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_active_entity_tick_end",
+                version: 1,
+            })
+    }
+
+    /// Register one callback for the listed staged blocks. It runs once for each
+    /// still-live entity in an active chunk after a real simulation tick.
+    /// Match a fresh snapshot to the given state and incarnation before editing it.
+    pub fn on_active_entity_tick_end(
+        self,
+        reg: &mut Registry<'_>,
+        blocks: &[&str],
+        callback: ActiveEntityTickEnd,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                on_active_entity_tick_end
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ACTIVE_ENTITY_TICK_END
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the field is size checked and the registration and block ID are borrowed.
+            RegistrationError::from_code(unsafe {
+                ((&raw const (*api).on_active_entity_tick_end).read())(
+                    reg.reg,
+                    s(block),
+                    active_entity_tick_end,
+                )
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn require_random_tick(self) -> Result<(), InterfaceUnavailable> {
         if self.0.size < std::mem::offset_of!(abi::ContentV1, on_random_tick) + size_of::<usize>() {
             return Err(InterfaceUnavailable {
@@ -1452,6 +1588,33 @@ impl Content {
         // SAFETY: the table field is size checked, registration is live, and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_native_block_loot).read())(reg.reg, native_block_loot)
+        })
+    }
+
+    pub fn require_content_block_loot(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, on_content_block_loot))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_content_block_loot",
+                version: 1,
+            })
+    }
+
+    /// Replace a rolled drop from a block owned by this mod. The callback is read-only.
+    pub fn on_content_block_loot(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ContentBlockLoot,
+    ) -> Result<(), RegistrationError> {
+        self.require_content_block_loot()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        CONTENT_BLOCK_LOOT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the extension is size checked and the callback and registration are valid.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_content_block_loot).read())(reg.reg, content_block_loot)
         })
     }
 
@@ -2077,6 +2240,26 @@ impl World<'_> {
         // SAFETY: the appended entries exist and the world is borrowed.
         let value = unsafe { ((&raw const (*self.api.ptr).random_double).read())(self.raw) };
         (0.0..1.0).contains(&value).then_some(value)
+    }
+
+    /// Draw a native uniform float in [0, 1) from the world gameplay stream.
+    pub fn random_float(self) -> Option<f32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, random_float))?;
+        // SAFETY: the field is present and the world is borrowed.
+        let value = unsafe { ((&raw const (*api).random_float).read())(self.raw) };
+        (0.0..1.0).contains(&value).then_some(value)
+    }
+
+    /// Draw from the native cached standard normal sampler on the same stream.
+    pub fn random_gaussian(self) -> Option<f64> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, random_gaussian))?;
+        // SAFETY: the field is present and the world is borrowed.
+        let value = unsafe { ((&raw const (*api).random_gaussian).read())(self.raw) };
+        value.is_finite().then_some(value)
     }
 
     /// Minimum build Y, including non-vanilla dimension configurations.
@@ -3401,6 +3584,25 @@ impl World<'_> {
         // SAFETY: size-checked field, borrowed world and writable output.
         unsafe {
             ((&raw const (*api).outline).read())(
+                self.raw,
+                abi::Vec3(from),
+                abi::Vec3(to),
+                &raw mut out,
+            )
+        }
+        .then_some(out)
+    }
+
+    /// First block outline or nonempty fluid shape hit, or the miss endpoint.
+    /// None means invalid input or an unloaded cell along the trace.
+    pub fn outline_with_fluids(self, from: [f64; 3], to: [f64; 3]) -> Option<abi::OutlineHit> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, outline_with_fluids))?;
+        let mut out = abi::OutlineHit::default();
+        // SAFETY: size-checked field, borrowed world and writable output.
+        unsafe {
+            ((&raw const (*api).outline_with_fluids).read())(
                 self.raw,
                 abi::Vec3(from),
                 abi::Vec3(to),

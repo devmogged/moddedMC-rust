@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 
+from prepare_presentation import equipment_assets, item_assets, status_and_banner_assets
+
 ROOT = Path(__file__).resolve().parent
 SHA1 = "aed63d2119d26ca6d6a7b8a77de033217a4cb3e1"
 
@@ -336,6 +338,9 @@ def main(jar, profiles=None):
     resources = {}
     with ZipFile(jar) as archive:
         pavise_assets(archive, output)
+        item_assets(archive, output, known)
+        status_and_banner_assets(archive, output)
+        equipment_assets(archive, output)
         for entry in archive.namelist():
             if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item|banner_pattern|tags/banner_pattern|damage_type|tags/damage_type)/[a-z0-9_/]+\.json", entry):
                 continue

@@ -1,0 +1,29 @@
+# Use the same dimension and seed as the worldgen restart fixture.
+mods target/mods/port-chunky.mmc
+datapack mods/chunky/tests/datapack-worldgen chunky-worldgen
+start
+expect moddedmc: loaded port-chunky
+cmd datapack enable "file/chunky-worldgen" last
+await 10 Loaded datapack 'chunky-worldgen'
+stop
+start
+cmd execute in chunky_test:marker_world run chunky radius 32
+cmd execute in chunky_test:marker_world run chunky pattern spiral
+await 5 Pattern for chunky_test:marker_world: spiral
+cmd execute in chunky_test:marker_world run chunky limit 1
+await 5 Rate limit for chunky_test:marker_world: 1 chunks/s
+cmd execute in chunky_test:marker_world run chunky start
+await 10 Task started for chunky_test:marker_world
+cmd execute in chunky_test:marker_world run chunky pause
+await 5 Task paused for chunky_test:marker_world
+stop
+start
+cmd execute in chunky_test:marker_world run chunky progress
+await 5 Saved task for chunky_test:marker_world.*Rate limit: 1 chunks/s
+cmd execute in chunky_test:marker_world run chunky continue
+await 5 Task continuing for chunky_test:marker_world
+cmd execute in chunky_test:marker_world run chunky limit 0
+await 5 Rate limit disabled for chunky_test:marker_world
+await 30 Task finished for chunky_test:marker_world. Processed: 25 chunks
+reject (?i)panicked|\[bot\] error:
+stop

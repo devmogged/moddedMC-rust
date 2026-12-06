@@ -11,6 +11,7 @@ class MobModelsTest {
               "version":1,"coordinates":"citadel_model_pixels_radians","texture_size":[64,64],
               "textures":["example:textures/entity/base.png","example:textures/entity/variant.png"],
               "variant_textures":{"meep":"example:textures/entity/variant.png"},"scale":0.8,
+              "overlay_textures":{"markings":"example:textures/entity/variant.png"},
               "parts":[
                 {"name":"root","pivot":[0,24,0],"rotation":[0,0,0],"cubes":[]},
                 {"name":"head","parent":"root","pivot":[0,-4,0],"rotation":[0.25,0,0],
@@ -28,8 +29,9 @@ class MobModelsTest {
         var model = definition.model();
         var head = model.root().getChild("root").getChild("head");
         assertEquals(Identifier.parse("example:textures/entity/variant.png"), definition.variants().get("meep"));
+        assertEquals(Identifier.parse("example:textures/entity/variant.png"), definition.overlays().get("markings"));
         assertEquals(0.8f, definition.scale());
-        var bite = new MobModels.Frame(definition, definition.texture(), "bite", 5, 0, 0, 0, 0, false,
+        var bite = new MobModels.Frame(definition, definition.texture(), null, "bite", 5, 0, 0, 0, 0, false,
                 Identifier.parse("example:mob"), "");
         model.setupAnim(bite);
         assertEquals(1.25f, head.xRot, 0.0001f);
@@ -38,20 +40,20 @@ class MobModelsTest {
         assertEquals(10, sample.duration());
         assertEquals(0.5f, sample.progress());
         assertEquals(0f, sample.keyframeProgress());
-        var midpoint = new MobModels.Frame(definition, definition.texture(), "bite", 7.5f, 0, 0, 0, 0, false,
+        var midpoint = new MobModels.Frame(definition, definition.texture(), null, "bite", 7.5f, 0, 0, 0, 0, false,
                 Identifier.parse("example:mob"), "");
         model.setupAnim(midpoint);
         assertEquals(0.25f + (1f - (float)Math.sin(Math.PI / 4)), head.xRot, 0.0001f);
         assertEquals(1, model.animationSample(midpoint).index());
         assertEquals(0.5f, model.animationSample(midpoint).keyframeProgress());
-        var ended = new MobModels.Frame(definition, definition.texture(), "bite", 10, 0, 0, 0, 0, false,
+        var ended = new MobModels.Frame(definition, definition.texture(), null, "bite", 10, 0, 0, 0, 0, false,
                 Identifier.parse("example:mob"), "");
         model.setupAnim(ended);
         assertEquals(0.25f, head.xRot, 0.0001f);
         assertEquals(-1, model.animationSample(ended).index());
         assertEquals(1f, model.animationSample(ended).progress());
         assertNull(model.animationSample(ended).keyframeProgress());
-        var idle = new MobModels.Frame(definition, definition.texture(), "", 0, 0, 0, 0, 0, false,
+        var idle = new MobModels.Frame(definition, definition.texture(), null, "", 0, 0, 0, 0, 0, false,
                 Identifier.parse("example:mob"), "");
         model.setupAnim(idle);
         assertEquals(0.25f, head.xRot, 0.0001f);
@@ -70,12 +72,12 @@ class MobModelsTest {
         var head = model.root().getChild("root").getChild("head");
         var kind = Identifier.parse("example:mob");
 
-        model.setupAnim(new MobModels.Frame(definition, definition.texture(), "rest", 25_000, 0, 0, 0, 0,
+        model.setupAnim(new MobModels.Frame(definition, definition.texture(), null, "rest", 25_000, 0, 0, 0, 0,
                 false, kind, "bare"));
         assertEquals(1.25f, head.xRot, 0.0001f);
         assertFalse(head.visible);
 
-        model.setupAnim(new MobModels.Frame(definition, definition.texture(), "", 0, 0, 0, 0, 0,
+        model.setupAnim(new MobModels.Frame(definition, definition.texture(), null, "", 0, 0, 0, 0, 0,
                 false, kind, ""));
         assertEquals(0.25f, head.xRot, 0.0001f);
         assertTrue(head.visible);
@@ -87,6 +89,9 @@ class MobModelsTest {
         assertThrows(IllegalArgumentException.class, () -> MobModels.parse(JsonParser.parseString(
                 MODEL.replace("\"meep\":\"example:textures/entity/variant.png\"",
                         "\"meep\":\"example:textures/entity/missing.png\"")).getAsJsonObject()));
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(JsonParser.parseString(
+                MODEL.replace("\"markings\":\"example:textures/entity/variant.png\"",
+                        "\"markings\":\"example:textures/entity/missing.png\"")).getAsJsonObject()));
     }
 
     @Test void interpolatesPartScaleAndRestoresItAfterTheClip() {
@@ -103,19 +108,19 @@ class MobModelsTest {
         var head = root.getChild("head");
         var kind = Identifier.parse("example:mob");
 
-        model.setupAnim(new MobModels.Frame(definition, definition.texture(), "bite", 5, 0, 0, 0, 0,
+        model.setupAnim(new MobModels.Frame(definition, definition.texture(), null, "bite", 5, 0, 0, 0, 0,
                 false, kind, ""));
         assertEquals(0f, head.xScale);
         assertEquals(2f, head.yScale);
         assertEquals(1f, head.zScale);
         assertEquals(1f, root.yScale);
 
-        model.setupAnim(new MobModels.Frame(definition, definition.texture(), "bite", 7.5f, 0, 0, 0, 0,
+        model.setupAnim(new MobModels.Frame(definition, definition.texture(), null, "bite", 7.5f, 0, 0, 0, 0,
                 false, kind, ""));
         assertEquals(0.70710677f, head.xScale, 0.0001f);
         assertEquals(1.2928932f, head.yScale, 0.0001f);
 
-        model.setupAnim(new MobModels.Frame(definition, definition.texture(), "", 0, 0, 0, 0, 0,
+        model.setupAnim(new MobModels.Frame(definition, definition.texture(), null, "", 0, 0, 0, 0, 0,
                 false, kind, ""));
         assertEquals(1f, head.xScale);
         assertEquals(1f, head.yScale);

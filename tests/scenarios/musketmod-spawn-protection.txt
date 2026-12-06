@@ -1,0 +1,35 @@
+# A tagged pane survives a non-operator shot at spawn and breaks for an operator.
+mods target\mods\musketmod.mmc
+start
+botstart spawn_operator
+await 15 \[bot\] joined as spawn_operator
+cmd op spawn_operator
+bot quit
+botstart spawn_shooter
+wait 3
+cmd tp spawn_shooter 1024.5 101 1024.5 0 0
+wait 3
+cmd fill 1020 101 1020 1030 106 1034 minecraft:air
+cmd fill 1020 100 1020 1030 100 1034 minecraft:stone
+cmd setworldspawn 1024 101 1024
+cmd setblock 1024 102 1027 minecraft:glass_pane
+cmd gamemode survival spawn_shooter
+cmd item replace entity spawn_shooter hotbar.0 with musketmod:musket_with_scope
+cmd item replace entity spawn_shooter weapon.offhand with musketmod:cartridge 2
+bot hotbar 0
+wait 1
+bot look 0 0
+bot use-item main
+await-cmd 5 following entity data: \[B; 1B\] && data get entity spawn_shooter Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use-item main
+await-cmd 5 following entity data: 1$ && data get entity spawn_shooter Inventory[{Slot:0b}].components."minecraft:damage"
+wait 1
+await-cmd 5 Test passed && execute if block 1024 102 1027 minecraft:glass_pane
+cmd op spawn_shooter
+bot use-item main
+await-cmd 5 following entity data: \[B; 1B\] && data get entity spawn_shooter Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use-item main
+await-cmd 5 Test passed && execute if block 1024 102 1027 minecraft:air
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

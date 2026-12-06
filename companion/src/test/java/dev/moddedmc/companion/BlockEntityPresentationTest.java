@@ -31,6 +31,28 @@ class BlockEntityPresentationTest {
     }
 
     @Test
+    void decodesBoundedResidentAppearance() {
+        var resident = """
+                {"type":"minecraft:plains","profession":"minecraft:librarian",
+                 "baby":true,"zombified":false}
+                """;
+        var data = VALID.replace("\"progress\":3", "\"residents\":[" + resident + "]");
+        var appearance = decode(data).residents().getFirst();
+        assertEquals("minecraft:librarian", appearance.profession().toString());
+        assertTrue(appearance.baby());
+        assertFalse(appearance.zombified());
+        assertNull(decode(VALID.replace("\"progress\":3",
+                "\"residents\":[" + resident + "," + resident + "," + resident + "]")));
+    }
+
+    @Test
+    void readsCropAgeOnlyWhenPresent() {
+        assertNull(decode(VALID).cropAge());
+        assertEquals(3, decode(VALID.replace("progress", "crop_age")).cropAge());
+        assertNull(decode(VALID.replace("\"progress\":3", "\"crop_age\":-1")));
+    }
+
+    @Test
     void decodesSignAppearanceWithoutAnItemDisplay() {
         var snapshot = """
                 {"version":1,"x":1,"y":2,"z":3,"kind":"example:sign",

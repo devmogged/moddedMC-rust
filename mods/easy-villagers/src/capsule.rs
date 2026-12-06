@@ -98,9 +98,42 @@ pub fn encode_item(mob: &[u8]) -> Result<Vec<u8>, Error> {
         (COMPONENT.into(), custom),
         ("minecraft:max_stack_size".into(), Value::Int(1)),
     ]);
-    if let Some(name) = parse(mob)?.remove(ENTITY_NAME) {
+    let mut appearance = parse(mob)?;
+    if let Some(name) = appearance.remove(ENTITY_NAME) {
         components.insert(ITEM_NAME.into(), name);
     }
+    let data = appearance
+        .get("VillagerData")
+        .and_then(|value| compound(value).ok());
+    let appearance_id = |key, fallback| match data.and_then(|data| data.get(key)) {
+        Some(Value::String(id)) if id.len() <= 128 => Value::String(id.clone()),
+        _ => Value::String(String::from(fallback)),
+    };
+    let level = match data.and_then(|data| data.get("level")) {
+        Some(Value::Int(level)) => (*level).clamp(1, 5),
+        _ => 1,
+    };
+    let baby = matches!(appearance.get("Age"), Some(Value::Int(age)) if *age < 0);
+    components.insert(
+        "minecraft:custom_model_data".into(),
+        Value::Compound(Compound::from([
+            (
+                "flags".into(),
+                Value::List(vec![Value::Byte(i8::from(baby))]),
+            ),
+            (
+                "floats".into(),
+                Value::List(vec![Value::Float(level as f32)]),
+            ),
+            (
+                "strings".into(),
+                Value::List(vec![
+                    appearance_id("type", "minecraft:plains"),
+                    appearance_id("profession", "minecraft:none"),
+                ]),
+            ),
+        ])),
+    );
     let item = Compound::from([
         ("id".into(), Value::String(ITEM.into())),
         ("count".into(), Value::Int(1)),

@@ -1547,3 +1547,7 @@ refunds. Already completed refund intent is untouched. Unload alone is
 not proof of destruction; recording this event with an unloaded or
 contended yard, and crash-atomic destruction plus yard cancellation, still
 require a host-level durable removal record.
+
+### Hold and cannon display
+
+Cargo holds advertise their managed layouts to the companion. While aiming, a seated helm or gunner receives a private broadside line with the count of ready cannons. Check the line from both roles, dismount while it is visible, and verify that ordinary cargo transfers still round-trip. The original ammunition picker, cannon view and heraldry rendering still have open parity work.

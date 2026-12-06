@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 pub const AIM: &str = "smallships:aim_cannon";
 pub const FIRE: &str = "smallships:fire_cannon";
 const POWDER: &str = "smallships:fine_grain_powder";
+pub(super) static PRESENTATION: std::sync::OnceLock<
+    moddedmc_api::client_presentation::Presentation,
+> = std::sync::OnceLock::new();
 
 #[derive(Clone, Copy)]
 pub struct Pointer {
@@ -202,6 +205,23 @@ pub fn act(
             } else {
                 Aim::from_look(hull.yaw.into(), view.yaw.into(), view.pitch.into(), right)?
             };
+            let slots = ammo::firing_slots(right, control.manned, control.station, control.driver);
+            if let (Some(presentation), Some(viewer), Some(now)) =
+                (PRESENTATION.get(), player.as_player(), world.game_time())
+            {
+                let ready = data.ready_mounts(slots, now).count();
+                let side = if control.station.map_or(right, |slot| slot.is_multiple_of(2)) {
+                    "Starboard"
+                } else {
+                    "Port"
+                };
+                presentation.set_mount_hint(
+                    &viewer,
+                    vehicle,
+                    8,
+                    &format!("{side} cannons   {ready} ready"),
+                );
+            }
             if data.set_aim(right, control.station, angles)?
                 && !actor.set_data(CANNON_DATA, &fastnbt::to_bytes(&data).ok()?)
             {

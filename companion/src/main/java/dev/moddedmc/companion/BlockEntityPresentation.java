@@ -3,7 +3,9 @@ package dev.moddedmc.companion;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,26 +20,44 @@ import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.sprite.SpriteId;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.Display.BlockDisplay;
 import net.minecraft.world.entity.Display.ItemDisplay;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.zombie.ZombieVillager;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerData;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.storage.TagValueInput;
 
-/** Client-only item models for public block entity snapshots. */
+/** Client-only models for public block entity snapshots. */
 public final class BlockEntityPresentation {
     private static final int MAX_PACKET = 8192;
-    private static final Map<BlockPos, ItemDisplay> DISPLAYS = new HashMap<>();
+    private static final Map<BlockPos, View> DISPLAYS = new HashMap<>();
     private static final Map<BlockPos, SignStyle> SIGNS = new ConcurrentHashMap<>();
     private static ClientLevel level;
     private static int nextId = -1;
 
-    public record SignStyle(Identifier sprite, Identifier editor, float textBrightness) {}
+    record Resident(Identifier type, Identifier profession, boolean baby, boolean zombified) {}
+    record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge, List<Resident> residents, SignStyle sign) {}
+    private record View(State state, List<Entity> displays) {}
 
-    record State(BlockPos pos, Identifier kind, Identifier itemModel, SignStyle sign) {}
+    public record SignStyle(Identifier sprite, Identifier editor, float textBrightness) {}
 
     public static SignStyle sign(BlockPos pos) {
         return SIGNS.get(pos);
@@ -62,27 +82,41 @@ public final class BlockEntityPresentation {
             if (!Companion.negotiated() || level == null) return;
             var state = decode(packet.bytes());
             if (state == null) return;
+            var pos = state.pos();
             var sign = state.sign();
             boolean loaded = level.hasChunk(state.pos().getX() >> 4, state.pos().getZ() >> 4);
             var before = sign == null || !loaded ? SIGNS.remove(state.pos()) : SIGNS.put(state.pos(), sign);
             if (loaded && !Objects.equals(before, sign)) {
-                var pos = state.pos();
                 level.setSectionDirtyWithNeighbors(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4);
             }
-            var previous = DISPLAYS.remove(state.pos());
-            if (previous != null) previous.discard();
-            if (state.itemModel() == null || !loaded) return;
-            var display = new PresentationDisplay(level);
-            // Server entities use positive IDs. Keep visual-only entities out of that namespace.
-            while (level.getEntity(nextId) != null) nextId--;
-            display.setId(nextId--);
-            var stack = new ItemStack(Items.PAPER);
-            stack.set(DataComponents.ITEM_MODEL, state.itemModel());
-            display.getSlot(0).set(stack);
-            display.snapTo(state.pos().getX() + 0.5, state.pos().getY() + 1.25, state.pos().getZ() + 0.5);
-            display.setOldPosAndRot();
-            level.addEntity(display);
-            DISPLAYS.put(state.pos(), display);
+            var previous = DISPLAYS.get(pos);
+            if (previous != null) {
+                if (previous.state().equals(state)) return;
+                previous.displays().forEach(Entity::discard);
+                DISPLAYS.remove(pos);
+            }
+            if (!loaded) return;
+            var visuals = new ArrayList<Entity>(3);
+            var crop = cropState(state);
+            if (crop != null) {
+                var display = new PresentationCrop(level, crop);
+                add(display, pos, 0.5, 1.0, 0.28);
+                visuals.add(display);
+            } else if (state.itemModel() != null) {
+                var display = new PresentationDisplay(level);
+                var stack = new ItemStack(Items.PAPER);
+                stack.set(DataComponents.ITEM_MODEL, state.itemModel());
+                display.getSlot(0).set(stack);
+                add(display, pos, 0.5, state.residents().isEmpty() ? 1.25 : 1.85, 0.5);
+                visuals.add(display);
+            }
+            for (int index = 0; index < state.residents().size(); index++) {
+                var visual = renderResident(state.residents().get(index));
+                double x = state.residents().size() == 1 ? 0.5 : 0.28 + index * 0.44;
+                add(visual, pos, crop == null ? x : 0.26, 1.0, 0.5);
+                visuals.add(visual);
+            }
+            if (!visuals.isEmpty()) DISPLAYS.put(pos, new View(state, visuals));
         });
         ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
             if (world != level) return;
@@ -90,7 +124,7 @@ public final class BlockEntityPresentation {
             DISPLAYS.entrySet().removeIf(entry -> {
                 var pos = entry.getKey();
                 if (pos.getX() >> 4 != chunk.getPos().x() || pos.getZ() >> 4 != chunk.getPos().z()) return false;
-                entry.getValue().discard();
+                entry.getValue().displays().forEach(Entity::discard);
                 return true;
             });
         });
@@ -106,11 +140,97 @@ public final class BlockEntityPresentation {
     }
 
     private static void clear() {
-        DISPLAYS.values().forEach(ItemDisplay::discard);
+        DISPLAYS.values().forEach(view -> view.displays().forEach(Entity::discard));
         DISPLAYS.clear();
         SIGNS.clear();
         level = null;
         nextId = -1;
+    }
+
+    private static void add(Entity visual, BlockPos pos, double x, double y, double z) {
+        // Server entities use positive IDs. Keep visual-only entities out of that namespace.
+        while (level.getEntity(nextId) != null) nextId--;
+        visual.setId(nextId--);
+        visual.snapTo(pos.getX() + x, pos.getY() + y, pos.getZ() + z);
+        visual.setOldPosAndRot();
+        level.addEntity(visual);
+    }
+
+    private static BlockState cropState(State state) {
+        if (state.cropAge() == null || state.itemModel() == null
+                || !(BuiltInRegistries.ITEM.getValue(state.itemModel()) instanceof BlockItem seed)) return null;
+        var crop = seed.getBlock().defaultBlockState();
+        for (var property : crop.getProperties()) {
+            if (property instanceof IntegerProperty age && "age".equals(age.getName())
+                    && age.getPossibleValues().contains(state.cropAge())) return crop.setValue(age, state.cropAge());
+        }
+        return null;
+    }
+
+    private static LivingEntity renderResident(Resident state) {
+        var fallback = Villager.createDefaultVillagerData();
+        var registries = level.registryAccess();
+        var type = registries.lookupOrThrow(Registries.VILLAGER_TYPE).get(state.type()).orElse(null);
+        var profession = registries.lookupOrThrow(Registries.VILLAGER_PROFESSION)
+                .get(state.profession()).orElse(null);
+        var data = new VillagerData(type == null ? fallback.type() : type,
+                profession == null ? fallback.profession() : profession, 1);
+        LivingEntity visual;
+        if (state.zombified()) {
+            var zombie = new PresentationZombie(level);
+            zombie.setVillagerData(data);
+            zombie.setBaby(state.baby());
+            visual = zombie;
+        } else {
+            var villager = new PresentationVillager(level);
+            villager.setVillagerData(data);
+            villager.setBaby(state.baby());
+            visual = villager;
+        }
+        var scale = visual.getAttribute(Attributes.SCALE);
+        if (scale != null) scale.setBaseValue(0.4);
+        visual.refreshDimensions();
+        visual.setSilent(true);
+        return visual;
+    }
+
+    private static final class PresentationVillager extends Villager {
+        PresentationVillager(ClientLevel level) { super(EntityTypes.VILLAGER, level); }
+
+        @Override public boolean isPickable() { return false; }
+        @Override public boolean isPushable() { return false; }
+        @Override public boolean canCollideWith(Entity entity) { return false; }
+        @Override public boolean canBeCollidedWith(Entity entity) { return false; }
+        @Override public void tick() { setYHeadRot((float) Math.sin(tickCount * 0.05) * 20); }
+    }
+
+    private static final class PresentationZombie extends ZombieVillager {
+        PresentationZombie(ClientLevel level) { super(EntityTypes.ZOMBIE_VILLAGER, level); }
+
+        @Override public boolean isPickable() { return false; }
+        @Override public boolean isPushable() { return false; }
+        @Override public boolean canCollideWith(Entity entity) { return false; }
+        @Override public boolean canBeCollidedWith(Entity entity) { return false; }
+        @Override public void tick() { setYHeadRot((float) Math.sin(tickCount * 0.05) * 20); }
+    }
+
+    private static final class PresentationCrop extends BlockDisplay {
+        PresentationCrop(ClientLevel level, BlockState crop) {
+            super(EntityTypes.BLOCK_DISPLAY, level);
+            var data = new CompoundTag();
+            data.put("block_state", NbtUtils.writeBlockState(crop));
+            var transform = new CompoundTag();
+            var scale = new net.minecraft.nbt.ListTag();
+            for (int axis = 0; axis < 3; axis++) scale.add(net.minecraft.nbt.FloatTag.valueOf(0.52f));
+            transform.put("scale", scale);
+            data.put("transformation", transform);
+            readAdditionalSaveData(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), data));
+        }
+
+        @Override public boolean isPickable() { return false; }
+        @Override public boolean shouldRenderAtSqrDistance(double distance) {
+            return distance <= 130.0 * 130.0;
+        }
     }
 
     private static final class PresentationDisplay extends ItemDisplay {
@@ -136,10 +256,27 @@ public final class BlockEntityPresentation {
             var kind = identifier(data.get("kind"));
             if (kind == null) return null;
             var snapshot = data.get("snapshot");
-            if (snapshot.isJsonNull()) return new State(pos, kind, null, null);
-            var value = snapshot.getAsJsonObject();
-            var model = value.get("item_model");
-            var rawSign = value.get("sign");
+            if (snapshot.isJsonNull()) return new State(pos, kind, null, null, List.of(), null);
+            var fields = snapshot.getAsJsonObject();
+            var model = fields.get("item_model");
+            var ageField = fields.get("crop_age");
+            Integer age = ageField == null || ageField.isJsonNull() ? null : integer(ageField);
+            if (age != null && age < 0) return null;
+            var residents = new ArrayList<Resident>(2);
+            var images = fields.get("residents");
+            if (images != null) {
+                var entries = images.getAsJsonArray();
+                if (entries.size() > 2) return null;
+                for (var entry : entries) {
+                    var resident = entry.getAsJsonObject();
+                    var type = identifier(resident.get("type"));
+                    var profession = identifier(resident.get("profession"));
+                    if (type == null || profession == null) return null;
+                    residents.add(new Resident(type, profession,
+                            bool(resident.get("baby")), bool(resident.get("zombified"))));
+                }
+            }
+            var rawSign = fields.get("sign");
             SignStyle sign = null;
             if (rawSign != null && rawSign.isJsonObject()) {
                 var style = rawSign.getAsJsonObject();
@@ -151,10 +288,16 @@ public final class BlockEntityPresentation {
                     sign = new SignStyle(sprite, editor, brightness);
                 }
             }
-            return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model), sign);
+            return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model),
+                    age, List.copyOf(residents), sign);
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    private static boolean bool(JsonElement value) {
+        if (!value.getAsJsonPrimitive().isBoolean()) throw new IllegalArgumentException();
+        return value.getAsBoolean();
     }
 
     private static int integer(JsonElement value) {

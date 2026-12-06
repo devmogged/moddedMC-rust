@@ -77,6 +77,39 @@ static SHEAR_CALLBACK: OnceLock<OnLeashShear> = OnceLock::new();
 #[derive(Clone, Copy)]
 pub struct Controls(&'static abi::ActorControlsV1);
 
+#[derive(Clone, Copy)]
+pub struct RiderTransaction(&'static abi::ActorRiderTransactionV1);
+
+pub fn require_rider_transaction() -> Result<RiderTransaction, InterfaceUnavailable> {
+    // SAFETY: the complete table is published under this interface name/version.
+    unsafe { require_interface(abi::ACTOR_RIDER_TRANSACTION, 1) }.map(RiderTransaction)
+}
+
+impl RiderTransaction {
+    /// Commit a native actor payload and its sole, directly mounted registered mob state.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        rider: Entity<'_>,
+        actor_data: PayloadEdit<'_>,
+        rider_data: PayloadEdit<'_>,
+    ) -> bool {
+        // SAFETY: the handles and exact preimage/replacement slices are borrowed for this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                actor.raw(),
+                rider.raw(),
+                abi::Str::new(actor_data.expected),
+                abi::Str::new(actor_data.replacement),
+                abi::Str::new(rider_data.expected),
+                abi::Str::new(rider_data.replacement),
+            )
+        }
+    }
+}
+
 pub fn require_controls() -> Result<Controls, InterfaceUnavailable> {
     // SAFETY: this is the registered actor controls table.
     unsafe { require_interface(abi::ACTOR_CONTROLS, 1) }.map(Controls)
@@ -314,6 +347,41 @@ pub struct ActorKind(u64);
 
 #[derive(Clone, Copy)]
 pub struct StagedActorSpawn(&'static abi::StagedActorSpawnV1);
+
+#[derive(Clone, Copy)]
+pub struct StagedActorDebit(&'static abi::StagedActorSpawnV1Debit);
+
+pub fn require_staged_actor_debit() -> Result<StagedActorDebit, InterfaceUnavailable> {
+    // SAFETY: require the complete appended debit table.
+    unsafe { require_interface(abi::STAGED_ACTOR_SPAWN, 1) }.map(StagedActorDebit)
+}
+
+impl StagedActorDebit {
+    /// Spend one item from the actual hand and durably publish the actor.
+    /// The host preserves the stack in creative mode.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &mut crate::interaction::Stack<'_>,
+        kind: ActorKind,
+        settings: &Spawn<'_>,
+    ) -> bool {
+        let Some(expected) = stack.read() else {
+            return false;
+        };
+        let spawn = settings.raw(world, kind);
+        // SAFETY: the handles, request and expected stack image are borrowed for this call.
+        unsafe {
+            (self.0.debit_spawn)(
+                &raw const spawn,
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(&expected),
+            )
+        }
+    }
+}
 
 pub fn require_staged_actor_spawn() -> Result<StagedActorSpawn, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:staged_actor_spawn v1.
@@ -564,6 +632,8 @@ static HORIZONTAL_VISUAL: OnceLock<&'static abi::NativeEntitiesV1HorizontalVisua
 static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
+static PERSISTENT_DISMOUNT: OnceLock<&'static abi::NativeEntitiesV1PersistentDismount> =
+    OnceLock::new();
 static DAMAGE_REGION: OnceLock<&'static abi::NativeEntitiesV1DamageRegion> = OnceLock::new();
 static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> = OnceLock::new();
 static PLAYER_SPAWN: OnceLock<&'static abi::NativeEntitiesV1PlayerSpawn> = OnceLock::new();
@@ -641,6 +711,57 @@ pub struct PayloadEdit<'a> {
 
 #[derive(Clone, Copy)]
 pub struct ActorPublication(&'static abi::ActorTransactionV3);
+
+#[derive(Clone, Copy)]
+pub struct ActorPlayerTransaction(&'static abi::ActorTransactionV3Player);
+
+pub fn require_actor_player_transaction() -> Result<ActorPlayerTransaction, InterfaceUnavailable> {
+    // SAFETY: this requires the complete appended v3 table.
+    unsafe { require_interface(abi::ACTOR_TRANSACTION, 3) }.map(ActorPlayerTransaction)
+}
+
+impl ActorPlayerTransaction {
+    /// Replace the exact actor payload and exact physical player slots in one
+    /// durable decision. Call outside staged hand or managed menu callbacks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        player: Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        payload: PayloadEdit<'_>,
+    ) -> bool {
+        if !(1..=41).contains(&slots.len()) {
+            return false;
+        }
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        let slots: Vec<_> = slots
+            .iter()
+            .map(|edit| abi::PlayerSlotEdit {
+                slot: edit.slot,
+                expected: abi::Str::new(edit.expected),
+                replacement: abi::Str::new(edit.replacement),
+            })
+            .collect();
+        // SAFETY: the world, actors, slot images and payload are borrowed through the call.
+        unsafe {
+            (self.0.compare_player)(
+                world.raw(),
+                actor.raw(),
+                &raw const uuid,
+                player.raw(),
+                slots.as_ptr(),
+                slots.len(),
+                &raw const payload,
+            )
+        }
+    }
+}
 
 pub fn require_actor_publication() -> Result<ActorPublication, InterfaceUnavailable> {
     // SAFETY: this is the published v3 actor transaction table.
@@ -1018,6 +1139,37 @@ impl Actors {
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = RIDING.set(table);
         self.require_seats()
+    }
+
+    /// Require durable dismount from a native actor's fixed seat.
+    pub fn require_persistent_dismount(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: require_interface checks the complete appended table size.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = PERSISTENT_DISMOUNT.set(table);
+        Ok(())
+    }
+
+    /// Release one persistent living passenger during the serial world tick.
+    /// The actor payload must still match, and both entity chunks must be active.
+    pub fn dismount_persistent(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        passenger_id: i32,
+        expected_payload: &[u8],
+    ) -> bool {
+        let Some(table) = PERSISTENT_DISMOUNT.get() else {
+            return false;
+        };
+        // SAFETY: both handles and the payload are borrowed through the call.
+        unsafe {
+            (table.dismount_persistent)(
+                world.raw(),
+                actor.raw(),
+                passenger_id,
+                abi::Str::new(expected_payload),
+            )
+        }
     }
 
     pub fn require_passenger_seats(self) -> Result<(), InterfaceUnavailable> {

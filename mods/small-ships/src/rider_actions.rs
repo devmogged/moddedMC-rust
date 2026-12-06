@@ -16,6 +16,7 @@ const BARREL: &str = "smallships:cannon_barrel_enter";
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = ACTIONS.set(player_actions::require()?);
+    let _ = cannon_controls::PRESENTATION.set(moddedmc_api::client_presentation::require()?);
     Ok(())
 }
 

@@ -1,13 +1,40 @@
 //! A pot stays in the world; its loot and four decorations are awarded per owner.
 use super::*;
 use fastnbt::Value;
-use moddedmc_api::{Pos, block_output::ArchiveEdit, interaction::BlockAttackStart};
+use moddedmc_api::{
+    Pos, block_output::ArchiveEdit, interaction::BlockAttackStart, mobs::ProjectileImpact,
+};
+
+pub(super) enum ClaimSource {
+    Interaction,
+    Brush(u64),
+    Projectile(u64),
+}
+
+impl ClaimSource {
+    fn accepts(self, in_reach: bool, incarnation: u64) -> bool {
+        match self {
+            Self::Interaction => in_reach,
+            Self::Brush(expected) => in_reach && expected == incarnation,
+            Self::Projectile(expected) => expected == incarnation,
+        }
+    }
+}
 
 pub(super) fn used(runtime: Runtime, ctx: &UseBlock<'_>) -> BlockUseResult {
     let Some(entity) = ctx.player else {
         return BlockUseResult::Fail;
     };
-    if claim(runtime, ctx.world, entity, ctx.position, ctx.state, None).is_some() {
+    if claim(
+        runtime,
+        ctx.world,
+        entity,
+        ctx.position,
+        ctx.state,
+        ClaimSource::Interaction,
+    )
+    .is_some()
+    {
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
@@ -25,10 +52,42 @@ pub(super) fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
             ctx.player,
             ctx.position,
             ctx.state,
-            None,
+            ClaimSource::Interaction,
         );
     }
     // The independent block permission callback controls actual destruction.
+    false
+}
+
+pub(super) fn projectile_hit(hit: ProjectileImpact<'_>) -> bool {
+    let (Some(runtime), Some(pos)) = (RUNTIME.get().copied(), hit.block) else {
+        return false;
+    };
+    let mut states = [0];
+    if hit.world_border
+        || !hit.world.read(&[pos], &mut states)
+        || !variants::kind(runtime.api.content, states[0]).is_some_and(variants::Variant::pot)
+    {
+        return false;
+    }
+    if let Some(snapshot) = hit.world.entity_snapshot(pos)
+        && snapshot.state == states[0]
+        && let Some(owner) = hit.projectile.projectile_owner()
+    {
+        runtime
+            .api
+            .entities
+            .with_entity(hit.world, owner, |player| {
+                claim(
+                    runtime,
+                    hit.world,
+                    player,
+                    pos,
+                    snapshot.state,
+                    ClaimSource::Projectile(snapshot.incarnation),
+                );
+            });
+    }
     false
 }
 
@@ -38,7 +97,7 @@ pub(super) fn claim(
     entity: Entity<'_>,
     pos: Pos,
     expected_state: u32,
-    expected_incarnation: Option<u64>,
+    source: ClaimSource,
 ) -> Option<bool> {
     let player = entity.as_player()?;
     let config = POLICY.get()?;
@@ -51,16 +110,13 @@ pub(super) fn claim(
         dimension: dimension.into(),
         position: position(pos),
     };
-    if !within_reach(&player, &site) {
-        return None;
-    }
     let guard = LOCK.lock().ok()?;
     if site_decaying(dimension, site.position) {
         return None;
     }
     let initial = world.entity_snapshot(pos)?;
     if initial.state != expected_state
-        || expected_incarnation.is_some_and(|expected| expected != initial.incarnation)
+        || !source.accepts(within_reach(&player, &site), initial.incarnation)
     {
         return None;
     }
@@ -92,19 +148,19 @@ pub(super) fn claim(
     }
     // PotLootrType.canRefresh/canDecay both return false.
     let first = !data.has_owner_claim(&chest.id, owner);
-    let id = data.open_bounded(&chest.id, owner, 1, shards::MAX_ID, || {
-        match chest.table.as_deref() {
-            Some(table) => runtime.api.loot.generate(
-                world,
-                &player,
-                table,
-                loot_seed(chest.seed, runtime.randomise_seed),
-                pos,
-                1,
-            ),
-            None => Some(vec![None]),
+    let table = chest.table.as_deref()?;
+    let mut table_failure = None;
+    let Some(id) = data.open_bounded(&chest.id, owner, 1, shards::MAX_ID, || {
+        roll_private_loot(runtime, world, &player, table, chest.seed, pos, 1)
+            .map_err(|failure| table_failure = Some(failure))
+            .ok()
+    }) else {
+        drop(guard);
+        if let Some(failure) = table_failure {
+            report_loot_failure(&player, dimension, pos, table, failure);
         }
-    })?;
+        return None;
+    };
     let record = data.get_mut(id, owner)?;
     if record.site.as_ref().is_some_and(|old| old != &site) {
         return None;
@@ -201,6 +257,23 @@ fn decoration_stack(value: Option<&Value>) -> Option<Vec<u8>> {
 
 fn decorations(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
     let fields: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+    if let Some(Value::List(sides)) = fields.get("LootrDecorations")
+        && sides.len() == 4
+        && let Some(stacks) = sides
+            .iter()
+            .map(|side| {
+                let Value::Compound(stack) = side else {
+                    return None;
+                };
+                match stack.get("count") {
+                    Some(Value::Int(count)) if *count > 0 => fastnbt::to_bytes(stack).ok(),
+                    _ => None,
+                }
+            })
+            .collect()
+    {
+        return Some(stacks);
+    }
     match fields.get("sherds") {
         None => (0..4).map(|_| decoration_stack(None)).collect(),
         Some(Value::Compound(sides)) => ["back", "left", "right", "front"]
@@ -218,6 +291,45 @@ fn decorations(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_attributed_impact_can_claim_outside_interaction_range() {
+        assert!(!ClaimSource::Interaction.accepts(false, 7));
+        assert!(!ClaimSource::Brush(7).accepts(false, 7));
+        assert!(ClaimSource::Projectile(7).accepts(false, 7));
+        assert!(!ClaimSource::Projectile(7).accepts(true, 8));
+    }
+
+    #[test]
+    fn pot_reads_released_decoration_stacks_without_flattening_their_counts() {
+        let side = HashMap::from([
+            (
+                "id".into(),
+                Value::String("minecraft:angler_pottery_sherd".into()),
+            ),
+            ("count".into(), Value::Int(2)),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([("marker".into(), Value::Int(7))])),
+                )])),
+            ),
+        ]);
+        let nbt = fastnbt::to_bytes(&HashMap::from([(
+            "LootrDecorations",
+            Value::List(vec![Value::Compound(side.clone()); 4]),
+        )]))
+        .unwrap();
+        let stacks = decorations(&nbt).unwrap();
+        assert_eq!(stacks.len(), 4);
+        for stack in stacks {
+            assert_eq!(
+                fastnbt::from_bytes::<HashMap<String, Value>>(&stack).unwrap(),
+                side
+            );
+        }
+    }
 
     #[test]
     fn pot_decorations_preserve_components_and_supply_missing_bricks() {

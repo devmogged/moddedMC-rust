@@ -22,6 +22,9 @@ await-cmd 30 is 450$ && attribute @e[tag=config_reload,limit=1] minecraft:max_he
 cmd datapack enable "file/config-reload" last
 await-cmd 30 is 321$ && attribute @e[tag=config_reload,limit=1] minecraft:max_health base get
 await-cmd 30 is 7$ && attribute @e[tag=config_reload,limit=1] minecraft:armor base get
+cmd moddedmc reload
+await 10 moddedmc: saints-dragons configuration reloaded
+await-cmd 30 is 321$ && attribute @e[tag=config_reload,limit=1] minecraft:max_health base get
 cmd loot give tester loot saintsdragons:chests/ivy_house_chest
 await-cmd 30 Found 3 matching item && clear tester minecraft:diamond_block 0
 await-cmd 15 No items were found && clear tester minecraft:emerald_block 0

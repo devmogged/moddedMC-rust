@@ -6,7 +6,7 @@ use moddedmc_api::{
     entities::{self, Entity, EntityChange},
     mobs,
     native_entity::{self, ActorKind, Event, Phase, Spawn},
-    projectile_world::{self, ProjectileFactory},
+    projectile_world::{self, ProjectileFactory, Summon},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -74,6 +74,58 @@ impl ProjectileFactory for Factory {
             _ => None,
         }
     }
+
+    fn summon_payload(kind: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        let data = Self::default_payload(kind, summon.position())?;
+        let mut payload: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(&data).ok()?;
+        for field in ["motion", "velocity"] {
+            if let Some(value) = payload.get_mut(field) {
+                *value = serde_json::json!(summon.motion());
+            }
+        }
+        // These source types serialize the projectile's owner and clearance.
+        let owner_field = match kind {
+            "alexsmobs:sand_shot" => "sand_shot_owner",
+            "alexsmobs:hemolymph" | "alexsmobs:mosquito_spit" => "hemolymph_owner",
+            "alexsmobs:ice_shard" => "ice_shard_owner",
+            "alexsmobs:fart" => "fart_owner",
+            "alexsmobs:vine_lasso" => "lasso_owner",
+            "alexsmobs:cachalot_echo" => "cachalot_echo_owner",
+            "alexsmobs:void_worm_shot" => "worm_shot_owner",
+            _ => "",
+        };
+        if let Some(owner) = payload.get_mut(owner_field) {
+            *owner = serde_json::json!(summon.uuid("Owner").unwrap_or_default());
+            payload.insert(
+                "left_owner".into(),
+                serde_json::json!(summon.number("LeftOwner").is_some_and(|n| n != 0.)),
+            );
+        }
+        match kind {
+            "alexsmobs:gust" => {
+                let direction = ["GustDirX", "GustDirY", "GustDirZ"]
+                    .map(|key| summon.number(key).filter(|n| n.abs() <= 10.).unwrap_or(0.) as f32);
+                payload.insert("gust_dir".into(), serde_json::json!(direction));
+                payload.insert(
+                    "vertical".into(),
+                    serde_json::json!(summon.number("VerticalTornado").is_some_and(|n| n != 0.)),
+                );
+            }
+            "alexsmobs:tossed_item" => {
+                payload.insert(
+                    "dart".into(),
+                    serde_json::json!(summon.number("Dart").is_some_and(|n| n != 0.)),
+                );
+            }
+            "alexsmobs:void_worm_shot" => {
+                let home = summon.number("HomeTime").unwrap_or(0.).clamp(0., 40.) as u16;
+                payload.insert("home_time".into(), serde_json::json!(home));
+            }
+            _ => {}
+        }
+        serde_json::to_vec(&payload).ok()
+    }
 }
 
 #[test]
@@ -101,7 +153,9 @@ fn named_factories_emit_the_saved_projectile_payloads() {
         let data = Factory::default_payload(id, [1., 2., 3.]).unwrap();
         let payload: serde_json::Value = serde_json::from_slice(&data).unwrap();
         assert!(payload.get(marker).is_some(), "{id}");
-        if marker.ends_with("_owner") {
+        if marker == "tossed_item_owner" {
+            assert!(payload[marker].is_null(), "{id}");
+        } else if marker.ends_with("_owner") {
             assert_eq!(payload[marker], serde_json::json!([0_u8; 16].to_vec()));
         }
         if marker == "hemolymph_owner" {
@@ -302,6 +356,9 @@ fn event(event: Event<'_>) -> bool {
             }
             if v.get("sand_shot_owner").is_some() {
                 return super::guster::shot_event(event, &data);
+            }
+            if v.get("dispensed_egg").is_some() {
+                return super::dispenser::egg_event(event, &data);
             }
             if v.get("tossed_item_owner").is_some() {
                 return super::pack3_capuchin_combat::shot_event(event, &data);
@@ -526,6 +583,7 @@ pub(super) fn spawn_sized_actor(
     )
 }
 
+#[allow(dead_code)] // shortcut: unused after the train-2 merge; remove once no queued branch calls it
 pub(super) fn spawn_sized_actor_id(
     world: World<'_>,
     position: [f64; 3],
@@ -534,24 +592,16 @@ pub(super) fn spawn_sized_actor_id(
     physics: bool,
     data: &[u8],
 ) -> Option<[u8; 16]> {
-    let (Ok(actors), Some(kind)) = (native_entity::require(), KIND.get()) else {
-        return None;
-    };
     let uuid = new_actor_uuid();
-    actors
-        .spawn(
-            &world,
-            *kind,
-            &Spawn {
-                uuid,
-                position,
-                width,
-                height,
-                physics,
-                data,
-            },
-        )
-        .then_some(uuid)
+    let spawn = Spawn {
+        uuid,
+        position,
+        width,
+        height,
+        physics,
+        data,
+    };
+    spawn_configured_actor(world, &spawn).then_some(uuid)
 }
 
 pub(super) fn spawn_configured_actor(world: World<'_>, spawn: &Spawn<'_>) -> bool {
@@ -592,7 +642,7 @@ pub(super) fn place(p: Placement<'_>) -> Option<u32> {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     native_entity::require()?;
-    projectile_world::require_named()?;
+    projectile_world::require_named_commands()?;
     let c = content::require()?;
     c.require_block_material()?;
     for extension in [
@@ -611,7 +661,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let actors = native_entity::require().map_err(missing)?;
     let _ = KIND.set(actors.register(reg, event)?);
-    let types = projectile_world::require_named().map_err(missing)?;
+    let types = projectile_world::require_named_commands().map_err(missing)?;
     for (kind, width, height) in PROJECTILE_TYPES {
         types.register::<Factory>(reg, kind, width, height)?;
     }

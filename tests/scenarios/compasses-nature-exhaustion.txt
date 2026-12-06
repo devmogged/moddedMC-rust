@@ -1,0 +1,30 @@
+# Seed 42. Stage compasses-fixtures/exhaustion/naturescompass.json in
+# config/compasses/naturescompass.json. Only the origin column is eligible.
+mods target/mods/compasses.mmc
+start
+expect moddedmc: loaded compasses
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 0.5 100 0.5
+cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
+bot hotbar 0
+wait 1
+bot use-item main
+wait 1
+bot click-label minecraft:badlands
+await 15 No minecraft:badlands found within the search limits
+bot expect tracker 36 absent
+bot use-item main
+await 10 \[bot\] dialog: .*Previous search for minecraft:badlands failed.*Radius: 0 blocks.*Samples: 1
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+bot hotbar 0
+bot expect tracker 36 absent
+bot use-item main
+await 10 \[bot\] dialog: .*Previous search for minecraft:badlands failed.*Radius: 0 blocks.*Samples: 1
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

@@ -737,6 +737,10 @@ mod tests {
             assert_eq!((egg.1, egg.3), (kind, model));
             assert!(uses_native_spawn_egg(egg.1));
         }
-        assert!(!uses_native_spawn_egg(super::super::catfish::KIND));
+    }
+
+    #[test]
+    fn catfish_egg_uses_the_native_spawn_context() {
+        assert!(uses_native_spawn_egg(super::super::catfish::KIND));
     }
 }
