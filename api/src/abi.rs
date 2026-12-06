@@ -8412,6 +8412,7 @@ pub struct PrivateContainersV1Lifecycle {
     ) -> bool,
 }
 
+/// Optional structure-marker handling for native private container providers.
 #[repr(C)]
 pub struct PrivateContainersV1Markers {
     pub base: PrivateContainersV1Lifecycle,
@@ -8427,6 +8428,15 @@ mod private_container_layout {
     fn native_container_table_layout() {
         assert_eq!(size_of::<PrivateContainersV1>(), 32);
         assert_eq!(size_of::<PrivateContainersV1Spawn>(), 40);
+        assert_eq!(
+            std::mem::offset_of!(PrivateContainersV1Lifecycle, settle_cart),
+            40
+        );
+        assert_eq!(
+            std::mem::offset_of!(PrivateContainersV1Markers, end_ship_elytra),
+            48
+        );
+        assert_eq!(size_of::<PrivateContainersV1Markers>(), 56);
         assert_eq!(
             std::mem::offset_of!(PrivateContainersV1Spawn, spawn_cart),
             32

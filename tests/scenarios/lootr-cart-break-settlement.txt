@@ -1,0 +1,40 @@
+# Preseed config/lootr/lifecycle.txt:
+# break_to_drop_loot=true
+# should_drop_player_loot=true
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 300 1024.5
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1020 300 1020 if loaded 1031 300 1031
+cmd fill 1023 300 1023 1028 304 1029 minecraft:air
+cmd fill 1023 299 1023 1028 299 1029 minecraft:stone
+cmd execute positioned 1025 300 1026 run lootr cart lootr:tests/full_chest
+await 5 Created Lootr minecart with loot table
+cmd gamemode survival alice
+cmd item replace entity alice hotbar.0 with minecraft:diamond_axe
+bot hotbar 0
+wait 1
+bot attack chest_minecart 1025.5 300 1026.5
+await-cmd 10 ^Test passed\. Count: 27$ && execute if entity @e[type=item,x=1025.5,y=300,z=1026.5,distance=..2,nbt={Item:{id:"minecraft:wooden_sword"}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=chest_minecart,x=1025.5,y=300,z=1026.5,distance=..2]
+cmd kill @e[type=item,x=1025.5,y=300,z=1026.5,distance=..2,nbt={Item:{id:"minecraft:wooden_sword"}}]
+bot attack chest_minecart 1025.5 300 1026.5
+wait 1
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=item,x=1025.5,y=300,z=1026.5,distance=..2,nbt={Item:{id:"minecraft:wooden_sword"}}]
+bot use-entity chest_minecart 1025.5 300 1026.5 main
+wait 1
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot inventory-close
+bot input sneak
+wait 1
+bot attack chest_minecart 1025.5 300 1026.5
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=chest_minecart,x=1025.5,y=300,z=1026.5,distance=..2]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=item,x=1025.5,y=300,z=1026.5,distance=..2,nbt={Item:{id:"minecraft:chest_minecart"}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=item,x=1025.5,y=300,z=1026.5,distance=..2,nbt={Item:{id:"minecraft:wooden_sword"}}]
+bot input none
+bot quit
+stop
