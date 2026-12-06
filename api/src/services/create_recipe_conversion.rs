@@ -50,9 +50,9 @@ unsafe extern "C" fn convert(path: abi::Str, source: abi::Str, sink: abi::Sink) 
     let Ok(path) = std::str::from_utf8(unsafe { path.bytes() }) else {
         return;
     };
-    let Ok(recipes) = catch_unwind(AssertUnwindSafe(|| {
-        handler(path, unsafe { source.bytes() })
-    })) else {
+    // SAFETY: Create lends the source bytes for the duration of this call.
+    let source = unsafe { source.bytes() };
+    let Ok(recipes) = catch_unwind(AssertUnwindSafe(|| handler(path, source))) else {
         return;
     };
     if recipes.len() > MAX_OUTPUTS
