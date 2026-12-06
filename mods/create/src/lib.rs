@@ -142,6 +142,7 @@ mod piston;
 mod plough;
 mod portable_interface;
 mod portable_storage;
+mod potato_cannon;
 mod press;
 mod processing_recipes;
 mod pulley;
@@ -305,6 +306,7 @@ impl Mod for Create {
         toolbox::require()?;
         logistics_package::require()?;
         logistics_package_entity::require()?;
+        potato_cannon::require()?;
         moddedmc_api::player_transactions::require_durable_block_overflow_give()?;
         logistics_config::require()?;
         trains::schedule_mail::require()?;
@@ -635,6 +637,7 @@ impl Mod for Create {
         attribute_filter::register(registry)?;
         logistics_package::register(registry)?;
         logistics_package_entity::register(registry)?;
+        potato_cannon::register(registry)?;
         interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;
@@ -2341,6 +2344,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_packager::tick(world, time, events);
     logistics_port::tick(world, time, events);
     logistics_table::tick(world, time, events);
+    potato_cannon::tick(world);
     with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
@@ -2965,6 +2969,7 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
         return trains::observer::use_item(context, content);
     }
     match context.item {
+        potato_cannon::ID => potato_cannon::use_item(context),
         linked_controller::ID => linked_controller::use_item(context),
         clipboard::ID => clipboard::use_item(context),
         list_filter::ID => list_filter::use_item(context),
