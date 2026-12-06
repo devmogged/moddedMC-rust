@@ -1,0 +1,34 @@
+# A native lock requires both a fireworks subpredicate and a component-presence check.
+mods target/mods/lootr.mmc
+start
+await 15 moddedmc: loaded lootr
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1025.5 105 1024.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1024\.5
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1020 105 1020 if loaded 1031 105 1031
+cmd fill 1022 105 1022 1029 108 1029 minecraft:air
+cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
+cmd setblock 1025 105 1026 lootr:chest[facing=north,type=single,waterlogged=false]
+cmd data merge block 1025 105 1026 {LootTable:"lootr:tests/full_chest",lock:{items:"minecraft:firework_rocket",predicates:{"minecraft:fireworks":{flight_duration:{min:2},explosions:{contains:[{shape:"star",has_trail:true}]}},"minecraft:custom_name":{}}}}
+await 5 Modified block data
+cmd item replace entity alice hotbar.0 with minecraft:firework_rocket[fireworks={flight_duration:3,explosions:[{shape:"burst",colors:[I;16777215],has_trail:true}]},custom_name="Key"]
+bot use 1025 105 1026 north
+wait 0.75
+bot expect slot 36 minecraft:firework_rocket 1
+await 5 expect inventory ok slot 36 firework_rocket 1
+cmd item replace entity alice hotbar.0 with minecraft:firework_rocket[fireworks={flight_duration:3,explosions:[{shape:"star",colors:[I;16777215],has_trail:true}]}]
+bot use 1025 105 1026 north
+wait 0.75
+bot expect slot 36 minecraft:firework_rocket 1
+await 5 expect inventory ok slot 36 firework_rocket 1
+cmd item replace entity alice hotbar.0 with minecraft:firework_rocket[fireworks={flight_duration:3,explosions:[{shape:"star",colors:[I;16777215],has_trail:true}]},custom_name="Key"]
+bot use 1025 105 1026 north
+wait 0.75
+bot expect slot 0 minecraft:wooden_sword 1
+await 5 expect inventory ok slot 0 wooden_sword 1
+bot inventory-close
+bot quit
+stop
+
