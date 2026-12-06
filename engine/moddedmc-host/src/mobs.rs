@@ -4,10 +4,10 @@
 mod village_lifecycle;
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     io::Cursor,
     ptr,
-    sync::{Arc, Mutex, PoisonError, atomic::Ordering},
+    sync::{Arc, Mutex, OnceLock, PoisonError, atomic::Ordering},
 };
 
 use moddedmc_api::abi::{self, EntityRef, Reg, Sink, Str, Vec3, WorldRef, code};
@@ -22,7 +22,10 @@ use pumpkin_core::{
     },
     world::{
         World, install_structure_entity_loader,
-        natural_spawner::{EmbedderSpawn, EmbedderSpawns, install_embedder_spawns, pool},
+        natural_spawner::{
+            EmbedderSpawn, EmbedderSpawns, install_embedder_spawns,
+            install_embedder_structure_spawns, pool,
+        },
     },
 };
 use pumpkin_data::{
@@ -31,6 +34,7 @@ use pumpkin_data::{
     data_component_impl::combat::attribute_from_name,
     entity::{EntityPose, EntityType, MobCategory, SpawnLocation},
     structure_registry::{biome_tag, full_id},
+    structures::StructureKeys,
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
@@ -2927,10 +2931,10 @@ fn spawn_clear(world: &World, mob: &dyn EntityBase) -> bool {
             .collision_shape_contains(&bounds)
 }
 
-/// A biome spawn pool entry from `add_spawn`.
+/// An entry added to a biome pool or to a structure's natural spawn overrides.
 struct NaturalSpawn {
-    /// A biome id, or `#` and a biome tag.
-    biomes: String,
+    scope: String,
+    structure: bool,
     category: &'static MobCategory,
     weight: i32,
     min_count: i32,
@@ -3263,13 +3267,31 @@ unsafe extern "C" fn add_spawn(
     def: *const abi::SpawnDefinition,
     check: abi::SpawnCheckFn,
 ) -> i32 {
+    // SAFETY: the ABI callback borrows the mod's registration and spawn definition.
+    unsafe { stage_spawn(reg, def, check, false) }
+}
+
+unsafe extern "C" fn add_structure_spawn(
+    reg: Reg,
+    def: *const abi::SpawnDefinition,
+    check: abi::SpawnCheckFn,
+) -> i32 {
+    // SAFETY: the ABI callback borrows the mod's registration and spawn definition.
+    unsafe { stage_spawn(reg, def, check, true) }
+}
+
+unsafe fn stage_spawn(
+    reg: Reg,
+    def: *const abi::SpawnDefinition,
+    check: abi::SpawnCheckFn,
+    structure: bool,
+) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
     let (staging, Some(def)) = (unsafe { (native::staging(reg), def.as_ref()) }) else {
         return code::INVALID_DEFINITION;
     };
     // SAFETY: the strings belong to the live definition.
-    let (kind, biomes, category) =
-        unsafe { (def.kind.str(), def.biomes.str(), def.category.str()) };
+    let (kind, scope, category) = unsafe { (def.kind.str(), def.biomes.str(), def.category.str()) };
     let Some(category) = spawn_category(category) else {
         return code::INVALID_DEFINITION;
     };
@@ -3283,12 +3305,13 @@ unsafe extern "C" fn add_spawn(
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
-    if def.weight < 0 || def.min_count < 1 || def.max_count < def.min_count || !valid_biomes(biomes)
+    if def.weight < 0 || def.min_count < 1 || def.max_count < def.min_count || !valid_biomes(scope)
     {
         return code::INVALID_DEFINITION;
     }
     mob.spawns.push(NaturalSpawn {
-        biomes: biomes.to_owned(),
+        scope: scope.to_owned(),
+        structure,
         category,
         weight: def.weight,
         min_count: def.min_count,
@@ -3300,7 +3323,45 @@ unsafe extern "C" fn add_spawn(
     code::OK
 }
 
+#[derive(Default)]
+struct StructureSpawnFilter {
+    keys: Vec<String>,
+    has_tags_or_exclusions: bool,
+}
+
+static STRUCTURE_SPAWN_FILTER: OnceLock<StructureSpawnFilter> = OnceLock::new();
+
+fn caches_spawn_structure(key: StructureKeys) -> bool {
+    let Some(filter) = STRUCTURE_SPAWN_FILTER.get() else {
+        return false;
+    };
+    filter.has_tags_or_exclusions
+        || filter
+            .keys
+            .iter()
+            .any(|name| StructureKeys::from_name(name) == Some(key))
+}
+
 pub fn install_natural_spawns() -> bool {
+    let mut filter = StructureSpawnFilter::default();
+    for spawn in types().values().flat_map(|mob| &mob.spawns) {
+        if spawn.structure {
+            filter.has_tags_or_exclusions |= spawn.scope.contains(['#', '!']);
+            filter.keys.extend(
+                spawn
+                    .scope
+                    .split(['|', '&'])
+                    .map(|name| name.trim().to_owned()),
+            );
+        }
+    }
+    if !filter.keys.is_empty()
+        && (STRUCTURE_SPAWN_FILTER.set(filter).is_err()
+            || !pumpkin_world::chunk::install_spawn_structure_filter(caches_spawn_structure)
+            || !install_embedder_structure_spawns(structure_spawn_entries))
+    {
+        return false;
+    }
     install_embedder_spawns(EmbedderSpawns {
         entries: spawn_entries,
         check: spawn_check,
@@ -3427,7 +3488,11 @@ struct SpawnOverride {
 
 impl SpawnOverride {
     fn apply<'a>(&'a self, spawn: &'a NaturalSpawn) -> Option<(&'a str, i32, i32, i32)> {
-        let biomes = self.biomes.as_deref().unwrap_or(&spawn.biomes);
+        let biomes = if spawn.structure {
+            spawn.scope.as_str()
+        } else {
+            self.biomes.as_deref().unwrap_or(&spawn.scope)
+        };
         let weight = self.weight.unwrap_or(spawn.weight);
         let min = self.min_count.unwrap_or(spawn.min_count);
         let max = self.max_count.unwrap_or(spawn.max_count);
@@ -3459,7 +3524,7 @@ fn read_overrides(owner: &str) -> SpawnOverrides {
 struct SpawnPools {
     generation: Option<u64>,
     overrides: BTreeMap<&'static str, SpawnOverrides>,
-    pools: BTreeMap<(u8, usize), Arc<[EmbedderSpawn]>>,
+    pools: HashMap<(SpawnPoolKey, usize), Arc<[EmbedderSpawn]>>,
 }
 
 /// Own each generation's snapshots, so reloads release old pools after in-flight users finish.
@@ -3480,7 +3545,78 @@ const fn location_ref(location: &SpawnLocation) -> &'static SpawnLocation {
     }
 }
 
+#[derive(Clone, Copy)]
+enum SpawnPool {
+    Biome(&'static Biome),
+    Structure(StructureKeys),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum SpawnPoolKey {
+    Biome(u8),
+    Structure(StructureKeys),
+}
+
+impl SpawnPool {
+    fn key(self) -> SpawnPoolKey {
+        match self {
+            Self::Biome(biome) => SpawnPoolKey::Biome(biome.id),
+            Self::Structure(key) => SpawnPoolKey::Structure(key),
+        }
+    }
+
+    fn contains(self, spawn: &NaturalSpawn, scope: &str) -> bool {
+        match self {
+            Self::Biome(biome) => !spawn.structure && in_biomes(scope, biome),
+            Self::Structure(key) => {
+                spawn.structure
+                    && matches_biomes(scope, |term| match term.strip_prefix('#') {
+                        Some(tag) => {
+                            crate::tags::resolve(Str::from("worldgen/structure"), Str::from(tag))
+                                .is_some_and(|values| values.contains(&full_id(key.to_name())))
+                        }
+                        None => StructureKeys::from_name(term) == Some(key),
+                    })
+            }
+        }
+    }
+}
+
 fn spawn_entries(biome: &'static Biome, category: &'static MobCategory) -> Arc<[EmbedderSpawn]> {
+    spawn_pool_entries(SpawnPool::Biome(biome), category)
+}
+
+#[test]
+fn structure_spawn_registration_does_not_enter_a_biome_pool() {
+    unsafe extern "C" fn allowed(_: WorldRef, _: *const abi::SpawnCheck) -> bool {
+        true
+    }
+
+    let scope = "minecraft:shipwreck";
+    let spawn = NaturalSpawn {
+        scope: scope.into(),
+        structure: true,
+        category: &MobCategory::MONSTER,
+        weight: 15,
+        min_count: 1,
+        max_count: 2,
+        location: SpawnLocation::InWater,
+        carrier_rules: false,
+        check: allowed,
+    };
+    assert!(SpawnPool::Structure(StructureKeys::Shipwreck).contains(&spawn, scope));
+    assert!(!SpawnPool::Structure(StructureKeys::ShipwreckBeached).contains(&spawn, scope));
+    assert!(!SpawnPool::Biome(&Biome::OCEAN).contains(&spawn, scope));
+}
+
+fn structure_spawn_entries(
+    structure: StructureKeys,
+    category: &'static MobCategory,
+) -> Arc<[EmbedderSpawn]> {
+    spawn_pool_entries(SpawnPool::Structure(structure), category)
+}
+
+fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[EmbedderSpawn]> {
     let mut pools = POOLS.lock().unwrap_or_else(PoisonError::into_inner);
     let pools = pools.get_or_insert_with(SpawnPools::default);
     let generation = spawn_generation();
@@ -3498,7 +3634,7 @@ fn spawn_entries(biome: &'static Biome, category: &'static MobCategory) -> Arc<[
     let overrides = &pools.overrides;
     pools
         .pools
-        .entry((biome.id, category.id))
+        .entry((pool.key(), category.id))
         .or_insert_with(|| {
             let types = types();
             let entries = types
@@ -3520,14 +3656,10 @@ fn spawn_entries(biome: &'static Biome, category: &'static MobCategory) -> Arc<[
                                 .filter(|entry| entry.biomes.is_none() || mob.spawns.len() == 1)
                         })
                     });
-                    let (biomes, weight, min_count, max_count) =
-                        config.and_then(|config| config.apply(spawn)).unwrap_or((
-                            &spawn.biomes,
-                            spawn.weight,
-                            spawn.min_count,
-                            spawn.max_count,
-                        ));
-                    if weight == 0 || !in_biomes(biomes, biome) {
+                    let (scope, weight, min_count, max_count) = config
+                        .and_then(|config| config.apply(spawn))
+                        .unwrap_or((&spawn.scope, spawn.weight, spawn.min_count, spawn.max_count));
+                    if weight == 0 || !pool.contains(spawn, scope) {
                         return None;
                     }
                     Some(EmbedderSpawn {
@@ -3664,19 +3796,23 @@ fn spawn_check(
     reason: EntitySpawnReason,
 ) -> bool {
     let biome = world.level.get_rough_biome(pos);
-    if !spawn_entries(biome, spawn.category)
-        .iter()
-        .any(|entry| entry.id == spawn.id && entry.index == spawn.index)
-    {
-        return false;
-    }
-    let Some(check) = types()
+    let Some((check, structure)) = types()
         .get(spawn.id)
         .and_then(|mob| mob.spawns.get(spawn.index))
-        .map(|first| first.check)
+        .map(|rule| (rule.check, rule.structure))
     else {
         return false;
     };
+    // The engine validates natural spawns in their current position's pool.
+    // Chunk generation only draws from biome pools.
+    if reason == EntitySpawnReason::ChunkGeneration
+        && (structure
+            || !spawn_entries(biome, spawn.category)
+                .iter()
+                .any(|entry| entry.id == spawn.id && entry.index == spawn.index))
+    {
+        return false;
+    }
     let name = full_id(biome.registry_id);
     let vanilla_weight = pool(biome, spawn.category)
         .iter()
@@ -3712,6 +3848,7 @@ fn spawn_check(
 pub static STRUCTURE_MOBS: abi::StructureMobsV1 = abi::StructureMobsV1 {
     size: size_of::<abi::StructureMobsV1>(),
     on_load: on_structure_mob,
+    add_spawn: add_structure_spawn,
 };
 
 unsafe extern "C" fn on_structure_mob(

@@ -238,7 +238,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
-| [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load` |
+| [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
 | [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
@@ -1860,6 +1860,12 @@ staged by the same mod. Before the mob joins the world, the initializer receives
 borrowed handle and the named-root template entity NBT, up to 64 KiB. Mods can copy
 their own saved properties onto the entity during the call. The normal mob spawn,
 binder restore and chunk reload paths already have their own state and skip this hook.
+
+The appended `add_spawn` callback registers a staged mob in a structure's natural
+spawn override. For this callback, `SpawnDefinition.biomes` holds a structure ID
+or tag expression. Within matching pieces, the new entries join the vanilla
+structure pool for that category, or create one if the structure has none.
+Use `StructureMobs::require_natural_spawns` to require the appended callback.
 
 ## Mob loot (`moddedmc:mob_loot` v1)
 

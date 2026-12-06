@@ -613,15 +613,6 @@ fn spawn_light(y: i32, light: u8, halloween: bool, coin: bool, roll: u8) -> bool
     y < 63 && (halloween || !coin) && light <= roll
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
-    // The biome spawn pool still supplies candidates, but the default mode admits
-    // only positions inside loaded mineshaft pieces.
-    if config::restrict_underminer_spawns()
-        && !MINESHAFTS
-            .iter()
-            .any(|name| world.has_named_structure_piece_at(check.position, name) == Some(true))
-    {
-        return false;
-    }
     let halloween = config::seasons().halloween;
     let Some(light) = world.raw_brightness(check.position, 0) else {
         return false;
@@ -697,7 +688,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         WorldExtension::FaceSturdy,
         WorldExtension::RawBrightness,
         WorldExtension::Surface,
-        WorldExtension::NamedStructurePieces,
         WorldExtension::StructureBounds,
     ] {
         c.require_extension(e)?;
@@ -737,7 +727,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     entities::require()
         .map_err(missing)?
         .mob_geometry(reg, KIND, [0.8, 1.8, 1.53], false, "")?;
-    m.add_spawn(
+    super::register_structure_or_biome_spawn(
+        m,
         reg,
         &Spawn {
             kind: KIND,
@@ -749,7 +740,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             location: SpawnLocation::OnGround,
             carrier_rules: false,
         },
-        super::spawn_rule,
+        config::restrict_underminer_spawns().then_some("#alexsmobs:spawns_underminers"),
     )?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;

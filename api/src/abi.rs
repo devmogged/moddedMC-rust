@@ -7063,6 +7063,10 @@ pub type StructureMobInitFn = unsafe extern "C" fn(mob: EntityRef, nbt: Str);
 pub struct StructureMobsV1 {
     pub size: usize,
     pub on_load: unsafe extern "C" fn(reg: Reg, kind: Str, callback: StructureMobInitFn) -> i32,
+    /// Stage a piece-bounded natural spawn override. SpawnDefinition.biomes holds a
+    /// structure ID or tag expression for this call.
+    pub add_spawn:
+        unsafe extern "C" fn(reg: Reg, def: *const SpawnDefinition, check: SpawnCheckFn) -> i32,
 }
 
 pub const MERCHANT_SCREEN: &str = "moddedmc:merchant_screen";
