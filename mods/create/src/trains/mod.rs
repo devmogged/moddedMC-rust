@@ -14,6 +14,7 @@ mod graph;
 mod item;
 mod math;
 pub(crate) mod observer;
+mod operator_schedules;
 mod placement;
 mod propagate;
 mod railway;

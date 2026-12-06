@@ -24,7 +24,32 @@ static TABLE: Table = Table {
     add_bogey_sizes,
     signal_aspect,
     declare_liquid_fuel,
+    return_operator_schedules,
 };
+
+unsafe extern "C" fn return_operator_schedules(
+    world: abi::WorldRef,
+    operator: abi::EntityRef,
+    recipient: *const [u8; 16],
+) -> bool {
+    catch_unwind(|| {
+        // SAFETY: the SDK borrows the world, operator and optional UUID for this call.
+        unsafe {
+            services::with_borrowed_world(world, |world| {
+                services::with_borrowed_entity(operator, |operator| {
+                    super::station::return_operator_schedules(
+                        world,
+                        operator,
+                        recipient.as_ref().copied(),
+                    )
+                })
+                .unwrap_or(false)
+            })
+            .unwrap_or(false)
+        }
+    })
+    .unwrap_or(false)
+}
 
 unsafe extern "C" fn declare_liquid_fuel(
     family: abi::Str,

@@ -65,6 +65,7 @@ pub(crate) struct TrainRuntime {
     observers: ObserverRuntime,
     dock_cargo_pending: HashSet<i32>,
     pub(super) pending_station_removals: HashSet<Pos>,
+    pub(super) schedule_claims: HashMap<[i8; 16], super::operator_schedules::Claim>,
 }
 
 struct Driver {
