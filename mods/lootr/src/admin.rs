@@ -7,6 +7,91 @@ use moddedmc_api::{
 };
 
 const CREATE_BASE: u64 = 100;
+const FORCE_CHUNK: u64 = 12;
+const FORCE_RADIUS: u64 = 13;
+const FORCE_ALL: u64 = 14;
+
+pub(super) fn add_conversion_nodes(nodes: &mut Vec<Node<'static>>) {
+    for (name, tag) in [("force_chunk", FORCE_CHUNK), ("force_all", FORCE_ALL)] {
+        nodes.push(Node {
+            parent: None,
+            name,
+            argument: Argument::Literal,
+            tag: Some(tag),
+        });
+    }
+    let parent = nodes.len() as u32;
+    nodes.push(Node {
+        parent: None,
+        name: "force_radius",
+        argument: Argument::Literal,
+        tag: None,
+    });
+    nodes.push(Node {
+        parent: Some(parent),
+        name: "radius",
+        argument: Argument::Integer {
+            min: 1,
+            max: i32::MAX,
+        },
+        tag: Some(FORCE_RADIUS),
+    });
+}
+
+pub(super) fn is_conversion_tag(tag: u64) -> bool {
+    (FORCE_CHUNK..=FORCE_ALL).contains(&tag)
+}
+
+fn source_block(point: [f64; 3]) -> Option<Pos> {
+    point
+        .iter()
+        .all(|&n| n.is_finite() && n >= f64::from(i32::MIN) && n < f64::from(i32::MAX))
+        .then_some(Pos {
+            x: point[0].floor() as i32,
+            y: point[1].floor() as i32,
+            z: point[2].floor() as i32,
+        })
+}
+
+pub(super) fn force_conversion(tag: u64, command: &Command<'_>) -> i32 {
+    let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
+        return 0;
+    };
+    let Some(world) = runtime.api.content.command_world(command) else {
+        return 0;
+    };
+    let Some(pos) = commands
+        .origin(command)
+        .and_then(|(point, _)| source_block(point))
+    else {
+        return 0;
+    };
+    let radius = match tag {
+        FORCE_CHUNK => Some(0),
+        FORCE_RADIUS => {
+            let Some(radius) = commands.integer(command, "radius") else {
+                return 0;
+            };
+            Some(radius)
+        }
+        _ => None,
+    };
+    let Some(count) = runtime.api.conversion.queue_loaded(world, pos, radius) else {
+        commands.failure(
+            command,
+            "Could not schedule loaded chunks for Lootr conversion.",
+        );
+        return 0;
+    };
+    if count == 0 {
+        commands.failure(command, "No loaded ticking chunks in that area.");
+        return 0;
+    }
+    command.reply(&format!(
+        "Queued {count} loaded chunks for Lootr conversion."
+    ));
+    1
+}
 
 pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {
     for (index, variant) in variants::VARIANTS.iter().enumerate() {
@@ -72,11 +157,7 @@ fn creation_table(
 }
 
 pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
-    let (Some(runtime), Ok(commands), Some(player)) = (
-        RUNTIME.get().copied(),
-        commands::require(),
-        command.player.as_ref(),
-    ) else {
+    let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
         return 0;
     };
     let offset = tag - CREATE_BASE;
@@ -98,21 +179,13 @@ pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
         );
         return 0;
     };
-    let point = player.position();
-    if ![point.x, point.y, point.z]
-        .into_iter()
-        .all(|n| n.is_finite() && n >= f64::from(i32::MIN) && n < f64::from(i32::MAX))
-    {
+    let Some((point, [yaw, pitch])) = commands.origin(command) else {
         return 0;
-    }
-    let pos = Pos {
-        x: point.x.floor() as i32,
-        y: point.y.floor() as i32,
-        z: point.z.floor() as i32,
     };
-    let Some(state) =
-        variants::creation_state(runtime.api.content, variant, point.yaw, point.pitch)
-    else {
+    let Some(pos) = source_block(point) else {
+        return 0;
+    };
+    let Some(state) = variants::creation_state(runtime.api.content, variant, yaw, pitch) else {
         return 0;
     };
     let Some(air) = runtime.api.content.state("minecraft:air") else {
@@ -130,7 +203,7 @@ pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
     ) {
         commands.failure(
             command,
-            "Creation requires a loaded air block at your feet.",
+            "Creation requires a loaded air block at the command source.",
         );
         return 0;
     }

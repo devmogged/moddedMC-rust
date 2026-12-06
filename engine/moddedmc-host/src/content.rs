@@ -5685,7 +5685,21 @@ pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConv
     register: register_container_conversion,
     extended_families: conversion_extended_families,
     register_ignoring_world_border: register_conversion_ignoring_world_border,
+    queue_loaded: queue_loaded_conversion,
 };
+
+unsafe extern "C" fn queue_loaded_conversion(raw: WorldRef, pos: Pos, radius: i32) -> i32 {
+    // SAFETY: the world is borrowed for the call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let area = match radius {
+        -1 => None,
+        0.. => Some((block_pos(pos).chunk_position(), radius as u32)),
+        _ => return -1,
+    };
+    i32::try_from(world.queue_loaded_block_entity_migrations(area)).unwrap_or(i32::MAX)
+}
 
 const unsafe extern "C" fn conversion_extended_families() -> bool {
     true

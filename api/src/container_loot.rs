@@ -474,6 +474,7 @@ fn pools_are_appended() {
         std::mem::offset_of!(abi::ContainerLootV1, register_weighted_entry),
         72
     );
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 80);
+    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, table_ids), 80);
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 88);
     assert_eq!(std::mem::size_of::<abi::LootWeightedEntry>(), 56);
 }

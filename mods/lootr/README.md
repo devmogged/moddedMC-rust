@@ -698,15 +698,14 @@ is pending.
 
 ### Explicit loot container creation
 
-Operators can use `/lootr chest <table>`, `/lootr barrel <table>` and the
+Operators and the console can use `/lootr chest <table>`, `/lootr barrel <table>` and the
 equivalent literal for each supported block identity, including `shulker_box`.
-The command places the player-facing variant in loaded air at the player's
-feet and assigns a fresh identity and seed with a guarded entity edit. It
+The command places the player-facing variant in loaded air at the command source and assigns a fresh identity and seed with a guarded entity edit. It
 does not replace occupied cells. If the metadata edit fails, it reports
 failure and can leave an empty block rather than overwriting a concurrent
 change. Explicit IDs are checked against the active loot registry. The
 no-argument form samples the release's archaeology, chest, fishing and pot
-table prefixes. Console creation and relative command-source position remain open.
+table prefixes. Creation uses the resolved command origin and rotation, including an `execute positioned` override.
 
 ### Remaining host boundaries (release 1.25.42.124)
 
@@ -715,10 +714,10 @@ table prefixes. Console creation and relative command-source position remain ope
   saved-record/inventory-access fence. Unopened decorated pots now convert
   with their loot table, seed and decorations preserved. The engine can also
   propose untouched brushable sources, and Lootr registers sand and gravel
-  destinations. The public conversion interface
-  registers a proposal callback; it cannot schedule forced chunk, radius
-  or global conversion. Custom-area conversion additionally requires a
-  guarded snapshot and replacement of populated native inventories.
+  destinations. `/lootr force_chunk`, `/lootr force_radius <chunks>` and
+  `/lootr force_all` requeue loaded ticking chunks through the same conversion
+  policy and inventory fence. Custom-area conversion of populated native
+  inventories still needs a guarded snapshot and replacement.
 - Decorated pots now register a private single-slot claim on player attack
   and use, with one guarded archive decision for the loot and four
   decoration drops (including an empty loot roll). Repeat opens do not

@@ -636,6 +636,9 @@ pub struct CommandsV1 {
     /// Resolve a name in the live server profile cache without a network lookup.
     pub cached_player_uuid:
         unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut [u8; 16]) -> bool,
+    /// The resolved command position and [yaw, pitch], including execute overrides.
+    pub origin:
+        unsafe extern "C" fn(source: *const c_void, pos: *mut Vec3, angles: *mut [f32; 2]) -> bool,
 }
 
 pub type StopCallback = unsafe extern "C" fn();
@@ -808,7 +811,8 @@ mod layout {
         assert_eq!(offset_of!(CommandsV1, add_tree), 80);
         assert_eq!(offset_of!(CommandsV1, uuid), 88);
         assert_eq!(offset_of!(CommandsV1, cached_player_uuid), 96);
-        assert_eq!(size_of::<CommandsV1>(), 104);
+        assert_eq!(offset_of!(CommandsV1, origin), 104);
+        assert_eq!(size_of::<CommandsV1>(), 112);
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
@@ -8143,6 +8147,9 @@ pub struct ContainerConversionV1 {
     /// Register with configuration that permits conversion outside the world border.
     /// All 25 surrounding chunks, including the source chunk, must be loaded.
     pub register_ignoring_world_border: unsafe extern "C" fn(Reg, ContainerConversionFn) -> i32,
+    /// Queue loaded ticking chunks in a square radius, or the whole world for radius -1.
+    /// Returns the number queued, or -1 for an invalid request.
+    pub queue_loaded: unsafe extern "C" fn(WorldRef, Pos, i32) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -8152,7 +8159,8 @@ mod container_conversion_layout {
 
     #[test]
     fn conversion_table_and_candidate_are_stable_c_layout() {
-        assert_eq!(size_of::<ContainerConversionV1>(), 32);
+        assert_eq!(offset_of!(ContainerConversionV1, queue_loaded), 32);
+        assert_eq!(size_of::<ContainerConversionV1>(), 40);
         assert_eq!(offset_of!(ContainerConversionV1, register), 8);
         assert_eq!(offset_of!(ContainerConversionV1, extended_families), 16);
         assert_eq!(

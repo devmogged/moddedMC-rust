@@ -310,6 +310,18 @@ impl Commands {
         .then_some(uuid)
     }
 
+    /// Get the resolved position and yaw/pitch of the command source.
+    pub fn origin(self, command: &Command<'_>) -> Option<([f64; 3], [f32; 2])> {
+        let api = self.0.upto(offset_of!(abi::CommandsV1, origin))?;
+        let mut pos = abi::Vec3([0.; 3]);
+        let mut angles = [0.; 2];
+        // SAFETY: checked field and live command context and output slots.
+        unsafe {
+            ((&raw const (*api).origin).read())(command.source, &raw mut pos, &raw mut angles)
+        }
+        .then_some((pos.0, angles))
+    }
+
     pub fn failure(self, command: &Command<'_>, message: &str) {
         if let Some(api) = self.0.upto(offset_of!(abi::CommandsV1, failure)) {
             // SAFETY: checked field and live source.
@@ -346,7 +358,7 @@ mod tests {
         assert!(legacy.require_tree().is_err());
         let truncated = Commands(InterfacePrefix {
             ptr: std::ptr::null(),
-            size: size_of::<abi::CommandsV1>() - 1,
+            size: offset_of!(abi::CommandsV1, uuid) + size_of::<usize>() - 1,
         });
         assert!(truncated.require_tree().is_err());
         let complete = Commands(InterfacePrefix {

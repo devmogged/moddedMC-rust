@@ -318,6 +318,7 @@ impl Mod for Lootr {
             },
         ];
         admin::add_creation_nodes(&mut command_nodes);
+        admin::add_conversion_nodes(&mut command_nodes);
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .add(registry, "lootr", "Lootr administration", 2, &command_nodes)?;
@@ -355,6 +356,9 @@ impl Mod for Lootr {
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
         if admin::is_creation_tag(tag) {
             return admin::create(tag, &command);
+        }
+        if admin::is_conversion_tag(tag) {
+            return admin::force_conversion(tag, &command);
         }
         if (7..=11).contains(&tag) {
             return admin::command(tag, &command);

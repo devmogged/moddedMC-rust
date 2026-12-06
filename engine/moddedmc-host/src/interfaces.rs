@@ -94,6 +94,7 @@ static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
     add_tree,
     uuid,
     cached_player_uuid,
+    origin: command_origin,
 };
 static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     size: size_of::<abi::LifecycleV1>(),
@@ -1533,6 +1534,28 @@ unsafe extern "C" fn cached_player_uuid(
         return false;
     };
     *out = *profile.uuid.as_bytes();
+    true
+}
+
+unsafe extern "C" fn command_origin(
+    source: *const c_void,
+    pos: *mut abi::Vec3,
+    angles: *mut [f32; 2],
+) -> bool {
+    // SAFETY: command context and both outputs are borrowed for the duration of the call.
+    let (Some(context), Some(pos), Some(angles)) = (unsafe {
+        (
+            source.cast::<CommandContext<'_>>().as_ref(),
+            pos.as_mut(),
+            angles.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    let position = context.source.position;
+    let rotation = context.source.rotation;
+    *pos = abi::Vec3([position.x, position.y, position.z]);
+    *angles = [rotation.x, rotation.y];
     true
 }
 
