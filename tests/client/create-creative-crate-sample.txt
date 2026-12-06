@@ -1,0 +1,44 @@
+# The native scenario exercises offhand dispatch. The companion checks the
+# visible sample, crouching and ordinary empty-hand clearing against Survival input.
+seed 1049
+area -6 145 -6 6 157 6
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 create:creative_crate[facing=up]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-0.5],"yaw":0,"pitch":37}
+client look_at {"pos":[0.5,150.92,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+cmd item replace entity TestClient hotbar.0 with minecraft:shears[minecraft:damage=5]
+client hotbar_select {"slot":0}
+client-step 15 use {"ticks":1}
+cmd data get block 0 150 0 Filter.components."minecraft:damage"
+expect following block data: 5$
+client assert_item_displays {"pos":[0,150,0],"model":"minecraft:shears","count":1}
+client screenshot {"name":"creative-crate-sample","hide_hud":false}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 10 sneak {"ticks":1,"phase":"hold"}
+client-step 10 use {"ticks":1}
+client-step 10 sneak {"ticks":1,"phase":"release"}
+cmd data get block 0 150 0 Filter.components."minecraft:damage"
+expect following block data: 5$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,150,-0.5],"yaw":0,"pitch":37}
+client look_at {"pos":[0.5,150.92,0.5]}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_displays {"pos":[0,150,0],"model":"minecraft:shears","count":1}
+client-step 15 use {"ticks":1}
+cmd data get block 0 150 0 Filter
+expect Found no elements matching Filter
+client assert_item_displays {"pos":[0,150,0],"model":"minecraft:shears","count":0}
+client assert_no_render_errors
+stop

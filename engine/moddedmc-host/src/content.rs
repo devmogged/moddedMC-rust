@@ -16,10 +16,10 @@ use pumpkin_core::{
         BlockBehaviour, BlockHitResult, BlockIsReplacing, BrokenArgs, CanPlaceAtArgs,
         CanUpdateAtArgs, EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs,
         GetRedstonePowerArgs, GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs,
-        ItemOutputCandidatesArgs, NormalUseArgs, OnEntityCollisionArgs, OnLandedUponArgs,
-        OnNeighborUpdateArgs, OnPlaceArgs, OnProjectileHitArgs, OnScheduledTickArgs,
-        PathComputationType, PlacedArgs, PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs,
-        UseWithItemArgs,
+        ItemOutputCandidatesArgs, NormalUseArgs, OnEntityCollisionArgs, OnEntityStepArgs,
+        OnLandedUponArgs, OnNeighborUpdateArgs, OnPlaceArgs, OnProjectileHitArgs,
+        OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
+        PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
         blocks::{
             candles::CandleBlock,
             falling::FallingBlock,
@@ -1885,6 +1885,7 @@ pub struct Registration {
     physics: Option<content::BlockPhysics>,
     sound_profile: Option<pumpkin_data::block_state::SoundType>,
     landing_damage_multiplier: Option<f32>,
+    step: Option<abi::BlockStepFn>,
     allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
@@ -1959,6 +1960,7 @@ struct RuntimeBlock {
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     landing_damage_multiplier: Option<f32>,
+    step: Option<abi::BlockStepFn>,
     allows_sneak_use: bool,
 }
 
@@ -2465,6 +2467,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         physics: None,
         sound_profile: None,
         landing_damage_multiplier: None,
+        step: None,
         allows_sneak_use: false,
         fire: None,
         copper_stage: None,
@@ -2783,7 +2786,24 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_connection_overrides,
     set_sound_profile,
     set_falling,
+    on_step,
 };
+
+unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the ID are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.step.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.step = Some(callback);
+    code::OK
+}
 
 unsafe extern "C" fn set_falling(reg: Reg, id: Str) -> i32 {
     // SAFETY: this call borrows the active mod registration and identifier.
@@ -5415,6 +5435,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output_candidates: block.item_output_candidates,
                 item_output_view: block.item_output_view,
                 landing_damage_multiplier: block.landing_damage_multiplier,
+                step: block.step,
                 allows_sneak_use: block.allows_sneak_use,
             },
         );
@@ -6271,6 +6292,23 @@ impl BlockBehaviour for Behaviour {
                 ptr::from_ref(&player).cast(),
                 abi_pos(*args.position),
                 args.state_id.as_u32(),
+            );
+        }
+    }
+
+    fn on_entity_step(&self, args: OnEntityStepArgs<'_>) {
+        let Some(callback) = runtime_block(args.block.id).and_then(|block| block.step) else {
+            return;
+        };
+        let entity = args.entity;
+        // SAFETY: the world and the entity reference outlive this synchronous callback.
+        unsafe {
+            callback(
+                ptr::from_ref(args.world.as_ref()).cast(),
+                abi_pos(*args.position),
+                args.state.id.as_u32(),
+                ptr::from_ref(&entity).cast(),
+                entity.is_stepping_carefully(),
             );
         }
     }
@@ -10551,6 +10589,7 @@ mod tests {
             sound_profile: None,
             fire: None,
             landing_damage_multiplier: None,
+            step: None,
             allows_sneak_use: false,
             native_placement: None,
             copper_stage: None,
@@ -10906,6 +10945,7 @@ mod tests {
             physics: None,
             sound_profile: None,
             landing_damage_multiplier: None,
+            step: None,
             allows_sneak_use: false,
             fire: None,
             copper_stage: None,

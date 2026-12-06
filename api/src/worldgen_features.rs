@@ -60,6 +60,12 @@ pub fn require() -> Result<Features, InterfaceUnavailable> {
 }
 
 impl Features {
+    pub fn require_terrain(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: this is the published append-only terrain table.
+        unsafe { require_interface::<abi::WorldgenFeaturesV1Terrain>(abi::WORLDGEN_FEATURES, 1) }
+            .map(|_| ())
+    }
+
     pub fn require_pool_templates(self) -> Result<(), InterfaceUnavailable> {
         // SAFETY: the named v1 extension uses the same table prefix.
         unsafe { require_interface::<abi::WorldgenFeaturesV1Pools>(abi::WORLDGEN_FEATURES, 1) }
@@ -217,6 +223,36 @@ impl Region<'_> {
         // SAFETY: the region is live only for the synchronous callback.
         let height = unsafe { (table.ocean_floor_height)(self.raw, x, z) };
         (height != i32::MIN).then_some(height)
+    }
+
+    /// Return the exclusive motion-blocking height of an available generation column.
+    pub fn motion_blocking_height(&self, x: i32, z: i32) -> Option<i32> {
+        // SAFETY: the table prefix is checked and the region is borrowed for the call.
+        let table = unsafe {
+            require_interface::<abi::WorldgenFeaturesV1Terrain>(abi::WORLDGEN_FEATURES, 1)
+        }
+        .ok()?;
+        // SAFETY: the region lives through the synchronous call.
+        let height = unsafe { (table.motion_blocking_height)(self.raw, x, z) };
+        (height != i32::MIN).then_some(height)
+    }
+
+    /// Return the biome used to generate the block at this position.
+    pub fn biome_at(&self, pos: Pos) -> Option<String> {
+        // SAFETY: the table prefix is checked and the region is borrowed for the call.
+        let table = unsafe {
+            require_interface::<abi::WorldgenFeaturesV1Terrain>(abi::WORLDGEN_FEATURES, 1)
+        }
+        .ok()?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the sink copies the borrowed biome ID during this call.
+        unsafe { (table.biome_at)(self.raw, pos, sink) }
+            .then(|| String::from_utf8(bytes).ok())
+            .flatten()
     }
 
     pub fn read(&self, pos: Pos) -> Option<u32> {
