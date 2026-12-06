@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.blockentity.state.ChestRenderState;
 import net.minecraft.client.renderer.blockentity.state.ShulkerBoxRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
@@ -19,9 +20,11 @@ import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.DecoratedPotBlockEntity;
 import net.minecraft.world.level.block.entity.PotDecorations;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.entity.TrappedChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
@@ -90,12 +93,25 @@ public final class NativeContainerPresentation {
                     var state = Blocks.SHULKER_BOX.defaultBlockState().setValue(BlockStateProperties.FACING, direction);
                     view = new View(source, new ShulkerBoxBlockEntity(pos, state), tick);
                 }
-                boolean open = data.get("shulker_open").getAsBoolean();
-                if (open != view.open) {
-                    view.start = view.progress(tick, 0);
-                    view.changed = tick;
-                    view.open = open;
+                setOpen(view, data.get("shulker_open").getAsBoolean(), tick);
+            } else if (data.has("chest_open") && direction.getAxis().isHorizontal()) {
+                var block = switch (kind.getPath()) {
+                    case "chest" -> Blocks.CHEST;
+                    case "trapped_chest" -> Blocks.TRAPPED_CHEST;
+                    case "copper_chest" -> Blocks.COPPER_CHEST.waxed().unaffected();
+                    case "exposed_copper_chest" -> Blocks.COPPER_CHEST.waxed().exposed();
+                    case "weathered_copper_chest" -> Blocks.COPPER_CHEST.waxed().weathered();
+                    case "oxidized_copper_chest" -> Blocks.COPPER_CHEST.waxed().oxidized();
+                    default -> null;
+                };
+                if (block == null) return;
+                if (replace || !(view.entity instanceof ChestBlockEntity)) {
+                    var state = block.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, direction);
+                    var chest = block == Blocks.TRAPPED_CHEST
+                            ? new TrappedChestBlockEntity(pos, state) : new ChestBlockEntity(pos, state);
+                    view = new View(source, chest, tick);
                 }
+                setOpen(view, data.get("chest_open").getAsBoolean(), tick);
             } else {
                 remove(level, pos);
                 return;
@@ -105,6 +121,14 @@ public final class NativeContainerPresentation {
             if (HIDDEN.put(pos, source) != source) dirty(level, pos);
         } catch (RuntimeException ignored) {
             remove(level, pos);
+        }
+    }
+
+    private static void setOpen(View view, boolean open, long tick) {
+        if (open != view.open) {
+            view.start = view.progress(tick, 0);
+            view.changed = tick;
+            view.open = open;
         }
     }
 
@@ -155,6 +179,9 @@ public final class NativeContainerPresentation {
             if (rendered == null) continue;
             if (rendered instanceof ShulkerBoxRenderState shulker) {
                 shulker.progress = view.progress(level.getGameTime(), state.worldPartialTicks);
+            } else if (rendered instanceof ChestRenderState chest) {
+                float closed = 1 - view.progress(level.getGameTime(), state.worldPartialTicks);
+                chest.open = 1 - closed * closed * closed;
             }
             state.blockEntityRenderStates.add(rendered);
         }

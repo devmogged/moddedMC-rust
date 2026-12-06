@@ -123,6 +123,7 @@ impl Mod for Lootr {
         content.require_block_material()?;
         content.require_comparator_output()?;
         content.require_sneak_use()?;
+        content.require_external_nbt_events()?;
         moddedmc_api::block_light::require()?;
         moddedmc_api::items::require_block_defaults()?;
         let physics = moddedmc_api::block_physics::require()?;
@@ -246,7 +247,8 @@ impl Mod for Lootr {
             !policy.brushables_self_support,
             brush::land,
         )?;
-        api.content.on_tick(registry, lifecycle_tick)?;
+        api.content
+            .on_tick_with_external_nbt(registry, lifecycle_tick)?;
         api.interaction
             .on_redstone(registry, trapped_signal, trapped_connects)?;
         let mut command_nodes = vec![
@@ -992,7 +994,10 @@ fn lifecycle_tick(world: World<'_>, _: u64, events: &[content::ContentEvent]) {
                 q.unload(pos);
             } else if matches!(
                 event.reason,
-                content::LOADED | content::STATE_CHANGED | content::MOVED_STATE_CHANGED
+                content::LOADED
+                    | content::STATE_CHANGED
+                    | content::MOVED_STATE_CHANGED
+                    | content::EXTERNAL_NBT_CHANGED
             ) {
                 if variants::kind(runtime.api.content, event.state).is_some() {
                     // A state transition need not invalidate the existing
@@ -1071,7 +1076,10 @@ fn probe_loaded(
     let snapshot = world.entity_snapshot(pos)?;
     let kind = variants::kind(runtime.api.content, snapshot.state)?;
     let chest: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-    let index = shards::shard_for(&chest.id)?;
+    let Some(index) = shards::shard_for(&chest.id) else {
+        visual::publish(runtime, world, pos, &chest, None);
+        return None;
+    };
     let site = state::Site {
         dimension: dimension.into(),
         position,
@@ -1796,7 +1804,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
         let title = (chest.title(kind), chest.title_component());
         let tracked =
-            kind.shulker() || kind.trapped() || (policy.custom_trapped && chest.reference == 1);
+            kind.shulker() || kind.chest() || (policy.custom_trapped && chest.reference == 1);
         let Some(index) = shards::shard_for(&chest.id) else {
             return failed("invalid shard prefix");
         };
@@ -2014,8 +2022,10 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         award.project(runtime, entity);
     }
     if opened {
-        if kind.shulker() {
+        if kind.shulker() || kind.chest() {
             visual::watch_lid(world, pos);
+        }
+        if kind.shulker() {
             runtime.api.mobs.award_stat(
                 entity,
                 "minecraft:custom",

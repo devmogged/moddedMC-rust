@@ -60,6 +60,9 @@ fn publish_inner(
     } else if kind.shulker() {
         let open = runtime.api.openers.count(world, pos) != 0;
         format!(r#","facing":{facing},"shulker_open":{open}"#)
+    } else if kind.chest() {
+        let open = runtime.api.openers.count(world, pos) != 0;
+        format!(r#","facing":{facing},"chest_open":{open}"#)
     } else {
         String::new()
     };
@@ -124,16 +127,17 @@ pub(super) fn tick_lids(runtime: Runtime, world: World<'_>, dimension: &str) {
         let Some((kind, face)) = variants::appearance(runtime.api.content, states[0]) else {
             return false;
         };
-        if !kind.shulker() {
+        if !kind.shulker() && !kind.chest() {
             return false;
         }
         let open = runtime.api.openers.count(world, *pos) != 0;
         if lid.open != open {
             lid.open = open;
-            let sound = if open {
-                "minecraft:block.shulker_box.open"
-            } else {
-                "minecraft:block.shulker_box.close"
+            let sound = match (kind.shulker(), open) {
+                (true, true) => "minecraft:block.shulker_box.open",
+                (true, false) => "minecraft:block.shulker_box.close",
+                (false, true) => "minecraft:block.chest.open",
+                (false, false) => "minecraft:block.chest.close",
             };
             let centre = [
                 f64::from(pos.x) + 0.5,
@@ -162,7 +166,9 @@ pub(super) fn tick_lids(runtime: Runtime, world: World<'_>, dimension: &str) {
             }
         }
         if lid.open && lid.progress < 10 {
-            push(runtime, world, *pos, face, lid.progress);
+            if kind.shulker() {
+                push(runtime, world, *pos, face, lid.progress);
+            }
             lid.progress += 1;
         } else if !lid.open {
             lid.progress = lid.progress.saturating_sub(1);

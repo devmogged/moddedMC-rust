@@ -112,6 +112,10 @@ const TROPHY_EW: [ShapeBox; 1] = [ShapeBox {
 }];
 
 impl Variant {
+    pub fn chest(self) -> bool {
+        !self.barrel() && !self.single_slot() && !self.shulker()
+    }
+
     pub fn trapped(self) -> bool {
         self.id == "lootr:trapped_chest"
     }
@@ -260,10 +264,17 @@ pub(crate) fn register(
         } else {
             "minecraft:block/chest"
         };
-        let item_model = format!(
-            "minecraft:item/{}",
-            variant.physical.trim_start_matches("minecraft:")
-        );
+        let item_model = if variant.chest() {
+            format!(
+                "minecraft:item/{}",
+                variant
+                    .physical
+                    .trim_start_matches("minecraft:")
+                    .trim_start_matches("waxed_")
+            )
+        } else {
+            model.to_owned()
+        };
         let states: Vec<_> = properties
             .iter()
             .zip(&physical)
