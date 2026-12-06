@@ -1,0 +1,61 @@
+# Place a ground cannon, use its independent inventory, and fire one shell.
+mods target\mods\small-ships.mmc
+start
+botstart captain
+await 15 \[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+cmd tp captain 1025.5 302 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*302\.0.*1020\.5
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1024 1024
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1023
+cmd fill 1024 299 1019 1031 299 1029 minecraft:stone
+await 20 Successfully filled
+cmd tp captain 1025.5 300 1020.5 0 0
+await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1020\.5
+cmd item replace entity captain hotbar.0 with smallships:cannon 1
+await 15 Replaced a slot on captain with
+bot hotbar 0
+bot use 1025 299 1023 up
+await-cmd 15 ^Test passed$ && execute positioned 1025.5 300 1023.5 if entity @e[type=minecraft:interaction,name="Ground Cannon",distance=..1,limit=1]
+await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+cmd item replace entity captain hotbar.0 with minecraft:diamond 3
+await 15 Replaced a slot on captain with
+bot input sneak
+wait 1
+bot use-entity interaction 1025.5 300 1023.5 main
+wait 1
+bot input none
+bot expect slot 36 minecraft:diamond 3
+await 15 \[bot\] expect inventory ok slot 36 diamond 3
+bot inventory-click 36 shift-left
+bot expect slot 0 minecraft:diamond 3
+await 15 \[bot\] expect inventory ok slot 0 diamond 3
+bot inventory-close
+bot quit
+stop
+start
+botstart captain
+await 15 \[bot\] joined as captain
+await-cmd 20 ^Test passed$ && execute positioned 1025.5 300 1023.5 if entity @e[type=minecraft:interaction,name="Ground Cannon",distance=..1,limit=1]
+bot input sneak
+wait 1
+bot use-entity interaction 1025.5 300 1023.5 main
+wait 1
+bot input none
+bot expect slot 0 minecraft:diamond 3
+await 15 \[bot\] expect inventory ok slot 0 diamond 3
+bot inventory-close
+bot use-entity interaction 1025.5 300 1023.5 main
+wait 1
+bot expect riding minecraft:interaction
+await 15 \[bot\] expect riding ok minecraft:interaction
+cmd item replace entity captain hotbar.1 with smallships:cannon_ball 2
+await 15 Replaced a slot on captain with
+bot action smallships:fire_cannon pressed
+await-cmd 15 Found 1 matching item && clear captain smallships:cannon_ball 0
+bot quit
+stop

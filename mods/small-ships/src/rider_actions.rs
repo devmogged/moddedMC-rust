@@ -54,6 +54,15 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
         && matches!(phase, ACTION_PRESSED | ACTION_HELD)
     {
         if let Some(api) = API.get() {
+            if crate::ground_cannon::action(
+                api,
+                world,
+                player,
+                id == cannon_controls::AIM,
+                phase == ACTION_HELD,
+            ) {
+                return;
+            }
             cannon_controls::act(
                 api,
                 world,

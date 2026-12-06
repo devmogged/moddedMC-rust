@@ -9,6 +9,7 @@ mod config;
 mod construction;
 mod damage;
 mod dockyard;
+mod ground_cannon;
 mod leash;
 mod name_tag;
 mod placement;
@@ -17,6 +18,7 @@ mod seats;
 mod shields;
 mod ship;
 mod supplies;
+mod trajectory;
 mod visuals;
 mod water_mobs;
 mod water_site;
@@ -169,6 +171,7 @@ impl Mod for SmallShips {
             WorldExtension::ContentEntityArchiveTransaction,
             WorldExtension::CompareTransition,
             WorldExtension::DescribeState,
+            WorldExtension::BlockSolid,
         ] {
             content.require_extension(extension)?;
         }
@@ -570,6 +573,9 @@ fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> 
 }
 
 fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
+    if ctx.item == ground_cannon::ITEM {
+        return ground_cannon::place(ctx);
+    }
     if parse_item(ctx.item).is_none() {
         return UseResult::Pass;
     }
@@ -626,6 +632,14 @@ fn actor_event(event: Event<'_>) -> bool {
     let Some(api) = API.get() else { return false };
     let actor = event.actor;
     let id = actor.entity.id();
+    if event.phase == Phase::Loaded
+        && let Some(result) = ground_cannon::loaded(api, &event)
+    {
+        return result;
+    }
+    if ground_cannon::known(id) {
+        return ground_cannon::event(api, event);
+    }
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
         if matches!(event.phase, Phase::Removed) {
             let _ = dockyard::target_removed(event.world, actor.entity, actor.uuid);
@@ -1672,12 +1686,8 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
 /// the reload deadline is saved. Unavailable shooters and failed spawns
 /// leave the committed charge in the barrel, without a second inventory debit.
 fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship) {
-    let (Some(now), Some(dimension), Some(view), Some(pr)) = (
-        world.game_time(),
-        world.dimension_id(),
-        entity.view(),
-        profile(ship.kind),
-    ) else {
+    let (Some(now), Some(view), Some(pr)) = (world.game_time(), entity.view(), profile(ship.kind))
+    else {
         return;
     };
     let Some(mut data) = cannons(entity) else {
@@ -1767,54 +1777,27 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         ) else {
             continue;
         };
-        let velocities = ammo.velocities(direction, charge.fine_grain, &mut rand::rng());
-        let mut shots = SHOTS.lock().unwrap();
-        if shots.len() + velocities.len() > 256 {
-            continue;
-        }
-        let mut spawned = Vec::with_capacity(velocities.len());
-        for velocity in velocities {
-            let Some(id) = api.mobs.spawn_controlled_projectile(
-                world,
-                "minecraft:snowball",
-                owner,
-                pos,
-                velocity,
-            ) else {
-                break;
-            };
-            spawned.push((id, velocity));
-        }
-        let complete = spawned.len() == if ammo == Ammo::Grape { 6 } else { 1 };
         let old_deadline = data.guns[slot].next_fire;
-        if complete {
-            data.guns[slot].charge = None;
-            data.guns[slot].next_fire = now.saturating_add(75);
-        }
-        if !complete
-            || !fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes))
-        {
+        let complete = launch_round(
+            api,
+            world,
+            entity,
+            owner,
+            owner_uuid,
+            ammo,
+            charge.fine_grain,
+            pos,
+            direction,
+            || {
+                data.guns[slot].charge = None;
+                data.guns[slot].next_fire = now.saturating_add(75);
+                fastnbt::to_bytes(&data).is_ok_and(|bytes| entity.set_data(CANNON_DATA, &bytes))
+            },
+        );
+        if !complete {
             data.guns[slot].charge = Some(charge);
             data.guns[slot].next_fire = old_deadline;
-            for (id, _) in spawned {
-                api.entities.with_entity(world, id, |p| p.discard());
-            }
             continue;
-        }
-        for (id, velocity) in spawned {
-            shots.insert(
-                id,
-                Shot {
-                    dimension,
-                    owner,
-                    owner_uuid,
-                    ship: entity.id(),
-                    velocity,
-                    age: 0,
-                    ammo,
-                    entered_water: false,
-                },
-            );
         }
         api.effects.play_sound(
             world,
@@ -1825,6 +1808,72 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
             1.,
         );
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn launch_round(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    owner: i32,
+    owner_uuid: [u8; 16],
+    ammo: Ammo,
+    fine_grain: bool,
+    position: [f64; 3],
+    direction: [f64; 3],
+    publish: impl FnOnce() -> bool,
+) -> bool {
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    if api
+        .entities
+        .with_entity(world, owner, |rider| api.mobs.uuid(rider))
+        != Some(Some(owner_uuid))
+    {
+        return false;
+    }
+    let velocities = ammo.velocities(direction, fine_grain, &mut rand::rng());
+    let count = velocities.len();
+    let mut shots = SHOTS.lock().unwrap();
+    if shots.len() + count > 256 {
+        return false;
+    }
+    let mut spawned = Vec::with_capacity(velocities.len());
+    for velocity in velocities {
+        let Some(id) = api.mobs.spawn_controlled_projectile(
+            world,
+            "minecraft:snowball",
+            owner,
+            position,
+            velocity,
+        ) else {
+            break;
+        };
+        spawned.push((id, velocity));
+    }
+    if spawned.len() != count || !publish() {
+        for (id, _) in spawned {
+            api.entities.with_entity(world, id, |p| p.discard());
+        }
+        return false;
+    }
+    for (id, velocity) in spawned {
+        shots.insert(
+            id,
+            Shot {
+                dimension,
+                owner,
+                owner_uuid,
+                ship: actor.id(),
+                velocity,
+                age: 0,
+                ammo,
+                entered_water: false,
+            },
+        );
+    }
+    true
 }
 
 fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {

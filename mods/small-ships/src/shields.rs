@@ -162,6 +162,10 @@ pub(crate) fn damage_factor(actor: Entity<'_>, kind: usize) -> f32 {
 }
 
 pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
+    match crate::ground_cannon::use_actor(ctx) {
+        UseResult::Pass => {}
+        result => return result,
+    }
     // Ship.java:1225-1236 handles leads and sail interactions before shields.
     match leash::use_actor(ctx) {
         UseResult::Pass => {}

@@ -143,8 +143,16 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   debit. Persist port/starboard and per-mount aim, with an independent gunner
   shot and occupied-mount exclusion for the helm.
 - [ ] Add the upstream mouse-delta aim and scroll packets, fixed camera and
-  trajectory preview. Ground cannons, complete impact callbacks and the NPC
-  cannon bridge remain.
+  trajectory preview. The current held aim previews viewer-only arcs using
+  the selected ammunition, powder and cannon muzzle geometry. The companion
+  limits this preview to the nearby segment of the release's dry flight
+  path. Ground cannons now support placement on solid blocks
+  and rail, mounted driving and aiming, a one-slot durable inventory,
+  preference-aware ignition and the shared shell impacts. A second rider can
+  board the barrel, and nearby eligible mobs load there automatically. Barrel
+  riders launch without spending a ball. NPC cannon control, exact barrel
+  flight and full impact callbacks remain open. Ground-cannon
+  runtime and companion visual verification are pending.
 - [x] Audit `Ship`, `SailDamage` and `Shieldable`. Hull/sail damage, shield
   mitigation, wreck state, sinking lifetime and drops are implemented.
 - [x] Port hand hull repair (iron nugget and planks) and sail patching (string and

@@ -553,7 +553,38 @@ pub fn click(player: Player<'_>, action: &str) {
     });
 }
 
+pub(crate) fn open_ground(
+    player: &Player<'_>,
+    world: World<'_>,
+    actor: Entity<'_>,
+    uuid: [u8; 16],
+) -> bool {
+    let (Some(menus), Some(menu)) = (MENUS.get(), MENU.get()) else {
+        return false;
+    };
+    menus.open(
+        player,
+        *menu,
+        actor.id() as u64,
+        "Ground Cannon",
+        ManagedSlots {
+            world,
+            access: &crate::ground_cannon::SLOTS,
+            controls: &[],
+            context: &uuid,
+        },
+        || {
+            let mut stacks = vec![None; crate::ground_cannon::SLOTS.len()];
+            stacks[0] = crate::ground_cannon::inventory(actor);
+            Some(stacks)
+        },
+    )
+}
+
 fn valid(view: Validity<'_>) -> bool {
+    if view.context.len() == 16 {
+        return crate::ground_cannon::valid(view);
+    }
     let (Some(api), Some((uuid, kind, page, _))) = (API.get(), decode(view.context)) else {
         return false;
     };
@@ -577,11 +608,17 @@ fn valid(view: Validity<'_>) -> bool {
 }
 
 fn accepts(ctx: &[u8], slot: u8, _: &[u8]) -> bool {
+    if ctx.len() == 16 {
+        return slot == 0;
+    }
     decode(ctx)
         .is_some_and(|(_, _, page, count)| page != FITTINGS_PAGE && usize::from(slot) < count)
 }
 
 fn route(ctx: &[u8], _: &[u8]) -> u64 {
+    if ctx.len() == 16 {
+        return crate::ground_cannon::ROUTE;
+    }
     decode(ctx)
         .filter(|(_, _, page, _)| *page != FITTINGS_PAGE)
         .map_or(MENU_ROUTE_PLAYER_FALLBACK, |(_, _, _, count)| {
@@ -590,6 +627,10 @@ fn route(ctx: &[u8], _: &[u8]) -> u64 {
 }
 
 fn changed(mut event: ManagedChange<'_>) {
+    if event.context.len() == 16 {
+        let _ = crate::ground_cannon::changed(event);
+        return;
+    }
     let (Some(api), Some(transactions), Some((uuid, kind, page, count))) =
         (API.get(), TRANSACTIONS.get(), decode(event.context))
     else {

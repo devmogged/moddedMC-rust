@@ -144,7 +144,7 @@ impl Ammo {
         (!in_water && power > 0. && power <= 64.).then_some(power)
     }
 
-    fn speed(self) -> f64 {
+    pub(crate) fn speed(self) -> f64 {
         2.6 * match self {
             Self::Ball => 1.,
             Self::Chain => 0.75,

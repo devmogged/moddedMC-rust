@@ -1160,6 +1160,10 @@ fn projectile_damage(key: Option<&str>, indirect: bool) -> bool {
 
 pub fn native_hit(event: DamageEvent<'_>) -> bool {
     let Some(api) = API.get() else { return false };
+    if crate::ground_cannon::known(event.actor.id()) {
+        return crate::ground_cannon::hit(api, event);
+    }
+
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
     let Some(mut ship) = saved_ship(api, event.actor) else {
         return false;

@@ -102,6 +102,9 @@ pub fn act(api: &Interfaces, world: World<'_>, player: Entity<'_>, aim: bool, he
             if let Some(pose) = aim_view(kind, control.station, right, angles) {
                 api.effects.mounted_view(player, AIM, pose);
             }
+            if !held || world.game_time().is_some_and(|now| now % 5 == 0) {
+                let _ = preview(world, actor, player, kind, &data, control, right);
+            }
         } else if !held || control.driver {
             let slots = ammo::firing_slots(right, control.manned, control.station, control.driver);
             ignite(
@@ -119,6 +122,71 @@ pub fn act(api: &Interfaces, world: World<'_>, player: Entity<'_>, aim: bool, he
         }
         Some(())
     });
+}
+
+fn preview(
+    world: World<'_>,
+    actor: Entity<'_>,
+    player: Entity<'_>,
+    kind: usize,
+    data: &CannonData,
+    control: Control,
+    right: bool,
+) -> Option<()> {
+    let hull = actor.view()?;
+    let pages = cargo::pages(actor, kind)?;
+    let inventory: Vec<_> = (0..36)
+        .map(|index| supplies::Slot::read(player, index))
+        .collect();
+    let preferred = player
+        .player_selected_slot()
+        .and_then(|index| inventory.get(index as usize)?.as_ref())
+        .and_then(|slot| Ammo::from_item(supplies::id(&slot.stack)?))
+        .unwrap_or(Ammo::Ball);
+    let hold_slots = pages.iter().flat_map(cargo::CargoPage::slots);
+    let shooter_slots = inventory
+        .iter()
+        .map(|slot| slot.as_ref().map(|slot| &slot.stack));
+    let hold = hold_slots
+        .clone()
+        .map(AmmoStock::from_stack)
+        .collect::<Option<Vec<_>>>()?;
+    let shooter = shooter_slots
+        .clone()
+        .map(|stack| stack.map_or(Some(None), AmmoStock::from_stack))
+        .collect::<Option<Vec<_>>>()?;
+    let slots = ammo::firing_slots(right, control.manned, control.station, control.driver);
+    let mounts: Vec<_> = data
+        .guns
+        .iter()
+        .filter_map(|gun| gun.slot)
+        .filter(|slot| slots & (1 << slot) != 0)
+        .collect();
+    let rounds = ammo::plan_rounds(preferred, &hold, &shooter, mounts.len());
+    let powder = plan_powder(hold_slots, shooter_slots, rounds.len());
+    for (index, slot) in mounts.into_iter().enumerate() {
+        let (yaw, pitch) = data.aim(slot, control.manned & (1 << slot) != 0);
+        if let Some((muzzle, direction)) = ship::muzzle(
+            kind,
+            usize::from(slot),
+            hull.position,
+            hull.yaw.into(),
+            yaw,
+            pitch,
+        ) {
+            crate::trajectory::show(
+                world,
+                player.id(),
+                slot,
+                muzzle,
+                direction,
+                rounds.get(index).map_or(Ammo::Ball, |round| round.ammo),
+                index < powder.len(),
+                6,
+            );
+        }
+    }
+    Some(())
 }
 
 fn aim_view(
