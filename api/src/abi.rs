@@ -7579,6 +7579,15 @@ pub struct WorldgenFeaturesV1Pools {
     pub add_pool_template: unsafe extern "C" fn(Reg, Str, Str, u32, bool) -> i32,
 }
 
+pub type WorldgenPoolPlacement = unsafe extern "C" fn(Pos, u64) -> bool;
+
+#[repr(C)]
+pub struct WorldgenFeaturesV1FilteredPools {
+    pub base: WorldgenFeaturesV1Pools,
+    pub add_filtered_pool_template:
+        unsafe extern "C" fn(Reg, Str, Str, u32, bool, u64, WorldgenPoolPlacement) -> i32,
+}
+
 /// Generate a container's loot using the active world's datapacks and player context.
 pub const CONTAINER_LOOT: &str = "moddedmc:container_loot";
 
