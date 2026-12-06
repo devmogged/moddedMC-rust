@@ -756,3 +756,13 @@ villager appearances. Each entry has namespaced `type` and `profession` IDs
 and boolean `baby` and `zombified` fields. The companion positions
 non-interactive vanilla villager models above the block and discards them
 with the rest of the projection on chunk unload, dimension change or clear.
+
+## Patterned cloth on item displays
+
+A banner display can carry `moddedmc:patterned_cloth` in the item's
+`minecraft:custom_data`. The stored banner's color and patterns supply the
+textures. Omit `stage` for a staff flag. `wind` is an integer from 0 to 20
+and `rain` is a boolean. The companion bends the flag along connected strips
+and the display transform controls its heading. `stage` from 1 to 4 exposes
+that many rows of a curved sail banner. Both faces retain their pattern UVs.
+Without the metadata, the display uses the usual banner item renderer.

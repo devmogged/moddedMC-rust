@@ -5,6 +5,7 @@ import dev.moddedmc.companion.rig.DisplayRigs;
 import dev.moddedmc.companion.rig.DisplayMeshes;
 import dev.moddedmc.companion.rig.ArcFrames;
 import dev.moddedmc.companion.rig.FluidBoxes;
+import dev.moddedmc.companion.rig.PatternedCloth;
 import dev.moddedmc.companion.rig.RigFrame;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -75,6 +76,7 @@ abstract class DisplayRendererMixin {
             }
             RigFrame frame = ArcFrames.extract(item, delta);
             if (frame == null) frame = FluidBoxes.extract(item, state.lightCoords);
+            if (frame == null) frame = PatternedCloth.extract(item, state.lightCoords, delta);
             if (frame == null) frame = DisplayMeshes.extract(item, state.lightCoords, delta);
             if (frame == null && moddedmc$hasGeckoLib) {
                 frame = DisplayRigs.extract(item, state.lightCoords, delta);
