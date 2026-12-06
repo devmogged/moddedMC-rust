@@ -483,7 +483,7 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `roll_entity(world, pos, table, entity, damage, seed, out)` | Evaluate a named active loot table with an unspawned native entity of the specified type and environmental damage source, no attacker or player luck. The entity is never added to the world. Empty output is a successful empty roll; false is a failed roll. These four appended operations occupy bytes 32–63; require `ContainerLoot::require_explicit_rolls()` before use. |
 | | `register_tables(reg, callback)` | Byte 64, size 72. Independent additive named-table supplier, one per mod. For each source loot ID, return namespaced table references from the active registry; sink key 1 inherits the parent table modifiers, 0 performs a raw post-generation append. Native evaluation shares the current seed stream and context, preserving weighted empty alternatives, roll ranges and conditions. Appended subtrees do not redispatch global append hooks; normal recursion guards remain active. Invalid or missing references add nothing. Require `ContainerLoot::require_tables`. |
 | | `table_exists(world, id)` | Appended at byte 80, size 88 on 64-bit hosts. Read the active native loot catalog without rolling or loading chunks. A registered table with no drops still exists. Accepts namespaced IDs or vanilla shorthand, up to 256 bytes. Returns 1 if present, 0 if absent, and -1 for an invalid ID or unavailable world. Older hosts and -1 both map to `None` in `ContainerLoot::table_exists`. |
-| | `register_result_transform(reg, id, callback)` | Appended at byte 88, size 96 on 64-bit hosts. Register against an exact namespaced loot table ID up to 256 bytes. SDK: `ContainerLoot::require_result_transform()`, then `register_result_transform::<T>(reg, id)` with a `LootResultTransform` implementation. See [Native loot result transforms](#native-loot-result-transforms). |
+| | `register_result_transform(reg, id, callback)` | Appended at byte 112, size 120 on 64-bit hosts. Register against an exact namespaced loot table ID up to 256 bytes. SDK: `ContainerLoot::require_result_transform()`, then `register_result_transform::<T>(reg, id)` with a `LootResultTransform` implementation. See [Native loot result transforms](#native-loot-result-transforms). |
 | | `register_weighted_entry(reg, entry)` | Byte 72, size 80. Append an item or nested table reference to an existing zero-based pool of a namespaced table ID. Entries from multiple mods compete in the original pool with effective weight `max(0, floor(weight + quality * luck))`, retaining the original rolls, conditions and modifiers. Item counts are inclusive, 0–4096; nested table references use count 1 and inherit pool/table modifiers. The active table is used after datapack replacement or reload; nonexistent pools are ignored. References use the existing recursion guard and do not redispatch global append callbacks. Require `ContainerLoot::require_weighted_entries`. |
 | | `table_ids(world, sink)` | Byte 88, size 96 on 64-bit. Copy the active loot registry IDs through the sink with ascending zero-based indexes. |
 | | `unlocks(player, locks)` | Byte 96, size 104 on 64-bit. Evaluate saved container lock NBT using the player's main-hand item, supporting native item lists, exact components, count bounds, legacy custom names, custom-data subsets and durability bounds. Malformed or unsupported lock conditions deny access. |
@@ -887,7 +887,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `enable_full_hunger_food_use(reg, id)`, `natural_regeneration(entity)`, `set_food_exhaustion(entity, exhaustion)` | Appended after `block_explosion`. An effect registered by the current mod can opt its players into the native food-use check at full hunger, including on the companion. Read the player's natural-regeneration gamerule and set finite, nonnegative exhaustion without emitting an exhaustion event. SDK: `Effects::require_food_effects()`. |
 | | `emit_game_event(world, event, position, source)` | Append at offset 256; table size 264. Dispatch a vanilla game event through native listeners and plugin cancellation, with a loaded source entity ID in the same world or -1 for no source. False for unknown event, nonfinite position, invalid world or missing source. True means dispatch was requested, not that a listener accepted it. SDK: `Effects::require_game_events()`, `Effects::emit_game_event`, or `World::emit_game_event(event_id, pos, source)` using the same ABI field (no new table entries). The SDK position is `[f64; 3]` and source is `Option<i32>`. |
 | | `mob_sounds(reg, kind, ambient, hurt, death, step)` | Append at offset 264; table size 272. During registration, replace the four native sounds of a mob staged by the same mod with namespaced vanilla or resource-pack sound keys. An empty key suppresses that sound; omitting registration leaves carrier behavior unchanged. Native timing and the entity's silent flag still apply, including after reload. SDK: `Effects::require_mob_sounds()`, `mob_sounds`. |
-| | `mob_sound_profile(reg, kind, profile)` | Append after `play_block_break_sound`. Nullable keys inherit native sound (or the ordinary hurt cue for `blocking_hurt`). An explicit empty key mutes that event. A finite nonnegative voice volume applies to replaced ambient, hurt and death cues. Step replacements keep native step volume. SDK: `Effects::require_mob_sound_profile()` and `MobSoundProfile`. |
+| | `mob_sound_profile(reg, kind, profile)` | Appended to `EffectsV1`. Nullable keys inherit native sound (or the ordinary hurt cue for `blocking_hurt`). An explicit empty key mutes that event. A finite nonnegative voice volume applies to replaced ambient, hurt and death cues. Step replacements keep native step volume. SDK: `Effects::require_mob_sound_profile()` and `MobSoundProfile`. |
 | | `play_player_sound(player, position, sound, source, volume, pitch)` | Append at offset 272; table size 280. Queue a native positional sound packet only for the borrowed player, including resource-pack sound IDs. Reject invalid category, nonfinite position/volume/pitch or a nonplayer. SDK: `Effects::require_player_sound()` and `play_player_sound`. |
 | | `mob_explosion(world, position, power, fire, source)` / `teams_allow_damage(world, owner, target)` | Append at offsets 280/288; table size 296. Run a native mob explosion using resistance, exposure, knockback, mob-griefing and drop-decay rules. Power must be finite and in [0,1453]; center must be loaded; source is a loaded entity ID or -1. Zero power emits the native event. Powers above 64 join a bounded per-world queue for ray tracing, entity effects, block changes and fire. A full queue rejects the request for retry. True means accepted, subject to native cancellation. The queued blast is loaded-world work and does not survive server restart. Team admission uses authoritative native scoreboard names and friendly-fire options; missing entities fail closed. SDK: `Effects::require_mob_explosion()`. |
 | | `projectile_left_owner(world, owner, min, max)` / `projectile_can_hit(world, owner, target, left_owner)` | Append at offsets 296/304; size 312. The first checks a caller-expanded swept AABB against the native owner's vehicle and passenger tree; persist a true result. The second checks native projectile target eligibility and same-vehicle exclusion until clearance. Missing target fails closed; absent owner is allowed. SDK: `Effects::require_projectile_owner()`. |
@@ -1251,6 +1251,8 @@ The appended `projectile_world` v2 `firework_payload` call at byte 64 applies na
 firework damage from a loaded source entity using the supplied stack's
 `minecraft:fireworks` explosions. The two optional source IDs identify the
 causing entity and the attached entity. The attached entity receives full damage.
+The v2 `clear_piercing` operation at byte 72 resets native arrow or trident
+piercing. The SDK checks the v2 table size before using this slot.
 Other living entities within five blocks use the native distance falloff and
 collider visibility checks. The caller owns the projectile and its visuals.
 
@@ -1490,7 +1492,7 @@ before using the extension.
 | `moddedmc:block_physics` v1, byte 64 (size 72) | `set_mining_experience(reg, block, min, max)` | Stage an inclusive experience range once on a registered block. Both bounds are nonnegative 16-bit values and the minimum must not exceed the maximum. The native block drop path applies its normal eligibility, Silk Touch and block experience event rules. SDK: `BlockPhysics::require_mining_experience()` and `set_mining_experience`. |
 | `moddedmc:block_physics` v1, byte 80 (size 88) | `on_piston_block_entity_policy(reg, callback)` | Register one synchronous callback per mod. The callback receives the exact logical state ID. Return true to permit the block entity to move after native piston checks. Any registered policy may opt in. The engine carries server-side data through animation and save/reload. SDK: `block_physics::require()?.require_piston_block_entity_policy()?` and `on_piston_block_entity_policy`. |
 | `moddedmc:block_physics` v1, byte 88 (size 96) | `on_piston_connection_policy(reg, callback)` | Register one synchronous policy per mod. The callback receives exact logical state IDs for a moving block and its neighbor plus the face from the first to the second (down/up/north/south/west/east = 0-5). Return 0 for native behavior, 1 to connect or 2 to deny the connection. Denial takes precedence when multiple mods register. All resulting blocks use native piston movement checks and the push limit. SDK: `BlockPhysics::require_piston_connection_policy()` and `on_piston_connection_policy`. |
-| `moddedmc:block_physics` v1, byte 96 (size 104) | `on_land(reg, block, callback)` | Attach to a staged custom block. Receives the borrowed world and entity, supporting block position and exact state, and measured fall distance in blocks. Runs before the native supporting-block damage calculation. SDK: `BlockPhysics::require_land()` and `on_land`. |
+| `moddedmc:block_physics` v1, byte 104 (size 112) | `on_land(reg, block, callback)` | Attach to a staged custom block. Receives the borrowed world and entity, supporting block position and exact state, and measured fall distance in blocks. Runs before the native supporting-block damage calculation. SDK: `BlockPhysics::require_land()` and `on_land`. |
 
 | `moddedmc:block_physics` v1, byte 96 (size 104) | `set_falling_with_entity(reg, block, enabled, callback)` | Register one landing decision for a staged content block with a block entity. Enabled blocks schedule native support checks. Takeoff journals removal of the exact loaded cell and publication of a native falling actor carrying the complete entity NBT. `Landing::commit` consumes that actor and places the exact block state and relocated NBT into an unchanged destination cell. An optional caller-owned, already-persisted saved-data preimage is compared and replaced in the same decision. A rejected commit leaves the actor available to retry. A fall that cannot place its block produces no item. Disabling takeoff still lets existing actors land. SDK: `BlockPhysics::require_falling_with_entity()` and `set_falling_with_entity`. |
 
@@ -6470,7 +6472,7 @@ door's normal server behavior, including its other half, sound and game event.
 Require `WorldExtension::DoorOpen` when the operation is needed.
 
 `WorldExtension::ClipColliders` appends `World::clip_colliders(from, to)` at
-byte offset 744 on 64-bit hosts. It traces block collision shapes without
+byte offset 776 on 64-bit hosts. It traces block collision shapes without
 fluids or entities, treating unloaded blocks as air. It returns the exact
 location, block position and face including on a miss. The returned
 `OutlineHit` has `tagged = false`. Invalid endpoints and segments longer than
@@ -7233,22 +7235,22 @@ stack in the first empty cargo slot. The provider settles the hull or cargo
 image with the caller's exact rider debit. Invoke settlement outside an
 entity tick so the checkpoint can acquire both mutation guards.
 
-`WorldExtension::LocalRain` appends `World::raining_at(position)` at byte 752
-(size 760). It uses the native heightmap, sky exposure and biome precipitation
+`WorldExtension::LocalRain` appends `World::raining_at(position)` at byte 768
+(size 776). It uses the native heightmap, sky exposure and biome precipitation
 checks for a loaded cell, including the distinction between rain and snow. The
 SDK returns `None` for unavailable cells or hosts. The query never loads terrain.
 
-`MobAi::require_native_panic_state` checks the 248-byte mob AI v1 prefix.
-`remember_attacker` at byte 224 refreshes native last-hurt memory against a
+`MobAi::require_native_panic_state` checks the 304-byte mob AI v1 prefix.
+`remember_attacker` at byte 280 refreshes native last-hurt memory against a
 living entity in the same world, or clears it when passed -1. `set_sprinting`
-at byte 232 changes the native sprint flag and its movement attribute modifier.
+at byte 288 changes the native sprint flag and its movement attribute modifier.
 Both operations mutate only registered custom mobs.
-`sample_land_pos` at byte 240 returns a candidate using the native land
+`sample_land_pos` at byte 296 returns a candidate using the native land
 destination scorer and optional away direction. It samples without starting
 navigation. Horizontal and vertical radii are bounded by 64 and 32 blocks.
 
-`WorldExtension::BeehiveHarvest` appends `World::harvest_beehive` at byte 760
-(size 768). On a matching loaded native hive state, the operation resets the
+`WorldExtension::BeehiveHarvest` appends `World::harvest_beehive` at byte 784
+(size 792). On a matching loaded native hive state, the operation resets the
 honey, releases the saved occupants and updates the comparator. The raider must
 be in the world and mob griefing must be enabled. The caller supplies the
 bounded nearby bee radius, anger duration and time to stay out of the hive.
