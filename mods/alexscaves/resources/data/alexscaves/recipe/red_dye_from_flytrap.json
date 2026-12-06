@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "alexscaves:flytrap"
+  ],
+  "result": {
+    "id": "minecraft:red_dye"
+  }
+}

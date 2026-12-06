@@ -1,0 +1,36 @@
+# Pot a flytrap and place several dinosaur egg kinds in survival.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:flytrap
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1026 minecraft:flower_pot
+botstart naturalist
+await 30 \[bot\] joined as naturalist
+bot physics manual
+cmd tp naturalist 1024.5 105 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival naturalist
+cmd item replace entity naturalist hotbar.0 with alexscaves:flytrap
+cmd item replace entity naturalist hotbar.1 with alexscaves:vallumraptor_egg 2
+cmd item replace entity naturalist hotbar.2 with alexscaves:grottoceratops_egg
+bot hotbar 0
+bot use 1024 105 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:potted_flytrap[open=true]
+bot hotbar 1
+bot use 1025 104 1026 up
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:vallumraptor_egg[eggs=1,hatch=0,needs_player=false]
+bot use 1025 105 1026 up
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:vallumraptor_egg[eggs=2,hatch=0,needs_player=false]
+bot hotbar 2
+bot use 1023 104 1026 up
+await-cmd 10 Test passed && execute if block 1023 105 1026 alexscaves:grottoceratops_egg[hatch=0]
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:potted_flytrap if block 1025 105 1026 alexscaves:vallumraptor_egg[eggs=2] if block 1023 105 1026 alexscaves:grottoceratops_egg[hatch=0]
+reject (?i)panicked|failed to load loot table|failed to register
+stop

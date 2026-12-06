@@ -1,0 +1,41 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "step": "create:block/copycat_base",
+    "particle": "#step"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        8,
+        8
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "down": {
+          "texture": "#step"
+        },
+        "up": {
+          "texture": "#step"
+        },
+        "north": {
+          "texture": "#step"
+        },
+        "south": {
+          "texture": "#step"
+        },
+        "west": {
+          "texture": "#step"
+        },
+        "east": {
+          "texture": "#step"
+        }
+      }
+    }
+  ]
+}

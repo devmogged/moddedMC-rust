@@ -1,9 +1,15 @@
 //! Create 6.0.10 sliding and folding door states and shapes.
 
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_physics::BlockPhysics,
     content::{Block, BlockMaterial, CollisionBox, Content, ShapeBox, State},
+    services::create_doors::Door,
 };
 
 use crate::{
@@ -20,6 +26,26 @@ struct Family {
     map_color: &'static str,
     sound: &'static str,
     folds: bool,
+}
+
+struct AddonDoor {
+    display_models: String,
+    folds: bool,
+}
+
+static REGISTERING: Mutex<Option<Vec<(String, AddonDoor)>>> = Mutex::new(Some(Vec::new()));
+static ADDONS: OnceLock<HashMap<String, AddonDoor>> = OnceLock::new();
+
+fn addons() -> &'static HashMap<String, AddonDoor> {
+    ADDONS.get_or_init(|| {
+        REGISTERING
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .unwrap_or_default()
+            .into_iter()
+            .collect()
+    })
 }
 
 const DOORS: [Family; 5] = [
@@ -101,33 +127,75 @@ impl Variant {
     }
 }
 
-pub(crate) fn visual_model(id: &str) -> Option<(&'static str, bool)> {
-    let family = family(id)?;
-    Some((family.path, family.folds))
+pub(crate) fn visual_model(id: &str) -> Option<(&'static str, bool, bool)> {
+    if let Some(family) = family(id) {
+        return Some((family.path, family.folds, false));
+    }
+    let addon = addons().get(id)?;
+    Some((&addon.display_models, addon.folds, true))
 }
 
 pub(crate) fn add_states(content: Content, states: &mut StateIds) {
     for family in &DOORS {
         let block = format!("create:{}", family.path);
-        for state in (0..128).map(Variant::at).filter(|state| !state.upper) {
-            let props = state.properties(&state.physical());
-            if let Some(id) = content.state(&format!("{block}[{props}]")) {
-                states.sliding_doors.insert(
-                    id,
-                    StationaryState {
-                        pose: DoorPose::new(
-                            family.path,
-                            family.folds,
-                            state.direction,
-                            state.right,
-                        ),
-                        open: state.open,
-                        special_model: state.special_model(),
-                    },
-                );
-            }
+        add_block_states(content, states, &block, family.path, family.folds, false);
+    }
+    for (block, door) in addons() {
+        add_block_states(
+            content,
+            states,
+            block,
+            &door.display_models,
+            door.folds,
+            true,
+        );
+    }
+}
+
+fn add_block_states(
+    content: Content,
+    states: &mut StateIds,
+    block: &str,
+    models: &'static str,
+    folds: bool,
+    addon: bool,
+) {
+    for (state, windowed) in variants(addon).filter(|(state, _)| !state.upper) {
+        let props = properties(state, &state.physical(), windowed);
+        if let Some(id) = content.state(&format!("{block}[{props}]")) {
+            states.sliding_doors.insert(
+                id,
+                StationaryState {
+                    pose: DoorPose::new(models, folds, state.direction, state.right)
+                        .with_addon_model(windowed),
+                    open: state.open,
+                    special_model: state.special_model(),
+                },
+            );
         }
     }
+}
+
+fn variants(windows: bool) -> impl Iterator<Item = (Variant, Option<bool>)> {
+    let per_state = 1 + usize::from(windows);
+    (0..128 * per_state).map(move |i| {
+        (
+            Variant::at(i / per_state),
+            windows.then_some(i % per_state != 0),
+        )
+    })
+}
+
+fn properties(state: Variant, physical: &str, windowed: Option<bool>) -> String {
+    let mut props = state.properties(physical);
+    if let Some(windowed) = windowed {
+        props.push_str(if windowed {
+            ",windowed=true"
+        } else {
+            ",windowed=false"
+        });
+    }
+    props
 }
 
 fn family(id: &str) -> Option<&'static Family> {
@@ -136,7 +204,7 @@ fn family(id: &str) -> Option<&'static Family> {
 }
 
 pub fn is_door(id: &str) -> bool {
-    family(id).is_some()
+    visual_model(id).is_some()
 }
 
 pub fn attaches_to(entry: &PaletteEntry, face: usize) -> bool {
@@ -200,17 +268,13 @@ pub fn is_open(entry: &PaletteEntry) -> Option<bool> {
 }
 
 pub fn collider(entry: &PaletteEntry) -> Option<Collider> {
-    let family = family(&entry.name)?;
+    let (_, folds, _) = visual_model(&entry.name)?;
     let facing = entry.properties.get("facing")?;
     let direction = ["north", "east", "south", "west"]
         .iter()
         .position(|key| key == facing)?;
     let shape = if is_open(entry)? {
-        opened_shape(
-            direction,
-            entry.properties.get("hinge")? == "right",
-            family.folds,
-        )
+        opened_shape(direction, entry.properties.get("hinge")? == "right", folds)
     } else {
         let (min, max) = match direction {
             0 => ([0, 0, 13], [16, 16, 16]),
@@ -251,45 +315,18 @@ pub fn register(
     for family in DOORS {
         let path = family.path;
         let id = format!("create:{path}");
-        let variants = std::array::from_fn::<_, 128, _>(|index| {
-            let state = Variant::at(index);
-            let physical = state.physical();
-            let props = state.properties(&physical);
-            let physical = format!("minecraft:iron_door[{physical}]");
-            let model_half = if state.upper { "top" } else { "bottom" };
-            let model = if state.special_model() {
-                "moddedmc:block/empty".to_owned()
-            } else {
-                format!("create:block/{path}/block_{model_half}")
-            };
-            let rotation = ((state.direction as i16 + 3) * 90) % 360;
-            let shape = state
-                .special_model()
-                .then(|| opened_shape(state.direction, state.right, family.folds));
-            (props, physical, model, rotation, shape)
-        });
-        let states = variants
-            .each_ref()
-            .map(|(props, physical, model, y, shape)| State {
-                properties: props,
-                physical,
-                model,
-                rotating_model: "",
-                x: 0,
-                y: *y,
-                orientation: [0.0, 0.0, 0.0, 1.0],
-                shape: shape.as_slice(),
-            });
-        content.add_block(
+        register_block(
+            content,
             registry,
-            &Block {
+            &Door {
                 id: &id,
                 display_name: family.name,
-                entity: "",
+                block_models: &format!("create:block/{path}/"),
                 item_model: &format!("create:item/{path}"),
-                states: &states,
+                display_models: "",
+                folding: family.folds,
             },
-            None,
+            false,
         )?;
         content.set_block_material(
             registry,
@@ -303,4 +340,88 @@ pub fn register(
         physics.set(registry, &id, 3.0, 6.0, true, family.sound)?;
     }
     Ok(())
+}
+
+pub(crate) fn register_addon(
+    content: Content,
+    registry: &mut Registry<'_>,
+    door: &Door<'_>,
+) -> Result<(), RegistrationError> {
+    if !door.block_models.ends_with('/') || !door.display_models.ends_with('/') {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    if family(door.id).is_some() {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    let mut pending = REGISTERING.lock().unwrap_or_else(PoisonError::into_inner);
+    let pending = pending
+        .as_mut()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    if pending.iter().any(|(id, _)| id == door.id) {
+        return Err(RegistrationError::DuplicateId);
+    }
+    register_block(content, registry, door, true)?;
+    pending.push((
+        door.id.to_owned(),
+        AddonDoor {
+            display_models: door.display_models.to_owned(),
+            folds: door.folding,
+        },
+    ));
+    Ok(())
+}
+
+fn register_block(
+    content: Content,
+    registry: &mut Registry<'_>,
+    door: &Door<'_>,
+    windows: bool,
+) -> Result<(), RegistrationError> {
+    let models: Vec<_> = variants(windows)
+        .map(|(state, windowed)| {
+            let physical = state.physical();
+            let props = properties(state, &physical, windowed);
+            let physical = format!("minecraft:iron_door[{physical}]");
+            let model_half = if state.upper { "top" } else { "bottom" };
+            let model = if state.special_model() {
+                "moddedmc:block/empty".to_owned()
+            } else {
+                let suffix = if windowed == Some(true) {
+                    "_windowed"
+                } else {
+                    ""
+                };
+                format!("{}block_{model_half}{suffix}", door.block_models)
+            };
+            let rotation = ((state.direction as i16 + 3) * 90) % 360;
+            let shape = state
+                .special_model()
+                .then(|| opened_shape(state.direction, state.right, door.folding));
+            (props, physical, model, rotation, shape)
+        })
+        .collect();
+    let states: Vec<_> = models
+        .iter()
+        .map(|(props, physical, model, y, shape)| State {
+            properties: props,
+            physical,
+            model,
+            rotating_model: "",
+            x: 0,
+            y: *y,
+            orientation: [0.0, 0.0, 0.0, 1.0],
+            shape: shape.as_slice(),
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: door.id,
+            display_name: door.display_name,
+            entity: "",
+            item_model: door.item_model,
+            states: &states,
+        },
+        None,
+    )
 }
