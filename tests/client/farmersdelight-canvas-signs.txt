@@ -1,0 +1,42 @@
+# Write and view two real canvas sign editors beside a spruce control.
+seed 12345
+area -8 95 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 2 103 0 minecraft:smooth_stone
+cmd setblock -2 100 0 minecraft:spruce_sign[rotation=8]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with farmersdelight:red_canvas_sign
+client look_at {"pos":[0.5,99.9,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"SignEditScreen"}
+client type_text {"text":"Red canvas"}
+client screenshot {"name":"red-canvas-editor"}
+client close_screen
+client-step 8 wait_ticks {"ticks":8}
+cmd data get block 0 100 0 front_text.messages[0]
+expect Red canvas
+cmd item replace entity TestClient hotbar.0 with farmersdelight:blue_hanging_canvas_sign
+client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[2.5,103.01,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"HangingSignEditScreen"}
+client type_text {"text":"Blue canvas"}
+client screenshot {"name":"blue-canvas-editor"}
+client close_screen
+client-step 8 wait_ticks {"ticks":8}
+cmd data get block 2 102 0 front_text.messages[0]
+expect Blue canvas
+client camera {"pos":[0.5,100,-5.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,101.4,0.5]}
+client wait_chunks
+client screenshot {"name":"canvas-signs-and-spruce","hide_hud":true}
+client assert_no_render_errors
+stop

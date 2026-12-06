@@ -4,6 +4,7 @@
 mod baking;
 mod board;
 mod cabinet;
+mod canvas_signs;
 mod chest_loot;
 mod comfort;
 mod cooking;
@@ -275,6 +276,7 @@ impl Mod for FarmersDelight {
         crops::start(content)?;
         board::start(content)?;
         cabinet::start()?;
+        canvas_signs::start(content)?;
         chest_loot::start()?;
         comfort::start()?;
         feasts::start()?;
@@ -406,6 +408,7 @@ impl Mod for FarmersDelight {
         board::publish(registry)?;
         cookware::publish(registry)?;
         cabinet::register(*content, registry)?;
+        canvas_signs::register(registry)?;
         chest_loot::register(registry)?;
         comfort::register(registry)?;
         feasts::register(*content, registry)?;
