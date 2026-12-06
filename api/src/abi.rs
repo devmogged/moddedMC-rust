@@ -1506,6 +1506,25 @@ pub struct ActorLeashesV1 {
     pub detach: unsafe extern "C" fn(EntityRef, expected: i32, drop_lead: bool) -> bool,
 }
 
+pub const REMOTE_VIEW: &str = "moddedmc:remote_view";
+
+#[repr(C)]
+pub struct RemoteViewV1 {
+    pub size: usize,
+    pub begin: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// -1 for a closed lease, 0 while waiting on the client, 1 with valid input.
+    pub input: unsafe extern "C" fn(EntityRef, EntityRef, *mut RemoteViewInput) -> i32,
+    pub end: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct RemoteViewInput {
+    pub yaw: f32,
+    pub pitch: f32,
+    pub aimed_entity: i32,
+}
+
 pub const ACTOR_CONTROLS: &str = "moddedmc:actor_controls";
 
 #[repr(C)]

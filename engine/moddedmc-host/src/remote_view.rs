@@ -1,0 +1,235 @@
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, LazyLock, Mutex, Weak,
+        atomic::{AtomicU32, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use moddedmc_api::abi::{self, EntityRef, RemoteViewInput};
+use pumpkin_core::{
+    entity::{EntityBase, player::Player},
+    plugin::{
+        BoxFuture, EventRwHandler,
+        api::events::player::player_custom_payload::PlayerCustomPayloadEvent,
+    },
+    server::Server,
+};
+use pumpkin_protocol::java::client::play::CCustomPayload;
+use uuid::Uuid;
+
+const CHANNEL: &str = "moddedmc:remote_view";
+const INPUT_TIMEOUT: Duration = Duration::from_secs(2);
+static NEXT_GENERATION: AtomicU32 = AtomicU32::new(1);
+static LEASES: LazyLock<Mutex<HashMap<Uuid, Lease>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+struct Lease {
+    player: Weak<Player>,
+    dimension: Uuid,
+    target_id: i32,
+    target_uuid: Uuid,
+    generation: u32,
+    received_at: Instant,
+    input: Option<RemoteViewInput>,
+}
+
+impl Lease {
+    fn for_player(&self, player: &Player) -> bool {
+        std::ptr::eq(self.player.as_ptr(), player) && player.world().uuid == self.dimension
+    }
+
+    fn live_for(&self, player: &Player, now: Instant) -> bool {
+        self.for_player(player)
+            && now.duration_since(self.received_at) < INPUT_TIMEOUT
+            && player.get_entity().is_alive()
+            && player
+                .world()
+                .get_entity_by_id(self.target_id)
+                .is_some_and(|target| {
+                    let target = target.get_entity();
+                    target.entity_uuid == self.target_uuid
+                        && target.is_alive()
+                        && !target.is_removed()
+                })
+    }
+}
+
+pub static REMOTE_VIEW: abi::RemoteViewV1 = abi::RemoteViewV1 {
+    size: size_of::<abi::RemoteViewV1>(),
+    begin,
+    input,
+    end,
+};
+
+fn send(player: &Player, generation: u32, target: i32) {
+    let mut payload = [0; 8];
+    payload[..4].copy_from_slice(&generation.to_be_bytes());
+    payload[4..].copy_from_slice(&target.to_be_bytes());
+    player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &payload));
+}
+
+fn participants<'a>(
+    pilot: &'a dyn EntityBase,
+    target: &'a dyn EntityBase,
+) -> Option<(&'a Player, &'a pumpkin_core::entity::Entity)> {
+    let player = pilot.get_player()?;
+    let target = target.get_entity();
+    let world = player.world();
+    (player.entity_id() != target.entity_id
+        && target.is_alive()
+        && !target.is_removed()
+        && Arc::ptr_eq(&world, &target.world.load()))
+    .then_some((player, target))
+}
+
+unsafe extern "C" fn begin(pilot: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both entity handles are borrowed for this call.
+    let (Some(pilot), Some(target)) = (unsafe { crate::content::entity(pilot) }, unsafe {
+        crate::content::entity(target)
+    }) else {
+        return false;
+    };
+    let Some((player, target)) = participants(pilot, target) else {
+        return false;
+    };
+    let uuid = player.gameprofile.id;
+    let world = player.world();
+    let Some(arc) = world
+        .get_player_by_uuid(uuid)
+        .filter(|arc| std::ptr::eq(arc.as_ref(), player))
+    else {
+        return false;
+    };
+    let generation = NEXT_GENERATION.fetch_add(1, Ordering::Relaxed);
+    let lease = Lease {
+        player: Arc::downgrade(&arc),
+        dimension: world.uuid,
+        target_id: target.entity_id,
+        target_uuid: target.entity_uuid,
+        generation,
+        received_at: Instant::now(),
+        input: None,
+    };
+    crate::lock(&LEASES).insert(uuid, lease);
+    send(player, generation, target.entity_id);
+    true
+}
+
+unsafe extern "C" fn input(pilot: EntityRef, target: EntityRef, out: *mut RemoteViewInput) -> i32 {
+    // SAFETY: the entity handles and output are borrowed for this call.
+    let (Some(pilot), Some(target), Some(out)) = (
+        unsafe { crate::content::entity(pilot) },
+        unsafe { crate::content::entity(target) },
+        unsafe { out.as_mut() },
+    ) else {
+        return -1;
+    };
+    let Some((player, target)) = participants(pilot, target) else {
+        return -1;
+    };
+    let leases = crate::lock(&LEASES);
+    let Some(lease) = leases.get(&player.gameprofile.id).filter(|lease| {
+        lease.target_uuid == target.entity_uuid
+            && lease.target_id == target.entity_id
+            && lease.for_player(player)
+            && lease.received_at.elapsed() < INPUT_TIMEOUT
+    }) else {
+        return -1;
+    };
+    if let Some(value) = lease.input {
+        *out = value;
+        1
+    } else {
+        0
+    }
+}
+
+unsafe extern "C" fn end(pilot: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both entity handles are borrowed, including targets that are being removed.
+    let (Some(player), Some(target)) = (
+        unsafe { crate::content::entity(pilot) }.and_then(EntityBase::get_player),
+        unsafe { crate::content::entity(target) },
+    ) else {
+        return false;
+    };
+    let lease = {
+        let mut leases = crate::lock(&LEASES);
+        let key = player.gameprofile.id;
+        if !leases.get(&key).is_some_and(|lease| {
+            lease.target_uuid == target.get_entity().entity_uuid && lease.for_player(player)
+        }) {
+            return false;
+        }
+        leases.remove(&key)
+    };
+    if let Some(lease) = lease {
+        send(player, lease.generation, -1);
+    }
+    true
+}
+
+pub fn tick() {
+    let now = Instant::now();
+    let mut expired = Vec::new();
+    crate::lock(&LEASES).retain(|_, lease| {
+        let Some(player) = lease.player.upgrade() else {
+            return false;
+        };
+        if lease.live_for(&player, now) {
+            true
+        } else {
+            expired.push((player, lease.generation));
+            false
+        }
+    });
+    for (player, generation) in expired {
+        send(&player, generation, -1);
+    }
+}
+
+pub struct InputHandler;
+
+impl EventRwHandler<PlayerCustomPayloadEvent> for InputHandler {
+    fn handle<'a>(
+        &'a self,
+        _: &'a Arc<Server>,
+        event: &'a mut PlayerCustomPayloadEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.channel != CHANNEL {
+                return;
+            }
+            let data: &[u8] = event.data.as_ref();
+            let Ok(packet) = <&[u8; 17]>::try_from(data) else {
+                return;
+            };
+            let generation = u32::from_be_bytes([packet[0], packet[1], packet[2], packet[3]]);
+            let mut leases = crate::lock(&LEASES);
+            let uuid = event.player.gameprofile.id;
+            let Some(lease) = leases.get_mut(&uuid).filter(|lease| {
+                lease.generation == generation && lease.live_for(&event.player, Instant::now())
+            }) else {
+                return;
+            };
+            if packet[4] == 0 {
+                leases.remove(&uuid);
+                return;
+            }
+            let yaw = f32::from_be_bytes([packet[5], packet[6], packet[7], packet[8]]);
+            let pitch = f32::from_be_bytes([packet[9], packet[10], packet[11], packet[12]]);
+            if packet[4] != 1
+                || !(-180.0..=180.0).contains(&yaw)
+                || !(-90.0..=90.0).contains(&pitch)
+            {
+                return;
+            }
+            lease.received_at = Instant::now();
+            lease.input = Some(RemoteViewInput {
+                yaw,
+                pitch,
+                aimed_entity: i32::from_be_bytes([packet[13], packet[14], packet[15], packet[16]]),
+            });
+        })
+    }
+}

@@ -44,6 +44,7 @@ struct Settings {
     void_worm_max_health: f64,
     neutral_bone_serpents: bool,
     fireproof_tarantula_hawk: bool,
+    falconry_teleports_back: bool,
     straddleboard_enchants: bool,
     leafcutter_ant_colony_size: u32,
     leafcutter_ant_repopulate_feedings: u32,
@@ -95,6 +96,7 @@ impl Default for Settings {
             void_worm_max_health: 160.,
             neutral_bone_serpents: false,
             fireproof_tarantula_hawk: false,
+            falconry_teleports_back: false,
             straddleboard_enchants: true,
             leafcutter_ant_colony_size: 10,
             leafcutter_ant_repopulate_feedings: 25,
@@ -109,6 +111,10 @@ impl Default for Settings {
             transmuting_weight_remove_step: 4.,
         }
     }
+}
+
+pub fn falconry_teleports_back() -> bool {
+    with_settings(|settings| settings.falconry_teleports_back)
 }
 
 fn probability<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
