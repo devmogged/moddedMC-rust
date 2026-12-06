@@ -145,7 +145,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
-| `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full` |
+| `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full`, `trim_saved` |
 | [moddedmc:client_presentation](#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint` |
 | `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float`, `add_tree`, `uuid` |
 | `moddedmc:compostability` | v1 | `register` |
@@ -157,7 +157,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page`, `open_chest_for` |
 | `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt`, `on_clone_item`, `set_block_entityless`, `set_potted_plant`, `set_state_map_color`, `set_axe_stripped`, `on_content_block_loot`, `on_active_entity_tick_end` |
-| `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe`, `finish_packaged_recipe`, `smithing_menu_ingredient`, `register_native_serializer`, `recipe_catalog`, `register_native_serializer_exact` |
+| `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe`, `finish_packaged_recipe`, `smithing_menu_ingredient`, `register_native_serializer`, `recipe_catalog`, `register_native_serializer_exact`, `menu_context` |
 | [moddedmc:dimension_destinations](#dimension-destinations-moddedmcdimension_destinations-v1) | v1 | `destination`, `personal_respawn` |
 | `moddedmc:dimension_travel` | v1, v2, v3, v4, v5 | `journaled_dimension` |
 | [moddedmc:dispense_mobs](#dispenser-mob-publication-moddedmcdispense_mobs-v1) | v1 | `register` |
@@ -187,7 +187,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
 | `moddedmc:journaled_ground_take` | v1 | `take_one` |
 | [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1 | `compare_hand` |
-| `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload` |
+| `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2 | `inspect`, `inspect_rotated` |
@@ -239,7 +239,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:volume_contacts` | v1 | `blocks`, `entities` |
 | `moddedmc:wandering_trades` | v1 | `register` |
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
-| `moddedmc:world` | v1 | `dimension`, `command_dimension` |
+| `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
@@ -408,8 +408,11 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `on_first_strike(reg, callback)` | Stage one observer per mod. Once per non-cosmetic bolt, after initial rod and copper effects, with borrowed world, exact position, marker presence and marker value. Natural/unmarked bolts have no marker. Later flashes do not dispatch. SDK: `lightning::require()`, `Lightning`. |
 | `moddedmc:world` | `dimension(index)` | Static dimension name, or empty past the end. |
 | | `command_dimension(source)` | Static dimension name for the current command source. Empty when the source has no world. |
+| | `selection_bounds(dimension, out)` | Read the current spawn block and configured border center and target diameter in a loaded dimension. Returns false for unavailable dimensions. No chunk loads. |
+| | `has_online_players(count)` | Test a player-count threshold across loaded dimensions without copying player handles. |
 | `moddedmc:loaded_worlds` | `with_world(dimension, ctx, visit)` | Resolve a uniquely matched loaded dimension by canonical ID and visit its borrowed content world inline. |
 | `moddedmc:chunks` | `is_generated(dimension, x, z, ctx, completed)` | Check whether a chunk is loaded or saved. The callback receives the result. |
+| | `trim_saved(dimension, x, z, bounds, ctx, completed)` | Request removal of an inactive saved terrain chunk and its entity record in an empty dimension. Bounds use inclusive inhabited ticks and an optional Unix-seconds write cutoff. A missing timestamp cannot match a cutoff. The completion reports removal and runs once per accepted request. No generation or tickets. |
 | | `ensure_generated(dimension, x, z, ctx, completed)` | Skip an existing chunk, otherwise load or generate it. The callback receives true after the operation returns, or false if interrupted. |
 | | `saved_regions(dimension, out)` | Appended to chunks v1. List saved terrain region coordinates in the active storage format. Emits little-endian signed 32-bit X/Z pairs. Performs blocking filesystem I/O. Call from a worker. |
 | | `region_status(dimension, rx, rz, ctx, completed)` | Asynchronously read one 32?32 terrain region, including staged saves and currently loaded chunks, without generation. The callback receives 1,024 status bytes, indexed by `z * 32 + x` within the region. Values are 0 unknown, 1 absent or empty, 2 partial, and 3 full. An empty buffer means the request was interrupted. |
@@ -437,6 +440,7 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `on_player_join(reg, callback)` | Appended at byte 16. Stage one callback per mod, called after successful login with borrowed world, player and UUID. SDK: `Lifecycle::require_player_join()`. |
 | | `send_component(player, json, action_bar)` | Appended at byte 24. Send a modern Minecraft JSON text component (including click and hover styles); false for invalid input or over 64 KiB. SDK: `Lifecycle::require_components()`. |
 | | `on_config_reload(reg, callback)` | Appended at byte 32, prefix size 40. Stage one callback per mod, committed only after successful registration. `/moddedmc reload` (operator level 2 by default or server console) queues callbacks for the start of the next server tick. Each mod validates and atomically publishes its own configuration, returning true on success or false on rejection; the host logs the result and continues with the remaining mods. Other game callbacks may run concurrently. No datapack, content registry or binary reload. SDK: `Lifecycle::require_config_reload()`. |
+| | `on_started(reg, callback)` | Appended at byte 40. Run once at the first server tick after mod registration and dimension initialization. Start background work here and return promptly. |
 | `moddedmc:worldgen_lookup` | `biomes(world, out)` | Enumerate biome identifiers from the active dimension generator, including its datapack biome source. Does not load chunks. |
 | | `noise_biomes(world, positions, count, out)` | Sample up to 256 quart-coordinate positions; the sink key is the input index. False on invalid input or unsupported generator. |
 | | `height_bounds(world, bottom, top)` | Dimension's minimum block Y and exclusive maximum block Y. |
@@ -483,6 +487,10 @@ with normal player-save persistence, not a cross-file crash journal. Earlier
 point-exchange operations retain their existing no-Mending behavior.
 
 Chunk requests take chunk coordinates and return immediately. A false return means the request was rejected with no callback. For an accepted request the host returns the opaque context exactly once, possibly before submission returns, on a server runtime thread. Keep callbacks short. Chunky uses a coordinator thread per active dimension to plan work, receive callbacks, log progress and save task files. The server stops accepting chunk requests on shutdown and drains accepted work before it saves worlds.
+
+The optional `moddedmc:crafting` v1 `menu_context(player)` token represents a player's
+current menu instance and recipe catalog revision. Check it again before applying a
+previously displayed choice. A token is ephemeral and must never be saved.
 
 The appended `moddedmc:crafting` v1 `recipe_catalog(out)` call snapshots active
 crafting, smelting, blasting, smoking, and smithing definitions. The SDK

@@ -1,0 +1,96 @@
+mods target/mods/polymorph.mmc
+datapack tests/fixtures/polymorph-crafter-conflicts conflicts
+start
+expect moddedmc: loaded polymorph
+cmd datapack enable "file/conflicts" last
+await 5 Loaded datapack 'conflicts'
+stop
+start
+botstart alice
+await 25 \[bot\] joined as alice
+botstart bob
+await 25 \[bot\] joined as bob
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd tp alice 1024.5 101 1023.5
+cmd tp bob 1030.5 101 1023.5
+wait 3
+cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1030 minecraft:air
+cmd setblock 1024 100 1025 minecraft:crafter[orientation=up_north]
+cmd setblock 1030 100 1025 minecraft:crafter[orientation=up_north]
+cmd item replace entity alice hotbar.0 with minecraft:stone
+cmd item replace entity bob hotbar.0 with minecraft:stone
+wait 1
+botselect alice
+bot use 1024 100 1025 north
+botselect bob
+bot use 1030 100 1025 north
+wait 1
+botselect alice
+bot inventory-click 36 left
+bot inventory-click 1 left
+botselect bob
+bot inventory-click 36 left
+bot inventory-click 1 left
+wait 1
+botselect alice
+bot cmd polymorph choose 3
+botselect bob
+bot cmd polymorph choose 2
+wait 1
+botselect alice
+bot expect slot 45 minecraft:emerald 1
+botselect bob
+bot expect slot 45 minecraft:diamond 1
+botselect alice
+bot inventory-close
+botselect bob
+bot inventory-close
+await-cmd 5 moddedmc:selected_crafter_recipe: "polymorph_test:02_emerald" && data get block 1024 100 1025
+await-cmd 5 moddedmc:selected_crafter_recipe: "polymorph_test:01_diamond" && data get block 1030 100 1025
+botselect alice
+bot quit
+botselect bob
+bot quit
+stop
+start
+botstart alice
+await 25 \[bot\] joined as alice
+botstart bob
+await 25 \[bot\] joined as bob
+await-cmd 5 moddedmc:selected_crafter_recipe: "polymorph_test:02_emerald" && data get block 1024 100 1025
+await-cmd 5 moddedmc:selected_crafter_recipe: "polymorph_test:01_diamond" && data get block 1030 100 1025
+botselect alice
+bot use 1024 100 1025 north
+botselect bob
+bot use 1030 100 1025 north
+wait 1
+botselect alice
+bot expect slot 45 minecraft:emerald 1
+botselect bob
+bot expect slot 45 minecraft:diamond 1
+cmd datapack disable "file/conflicts"
+await 5 Disabling data pack \[file/conflicts\]
+botselect alice
+bot inventory-close
+botselect bob
+bot inventory-close
+cmd setblock 1024 101 1025 minecraft:redstone_block
+cmd setblock 1030 101 1025 minecraft:redstone_block
+wait 1
+await-cmd 5 minecraft:stone && data get block 1024 100 1025 Items
+await-cmd 5 minecraft:stone && data get block 1030 100 1025 Items
+cmd setblock 1024 101 1025 minecraft:air
+cmd setblock 1030 101 1025 minecraft:air
+wait 0.5
+cmd setblock 1024 101 1025 minecraft:redstone_block
+cmd setblock 1030 101 1025 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,x=1024.5,y=101.5,z=1025.5,distance=..2.5,nbt={Item:{id:"minecraft:stone_button",count:1}}]
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,x=1030.5,y=101.5,z=1025.5,distance=..2.5,nbt={Item:{id:"minecraft:stone_button",count:1}}]
+reject (?i)panicked|\[bot\] error:
+botselect alice
+bot quit
+botselect bob
+bot quit
+stop

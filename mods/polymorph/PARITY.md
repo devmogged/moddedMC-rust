@@ -30,9 +30,12 @@ remainders still match after a reload. A recipe absent from the live catalog
 cannot authorize a craft.
 
 The placed vanilla Crafter also supports `list` and `choose`. Its selection is
-machine-local, persists in its block entity, and is resolved again on redstone
-activation. See `polymorph-crafter-machine.txt` and
-`polymorph-crafter-restart.txt`.
+machine-local and persists in its block entity. Reopening the Crafter
+resolves the saved recipe for the current grid. Redstone activation also
+rechecks the recipe. If a datapack removes a pinned recipe, the Crafter
+clears it on the next activation and keeps the input for a subsequent pulse.
+See `polymorph-crafter-machine.txt` and
+`polymorph-two-crafters-multiplayer-restart.txt`.
 
 At a smithing table, `/polymorph list` and `/polymorph choose N` operate on
 the displayed inputs. Right-click cycles the preview when the cursor is empty
@@ -47,6 +50,14 @@ command scans the live vanilla and datapack catalog for crafting, smelting,
 blasting, smoking, and smithing, and writes the groups to
 `logs/polymorph-conflicts.log`. The scan compares ingredient alternatives
 and shaped layouts and lists special recipes separately.
+
+The companion adds a recipe button above the result slot in the supported
+menus. The button opens the same chooser as `/polymorph recipes`, which also
+works from a stock client. The server scopes each choice to the open menu and
+its live catalog and validates the choice again when the dialog is clicked.
+The dialog applies the selected recipe through the same engine path used by
+`/polymorph choose`. The chooser and cooking-restart scenarios exercise the
+dialog protocol, alternate outputs, and machine-local persistence.
 
 ## Deterministic regression evidence
 
@@ -84,17 +95,40 @@ These are **protocol-bot gameplay checks**. Right-click selection needs no
 text command and is stock-client compatible; it does not establish the
 source mod's original graphical button/arrow model in a graphical client.
 
+The optimized server and native package also passed these protocol scenarios.
+
+- `polymorph-chooser.txt` selected emerald, rejected replay, and crafted
+  exactly two emeralds from two stone.
+- `polymorph-cooking-restart.txt` retained the selected result across restart
+  in a furnace, blast furnace, and smoker.
+- `polymorph-smithing-restart.txt` restored the selected golden sword and
+  consumed exactly one of each smithing ingredient.
+- `polymorph-full-inventory-crash.txt` exercised a refused shift-click when
+  inventory was full and the dropped bottle when the grid slot stayed
+  occupied. An explicit save flush preserved the result through a forced stop.
+
 ## Remaining parity
 
-- Integrations with other mods` recipe handlers are separate from the vanilla
+- Integrations with other mods' recipe handlers are separate from the vanilla
   Crafter path. Stonecutting and merchant selection are outside the checked
   1.1.0 release handlers.
-- Original graphical controls and additional full-inventory,
-  remainder-overflow, and forced-crash scenarios remain open.
+- Real-client check: in player crafting, a table, Crafter, smithing table and
+  each furnace type, open a conflict and use the recipe button. Verify that
+  the chooser returns to the original menu with the selected result or starts
+  the selected cook without changing the input. Verify that the button stays
+  above the result when the recipe book opens, and that Escape dismisses the
+  chooser without selecting a recipe.
 
-`polymorph-player-choice-restart.txt` exercises selecting in the 2x2 grid,
-reopening a 3x3 menu, a process restart, and fallback after the selected
-datapack is disabled. It is a staged protocol scenario.
+`polymorph-player-choice-restart.txt` passed. It exercised a 2x2 choice
+carried into a 3x3 menu and restored after restart. After disabling the
+selected datapack, the bot crafted one vanilla button and retained the one
+emerald earned before the restart.
+
+The two-Crafter protocol probe verified separate block-entity recipe IDs
+across restart and confirmed both machines keep their input when a pinned
+recipe disappears. Their next redstone pulses produced the vanilla result.
+The reopened-preview engine change still needs a build and the full
+two-Crafter scenario.
 
 For any reproduction, stage the fixture under a **fresh**
 `run/<unique>/world/datapacks/conflicts` directory, then run

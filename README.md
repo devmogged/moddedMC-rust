@@ -54,7 +54,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:boat_physics](docs/MOD-ABI.md#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](docs/MOD-ABI.md#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
-| `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full` |
+| `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full`, `trim_saved` |
 | [moddedmc:client_presentation](docs/MOD-ABI.md#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint` |
 | `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float`, `add_tree`, `uuid` |
 | `moddedmc:compostability` | v1 | `register` |
@@ -66,7 +66,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page`, `open_chest_for` |
 | `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt`, `on_clone_item`, `set_block_entityless`, `set_potted_plant`, `set_state_map_color`, `set_axe_stripped`, `on_content_block_loot`, `on_active_entity_tick_end` |
-| `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe`, `finish_packaged_recipe`, `smithing_menu_ingredient`, `register_native_serializer`, `recipe_catalog`, `register_native_serializer_exact` |
+| `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe`, `finish_packaged_recipe`, `smithing_menu_ingredient`, `register_native_serializer`, `recipe_catalog`, `register_native_serializer_exact`, `menu_context` |
 | [moddedmc:dimension_destinations](docs/MOD-ABI.md#dimension-destinations-moddedmcdimension_destinations-v1) | v1 | `destination`, `personal_respawn` |
 | `moddedmc:dimension_travel` | v1, v2, v3, v4, v5 | `journaled_dimension` |
 | [moddedmc:dispense_mobs](docs/MOD-ABI.md#dispenser-mob-publication-moddedmcdispense_mobs-v1) | v1 | `register` |
@@ -96,7 +96,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
 | `moddedmc:journaled_ground_take` | v1 | `take_one` |
 | [moddedmc:journaled_projectile_launch](docs/MOD-ABI.md#moddedmcjournaled_projectile_launch) | v1 | `compare_hand` |
-| `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload` |
+| `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2 | `inspect`, `inspect_rotated` |
@@ -148,7 +148,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:volume_contacts` | v1 | `blocks`, `entities` |
 | `moddedmc:wandering_trades` | v1 | `register` |
 | [moddedmc:weathering_copper](docs/MOD-ABI.md#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
-| `moddedmc:world` | v1 | `dimension`, `command_dimension` |
+| `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_lifecycle](docs/MOD-ABI.md#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_points](docs/MOD-ABI.md#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |

@@ -199,6 +199,7 @@ pub struct Staging<'a> {
     commands: Vec<(String, String, u64)>,
     command_trees: Vec<interfaces::CommandTree>,
     on_stopping: Option<abi::StopCallback>,
+    on_started: Option<abi::StopCallback>,
     on_player_join: Option<abi::PlayerJoinCallback>,
     on_config_reload: Option<abi::ConfigReloadCallback>,
     on_first_strike: Option<abi::FirstStrikeFn>,
@@ -657,6 +658,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
         Box::pin(async move {
             if event.tick <= 1 {
                 register_legacy_mods(server);
+                interfaces::server_started();
             }
             console::run_queued(server);
             mob_ai::journal_pending_deaths();
@@ -718,6 +720,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         commands,
         command_trees,
         on_stopping,
+        on_started,
         on_player_join,
         on_config_reload,
         on_first_strike,
@@ -783,6 +786,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             commands: Vec::new(),
             command_trees: Vec::new(),
             on_stopping: None,
+            on_started: None,
             on_player_join: None,
             on_config_reload: None,
             on_first_strike: None,
@@ -846,6 +850,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.commands,
             staging.command_trees,
             staging.on_stopping,
+            staging.on_started,
             staging.on_player_join,
             staging.on_config_reload,
             staging.on_first_strike,
@@ -930,6 +935,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     drop(registry);
     if let Some(callback) = on_stopping {
         interfaces::register_stopping(callback);
+    }
+    if let Some(callback) = on_started {
+        interfaces::register_started(callback);
     }
     if let Some(callback) = on_player_join {
         interfaces::register_join(callback);

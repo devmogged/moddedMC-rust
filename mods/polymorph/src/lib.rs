@@ -10,10 +10,18 @@
 
 mod conflicts;
 
-use std::sync::OnceLock;
+use std::{
+    collections::HashMap,
+    hash::{DefaultHasher, Hash, Hasher},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
+};
 
 use moddedmc_api::{
-    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Menu, MenuButton, Mod, Player, RegistrationError, Registry,
     commands::{self, Argument, Branch, Commands, Node},
     crafting::{self, Crafting, MAX_CRAFTING_CHOICES, RecipeChoices, RecipeMatch},
 };
@@ -22,8 +30,20 @@ use serde::Deserialize;
 const LIST: u64 = 1;
 const CHOOSE: u64 = 2;
 const CONFLICTS: u64 = 3;
+const RECIPES: u64 = 4;
+const ACTION: &str = "polymorph:choose/";
+const VIEW_LIFETIME: Duration = Duration::from_secs(30);
 static CRAFTING: OnceLock<Crafting> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
+static NEXT_VIEW: AtomicU64 = AtomicU64::new(1);
+static VIEWS: LazyLock<Mutex<HashMap<String, ChoiceView>>> = LazyLock::new(Default::default);
+
+struct ChoiceView {
+    nonce: u64,
+    context: u64,
+    recipes: u64,
+    expires: Instant,
+}
 
 #[derive(Deserialize)]
 struct SavedItemId {
@@ -58,6 +78,82 @@ fn describe_choices(choices: &RecipeChoices) -> Vec<String> {
         text.push("More choices exist; selection is limited to the first 64.".into());
     }
     text
+}
+
+fn available(crafting: Crafting, player: Player<'_>) -> Option<RecipeChoices> {
+    crafting
+        .current_choices(player, MAX_CRAFTING_CHOICES)
+        .or_else(|| crafting.current_machine_choices(player, MAX_CRAFTING_CHOICES))
+}
+
+fn select(crafting: Crafting, player: Player<'_>, index: u16) -> bool {
+    crafting.select_recipe(player, index) || crafting.select_machine_recipe(player, index)
+}
+
+fn fingerprint(choices: &RecipeChoices) -> u64 {
+    let mut hash = DefaultHasher::new();
+    choices.truncated.hash(&mut hash);
+    for recipe in &choices.matches {
+        recipe.id.hash(&mut hash);
+        recipe.serializer.hash(&mut hash);
+        recipe.result.hash(&mut hash);
+    }
+    hash.finish()
+}
+
+fn show_recipes(crafting: Crafting, player: Player<'_>) -> bool {
+    let Some(context) = crafting.menu_context(player) else {
+        player.send_message("This server cannot open the recipe chooser.");
+        return false;
+    };
+    let Some(choices) = available(crafting, player) else {
+        player.send_message("No supported recipe menu is open.");
+        return false;
+    };
+    if choices.matches.len() < 2 {
+        player.send_message("The current inputs have no conflicting recipes.");
+        return false;
+    }
+    if crafting.menu_context(player) != Some(context) {
+        return false;
+    }
+    let nonce = NEXT_VIEW.fetch_add(1, Ordering::Relaxed);
+    let now = Instant::now();
+    {
+        let mut views = VIEWS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        views.retain(|_, view| view.expires > now);
+        views.insert(
+            player.name().to_owned(),
+            ChoiceView {
+                nonce,
+                context,
+                recipes: fingerprint(&choices),
+                expires: now + VIEW_LIFETIME,
+            },
+        );
+    }
+    player.show_menu(&Menu {
+        title: "Polymorph recipe choices".to_owned(),
+        body: if choices.truncated {
+            "Choose from the first 64 matching recipes."
+        } else {
+            "Choose a result for the current inputs."
+        }
+        .to_owned(),
+        buttons: choices
+            .matches
+            .iter()
+            .enumerate()
+            .map(|(index, recipe)| MenuButton {
+                label: result_label(recipe),
+                tooltip: recipe.serializer.clone(),
+                action: format!("{ACTION}{nonce}/{index}"),
+            })
+            .collect(),
+    });
+    true
 }
 
 struct Polymorph;
@@ -132,6 +228,15 @@ impl Mod for Polymorph {
                     },
                     op_level: 2,
                 },
+                Branch {
+                    node: Node {
+                        parent: None,
+                        name: "recipes",
+                        argument: Argument::Literal,
+                        tag: Some(RECIPES),
+                    },
+                    op_level: 0,
+                },
             ],
         )
     }
@@ -159,11 +264,9 @@ impl Mod for Polymorph {
             return 0;
         };
         match tag {
+            RECIPES => i32::from(show_recipes(crafting, player)),
             LIST => {
-                let Some(choices) = crafting
-                    .current_choices(player, MAX_CRAFTING_CHOICES)
-                    .or_else(|| crafting.current_machine_choices(player, MAX_CRAFTING_CHOICES))
-                else {
+                let Some(choices) = available(crafting, player) else {
                     command.reply("No supported recipe menu is open.");
                     return 0;
                 };
@@ -182,9 +285,7 @@ impl Mod for Polymorph {
                 let Some(index) = u16::try_from(number - 1).ok() else {
                     return 0;
                 };
-                if crafting.select_recipe(player, index)
-                    || crafting.select_machine_recipe(player, index)
-                {
+                if select(crafting, player, index) {
                     command.reply(&format!("Selected crafting recipe {}.", number));
                     1
                 } else {
@@ -193,6 +294,47 @@ impl Mod for Polymorph {
                 }
             }
             _ => 0,
+        }
+    }
+
+    fn menu_click(&self, player: Player<'_>, action: &str) {
+        let Some((nonce, index)) = action
+            .strip_prefix(ACTION)
+            .and_then(|value| value.split_once('/'))
+        else {
+            return;
+        };
+        let (Ok(nonce), Ok(index)) = (nonce.parse::<u64>(), index.parse::<u16>()) else {
+            return;
+        };
+        let Some(&crafting) = CRAFTING.get() else {
+            return;
+        };
+        let view = {
+            let mut views = VIEWS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if views
+                .get(player.name())
+                .is_none_or(|view| view.nonce != nonce)
+            {
+                return;
+            }
+            views.remove(player.name())
+        };
+        let applied = view.is_some_and(|view| {
+            view.expires > Instant::now()
+                && crafting.menu_context(player) == Some(view.context)
+                && available(crafting, player).is_some_and(|choices| {
+                    usize::from(index) < choices.matches.len()
+                        && fingerprint(&choices) == view.recipes
+                })
+                && crafting.menu_context(player) == Some(view.context)
+                && select(crafting, player, index)
+        });
+        if !applied {
+            player
+                .send_message("Recipe choices changed. Reopen the chooser for the current inputs.");
         }
     }
 }

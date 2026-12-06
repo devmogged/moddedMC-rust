@@ -113,12 +113,11 @@ failure, and a fresh explicit group search with cleared history.
   full group membership stays registry-defined. See CONFIG.md. Direct entries
   include the global registry with generating-dimension metadata; search and
   group admission still require a locatable member in the active dimension.
-- The Java worker first checks saved structure presence, then generates
-  starts if unknown. Pure generation in the host agrees with fresh seed
-  tests but does not yet account for existing imported/modified chunk
-  starts.
-- Configurable search limits and coordinate visibility now work in source.
-  XP costs, durability and teleport still need host capabilities.
+- The host checks recorded structure starts before falling back to the
+  active generator. The Anvil import and restart fixture in #2230 checked
+  that an imported start overrides a different seed-derived answer.
+- Configurable search limits, coordinate visibility, XP costs, durability
+  and teleport are covered in [HOST-PARITY.md](HOST-PARITY.md) and [CONFIG.md](CONFIG.md).
 - Focused reset, visibility and multiplayer protocol cases passed on
   2026-11-27; see the fixture document for exact logs, remaining cases
   and the interrupted-search fixture correction. No separate build or

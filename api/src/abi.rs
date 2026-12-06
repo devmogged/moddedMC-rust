@@ -354,6 +354,19 @@ pub struct WorldV1 {
     pub dimension: unsafe extern "C" fn(index: usize) -> Str,
     /// The command source's dimension, or empty if it has none. Static.
     pub command_dimension: unsafe extern "C" fn(source: *const c_void) -> Str,
+    /// Read spawn and border parameters for an already loaded dimension.
+    pub selection_bounds: unsafe extern "C" fn(Str, *mut DimensionBounds) -> bool,
+    /// Check whether at least this many players are online across loaded dimensions.
+    pub has_online_players: unsafe extern "C" fn(usize) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DimensionBounds {
+    pub spawn: Pos,
+    pub border_center_x: f64,
+    pub border_center_z: f64,
+    pub border_diameter: f64,
 }
 
 pub const LOADED_WORLDS: &str = "moddedmc:loaded_worlds";
@@ -400,6 +413,19 @@ pub struct ChunksV1 {
     ) -> bool,
     /// Load/generate a chunk to full even if a partial image already exists.
     pub generate_full: ChunkRequest,
+    /// Delete an unloaded saved chunk and its saved entities during dimension maintenance.
+    /// A successful callback indicates removal. No generation or ticket acquisition.
+    pub trim_saved:
+        unsafe extern "C" fn(Str, i32, i32, ChunkTrim, *mut c_void, ChunkCompletion) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ChunkTrim {
+    pub min_inhabited_ticks: u64,
+    pub max_inhabited_ticks: u64,
+    /// Zero disables the timestamp check.
+    pub modified_at_or_before: u64,
 }
 
 pub const REGION_STATUS_UNKNOWN: u8 = 0;
@@ -592,6 +618,8 @@ pub const COMMAND_PLAYERS: u32 = 6;
 pub const COMMAND_FLOAT: u32 = 7;
 pub const COMMAND_WORD: u32 = 8;
 pub const COMMAND_UUID: u32 = 9;
+pub const COMMAND_IDENTIFIER: u32 = 10;
+pub const COMMAND_GREEDY: u32 = 11;
 
 pub type CommandEntityVisit = unsafe extern "C" fn(*mut c_void, WorldRef, EntityRef, Str);
 
@@ -634,7 +662,7 @@ pub struct CommandsV1 {
     pub integer: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut i32) -> bool,
     /// Send feedback, respecting the command source's feedback settings.
     pub feedback: unsafe extern "C" fn(source: *const c_void, message: Str),
-    /// Copy a parsed string or word through the sink.
+    /// Copy a parsed string, word or resource identifier through the sink.
     pub string: unsafe extern "C" fn(source: *const c_void, name: Str, out: Sink) -> bool,
     /// Resolve a selector using its declared kind and visit borrowed entities and names.
     pub select: unsafe extern "C" fn(
@@ -694,6 +722,8 @@ pub struct LifecycleV1 {
     pub send_component: unsafe extern "C" fn(PlayerRef, Str, bool) -> bool,
     /// Register one callback, run synchronously at the next server tick after an operator reload.
     pub on_config_reload: unsafe extern "C" fn(reg: Reg, callback: ConfigReloadCallback) -> i32,
+    /// Register one callback to run once after all modules register and the worlds are ready.
+    pub on_started: unsafe extern "C" fn(reg: Reg, callback: StopCallback) -> i32,
 }
 
 /// A native night skip, expressed as absolute world day time.
@@ -864,7 +894,9 @@ mod layout {
         assert_eq!(offset_of!(WorldV1, size), 0);
         assert_eq!(offset_of!(WorldV1, dimension), 8);
         assert_eq!(offset_of!(WorldV1, command_dimension), 16);
-        assert!(size_of::<WorldV1>() >= 24);
+        assert_eq!(offset_of!(WorldV1, selection_bounds), 24);
+        assert_eq!(offset_of!(WorldV1, has_online_players), 32);
+        assert!(size_of::<WorldV1>() >= 40);
 
         assert_eq!(offset_of!(ChunksV1, size), 0);
         assert_eq!(offset_of!(ChunksV1, is_generated), 8);
@@ -872,7 +904,8 @@ mod layout {
         assert_eq!(offset_of!(ChunksV1, saved_regions), 24);
         assert_eq!(offset_of!(ChunksV1, region_status), 32);
         assert_eq!(offset_of!(ChunksV1, generate_full), 40);
-        assert_eq!(size_of::<ChunksV1>(), 48);
+        assert_eq!(offset_of!(ChunksV1, trim_saved), 48);
+        assert!(size_of::<ChunksV1>() >= 56);
         assert_eq!(offset_of!(ChunkTicketsV1, acquire), 8);
         assert_eq!(offset_of!(ChunkTicketsV1, release), 16);
         assert_eq!(offset_of!(ChunkTicketsV1, count), 24);
@@ -915,7 +948,8 @@ mod layout {
         assert_eq!(offset_of!(LifecycleV1, on_player_join), 16);
         assert_eq!(offset_of!(LifecycleV1, send_component), 24);
         assert_eq!(offset_of!(LifecycleV1, on_config_reload), 32);
-        assert!(size_of::<LifecycleV1>() >= 40);
+        assert_eq!(offset_of!(LifecycleV1, on_started), 40);
+        assert!(size_of::<LifecycleV1>() >= 48);
 
         assert_eq!(offset_of!(ContentV1, size), 0);
         assert_eq!(offset_of!(ContentV1, add_block), 8);
@@ -982,7 +1016,8 @@ mod layout {
             offset_of!(CraftingV1, register_native_serializer_exact),
             184
         );
-        assert_eq!(size_of::<CraftingV1>(), 192);
+        assert_eq!(offset_of!(CraftingV1, menu_context), 192);
+        assert_eq!(size_of::<CraftingV1>(), 200);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -4718,6 +4753,8 @@ pub struct CraftingV1 {
     /// Same grid contract, with no default remainder in omitted slots.
     pub register_native_serializer_exact:
         unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
+    /// Ephemeral token for the player's active menu and recipe catalog revision. Zero if unavailable.
+    pub menu_context: unsafe extern "C" fn(PlayerRef) -> u64,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.

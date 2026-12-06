@@ -293,10 +293,18 @@ enum Search {
 impl Search {
     fn progress(&self) -> (u32, Option<i32>) {
         match self {
-            Self::Disabled => (0, None),
+            Self::Disabled => (0, Some(0)),
             Self::Biome(search) => (search.samples(), Some(search.radius())),
             Self::Structure(search) => search.progress(),
             Self::Group(search) => search.progress(),
+        }
+    }
+
+    fn failure_progress(&self) -> (u32, Option<i32>) {
+        match self {
+            Self::Structure(search) => search.failure_progress(),
+            Self::Group(search) => search.failure_progress(),
+            _ => self.progress(),
         }
     }
 }
@@ -1157,7 +1165,7 @@ fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
                     Lookup::Absent => {
                         job.state.target.clone_from(&job.failure_target);
                         job.state.fail();
-                        let (samples, radius) = job.search.progress();
+                        let (samples, radius) = job.search.failure_progress();
                         job.state.failure_stats =
                             Some(state::FailureStats::new(job.item, samples, radius));
                         format!("No {} found within the search limits.", job.state.target)

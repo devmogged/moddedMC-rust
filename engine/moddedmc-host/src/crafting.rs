@@ -962,6 +962,25 @@ fn open_crafting_grid(player: &pumpkin_core::entity::player::Player) -> Option<C
     })
 }
 
+unsafe extern "C" fn menu_context(player: PlayerRef) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    // SAFETY: the caller borrows a live player for the synchronous lookup.
+    let Some(player) = (unsafe { crate::native::player(player) }) else {
+        return 0;
+    };
+    let Some(server) = player.world().server.upgrade() else {
+        return 0;
+    };
+    let active = crate::lock(&player.current_screen_handler).clone();
+    let mut context = DefaultHasher::new();
+    std::ptr::from_ref(player).addr().hash(&mut context);
+    std::sync::Arc::as_ptr(&active).addr().hash(&mut context);
+    crate::lock(&active).sync_id().hash(&mut context);
+    server.recipe_manager.recipe_revision().hash(&mut context);
+    context.finish().max(1)
+}
+
 unsafe extern "C" fn current_choices(player: PlayerRef, limit: u16, out: Sink) -> u16 {
     if !(1..=abi::MAX_CRAFTING_CHOICES).contains(&limit) {
         return 0;
@@ -1458,6 +1477,7 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     register_native_serializer,
     recipe_catalog: catalog::recipe_catalog,
     register_native_serializer_exact,
+    menu_context,
 };
 
 pub struct NativeRegistration {
