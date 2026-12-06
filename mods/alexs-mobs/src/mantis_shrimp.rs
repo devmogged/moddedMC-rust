@@ -618,6 +618,9 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
             click.stack.shrink(1);
         }
         eat(click.world, mob);
+        if success {
+            m.award_advancement(player, "alexsmobs:alexsmobs/tame_mantis_shrimp", "tame");
+        }
         m.tame_effect(click.world, mob, success);
         return UseResult::Success;
     }
@@ -674,6 +677,9 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
                 return UseResult::Fail;
             }
             click.stack.shrink(1);
+        }
+        if click.sneaking && item == "minecraft:water_bucket" {
+            m.award_advancement(player, "alexsmobs:alexsmobs/mantis_shrimp_bucket", "tame");
         }
         return UseResult::Success;
     }

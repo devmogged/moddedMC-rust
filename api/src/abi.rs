@@ -7913,6 +7913,8 @@ pub struct MobAiV1 {
     pub walk_target_value: unsafe extern "C" fn(EntityRef, Pos) -> f32,
     /// Give the carrier movement controller a destination without requesting a new path.
     pub move_control_target: unsafe extern "C" fn(EntityRef, Vec3, f64) -> bool,
+    /// Stage a native nearest-target goal on a vanilla mob type.
+    pub add_vanilla_target: unsafe extern "C" fn(Reg, *const VanillaTargetDefinition) -> i32,
 }
 
 #[repr(u8)]
@@ -7961,6 +7963,17 @@ pub struct VanillaAvoidDefinition {
     pub distance: f64,
     pub slow_speed: f64,
     pub fast_speed: f64,
+}
+
+#[repr(C)]
+pub struct VanillaTargetDefinition {
+    pub kind: Str,
+    pub target_kind: Str,
+    pub check_interval: u16,
+    pub priority: u8,
+    pub check_visibility: bool,
+    pub check_can_navigate: bool,
+    pub untamed_only: bool,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -8033,7 +8046,10 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, land_teleport_clear), 288);
         assert_eq!(offset_of!(MobAiV1, walk_target_value), 296);
         assert_eq!(offset_of!(MobAiV1, move_control_target), 304);
-        assert_eq!(size_of::<MobAiV1>(), 312);
+        assert_eq!(offset_of!(MobAiV1, add_vanilla_target), 312);
+        assert_eq!(size_of::<MobAiV1>(), 320);
+        assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
+        assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
@@ -9426,6 +9442,8 @@ pub struct ContainerLootV1 {
     pub register_weighted_entry: unsafe extern "C" fn(Reg, LootWeightedEntry) -> i32,
     /// Query the active loot catalog without rolling. -1 is invalid/unavailable, 0 absent, 1 present.
     pub table_exists: unsafe extern "C" fn(WorldRef, Str) -> i32,
+    /// Roll a named table with world and luck, without an actor, position or tool.
+    pub roll_with_luck: unsafe extern "C" fn(WorldRef, Str, f32, i64, Sink) -> bool,
 }
 
 pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);

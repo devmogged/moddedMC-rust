@@ -309,6 +309,13 @@ pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Opt
             def.id
         ));
     }
+    if def.role == Role::Relay {
+        let direction = *FACING.get(face as usize)?;
+        return content.state(&format!(
+            "{}[active={powered},direction={direction}]",
+            def.id
+        ));
+    }
     let (properties, _, _) = variants(def)
         .into_iter()
         .find(|(_, at, on)| *at == face && *on == powered)?;
@@ -336,7 +343,7 @@ fn placed(ctx: Placement<'_>) -> Option<u32> {
     let Some((def, _)) = kind(runtime.content, ctx.state) else {
         return crate::release_catalog::placed(runtime.content, &ctx);
     };
-    if def.role == Role::AutocrafterManager {
+    if matches!(def.role, Role::AutocrafterManager | Role::Relay) {
         return crate::release_catalog::placed(runtime.content, &ctx);
     }
     let face = crate::network::placement_face(def.role, ctx.face, ctx.yaw, ctx.pitch)?;
@@ -460,7 +467,7 @@ fn mapping(content: Content, state: u32) -> Option<&'static Mapping> {
                     })
             })
             .chain(
-                crate::release_catalog::manager_states(content)
+                crate::release_catalog::network_states(content)
                     .map(|(state, def, face, powered)| (state, Mapping { def, face, powered })),
             )
             .collect()
@@ -480,7 +487,8 @@ pub fn same_view_state(content: Content, before: u32, after: u32) -> bool {
             |((a, a_face), (b, b_face))| {
                 a.id == b.id
                     && (matches!(a.role, Role::Controller | Role::NetworkTransmitter)
-                        || a.role == Role::AutocrafterManager && a_face == b_face)
+                        || matches!(a.role, Role::AutocrafterManager | Role::Relay)
+                            && a_face == b_face)
             },
         )
 }
@@ -494,6 +502,7 @@ pub fn node(content: Content, state: u32) -> Option<Node> {
     kind(content, state).map(|(def, face)| Node {
         role: def.role,
         face,
+        relay_open: false,
         channel: def.channel,
     })
 }

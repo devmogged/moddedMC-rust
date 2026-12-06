@@ -20,6 +20,7 @@ use pumpkin_core::{
             },
             util::default_random_pos,
         },
+        living::LivingEntity,
         mob::Mob,
         passive::animal::default_walk_target_value,
     },
@@ -181,6 +182,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     land_teleport_clear,
     walk_target_value,
     move_control_target,
+    add_vanilla_target,
 };
 
 unsafe extern "C" fn walk_target_value(raw: EntityRef, pos: abi::Pos) -> f32 {
@@ -880,6 +882,7 @@ pub struct TypeAi {
     navigator: Option<abi::MobNavigator>,
     vanilla_tempt: Vec<VanillaTempt>,
     vanilla_avoid: Vec<VanillaAvoid>,
+    vanilla_targets: Vec<VanillaTarget>,
     breeding: Option<(u8, f64)>,
     carrier_breeding: bool,
     hurt: Option<abi::HurtCallback>,
@@ -939,6 +942,75 @@ unsafe extern "C" fn add_vanilla_avoid(reg: Reg, def: *const abi::VanillaAvoidDe
             distance: def.distance,
             slow_speed: def.slow_speed,
             fast_speed: def.fast_speed,
+        });
+    code::OK
+}
+
+#[derive(Clone)]
+struct VanillaTarget {
+    target_kind: String,
+    check_interval: u16,
+    priority: u8,
+    check_visibility: bool,
+    check_can_navigate: bool,
+    untamed_only: bool,
+}
+
+impl VanillaTarget {
+    fn goal(self, mob: &dyn Mob) -> Option<Box<ActiveTargetGoal>> {
+        use pumpkin_core::entity::ai::goal::active_target::TargetCondition;
+
+        let (kind, carrier) = mobs::target_carrier(&self.target_kind)?;
+        let goal = ActiveTargetGoal::new(
+            mob.get_mob_entity(),
+            TargetMatch::Type(carrier),
+            i32::from(self.check_interval),
+            self.check_visibility,
+            self.check_can_navigate,
+            None::<fn(&LivingEntity, &World) -> bool>,
+        );
+        let condition = if self.untamed_only {
+            TargetCondition::Untamed
+        } else {
+            TargetCondition::Always
+        };
+        Some(
+            Box::new(goal)
+                .when(condition)
+                .filtering(move |_, candidate, _| mobs::registered_kind(candidate) == Some(kind)),
+        )
+    }
+}
+
+unsafe extern "C" fn add_vanilla_target(reg: Reg, def: *const abi::VanillaTargetDefinition) -> i32 {
+    // SAFETY: the registration and definition are live during this call.
+    let (staging, Some(def)) = (unsafe { native::staging(reg) }, unsafe { def.as_ref() }) else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: both string slices are borrowed from the caller's definition.
+    let (kind, target_kind) = unsafe { (def.kind.str(), def.target_kind.str()) };
+    let Some(kind) = kind
+        .strip_prefix("minecraft:")
+        .and_then(EntityType::from_name)
+        .filter(|kind| kind.mob)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if !mobs::known(&staging.mobs, target_kind) {
+        return code::INVALID_DEFINITION;
+    }
+    staging
+        .mob_ai
+        .entry(kind.registry_key().to_owned())
+        .or_default()
+        .vanilla_targets
+        .push(VanillaTarget {
+            target_kind: target_kind.to_owned(),
+            check_interval: def.check_interval,
+            priority: def.priority,
+            check_visibility: def.check_visibility,
+            check_can_navigate: def.check_can_navigate,
+            untamed_only: def.untamed_only,
         });
     code::OK
 }
@@ -2108,6 +2180,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.navigator = entry.navigator.or(ai.navigator);
         entry.vanilla_tempt.extend(ai.vanilla_tempt);
         entry.vanilla_avoid.extend(ai.vanilla_avoid);
+        entry.vanilla_targets.extend(ai.vanilla_targets);
         entry.breeding = entry.breeding.or(ai.breeding);
         entry.carrier_breeding |= ai.carrier_breeding;
         entry.hurt = entry.hurt.or(ai.hurt);
@@ -2427,7 +2500,7 @@ impl EventRwHandler<EntityDamageRejectedEvent> for DamageRejectedHandler {
 pub fn attach(entity: &Arc<dyn EntityBase>) {
     let Some(mob) = entity.get_mob() else { return };
     let Some(kind) = mobs::registered_kind(entity.as_ref()) else {
-        let (temptations, goals, avoidance) = {
+        let (temptations, goals, avoidance, targets) = {
             let mut types = types();
             let Some(ai) = types.get_mut(entity.get_entity().entity_type.registry_key()) else {
                 return;
@@ -2437,7 +2510,12 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
                 .iter_mut()
                 .filter_map(|tempt| Some((tempt.priority, tempt.goal()?)))
                 .collect();
-            (temptations, ai.goals.clone(), ai.vanilla_avoid.clone())
+            (
+                temptations,
+                ai.goals.clone(),
+                ai.vanilla_avoid.clone(),
+                ai.vanilla_targets.clone(),
+            )
         };
         let me = mob.get_mob_entity();
         for (priority, goal) in temptations {
@@ -2462,6 +2540,12 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
                 mobs::registered_kind(candidate) == Some(kind)
             });
             selector.add_managed_goal(avoid.priority, Box::new(goal));
+        }
+        for target in targets {
+            let priority = target.priority;
+            if let Some(goal) = target.goal(mob) {
+                me.target_selector.add_managed_goal(priority, goal);
+            }
         }
         for goal in goals {
             let selector = if goal.controls & goal_control::TARGET == 0 {

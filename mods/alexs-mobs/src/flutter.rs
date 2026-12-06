@@ -264,6 +264,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         sound(click.world, mob, "alexsmobs:flutter_yes", 1., 1.);
         if tamed {
             m.make_persistent(mob);
+            m.award_advancement(player, "alexsmobs:alexsmobs/tame_flutter", "tame");
         }
         m.tame_effect(click.world, mob, tamed);
         return UseResult::Success;

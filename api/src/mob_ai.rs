@@ -307,6 +307,18 @@ pub struct VanillaAvoid<'a> {
     pub fast_speed: f64,
 }
 
+/// Native nearest-target goal on a vanilla mob, restricted to a logical mod species.
+pub struct VanillaTarget<'a> {
+    pub kind: &'a str,
+    pub target_kind: &'a str,
+    /// Reciprocal search chance in ticks. Zero searches whenever the selector runs.
+    pub check_interval: u16,
+    pub priority: u8,
+    pub check_visibility: bool,
+    pub check_can_navigate: bool,
+    pub untamed_only: bool,
+}
+
 static HANDLER: OnceLock<GoalHandler> = OnceLock::new();
 static HURT: OnceLock<HurtHandler> = OnceLock::new();
 static HURT_FINAL: OnceLock<HurtFinalHandler> = OnceLock::new();
@@ -847,6 +859,40 @@ impl MobAi {
                 name: "moddedmc:mob_ai.add_vanilla_avoid",
                 version: 1,
             })
+    }
+
+    pub fn require_vanilla_target(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_target))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.add_vanilla_target",
+                version: 1,
+            })
+    }
+
+    pub fn add_vanilla_target(
+        self,
+        reg: &mut Registry<'_>,
+        goal: &VanillaTarget<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, add_vanilla_target))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let def = abi::VanillaTargetDefinition {
+            kind: s(goal.kind),
+            target_kind: s(goal.target_kind),
+            check_interval: goal.check_interval,
+            priority: goal.priority,
+            check_visibility: goal.check_visibility,
+            check_can_navigate: goal.check_can_navigate,
+            untamed_only: goal.untamed_only,
+        };
+        // SAFETY: the table field is size checked and the registration and definition are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_vanilla_target).read())(reg.reg, &def)
+        })
     }
 
     pub fn add_vanilla_avoid(

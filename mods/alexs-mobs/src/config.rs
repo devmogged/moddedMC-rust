@@ -10,6 +10,14 @@ use std::{
 struct Settings {
     super_secret_settings: bool,
     wandering_trader_offers: bool,
+    spiders_attack_flies: bool,
+    wolves_attack_moose: bool,
+    polar_bears_attack_seals: bool,
+    cats_and_foxes_attack_jerboas: bool,
+    dolphins_attack_flying_fish: bool,
+    add_loot_to_chests: bool,
+    #[serde(deserialize_with = "probability")]
+    tusklin_shoes_bartering_chance: f64,
     limit_guster_spawns_to_weather: bool,
     raccoon_steal_from_chests: bool,
     acacia_blossoms_drop_from_leaves: bool,
@@ -79,6 +87,13 @@ impl Default for Settings {
         Self {
             super_secret_settings: false,
             wandering_trader_offers: true,
+            spiders_attack_flies: true,
+            wolves_attack_moose: true,
+            polar_bears_attack_seals: true,
+            cats_and_foxes_attack_jerboas: true,
+            dolphins_attack_flying_fish: true,
+            add_loot_to_chests: true,
+            tusklin_shoes_bartering_chance: f64::from(0.025_f32),
             limit_guster_spawns_to_weather: true,
             raccoon_steal_from_chests: true,
             acacia_blossoms_drop_from_leaves: true,
@@ -284,8 +299,34 @@ pub fn limit_guster_spawns_to_weather() -> bool {
     with_settings(|s| s.limit_guster_spawns_to_weather)
 }
 
+pub fn vanilla_predators() -> [bool; 5] {
+    with_settings(|settings| {
+        [
+            settings.spiders_attack_flies,
+            settings.wolves_attack_moose,
+            settings.polar_bears_attack_seals,
+            settings.cats_and_foxes_attack_jerboas,
+            settings.dolphins_attack_flying_fish,
+        ]
+    })
+}
+
 pub fn raccoon_steal_from_chests() -> bool {
     with_settings(|s| s.raccoon_steal_from_chests)
+}
+
+pub fn add_loot_to_chests() -> bool {
+    with_settings(|settings| settings.add_loot_to_chests)
+}
+
+pub fn pigshoes_barter_chance() -> f64 {
+    with_settings(|settings| {
+        if settings.add_loot_to_chests {
+            settings.tusklin_shoes_bartering_chance
+        } else {
+            0.
+        }
+    })
 }
 
 pub fn bananas() -> (bool, u32) {

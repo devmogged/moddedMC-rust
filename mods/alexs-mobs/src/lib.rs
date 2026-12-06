@@ -1,4 +1,5 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
+mod advancements;
 mod alligator_snapping_turtle;
 mod anteater;
 mod anthill;
@@ -35,6 +36,7 @@ mod equipment;
 mod farseer;
 mod fart;
 mod feeder;
+mod fish_bucket;
 mod flutter;
 mod flying_fish;
 mod food;
@@ -128,6 +130,7 @@ mod transmutation;
 mod triops;
 mod tusklin;
 mod underminer;
+mod vanilla_predators;
 mod void_portal;
 mod void_worm;
 mod warped_mosco;
@@ -374,7 +377,6 @@ fn hurt(
     let Some(kind) = mobs.kind(mob) else {
         return;
     };
-    desert::hurt_sound(world, mob, kind);
     pack2::hurt_sound(world, mob, kind);
     if kind == pack2::CROCODILE {
         crocodile::wake(mob);
@@ -784,6 +786,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if key == insects::ROACH_TICK {
         return insects::roach_goal(phase, world, mob);
+    }
+    if key == insects::FLY_ANNOY {
+        return insects::fly_annoy_goal(phase, world, mob);
     }
     if key == insects::ROACH_FOOD {
         return insects::roach_food_goal(phase, world, mob);
@@ -1254,6 +1259,7 @@ impl Mod for AlexsMobs {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::Advancements)?;
         mobs.require_extension(MobsExtension::PetsSeats)?;
         mobs.require_extension(MobsExtension::AgeAndBreeding)?;
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
@@ -1396,6 +1402,16 @@ impl Mod for AlexsMobs {
             false,
             "",
         )?;
+        moddedmc_api::effects::require()
+            .map_err(missing)?
+            .mob_sounds(
+                reg,
+                GAZELLE,
+                "",
+                "alexsmobs:gazelle_hurt",
+                "alexsmobs:gazelle_hurt",
+                "minecraft:entity.sheep.step",
+            )?;
         for biome in [
             "#minecraft:is_savanna",
             "terralith:arid_highlands",
@@ -1553,6 +1569,7 @@ impl Mod for AlexsMobs {
         brewing::register(reg)?;
         dispenser::register(reg)?;
         food::register_wandering_offers(reg)?;
+        vanilla_predators::register(reg)?;
         ai.add_goal(
             reg,
             &Goal {
@@ -1786,6 +1803,7 @@ mod tests {
             desert::PLAYER_TARGET,
             insects::ROACH_TICK,
             insects::ROACH_FOOD,
+            insects::FLY_ANNOY,
             feeder::SIP,
             feeder::COOLDOWNS,
             pack3::EAT,

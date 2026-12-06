@@ -13,11 +13,15 @@ use moddedmc_api::{
 
 pub const ROACH_TICK: u64 = 11;
 pub const ROACH_FOOD: u64 = 12;
+pub const FLY_ANNOY: u64 = 672100;
 const ROACH: &str = "alexsmobs:cockroach";
 const ROACH_BREED: &str = "alexsmobs:cockroach_breedables";
 const ROACH_FOOD_TAG: &str = "alexsmobs:cockroach_foodstuffs";
 const ROACH_TARGET: &str = "alexsmobs:cockroach_food_target";
 pub(super) const FLY: &str = "alexsmobs:fly";
+const FLY_TARGET: &str = "alexsmobs:fly_annoy_target";
+const FLY_BITE_COOLDOWN: &str = "alexsmobs:fly_annoy_cooldown";
+const FLY_TARGET_TAG: &str = "alexsmobs:fly_hurt_targets";
 const BIRD: &str = "alexsmobs:hummingbird";
 const MOSQUITO: &str = "alexsmobs:crimson_mosquito";
 pub(super) const ANT: &str = "alexsmobs:leafcutter_ant";
@@ -112,6 +116,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         mobs.add_carrier_breeding_goal(reg, kind, 1, 1.)?;
     }
     mobs.on_bred(reg, FLY, fly_bred)?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: FLY,
+            key: FLY_ANNOY,
+            priority: 4,
+            controls: mob_ai::goal_control::MOVE,
+        },
+    )?;
     mobs.add_breeding_goal(reg, ROACH, 2, 1.)?;
     mobs.on_bred(reg, ROACH, roach_bred)?;
     ai.add_goal(
@@ -331,6 +344,95 @@ fn conversion_tick(elapsed: i32, nether: bool, first_tick: bool) -> (i32, bool) 
         elapsed
     };
     (elapsed, nether && elapsed > 300)
+}
+
+pub(super) fn fly_annoy_goal(phase: u32, world: World<'_>, fly: Entity<'_>) -> bool {
+    let (Ok(mobs), Ok(entities), Ok(ai), Some(view)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        fly.view(),
+    ) else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
+        fly.set_opaque_data(FLY_TARGET, &[]);
+        return false;
+    }
+    if fly.vehicle().is_some() || !mobs.passengers(fly).is_empty() {
+        return false;
+    }
+    let position = view.position;
+    if phase == goal_phase::CAN_START {
+        if !world.game_time().is_some_and(|time| time % 10 == 0) && super::random(8) != 0 {
+            return false;
+        }
+        let Ok(tags) = tags::require() else {
+            return false;
+        };
+        let min = position.map(|coordinate| coordinate - 4.5);
+        let max = position.map(|coordinate| coordinate + 5.5);
+        let target = entities
+            .entities_in(world, min, max, fly.id())
+            .into_iter()
+            .filter_map(|id| {
+                entities.with_entity(world, id, |target| {
+                    let kind = mobs.kind(target).unwrap_or(target.registry_id());
+                    if target.flags() & entities::ENTITY_ALIVE == 0
+                        || !tags.contains("entity_type", FLY_TARGET_TAG, kind)
+                        || mobs.health(target).is_some_and(|(health, _)| health < 2.)
+                    {
+                        return None;
+                    }
+                    let distance = super::pack2_items::distance(position, target.view()?.position);
+                    Some((mobs.uuid(target)?, distance))
+                })?
+            })
+            .min_by(|left, right| left.1.total_cmp(&right.1));
+        return target.is_some_and(|(uuid, _)| fly.set_opaque_data(FLY_TARGET, &uuid));
+    }
+    let Some(id) = fly
+        .opaque_data(FLY_TARGET)
+        .and_then(|data| <[u8; 16]>::try_from(data).ok())
+        .and_then(|uuid| mobs.by_uuid(world, &uuid))
+    else {
+        return false;
+    };
+    if phase != goal_phase::TICK {
+        return true;
+    }
+    let old_cooldown = fly
+        .opaque_data(FLY_BITE_COOLDOWN)
+        .and_then(|data| data.first().copied())
+        .unwrap_or(0);
+    let mut cooldown = old_cooldown.saturating_sub(1);
+    entities.with_entity(world, id, |target| {
+        let Some(target_view) = target.view() else {
+            return;
+        };
+        if !ai.navigating(fly) {
+            let offset = || super::random(3) as f64 - 1.;
+            let height = target
+                .body()
+                .map_or(1., |body| (body.max[1] - body.min[1]).ceil());
+            let [x, y, z] = target_view.position;
+            ai.walk_to(fly, [x + offset(), y + offset() * height, z + offset()], 1.);
+        }
+        if super::pack2_items::distance(position, target_view.position).powi(2) < 3. {
+            if mobs.health(target).is_some_and(|(health, _)| health > 2.) {
+                if cooldown == 0 {
+                    target.hurt("minecraft:generic", 1.);
+                    cooldown = 100;
+                }
+            } else {
+                fly.set_opaque_data(FLY_TARGET, &[]);
+            }
+        }
+    });
+    if cooldown != old_cooldown {
+        fly.set_opaque_data(FLY_BITE_COOLDOWN, &[cooldown]);
+    }
+    true
 }
 
 fn conversion_active(nether: bool, no_ai: bool) -> bool {

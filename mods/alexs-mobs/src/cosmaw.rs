@@ -310,6 +310,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let mut s = State::load(mob);
+    let previous_owner = s.owner;
     select_target(world, mob, &mut s);
     if s.bite_step()
         && let Some((id, at)) = target(world, mob, &s)
@@ -396,7 +397,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             "",
         );
     }
-    s.save(mob);
+    if s.save(mob)
+        && previous_owner.is_none()
+        && let Some(owner) = s.owner
+    {
+        super::advancements::award_owner(world, owner, "alexsmobs:alexsmobs/tame_cosmaw");
+    }
 }
 
 fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {

@@ -62,6 +62,10 @@ fn has_bison_fur(stack: &Compound) -> bool {
     )
 }
 
+pub(super) fn bison_fur_stack(stack: &[u8]) -> bool {
+    fastnbt::from_bytes::<Compound>(stack).is_ok_and(|stack| has_bison_fur(&stack))
+}
+
 fn bison_slot(grid: &[Option<Compound>], is_feet: impl Fn(usize) -> bool) -> Option<usize> {
     let mut fur = 0;
     let mut boots = None;
@@ -84,6 +88,34 @@ fn bison_output(mut stack: Compound) -> Option<Vec<u8>> {
     stack.insert("count".into(), Value::Int(1));
     let components = compound_entry(&mut stack, "components")?;
     compound_entry(components, "minecraft:custom_data")?.insert("BisonFur".into(), Value::Byte(1));
+    let entries = components
+        .entry("minecraft:lore".into())
+        .or_insert_with(|| Value::List(Vec::new()));
+    if let Value::List(lines) = entries
+        && lines.len() < 256
+    {
+        // Normalize existing plain text so the NBT list can also hold the styled line.
+        for line in &mut *lines {
+            if let Value::String(text) = line {
+                *line = Value::Compound(Compound::from([(
+                    "text".into(),
+                    Value::String(text.clone()),
+                )]));
+            }
+        }
+        lines.push(Value::Compound(Compound::from([
+            (
+                "translate".into(),
+                Value::String("item.alexsmobs.insulated_with_fur".into()),
+            ),
+            (
+                "fallback".into(),
+                Value::String("Insulated from Snow".into()),
+            ),
+            ("color".into(), Value::String("aqua".into())),
+            ("italic".into(), Value::Byte(0)),
+        ])));
+    }
     fastnbt::to_bytes(&stack).ok()
 }
 

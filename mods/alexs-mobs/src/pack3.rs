@@ -1506,6 +1506,12 @@ fn eat(world: World<'_>, mob: Entity<'_>, kind: &str, state: super::MobNbt) {
                             );
                         });
                     }
+                } else if kind == GORILLA {
+                    super::advancements::award_owner(
+                        world,
+                        thrower,
+                        "alexsmobs:alexsmobs/tame_gorilla",
+                    );
                 }
                 mobs.tame_effect(world, mob, true);
             }
@@ -1703,6 +1709,11 @@ fn capuchin_eats(world: World<'_>, mob: Entity<'_>, item: &str, thrower: Option<
             taming.owner = Some(thrower);
             if taming.save(mob) {
                 mobs.make_persistent(mob);
+                super::advancements::award_owner(
+                    world,
+                    thrower,
+                    "alexsmobs:alexsmobs/tame_capuchin",
+                );
                 mobs.tame_effect(world, mob, true);
             }
         } else {

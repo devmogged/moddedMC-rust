@@ -280,10 +280,12 @@ unsafe extern "C" fn disable_active_shield(raw: abi::EntityRef, ticks: u32) -> b
 unsafe extern "C" fn record_held_item_use(raw: abi::EntityRef, id: Str, stat: bool) -> bool {
     use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
 
-    // SAFETY: the entity and identifier are borrowed for this call.
+    // SAFETY: the identifier is borrowed for this call.
+    let id = unsafe { id.str() };
+    // SAFETY: the entity is borrowed for this call.
     let (Some(player), Some(item)) = (
         (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player),
-        Item::from_registry_key(unsafe { id.str() }),
+        Item::from_registry_key(id.strip_prefix("minecraft:").unwrap_or(id)),
     ) else {
         return false;
     };
@@ -293,9 +295,13 @@ unsafe extern "C" fn record_held_item_use(raw: abi::EntityRef, id: Str, stat: bo
     }) {
         return false;
     }
-    player.trigger_advancement(AdvancementTrigger::ConsumeItem {
-        item_id: item.registry_key.to_string(),
-    });
+    let key = item.registry_key;
+    let item_id = if key.contains(':') {
+        key.to_owned()
+    } else {
+        format!("minecraft:{key}")
+    };
+    player.trigger_advancement(AdvancementTrigger::ConsumeItem { item_id });
     if stat {
         player.increment_stat(
             pumpkin_data::statistic::StatisticCategory::Used,

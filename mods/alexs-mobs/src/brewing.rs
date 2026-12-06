@@ -303,7 +303,10 @@ fn soulsteal(world: World<'_>, victim: Entity<'_>, kind: &str, _: f32, damage: f
         return;
     };
     es.with_entity(world, attacker, |attacker| {
-        if kind == "minecraft:mob_attack" && m.kind(attacker) == Some(super::pack5::KOMODO) {
+        if kind == "minecraft:mob_attack"
+            && m.kind(attacker) == Some(super::pack5::KOMODO)
+            && m.passengers(attacker).is_empty()
+        {
             super::pack5::komodo_poison(world, victim);
         }
         if let Some(instance) = fx.effect_instance(attacker, SOULSTEAL)

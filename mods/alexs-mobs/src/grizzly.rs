@@ -243,6 +243,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let mut s = Held::load(mob);
+    let previous_owner = s.owner;
     let previous_hand = s.stack.clone();
     let command = command(mob);
     let rider = mobs.passengers(mob).into_iter().find(|&id| {
@@ -414,16 +415,22 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             if s.timer > 0 { "honeyed" } else { "" },
         );
     }
-    if s.save(mob)
-        && (s.stack != previous_hand || (!s.stack.is_empty() && mob.age() == Some(1)))
-        && let Ok(equipment) = equipment::require()
-    {
-        equipment.set_living_equipment(
-            mob,
-            Slot::MainHand,
-            (!s.stack.is_empty()).then_some(s.stack.as_slice()),
-            false,
-        );
+    if s.save(mob) {
+        if previous_owner.is_none()
+            && let Some(owner) = s.owner
+        {
+            super::advancements::award_owner(world, owner, "alexsmobs:alexsmobs/tame_grizzly_bear");
+        }
+        if (s.stack != previous_hand || (!s.stack.is_empty() && mob.age() == Some(1)))
+            && let Ok(equipment) = equipment::require()
+        {
+            equipment.set_living_equipment(
+                mob,
+                Slot::MainHand,
+                (!s.stack.is_empty()).then_some(s.stack.as_slice()),
+                false,
+            );
+        }
     }
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {

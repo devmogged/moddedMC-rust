@@ -31,6 +31,24 @@ await-cmd 10 following entity data: "minecraft:coal" && data get entity tester I
 cmd item replace entity tester inventory.26 with minecraft:air
 await-cmd 10 following entity data: "minecraft:coal" && data get entity tester Inventory[{Slot:35b}].id
 await-cmd 10 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:container"[0].item.id
+# A full inventory cannot accept a saved overflow stack on the final use.
+cmd item replace entity tester inventory.26 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.0 with alexsmobs:ghostly_pickaxe[minecraft:damage=699,minecraft:container=[{slot:0,item:{id:"minecraft:diamond",count:1}}]]
+await-cmd 10 following entity data: "minecraft:diamond" && data get entity tester Inventory[{Slot:0b}].components."minecraft:container"[0].item.id
+cmd setblock 1029 185 1028 minecraft:coal_ore
+await 10 Changed the block
+bot dig start 1029 185 1028 west
+wait 1
+bot dig finish
+await-cmd 10 ^Test passed && execute if block 1029 185 1028 minecraft:air
+# Free room and gather the stored cargo before walking to the mined block.
+cmd item replace entity tester inventory.24 with minecraft:air
+cmd item replace entity tester inventory.25 with minecraft:air
+await-cmd 10 Found 1 matching item && clear tester minecraft:diamond 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:coal 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond 0
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

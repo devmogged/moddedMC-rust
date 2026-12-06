@@ -16,5 +16,10 @@
     "ex": {
       "trigger": "alexsmobs:bald_eagle_challenge"
     }
-  }
+  },
+  "requirements": [
+    [
+      "ex"
+    ]
+  ]
 }

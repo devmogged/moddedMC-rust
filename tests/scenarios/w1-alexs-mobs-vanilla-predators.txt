@@ -1,0 +1,27 @@
+# A vanilla spider can hunt the registered fly without attacking an ordinary carrier.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1029 104 1029
+cmd fill 1024 104 1024 1034 104 1034 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd summon minecraft:bat 1028.5 105 1028.5 {NoAI:1b,Tags:["native_bat"]}
+cmd alexsmobs fly 1030 105 1028
+await 5 Fly spawned:
+cmd tag @e[type=minecraft:bat,nbt={data:{moddedmc:{mob:"alexsmobs:fly"}}},limit=1] add released_fly
+await 5 Added tag 'released_fly'
+cmd data merge entity @e[tag=released_fly,limit=1] {NoAI:1b}
+await-cmd 5 following entity data: 2(?:\.0)?f$ && data get entity @e[tag=released_fly,limit=1] Health
+cmd summon minecraft:spider 1027.5 105 1028.5 {PersistenceRequired:1b}
+await-cmd 20 ^Test passed && execute unless entity @e[tag=released_fly]
+await-cmd 5 following entity data: 6(?:\.0)?f$ && data get entity @e[tag=native_bat,limit=1] Health
+reject \[bot\] error:|panicked
+bot quit
+stop

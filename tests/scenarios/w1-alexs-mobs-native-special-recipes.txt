@@ -6,19 +6,22 @@ botstart tester
 await 15 \[bot\] joined as tester
 cmd gamerule minecraft:spawn_mobs false
 cmd gamemode creative tester
-cmd tp tester 1025.5 105 1023.5
+cmd tp tester 1025.5 205 1025.5
 cmd forceload add 1025 1025
 wait 3
-cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
+cmd fill 1024 204 1024 1030 204 1030 minecraft:stone
 await 15 Successfully filled|No blocks were filled
-cmd fill 1021 105 1021 1030 110 1030 minecraft:air
+cmd fill 1024 205 1024 1030 210 1030 minecraft:air
 await 15 Successfully filled|No blocks were filled
-cmd setblock 1025 105 1025 minecraft:crafting_table
+cmd setblock 1025 205 1027 minecraft:crafting_table
 await 10 Changed the block
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with alexsmobs:mimicream 8
 cmd item replace entity tester hotbar.1 with minecraft:diamond_pickaxe[minecraft:damage=42,minecraft:enchantments={"minecraft:mending":1,"minecraft:efficiency":4}]
-bot use 1025 105 1025 north
+await-cmd 10 following entity data: "minecraft:diamond_pickaxe" && data get entity tester Inventory[{Slot:1b}].id
+wait 0.5
+bot use 1025 205 1027 north
+wait 0.75
 bot inventory-click 37 left
 bot inventory-click 1 right
 bot inventory-click 2 right
@@ -34,21 +37,36 @@ bot inventory-click 0 left
 bot inventory-click 37 left
 bot inventory-click 5 left
 bot inventory-click 38 left
+wait 0.5
 bot inventory-close
-await-cmd 10 ^Test passed$ && execute if items entity tester hotbar.0 minecraft:diamond_pickaxe[minecraft:damage=1561,minecraft:enchantments={"minecraft:efficiency":4}]
-await-cmd 10 ^Test passed$ && execute if items entity tester hotbar.1 minecraft:diamond_pickaxe[minecraft:damage=42,minecraft:enchantments={"minecraft:mending":1,"minecraft:efficiency":4}]
+await-cmd 10 following entity data: "minecraft:diamond_pickaxe" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 following entity data: 1561$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 10 following entity data: 4$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:efficiency"
+await-cmd 10 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:mending"
+await-cmd 10 following entity data: "minecraft:diamond_pickaxe" && data get entity tester Inventory[{Slot:1b}].id
+await-cmd 10 following entity data: 42$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:damage"
+await-cmd 10 following entity data: 4$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:enchantments"."minecraft:efficiency"
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:enchantments"."minecraft:mending"
 await-cmd 10 No items were found on player tester && clear tester alexsmobs:mimicream 0
 cmd item replace entity tester hotbar.0 with alexsmobs:bison_fur_block
-cmd item replace entity tester hotbar.1 with minecraft:iron_boots[minecraft:damage=7]
-bot use 1025 105 1025 north
+cmd item replace entity tester hotbar.1 with minecraft:iron_boots[minecraft:damage=7,minecraft:lore=[{text:"Keep this line",color:"gold"}]]
+await-cmd 10 following entity data: "minecraft:iron_boots" && data get entity tester Inventory[{Slot:1b}].id
+wait 0.5
+bot use 1025 205 1027 north
+wait 0.75
 bot inventory-click 37 left
 bot inventory-click 2 left
 bot inventory-click 38 left
 bot inventory-click 7 left
 bot inventory-click 0 left
 bot inventory-click 37 left
+wait 0.5
 bot inventory-close
-await-cmd 10 ^Test passed$ && execute if items entity tester hotbar.0 minecraft:iron_boots[minecraft:damage=7,minecraft:custom_data={BisonFur:1b}]
+await-cmd 10 following entity data: "minecraft:iron_boots" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 10 following entity data: 1b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".BisonFur
+await-cmd 10 following entity data: "Keep this line"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:lore"[0].text
+await-cmd 10 following entity data: "item.alexsmobs.insulated_with_fur"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:lore"[1].translate
 await-cmd 10 No items were found on player tester && clear tester alexsmobs:bison_fur_block 0
 reject \[bot\] error:|panicked
 bot quit

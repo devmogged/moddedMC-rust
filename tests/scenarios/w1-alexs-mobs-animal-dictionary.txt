@@ -6,6 +6,7 @@ await 20 \[bot\] joined as tester
 await-cmd 15 following entity data: "alexsmobs:animal_dictionary" && data get entity tester Inventory[{Slot:0b}].id
 bot hotbar 0
 wait 1
+await-cmd 5 ^Test passed && execute unless entity @a[name=tester,advancements={alexsmobs:alexsmobs/root=true}]
 bot use-item main
 await 10 \[bot\] dialog: .*Animal Dictionary
 await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/root=true}]
