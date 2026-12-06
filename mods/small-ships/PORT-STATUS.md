@@ -64,8 +64,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   vertical movement before horizontal movement, as in the inherited boat. Lava contact uses the carrier's fluid scan, hurts the hull
   once per tick through normal damage and leaves a saved 15-second fire timer.
   Rain exposure at the carrier clears the remaining fire timer through the
-  native biome and shelter checks. Locked or towed water drift and a live
-  sheltered-versus-exposed rain check remain open.
+  native biome and shelter checks. Locked or towed water drift remains open.
   Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
@@ -296,11 +295,13 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 
 1. Verify contextual terrain collision on slabs and in an existing overlap.
    Verify vessel ramming, alternate dismount poses, locked or towed water
-   drift, and rain extinguishing in exposed and sheltered positions.
+   drift.
 2. Exercise construction and multi-step fitting refunds across restart.
    A crash between native hull
    destruction and its durable yard marker still needs an atomic removal seam.
 3. Exercise Recruits captain route orders and broadside fire with both mods.
+   Recruits needs its pending native mob transaction and replacement support
+   before this runs on the same server.
    Verify the hold debit, fuse owner and aim, gunner priority, barrel entry,
    and the ground carriage's return to neutral. Test wheel selection and
    Use and Jump rebindings in the companion.
@@ -319,6 +320,45 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 
 ## Follow-up build verification
 
+- Integrated tree `f6704b160` passed strict Clippy
+  with all SDK and Small Ships targets and features, 159 SDK tests, 187
+  Small Ships tests, the SDK compile-fail doctest, and 119 companion
+  tests. The ABI index is current.
+- Small Ships `1fd2ea132` passed strict Clippy and all 187 unit tests again
+  after the shared actor admission fix for ground cannons. Its package
+  `target/mods/small-ships.mmc` is 825,008 bytes. SHA-256
+  `22D4F9D07F326C76776BB39B02588D94DA99C08503010C5E7E2DB1BB1DEF8713`.
+  ZIP integrity, wind and camera assets, and the embedded DLL's match to
+  the Cargo output were checked.
+- Engine `c389221da` built the integrated development pack. The server
+  SHA-256 is
+  `D93BFE34D626C6A5DD3CDAF548AE7A033C259E344C5EDAA83249F29941DE03EC`.
+- The final pack rejected a forced cod mount while entity ticks were frozen,
+  accepted the player's helm mount, clipped the galley at `z = 1033.4`, and
+  let it reverse. The ground cannon retained its inventory across restart,
+  let the bot board and consumed one shot that lit the target's copper bulb.
+  See `run/m-ships-2-terrain-final/scenario.log` and
+  `run/m-ships-2-ground-cannon-final/scenario.log`.
+- The exposed rain probe let flowing lava damage the galley and set it
+  adrift, then drained the lava and switched on rain. The saved actor had
+  59 HP and no residual fire timer after the check. A second run under a
+  solid roof retained 277 fire ticks. See `run/m-ships-2-rain-probe/scenario.log`,
+  `run/m-ships-2-rain-cover-probe/scenario.log` and their saved entity regions.
+- Engine `2ab4ab2f4` and Small Ships package
+  `1FE8C7B9C0712261EF6DDF77576E95B0C37B78229200E1AFA5A018159C24F76C`
+  passed the fence and reverse scenario at `run/m-ships-2-terrain-r4/scenario.log`,
+  the water, lava drift and sinking scenario at `run/m-ships-2-immersion-r3/scenario.log`,
+  and the paid cannon crash and recovery scenario at
+  `run/m-ships-2-dockyard-crash-r2/scenario.log`.
+- Recruits `fa638e256` built with its branch's SDK and the same owner-scoped
+  Small Ships service names. Both captain steering and broadside-selection
+  tests passed. The two-mod boot probe loaded Small Ships. Recruits refused
+  startup on the Small Ships host because
+  `moddedmc:mob_hand_transaction` v1 is missing.
+- The Java cannon fixture acquired the graphical slot on the final pack.
+  The companion jar built, and the harness reached its client readiness
+  deadline during the testkit launch. The retry with a longer deadline
+  reported the graphical slot occupied. No client assertion ran.
 - Implementation `6daefbc5c` and engine `2ab4ab2f4` passed the offline
   host check. Strict Clippy passed for the SDK and Small Ships, with 159 SDK
   and 187 Small Ships unit tests passing. Companion Gradle tests passed,

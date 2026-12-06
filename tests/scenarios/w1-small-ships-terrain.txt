@@ -43,6 +43,14 @@ bot expect entity minecraft:interaction near 1025.5 299.4 1024.3 within 1 count 
 await 15 \[bot\] expect entity ok
 bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
+# Freeze entity ticks so a later eviction cannot pass this admission check.
+cmd tick freeze
+cmd summon minecraft:cod 1025.5 299.5 1024.3 {NoAI:1b,Tags:["denied_rider"]}
+await-cmd 10 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[tag=denied_rider,limit=1]
+cmd ride @e[tag=denied_rider,limit=1] mount @e[type=minecraft:interaction,limit=1]
+await-cmd 10 Found no elements matching Passengers && data get entity @e[type=minecraft:interaction,limit=1] Passengers
+cmd kill @e[tag=denied_rider,limit=1]
+cmd tick unfreeze
 # Along-X fence connections leave the north face at z + 0.375. The
 # galley bow is 4.975 blocks ahead of the carrier at yaw zero.
 cmd fill 1022 300 1038 1028 300 1038 minecraft:oak_fence

@@ -3265,17 +3265,6 @@ on 64-bit hosts. It returns 1 for native rain exposure, 0 for a dry cell and
 heightmap and biome rain checks without loading a chunk. The SDK exposes it
 as `World::raining_at` and `WorldExtension::RainExposure`.
 
-`moddedmc:native_entities` v1 appends `on_passenger_seats(reg, callback)`.
-Register it after the actor kind. The host calls the read-only callback with
-the borrowed world, actor and rider before a native mount or seat switch.
-The callback returns a u64 mask of permitted stable seat indices. The host
-also checks vacancy and the native seat class. Saved passenger restoration
-uses the saved state.
-
-`moddedmc:effects` v1 appends `teams_allow_collision(entity, target)`. It
-uses the native scoreboard collision rules for the two borrowed entities.
-The SDK returns `None` when the host lacks the appended field.
-
 `moddedmc:block_world` v1 appends `signal(world, position, direction) -> u8` and
 `update_neighbors(world, position) -> bool` at byte offsets 320 and 328 on 64-bit hosts.
 `signal` is vanilla `Level.getSignal`, with the direction in down, up, north, south, west, east
@@ -3796,6 +3785,17 @@ the seat's horizontal position. If the floor search finds no position, the
 host tries the configured exact seat dismount and then native dismount rules.
 Policy is restored by the mod's load callback, alongside the seat geometry.
 
+`moddedmc:native_entities` v1 appends `on_passenger_seats(reg, callback)`.
+Register it after the actor kind. The host calls the read-only callback with
+the borrowed world, actor and rider before a native mount or seat switch.
+The callback returns a u64 mask of permitted stable seat indices. The host
+also checks vacancy and the native seat class. Saved passenger restoration
+uses the saved state.
+
+`moddedmc:effects` v1 appends `teams_allow_collision(entity, target)`. It
+uses the native scoreboard collision rules for the two borrowed entities.
+The SDK returns `None` when the host lacks the appended field.
+
 The appended block-world random extension (bytes 688 and 696) exposes
 bounded Java-compatible integers and doubles in [0, 1) from a shared
 world-seeded gameplay stream. Require WorldExtension::Random. Invalid bounds
@@ -3900,7 +3900,11 @@ the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
 
-## Small Ships broadside service
+## Small Ships helm services
+
+Small Ships publishes `small-ships:operator` v1 for hull identity, heading,
+sail state and sail requests from the current helm. The SDK also maps hull
+identity to the Small Ships mount IDs used by Recruits.
 
 Small Ships publishes the optional `small-ships:broadside` v1 service for
 NPC helms. Its C table has a leading byte size followed by
