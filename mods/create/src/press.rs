@@ -1,12 +1,15 @@
 //! Create 6.0.10's MechanicalPressBlock, PressingBehaviour and BeltPressingCallbacks.
 
+use std::sync::OnceLock;
+
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Block, Content, Placement, ShapeBox, State, World},
     effects::SOUND_BLOCKS,
     entities::{ENTITY_ALIVE, ENTITY_ITEM, Entity},
     items::Item,
+    stacks::{self, GroundItemOutputs},
 };
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +28,16 @@ const WORLD: i32 = 0;
 const BELT: i32 = 1;
 const BASIN: i32 = 2;
 const HORIZONTAL: [u8; 4] = [2, 3, 4, 5];
+static GROUND_OUTPUTS: OnceLock<GroundItemOutputs> = OnceLock::new();
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    GROUND_OUTPUTS
+        .set(stacks::require_ground_item_outputs()?)
+        .map_err(|_| InterfaceUnavailable {
+            name: moddedmc_api::abi::GROUND_ITEM_OUTPUTS,
+            version: 1,
+        })
+}
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let rows = HORIZONTAL.map(|face| {
@@ -341,7 +354,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
                         be.dirty |= start_basin(world, below, press, &recipes);
                     } else if !processing_space
                         && visit_items(world, above(pos, -1), 0.125, |entity| {
-                            try_process_in_world(world, &recipes, entity, true)
+                            try_process_in_world(&recipes, entity, true)
                         })
                     {
                         press.start(WORLD);
@@ -367,7 +380,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
             } else if press.data.mode == WORLD {
                 visit_items(world, above(pos, -1), 0.0, |entity| {
                     press.entity_scan_cooldown = 0;
-                    try_process_in_world(world, &recipes, entity, false);
+                    try_process_in_world(&recipes, entity, false);
                     true
                 });
             }
@@ -435,51 +448,53 @@ fn visit_items(
         })
 }
 
-fn try_process_in_world(
-    world: World<'_>,
-    recipes: &RecipeBook,
-    entity: Entity<'_>,
-    simulate: bool,
-) -> bool {
+fn try_process_in_world(recipes: &RecipeBook, entity: Entity<'_>, simulate: bool) -> bool {
     let Some(&stacks) = STACKS.get() else {
         return false;
     };
-    let Some(item) = stacks
-        .entity_stack(entity)
-        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
-    else {
+    let Some((original, item)) = stacks.entity_stack(entity).and_then(|bytes| {
+        let item = fastnbt::from_bytes::<Value>(&bytes).ok()?;
+        Some((bytes, item))
+    }) else {
         return false;
     };
     if simulate {
         return recipes.can_press(&item);
     }
-    let Some(view) = entity.view() else {
-        return false;
-    };
     let Some(outputs) = recipes.press(&item) else {
         return false;
     };
-    let mut outputs = outputs
+    let Ok(outputs) = outputs
         .iter()
-        .filter_map(|item| fastnbt::to_bytes(item).ok());
-    if count(&item) == 1 {
-        let result = outputs.next().unwrap_or_default();
-        if !stacks.set_entity_stack(entity, &result) {
-            return false;
-        }
+        .map(fastnbt::to_bytes)
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        return false;
+    };
+    let mut outputs = outputs.into_iter();
+    let remaining = if count(&item) == 1 {
+        outputs.next().unwrap_or_default()
     } else {
         let Ok(rest) = fastnbt::to_bytes(&with_count(&item, count(&item) - 1)) else {
             return false;
         };
-        if !stacks.set_entity_stack(entity, &rest) {
-            return false;
-        }
+        rest
+    };
+    if outputs.as_slice().is_empty() {
+        return stacks.set_entity_stack(entity, &remaining);
     }
-    for bytes in outputs {
-        let speed = || (f64::from(next_int(1 << 20)) / f64::from(1 << 20) - 0.5) * 0.1;
-        stacks.spawn(world, view.position, [speed(), speed(), speed()], &bytes);
-    }
-    true
+    let outputs: Vec<_> = outputs.collect();
+    let drops: Vec<_> = outputs
+        .iter()
+        .map(|bytes| {
+            let motion =
+                [(); 3].map(|()| (f64::from(next_int(1 << 20)) / f64::from(1 << 20) - 0.5) * 0.1);
+            (bytes.as_slice(), motion)
+        })
+        .collect();
+    GROUND_OUTPUTS
+        .get()
+        .is_some_and(|api| api.replace(entity, &original, &remaining, &drops))
 }
 
 #[cfg(test)]

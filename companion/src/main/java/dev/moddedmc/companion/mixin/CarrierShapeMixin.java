@@ -21,8 +21,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class CarrierShapeMixin {
     @Inject(method = {"getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
             + "Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
-            "getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
-            + "Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
             "getVisualShape"},
             at = @At("HEAD"), cancellable = true)
     private void moddedmc$contextShape(BlockGetter level, BlockPos pos, CollisionContext context,
@@ -34,12 +32,27 @@ abstract class CarrierShapeMixin {
     @Inject(method = {
             "getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)"
                     + "Lnet/minecraft/world/phys/shapes/VoxelShape;",
-            "getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)"
-                    + "Lnet/minecraft/world/phys/shapes/VoxelShape;",
-            "getBlockSupportShape", "getInteractionShape"},
+            "getBlockSupportShape"},
             at = @At("HEAD"), cancellable = true)
     private void moddedmc$shape(BlockGetter level, BlockPos pos, CallbackInfoReturnable<VoxelShape> result) {
         var shape = Companion.carrierShape((BlockState)(Object)this);
+        if (shape != null) result.setReturnValue(shape);
+    }
+
+    @Inject(method = "getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
+            + "Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
+            at = @At("HEAD"), cancellable = true)
+    private void moddedmc$contextOutline(BlockGetter level, BlockPos pos, CollisionContext context,
+            CallbackInfoReturnable<VoxelShape> result) {
+        var shape = Companion.carrierOutline((BlockState)(Object)this);
+        if (shape != null) result.setReturnValue(shape);
+    }
+
+    @Inject(method = {"getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)"
+            + "Lnet/minecraft/world/phys/shapes/VoxelShape;", "getInteractionShape"},
+            at = @At("HEAD"), cancellable = true)
+    private void moddedmc$outline(BlockGetter level, BlockPos pos, CallbackInfoReturnable<VoxelShape> result) {
+        var shape = Companion.carrierOutline((BlockState)(Object)this);
         if (shape != null) result.setReturnValue(shape);
     }
 
@@ -83,6 +96,6 @@ abstract class CarrierShapeMixin {
     @Unique
     private boolean moddedmc$transparent() {
         var state = (BlockState)(Object)this;
-        return Companion.glassLayer(state) != null || Companion.carrierShape(state) != null;
+        return Companion.glassLayer(state) != null || Companion.nonOccludingCarrier(state);
     }
 }

@@ -75,6 +75,25 @@ fn save(ship: Entity<'_>, target: Option<Target>) -> bool {
     encode(target).is_some_and(|bytes| ship.set_data(KEY, &bytes))
 }
 
+// Leashable.java:85-92,189-199: creating or restoring a fence knot
+// starts a fresh cast-off delay. Keep the previous record on rejection.
+fn record_fence_attachment(
+    previous: Target,
+    coords: [i32; 3],
+    now: i64,
+    mut persist: impl FnMut(Target) -> bool,
+    attach: impl FnOnce() -> bool,
+) -> bool {
+    if !persist(Target::Fence(coords, now)) {
+        return false;
+    }
+    if attach() {
+        return true;
+    }
+    persist(previous);
+    false
+}
+
 // Ship.java:1055-1056 and Leashable.java:234-242 check the resolved holder,
 // not the UUID awaiting restoration. Still reject malformed saved data.
 fn can_attach(observed: LeashHolder, target: Option<Option<Target>>) -> bool {
@@ -283,8 +302,8 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
             let Some(observed) = api.leashes.holder(ship) else {
                 return;
             };
-            if let Target::Fence(at, time) = target {
-                if at == coords {
+            if matches!(target, Target::Fence(..)) {
+                if let Some(time) = moored_at(api, ctx.world, target, observed, coords) {
                     moored.push((id, known, time));
                 }
                 return;
@@ -299,15 +318,18 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
                     .map(|(a, b)| (a - b).powi(2))
                     .sum::<f64>()
                     <= 100.
-            }) || !save(ship, Some(Target::Fence(coords, now)))
-            {
+            }) {
                 return;
             }
-            if api.leashes.attach_fence(ship, observed, pos) {
+            if record_fence_attachment(
+                target,
+                coords,
+                now,
+                |target| save(ship, Some(target)),
+                || api.leashes.attach_fence(ship, observed, pos),
+            ) {
                 tied = true;
                 sound(api, ctx.world, ship, "minecraft:entity.leash_knot.place");
-            } else {
-                save(ship, Some(target));
             }
         });
     }
@@ -327,16 +349,11 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
             if api.mobs.uuid(ship) != uuid {
                 return;
             }
-            if let Some(observed) = api.leashes.holder(ship) {
-                if observed == LeashHolder::Unbound {
-                    if ctx.creative {
-                        save(ship, None)
-                    } else {
-                        drop_saved(api, ctx.world, ship, Target::Fence(coords, time))
-                    }
-                } else {
-                    detach(api, ship, observed, !ctx.creative)
-                };
+            if let Some(Some(target)) = saved(ship)
+                && let Some(observed) = api.leashes.holder(ship)
+                && moored_at(api, ctx.world, target, observed, coords) == Some(time)
+            {
+                detach(api, ship, observed, !ctx.creative);
             }
         });
     }
@@ -351,6 +368,41 @@ fn knot_at(pos: [i32; 3], location: [f64; 3]) -> bool {
     pos.into_iter()
         .zip(location)
         .all(|(block, axis)| axis.floor() == f64::from(block))
+}
+
+fn fence_knot_at(holder: Entity<'_>, coords: [i32; 3]) -> bool {
+    matches!(holder.type_id(), "minecraft:leash_knot" | "leash_knot")
+        && holder.view().is_some_and(|v| knot_at(coords, v.position))
+}
+
+// Leashable.java:290-300 selects only live knots at the clicked post.
+// A persisted target awaiting recovery is not a resolved mooring.
+fn cast_off_time(
+    target: Target,
+    observed: LeashHolder,
+    coords: [i32; 3],
+    knot_matches: impl FnOnce(i32) -> bool,
+) -> Option<i64> {
+    match (target, observed) {
+        (Target::Fence(at, time), LeashHolder::Entity(id)) if at == coords && knot_matches(id) => {
+            Some(time)
+        }
+        _ => None,
+    }
+}
+
+fn moored_at(
+    api: &Interfaces,
+    world: World<'_>,
+    target: Target,
+    observed: LeashHolder,
+    coords: [i32; 3],
+) -> Option<i64> {
+    cast_off_time(target, observed, coords, |id| {
+        api.entities
+            .with_entity(world, id, |holder| fence_knot_at(holder, coords))
+            .unwrap_or(false)
+    })
 }
 
 fn restored_fence_tension(pos: Pos, ship_position: [f64; 3]) -> Rope {
@@ -395,12 +447,7 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) -> (boo
         && let Some(Some((pos, dead))) = api.entities.with_entity(world, id, |holder| {
             (match target {
                 Target::Player(uuid) => api.mobs.uuid(holder) == Some(uuid),
-                Target::Fence([x, y, z], _) => {
-                    matches!(holder.type_id(), "minecraft:leash_knot" | "leash_knot")
-                        && holder
-                            .view()
-                            .is_some_and(|v| knot_at([x, y, z], v.position))
-                }
+                Target::Fence(coords, _) => fence_knot_at(holder, coords),
             })
             .then(|| {
                 holder.view().map(|view| {
@@ -450,8 +497,16 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) -> (boo
             }
             return (!detached, [0.; 3]);
         }
-        if observed == LeashHolder::Unbound || api.leashes.detach(ship, observed, false) {
-            api.leashes.attach_fence(ship, LeashHolder::Unbound, pos);
+        if let Some(now) = world.game_time()
+            && (observed == LeashHolder::Unbound || api.leashes.detach(ship, observed, false))
+        {
+            record_fence_attachment(
+                target,
+                [pos.x, pos.y, pos.z],
+                now,
+                |target| save(ship, Some(target)),
+                || api.leashes.attach_fence(ship, LeashHolder::Unbound, pos),
+            );
         }
         return (true, [0.; 3]);
     }
@@ -525,6 +580,49 @@ mod tests {
     }
 
     #[test]
+    fn restored_fence_knot_restarts_cast_off_delay_only_on_attachment() {
+        let coords = [-2, 64, 8];
+        let previous = Target::Fence(coords, 10);
+        let mut saved = previous;
+        let mut persist = |target| {
+            saved = target;
+            true
+        };
+        assert!(!record_fence_attachment(
+            previous,
+            coords,
+            200,
+            &mut persist,
+            || false
+        ));
+        assert_eq!(saved, previous);
+        assert!(!record_fence_attachment(
+            previous,
+            coords,
+            200,
+            |_| false,
+            || { panic!("must not attach without a saved record") }
+        ));
+        assert!(record_fence_attachment(
+            previous,
+            coords,
+            200,
+            |target| {
+                saved = target;
+                true
+            },
+            || true
+        ));
+        let Some(Some(Target::Fence(at, tied))) = decode(&encode(Some(saved)).unwrap()) else {
+            panic!("restored mooring");
+        };
+        assert_eq!(at, coords);
+        assert_eq!(tied, 200);
+        assert!(!can_cast_off(209, tied));
+        assert!(can_cast_off(210, tied));
+    }
+
+    #[test]
     fn fence_recovery_checks_exact_knot_and_rope_reach() {
         let pos = Pos { x: -2, y: 64, z: 8 };
         assert!(knot_at([-2, 64, 8], [-1.5, 64.375, 8.5]));
@@ -536,6 +634,32 @@ mod tests {
         );
         assert_eq!(restored_fence_tension(pos, [8.51, 64.375, 8.5]), Rope::Snap);
         assert_eq!(restored_fence_tension(pos, [20., 64.375, 8.5]), Rope::Snap);
+    }
+
+    #[test]
+    fn cast_off_requires_the_live_knot_at_the_saved_post() {
+        let coords = [-2, 64, 8];
+        let target = Target::Fence(coords, 100);
+        for observed in [LeashHolder::Unbound, LeashHolder::Expired] {
+            assert_eq!(
+                cast_off_time(target, observed, coords, |_| {
+                    panic!("unresolved holder must not cast off")
+                }),
+                None
+            );
+        }
+        assert_eq!(
+            cast_off_time(target, LeashHolder::Entity(42), coords, |_| false),
+            None
+        );
+        assert_eq!(
+            cast_off_time(target, LeashHolder::Entity(42), [-1, 64, 8], |_| true),
+            None
+        );
+        assert_eq!(
+            cast_off_time(target, LeashHolder::Entity(42), coords, |id| id == 42),
+            Some(100)
+        );
     }
 
     #[test]

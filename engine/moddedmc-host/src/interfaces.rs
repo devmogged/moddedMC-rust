@@ -55,9 +55,18 @@ static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
     release: release_ticket,
     count: ticket_count,
 };
-static DIMENSION_TRAVEL: abi::DimensionTravelV1 = abi::DimensionTravelV1 {
-    size: size_of::<abi::DimensionTravelV1>(),
-    teleport: dimension_teleport,
+static DIMENSION_TRAVEL: abi::DimensionTravelV4 = abi::DimensionTravelV4 {
+    v3: abi::DimensionTravelV3 {
+        v2: abi::DimensionTravelV2 {
+            v1: abi::DimensionTravelV1 {
+                size: size_of::<abi::DimensionTravelV4>(),
+                teleport: dimension_teleport,
+            },
+            guarded_local: guarded_local_travel,
+        },
+        guarded_local_hand: guarded_local_hand_travel,
+    },
+    guarded_dimension: guarded_dimension_teleport,
 };
 
 struct OwnedTicket {
@@ -181,6 +190,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::JOURNALED_GROUND_TAKE, 1) => ptr::from_ref(&crate::stacks::JOURNALED_TAKE).cast(),
         (abi::GROUND_ARCHIVE_SPAWN, 1) => ptr::from_ref(&crate::stacks::ARCHIVE_SPAWN).cast(),
+        (abi::GROUND_ITEM_OUTPUTS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_OUTPUTS).cast(),
         (abi::ITEM_TRANSFER_HOOKS, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSFER_HOOKS).cast()
         }
@@ -383,6 +393,177 @@ unsafe extern "C" fn ensure_generated(
 
 // Closing the admission gate and submitting a tracked task must be ordered at shutdown.
 pub static STOP: Mutex<Option<Vec<StopCallback>>> = Mutex::new(Some(Vec::new()));
+
+unsafe extern "C" fn guarded_local_travel(
+    raw: abi::PlayerRef,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(*mut c_void) -> bool,
+) -> bool {
+    // SAFETY: the caller supplies a borrowed player for this synchronous request.
+    let Some(player) = (unsafe { native::player(raw) }) else {
+        return false;
+    };
+    player.teleport_with_points(
+        pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        yaw,
+        pitch,
+        expected_points,
+        cost,
+        || {
+            // SAFETY: the validation callback and its context remain live until return.
+            unsafe { validate(ctx) }
+        },
+    )
+}
+
+unsafe extern "C" fn guarded_local_hand_travel(
+    raw: abi::PlayerRef,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    edit: *const abi::TravelHandEdit,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(*mut c_void) -> bool,
+) -> bool {
+    // SAFETY: the player and descriptor remain live through the synchronous request.
+    let (Some(player), Some(edit)) = (unsafe { (native::player(raw), edit.as_ref()) }) else {
+        return false;
+    };
+    let Some(change) = crate::player_transactions::TravelHandChange::read(edit) else {
+        return false;
+    };
+    let mut committed = None;
+    let moved = player.teleport_with_points(
+        pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        yaw,
+        pitch,
+        expected_points,
+        cost,
+        || {
+            // SAFETY: the validation callback and its context remain live until return.
+            if !unsafe { validate(ctx) } {
+                return false;
+            }
+            committed = change.commit(player);
+            committed.is_some()
+        },
+    );
+    if let Some((slot, stack)) = committed {
+        player.sync_hand_slot(slot, stack);
+    }
+    moved
+}
+
+unsafe extern "C" fn guarded_dimension_teleport(
+    raw: abi::PlayerRef,
+    dimension: Str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    edit: *const abi::TravelHandEdit,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::PlayerRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the player, dimension, and optional edit are borrowed during submission.
+    let (Some(player), dimension) = (unsafe { native::player(raw) }, unsafe { dimension.str() })
+    else {
+        return false;
+    };
+    if cost < 0
+        || expected_points < cost
+        || ![x, y, z]
+            .into_iter()
+            .all(|v| v.is_finite() && v.abs() < 30_000_000.0)
+        || !yaw.is_finite()
+        || !pitch.is_finite()
+    {
+        return false;
+    }
+    // SAFETY: a non-null edit is borrowed from the caller for this submission.
+    let change = if let Some(edit) = unsafe { edit.as_ref() } {
+        let Some(change) = crate::player_transactions::TravelHandChange::read(edit) else {
+            return false;
+        };
+        Some(change)
+    } else {
+        None
+    };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    let source = player.world();
+    let Some(live) = source
+        .get_player_by_uuid(player.gameprofile.id)
+        .filter(|current| std::ptr::eq(current.as_ref(), player))
+    else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let mut matches = worlds
+        .iter()
+        .filter(|world| world.dimension.minecraft_name == dimension);
+    let Some(destination) = matches.next() else {
+        return false;
+    };
+    if matches.next().is_some() || Arc::ptr_eq(&source, destination) {
+        return false;
+    }
+    let request = pumpkin_core::server::GuardedDimensionTeleport {
+        source,
+        destination: destination.clone(),
+        position: pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        yaw,
+        pitch,
+        expected_points,
+        cost,
+    };
+    let address = ctx.expose_provenance();
+    let completion = PendingCompletion {
+        ctx,
+        completed,
+        generated: false,
+    };
+    server.request_guarded_dimension_teleport(
+        live,
+        request,
+        move |player, source, destination| {
+            // SAFETY: validation borrows the callback context before the single completion.
+            unsafe {
+                validate(
+                    ptr::with_exposed_provenance_mut(address),
+                    abi::PlayerRef(ptr::from_ref(player).cast()),
+                    ptr::from_ref(source).cast(),
+                    ptr::from_ref(destination).cast(),
+                )
+            }
+        },
+        move |player| change.is_none_or(|change| change.commit(player).is_some()),
+        move |moved| {
+            let mut pending = completion;
+            pending.generated = moved;
+        },
+    );
+    true
+}
 
 unsafe extern "C" fn dimension_teleport(
     raw: abi::EntityRef,
@@ -722,7 +903,11 @@ struct TreeNode {
 
 // Bound registration and packet construction while allowing larger mod
 // command trees (e.g. Recruits orders, formations, routes and administration).
-const MAX_COMMAND_NODES: usize = 256;
+const MAX_COMMAND_NODES: usize = 320;
+
+const fn valid_command_node_count(count: usize, root_executable: bool) -> bool {
+    count <= MAX_COMMAND_NODES && (count != 0 || root_executable)
+}
 
 fn valid_word(name: &str) -> bool {
     !name.is_empty() && !name.contains(char::is_whitespace)
@@ -753,7 +938,7 @@ unsafe extern "C" fn add_command(
     count: usize,
 ) -> i32 {
     // Bound packet construction and the recursive command-tree walk.
-    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
+    if !valid_command_node_count(count, false) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: all definitions are borrowed for the call.
@@ -795,7 +980,7 @@ unsafe extern "C" fn add_branches(
     nodes: *const abi::CommandBranch,
     count: usize,
 ) -> i32 {
-    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
+    if !valid_command_node_count(count, false) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: definitions are borrowed for the call, with validated count and non-null pointer.
@@ -819,10 +1004,7 @@ unsafe extern "C" fn add_tree(
     nodes: *const abi::CommandBranch,
     count: usize,
 ) -> i32 {
-    if count > MAX_COMMAND_NODES
-        || (count == 0 && !root_executable)
-        || (count != 0 && nodes.is_null())
-    {
+    if !valid_command_node_count(count, root_executable) || (count != 0 && nodes.is_null()) {
         return code::INVALID_DEFINITION;
     }
     let branches: &[abi::CommandBranch] = if count == 0 {
@@ -1151,6 +1333,17 @@ unsafe extern "C" fn failure(source: *const c_void, message: Str) {
 #[cfg(test)]
 mod command_tests {
     use super::*;
+
+    #[test]
+    fn validates_command_node_count() {
+        // Recruits 1.15.2 registers 316 child nodes under one root.
+        assert!(valid_command_node_count(316, false));
+        assert!(valid_command_node_count(320, false));
+        assert!(!valid_command_node_count(321, false));
+        assert!(!valid_command_node_count(321, true));
+        assert!(!valid_command_node_count(0, false));
+        assert!(valid_command_node_count(0, true));
+    }
 
     #[test]
     fn validates_numeric_bounds_and_permissions() -> Result<(), i32> {

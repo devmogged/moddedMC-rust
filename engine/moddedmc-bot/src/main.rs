@@ -197,8 +197,8 @@ async fn main() -> Result<(), String> {
                     Err(error) => Err(error),
                 }
             }
-            "look" | "hotbar" | "attack" | "interact" | "use-entity" | "inventory-click"
-            | "inventory-close" | "respawn" | "use-display" => {
+            "look" | "hotbar" | "attack" | "attack-dragon-part" | "interact" | "use-entity"
+            | "inventory-click" | "inventory-close" | "respawn" | "use-display" => {
                 actions::perform(&actions, &player, &writer, verb, rest).await
             }
             "move" if harness => actions::perform(&actions, &player, &writer, verb, rest).await,

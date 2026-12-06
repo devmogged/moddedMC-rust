@@ -1,0 +1,57 @@
+# Craft the mixed-milk cake through the real crafting menu and collect its containers.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 108 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 minecraft:crafting_table
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":25}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client look_at {"pos":[0.5,100.6,0.5]}
+cmd item replace entity TestClient hotbar.0 with minecraft:milk_bucket
+cmd item replace entity TestClient hotbar.1 with farmersdelight:milk_bottle 2
+cmd item replace entity TestClient hotbar.2 with minecraft:milk_bucket
+cmd item replace entity TestClient hotbar.3 with minecraft:sugar 2
+cmd item replace entity TestClient hotbar.4 with minecraft:egg
+cmd item replace entity TestClient hotbar.5 with minecraft:wheat 3
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 4 slot_click {"slot":37,"button":0}
+client-step 4 slot_click {"slot":1,"button":0}
+client-step 4 slot_click {"slot":38,"button":0}
+client-step 4 slot_click {"slot":2,"button":1}
+client-step 4 slot_click {"slot":38,"button":0}
+client-step 4 slot_click {"slot":39,"button":0}
+client-step 4 slot_click {"slot":3,"button":0}
+client-step 4 slot_click {"slot":40,"button":0}
+client-step 4 slot_click {"slot":4,"button":1}
+client-step 4 slot_click {"slot":6,"button":0}
+client-step 4 slot_click {"slot":41,"button":0}
+client-step 4 slot_click {"slot":5,"button":0}
+client-step 4 slot_click {"slot":42,"button":0}
+client-step 4 slot_click {"slot":7,"button":1}
+client-step 4 slot_click {"slot":8,"button":1}
+client-step 4 slot_click {"slot":9,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:cake"}
+client screenshot {"name":"mixed-milk-cake-match"}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":43,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:bucket"}
+client screenshot {"name":"mixed-milk-containers"}
+client close_screen
+cmd clear TestClient minecraft:cake 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop

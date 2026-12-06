@@ -1,0 +1,70 @@
+# Upgrade a filled copper shulker with four iron ingots and recover its high slot after restart.
+mods target\mods\sophisticated-storage.mmc
+start
+await 10 moddedmc: loaded sophisticated-storage
+botstart alice
+await 10 \[bot\] joined as alice
+cmd difficulty peaceful
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+wait 3
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+await 5 Successfully filled
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd tp alice 1025.5 100 1023.5
+cmd gamemode survival alice
+cmd setblock 1024 100 1025 minecraft:crafting_table
+cmd item replace entity alice hotbar.2 with sophisticatedstorage:copper_shulker_box[minecraft:custom_data={"pumpkin:portable_block_entity":{id:"sophisticatedstorage:copper_shulker_box",Items:[{Slot:44b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{tier_test:11}}}]}}]
+cmd item replace entity alice hotbar.1 with minecraft:iron_ingot 4
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:2b,id:"sophisticatedstorage:copper_shulker_box",count:1}]
+bot use 1024 100 1025 north
+wait 2
+bot expect slot 38 minecraft:iron_ingot 4
+await 5 expect inventory ok slot 38 iron_ingot 4
+bot inventory-click 39 left
+wait 1
+bot inventory-click 5 left
+wait 1
+bot inventory-click 38 left
+wait 1
+bot inventory-click 2 right
+wait 1
+bot inventory-click 4 right
+wait 1
+bot inventory-click 6 right
+wait 1
+bot inventory-click 8 right
+wait 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{id:"minecraft:iron_ingot"}]
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:8b,id:"sophisticatedstorage:iron_shulker_box",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",Items:[{Slot:44b,count:5}]}}}}]
+bot hotbar 8
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:iron_shulker_box[facing=up]
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:44b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{tier_test:11}}}]
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+await 10 moddedmc: loaded sophisticated-storage
+botstart bob
+await 10 \[bot\] joined as bob
+cmd tp bob 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+wait 2
+bot use 1025 100 1025 north
+wait 1
+bot expect slot 44 minecraft:diamond 5
+await 5 expect inventory ok slot 44 diamond 5
+bot inventory-click 44 shift-left
+wait 1
+bot inventory-close
+cmd clear bob minecraft:diamond[minecraft:custom_data={tier_test:11}] 0
+await 5 Found 5 matching item
+reject \[bot\] error:|panicked
+bot quit
+stop

@@ -291,16 +291,31 @@ pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         return UseResult::Pass;
     }
     if context.player.is_some() && context.sneaking {
-        context.stack.set_data(&[]);
-        return UseResult::Success;
+        return if context.stack.set_data(&[]) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
     }
     let Some(states) = states() else {
         return UseResult::Pass;
     };
     let world = context.world;
+    let Some(dimension) = world.dimension_id() else {
+        return UseResult::Fail;
+    };
     let pos = context.position;
     let valid_axis = shaft_axis(world, states, pos).is_some();
-    let mut first = context.stack.data().as_deref().and_then(decode_pos);
+    let selection = context.stack.data().unwrap_or_default();
+    let mut first = decode_pos(&selection, dimension);
+    if first.is_none() && !selection.is_empty() {
+        // A selection without a matching dimension cannot identify the original shaft.
+        return if context.stack.set_data(&[]) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    }
     if let Some(first_pulley) = first
         && (shaft_axis(world, states, first_pulley).is_none()
             || !closer_than(first_pulley, pos, MAX_BELT_LENGTH * 2))
@@ -329,26 +344,28 @@ pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         }
         return UseResult::Success;
     }
-    context.stack.set_data(&encode_pos(pos));
+    if !context.stack.set_data(&encode_pos(pos, dimension)) {
+        return UseResult::Fail;
+    }
     context.cooldown(CONNECTOR_COOLDOWN);
     UseResult::Success
 }
 
-fn encode_pos(pos: Pos) -> [u8; 12] {
-    let mut bytes = [0; 12];
-    for (chunk, value) in bytes
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .zip([pos.x, pos.y, pos.z])
-    {
-        *chunk = value.to_le_bytes();
+fn encode_pos(pos: Pos, dimension: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(12 + dimension.len());
+    for value in [pos.x, pos.y, pos.z] {
+        bytes.extend_from_slice(&value.to_le_bytes());
     }
+    bytes.extend_from_slice(dimension.as_bytes());
     bytes
 }
 
-fn decode_pos(bytes: &[u8]) -> Option<Pos> {
-    let ([x, y, z], []) = bytes.as_chunks::<4>() else {
+fn decode_pos(bytes: &[u8], dimension: &str) -> Option<Pos> {
+    let (position, saved_dimension) = bytes.split_at_checked(12)?;
+    if saved_dimension != dimension.as_bytes() {
+        return None;
+    }
+    let ([x, y, z], []) = position.as_chunks::<4>() else {
         return None;
     };
     Some(Pos {

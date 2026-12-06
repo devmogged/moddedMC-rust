@@ -1,0 +1,8 @@
+{
+  "type": "create:pressing",
+  "ingredients": [{"item": "minecraft:stick"}],
+  "results": [
+    {"id": "minecraft:paper", "count": 2},
+    {"id": "minecraft:honeycomb", "count": 3}
+  ]
+}

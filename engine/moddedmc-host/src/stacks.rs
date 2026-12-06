@@ -29,14 +29,16 @@ use pumpkin_util::{
 
 use crate::content::{entity, shared, world};
 use crate::{
+    block_output::{OutputAbsence, ground_drop_plans},
     menu_checkpoint::{
         self,
         transfer::{
-            Edit, Storage, Target, Transfer,
+            Edit, ReplayError, Storage, Target, Transfer,
             block::{ContentEntitySettlement, LiveCellStorage, decode_participant, wait},
             entity as records,
         },
     },
+    player_transactions::publication,
     saved_data::{self, TransferOutcome},
 };
 
@@ -608,12 +610,38 @@ pub fn commit_ground_take(
     transfer: &Transfer,
     storage: &mut impl Storage,
 ) -> TransferOutcome {
-    saved_data::commit_persisted_archive_transfer(path, transfer, storage)
+    if transfer
+        .edits
+        .iter()
+        .any(|edit| matches!(edit.target, Target::Archive(_)))
+    {
+        saved_data::commit_persisted_archive_transfer(path, transfer, storage)
+    } else {
+        saved_data::commit_transfer(path, transfer, storage)
+    }
 }
 
 struct PlacedGround<'a> {
     world: &'a World,
     cell: ContentEntitySettlement,
+}
+
+struct GroundOutputStorage<'a, 'g, 'o> {
+    source: records::LiveEntityStorage<'a, 'g>,
+    outputs: OutputAbsence<'o>,
+}
+
+impl Storage for GroundOutputStorage<'_, '_, '_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if matches!(target, Target::Entity(id) if self.outputs.ids.contains(id)) {
+            return self.outputs.read(target);
+        }
+        self.source.read(target)
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        self.source.apply(edit)
+    }
 }
 
 fn commit_live_ground(
@@ -650,7 +678,28 @@ fn commit_live_ground(
         debug_assert!(change.is_none());
         outcome
     } else {
-        commit_ground_take(&path, &transfer, &mut storage)
+        let ids: Vec<_> = transfer
+            .edits
+            .iter()
+            .filter_map(|edit| match edit.target {
+                Target::Publication(id) => Some(id),
+                _ => None,
+            })
+            .collect();
+        if ids.is_empty() {
+            commit_ground_take(&path, &transfer, &mut storage)
+        } else {
+            let outputs = OutputAbsence {
+                server: storage.server,
+                world,
+                ids: &ids,
+            };
+            let mut storage = GroundOutputStorage {
+                source: storage,
+                outputs,
+            };
+            commit_ground_take(&path, &transfer, &mut storage)
+        }
     };
     match outcome {
         TransferOutcome::Rejected(_) => None,
@@ -670,6 +719,18 @@ fn journal_take(
     plan: impl FnOnce(&str, uuid::Uuid, &NbtCompound, String) -> Option<(Transfer, ItemStack)>,
 ) -> Option<()> {
     let owner = saved_data::output_archive_key(key)?;
+    journal_item(raw, expected, custody, placed, |dimension, id, record| {
+        plan(dimension, id, record, owner)
+    })
+}
+
+fn journal_item(
+    raw: EntityRef,
+    expected: &[u8],
+    custody: Option<&World>,
+    placed: Option<PlacedGround<'_>>,
+    plan: impl FnOnce(&str, uuid::Uuid, &NbtCompound) -> Option<(Transfer, ItemStack)>,
+) -> Option<()> {
     let item = item_entity(raw)?;
     let base = item.get_entity();
     let world = base.world.load_full();
@@ -712,10 +773,13 @@ fn journal_take(
     wait(&server, world.flush_entity_checkpoint(&gate, pos)).ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
     let dimension = menu_checkpoint::dimension_key(&world)?;
-    let (transfer, remaining) = plan(&dimension, id, &record, owner)?;
+    let (transfer, remaining) = plan(&dimension, id, &record)?;
     let mut live = item.get_item_stack().try_lock().ok()?;
     if stack_image(&live)?.as_slice() != expected {
         return None;
+    }
+    if transfer.edits.is_empty() {
+        return Some(());
     }
     let storage = records::LiveEntityStorage {
         server: &server,
@@ -737,6 +801,119 @@ fn journal_take(
     }
     drop(gate);
     Some(())
+}
+
+pub static GROUND_ITEM_OUTPUTS: abi::GroundItemOutputsV1 = abi::GroundItemOutputsV1 {
+    size: size_of::<abi::GroundItemOutputsV1>(),
+    replace: replace_ground_with_outputs,
+};
+
+unsafe extern "C" fn replace_ground_with_outputs(
+    raw: EntityRef,
+    expected: Str,
+    replacement: Str,
+    drops: *const abi::GroundItemDrop,
+    count: usize,
+) -> bool {
+    if expected.len == 0
+        || expected.len > abi::MAX_STACK_BYTES
+        || expected.ptr.is_null()
+        || replacement.len > abi::MAX_STACK_BYTES
+        || (replacement.len != 0 && replacement.ptr.is_null())
+        || count > abi::MAX_BLOCK_BREAK_DROPS
+        || (count != 0 && drops.is_null())
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    let Some(item) = item_entity(raw) else {
+        return false;
+    };
+    let world = item.get_entity().world.load_full();
+    let remaining = if replacement.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else {
+        let Some(stack) = read_stack(replacement)
+            .filter(|stack| !stack.is_empty() && stack.item_count <= stack.get_max_stack_size())
+        else {
+            return false;
+        };
+        stack
+    };
+    // SAFETY: the expected bytes and output descriptors are borrowed until return.
+    let expected = unsafe { expected.bytes() };
+    let drops = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: a nonzero bounded count names initialized descriptors.
+        unsafe { std::slice::from_raw_parts(drops, count) }
+    };
+    if drops.iter().any(|drop| finite(drop.motion).is_none()) {
+        return false;
+    }
+    journal_item(
+        raw,
+        expected,
+        Some(&world),
+        None,
+        |dimension, id, record| {
+            let transfer =
+                ground_output_transfer(&world, dimension, id, record, expected, &remaining, drops)?;
+            Some((transfer, remaining))
+        },
+    )
+    .is_some()
+}
+
+fn ground_output_transfer(
+    world: &World,
+    dimension: &str,
+    id: uuid::Uuid,
+    record: &NbtCompound,
+    expected: &[u8],
+    remaining: &ItemStack,
+    drops: &[abi::GroundItemDrop],
+) -> Option<Transfer> {
+    let old_stack = record.get_compound("Item")?;
+    if stack_image(&ItemStack::read_item_stack(old_stack)?)?.as_slice() != expected {
+        return None;
+    }
+    let before = records::encode(dimension, id, record)?;
+    let mut edits = Vec::with_capacity(drops.len() + 1);
+    let new_stack = remaining.to_nbt();
+    if new_stack.as_ref() != Some(old_stack) {
+        let after = if let Some(stack) = new_stack {
+            let mut record = record.clone();
+            record.put_compound("Item", stack);
+            Some(records::encode(dimension, id, &record)?)
+        } else {
+            None
+        };
+        edits.push(Edit {
+            target: Target::Entity(id),
+            before: Some(before),
+            after,
+        });
+    }
+    let [NbtTag::Double(x), NbtTag::Double(y), NbtTag::Double(z)] = record.get_list("Pos")? else {
+        return None;
+    };
+    let origin = Vector3::new(*x, *y, *z);
+    let stacks: Vec<_> = drops.iter().map(|drop| drop.stack).collect();
+    for (mut plan, drop) in ground_drop_plans(world, origin, &stacks)?
+        .into_iter()
+        .zip(drops)
+    {
+        plan.record.put(
+            "Motion",
+            NbtTag::List(drop.motion.0.into_iter().map(NbtTag::Double).collect()),
+        );
+        edits.push(publication(&plan)?);
+    }
+    Some(Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits,
+    })
 }
 
 unsafe extern "C" fn take_one_journaled(
@@ -1706,18 +1883,33 @@ unsafe extern "C" fn remove_text(raw: WorldRef, id: abi::TextDisplayHandle) -> b
     true
 }
 
-pub static DISPLAYS_TABLE: abi::DisplaysV1Text = abi::DisplaysV1Text {
-    base: abi::DisplaysV1 {
-        size: size_of::<abi::DisplaysV1Text>(),
-        spawn_item,
-        update,
-        set_item,
-        remove,
+unsafe extern "C" fn set_item_billboard(raw: WorldRef, id: i32, mode: u8) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let (Some(world), Some(entity)) = (unsafe { world(raw) }, live(id)) else {
+        return false;
+    };
+    if mode > 3 || !std::ptr::eq(world, entity.display.entity.world.load().as_ref()) {
+        return false;
+    }
+    entity.display.set_billboard(mode);
+    true
+}
+
+pub static DISPLAYS_TABLE: abi::DisplaysV1ItemBillboard = abi::DisplaysV1ItemBillboard {
+    base: abi::DisplaysV1Text {
+        base: abi::DisplaysV1 {
+            size: size_of::<abi::DisplaysV1ItemBillboard>(),
+            spawn_item,
+            update,
+            set_item,
+            remove,
+        },
+        spawn_text,
+        update_text,
+        set_text,
+        remove_text,
     },
-    spawn_text,
-    update_text,
-    set_text,
-    remove_text,
+    set_item_billboard,
 };
 
 #[cfg(test)]

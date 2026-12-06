@@ -1,0 +1,31 @@
+{
+  "parent": "create:backtank",
+  "criteria": {
+    "0": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "color": "#DBA213",
+      "translate": "advancement.create.diving_suit.desc"
+    },
+    "icon": {
+      "count": 1,
+      "id": "minecraft:paper",
+      "components": {
+        "minecraft:item_model": "create:moddedmc/parts/advancement_icons/diving_suit"
+      }
+    },
+    "title": {
+      "translate": "advancement.create.diving_suit"
+    }
+  },
+  "requirements": [
+    [
+      "0"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

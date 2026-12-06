@@ -1,0 +1,46 @@
+# Walk over a one-block obstacle, stop with the same key and with manual forward.
+seed 12345
+area -3 147 -4 5 156 23
+gamerules deterministic
+properties gamemode=survival
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd weather clear
+cmd fill -2 150 -2 3 155 21 minecraft:air
+cmd fill -2 149 -2 3 149 21 minecraft:smooth_stone
+cmd fill -2 150 6 3 150 6 minecraft:stone
+cmd fill -2 150 16 3 152 16 minecraft:stone_bricks
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,1.5],"yaw":0,"pitch":0}
+client wait_chunks
+client bind_key {"mapping":"quark.keybind.autorun","key":"key.keyboard.f9","expected":"key.keyboard.unknown"}
+client-step 5 key_press {"mapping":"quark.keybind.autorun","ticks":3}
+client-step 112 wait_ticks {"ticks":105,"timeout_ms":15000}
+cmd execute if entity @a[x=0,y=150,z=10,dx=1,dy=2,dz=6]
+expect ^Test passed
+client screenshot {"name":"auto-walk-hud"}
+client-step 5 key_press {"mapping":"quark.keybind.autorun","ticks":3}
+cmd tp @a 0.5 150 1.5 0 0
+client-step 30 wait_ticks {"ticks":25}
+client wait_position {"pos":[0.5,150,1.5],"tolerance":0.08}
+client-step 5 key_press {"mapping":"quark.keybind.autorun","ticks":3}
+client-step 12 wait_ticks {"ticks":10}
+client-step 5 move {"direction":"forward","ticks":3}
+cmd tp @a 0.5 150 1.5 0 0
+client-step 30 wait_ticks {"ticks":25}
+client wait_position {"pos":[0.5,150,1.5],"tolerance":0.08}
+client screenshot {"name":"auto-walk-cancelled"}
+client-step 5 key_press {"mapping":"quark.keybind.autorun","ticks":3}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client bind_key {"mapping":"quark.keybind.autorun","key":"key.keyboard.f9","expected":"key.keyboard.f9"}
+client camera {"pos":[0.5,150,1.5],"yaw":0,"pitch":0}
+client wait_chunks
+client-step 30 wait_ticks {"ticks":25}
+client wait_position {"pos":[0.5,150,1.5],"tolerance":0.08}
+client disconnect
+stop

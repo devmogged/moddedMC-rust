@@ -36,7 +36,6 @@ struct Reloading {
     hand: bool,
     item: String,
     stack: Value,
-    timing: reload::Timing,
 }
 
 impl Reloading {
@@ -341,7 +340,13 @@ fn advance_reload(
             active.reload = None;
         } else {
             let elapsed = u16::try_from(now.saturating_sub(reload.start)).unwrap_or(u16::MAX);
-            let timing = reload.timing;
+            // GunItem.onUseTick calculates the duration anew on every tick.
+            // Keep the active hand alive when the live Quick Charge setting
+            // lengthens a reload, and complete early when it shortens one.
+            let timing = reload::Timing::for_quick_charge(reload::enchantment_level(
+                &gun.saved,
+                "minecraft:quick_charge",
+            ));
             if elapsed >= timing.total_ticks() {
                 if let Some(loaded) = with_loaded(gun.saved.clone(), true)
                     && host
@@ -394,13 +399,21 @@ fn tick(
         .equipment
         .living_use_state(mob)
         .and_then(|state| state.main_hand);
-    let using_item = hand.is_some() && active.reload.is_some();
+    // RangedGunAttackGoal.isLoading observes any active use, while only our
+    // own reload may be released by the gun goal. A ready gun in the other
+    // hand remains ready, even if a different item is being used.
+    let using_item = hand.is_some();
+    let using_gun = active
+        .reload
+        .as_ref()
+        .is_some_and(|reload| reload.matches(hand, &gun));
     let decision = active.goal.tick(Tick {
         distance: distance as f32,
         visible: host.ai.can_see(mob, target),
         loaded: gun.loaded,
-        ready: gun.loaded && !using_item,
+        ready: gun.loaded && !using_gun,
         using_item,
+        using_gun,
         hard: world.difficulty() == Some(content::Difficulty::Hard),
         path_delay: 20 + (21.0 * ballistics::random_unit(&mut active.seed)) as u16,
         ready_delay_roll: (20.0 * ballistics::random_unit(&mut active.seed)) as u8,
@@ -426,23 +439,16 @@ fn tick(
     match decision.action {
         GunAction::None => {}
         GunAction::Reload => {
-            let timing = reload::Timing::for_quick_charge(reload::enchantment_level(
-                &gun.saved,
-                "minecraft:quick_charge",
-            ));
             if hand.is_none()
-                && host.equipment.start_living_use(
-                    mob,
-                    gun.hand,
-                    i32::from(timing.total_ticks()) + 2,
-                )
+                && host
+                    .equipment
+                    .start_living_use(mob, gun.hand, reload::USE_DURATION_TICKS as i32)
             {
                 active.reload = Some(Reloading {
                     start: now,
                     hand: gun.hand,
                     item: gun.item,
                     stack: gun.saved,
-                    timing,
                 });
             }
         }
@@ -541,7 +547,6 @@ mod tests {
             hand: true,
             item: "musketmod:pistol".into(),
             stack: saved.clone(),
-            timing: reload::Timing::for_quick_charge(0),
         };
         let mut gun = HeldGun {
             hand: true,

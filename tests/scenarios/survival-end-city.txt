@@ -1,0 +1,28 @@
+# Seed 12345. Retrieve the Elytra from a generated ship and retain it across a restart.
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd execute in minecraft:the_end run tp survivor 2032.5 120 -271.5
+await 30 \[bot\] teleported to .*2032\.5.*120\.0.*-271\.5
+await-cmd 45 Test passed && execute in minecraft:the_end positioned 2032 120 -272 if entity @e[type=minecraft:shulker,distance=..96]
+await-cmd 45 Test passed && execute in minecraft:the_end positioned 2032 120 -272 if entity @e[type=minecraft:item_frame,distance=..96,nbt={Item:{id:"minecraft:elytra"}}]
+cmd execute in minecraft:the_end run tp survivor 2037.5 137 -318.5 180 0
+await 15 \[bot\] teleported to .*2037\.5.*137\.0.*-318\.5
+bot attack minecraft:item_frame 2037.5 138.5 -319.96875
+await 10 \[bot\] did: attack minecraft:item_frame
+await-cmd 15 Test passed && execute in minecraft:the_end positioned 2037 138 -320 unless entity @e[type=minecraft:item_frame,distance=..8,nbt={Item:{id:"minecraft:elytra"}}]
+cmd execute in minecraft:the_end positioned 2037 138 -320 at @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:elytra"}},limit=1] run tp survivor ~ ~ ~
+await-cmd 15 Found 1 matching item && clear survivor minecraft:elytra 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+await-cmd 15 Found 1 matching item && clear survivor minecraft:elytra 0
+await-cmd 20 Test passed && execute in minecraft:the_end positioned 2037 138 -320 unless entity @e[type=minecraft:item_frame,distance=..8,nbt={Item:{id:"minecraft:elytra"}}]
+bot quit
+stop

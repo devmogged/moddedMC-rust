@@ -39,7 +39,7 @@ fn components() -> Value {
         ("minecraft:enchantable", map([("value", Value::Int(14))])),
         (
             "minecraft:repairable",
-            map([("items", text("alexsmobs:elastic_tendon"))]),
+            map([("items", text("#alexsmobs:elastic_tendon_repair"))]),
         ),
         (
             "minecraft:attribute_modifiers",
@@ -303,10 +303,7 @@ mod tests {
             panic!("components")
         };
         assert_eq!(c["minecraft:max_damage"], Value::Int(450));
-        assert_eq!(
-            c["minecraft:repairable"],
-            map([("items", text("alexsmobs:elastic_tendon"))])
-        );
+        crate::tests::assert_custom_repair_tag(&c["minecraft:repairable"], "elastic_tendon");
         assert_eq!(
             (0..MAX_TARGETS).map(damage).collect::<Vec<_>>(),
             vec![4., 3., 2., 2., 2.]

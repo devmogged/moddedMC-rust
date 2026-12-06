@@ -363,7 +363,7 @@ fn fire_at(
         return;
     }
     if broken {
-        crate::units::play_break_sound(world, shooter);
+        crate::units::play_break_and_reequip_sound(world, shooter, &next, 0);
     }
     if matches!(
         state.class,
