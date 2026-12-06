@@ -13,6 +13,7 @@ mod packing;
 mod pages;
 mod shulkers;
 mod stack_upgrades;
+mod storage_io;
 mod storage_tool;
 mod tape_visual;
 mod tiers;
@@ -101,6 +102,7 @@ impl Mod for SophisticatedStorage {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(api.content, registry)?;
         controller::register(api.content, registry)?;
+        storage_io::register(api.content, registry)?;
         links::register(api.content, api.interaction, registry)?;
         storage_tool::register(registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
