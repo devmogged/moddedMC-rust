@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:stradpole";
 pub const BUCKET: &str = "alexsmobs:stradpole_bucket";
+// AMEntityRegistry sizes the Stradpole at 0.5 by 0.5; its inherited
+// Minecraft 1.20.1 standing eye height is 85% of the body height.
+const GEOMETRY: [f32; 3] = [0.5, 0.5, 0.425];
 const BIOMES: &str = "minecraft:basalt_deltas|biomesoplenty:withered_abyss|incendium:volcanic_deltas|incendium:withered_forest";
 
 #[derive(Default, Serialize, Deserialize)]
@@ -446,7 +449,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     entities::require()
         .map_err(missing)?
-        .mob_geometry(reg, KIND, [0.5, 0.5, 1.], false, "")?;
+        .mob_geometry(reg, KIND, GEOMETRY, false, "")?;
     m.add_spawn(
         reg,
         &Spawn {
@@ -498,6 +501,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn geometry_matches_released_default_pose() {
+        assert_eq!(GEOMETRY, [0.5, 0.5, 0.5 * 0.85]);
+    }
+
     #[test]
     fn thrown_lifetime_and_ricochet() {
         let mut s = State {

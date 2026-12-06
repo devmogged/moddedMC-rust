@@ -1806,8 +1806,9 @@ callback receiving immutable view context, slot index, one-item saved NBT,
 and effective native maximum. Return the exact logical capacity, or zero
 for the native maximum. The callback applies to initialization, pickup,
 swap, quick move and drag. Control slots always keep native limits.
-Dynamic-capacity views cannot be externally mutated or shared; reopen with
-new context after capacity policy changes.
+Dynamic-capacity views are exclusive. External wide mutations retain the
+current callback and validate replacement stacks against it before persisting.
+Reopen with new context after capacity policy changes.
 
 The conversion extension appends `open_conversion` (offset 160, table
 size 168). A pure mod callback may return one replacement native stack

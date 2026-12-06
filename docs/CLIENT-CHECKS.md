@@ -35,7 +35,8 @@ Use real client plus headless observers for multiplayer state checks. Treat unkn
 - **[auto]** [Survival crafting](../tests/client/survival-crafting.txt) uses the stock crafting screen, takes four planks from one oak log, restarts the server and checks the same four planks after reconnecting.
 - **[auto]** [Survival enchanting](../tests/client/survival-enchanting.txt) buys the first sword enchantment for one level and one lapis. It checks the remaining lapis after closing the menu and the enchanted sword and XP after reconnecting.
 - **[auto]** [End entry](../tests/client/survival-end-entry.txt) enters the End in Survival, checks that the dragon has moved away from its spawn, hits one crystal through the client, and reconnects after restart. It verifies that the original dragon and nine crystals remain and captures the crystal before the hit, after the hit and after reconnecting. The headless entry scenario exercises simulation distance 3.
-- **[manual]** Once the dragon hitbox fixes are integrated, use a full pack world to destroy the crystals, hit the dragon with a bow and in melee, and finish the fight. Record the hits, death animation, exit portal and gateway opening in one clip. Check that the dragon and crystals stay gone after a restart. This still needs a continuous player route and review of the fight and its visual transitions.
+- **[auto]** [Dragon victory](../tests/client/survival-dragon-victory.txt) prepares the last hit on the naturally spawned dragon. The Survival client aims at a dragon part and lands the hit with a sword. It captures the death animation and checks that the exit portal stays open after reconnecting.
+- **[review]** Watch one continuous fight with the companion client to review airborne bow hits, perched melee and the transition from the death animation to the gateway opening.
 
 ## Alex's Mobs desert presentation (pending coordinator execution)
 
@@ -276,6 +277,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 - **[auto]** The [Java 26.3 scenario](../tests/client/quark-endermosh.txt) passed all 31 steps. The player read the translated tooltip, moved the disc from the chest to the hotbar and played it. The client observed `quark:music.endermosh`, and the inspected capture shows “Now Playing: Kain Vinosec - Endermosh.” Quark MMC SHA-256 `DE19803C170D0AE9342AB826C09D6B395B81F363BEFD34598655FA0139D0CF49`. Report SHA-256 `E7376F798E2F60B3CEF2C47E430B98CC12A72CED0AD0D512BCC3CB1C3008B1B8`.
 
 - **[review]** Compare the record icon, rarity, nonstacking limit and full 189.4-second track with Quark 4.1-489. Optional dragon-fight music remains unimplemented.
+
+## Quark auto-walk (issue #2092)
+
+- **[auto]** [Java 26.3 auto-walk](../tests/client/quark/auto-walk.txt) passed 40/40 steps. The action was unbound on first login. The survival player bound it, cleared a one-block obstacle with auto-jump, stopped with the toggle and with manual forward, and rejoined with the binding saved and walking idle. The inspected captures show the Auto-Walking label while active and its removal after cancellation.
+- Tested Quark MMC SHA-256 `FD5DAA9DA05800811A9677A19737D41B19BE210A3F51CB93C938743AAADBFDC2`, server `D1A649C7496CC03ABDF38915041D57AC85F0A0AAADA74E3FFBF0784F5A3C1305`, and report `8A1C30401A8939C25C5DFA97CE6F3F57C89516AE9E1F0950126133273EFE516B`. Report and captures are under `cache/sol-quark-auto-walk-client-03` and `cache/sol-quark-reference/verified-logs`.
 
 ## Quark permafrost (issue #270; pending manual execution)
 

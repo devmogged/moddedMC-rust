@@ -7,6 +7,7 @@
 use std::sync::OnceLock;
 
 mod abacus;
+mod auto_walk;
 mod bamboo_mats;
 mod bookshelves;
 mod celebratory_lamps;
@@ -345,6 +346,7 @@ impl Mod for Quark {
         renewable_spore_blossoms::require()?;
         endermosh::require()?;
         abacus::require()?;
+        auto_walk::require()?;
         gold_bars::require()?;
         vertical_slabs::require()?;
         leaf_carpets::require(content, physics)?;
@@ -410,6 +412,7 @@ impl Mod for Quark {
         renewable_spore_blossoms::register(registry)?;
         endermosh::register(registry)?;
         abacus::register(registry)?;
+        auto_walk::register(registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }

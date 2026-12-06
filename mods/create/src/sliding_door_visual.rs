@@ -12,6 +12,7 @@ use crate::{StateIds, contraption::PaletteEntry, display_model::ModelDisplay, sl
 
 const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
 const NORMALS: [[f64; 2]; 4] = [[0.0, -1.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]];
+const MODEL_YAWS: [f64; 4] = [90.0, 0.0, 270.0, 180.0];
 const FULL_TRAVEL: u8 = 20;
 const TRAVEL_PER_TICK: u8 = 3;
 
@@ -105,7 +106,7 @@ fn panel_pose(door: DoorPose, first: bool, progress: u8) -> (&'static str, ItemD
     let squared = travel * travel;
     let normal = NORMALS[door.direction];
     let [dx, dz] = normal.map(|component| component * (travel * 10.0).min(1.0) / 32.0);
-    let yaw = f64::from(((door.direction as u16 + 3) * 90) % 360);
+    let yaw = MODEL_YAWS[door.direction];
     let (part, position, yaw) = if door.folds {
         let sign = if door.right { -1.0 } else { 1.0 };
         let hinge = 91.0 * sign * squared;
@@ -143,7 +144,8 @@ fn panel_pose(door: DoorPose, first: bool, progress: u8) -> (&'static str, ItemD
             yaw,
         )
     };
-    let (sin, cos) = ((yaw as f32).to_radians() * 0.5).sin_cos();
+    // The vanilla item display turns the centered item model by half a turn.
+    let (sin, cos) = (((yaw - 180.0) as f32).to_radians() * 0.5).sin_cos();
     (
         part,
         ItemDisplay {
@@ -220,8 +222,9 @@ mod tests {
     fn folded_panels_keep_the_shared_hinge_for_either_hand() {
         fn hinge(shown: ItemDisplay, z: f64) -> [f64; 2] {
             let [_, sin, _, cos] = shown.rotation.map(f64::from);
-            let x = -0.5;
-            let z = z - 0.5;
+            // Include the client item renderer's half turn.
+            let x = 0.5;
+            let z = 0.5 - z;
             let s = 2.0 * sin * cos;
             let c = 1.0 - 2.0 * sin * sin;
             [
@@ -238,6 +241,35 @@ mod tests {
                 let second = hinge(panel_pose(door, false, progress).1, second_edge);
                 assert!((first[0] - second[0]).abs() < 1.0e-6);
                 assert!((first[1] - second[1]).abs() < 1.0e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn released_models_start_against_the_closed_door_frame() {
+        let frames = [
+            (0, [0.25, 0.90625], [0.5, 0.90625]),
+            (1, [0.09375, 0.25], [0.09375, 0.5]),
+            (2, [0.75, 0.09375], [0.5, 0.09375]),
+            (3, [0.90625, 0.75], [0.90625, 0.5]),
+        ];
+        for (direction, folded_center, sliding_center) in frames {
+            for (folds, local_z, expected) in
+                [(true, 0.25, folded_center), (false, 0.5, sliding_center)]
+            {
+                let door = DoorPose::new("andesite_door", folds, direction, false);
+                let shown = panel_pose(door, true, 0).1;
+                let [_, sin, _, cos] = shown.rotation.map(f64::from);
+                let x = 0.5 - 0.09375;
+                let z = 0.5 - local_z;
+                let s = 2.0 * sin * cos;
+                let c = 1.0 - 2.0 * sin * sin;
+                let actual = [
+                    shown.position[0] + x * c + z * s,
+                    shown.position[2] + z * c - x * s,
+                ];
+                assert!((actual[0] - expected[0]).abs() < 1.0e-6);
+                assert!((actual[1] - expected[1]).abs() < 1.0e-6);
             }
         }
     }
