@@ -232,6 +232,13 @@ impl Inventory {
         Some(count - moved)
     }
 
+    pub(crate) fn has_item(&self, id: &str) -> bool {
+        self.slots
+            .iter()
+            .flatten()
+            .any(|stack| matches!(stack.get("id"), Some(Value::String(saved)) if saved == id))
+    }
+
     pub(crate) fn occupied(&self) -> impl Iterator<Item = u32> {
         self.slots
             .iter()
