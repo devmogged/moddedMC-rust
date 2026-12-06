@@ -10,6 +10,23 @@ use crate::{
 
 pub use abi::MAX_STACK_DATA;
 
+/// Require the maximum opaque bytes and serialized NBT needed by a mod's stacks.
+pub fn require_stack_data_capacity(
+    mod_bytes: usize,
+    saved_stack_bytes: usize,
+) -> Result<(), InterfaceUnavailable> {
+    // SAFETY: this is the complete named capacity table.
+    let limits: &abi::StackDataCapacityV1 =
+        unsafe { crate::require_interface(abi::STACK_DATA_CAPACITY, 1) }?;
+    if limits.mod_bytes < mod_bytes || limits.saved_stack_bytes < saved_stack_bytes {
+        return Err(InterfaceUnavailable {
+            name: abi::STACK_DATA_CAPACITY,
+            version: 1,
+        });
+    }
+    Ok(())
+}
+
 /// Synchronous native food consumption (without consuming a held item).
 #[derive(Clone, Copy)]
 pub struct PlayerFood(&'static abi::PlayerFoodV1);
@@ -2494,15 +2511,16 @@ impl Stack<'_> {
 
     /// The mod data stored on this stack, if any.
     pub fn data(&self) -> Option<Vec<u8>> {
-        let mut out = vec![0; MAX_STACK_DATA];
-        // SAFETY: the stack is live and `out` has the capacity passed.
-        let len = unsafe {
-            ((&raw const (*self.api.ptr).stack_data).read())(self.raw, out.as_mut_ptr(), out.len())
-        };
-        (len != usize::MAX && len <= out.len()).then(|| {
-            out.truncate(len);
-            out
-        })
+        // SAFETY: a null output queries the length of the borrowed stack data.
+        let read = unsafe { (&raw const (*self.api.ptr).stack_data).read() };
+        // SAFETY: the stack remains borrowed for both calls.
+        let len = unsafe { read(self.raw, std::ptr::null_mut(), 0) };
+        if len > MAX_STACK_DATA {
+            return None;
+        }
+        let mut out = vec![0; len];
+        // SAFETY: the stack and exactly len writable output bytes are borrowed.
+        (unsafe { read(self.raw, out.as_mut_ptr(), len) } == len).then_some(out)
     }
 
     /// Replace the stack's mod data; empty removes it.

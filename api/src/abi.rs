@@ -3646,7 +3646,16 @@ fn effects_v1_layout() {
     assert_eq!(size_of::<ParticleOptions>(), 32);
 }
 
-pub const MAX_STACK_DATA: usize = 1024;
+pub const MAX_STACK_DATA: usize = 128 * 1024;
+
+pub const STACK_DATA_CAPACITY: &str = "moddedmc:stack_data_capacity";
+
+#[repr(C)]
+pub struct StackDataCapacityV1 {
+    pub size: usize,
+    pub mod_bytes: usize,
+    pub saved_stack_bytes: usize,
+}
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
 
@@ -3759,7 +3768,7 @@ pub struct JournaledGroundTakeV1Placed {
 }
 
 /// Longest saved stack the host accepts.
-pub const MAX_STACK_BYTES: usize = 64 * 1024;
+pub const MAX_STACK_BYTES: usize = 160 * 1024;
 
 /// Stacks cross this interface as vanilla `ItemStack.CODEC` NBT: Java named-root binary with
 /// `id`, `count` and `components`.

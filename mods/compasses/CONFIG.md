@@ -48,11 +48,10 @@ Patterns support lowercase resource-ID characters and the documented
 wildcards; arbitrary Java-regex syntax is rejected explicitly rather than
 silently misinterpreted.
 
-Set `maxNextSearches` to zero to disable find-next. The port currently accepts
-0–25 for Nature and 0–100 for Explorer; the upstream upper bound of 10,000
-cannot be represented in the existing bounded item-state ABI. A very long
-custom identifier can reduce the available history further; the search
-rejects before starting rather than losing a result.
+Both compasses accept `maxNextSearches` from 0 through 10,000. Zero disables
+find-next. The defaults are 25 for Nature and 100 for Explorer.
+The mod checks the host's stack data capacity when the configured history
+can exceed the legacy 1 KiB limit.
 
 Nature's biome-size multiplier is 4, as in upstream 3.3.1. The two modifiers
 accept 0–1,000,000. A zero radius or sample-space modifier disables search.
@@ -101,8 +100,25 @@ worker's completed sample count and rounded search radius (500 blocks
 for Nature, 250 for Explorer random-spread). Ring searches omit radius,
 as in the original ring worker. A concurrent in-flight probe may report
 only the target. No per-tick network updates or inventory writes are
-performed just to display progress; this is a stock-client adaptation
-of the original modded HUD.
+performed just to display progress.
+
+The companion draws tracking over the world. Set per-mod preferences in
+`config/moddedmc-held-item-hud.properties` in the client instance, using
+`naturescompass` or `explorerscompass` as the key prefix. Restart the client
+after editing the file.
+
+```properties
+naturescompass.overlaySide=LEFT
+naturescompass.overlayLineOffset=1
+naturescompass.displayWithChatOpen=true
+naturescompass.fixBiomeNames=true
+explorerscompass.overlaySide=LEFT
+explorerscompass.overlayLineOffset=1
+explorerscompass.displayWithChatOpen=true
+explorerscompass.translateStructureNames=true
+```
+
+Use `LEFT` or `RIGHT` and a line offset from 0 through 50.
 
 These are native-port settings, not drop-in NeoForge TOML files.
 Durability accepts 0–10,000 successful searches. Zero disables wear.
