@@ -581,3 +581,13 @@ With engine `eb6fb39d3` and package SHA-256 `535cd8a95c48c4ea81983147288fb94b99b
 ### Managed animal inventories
 
 The Kangaroo Pouch and Elephant Chest now advertise their managed slot layouts to the companion. The host commits ordinary container clicks through the existing animal inventory callbacks. Client acceptance should cover opening each inventory, shift-moving a stack in each direction and reopening after the animal leaves tracking range. The Transmutation Table's three native-backed choices and level and item settlement passed the restart scenario. The original inventory screen remains open.
+
+On the package at `8c2df64e7` with engine `49aee521d`, the Blobfish bucket,
+Animal Dictionary, Shoebill fishing, Bear loom pattern, Mantis Shrimp progression,
+Straddleboard enchantments, transmutation, dispenser, Grizzly hive and dimensional
+portal scenarios passed. The Stink Bottle placement, stacking and inventory
+assertions passed, then the server panicked in the native leaf-state conversion
+after the bot disconnected. Repeating the same seed on engine `a3863b08f` with
+the earlier integrated package completed. The guarded engine still needs a live
+retest. A separate recipe scenario reported one missed check despite reaching
+the expected slot, damage, enchantment and lore outcomes.
