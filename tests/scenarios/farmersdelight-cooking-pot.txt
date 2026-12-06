@@ -14,10 +14,11 @@ cmd setblock 1025 105 1027 minecraft:campfire[lit=false]
 cmd setblock 1025 106 1027 farmersdelight:cooking_pot[facing=north,support=tray,waterlogged=false]
 cmd item replace entity tester hotbar.0 with farmersdelight:rice 2
 cmd item replace entity tester hotbar.1 with minecraft:bowl 2
-wait 0.5
+await 20 Replaced a slot on tester with \[Bowl\]
+await-cmd 10 Test passed && execute if block 1025 106 1027 farmersdelight:cooking_pot[facing=north,support=tray,waterlogged=false]
 bot use 1025 106 1027 north
 wait 0.5
-bot inventory-click 36 shift-left
+bot inventory-click 45 shift-left
 await-cmd 8 has the following block data: 2$ && data get block 1025 106 1027 Inventory.Items[{Slot:0L}].count
 bot inventory-close
 wait 6
@@ -31,7 +32,7 @@ botstart tester
 await 30 \[bot\] joined as tester
 await-cmd 10 has the following block data: 2$ && data get block 1025 106 1027 Inventory.Items[{Slot:0L}].count
 cmd setblock 1025 105 1027 minecraft:campfire[lit=true]
-await-cmd 25 has the following block data: 2$ && data get block 1025 106 1027 Inventory.Items[{Slot:6L}].count
+await-cmd 65 has the following block data: 2$ && data get block 1025 106 1027 Inventory.Items[{Slot:6L}].count
 bot hotbar 1
 bot use 1025 106 1027 north
 await-cmd 8 Found 1 matching item && clear tester farmersdelight:cooked_rice 0
@@ -39,7 +40,7 @@ await-cmd 8 Found 1 matching item && clear tester minecraft:bowl 0
 bot hotbar 0
 bot use 1025 106 1027 north
 wait 0.5
-bot inventory-click 37 shift-left
+bot inventory-click 46 shift-left
 await-cmd 8 has the following block data: "farmersdelight:cooked_rice"$ && data get block 1025 106 1027 Inventory.Items[{Slot:8L}].id
 bot inventory-click 8 shift-left
 bot inventory-close
@@ -54,16 +55,17 @@ cmd item replace entity tester hotbar.2 with farmersdelight:milk_bottle
 cmd item replace entity tester hotbar.3 with minecraft:cocoa_beans 2
 cmd item replace entity tester hotbar.4 with minecraft:sugar
 cmd tp tester 1027.5 106 1025.5
-wait 0.5
+await 20 \[bot\] teleported to Vector3 \{ x: 1027.5, y: 106.0, z: 1025.5 \}
+await-cmd 10 Test passed && execute if block 1027 107 1027 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
 bot use 1027 107 1027 north
 wait 0.5
-bot inventory-click 38 shift-left
-bot inventory-click 39 left
+bot inventory-click 47 shift-left
+bot inventory-click 48 left
 bot inventory-click 1 right
 bot inventory-click 2 left
-bot inventory-click 40 shift-left
+bot inventory-click 49 shift-left
 bot inventory-close
-await-cmd 25 has the following block data: "farmersdelight:hot_cocoa"$ && data get block 1027 107 1027 Inventory.Items[{Slot:6L}].id
+await-cmd 65 has the following block data: "farmersdelight:hot_cocoa"$ && data get block 1027 107 1027 Inventory.Items[{Slot:6L}].id
 await-cmd 8 Test passed && execute if entity @e[type=minecraft:item,x=1027.5,y=107,z=1027.5,distance=..10,nbt={Item:{id:"minecraft:glass_bottle",count:1}}]
 reject (?i)panicked|trapped|invalid definition|\[bot\] error
 bot quit

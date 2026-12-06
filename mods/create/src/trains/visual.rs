@@ -19,9 +19,6 @@ pub(super) fn show(
     let Some(&displays) = crate::BLOCK_DISPLAYS.get() else {
         return;
     };
-    let Some(track) = runtime::rail_state(content, TrackShape::ZOrtho, false) else {
-        return;
-    };
     let origin = Vec3 {
         x: f64::from(anchor.x) + 0.5,
         y: f64::from(anchor.y),
@@ -29,6 +26,11 @@ pub(super) fn show(
     };
 
     for curve in curves.iter().filter(|curve| curve.primary) {
+        let material = runtime::material_track(content, &curve.material).unwrap_or(runtime::BASE);
+        let Some(track) = runtime::rail_state(content, material, TrackShape::ZOrtho, false, false)
+        else {
+            continue;
+        };
         let Some(geometry) = curve.geometry() else {
             continue;
         };

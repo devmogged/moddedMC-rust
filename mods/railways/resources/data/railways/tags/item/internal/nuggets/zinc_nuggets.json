@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "create:zinc_nugget",
+    {
+      "id": "#c:nuggets/zinc",
+      "required": false
+    },
+    {
+      "id": "#c:zinc_nuggets",
+      "required": false
+    },
+    {
+      "id": "#forge:nuggets/zinc",
+      "required": false
+    }
+  ]
+}

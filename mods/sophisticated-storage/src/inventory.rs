@@ -232,6 +232,25 @@ impl Inventory {
         Some(count - moved)
     }
 
+    pub(crate) fn has_stack(&self, bytes: &[u8]) -> bool {
+        let Some(mut offered) = decode_stack(bytes) else {
+            return false;
+        };
+        self.slots.iter().flatten().any(|stored| {
+            if let Some(count) = stored.get("count") {
+                offered.insert("count".into(), count.clone());
+            }
+            *stored == offered
+        })
+    }
+
+    pub(crate) fn has_item(&self, id: &str) -> bool {
+        self.slots
+            .iter()
+            .flatten()
+            .any(|stack| matches!(stack.get("id"), Some(Value::String(saved)) if saved == id))
+    }
+
     pub(crate) fn occupied(&self) -> impl Iterator<Item = u32> {
         self.slots
             .iter()
@@ -250,6 +269,10 @@ impl Inventory {
     pub(crate) fn entity_data(&self) -> &Compound {
         &self.entity
     }
+
+    pub(crate) fn entity_data_mut(&mut self) -> &mut Compound {
+        &mut self.entity
+    }
 }
 
 fn item_batch(stack: &Compound) -> Option<(u32, Vec<u8>)> {
@@ -262,8 +285,8 @@ fn item_batch(stack: &Compound) -> Option<(u32, Vec<u8>)> {
     Some((count, fastnbt::to_bytes(&template).ok()?))
 }
 
-pub(crate) fn stack_limit(multiplier: u32, template: &[u8], native: u32) -> u32 {
-    if multiplier == 1 {
+pub(crate) fn stack_limit(base_limit: u32, template: &[u8], native: u32) -> u32 {
+    if base_limit == 64 || native == 0 {
         return native;
     }
     let unstackable = fastnbt::from_bytes::<Compound>(template).ok().is_some_and(|item| {
@@ -273,17 +296,17 @@ pub(crate) fn stack_limit(multiplier: u32, template: &[u8], native: u32) -> u32 
     if unstackable {
         native
     } else {
-        native.saturating_mul(multiplier)
+        (u64::from(native) * u64::from(base_limit) / 64).clamp(1, i32::MAX as u64) as u32
     }
 }
 
-fn decode_stack(bytes: &[u8]) -> Option<Compound> {
+pub(crate) fn decode_stack(bytes: &[u8]) -> Option<Compound> {
     let mut stack = fastnbt::from_bytes(bytes).ok()?;
     normalize(&mut stack);
     Some(stack)
 }
 
-fn normalize(stack: &mut Compound) {
+pub(crate) fn normalize(stack: &mut Compound) {
     // The host may save a default stack with an explicit empty component patch.
     if matches!(stack.get("components"), Some(Value::Compound(components)) if components.is_empty())
     {

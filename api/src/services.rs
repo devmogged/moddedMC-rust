@@ -22,6 +22,7 @@ pub mod create_mounted_energy;
 pub mod create_polishing;
 pub mod create_schedule_conditions;
 pub mod create_threshold_observables;
+pub mod create_tracks;
 pub mod create_transport;
 pub mod create_value_settings;
 pub mod create_wrench;
@@ -43,6 +44,20 @@ pub unsafe fn with_borrowed_world<R>(
         return None;
     }
     crate::content::World::borrowed(raw).map(call)
+}
+
+/// Reborrow a registrar passed across a synchronous cross-mod service.
+///
+/// # Safety
+/// The handle must be live and exclusively borrowed for this call.
+pub unsafe fn with_borrowed_registry<R>(
+    reg: abi::Reg,
+    call: impl for<'a> FnOnce(&mut Registry<'a>) -> R,
+) -> R {
+    call(&mut Registry {
+        reg,
+        _call: std::marker::PhantomData,
+    })
 }
 
 #[derive(Clone, Copy)]

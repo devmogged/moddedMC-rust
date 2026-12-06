@@ -51,6 +51,32 @@ pub struct SoundProfile<'a> {
 }
 
 impl BlockPhysics {
+    pub fn require_falling(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, set_falling))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Make a staged block schedule falling checks through the native block tick queue.
+    pub fn set_falling(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, set_falling))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and the registry and id are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_falling).read())(registry.reg, s(block))
+        })
+    }
+
     pub fn require_sound_profile(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::BlockPhysicsV1, set_sound_profile))

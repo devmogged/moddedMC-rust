@@ -454,7 +454,28 @@ pub struct DimensionTravelV4 {
     pub v3: DimensionTravelV3,
     /// Guarded asynchronous move to another dimension. Accepted requests own their context
     /// until completion. The validation callback borrows the exact player and both worlds.
-    pub guarded_dimension: unsafe extern "C" fn(
+    pub guarded_dimension: GuardedDimensionTravelFn,
+}
+/// A guarded cross-dimension operation accepting one asynchronous completion.
+pub type GuardedDimensionTravelFn = unsafe extern "C" fn(
+    PlayerRef,
+    Str,
+    Vec3,
+    f32,
+    f32,
+    i32,
+    i32,
+    *const TravelHandEdit,
+    *mut c_void,
+    unsafe extern "C" fn(*mut c_void, PlayerRef, WorldRef, WorldRef) -> bool,
+    ChunkCompletion,
+) -> bool;
+
+#[repr(C)]
+pub struct DimensionTravelV5 {
+    pub v4: DimensionTravelV4,
+    /// Journal the player's destination, costs and optional other participants before arrival.
+    pub journaled_dimension: unsafe extern "C" fn(
         PlayerRef,
         Str,
         Vec3,
@@ -463,10 +484,18 @@ pub struct DimensionTravelV4 {
         i32,
         i32,
         *const TravelHandEdit,
+        *const TravelArrivalParticipants,
         *mut c_void,
         unsafe extern "C" fn(*mut c_void, PlayerRef, WorldRef, WorldRef) -> bool,
         ChunkCompletion,
     ) -> bool,
+}
+
+/// Optional preimages and replacements copied during travel submission.
+#[repr(C)]
+pub struct TravelArrivalParticipants {
+    pub cell: *const ContentEntityEdit,
+    pub archive: *const OutputArchiveEdit,
 }
 
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
@@ -816,7 +845,8 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_state_predicates), 24);
         assert_eq!(offset_of!(BlockPhysicsV1, set_connection_overrides), 32);
         assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 48);
+        assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 56);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -1213,6 +1243,7 @@ pub struct ItemDefaultsV1Block {
     /// Named-root one-count paper stack NBT, with explicit overrides only.
     pub set_block: unsafe extern "C" fn(Reg, Str, Str) -> i32,
 }
+/// Item defaults v1 extended with explicit component removals.
 #[repr(C)]
 pub struct ItemDefaultsV1Removals {
     pub base: ItemDefaultsV1Block,
@@ -3049,6 +3080,7 @@ pub struct InteractionV1 {
     pub on_recipe_permission: unsafe extern "C" fn(Reg, RecipePermissionFn) -> i32,
     /// Observe the actual spawned item when a crafting or smithing result is thrown.
     pub on_recipe_dropped: unsafe extern "C" fn(Reg, RecipeDroppedFn) -> i32,
+    /// Start timed use of the borrowed held stack from a content block interaction.
     pub start_held_block_use: unsafe extern "C" fn(EntityRef, StackRef) -> bool,
 }
 
@@ -3704,7 +3736,16 @@ fn effects_v1_layout() {
     assert_eq!(size_of::<ParticleOptions>(), 32);
 }
 
-pub const MAX_STACK_DATA: usize = 1024;
+pub const MAX_STACK_DATA: usize = 128 * 1024;
+
+pub const STACK_DATA_CAPACITY: &str = "moddedmc:stack_data_capacity";
+
+#[repr(C)]
+pub struct StackDataCapacityV1 {
+    pub size: usize,
+    pub mod_bytes: usize,
+    pub saved_stack_bytes: usize,
+}
 
 pub const ITEM_STACKS: &str = "moddedmc:item_stacks";
 
@@ -3817,7 +3858,7 @@ pub struct JournaledGroundTakeV1Placed {
 }
 
 /// Longest saved stack the host accepts.
-pub const MAX_STACK_BYTES: usize = 64 * 1024;
+pub const MAX_STACK_BYTES: usize = 160 * 1024;
 
 /// Stacks cross this interface as vanilla `ItemStack.CODEC` NBT: Java named-root binary with
 /// `id`, `count` and `components`.
@@ -5182,6 +5223,7 @@ pub const NAMED_PROJECTILES: &str = "moddedmc:named_projectiles";
 /// Default payload for a fresh, ownerless projectile of the registered type.
 pub type ProjectileFactoryFn = unsafe extern "C" fn(Str, Vec3, Sink) -> bool;
 
+/// Spawn one registered projectile with a chosen identity and optional payload.
 #[repr(C)]
 pub struct NamedProjectileSpawn {
     pub world: WorldRef,
@@ -5192,6 +5234,7 @@ pub struct NamedProjectileSpawn {
     pub data: Str,
 }
 
+/// Register named projectile factories and spawn their native actors.
 #[repr(C)]
 pub struct NamedProjectilesV1 {
     pub size: usize,
@@ -5309,6 +5352,8 @@ pub struct BlockPhysicsV1 {
     pub set_connection_overrides: unsafe extern "C" fn(Reg, Str, u8, u8, u8, u8) -> i32,
     /// Override the five vanilla sound event IDs, volume and pitch of a staged block.
     pub set_sound_profile: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str, Str, f32, f32) -> i32,
+    /// Enable the vanilla scheduled falling-block behavior for a staged block.
+    pub set_falling: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
@@ -5947,6 +5992,7 @@ pub struct MobStorageV1Lookup {
     pub lookup: unsafe extern "C" fn(WorldRef, *const [u8; 16], *mut [i32; 2], Sink) -> i32,
 }
 
+/// Mob storage v1 extended with saved mob snapshot cloning.
 #[repr(C)]
 pub struct MobStorageV1Clone {
     pub base: MobStorageV1Lookup,
@@ -7670,6 +7716,15 @@ pub struct WorldgenFeaturesV1Pools {
     pub add_pool_template: unsafe extern "C" fn(Reg, Str, Str, u32, bool) -> i32,
 }
 
+pub type WorldgenPoolPlacement = unsafe extern "C" fn(Pos, u64) -> bool;
+
+#[repr(C)]
+pub struct WorldgenFeaturesV1FilteredPools {
+    pub base: WorldgenFeaturesV1Pools,
+    pub add_filtered_pool_template:
+        unsafe extern "C" fn(Reg, Str, Str, u32, bool, u64, WorldgenPoolPlacement) -> i32,
+}
+
 /// Generate a container's loot using the active world's datapacks and player context.
 pub const CONTAINER_LOOT: &str = "moddedmc:container_loot";
 
@@ -8099,9 +8154,11 @@ pub struct EquipmentV1 {
     /// consuming absorption. Return NaN for an invalid request; otherwise write
     /// the remaining absorption to `absorption_after` and return remaining damage.
     pub damage_after_absorb: unsafe extern "C" fn(EntityRef, EntityRef, Str, f32, *mut f32) -> f32,
+    /// Observe incoming damage while the registered item is used to block.
     pub on_blocking_hurt: unsafe extern "C" fn(Reg, Str, BlockingHurtFn) -> i32,
     /// Incoming damage caused by a living entity holding the registered main-hand item.
     pub on_causing_weapon_hurt: unsafe extern "C" fn(Reg, Str, WeaponHitFn) -> i32,
+    /// Set the registered item's maximum native blocking duration in ticks.
     pub blocking_use_duration: unsafe extern "C" fn(Reg, Str, i32) -> i32,
     /// Attack the first living target under the player view, before a block.
     pub player_attack_aimed: unsafe extern "C" fn(EntityRef, f32) -> bool,
@@ -8266,6 +8323,7 @@ const _: () = {
 
 pub const NATIVE_SCREEN: &str = "moddedmc:native_screen";
 
+/// Placement and role of a slot in an existing managed menu.
 #[repr(C)]
 pub struct NativeScreenSlot {
     pub index: u8,
@@ -8274,6 +8332,7 @@ pub struct NativeScreenSlot {
     pub y: u16,
 }
 
+/// Companion layout for the slots of an open managed menu.
 #[repr(C)]
 pub struct NativeScreenLayout {
     pub width: u16,
@@ -8284,6 +8343,7 @@ pub struct NativeScreenLayout {
     pub count: usize,
 }
 
+/// Status text, progress and disabled controls for the current view.
 #[repr(C)]
 pub struct NativeScreenState {
     pub text: Str,
@@ -8292,6 +8352,7 @@ pub struct NativeScreenState {
     pub disabled_controls: u64,
 }
 
+/// Attach and update companion presentation for an open managed menu.
 #[repr(C)]
 pub struct NativeScreenV1 {
     pub size: usize,
@@ -8317,6 +8378,7 @@ const _: () = {
 
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";
 
+/// Local camera, mob overlay and moving-audio controls.
 #[repr(C)]
 pub struct ClientPresentationV1 {
     pub size: usize,

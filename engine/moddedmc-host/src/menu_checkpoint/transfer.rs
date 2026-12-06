@@ -28,6 +28,7 @@ const VERSION: i32 = 1;
 pub enum Target {
     Player(Uuid),
     PlayerExperience(Uuid),
+    PlayerArrival(Uuid),
     Block {
         dimension: String,
         pos: [i32; 3],
@@ -69,8 +70,8 @@ impl Target {
                 a == b
             }
             (
-                Self::Player(a) | Self::PlayerExperience(a),
-                Self::Player(b) | Self::PlayerExperience(b),
+                Self::Player(a) | Self::PlayerExperience(a) | Self::PlayerArrival(a),
+                Self::Player(b) | Self::PlayerExperience(b) | Self::PlayerArrival(b),
             ) => a == b,
             _ => self == other,
         }
@@ -81,6 +82,7 @@ impl Target {
         match self {
             Self::Player(id)
             | Self::PlayerExperience(id)
+            | Self::PlayerArrival(id)
             | Self::Entity(id)
             | Self::Publication(id) => {
                 tag.put_string(
@@ -88,6 +90,7 @@ impl Target {
                     match self {
                         Self::Player(_) => "player",
                         Self::PlayerExperience(_) => "player_experience",
+                        Self::PlayerArrival(_) => "player_arrival",
                         Self::Publication(_) => "publication",
                         _ => "entity",
                     }
@@ -129,6 +132,9 @@ impl Target {
             "player" if tag.child_tags.len() == 2 => Self::Player(tag.get_uuid("id")?),
             "player_experience" if tag.child_tags.len() == 2 => {
                 Self::PlayerExperience(tag.get_uuid("id")?)
+            }
+            "player_arrival" if tag.child_tags.len() == 2 => {
+                Self::PlayerArrival(tag.get_uuid("id")?)
             }
             "entity" if tag.child_tags.len() == 2 => Self::Entity(tag.get_uuid("id")?),
             "publication" if tag.child_tags.len() == 2 => Self::Publication(tag.get_uuid("id")?),
@@ -179,6 +185,16 @@ pub struct Transfer {
 pub trait Storage {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError>;
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError>;
+}
+
+impl Storage for &mut dyn Storage {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        (**self).read(target)
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        (**self).apply(edit)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

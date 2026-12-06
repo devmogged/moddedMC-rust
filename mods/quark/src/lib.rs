@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 
 mod abacus;
 mod auto_walk;
+mod back_key;
 mod bamboo_mats;
 mod bookshelves;
 mod celebratory_lamps;
@@ -414,6 +415,7 @@ impl Mod for Quark {
         renewable_spore_blossoms::register(registry)?;
         endermosh::register(registry)?;
         abacus::register(registry)?;
+        back_key::register(registry)?;
         auto_walk::register(registry)?;
         double_doors::register(registry)?;
         map_washing::register(registry, vanilla_use_on_block)

@@ -234,6 +234,9 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(content) = crate::CONTENT.get().copied() else {
         return UseResult::Fail;
     };
+    let Some(track) = runtime::item_track(content, context.item) else {
+        return UseResult::Pass;
+    };
     let Some(player) = context.player else {
         return UseResult::Pass;
     };
@@ -293,8 +296,9 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
             {
                 return UseResult::Fail;
             }
-            let Some(state) = super::runtime::placed_item_target(
+            let Some(state) = runtime::placed_item_target(
                 content,
+                track,
                 context.world,
                 target,
                 context.face,
@@ -350,6 +354,7 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
                 return place_curve(
                     context,
                     content,
+                    track,
                     start,
                     second,
                     [source_shape, clicked_shape],
@@ -372,7 +377,7 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
                 return UseResult::Fail;
             }
             let wet = content.state("minecraft:water") == Some(existing[0]);
-            let Some(state) = super::runtime::rail_state(content, source_shape, wet) else {
+            let Some(state) = runtime::rail_state(content, track, source_shape, wet, false) else {
                 return UseResult::Fail;
             };
             updates.push(BlockUpdate {
@@ -420,13 +425,15 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 fn place_curve(
     context: &mut UseOnBlock<'_>,
     content: Content,
+    track: usize,
     first: ConnectingFrom,
     second: ConnectingFrom,
     shapes: [TrackShape; 2],
 ) -> UseResult {
-    let Some(plan) = curve_placement(first, second) else {
+    let Some(mut plan) = curve_placement(first, second) else {
         return UseResult::Fail;
     };
+    plan.curve.material = runtime::material(content, track).to_owned();
     let world = context.world;
     let (Some(states), Some(geometry)) = (crate::states(), plan.curve.geometry()) else {
         return UseResult::Fail;
@@ -451,16 +458,26 @@ fn place_curve(
             }
             let old = current[0];
             let turn = step == endpoint;
-            let (shape, wet, had_turn) =
+            let (placed_track, shape, wet, had_turn) =
                 if let Some((shape, had_turn)) = runtime::track_state(content, old) {
+                    let Some(existing_track) = runtime::state_track(content, old) else {
+                        return UseResult::Fail;
+                    };
+                    let overlaid = track::overlay(shape, shapes[i]);
+                    // Railways uses a two-material crossing for this case.
+                    if existing_track != track && overlaid != shape {
+                        return UseResult::Fail;
+                    }
                     (
-                        track::overlay(shape, shapes[i]),
+                        existing_track,
+                        overlaid,
                         runtime::track_waterlogged(content, old),
                         had_turn,
                     )
                 } else if states.replaceable.contains(&old) {
                     cost += 1;
                     (
+                        track,
                         shapes[i],
                         world.fluid_id(position).as_deref() == Some("minecraft:water"),
                         false,
@@ -468,7 +485,8 @@ fn place_curve(
                 } else {
                     return UseResult::Fail;
                 };
-            let Some(state) = runtime::rail_state_with_turn(content, shape, wet, turn || had_turn)
+            let Some(state) =
+                runtime::rail_state(content, placed_track, shape, wet, turn || had_turn)
             else {
                 return UseResult::Fail;
             };
