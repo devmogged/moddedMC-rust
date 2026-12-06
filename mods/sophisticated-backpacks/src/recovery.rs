@@ -93,6 +93,9 @@ fn recover(world: World<'_>, target: Entity<'_>, old: u64) -> Option<u64> {
         .keys()
         .any(|&id| store.canonical(id) == canonical)
         || !no_foreign_carrier(world, None, old)
+        || !player_transactions::require_item_custody_audit()
+            .ok()?
+            .clear(world, |raw| stack_bag(raw).is_some_and(|(id, _)| id == old))
     {
         return None;
     }
@@ -241,12 +244,13 @@ mod tests {
     fn recovery_retires_the_previous_identity_without_cloning_storage() {
         let mut store = Store::default();
         let old = store.reserve(0).unwrap();
-        store.bags.get_mut(&old).unwrap().items[0] = marker("minecraft:diamond");
+        let expected = marker("minecraft:diamond");
+        store.bags.get_mut(&old).unwrap().items[0] = expected.clone();
         let (new, stack) = reissue(&mut store, old).unwrap();
         assert!(new > old);
         assert_eq!(single_bag(&stack), Some((new, 0)));
         assert!(store.root_lockout(old, 0).is_some());
-        assert_eq!(store.bags[&new].items[0], marker("minecraft:diamond"));
+        assert_eq!(store.bags[&new].items[0], expected);
         let mut saved = Store::decode(&store.encode().unwrap()).unwrap();
         assert!(reissue(&mut saved, old).is_none());
     }

@@ -29,7 +29,7 @@ Every named interface the server offers mods today, with the calls in each. [doc
 <summary>Show all interfaces</summary>
 
 <!-- interface-index:start -->
-133 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+137 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -42,6 +42,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](docs/MOD-ABI.md#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
+| [moddedmc:archived_cell_transition](docs/MOD-ABI.md#archived-plain-cell-transition-moddedmcarchived_cell_transition-v1) | v1 | `compare` |
 | [moddedmc:arrow_ammo](docs/MOD-ABI.md#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | [moddedmc:arrow_recovery](docs/MOD-ABI.md#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
@@ -90,6 +91,8 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](docs/MOD-ABI.md#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
+| [moddedmc:inventory_menu_experience](docs/MOD-ABI.md#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
+| [moddedmc:item_custody_audit](docs/MOD-ABI.md#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1 | `clear` |
 | [moddedmc:item_defaults](docs/MOD-ABI.md#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view`, `add_hopper_transfer`, `add_hopper_entity_output` |
 | `moddedmc:item_inspection` | v1 | `food`, `hunger`, `tool`, `potion_effects` |
@@ -107,7 +110,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](docs/MOD-ABI.md#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | [moddedmc:merchant_screen](docs/MOD-ABI.md#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
-| `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
+| [moddedmc:mixed_fluid_transfer](docs/MOD-ABI.md#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2 | `plan` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation` |
 | [moddedmc:mob_hand_transaction](docs/MOD-ABI.md#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
@@ -125,6 +128,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](docs/MOD-ABI.md#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](docs/MOD-ABI.md#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](docs/MOD-ABI.md#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update`, `available`, `context` |
+| [moddedmc:native_screen_text](docs/MOD-ABI.md#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
 | [moddedmc:placement_presentation](docs/MOD-ABI.md#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](docs/MOD-ABI.md#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target`, `add_mounted_pointer` |
 | [moddedmc:player_damage](docs/MOD-ABI.md#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |

@@ -1,6 +1,8 @@
 package dev.moddedmc.companion;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -24,11 +26,14 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     private final int[] roles;
     private NativeScreens.State state;
     private int sequence;
+    private String initialText;
+    private EditBox textInput;
 
     NativeInventoryScreen(ChestMenu menu, Inventory inventory, Component title, NativeScreens.Message open) {
         super(menu, inventory, title, open.layout().width(), open.layout().height());
         layout = open.layout();
         state = open.state();
+        initialText = open.input();
         token = open.token();
         controls = layout.controls();
 
@@ -74,7 +79,27 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     void update(NativeScreens.Message update) {
-        if (update.token() == token && update.state().valid(controls)) state = update.state();
+        if (update.token() != token || !update.state().valid(controls)) return;
+        state = update.state();
+        if (initialText == null && update.input() != null) {
+            initialText = update.input();
+            installText(initialText);
+        }
+    }
+
+    @Override protected void init() {
+        super.init();
+        if (initialText != null) installText(textInput == null ? initialText : textInput.getValue());
+    }
+
+    private void installText(String value) {
+        textInput = addRenderableWidget(new EditBox(font, leftPos + 8, topPos + 15,
+                imageWidth - 65, 14, Component.literal("Name")));
+        textInput.setMaxLength(50);
+        textInput.setValue(value);
+        addRenderableWidget(Button.builder(Component.literal("Apply"),
+                button -> NativeScreens.submit(token, ++sequence, textInput.getValue()))
+                .bounds(leftPos + imageWidth - 52, topPos + 15, 44, 14).build());
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
@@ -104,7 +129,7 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
         int width = imageWidth - (state.progress() < 0 ? 16 : 68);
         graphics.text(font, font.plainSubstrByWidth(title.getString(), width), 8, 6, 0xff404040, false);
-        if (!state.text().isEmpty()) {
+        if (textInput == null && !state.text().isEmpty()) {
             graphics.text(font, font.plainSubstrByWidth(state.text(), imageWidth - 16), 8, 17, 0xff404040, false);
         }
     }
@@ -113,6 +138,12 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         if (index >= 0 && index < roles.length) {
             int role = roles[index];
             if (role == NativeScreens.CONTROL || role == NativeScreens.CURSOR_CONTROL) {
+                if (role == NativeScreens.CONTROL && action == ContainerInput.QUICK_MOVE && button == 0
+                        && (state.disabled() & (1L << index)) == 0 && menu.getCarried().isEmpty()) {
+                    // Only server-authorized recipe controls can handle a quick move.
+                    super.slotClicked(slot, index, button, action);
+                    return;
+                }
                 if (action == ContainerInput.PICKUP && button == 0
                         && (state.disabled() & (1L << index)) == 0
                         && (role == NativeScreens.CURSOR_CONTROL || menu.getCarried().isEmpty())) {

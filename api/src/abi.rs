@@ -5351,6 +5351,18 @@ pub struct ItemTransferHooksV1Journaled {
     pub on_block_pick_journaled: unsafe extern "C" fn(Reg, JournaledBlockPickFn) -> i32,
 }
 
+pub const ITEM_CUSTODY_AUDIT: &str = "moddedmc:item_custody_audit";
+
+pub type ItemCustodyConflictFn = unsafe extern "C" fn(*mut c_void, Str) -> bool;
+
+#[repr(C)]
+pub struct ItemCustodyAuditV1 {
+    pub size: usize,
+    /// Scan live and saved non-player storage across the save's worlds, and player Ender chests.
+    /// False indicates a matching stack or an unavailable storage image. This may read region files.
+    pub clear: unsafe extern "C" fn(WorldRef, *mut c_void, ItemCustodyConflictFn) -> bool,
+}
+
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
 
 pub const EQUIPPED_ARCHIVE_TRANSACTION: &str = "moddedmc:equipped_archive_transaction";
@@ -5506,6 +5518,22 @@ pub struct ContentEntityEdit {
     pub incarnation: u64,
     pub expected: Str,
     pub replacement: Str,
+}
+
+pub const ARCHIVED_CELL_TRANSITION: &str = "moddedmc:archived_cell_transition";
+
+#[repr(C)]
+pub struct ArchivedCellTransitionV1 {
+    pub size: usize,
+    /// Compare an unchanged content cell, a plain cell and the caller's saved archive.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellGuard,
+        Pos,
+        u32,
+        u32,
+        *const OutputArchiveEdit,
+    ) -> bool,
 }
 
 pub const MULTI_ENTITY_CAS: &str = "moddedmc:multi_entity_cas";
@@ -5667,6 +5695,26 @@ pub struct MixedFluidTransferV1 {
         entities: *const ContentEntityEdit,
         count: usize,
     ) -> bool,
+}
+
+#[repr(C)]
+pub struct FluidProviderEdit {
+    pub position: Pos,
+    pub face: u8,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Str,
+    pub fluid: Str,
+    pub components: Str,
+    pub amount: u32,
+    pub insert: bool,
+}
+
+#[repr(C)]
+pub struct MixedFluidTransferV2 {
+    pub base: MixedFluidTransferV1,
+    /// Emit a proposed replacement for the exact loaded provider snapshot.
+    pub plan: unsafe extern "C" fn(WorldRef, *const FluidProviderEdit, Sink) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -8835,6 +8883,15 @@ fn native_actor_combat_preserves_original_table_prefix() {
     );
 }
 
+pub const INVENTORY_MENU_EXPERIENCE: &str = "moddedmc:inventory_menu_experience";
+
+#[repr(C)]
+pub struct InventoryMenuExperienceV1 {
+    pub size: usize,
+    /// The proposed managed menu change, its archive replacement and native XP output.
+    pub commit: unsafe extern "C" fn(*mut c_void, u64, Str, u32) -> bool,
+}
+
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";
 pub const MENU_TAKE: u8 = 1;
 pub const MENU_INSERT: u8 = 2;
@@ -10473,6 +10530,16 @@ const _: () = {
     assert!(std::mem::offset_of!(TextLocalizationV1, resolve) == 8);
     assert!(size_of::<TextLocalizationV1>() == 16);
 };
+
+pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
+pub type NativeScreenTextFn = unsafe extern "C" fn(WorldRef, Str, Str);
+
+#[repr(C)]
+pub struct NativeScreenTextV1 {
+    pub size: usize,
+    /// Attach one text input to an existing managed presentation token.
+    pub attach: unsafe extern "C" fn(PlayerRef, u64, u64, u64, Str, NativeScreenTextFn) -> bool,
+}
 
 pub const NATIVE_SCREEN: &str = "moddedmc:native_screen";
 

@@ -77,7 +77,7 @@ pub enum Target {
 }
 
 impl Target {
-    /// Legacy block-entity edits and complete cell edits share a participant.
+    /// Separate decisions may not own different projections of the same file.
     pub fn overlaps(&self, other: &Self) -> bool {
         match (self, other) {
             (
@@ -126,6 +126,15 @@ impl Target {
             }
             _ => self == other,
         }
+    }
+
+    fn conflicts_in_transfer(&self, other: &Self) -> bool {
+        // Both images update disjoint fields of the player file during replay.
+        !matches!(
+            (self, other),
+            (Self::Player(_), Self::PlayerExperience(_))
+                | (Self::PlayerExperience(_), Self::Player(_))
+        ) && self.overlaps(other)
     }
 
     fn encode(&self) -> Option<NbtCompound> {
@@ -351,7 +360,7 @@ impl Transfer {
             }
             if seen
                 .iter()
-                .any(|target: &&Target| target.overlaps(&edit.target))
+                .any(|target: &&Target| target.conflicts_in_transfer(&edit.target))
                 || !seen.insert(&edit.target)
                 || edit.before == edit.after
                 || (matches!(edit.target, Target::PassengerDismount(_))
@@ -527,6 +536,37 @@ mod tests {
             transfer.encode().is_none(),
             "the archive allowance excludes other images"
         );
+    }
+
+    #[test]
+    fn inventory_and_experience_can_share_one_decision() {
+        let player = Uuid::new_v4();
+        let inventory = Target::Player(player);
+        let experience = Target::PlayerExperience(player);
+        assert!(inventory.overlaps(&experience));
+        let mut transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                Edit {
+                    target: inventory,
+                    before: Some(vec![1]),
+                    after: Some(vec![2]),
+                },
+                Edit {
+                    target: experience,
+                    before: Some(5i32.to_le_bytes().to_vec()),
+                    after: Some(4i32.to_le_bytes().to_vec()),
+                },
+            ],
+        };
+        assert!(
+            transfer
+                .encode()
+                .and_then(|encoded| Transfer::decode(transfer.id, &encoded))
+                .is_some()
+        );
+        transfer.edits.push(transfer.edits[1].clone());
+        assert!(transfer.encode().is_none());
     }
 
     #[test]

@@ -25,8 +25,12 @@ use pumpkin_data::{
 use pumpkin_inventory::native_menu::MenuSave;
 use pumpkin_inventory::{
     entity_equipment::EntityEquipment, player::player_inventory::PlayerInventory,
+    screen_handler::InventoryPlayer,
 };
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use pumpkin_protocol::{
+    codec::item_stack_seralizer::ItemStackSerializer, java::client::play::CSetCursorItem,
+};
 use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
@@ -1348,6 +1352,9 @@ fn compare_archive_with_hand(
     } else {
         None
     };
+    let cursor_update = cursor
+        .as_ref()
+        .and_then(|(before, after)| (!same(before, after)).then(|| after.clone()));
     // SAFETY: the optional dropped item descriptor is borrowed until return.
     let source = if let Some(source) = unsafe { edit.item.as_ref() } {
         let (Some(item), Some(before), Some(after)) = (
@@ -1426,6 +1433,9 @@ fn compare_archive_with_hand(
         }
         if edit.selected_after >= 0 && edit.selected_after != edit.selected {
             player.sync_transfer_selection();
+        }
+        if let Some(stack) = cursor_update {
+            player.enqueue_cursor_packet(&CSetCursorItem::new(&ItemStackSerializer::from(stack)));
         }
         if let Some(change) = commit.cell_change {
             change.publish(world);

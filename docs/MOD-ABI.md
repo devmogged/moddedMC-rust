@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-133 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+137 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -133,6 +133,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
+| [moddedmc:archived_cell_transition](#archived-plain-cell-transition-moddedmcarchived_cell_transition-v1) | v1 | `compare` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
@@ -181,6 +182,8 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
+| [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
+| [moddedmc:item_custody_audit](#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1 | `clear` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view`, `add_hopper_transfer`, `add_hopper_entity_output` |
 | `moddedmc:item_inspection` | v1 | `food`, `hunger`, `tool`, `potion_effects` |
@@ -198,7 +201,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
-| `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
+| [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2 | `plan` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
@@ -216,6 +219,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update`, `available`, `context` |
+| [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target`, `add_mounted_pointer` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -7259,3 +7263,43 @@ outside an entity tick. The provider checks the live helm, ship and gun
 stations, and commits ready charges with their exact hold debits. A false
 return leaves the caller able to retry. The existing sail service and
 player broadside controls keep their original contracts.
+### Save-wide item custody (`moddedmc:item_custody_audit` v1)
+
+`player_transactions::require_item_custody_audit` checks physical stacks in
+live non-player entity and block-entity NBT, saved block and entity regions,
+and live and offline Ender chests. Nested serialized stacks are visited as
+well. The synchronous predicate must only inspect the supplied saved stack.
+The call returns false on a match or unreadable storage. This scan is intended
+for operator recovery and may conservatively find a previously saved copy
+until the region is flushed. The owning mod still compares its archive and
+player delivery when it retires the old identity.
+
+### Managed inventory experience (`moddedmc:inventory_menu_experience` v1)
+
+`Change::commit_experience` commits the proposed managed click, the mod's
+archive and native XP orb outputs as one journal decision. The host assigns
+orb UUIDs from the player UUID and menu revision. Recovery publishes the
+saved orbs only after the player's inventory acknowledges the click. A zero
+amount uses the ordinary archive commit.
+
+### Exact fluid provider plans (`moddedmc:mixed_fluid_transfer` v2)
+
+The v2 `plan` suffix dispatches to the loaded block owner's pure
+`fluid_transfer_plan` for the expected cell snapshot. The caller receives
+complete replacement NBT and must compare the original state, incarnation,
+and NBT in the same transaction as the archive or player-side edit.
+
+### Managed view text input (`moddedmc:native_screen_text` v1)
+
+`native_screen::text_input` adds one optional, 50 UTF-16 unit input to an
+open companion presentation. The server admits valid UTF-8 input against the
+same viewer, opaque presentation token and increasing input sequence as the
+view's slot controls. The submission receives the server's original view
+context and runs outside the native menu lock.
+
+### Archived plain cell transition (`moddedmc:archived_cell_transition` v1)
+
+`multi_entity_cas::compare_archived_cell` commits one exact plain-cell
+transition and archive while fencing an unchanged content block entity.
+It admits a same-state plain cell as a guard. The caller chooses the
+states and owns the resource and gameplay checks.

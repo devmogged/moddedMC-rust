@@ -12,6 +12,49 @@ pub fn require_mixed_transfer() -> Result<MixedFluidTransfer, InterfaceUnavailab
     unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 1) }.map(MixedFluidTransfer)
 }
 
+#[derive(Clone, Copy)]
+pub struct FluidProviderPlans(&'static abi::MixedFluidTransferV2);
+
+pub fn require_provider_plans() -> Result<FluidProviderPlans, InterfaceUnavailable> {
+    // SAFETY: this is the published, complete v2 table.
+    unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 2) }.map(FluidProviderPlans)
+}
+
+impl FluidProviderPlans {
+    /// Plan only. Compare this replacement with the provider preimage during settlement.
+    pub fn plan(
+        self,
+        world: World<'_>,
+        endpoint: (Pos, u8, &crate::content::EntitySnapshot),
+        fluid: &crate::services::item_fluid::Fluid,
+        amount: u32,
+        insert: bool,
+    ) -> Option<Vec<u8>> {
+        let (position, face, expected) = endpoint;
+        let edit = abi::FluidProviderEdit {
+            position,
+            face,
+            state: expected.state,
+            incarnation: expected.incarnation,
+            expected: abi::Str::new(&expected.nbt),
+            fluid: abi::Str::from(fluid.id.as_str()),
+            components: abi::Str::new(&fluid.components),
+            amount,
+            insert,
+        };
+        let mut result = Vec::new();
+        // SAFETY: the descriptors and sink borrow their contents for this call.
+        unsafe {
+            (self.0.plan)(
+                world.raw(),
+                &raw const edit,
+                crate::content::sink(&mut result),
+            )
+        }
+        .then_some(result)
+    }
+}
+
 impl MixedFluidTransfer {
     /// Transfer an exact quantity with the supplied digital entity edits.
     /// For world fluids and cauldrons use None for the provider and empty

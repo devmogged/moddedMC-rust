@@ -363,7 +363,7 @@ impl ManagedScreen {
                 .presentation
                 .as_mut()
                 .is_some_and(|presentation| presentation.claim_input(token, sequence, slot))
-            && self.control_action(usize::from(slot)).is_some()
+            && self.control_action(usize::from(slot), false).is_some()
     }
 
     pub(in crate::inventory_menu) fn presentation_action(
@@ -374,20 +374,24 @@ impl ManagedScreen {
         if player.is_spectator() || !self.can_use(player) {
             return None;
         }
-        let callback = Arc::clone(self.control_action(usize::from(slot))?);
-        Some(Arc::new(move |player| callback(player, false)))
+        self.control_action(usize::from(slot), false)
     }
 
-    fn control_action(&self, index: usize) -> Option<&super::super::ControlAction> {
+    fn control_action(&self, index: usize, quick_move: bool) -> Option<MenuAction> {
         let (_, callback) = self.actions.iter().find(|(slot, _)| *slot == index)?;
         let empty = lock(&self.inner.behaviour.cursor_stack).is_empty();
-        self.presentation
-            .as_ref()
-            .map_or_else(
-                || empty || self.cursor_actions & (1 << index) != 0,
-                |presentation| presentation.permits_control(index, empty),
-            )
-            .then_some(callback)
+        let result = self.result_actions & (1 << index) != 0;
+        let allowed = result
+            || !quick_move
+                && self.presentation.as_ref().map_or_else(
+                    || empty || self.cursor_actions & (1 << index) != 0,
+                    |presentation| presentation.permits_control(index, empty),
+                );
+        allowed.then(|| {
+            let callback = Arc::clone(callback);
+            let action: MenuAction = Arc::new(move |player| callback(player, quick_move));
+            action
+        })
     }
 
     pub(super) fn is_view_of(&self, view: &View) -> bool {
@@ -660,16 +664,13 @@ impl ScreenHandler for ManagedScreen {
             return;
         }
         if let Ok(index) = usize::try_from(slot)
-            && let Some((_, callback)) = self.actions.iter().find(|(slot, _)| *slot == index)
+            && self.actions.iter().any(|(slot, _)| *slot == index)
         {
-            let quick_move = matches!(action, SlotActionType::QuickMove);
-            let result = self.result_actions & (1 << index) != 0;
             if button == 0
-                && (matches!(action, SlotActionType::Pickup) || result && quick_move)
-                && (result || self.control_action(index).is_some())
+                && matches!(action, SlotActionType::Pickup | SlotActionType::QuickMove)
             {
-                let callback = Arc::clone(callback);
-                self.pending_action = Some(Arc::new(move |player| callback(player, quick_move)));
+                self.pending_action =
+                    self.control_action(index, action == SlotActionType::QuickMove);
             }
             return;
         }

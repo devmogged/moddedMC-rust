@@ -159,6 +159,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::content::ARROW_AMMO).cast()
         }
         (abi::BLOCK_WORLD, 1) => ptr::from_ref(&crate::content::WORLD).cast(),
+        (abi::ARCHIVED_CELL_TRANSITION, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::ARCHIVED_CELL_TRANSITION).cast()
+        }
         (abi::MULTI_ENTITY_CAS, 1) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS).cast()
         }
@@ -181,6 +184,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MIXED_ITEM_TRANSFER, 2) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V2).cast()
+        }
+        (abi::MIXED_FLUID_TRANSFER, 2) => {
+            ptr::from_ref(&crate::fluid_world::FLUID_PROVIDER_PLANS).cast()
         }
         (abi::MIXED_FLUID_TRANSFER, 1) => {
             ptr::from_ref(&crate::fluid_world::MIXED_FLUID_TRANSFER).cast()
@@ -276,6 +282,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ITEM_TRANSFER_HOOKS, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSFER_HOOKS).cast()
         }
+        (abi::ITEM_CUSTODY_AUDIT, 1) => ptr::from_ref(&crate::item_custody::TABLE).cast(),
         (abi::ARCHIVE_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER).cast()
         }
@@ -287,6 +294,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::ARCHIVE_ITEM_TRANSFER, 4) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V4).cast()
+        }
+        (abi::ARCHIVE_ITEM_TRANSFER, 6) => {
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V6).cast()
         }
         (abi::ARCHIVE_ITEM_TRANSFER, 5) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V6.base).cast()
@@ -321,6 +331,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
 
         (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
         (abi::CLIENT_PRESENTATION, 1) => ptr::from_ref(&crate::client_presentation::TABLE).cast(),
+        (abi::NATIVE_SCREEN_TEXT, 1) => {
+            ptr::from_ref(&crate::inventory_menu::NATIVE_SCREEN_TEXT).cast()
+        }
         (abi::NATIVE_SCREEN, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::TABLE).cast()
         }
@@ -350,6 +363,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::PLAYER_DAMAGE, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_damage::PLAYER_DAMAGE).cast()
+        }
+        (abi::INVENTORY_MENU_EXPERIENCE, 1) => {
+            ptr::from_ref(&crate::saved_data::MENU_EXPERIENCE).cast()
         }
         (abi::INVENTORY_MENU, 1) => {
             native::request_pre_world();

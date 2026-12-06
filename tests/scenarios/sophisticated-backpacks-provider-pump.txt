@@ -1,0 +1,58 @@
+# Drain a foreign block provider into a carried backpack and withdraw it after restart.
+mods target\mods\sophisticated-backpacks.mmc target\mods\sophisticated-storage.mmc
+start
+expect sophisticated_backpacks ready
+await 15 moddedmc: loaded sophisticated-storage
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1024.5 101 1026.5
+cmd forceload add 1025 1026
+await-cmd 30 ^Test passed && execute if loaded 1025 100 1026
+cmd fill 1022 100 1022 1028 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1028 105 1029 minecraft:air
+cmd setblock 1025 100 1026 sophisticatedstorage:tank[facing=north]
+await-cmd 10 ^Test passed && execute if block 1025 100 1026 sophisticatedstorage:tank
+cmd data merge block 1025 100 1026 {tankFluid:{id:"minecraft:water",amount:1000}}
+await-cmd 8 ^Test passed && execute if data block 1025 100 1026 {tankFluid:{id:"minecraft:water",amount:1000}}
+cmd tp tester 1024.5 101 1026.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:tank_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:pump_upgrade
+cmd item replace entity tester hotbar.3 with minecraft:bucket
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+wait 1
+bot inventory-click 83 shift-left
+wait 1
+bot inventory-close
+await-cmd 12 ^Found no elements matching tankFluid$ && data get block 1025 100 1026 tankFluid
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Found no elements matching tankFluid$ && data get block 1025 100 1026 tankFluid
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 10 left
+wait 1
+bot inventory-click 84 left
+wait 1
+bot inventory-click 13 left
+wait 1
+bot inventory-click 84 left
+wait 1
+bot inventory-close
+await-cmd 8 Found 1 matching item && clear tester minecraft:water_bucket 0
+bot quit
+stop
