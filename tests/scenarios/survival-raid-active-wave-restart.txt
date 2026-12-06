@@ -33,7 +33,9 @@ bot expect slot 36 minecraft:ominous_bottle 1
 bot use-item main
 await-cmd 60 ^\[bot\] chat: .*Raid Omen applied$ && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:raid_omen"}]}] run tellraw survivor {"text":"Raid Omen applied"}
 await-cmd 15 No items were found && clear survivor minecraft:ominous_bottle 0
-cmd tick sprint 1000
+# Stop world ticks at the end of the omen and wave countdowns.
+cmd tick freeze
+cmd tick sprint 900
 await 450 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 # A fresh world allocates raid 1. The pre-fix pillagers spawned without RaidId.
 await-cmd 30 ^\[bot\] chat: .*Live raid wave 1 spawned$ && execute if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1}] run tellraw survivor {"text":"Live raid wave 1 spawned"}
@@ -42,6 +44,8 @@ cmd scoreboard players set @e[nbt={RaidId:1,Wave:1}] raid_recovery 1
 cmd execute as @e[nbt={RaidId:1,Wave:1}] run scoreboard players add #before raid_recovery 1
 await-cmd 15 #before has [4-6] raid_recovery$ && scoreboard players get #before raid_recovery
 # Easy adds up to two 24-health raiders to the four base members.
+cmd tick sprint 1
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 bot cmd raid check
 await 15 ^\[bot\] chat: .*Num groups spawned: 1 Raid omen level: 1 (Num mobs: 4 Raid health: 96 / 96|Num mobs: 5 Raid health: 120 / 120|Num mobs: 6 Raid health: 144 / 144)$
 cmd save-all flush
@@ -50,10 +54,13 @@ bot quit
 stop
 
 start
+cmd tick freeze
 botstart survivor
 await 30 ^\[bot\] joined as survivor
 bot physics manual
 await-cmd 120 ^\[bot\] chat: .*Original raid wave loaded$ && execute if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1}] run tellraw survivor {"text":"Original raid wave loaded"}
+cmd tick sprint 1
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 bot cmd raid check
 await 15 ^\[bot\] chat: .*Num groups spawned: 1 Raid omen level: 1 (Num mobs: 4 Raid health: 96 / 96|Num mobs: 5 Raid health: 120 / 120|Num mobs: 6 Raid health: 144 / 144)$
 # Non-player scoreboard holders are UUIDs. Original holders were marked 1, so
@@ -71,7 +78,8 @@ await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 bot cmd raid check
 await 15 ^\[bot\] chat: .*Num groups spawned: 1 Raid omen level: 1 (Num mobs: 3 Raid health: 72 / 96|Num mobs: 4 Raid health: 96 / 120|Num mobs: 5 Raid health: 120 / 144)$
 cmd execute as @e[nbt={RaidId:1,Wave:1}] run damage @s 100 minecraft:player_attack by survivor
-cmd tick sprint 340
+cmd tick sprint 325
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 await-cmd 180 ^\[bot\] chat: .*Raid advanced to wave 2$ && execute unless entity @e[nbt={RaidId:1,Wave:1}] if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:2}] run tellraw survivor {"text":"Raid advanced to wave 2"}
 bot cmd raid check
 await 15 ^\[bot\] chat: .*Num groups spawned: 2 Raid omen level: 1 (Num mobs: 5 Raid health: 120 / 120|Num mobs: 6 Raid health: 144 / 144|Num mobs: 7 Raid health: 168 / 168)$
