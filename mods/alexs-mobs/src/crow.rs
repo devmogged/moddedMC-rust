@@ -9,10 +9,134 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, World},
-    entities::Entity,
+    entities::{self, Entity, EntityChange, EntityView},
     interaction::{UseMob, UseResult},
     mob_ai, mobs, stacks, tags,
 };
+
+const FOLLOW: &str = "alexsmobs:crow_follow";
+
+fn orbit_position(owner: [f64; 3], tick: u8, radius: f64, clockwise: bool) -> [f64; 3] {
+    let offset = if clockwise { -8. } else { 8. } * f64::from(tick);
+    let (sin, cos) = offset.to_radians().sin_cos();
+    [owner[0] + radius * sin, owner[1], owner[2] + radius * cos]
+}
+
+fn fly_toward(mob: Entity<'_>, view: EntityView, target: [f64; 3], speed: f64) {
+    let distance = items::distance(view.position, target);
+    let mean_size = mob.body().map_or(0.5, |body| {
+        (0..3).map(|i| body.max[i] - body.min[i]).sum::<f64>() / 3.
+    });
+    if distance < mean_size || distance == 0. {
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion: view.motion.map(|component| component * 0.5),
+            ..Default::default()
+        });
+    } else {
+        let motion = std::array::from_fn(|i| {
+            view.motion[i] + (target[i] - view.position[i]) * speed * 0.7 * 0.05 / distance
+        });
+        let yaw = -motion[0].atan2(motion[2]).to_degrees() as f32;
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION | entities::SET_YAW | entities::SET_BODY_YAW,
+            motion,
+            yaw,
+            body_yaw: yaw,
+            ..Default::default()
+        });
+    }
+}
+
+fn follow_owner(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &Held) -> bool {
+    let (Ok(m), Ok(es), Ok(ai), Some(owner)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        state.owner,
+    ) else {
+        return false;
+    };
+    if mob.vehicle().is_some() || ai.target(mob).is_some() || m.is_in_love(mob) == Some(true) {
+        return false;
+    }
+    let Some(owner_id) = m.by_uuid(world, &owner) else {
+        return false;
+    };
+    es.with_entity(world, owner_id, |owner| {
+        let Some(view_owner) = owner.view() else {
+            return false;
+        };
+        if m.game_mode(owner) == Some(3) || owner.flags() & entities::ENTITY_ALIVE == 0 {
+            return false;
+        }
+        let saved = mob.data(FOLLOW);
+        let distance = items::distance(view.position, view_owner.position);
+        if saved.as_ref().is_none_or(Vec::is_empty) && distance < 4. {
+            return false;
+        }
+        let [phase, radius, clockwise] = saved
+            .and_then(|bytes| <[u8; 3]>::try_from(bytes).ok())
+            .unwrap_or_else(|| [0, random(200) as u8, random(2) as u8]);
+        let eye = owner.eye_height().unwrap_or(1.62) + 0.2;
+        let mut target = view_owner.position;
+        let speed = if distance >= 12. {
+            if phase.is_multiple_of(10) {
+                try_follow_teleport(world, mob, view_owner.position, es);
+            }
+            1.
+        } else {
+            let point =
+                orbit_position(target, phase, 1. + f64::from(radius) * 0.01, clockwise != 0);
+            let block = Pos {
+                x: point[0].floor() as i32,
+                y: point[1].floor() as i32,
+                z: point[2].floor() as i32,
+            };
+            if world.block_solid(block) == Some(false) {
+                target = point;
+            }
+            0.7
+        };
+        target[1] += eye;
+        let mut owner_eye = view_owner.position;
+        owner_eye[1] += eye;
+        ai.stop(mob);
+        ai.look_at(mob, owner_eye);
+        m.set_no_gravity(mob, true);
+        fly_toward(mob, mob.view().unwrap_or(view), target, speed);
+        mob.set_data(FOLLOW, &[phase.wrapping_add(1) % 90, radius, clockwise]);
+        true
+    })
+    .unwrap_or(false)
+}
+
+fn try_follow_teleport(
+    world: World<'_>,
+    mob: Entity<'_>,
+    owner: [f64; 3],
+    entities: entities::Entities,
+) {
+    for _ in 0..10 {
+        let point = [
+            owner[0].floor() + random(7) as f64 - 2.5,
+            owner[1].floor() + random(3) as f64 - 1.,
+            owner[2].floor() + random(7) as f64 - 2.5,
+        ];
+        if (point[0] - owner[0]).abs() < 2. && (point[2] - owner[2]).abs() < 2. {
+            continue;
+        }
+        let floor = Pos {
+            x: point[0].floor() as i32,
+            y: point[1] as i32 - 1,
+            z: point[2].floor() as i32,
+        };
+        if world.face_sturdy(floor, 1) && entities.mob_spawn_clear(world, CROW, point) {
+            mob.set_position(point);
+            return;
+        }
+    }
+}
 
 fn food_with(
     stack: &[u8],
@@ -95,12 +219,14 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let owned = s.owner.is_some();
+    let mut flying = false;
     if s.rest == 2 {
         ai.stop(mob);
-    } else if (s.stack.is_empty()
-        && items::pickup_stack(world, mob, &mut s, 16., 1., |b| may_pick_up(owned, b)))
-        || (s.rest == 1 && items::follow(world, mob, s.owner, 4.))
+    } else if s.stack.is_empty()
+        && items::pickup_stack(world, mob, &mut s, 16., 1., |b| may_pick_up(owned, b))
     {
+    } else if s.rest == 1 && follow_owner(world, mob, view, &s) {
+        flying = true;
     } else if s.rest == 3
         && let Some(p) = s.perch
     {
@@ -121,8 +247,19 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             1.,
         );
     }
+    if !flying && mob.data(FOLLOW).is_some_and(|saved| !saved.is_empty()) {
+        mob.set_data(FOLLOW, &[]);
+        mobs.set_no_gravity(mob, false);
+    }
     if let Ok(p) = mobs::require_presentation() {
-        p.set(world, mob, if s.rest == 2 { "sitting" } else { "" }, "");
+        let pose = if s.rest == 2 {
+            "sitting"
+        } else if flying {
+            "flying"
+        } else {
+            ""
+        };
+        p.set(world, mob, pose, "");
     }
     s.save(mob);
 }
