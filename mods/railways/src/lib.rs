@@ -26,7 +26,10 @@ mod hardware;
 mod hinged_doors;
 mod ladders;
 mod materials;
+mod paint_fluid;
+mod painting;
 mod palettes;
+mod release_hardware;
 mod release_items;
 mod special_tracks;
 mod track_hardware;
@@ -76,6 +79,7 @@ impl Mod for Railways {
         resources.require_pack_item_filter()?;
         resources.require_packaged_mod_presence()?;
         release_items::start()?;
+        painting::start()?;
         carts::start()?;
         casing::require()?;
         conductor::start()?;
@@ -112,6 +116,7 @@ impl Mod for Railways {
             items::require_defaults().map_err(unavailable)?,
             interaction,
         )?;
+        paint_fluid::publish(registry)?;
         carts::register(registry)?;
         conductor::register(registry, interaction)?;
         let physics = block_physics::require().map_err(unavailable)?;
@@ -232,6 +237,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = painting::use_brush(context) {
+        return result;
+    }
     if let Some(result) = casing::use_block(context).or_else(|| copycat::use_block(context)) {
         return result;
     }

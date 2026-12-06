@@ -3217,6 +3217,8 @@ pub struct NativeMinecartsV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, Str, Str) -> i32,
     pub place: unsafe extern "C" fn(WorldRef, EntityRef, Pos, Str, Str) -> bool,
+    /// Opt in to the displayed crafting table or jukebox's native interaction.
+    pub enable_block_use: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 /// Largest compound `EntitiesV1::set_data` accepts.

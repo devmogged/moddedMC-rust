@@ -424,7 +424,39 @@ pub fn use_item_on(
     if !context.creative {
         return BlockUseResult::TryEmptyHand;
     }
-    let fluid = match id.as_str() {
+    let item = Value::Compound(stack);
+    if super::item_fluid::supported(&item) {
+        let boiler = boilers.active(pos);
+        let changed = if boiler {
+            if let Some((fluid, _)) = super::item_fluid::drain(&item, u32::MAX)
+                && fluid.id == "minecraft:water"
+            {
+                boilers.receive(pos, fluid.amount);
+            }
+            false
+        } else if let Some((fluid, _)) =
+            super::item_fluid::drain(&item, tank.capacity() - tank.amount())
+            && tank.fill(&fluid, true) == fluid.amount
+        {
+            tank.fill(&fluid, false) == fluid.amount
+        } else if let Some((amount, _)) = tank
+            .fluid()
+            .and_then(|fluid| super::item_fluid::fill(&item, fluid))
+        {
+            tank.drain_any(amount, false).is_some()
+        } else {
+            false
+        };
+        return if changed && !save(world, pos, &tank) {
+            BlockUseResult::Fail
+        } else {
+            BlockUseResult::Success
+        };
+    }
+    let Some(id) = crate::processing_recipes::item_id(&item) else {
+        return BlockUseResult::TryEmptyHand;
+    };
+    let fluid = match id {
         "minecraft:water_bucket" => "minecraft:water",
         "minecraft:lava_bucket" => "minecraft:lava",
         "minecraft:bucket" => "",
@@ -476,18 +508,22 @@ fn exchange_creative(
     let (next, output) = if let Some((fluid, output)) = emptied {
         (Some(fluid), output)
     } else if let Some(fluid) = tank.fluid()
-        && let Some((amount, output)) = super::spout::filled_container(id, fluid).or_else(|| {
-            if id != "minecraft:bucket" {
-                return None;
-            }
-            let bucket = registry?.by_fluid(&fluid.id)?;
-            Some((BUCKET, fastnbt::nbt!({"id": bucket.bucket, "count": 1})))
-        })
+        && let Some((amount, output)) = super::item_fluid::fill(&stack, fluid)
+            .or_else(|| super::spout::filled_container(id, fluid))
+            .or_else(|| {
+                if id != "minecraft:bucket" {
+                    return None;
+                }
+                let bucket = registry?.by_fluid(&fluid.id)?;
+                Some((BUCKET, fastnbt::nbt!({"id": bucket.bucket, "count": 1})))
+            })
         && fluid.amount >= amount
     {
         (None, output)
     } else {
-        return if matches!(id, "minecraft:bucket" | "minecraft:glass_bottle") {
+        return if super::item_fluid::supported(&stack)
+            || matches!(id, "minecraft:bucket" | "minecraft:glass_bottle")
+        {
             BlockUseResult::Success
         } else {
             BlockUseResult::TryEmptyHand

@@ -1,1 +1,1 @@
-{"replace":false,"values":[{"id":"#c:workbench","required":false},{"id":"#forge:workbench","required":false}]}
+{"replace":false,"values":["minecraft:crafting_table",{"id":"#c:workbench","required":false},{"id":"#forge:workbench","required":false}]}

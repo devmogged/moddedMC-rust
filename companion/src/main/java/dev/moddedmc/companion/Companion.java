@@ -57,6 +57,7 @@ public final class Companion implements ClientModInitializer {
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
         private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
+        private volatile DisplayVisibility displayVisibility = DisplayVisibility.EMPTY;
         private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
         private volatile Map<Integer, MultiblockChestResources<SpriteId>> chestMaterials = Map.of();
         private volatile Set<BlockState> largeLogicalCollisionCarriers = Set.of();
@@ -340,6 +341,7 @@ public final class Companion implements ClientModInitializer {
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
         current.blockSounds = BlockSoundProfiles.load(local);
+        current.displayVisibility = DisplayVisibility.load(local);
         current.logicalShapes = LogicalBlockShapes.load(local);
         current.chestMaterials = ChestMaterials.load(local);
         current.largeLogicalCollisionCarriers = LogicalBlockShapes.largeCollisionCarriers(current.logicalShapes);
@@ -354,6 +356,11 @@ public final class Companion implements ClientModInitializer {
     public static net.minecraft.world.level.block.SoundType blockSound(BlockState state) {
         var current = session;
         return current == null ? null : current.blockSounds.states().get(state);
+    }
+
+    public static boolean hidesDisplay(ItemStack stack) {
+        var current = session;
+        return current != null && current.displayVisibility.hidden(stack);
     }
 
     public static net.minecraft.world.level.block.SoundType blockSound(BlockState state, net.minecraft.core.BlockPos pos) {

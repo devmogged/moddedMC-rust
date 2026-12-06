@@ -212,7 +212,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2 | `on_summon`, `set_presentation` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1 | `withdraw` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update`, `available`, `context` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
@@ -709,7 +709,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | `moddedmc:multi_entity_cas` v1 appended | `compare_archive(world, entities, count, archive)` | Same cell comparison, plus one registered saved-data archive's exact persisted preimage (including absence) and changed replacement in the same journal decision. Unchanged cells are guards. The caller must not separately write the committed archive or cell replacements. Use `multi_entity_cas::require_archive()` and `MultiEntityArchiveCas::compare_archive`. |
 | `moddedmc:multi_entity_cas` v2 | `compare_player(world, player, slots, slot_count, entities, count, archive)` | Preserves the v1 table prefix and adds direct settlement outside a managed menu: 1–41 distinct physical player slots (including equipment), 1–8 distinct loaded registered content cells, and an optional exact persisted archive. The cursor and selected slot are unchanged. The player must be live in the same world; stale images, duplicate slots/cells, contention or an active external checkpoint reject before committing. Use `multi_entity_cas::require_player()` and `MultiEntityPlayerCas::compare_player`. The caller accounts for all item components and quantities in opaque cell/archive data. A committed but incomplete decision is recovered before admission. |
 | `moddedmc:multi_entity_cas` v2 appended | `place_player(world, player, slots, slot_count, cells, count, archive)` | Journal exact physical player slots and 1-8 distinct loaded cells together with an optional persisted archive. Each cell must have a vanilla replaceable preimage without a block entity and a registered custom replacement state with its complete entity image when required. The caller chooses the placement and validates its gameplay conditions before submitting the exact plan. Rejects stale slots or cells. Require `multi_entity_cas::require_player_placement()` and use `MultiCellPlayerPlacement::place`. |
-| | `replace_player(world, player, slots, slot_count, cells, count, archive)` | Journal exact physical player slots and 1-8 distinct existing custom block entities together with an optional persisted archive. Each cell compares its original state, live incarnation and complete NBT, then installs a different registered custom state and its complete entity image if required. State changes publish only after the single durable decision. Require `multi_entity_cas::require_player_replacement()` and use `MultiCellPlayerReplacement::replace`. |
+| | `replace_player(world, player, slots, slot_count, cells, count, archive)` | Journal exact physical player slots and 1-8 distinct existing custom blocks together with an optional persisted archive. Each cell compares its original state and, when present, live incarnation and complete NBT. Use incarnation zero and empty NBT for an entityless source. State changes publish only after the single durable decision. Require `multi_entity_cas::require_player_replacement()` and use `MultiCellPlayerReplacement::replace`. |
 | | `compare_replace_content_entity_archive(world, cell, archive)` | Byte 512. Durable no-drop replacement/removal of a loaded custom block entity and its block state together with a registered saved-data archive. Requires an exact state, incarnation, complete saved NBT and persisted archive preimage; both images must change. The destination must differ from the source and support either complete custom entity NBT at the same coordinates or no entity with empty replacement NBT. Rejects stale or unavailable participants and nested external checkpoints. A committed pending decision requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityReplacementArchiveTransaction`; use `World::compare_replace_entity_archive`. |
 | | `write_entity_archive(world, pos, nbt, archive)` | Byte 520. Durably replace raw custom block entity NBT (64 KiB limit, keeping its registered id and position) and a registered saved-data archive in one journal decision. Requires a loaded live custom entity and a durable archive preimage; both images must change. Use during a serial world tick, since the raw write does not compare an earlier cell read. False means no decision committed; a committed failure requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityArchiveWrite`; SDK `World::set_entity_archive`. Legacy `write_entity` stays live-only. |
 | | `has_named_structure_piece_at(world, pos, structure)` | Byte 528. Query actual generated piece bounds for a single registered vanilla or datapack structure ID. Returns 1 inside, 0 outside, -1 for unknown structure, invalid world or unloaded/out-of-height position. Does not load chunks. Require `WorldExtension::NamedStructurePieces`; SDK returns `Option<bool>`. |
@@ -2462,6 +2462,19 @@ with `Minecarts::place`, passing the saved item stack whose ID matches the varia
 The native cart handles rail motion, displays the registered block and saves both
 the display and logical variant across restarts. Debit a placing item after the
 host returns success.
+
+`Minecarts::enable_block_use` opts a staged cart into its displayed crafting
+table or jukebox interaction. The crafting grid uses the native screen and
+recipe manager. Jukebox variants retain the disc stack in the vehicle's saved
+data and play entity-bound record audio. Require the appended field with
+`Minecarts::require_block_use` before registration.
+
+### Held-item visibility for static blocks
+
+An `.mmc` can declare `assets/<namespace>/moddedmc/held_item_visibility.json`.
+Map block paths in that namespace to arrays of item IDs. The host renders those
+states with static displays. The companion submits their geometry while the
+viewer holds a listed item in either hand.
 
 ## Persistent nonliving actors (`moddedmc:native_entities` v1)
 

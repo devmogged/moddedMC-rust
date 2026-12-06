@@ -24,36 +24,38 @@ const BLOCK: CollisionBox = CollisionBox {
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Bogey,
     CasingCollision,
     Decoration,
+    FullTank,
+    Handcar,
     TrackBuffer,
     Vent,
     WhistleFlag,
 }
 
-struct BlockDef {
-    id: &'static str,
-    name: &'static str,
-    item: Option<&'static str>,
-    kind: Kind,
-    states: &'static [Variant],
+pub(super) struct BlockDef {
+    pub(super) id: &'static str,
+    pub(super) name: &'static str,
+    pub(super) item: Option<&'static str>,
+    pub(super) kind: Kind,
+    pub(super) states: &'static [Variant],
 }
 
-struct ItemDef {
-    id: &'static str,
-    name: &'static str,
-    model: &'static str,
-    placement: Option<(&'static str, &'static str)>,
+pub(super) struct ItemDef {
+    pub(super) id: &'static str,
+    pub(super) name: &'static str,
+    pub(super) model: &'static str,
+    pub(super) placement: Option<(&'static str, &'static str)>,
 }
 
-struct Variant {
-    properties: &'static str,
-    model: &'static str,
-    x: i16,
-    y: i16,
-    shape: &'static [CollisionBox],
+pub(super) struct Variant {
+    pub(super) properties: &'static str,
+    pub(super) model: &'static str,
+    pub(super) x: i16,
+    pub(super) y: i16,
+    pub(super) shape: &'static [CollisionBox],
 }
 
 impl Variant {
@@ -67,8 +69,8 @@ impl Variant {
             Kind::TrackBuffer | Kind::WhistleFlag => (Vec::new(), boxes),
             Kind::CasingCollision => (vec![BOTTOM_SLAB], Vec::new()),
             Kind::Bogey => (vec![BOGEY], vec![BOGEY]),
-            Kind::Vent => (vec![BLOCK], vec![BLOCK]),
-            Kind::Decoration => (boxes.clone(), boxes),
+            Kind::FullTank | Kind::Vent => (vec![BLOCK], vec![BLOCK]),
+            Kind::Decoration | Kind::Handcar => (boxes.clone(), boxes),
         }
     }
 
@@ -82,11 +84,11 @@ impl Variant {
 }
 
 fn rotate(mut shape: CollisionBox, x: i16, y: i16) -> CollisionBox {
-    if x == 180 {
+    for _ in 0..(x.rem_euclid(360) / 90) {
         let [min_x, min_y, min_z] = shape.min;
         let [max_x, max_y, max_z] = shape.max;
-        shape.min = [min_x, 1.0 - max_y, 1.0 - max_z];
-        shape.max = [max_x, 1.0 - min_y, 1.0 - min_z];
+        shape.min = [min_x, min_z, 1.0 - max_y];
+        shape.max = [max_x, max_z, 1.0 - min_y];
     }
     for _ in 0..(y.rem_euclid(360) / 90) {
         let [min_x, min_y, min_z] = shape.min;
@@ -103,7 +105,7 @@ pub(super) fn register(
     items: Items,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    for entry in catalog::ITEMS {
+    for entry in catalog::ITEMS.iter().chain(super::release_hardware::ITEMS) {
         if matches!(
             entry.id,
             "railways:conductor_whistle" | "railways:copycat_headstock" | "railways:link_and_pin"
@@ -121,7 +123,11 @@ pub(super) fn register(
         })?;
     }
 
-    for block in catalog::BLOCKS {
+    for (block, original_item_model) in catalog::BLOCKS.iter().map(|block| (block, false)).chain(
+        super::release_hardware::BLOCKS
+            .iter()
+            .map(|block| (block, true)),
+    ) {
         let path = block
             .id
             .strip_prefix("railways:")
@@ -142,6 +148,11 @@ pub(super) fn register(
             .collect::<Vec<_>>();
         let has_block_item =
             block.item == Some(block.id) || block.id == "railways:conductor_whistle";
+        let item_model = if original_item_model {
+            format!("railways:item/{path}")
+        } else {
+            format!("railways:item/hardware/{path}")
+        };
         content
             .add_block(
                 registry,
@@ -153,7 +164,7 @@ pub(super) fn register(
                     } else {
                         ""
                     },
-                    item_model: &format!("railways:item/hardware/{path}"),
+                    item_model: &item_model,
                     states: &states,
                 },
                 has_block_item.then_some(super::palettes::place),
@@ -198,6 +209,8 @@ pub(super) fn register(
             Kind::TrackBuffer => (3.0, 6.0, false, "minecraft:netherite_block"),
             Kind::Bogey => (3.0, 6.0, false, "minecraft:iron_block"),
             Kind::Decoration | Kind::Vent => (3.0, 6.0, false, "minecraft:copper_block"),
+            Kind::FullTank => (3.0, 6.0, true, "minecraft:netherite_block"),
+            Kind::Handcar => (2.0, 3.0, false, "minecraft:oak_planks"),
         };
         physics.set(registry, block.id, hardness, resistance, needs_tool, sound)?;
         for variant in block.states {
@@ -308,16 +321,32 @@ pub(super) fn cycle_bogey(context: &UseBlock<'_>) -> Option<BlockUseResult> {
 }
 
 fn block_definition(id: &str) -> Option<&'static BlockDef> {
-    catalog::BLOCKS.iter().find(|block| block.id == id)
+    catalog::BLOCKS
+        .iter()
+        .chain(super::release_hardware::BLOCKS)
+        .find(|block| block.id == id)
 }
 
 pub(super) fn place(args: &Placement<'_>, content: Content, id: &str) -> Option<u32> {
     let block = block_definition(id)?;
-    let face = facing(args.face ^ 1, args.yaw)?;
+    let face = if matches!(
+        id,
+        "railways:portable_fuel_interface" | "railways:smokestack_diesel"
+    ) {
+        FACES.get(usize::from(args.face ^ 1)).copied()?
+    } else {
+        facing(args.face ^ 1, args.yaw)?
+    };
+    let axis = if matches!(face, "east" | "west") {
+        "x"
+    } else {
+        "z"
+    };
     let wet = waterlogged(args.world, args.position);
     let state = block.states.iter().find(|variant| {
         let props = variant.properties;
         property(props, "facing").is_none_or(|value| value == face)
+            && property(props, "axis").is_none_or(|value| value == axis)
             && property(props, "waterlogged").is_none_or(|value| value == wet)
             && property(props, "conductor_visible").is_none_or(|value| value == "true")
     })?;
@@ -392,7 +421,15 @@ fn item_placement(context: &mut UseOnBlock<'_>, id: &str, style: &str) -> Option
     };
     let variant = block.states.iter().find(|variant| {
         let props = variant.properties;
-        property(props, "facing") == Some(face)
+        property(props, "facing").is_none_or(|value| value == face)
+            && property(props, "axis").is_none_or(|value| {
+                value
+                    == if matches!(face, "east" | "west") {
+                        "x"
+                    } else {
+                        "z"
+                    }
+            })
             && property(props, "style") == Some(style)
             && property(props, "waterlogged").is_none_or(|value| value == wet)
             && property(props, "upside_down").is_none_or(|value| value == upside)
@@ -485,6 +522,7 @@ pub(super) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     }
     catalog::ITEMS
         .iter()
+        .chain(super::release_hardware::ITEMS)
         .find(|item| item.id == context.item)
         .and_then(|item| item.placement)
         .map_or(UseResult::Pass, |(id, style)| {
