@@ -1,4 +1,4 @@
-# Release parity fixture. Both Soul Candle assertions require the native candle hook opt-outs.
+# Legendary Monsters 2.2.4 Soul Candle extinguishing with vanilla candle controls.
 mods target/mods/legendary-monsters.mmc
 start
 expect registered content block legendary_monsters:soul_candle \(16 states\)
@@ -32,9 +32,16 @@ cmd item replace entity chandler hotbar.0 with minecraft:wind_charge
 await-cmd 5 candle-gust-ready && execute if block 1025 105 1026 minecraft:candle[lit=true] if block 1026 105 1026 legendary_monsters:soul_candle[lit=true] if data entity chandler Inventory[{Slot:0b,id:"minecraft:wind_charge",count:1}] run say candle-gust-ready
 bot look 0 45
 bot use-item main
-await 8 \[bot\] sound: entity\.wind_charge\.wind_burst
+await 5 \[bot\] did: use-item main
 await-cmd 5 vanilla-candle-gust-extinguishes && execute if block 1025 105 1026 minecraft:candle[lit=false] unless data entity chandler Inventory[{Slot:0b}] run say vanilla-candle-gust-extinguishes
 await-cmd 5 soul-candle-gust-keeps-lit && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=1,lit=true,waterlogged=false] run say soul-candle-gust-keeps-lit
+
+cmd tp chandler 1026.0 105 1024.5 0 45
+await 10 \[bot\] teleported to .*1026.*1024\.5
+cmd item replace entity chandler hotbar.0 with minecraft:water_bucket
+await-cmd 5 candle-bucket-ready && execute if block 1026 105 1026 legendary_monsters:soul_candle[lit=true,waterlogged=false] if data entity chandler Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] run say candle-bucket-ready
+bot use 1026 105 1026 up main 0.5 0.625 0.5
+await-cmd 5 soul-candle-water-extinguishes && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=1,lit=false,waterlogged=true] if data entity chandler Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] run say soul-candle-water-extinguishes
 reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
 bot quit
 stop

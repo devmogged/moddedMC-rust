@@ -32,15 +32,14 @@ templates, models and bounds. `legendary-monsters-soul-candle.txt` covers
 survival crafting, stacking, flint and steel, bucket extinguishing, wet
 ignition refusal, loot and a graceful restart. Runtime coverage is pending.
 
-The landed `minecraft:candles` hook also extinguishes by empty hand and wind
-charge. The released class defines the legacy `use` signature while NeoForge
-1.21.1 dispatches through `useItemOn` and `useWithoutItem`. The released class
-also inherits its explosion handling from `Block`. Matching those two cases
-requires independent controls in the candle hook that preserve waterlogging and
-burning-projectile ignition. `legendary-monsters-soul-candle-extinguish-parity.txt`
-checks the expected release outcomes with vanilla candle controls and will
-fail those two parity assertions on the current hook. The cyan candle models
-are vanilla baselines. The companion fixture `tests/client/legendary-monsters-soul-candle.txt`
+The released class defines the legacy `use` signature while NeoForge 1.21.1
+dispatches through `useItemOn` and `useWithoutItem`. It inherits its explosion
+handling from `Block`. On a host that supports the candle opt-out tags, the
+Soul Candle stays lit through empty-hand use and wind-charge gusts.
+`legendary-monsters-soul-candle-extinguish-parity.txt` checks both cases with
+vanilla candle controls and verifies that water still puts out the Soul
+Candle. Runtime coverage is pending. The cyan candle models are vanilla
+baselines. The companion fixture `tests/client/legendary-monsters-soul-candle.txt`
 covers model resolution and selection geometry. The release's blue flame,
 wick smoke placement and ambient sound remain pending client work.
 
