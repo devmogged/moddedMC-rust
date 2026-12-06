@@ -29,13 +29,14 @@ Every named interface the server offers mods today, with the calls in each. [doc
 <summary>Show all interfaces</summary>
 
 <!-- interface-index:start -->
-116 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+117 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
+| [moddedmc:actor_rider_transaction](docs/MOD-ABI.md#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](docs/MOD-ABI.md#moddedmcarchive_drops) | v1, v2 | `discard` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |

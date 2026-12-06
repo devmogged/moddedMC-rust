@@ -126,6 +126,29 @@ fn layout(state: &Recruit) -> [u8; 9] {
     layout
 }
 
+pub(crate) fn spend_supply(state: &mut Recruit, matches: impl Fn(&[u8]) -> bool) -> Option<String> {
+    let index = state
+        .spare_equipment
+        .iter()
+        .position(|stack| matches(stack))?;
+    let stack = state.spare_equipment.get(index)?;
+    let id = crate::model::item_id(stack)?;
+    let count = crate::model::stack_count(stack)?;
+    if count > 1 {
+        state.spare_equipment[index] = crate::model::with_stack_count(stack, count - 1)?;
+    } else {
+        if state.reserve_layout.is_some() {
+            let mut layout = layout(state);
+            if let Some(slot) = layout.iter_mut().filter(|slot| **slot == 2).nth(index) {
+                *slot = 0;
+            }
+            state.reserve_layout = Some(layout);
+        }
+        state.spare_equipment.remove(index);
+    }
+    Some(id)
+}
+
 fn slots(state: &Recruit) -> Vec<Option<Vec<u8>>> {
     let mut result = Vec::from(state.equipment.clone());
     let (mut food, mut other) = (state.food_reserve.iter(), state.spare_equipment.iter());

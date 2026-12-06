@@ -106,11 +106,12 @@ cost is 64 and its initial equipment follows the shieldman table.
   time in three. Wander-mode charges require clear space at the target,
   and nomad circles use the target's elevation. Charges knock back eligible
   enemies and clear leaves at a stalled mount's feet when mob griefing and
-  territory permissions allow it. With the Siege Weapons package installed, owned
+  territory permissions allow it. With the Siege Weapons package installed,
   siege engineers can mount their owner's catapult or ballista, drive toward
   movement orders, crank the weapon and fire a loaded round at an eligible
-  target or strategic-fire position. Engineers do not yet transfer ammunition
-  or repair supplies into the machine.
+  target or strategic-fire position. The mounted engineer can reload a drawn
+  weapon and repair a damaged machine with an iron nugget and a plank.
+  Each supply debit and machine update share the persisted seat root.
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
   source default emerald hire prices; versioned binary record (`RC\x06`,
@@ -332,7 +333,8 @@ The focused bed and arrow scenarios passed on the server built from
    Bows recover exactly one consumed arrow, including its components.
    Full weapon-stack enchantment and native impact effects still need a
    controlled spawn with complete ammunition and firing-weapon context. Exact
-   charge momentum and autonomous siege ammunition and repairs remain open.
+   charge momentum remains open. A mounted engineer can reload owned siege
+   weapons and repair them using supplies from the committed reserve.
 3. Player incoming damage and recruit combat enforce saved treaties and team
    permissions. Significant allowed hits can declare war. Vanilla village
    trades check the player's embargo against the merchant's scoreboard team.

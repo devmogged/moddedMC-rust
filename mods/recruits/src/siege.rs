@@ -6,8 +6,10 @@ use moddedmc_api::{
     },
     content::World,
     entities::{ENTITY_ALIVE, Entity},
-    native_entity,
-    services::siege_operator::{self, BALLISTA, CATAPULT, DRAW, LOADED, Machine},
+    native_entity::{self, PayloadEdit},
+    services::siege_operator::{
+        self, BALLISTA, CATAPULT, DRAW, LOADED, Machine, READY_FOR_AMMO, REPAIR,
+    },
 };
 
 use crate::{
@@ -62,35 +64,108 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
             }),
             _ => None,
         };
-        let keys =
-            if let Some(target) = fire.filter(|&target| in_range(machine.kind, origin, target)) {
-                if machine.kind == BALLISTA {
-                    ai.look_at(mob, target);
-                }
-                firing_keys(machine, origin, target)
-            } else {
-                let destination = state
-                    .move_target
-                    .map(|pos| pos.map(|coordinate| f64::from(coordinate) + 0.5))
-                    .or_else(|| match (state.order, state.target_order) {
-                        (Order::Protect, Some(TargetOrder::Protect(target))) => {
-                            let id = crate::MOBS.get()?.by_uuid(world, &target)?;
-                            entities
-                                .with_entity(world, id, |target| {
-                                    target.view().map(|view| view.position)
-                                })
-                                .flatten()
-                        }
-                        (Order::Follow | Order::Protect, _) => state
-                            .owner
-                            .and_then(|owner| crate::ai::owner_position(world, owner)),
-                        (Order::Hold | Order::HoldHere, _) => Some(state.anchor),
-                        _ => None,
-                    });
-                destination.map_or(0, |target| driving_keys(machine, origin, target))
-            };
+        let in_range = fire.filter(|&target| in_range(machine.kind, origin, target));
+        let repair_due = moddedmc_api::tick_count().is_multiple_of(40);
+        if repair_due || (machine.phase == READY_FOR_AMMO && in_range.is_some()) {
+            supply_machine(world, actor, mob, machine, repair_due, in_range.is_some());
+        }
+        let keys = if let Some(target) = in_range {
+            if machine.kind == BALLISTA {
+                ai.look_at(mob, target);
+            }
+            firing_keys(machine, origin, target)
+        } else {
+            let destination = state
+                .move_target
+                .map(|pos| pos.map(|coordinate| f64::from(coordinate) + 0.5))
+                .or_else(|| match (state.order, state.target_order) {
+                    (Order::Protect, Some(TargetOrder::Protect(target))) => {
+                        let id = crate::MOBS.get()?.by_uuid(world, &target)?;
+                        entities
+                            .with_entity(world, id, |target| {
+                                target.view().map(|view| view.position)
+                            })
+                            .flatten()
+                    }
+                    (Order::Follow | Order::Protect, _) => state
+                        .owner
+                        .and_then(|owner| crate::ai::owner_position(world, owner)),
+                    (Order::Hold | Order::HoldHere, _) => Some(state.anchor),
+                    _ => None,
+                });
+            destination.map_or(0, |target| driving_keys(machine, origin, target))
+        };
         let _ = controls.submit(actor, mob, keys);
     });
+}
+
+fn supply_machine(
+    world: World<'_>,
+    actor: Entity<'_>,
+    rider: Entity<'_>,
+    machine: Machine,
+    repair: bool,
+    enemy_in_range: bool,
+) {
+    let Some(expected) = crate::MOBS.get().and_then(|mobs| mobs.state(rider)) else {
+        return;
+    };
+    let Some(current) = Recruit::decode(&expected)
+        .filter(|state| state.class == Class::SiegeEngineer && state.owner == Some(machine.owner))
+    else {
+        return;
+    };
+    let apply = |material: &str, next: &Recruit| {
+        siege_operator::supply(
+            world,
+            actor,
+            rider,
+            machine.owner,
+            material,
+            PayloadEdit {
+                expected: &expected,
+                replacement: &next.encode(),
+            },
+        )
+    };
+    if repair {
+        let mut next = current.clone();
+        if let Ok(stacks) = moddedmc_api::stacks::require()
+            && crate::inventory::spend_supply(&mut next, |stack| {
+                crate::model::item_id(stack).as_deref() == Some(REPAIR)
+            })
+            .is_some()
+            && crate::inventory::spend_supply(&mut next, |stack| {
+                stacks.in_tag(stack, "minecraft:planks") == Some(true)
+            })
+            .is_some()
+            && apply(REPAIR, &next)
+        {
+            return;
+        }
+    }
+    if machine.phase == READY_FOR_AMMO && enemy_in_range {
+        let mut next = current;
+        if let Some(material) = crate::inventory::spend_supply(&mut next, |stack| {
+            crate::model::item_id(stack).is_some_and(|id| accepts_ammo(machine.kind, &id))
+        }) {
+            let _ = apply(&material, &next);
+        }
+    }
+}
+
+fn accepts_ammo(kind: u8, id: &str) -> bool {
+    match kind {
+        BALLISTA => id == "siegeweapons:ballista_projectile_item",
+        CATAPULT => matches!(
+            id,
+            "minecraft:cobblestone"
+                | "siegeweapons:cobble_cluster_item"
+                | "siegeweapons:fire_pot_item"
+                | "siegeweapons:explosion_pot_item"
+        ),
+        _ => false,
+    }
 }
 
 fn in_range(kind: u8, origin: [f64; 3], target: [f64; 3]) -> bool {

@@ -6108,6 +6108,15 @@ pub const MOB_HAND_TRANSACTION: &str = "moddedmc:mob_hand_transaction";
 
 pub const MOB_REPLACEMENT: &str = "moddedmc:mob_replacement";
 
+pub const ACTOR_RIDER_TRANSACTION: &str = "moddedmc:actor_rider_transaction";
+
+#[repr(C)]
+pub struct ActorRiderTransactionV1 {
+    pub size: usize,
+    /// Journal a native actor's payload and the opaque mob state of its only rider.
+    pub compare: unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, Str, Str, Str) -> bool,
+}
+
 #[repr(C)]
 pub struct JournaledMobSpawn {
     pub uuid: [u8; 16],

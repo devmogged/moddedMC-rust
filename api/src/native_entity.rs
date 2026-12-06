@@ -73,6 +73,39 @@ pub struct Leashes(&'static abi::ActorLeashesV1);
 #[derive(Clone, Copy)]
 pub struct Controls(&'static abi::ActorControlsV1);
 
+#[derive(Clone, Copy)]
+pub struct RiderTransaction(&'static abi::ActorRiderTransactionV1);
+
+pub fn require_rider_transaction() -> Result<RiderTransaction, InterfaceUnavailable> {
+    // SAFETY: the complete table is published under this interface name/version.
+    unsafe { require_interface(abi::ACTOR_RIDER_TRANSACTION, 1) }.map(RiderTransaction)
+}
+
+impl RiderTransaction {
+    /// Commit a native actor payload and its sole, directly mounted registered mob state.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        rider: Entity<'_>,
+        actor_data: PayloadEdit<'_>,
+        rider_data: PayloadEdit<'_>,
+    ) -> bool {
+        // SAFETY: the handles and exact preimage/replacement slices are borrowed for this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                actor.raw(),
+                rider.raw(),
+                abi::Str::new(actor_data.expected),
+                abi::Str::new(actor_data.replacement),
+                abi::Str::new(rider_data.expected),
+                abi::Str::new(rider_data.replacement),
+            )
+        }
+    }
+}
+
 pub fn require_controls() -> Result<Controls, InterfaceUnavailable> {
     // SAFETY: this is the registered actor controls table.
     unsafe { require_interface(abi::ACTOR_CONTROLS, 1) }.map(Controls)

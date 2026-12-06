@@ -208,6 +208,10 @@ impl Mod for SiegeWeapons {
         apis.lifecycle.on_config_reload(registry, config::reload)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
         moddedmc_api::services::siege_operator::publish(registry, inspect_operator_machine)?;
+        moddedmc_api::services::siege_operator::publish_supplies(
+            registry,
+            vehicle_interactions::supply_operator,
+        )?;
         apis.actors
             .on_damage(registry, vehicle_interactions::damage_vehicle)?;
         apis.interaction

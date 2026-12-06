@@ -175,6 +175,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOB_REPLACEMENT, 1) => {
             ptr::from_ref(&crate::player_transactions::mob_replacement::TABLE).cast()
         }
+        (abi::ACTOR_RIDER_TRANSACTION, 1) => {
+            ptr::from_ref(&crate::player_transactions::ACTOR_RIDER_TRANSACTION).cast()
+        }
         (abi::MOB_HAND_TRANSACTION, 1) => {
             ptr::from_ref(&crate::interaction::MOB_HAND_TRANSACTION).cast()
         }

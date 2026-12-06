@@ -120,13 +120,14 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-116 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+117 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
+| [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
@@ -3655,6 +3656,13 @@ The block entity saves PrimaryMaterial and SecondaryMaterial in the upstream
 axis order. Model locations are <prefix>/<material-path>/<track-shape>.
 Call Tracks::require_mixed_crossing before registering.
 
+`register_gauged` appends narrow and wide track registration. The callback
+borrows the same material and model identifiers as `register`, then takes the
+gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with
+the registered material, applies the release's gauge-specific outline and curve
+radius, and retains the material identifier in saved curves. Call
+`Tracks::require_gauges` before using the appended entry.
+
 ### moddedmc:mob_hand_transaction v1
 
 `interaction::require_mob_hand_transaction` requires the entity-use checkpoint.
@@ -3680,9 +3688,12 @@ its waking villager snapshot and optional equipment drops. Success means
 publication is durable and may still be queued. The purchase operation also
 compares a clicked registered merchant's stock while settling payment. Its
 optional second root must match a complete villager snapshot.
-`register_gauged` appends narrow and wide track registration. The callback
-borrows the same material and model identifiers as `register`, then takes the
-gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with
-the registered material, applies the release's gauge-specific outline and curve
-radius, and retains the material identifier in saved curves. Call
-`Tracks::require_gauges` before using the appended entry.
+
+### Native actor rider transactions (`moddedmc:actor_rider_transaction` v1)
+
+`native_entity::require_rider_transaction` compares a native actor payload
+and the opaque state of its sole directly mounted registered mob. Both state
+changes share the journal entry for the actor's persisted root. The exact
+passenger UUID, position, carrier and topology are preserved. A stale payload,
+missing passenger, nested passenger tree or an unavailable checkpoint rejects
+the transaction. Callers plan both replacements and own resource accounting.
