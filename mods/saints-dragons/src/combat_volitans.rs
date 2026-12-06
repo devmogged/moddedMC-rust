@@ -1486,12 +1486,60 @@ fn ground_at(
 }
 
 // VolitansBurrowAbility uses ordinary, non-forced server particle delivery.
-const BURROW_DUST_RANGE: f32 = 32.0;
+const BURROW_PARTICLE_RANGE: f32 = 32.0;
+
+fn sees_burrow_particle(player: [f64; 3], at: [f64; 3]) -> bool {
+    let block_center = player.map(|coordinate| coordinate.floor() + 0.5);
+    length_squared(offset(block_center, at)) < f64::from(BURROW_PARTICLE_RANGE).powi(2)
+}
+
+fn burrow_viewers(world: World<'_>) -> Vec<(i32, [f64; 3])> {
+    let Some(entities) = ENTITIES.get() else {
+        return Vec::new();
+    };
+    entities
+        .players(world)
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |player| {
+                    player.view().map(|view| (id, view.position))
+                })
+                .flatten()
+        })
+        .collect()
+}
+
+fn burrow_debris(
+    effects: moddedmc_api::effects::Effects,
+    world: World<'_>,
+    viewers: &[(i32, [f64; 3])],
+    state: u32,
+    at: [f64; 3],
+    motion: [f64; 3],
+    (speed, count): (f32, u32),
+) {
+    for &(viewer, position) in viewers {
+        if sees_burrow_particle(position, at) {
+            effects.particles_with_options(
+                world,
+                "minecraft:block",
+                at,
+                motion,
+                speed,
+                count,
+                ParticleOption::Block(state),
+                Some(viewer),
+            );
+        }
+    }
+}
 
 fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], delta: [f64; 3]) {
     let (Some(e), Some((center, state))) = (EFFECTS.get(), burrow_ground(world, mob, p)) else {
         return;
     };
+    let viewers = burrow_viewers(world);
     let forward = unit([delta[0], 0.0, delta[2]]);
     let side = [-forward[2], 0.0, forward[0]];
     let speed = (delta[0].hypot(delta[2]) * 0.08).min(0.35);
@@ -1506,15 +1554,14 @@ fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], del
         ];
         let vx = -forward[0] * speed + side[0] * (random() - 0.5) * 0.2;
         let vz = -forward[2] * speed + side[2] * (random() - 0.5) * 0.2;
-        e.particles_with_options(
+        burrow_debris(
+            *e,
             world,
-            "minecraft:block",
+            &viewers,
+            state,
             at,
             [vx, 0.08 + random() * 0.14, vz],
-            0.0,
-            1,
-            ParticleOption::Block(state),
-            None,
+            (0.0, 1),
         );
     }
     crate::particles::dragon_dust(
@@ -1523,7 +1570,7 @@ fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], del
         [2.1, 0.12, 2.1],
         0.03,
         8,
-        BURROW_DUST_RANGE,
+        BURROW_PARTICLE_RANGE,
     );
 }
 
@@ -1592,24 +1639,20 @@ fn emit_burrow_exit(world: World<'_>, mob: Entity<'_>, p: [f64; 3], late: bool) 
     let (Some(e), Some((center, state))) = (EFFECTS.get(), burrow_ground(world, mob, p)) else {
         return;
     };
+    let viewers = if late {
+        Vec::new()
+    } else {
+        burrow_viewers(world)
+    };
     burrow_exit_particles(
         late,
         || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64,
         |block, at, velocity| {
             let at = add(center, at);
             if block {
-                e.particles_with_options(
-                    world,
-                    "minecraft:block",
-                    at,
-                    velocity,
-                    1.0,
-                    0,
-                    ParticleOption::Block(state),
-                    None,
-                );
+                burrow_debris(*e, world, &viewers, state, at, velocity, (1.0, 0));
             } else {
-                crate::particles::dragon_dust(world, at, velocity, 1.0, 0, BURROW_DUST_RANGE);
+                crate::particles::dragon_dust(world, at, velocity, 1.0, 0, BURROW_PARTICLE_RANGE);
             }
         },
     );
@@ -5221,6 +5264,15 @@ mod tests {
         assert_eq!(state.ready[Attack::Burrow as usize], 180);
         assert_eq!(state.rider_ready[Attack::Burrow as usize], 416);
         assert_eq!(state.cadence, 376);
+    }
+
+    #[test]
+    fn burrow_debris_range_uses_the_viewers_block_center() {
+        let at = [0.5, 0.5, 0.5];
+        assert!(sees_burrow_particle([31.99, 0.0, 0.0], at));
+        assert!(!sees_burrow_particle([32.0, 0.0, 0.0], at));
+        assert!(!sees_burrow_particle([-31.01, 0.0, 0.0], at));
+        assert!(!sees_burrow_particle([24.0, 24.0, 0.0], at));
     }
 
     #[test]

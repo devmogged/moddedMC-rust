@@ -15,6 +15,9 @@ Volitans burrow movement and both exit dust bursts use the released Dragon
 Dust particle with the original asset pack. Asset-free packs retain vanilla
 clouds. Java: `VolitansBurrowAbility.java:277-316,458-486`. Tests cover the
 exit particle counts, placement and motion. In-game verification remains pending.
+The terrain debris also uses the normal 32-block viewer range for each
+particle, measured from the viewer's block center. Unit coverage checks the
+distance boundary.
 
 Ignivorus magma pillars now send a burst of 64 directional embers on the first
 active tick, at the released height, spread and normal particle range. The port
