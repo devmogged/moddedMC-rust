@@ -1107,7 +1107,13 @@ All checks below are **pending owner real-client verification**. Native runtime 
   and inventory textures and zero render diagnostics (25/25 steps, all three
   screenshots inspected). [Server scenario](../tests/scenarios/ws4-createaddition-fluid-identities.txt)
   verifies fluid identity lookups, survival burner use, empty bucket returns
-  and restart. World fluid placement and flow remain open under the state cap.
+  and restart. Native seed oil world placement is covered by the 50-step
+  [seed oil scenario](../tests/client/createaddition-seed-oil-world.txt).
+  The candidate [bioethanol scenario](../tests/client/createaddition-bioethanol-world.txt)
+  passes 50/50 steps including survival bucket use, exact flow levels,
+  restart, recovery and resolved release textures. Three inspected frames
+  show the translucent stepped levels and recovered bucket; continuous
+  sloped surfaces remain #1907. Candidate requires the 410-state decision.
 
 **[review]** Liquid burner: [real-client scenario](../tests/client/createaddition-liquid-burner.txt)
 places inert, kindled and superheated burners, verifies the cage and projected
