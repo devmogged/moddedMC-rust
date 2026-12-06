@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "LLL",
+    "LBL",
+    "LLL"
+  ],
+  "key": {
+    "L": "#minecraft:logs",
+    "B": "sophisticatedstorage:upgrade_base"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_upgrade_tier_1",
+    "count": 1
+  }
+}

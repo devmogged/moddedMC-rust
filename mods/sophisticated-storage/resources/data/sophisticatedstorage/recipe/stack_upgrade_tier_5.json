@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MMM",
+    "MSM",
+    "BMB"
+  ],
+  "key": {
+    "M": "minecraft:netherite_ingot",
+    "B": "minecraft:netherite_block",
+    "S": "sophisticatedstorage:stack_upgrade_tier_4"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_upgrade_tier_5",
+    "count": 1
+  }
+}

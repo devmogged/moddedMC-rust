@@ -32,5 +32,48 @@
       }
     ],
     "subtitle": "subtitles.farmersdelight.block.cutting_board.remove_item"
+  },
+  "block.cabinet.close": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "block.barrel.close"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.cabinet.close"
+  },
+  "block.cabinet.open": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "block.barrel.open"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.cabinet.open"
+  },
+  "block.skillet.add_food": {
+    "sounds": [
+      "farmersdelight:block/skillet/add_food1",
+      "farmersdelight:block/skillet/add_food2"
+    ],
+    "subtitle": "subtitles.farmersdelight.block.skillet.add_food"
+  },
+  "block.skillet.sizzle": {
+    "sounds": [
+      "farmersdelight:block/skillet/sizzle1",
+      "farmersdelight:block/skillet/sizzle2",
+      "farmersdelight:block/skillet/sizzle3"
+    ],
+    "subtitle": "subtitles.farmersdelight.block.skillet.sizzle"
+  },
+  "item.skillet.attack.strong": {
+    "sounds": [
+      "farmersdelight:block/skillet/attack_strong"
+    ]
+  },
+  "item.skillet.attack.weak": {
+    "sounds": [
+      "farmersdelight:block/skillet/attack_weak"
+    ]
   }
 }

@@ -1,0 +1,32 @@
+# Cabinet door, sound, title and storage slots through ordinary client input.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 farmersdelight:oak_cabinet[facing=north,open=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/oak_cabinet"}
+client look_at {"pos":[0.5,100.6,0.5]}
+cmd item replace entity TestClient hotbar.1 with minecraft:amethyst_shard 12
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"farmersdelight:block.cabinet.open","since_tick":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Cabinet"}
+client-step 4 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:amethyst_shard"}
+client screenshot {"name":"cabinet-inventory"}
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/oak_cabinet_open"}
+client-step 10 close_screen
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/oak_cabinet"}
+client assert_sound {"id":"farmersdelight:block.cabinet.close","since_tick":0}
+client assert_no_render_errors
+stop

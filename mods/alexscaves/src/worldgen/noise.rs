@@ -1,0 +1,164 @@
+//! Simplex samplers for the fixed seeds in ACBiomeRarity and ACSimplexNoise.
+
+use super::noise_tables::SURFACE_PERMUTATION;
+
+const GRADIENTS: [[i8; 3]; 12] = [
+    [1, 1, 0],
+    [-1, 1, 0],
+    [1, -1, 0],
+    [-1, -1, 0],
+    [1, 0, 1],
+    [-1, 0, 1],
+    [1, 0, -1],
+    [-1, 0, -1],
+    [0, 1, 1],
+    [0, -1, 1],
+    [0, 1, -1],
+    [0, -1, -1],
+];
+
+const NOISE_X: [u8; 256] = permutation(1234);
+const NOISE_Z: [u8; 256] = permutation(4321);
+
+const fn stafford_mix(mut n: u64) -> u64 {
+    n = (n ^ (n >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    n = (n ^ (n >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    n ^ (n >> 31)
+}
+
+const fn next_xoroshiro([low, high]: &mut [u64; 2]) -> u64 {
+    let result = low.wrapping_add(*high).rotate_left(17).wrapping_add(*low);
+    let mixed = *high ^ *low;
+    *low = low.rotate_left(49) ^ mixed ^ (mixed << 21);
+    *high = mixed.rotate_left(28);
+    result
+}
+
+const fn permutation(seed: u64) -> [u8; 256] {
+    let seed = seed ^ 0x6a09_e667_f3bc_c909;
+    let mut random = [
+        stafford_mix(seed),
+        stafford_mix(seed.wrapping_add(0x9e37_79b9_7f4a_7c15)),
+    ];
+    // SimplexNoise draws three origin coordinates even when sampling without them.
+    let _ = next_xoroshiro(&mut random);
+    let _ = next_xoroshiro(&mut random);
+    let _ = next_xoroshiro(&mut random);
+    let mut permutation = [0; 256];
+    let mut index = 0;
+    while index < 256 {
+        permutation[index] = index as u8;
+        index += 1;
+    }
+    index = 0;
+    while index < 256 {
+        let bound = (256 - index) as u32;
+        let threshold = bound.wrapping_neg() % bound;
+        let mut product = (next_xoroshiro(&mut random) as u32 as u64) * bound as u64;
+        while (product as u32) < threshold {
+            product = (next_xoroshiro(&mut random) as u32 as u64) * bound as u64;
+        }
+        permutation.swap(index, index + (product >> 32) as usize);
+        index += 1;
+    }
+    permutation
+}
+
+fn perm(table: &[u8; 256], coord: i32) -> i32 {
+    i32::from(table[(coord & 255) as usize])
+}
+
+fn corner_2d(table: &[u8; 256], [i, j]: [i32; 2], [x, y]: [f64; 2]) -> f64 {
+    let weight = 0.5 - x * x - y * y;
+    if weight < 0.0 {
+        return 0.0;
+    }
+    let [gx, gy, _] = GRADIENTS[(perm(table, i + perm(table, j)) % 12) as usize];
+    let squared = weight * weight;
+    squared * squared * (f64::from(gx) * x + f64::from(gy) * y)
+}
+
+fn simplex_2d(table: &[u8; 256], x: f64, y: f64) -> f64 {
+    const SKEW: f64 = (1.732_050_807_568_877_2 - 1.0) * 0.5;
+    const UNSKEW: f64 = (3.0 - 1.732_050_807_568_877_2) / 6.0;
+    let skew = (x + y) * SKEW;
+    let i = (x + skew).floor() as i32;
+    let j = (y + skew).floor() as i32;
+    let unskew = f64::from(i + j) * UNSKEW;
+    let x = x - (f64::from(i) - unskew);
+    let y = y - (f64::from(j) - unskew);
+    let step_x = i32::from(x > y);
+    let step_y = 1 - step_x;
+    70.0 * (corner_2d(table, [i, j], [x, y])
+        + corner_2d(
+            table,
+            [i + step_x, j + step_y],
+            [
+                x - f64::from(step_x) + UNSKEW,
+                y - f64::from(step_y) + UNSKEW,
+            ],
+        )
+        + corner_2d(
+            table,
+            [i + 1, j + 1],
+            [x - 1.0 + 2.0 * UNSKEW, y - 1.0 + 2.0 * UNSKEW],
+        ))
+}
+
+pub(super) fn spacing_noise(x: f64, z: f64) -> [f64; 2] {
+    [simplex_2d(&NOISE_X, x, z), simplex_2d(&NOISE_Z, x, z)]
+}
+
+fn corner_3d([i, j, k]: [i32; 3], [x, y, z]: [f64; 3]) -> f64 {
+    let weight = 0.6 - x * x - y * y - z * z;
+    if weight < 0.0 {
+        return 0.0;
+    }
+    let table = &SURFACE_PERMUTATION;
+    let [gx, gy, gz] = GRADIENTS[(perm(table, i + perm(table, j + perm(table, k))) % 12) as usize];
+    let squared = weight * weight;
+    squared * squared * (f64::from(gx) * x + f64::from(gy) * y + f64::from(gz) * z)
+}
+
+fn simplex_3d(pos @ [x, y, z]: [f64; 3]) -> f64 {
+    const UNSKEW: f64 = 1.0 / 6.0;
+    let skew = (x + y + z) * (1.0 / 3.0);
+    let cell = pos.map(|axis| (axis + skew).floor() as i32);
+    let unskew = f64::from(cell[0] + cell[1] + cell[2]) * UNSKEW;
+    let relative = std::array::from_fn(|axis| pos[axis] - (f64::from(cell[axis]) - unskew));
+    let [x, y, z] = relative;
+    // The 3-D simplex walks its axes in descending order, breaking ties X, Y, Z.
+    let rank = [
+        i32::from(x >= y) + i32::from(x >= z),
+        i32::from(y > x) + i32::from(y >= z),
+        i32::from(z > x) + i32::from(z > y),
+    ];
+    let mut sum = corner_3d(cell, relative);
+    for step in 1..=3 {
+        let offset = rank.map(|rank| i32::from(rank >= 3 - step));
+        sum += corner_3d(
+            std::array::from_fn(|axis| cell[axis] + offset[axis]),
+            std::array::from_fn(|axis| {
+                relative[axis] - f64::from(offset[axis]) + f64::from(step) * UNSKEW
+            }),
+        );
+    }
+    32.0 * sum
+}
+
+pub(super) fn surface_noise(pos: [i32; 3], scale: f32) -> f32 {
+    simplex_3d(pos.map(|coord| f64::from((coord as f32 + scale) / scale))) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn galena_surface_noise_matches_released_simplex() {
+        let azure = surface_noise([1024, -59, -1024], 90.0);
+        let scarlet = surface_noise([2024, 1941, -4024], 90.0);
+        assert_eq!(azure, 0.037_181_99);
+        assert_eq!(scarlet, -0.651_470_7);
+    }
+}

@@ -121,8 +121,8 @@ impl Page {
         Some(stacks)
     }
 
-    pub(crate) fn limits(self, multiplier: u32) -> Vec<u32> {
-        vec![64 * multiplier; self.menu_slots()]
+    pub(crate) fn limits(self, base_limit: u32) -> Vec<u32> {
+        vec![base_limit; self.menu_slots()]
     }
 
     pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {

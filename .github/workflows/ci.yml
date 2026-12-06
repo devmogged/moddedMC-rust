@@ -13,8 +13,10 @@ on:
 permissions:
   contents: read
 
+# Pushes to main share one group: a running check finishes and only the newest waiting push runs
+# next, so a burst of merges costs two runs instead of one per merge (the org has 20 runners).
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -123,6 +125,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 2
           sparse-checkout: |
             .github
             scripts
@@ -130,6 +133,12 @@ jobs:
             docs
       - run: node --test .github/scripts/*.test.mjs scripts/*.test.mjs
       - run: python3 scripts/abi-index.py --check
+      # The rules AGENTS.md no longer spells out; fetch-depth 2 brings the merge commit's parents.
+      - if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/repo-rules.mjs --base HEAD^1 --head HEAD
 
   # This is the required check. Cancellation or an unexplained skip must fail.
   # Add every new job to needs.

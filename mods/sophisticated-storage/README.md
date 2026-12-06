@@ -11,3 +11,7 @@ Packing Tape seals normal barrels and single chests against menu access and item
 Limited Barrels I through IV have one through four large slots in each of the six tiers. Open the inventory from a side face. Right-click a front compartment to deposit items. Left-click it to withdraw one, or sneak and left-click to take up to a stack. A dye changes the count color of an occupied compartment. The single-barrel crafting recipe toggles the flat lid and preserves the wood and item components.
 
 Release parity still requires packed double-chest items, shulker lid animation and linked item behavior, fluid tanks, general upgrades, the controller and links, configured automation, sorting, locking, decoration, and the original screen behavior.
+
+A Storage Controller deposits items into connected storage that already holds that item type. Use once to deposit the held stack, or use again within ten ticks to deposit matching items from the main inventory. The controller follows adjacent storage within 15 blocks on each axis, including both halves of a double chest.
+
+Use a Storage Tool on the controller and then on a Storage Link or container to include it in the controller's network. A Storage Link connects the blocks behind its mounted face. Use a tool with no selected controller to unlink, or sneak-use the tool in air to clear its selection. Links persist across restart.
