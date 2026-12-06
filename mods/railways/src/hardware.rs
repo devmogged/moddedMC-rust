@@ -308,10 +308,15 @@ pub(super) fn cycle_bogey(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         .nth(1)
         .or_else(|| styles().next())?;
     let state = content.state(&format!("{}[{properties}]", next.id))?;
+    let update = content::BlockUpdate {
+        position: context.position,
+        state,
+        flags: content::UPDATE_ALL,
+    };
     Some(
         if context
             .world
-            .compare_state(context.position, context.state, state)
+            .compare_transition(update, context.state, None)
         {
             BlockUseResult::Success
         } else {
