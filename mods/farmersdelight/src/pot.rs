@@ -520,32 +520,36 @@ pub(super) fn tray(world: World<'_>, pos: Pos) -> usize {
 }
 
 pub(super) fn heated(world: World<'_>, pos: Pos) -> bool {
+    heat_ticks(world, pos) != 0
+}
+
+pub(super) fn heat_ticks(world: World<'_>, pos: Pos) -> u32 {
     let Some((base_id, base)) = state_at(world, below(pos)) else {
-        return false;
+        return 0;
     };
     let (id, source) = if in_block_tag(&base, HEAT) {
         (base_id, base)
     } else if in_block_tag(&base, CONDUCTORS) {
         let Some((id, through)) = state_at(world, below(below(pos))) else {
-            return false;
+            return 0;
         };
         if !in_block_tag(&through, HEAT) {
-            return false;
+            return 0;
         }
         (id, through)
     } else {
-        return false;
+        return 0;
     };
-    if let Some(source) = HEAT_SOURCE.get() {
-        match source(id) {
-            0 => return false,
-            1 => return true,
-            _ => (),
-        }
+    if let Some(resolve) = HEAT_SOURCE.get()
+        && let Ok(ticks) = u32::try_from(resolve(id))
+    {
+        return ticks;
     }
-    !source
-        .split(['[', ',', ']'])
-        .any(|property| property == "lit=false")
+    u32::from(
+        !source
+            .split(['[', ',', ']'])
+            .any(|property| property == "lit=false"),
+    )
 }
 
 pub(super) fn heat_near(world: World<'_>, pos: Pos) -> bool {
@@ -712,7 +716,7 @@ fn decrement(slot: &mut Option<Stack>, count: u32) {
     }
 }
 
-fn cook(host: &Host, pot: &mut Pot) -> Option<Vec<Stack>> {
+fn cook(host: &Host, pot: &mut Pot, ticks: u32) -> Option<Vec<Stack>> {
     let input: Vec<_> = pot.slots[..INPUT_SLOTS].iter().flatten().collect();
     if input.is_empty() {
         return None;
@@ -737,7 +741,7 @@ fn cook(host: &Host, pot: &mut Pot) -> Option<Vec<Stack>> {
         output.count += meal.count;
     }
 
-    pot.data.progress = pot.data.progress.saturating_add(1);
+    pot.data.progress = pot.data.progress.saturating_add(ticks);
     pot.data.total = recipe.cook_time;
     if pot.data.progress < pot.data.total {
         return Some(Vec::new());
@@ -847,7 +851,8 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
     let previous_progress = pot.data.progress;
     let previous_total = pot.data.total;
     let slots_before = pot.slots.clone();
-    let cooked = heated(world, pos).then(|| cook(host, &mut pot)).flatten();
+    let ticks = heat_ticks(world, pos);
+    let cooked = (ticks > 0).then(|| cook(host, &mut pot, ticks)).flatten();
     if cooked.is_none() {
         pot.data.progress = pot.data.progress.saturating_sub(2).min(pot.data.total);
     }

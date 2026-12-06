@@ -64,7 +64,9 @@ fn deposit(world: World<'_>, position: Pos, stack: &[u8], simulate: bool) -> Opt
 extern "C" fn burner_heat(state: u32) -> i8 {
     HEAT.get()
         .and_then(|(create, _)| create.heat_for_state(state))
-        .map_or(-1, |heat| i8::from(heat >= 0))
+        .map_or(-1, |heat| {
+            heat.saturating_add(1).clamp(0, i32::from(i8::MAX)) as i8
+        })
 }
 
 moddedmc_api::export_mod!(CentralKitchen);
