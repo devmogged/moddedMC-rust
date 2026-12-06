@@ -42,6 +42,12 @@ PIDs if needed. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
 `RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
 the last three completed runs per scenario. No golden images or game files in git.
 
+Use `config-file <source> <dest>` before `start` to give the isolated server a
+configuration fixture. The source resolves under `tests/`, and the destination
+is relative to the run's `server/config/`. Restarts reuse that copy. See
+[the scenario syntax](HARNESS.md#running-a-subject-client-scenario) for the
+shared `world-file` and `config-file` bounds.
+
 ## Wire format
 
 UTF-8 newline-delimited JSON objects (LF; accept CRLF), max 1 MiB per line,

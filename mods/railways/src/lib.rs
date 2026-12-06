@@ -9,6 +9,7 @@ use moddedmc_api::{
     services::create_tracks::{self, StandardTrack, Tracks},
 };
 
+mod caps;
 mod crossing;
 mod materials;
 mod palettes;
@@ -40,6 +41,7 @@ impl Mod for Railways {
         moddedmc_api::stacks::require()?;
         moddedmc_api::effects::require()?;
         items::require()?;
+        items::require_defaults()?;
         let tracks = create_tracks::require()?;
         tracks.require_without_collision()?;
         tracks.require_mixed_crossing()?;
@@ -58,6 +60,11 @@ impl Mod for Railways {
         content.on_tick(registry, tick)?;
         content.on_replaced(registry, crossing::replaced)?;
         let items = items::require().map_err(unavailable)?;
+        caps::register(
+            items,
+            items::require_defaults().map_err(unavailable)?,
+            registry,
+        )?;
         let physics = block_physics::require().map_err(unavailable)?;
         palettes::register(content, physics, registry)?;
         tracks.register_mixed_crossing(

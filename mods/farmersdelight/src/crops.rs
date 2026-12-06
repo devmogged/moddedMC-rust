@@ -272,7 +272,7 @@ fn supports(world: World<'_>, pos: Pos, kind: usize, ids: &States) -> bool {
             .is_some_and(|(name, tags)| {
                 tags.contains(
                     "block",
-                    "minecraft:dirt",
+                    "farmersdelight:dirt",
                     name.split('[').next().unwrap_or(&name),
                 )
             })
@@ -482,6 +482,7 @@ fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
     }
     let accepted = at(args.world, args.position).is_some_and(|state| {
         crate::soil::bonemeal(args.world, args.position, state)
+            .or_else(|| crate::wild::bonemeal(args.world, args.position, state))
             .unwrap_or_else(|| boost(args.world, args.position, state))
     });
     if !accepted {
@@ -568,6 +569,7 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::cabinet::tick(world, tick, events);
     crate::soil::tick(world, events);
     crate::tatami::tick(world, events);
+    crate::wild::tick(world, events);
     crate::board::tick(world, events);
     crate::pot::tick(world, events);
     crate::skillet::tick(world, events);
