@@ -1,0 +1,46 @@
+# The ore request respects mob griefing and pickup delay, then consumes the whole stack.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamemode creative tester
+cmd tp tester 1026.5 105 1026.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1027 104 1026
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 109 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_underminer
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_underminer" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1027 104 1026 up
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexsmobs:underminer"}}}]
+cmd tag @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexsmobs:underminer"}}},limit=1] add miner
+await 5 Added tag 'miner'
+cmd attribute @e[tag=miner,limit=1] minecraft:movement_speed base set 0
+cmd fill 1029 105 1026 1029 106 1026 minecraft:oak_planks
+await 10 Successfully filled
+cmd setblock 1030 105 1026 minecraft:iron_ore
+await 10 Changed the block
+cmd tp tester 1023.5 105 1028.5
+cmd execute at @e[tag=miner,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:iron_ore",count:3},PickupDelay:32767s,Tags:["offered_ore"]}
+await 5 Summoned new Item
+cmd data merge entity @e[tag=offered_ore,limit=1] {PickupDelay:0s}
+wait 1
+await-cmd 5 following entity data: 3$ && data get entity @e[tag=offered_ore,limit=1] Item.count
+cmd data merge entity @e[tag=offered_ore,limit=1] {PickupDelay:32767s}
+cmd gamerule minecraft:mob_griefing true
+cmd execute at @e[tag=miner,limit=1] run tp @e[tag=offered_ore,limit=1] ~ ~ ~
+wait 1
+await-cmd 5 following entity data: 3$ && data get entity @e[tag=offered_ore,limit=1] Item.count
+cmd execute at @e[tag=miner,limit=1] run tp @e[tag=offered_ore,limit=1] ~ ~ ~
+cmd data merge entity @e[tag=offered_ore,limit=1] {PickupDelay:0s}
+await-cmd 10 ^Test passed && execute unless entity @e[tag=offered_ore]
+await 25 \[bot\] sound: (?:minecraft:)?block\.wood\.hit
+await-cmd 5 ^Test passed && execute if block 1030 105 1026 minecraft:iron_ore
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

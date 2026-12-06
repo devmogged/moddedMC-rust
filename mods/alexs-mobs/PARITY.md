@@ -538,6 +538,21 @@ The entries below describe outstanding behavior across the port. Historical impl
 
 ### Live checks
 
+
+The package built with the native structure spawn and block sound extensions registered
+on engine `49aee521d`. The Underminer spawned through the natural spawner near the
+fixture's mineshafts. It left the ore stack intact while mob griefing was disabled
+and while the stack had pickup delay, then took all three ore blocks and played the
+wood hit sound at its mining surface. Both Komodo scenarios passed the native riding
+and movement checks, including rider bite poison and saddle recovery on death. All
+11 tagged Bone Serpent parts reached the Nether with their head. The Ghostly Pickaxe
+overflow, restart and exact final-use drops also passed. The package SHA-256 was
+`b9463ac3a13201b9a415e9867dc178d3606f56833359a3861f0a859a03213e87`.
+
+The 20-second mineshaft measurements reported 4.57% process CPU and 419.9 MB RSS
+on `a3863b08f`, and 5.29% CPU and 417.8 MB RSS on `49aee521d`. Builds were
+running during these samples.
+
 The native protocol scenario verified the Animal Dictionary root advancement on air use and on use against a pig. The first-login gift stayed claimed after reconnecting to the restarted server. The Terrapin test preserved both parents across a Silk Touch drop, replanting, stacking and restart. A Pigshoes barter scenario produced one pair at a configured chance of one, and produced none with `addLootToChests` disabled. The tests used `f977c97b4`, engine `eb6fb39d3` and package SHA-256 `5fa19a47803619ca0aba2805cc10ca7f09a1e4fe3711a68e100059642e28b93a`.
 
 The powder-snow scenario observed plain iron boots at Y 205.05 with rising freeze ticks and fur-lined boots at Y 206 with freeze ticks cleared. The same build verified one diamond from the final mining action and one stored coal from the broken Ghostly Pickaxe, the red Bear loom pattern and stencil recovery, and the Shoebill fishing, spider target and Animal Dictionary scenarios. These checks used engine `84f93effa` and package SHA-256 `1e33b4dd05fffb6fcf82cd2efaac866e648d9faa6d5ba6b80d70591cc39731a7`. In the one-player 20-second measurements, process CPU was 2.62% before and 3.13% after, and average tick time was 16.56 ms before and 20.86 ms after. Other builds ran during the measurements.
