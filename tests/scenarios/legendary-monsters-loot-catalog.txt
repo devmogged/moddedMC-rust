@@ -1,0 +1,34 @@
+# Open seeded chests in Survival and exercise the Ancient Guardian loot table.
+# Check that the unpacked chest inventories and native drop survive restart.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart hunter
+await 10 \[bot\] joined as hunter
+cmd tp hunter 1025.5 105 1025.5
+wait 3
+cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
+cmd fill 1022 105 1022 1030 110 1030 minecraft:air
+cmd gamemode survival hunter
+cmd setblock 1024 105 1027 minecraft:chest{LootTable:"legendary_monsters:chests/ancient_stronghold_luxury_loot_table",LootTableSeed:4267L}
+cmd setblock 1026 105 1027 minecraft:chest{LootTable:"legendary_monsters:chests/space_station_loot_table_luxury",LootTableSeed:4267L}
+bot use 1024 105 1027 up
+await-cmd 5 following block data: "(?:minecraft|legendary_monsters):[a-z_]+"$ && data get block 1024 105 1027 Items[0].id
+bot inventory-close
+bot use 1026 105 1027 up
+await-cmd 5 following block data: "(?:minecraft|legendary_monsters):[a-z_]+"$ && data get block 1026 105 1027 Items[0].id
+bot inventory-close
+cmd loot give hunter loot legendary_monsters:entities/ancient_guardian
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:anchor_handle 0
+bot quit
+stop
+start
+botstart hunter
+await 10 \[bot\] joined as hunter
+await-cmd 5 following block data: "(?:minecraft|legendary_monsters):[a-z_]+"$ && data get block 1024 105 1027 Items[0].id
+await-cmd 5 following block data: "(?:minecraft|legendary_monsters):[a-z_]+"$ && data get block 1026 105 1027 Items[0].id
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:anchor_handle 0
+reject (?i)panic|panicked|\[bot\] error:|Unknown loot table
+bot quit
+stop
