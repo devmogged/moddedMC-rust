@@ -143,7 +143,7 @@ pub fn register_station_menus(
             }
         },
         |event| {
-            if banks::is_context(event.context) {
+            if event.inventory & 3 == 2 {
                 banks::select_offer(event);
             } else {
                 station_trade(event);
@@ -1249,7 +1249,7 @@ fn station_valid(event: Validity<'_>) -> bool {
     let distance = (player.x - f64::from(position.x) - 0.5).powi(2)
         + (player.y - f64::from(position.y) - 0.5).powi(2)
         + (player.z - f64::from(position.z) - 0.5).powi(2);
-    distance <= 64.0 && station_snapshot(event.world, position, event.inventory / 2).is_some()
+    distance <= 64.0 && station_snapshot(event.world, position, event.inventory / 4).is_some()
 }
 
 fn station_accepts(_: &[u8], slot: u8, stack: &[u8]) -> bool {
@@ -1320,7 +1320,7 @@ fn station_changed(mut event: ManagedChange<'_>) {
         return;
     };
     let Some((snapshot, mut machine)) =
-        station_snapshot(event.change.world, position, event.change.inventory / 2)
+        station_snapshot(event.change.world, position, event.change.inventory / 4)
     else {
         return;
     };
@@ -1384,7 +1384,7 @@ fn save_station_projection(
     let (Some(runtime), Some(&kind), Some(inventory)) = (
         RUNTIME.get(),
         STATION_MENU.get(),
-        snapshot.incarnation.checked_mul(2),
+        snapshot.incarnation.checked_mul(4),
     ) else {
         return world.compare_entity(position, snapshot, replacement);
     };
@@ -1421,7 +1421,7 @@ fn station_trade(event: Action<'_>) {
         return;
     };
     let Some((snapshot, mut machine)) =
-        station_snapshot(event.world, position, event.inventory / 2)
+        station_snapshot(event.world, position, event.inventory / 4)
     else {
         return;
     };
@@ -1492,7 +1492,7 @@ fn open_station(
     let (Some(runtime), Some(&menu_kind), Some(inventory)) = (
         RUNTIME.get(),
         STATION_MENU.get(),
-        incarnation.checked_mul(2),
+        incarnation.checked_mul(4),
     ) else {
         return false;
     };
@@ -3176,7 +3176,7 @@ fn open_viewer(
         generation: machine.viewer_generation,
         farmer: farmer_profession(villager),
     };
-    let view = scramble(context.incarnation ^ scramble(context.generation)) | 1;
+    let view = (scramble(context.incarnation ^ scramble(context.generation)) & !3) | 1;
     let access = std::array::from_fn::<_, 18, _>(|slot| Access {
         take: slot < 12,
         insert: slot < 12,

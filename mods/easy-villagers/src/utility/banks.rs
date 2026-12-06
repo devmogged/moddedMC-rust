@@ -5,7 +5,7 @@ use moddedmc_api::inventory_menu::{
 };
 
 use super::{
-    Bank, BlockUseResult, EntitySnapshot, Kind, Machine, Pos, RUNTIME, UseBlock, VIEWER_MENU,
+    Bank, BlockUseResult, EntitySnapshot, Kind, Machine, Pos, RUNTIME, UseBlock, STATION_MENU,
     World, capsule, food_value, from_state, is_weakness, same_viewer_stack, stack_id,
 };
 use crate::{station, trading};
@@ -193,6 +193,10 @@ fn pack(pos: Pos) -> u64 {
         | (u64::from(pos.y as u32) & 0xfff)
 }
 
+fn inventory(incarnation: u64) -> Option<u64> {
+    incarnation.checked_mul(4).map(|id| id | 2)
+}
+
 fn unpack(value: u64) -> Pos {
     Pos {
         x: ((value as i64) >> 38) as i32,
@@ -216,7 +220,7 @@ pub(super) fn select_offer(event: Action<'_>) {
             let snapshot = View {
                 position,
                 state,
-                incarnation: event.inventory,
+                incarnation: event.inventory / 4,
             }
             .snapshot(event.world)?;
             reachable(&event.player, position).then_some((position, snapshot, forward))
@@ -239,18 +243,19 @@ pub(super) fn open(ctx: &UseBlock<'_>, snapshot: &EntitySnapshot) -> Option<Bloc
     let kind = StationKind::read(snapshot.state)?;
     let runtime = RUNTIME.get()?;
     let player = ctx.player?.as_player()?;
-    let menu = *VIEWER_MENU.get()?;
+    let menu = *STATION_MENU.get()?;
     let view = View {
         position: ctx.position,
         state: snapshot.state,
         incarnation: snapshot.incarnation,
     };
+    let inventory = inventory(view.incarnation)?;
     let slots = Station::read(kind, &snapshot.nbt)?.slots();
     let access = kind.access();
     // An existing projection may be stale after a hopper or station tick.
     if !runtime
         .menus
-        .mutate(ctx.world, menu, view.incarnation, &access, &slots, || {
+        .mutate(ctx.world, menu, inventory, &access, &slots, || {
             view.snapshot(ctx.world)
                 .is_some_and(|current| current.nbt == snapshot.nbt)
         })
@@ -268,7 +273,7 @@ pub(super) fn open(ctx: &UseBlock<'_>, snapshot: &EntitySnapshot) -> Option<Bloc
     let opened = runtime.menus.open(
         &player,
         menu,
-        view.incarnation,
+        inventory,
         kind.title(),
         ManagedSlots {
             world: ctx.world,
@@ -291,11 +296,14 @@ pub(super) fn open(ctx: &UseBlock<'_>, snapshot: &EntitySnapshot) -> Option<Bloc
 
 pub(crate) fn refresh(world: World<'_>, position: Pos, state: u32, incarnation: u64) {
     let (Some(runtime), Some(&menu), Some(kind)) =
-        (RUNTIME.get(), VIEWER_MENU.get(), StationKind::read(state))
+        (RUNTIME.get(), STATION_MENU.get(), StationKind::read(state))
     else {
         return;
     };
-    if !runtime.menus.is_open(world, menu, incarnation) {
+    let Some(inventory) = inventory(incarnation) else {
+        return;
+    };
+    if !runtime.menus.is_open(world, menu, inventory) {
         return;
     }
     let view = View {
@@ -312,7 +320,7 @@ pub(crate) fn refresh(world: World<'_>, position: Pos, state: u32, incarnation: 
     let _ = runtime.menus.mutate(
         world,
         menu,
-        incarnation,
+        inventory,
         &kind.access(),
         &station.slots(),
         || {
@@ -326,7 +334,7 @@ pub(super) fn valid(event: Validity<'_>) -> bool {
     let Some(view) = View::decode(event.context) else {
         return false;
     };
-    event.inventory == view.incarnation
+    inventory(view.incarnation) == Some(event.inventory)
         && reachable(&event.player, view.position)
         && view.snapshot(event.world).is_some()
 }
@@ -366,7 +374,7 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         else {
             return;
         };
-        if event.change.inventory != view.incarnation
+        if inventory(view.incarnation) != Some(event.change.inventory)
             || event.change.overflow().len() != 0
             || before.len() != SLOTS
             || proposed.len() != SLOTS
