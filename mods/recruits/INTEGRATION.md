@@ -388,8 +388,10 @@ The focused bed and arrow scenarios passed on the server built from
   no weapon bonus, including after a weapon breaks. The source delegates to
   native melee (AbstractRecruitEntity.java:1420–1430; RecruitEntity.java:49).
   Native melee supplies equipped-stack enchantment modifiers and post-hit
-  effects and knockback. Other equipment slots and the random spawn
-  attack modifier (AbstractRecruitEntity.java:332) still differ.
+  effects and knockback. Newly spawned recruits roll the four source
+  attribute bonuses independently. The attack bonus is applied in the same
+  operation as the weapon's other base multipliers. Version 27 persists these
+  rolls and older records keep their existing attributes.
 
 - Melee attempts grant one XP even when damage is refused. Confirmed melee
   and controlled-arrow kills grant five XP and one morale point, with source

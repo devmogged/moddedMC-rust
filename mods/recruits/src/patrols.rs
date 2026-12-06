@@ -476,6 +476,7 @@ fn spawn_recruits(
         .with_entity(world, leader_id, |leader| {
             let uuid = mobs.uuid(leader)?;
             let mut state = recruit_state(Class::PatrolLeader, position, false, seed);
+            state.roll_spawn_bonuses(world);
             state.group = Some(uuid);
             let index = nearest_waypoint(&route, position);
             state.patrol = Some(Patrol {
@@ -505,6 +506,7 @@ fn spawn_recruits(
             continue;
         };
         let mut state = recruit_state(class, position, banner, seed);
+        state.roll_spawn_bonuses(world);
         state.group = Some(group);
         state.patrol = Some(Patrol {
             remaining: minutes * 1200,

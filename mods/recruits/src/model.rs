@@ -422,6 +422,8 @@ pub struct Recruit {
     pub(crate) force_shield: bool,
     /// Naturally spawned, unowned village defender.
     pub(crate) village_guard: bool,
+    /// Permanent spawn modifiers for health, attack, knockback resistance and speed.
+    pub(crate) spawn_bonuses: [f64; 4],
 }
 
 impl Recruit {
@@ -434,10 +436,18 @@ impl Recruit {
         anchor: [f64; 3],
         world: moddedmc_api::content::World<'_>,
     ) -> Self {
-        match world.random_int(i32::MAX) {
+        let mut state = match world.random_int(i32::MAX) {
             Some(seed) => Self::with_spawn_seed(class, anchor, seed as u64),
             None => Self::new(class, anchor),
-        }
+        };
+        state.roll_spawn_bonuses(world);
+        state
+    }
+
+    pub(crate) fn roll_spawn_bonuses(&mut self, world: moddedmc_api::content::World<'_>) {
+        // AbstractRecruitEntity.java:330?335 rolls each permanent modifier independently.
+        self.spawn_bonuses =
+            [0.5, 0.5, 0.1, 0.1].map(|maximum| world.random_double().unwrap_or_default() * maximum);
     }
 
     pub(crate) fn with_spawn_seed(class: Class, anchor: [f64; 3], seed: u64) -> Self {
@@ -528,6 +538,7 @@ impl Recruit {
             had_horse: false,
             force_shield: false,
             village_guard: false,
+            spawn_bonuses: [0.; 4],
         }
     }
 
@@ -1282,14 +1293,42 @@ impl Recruit {
             bytes.extend_from_slice(&layout);
             bytes[2] = 26;
         }
+        if self.spawn_bonuses != [0.; 4] {
+            bytes.push(bytes[2]);
+            for bonus in self.spawn_bonuses {
+                bytes.extend_from_slice(&bonus.to_le_bytes());
+            }
+            bytes[2] = 27;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=26) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=27) {
             return None;
         }
-        let (raw, version, reserve_layout) = if raw[2] == 26 {
+        let (raw, version, spawn_bonuses) = if raw[2] == 27 {
+            let (base, trailer) = raw.split_at(raw.len().checked_sub(33)?);
+            let (&version, values) = trailer.split_first()?;
+            if base.len() < 85 || !matches!(version, 2..=26) {
+                return None;
+            }
+            let mut bonuses = [0.; 4];
+            for ((bonus, bytes), maximum) in bonuses
+                .iter_mut()
+                .zip(values.chunks_exact(8))
+                .zip([0.5, 0.5, 0.1, 0.1])
+            {
+                *bonus = f64::from_le_bytes(bytes.try_into().ok()?);
+                if !(0. ..maximum).contains(bonus) {
+                    return None;
+                }
+            }
+            (base, version, bonuses)
+        } else {
+            (raw, raw[2], [0.; 4])
+        };
+        let (raw, version, reserve_layout) = if version == 26 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(10)?);
             let (&version, layout) = trailer.split_first()?;
             if base.len() < 85 || !matches!(version, 2..=25) || layout.iter().any(|slot| *slot > 2)
@@ -1298,7 +1337,7 @@ impl Recruit {
             }
             (base, version, Some(layout.try_into().ok()?))
         } else {
-            (raw, raw[2], None)
+            (raw, version, None)
         };
         let (raw, version, remembered_mount) = if version == 25 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(17)?);
@@ -1744,6 +1783,7 @@ impl Recruit {
             had_horse,
             force_shield,
             village_guard,
+            spawn_bonuses,
         })
     }
 }
@@ -1793,6 +1833,17 @@ pub(crate) fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spawn_modifiers_roundtrip_and_reject_unknown_values() {
+        let mut recruit = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        let legacy = recruit.encode();
+        assert_eq!(Recruit::decode(&legacy).unwrap().spawn_bonuses, [0.; 4]);
+        recruit.spawn_bonuses = [0.21, 0.49, 0.02, 0.09];
+        assert_eq!(Recruit::decode(&recruit.encode()), Some(recruit.clone()));
+        recruit.spawn_bonuses[1] = 0.5;
+        assert!(Recruit::decode(&recruit.encode()).is_none());
+    }
 
     #[test]
     fn unpaid_release_retains_faction_and_food_until_rehired() {

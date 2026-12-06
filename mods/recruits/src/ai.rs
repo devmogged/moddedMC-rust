@@ -859,8 +859,14 @@ struct ItemAttribute {
     operation: String,
 }
 
-fn main_hand_attribute(modifiers: &[ItemAttribute], name: &str, base: f64, max: f64) -> f64 {
-    let (mut add, mut multiply_base, mut multiply_total) = (0., 0., 1.);
+fn main_hand_attribute(
+    modifiers: &[ItemAttribute],
+    name: &str,
+    base: f64,
+    max: f64,
+    spawn_modifier: f64,
+) -> f64 {
+    let (mut add, mut multiply_base, mut multiply_total) = (0., spawn_modifier, 1.);
     for modifier in modifiers {
         if modifier
             .attribute
@@ -908,11 +914,18 @@ fn melee_damage_and_cooldown(state: &Recruit) -> (f32, u64) {
     let main = state.equipment[0].as_deref();
     let (damage, speed) = match main.and_then(read_main_hand_attributes) {
         Some(modifiers) => (
-            main_hand_attribute(&modifiers, "attack_damage", f64::from(base), 2048.) as f32,
-            main_hand_attribute(&modifiers, "attack_speed", 4., 1024.),
+            main_hand_attribute(
+                &modifiers,
+                "attack_damage",
+                f64::from(base),
+                2048.,
+                state.spawn_bonuses[1],
+            ) as f32,
+            main_hand_attribute(&modifiers, "attack_speed", 4., 1024., 0.),
         ),
         None => (
-            base + state.weapon_damage_bonus(),
+            ((base + state.weapon_damage_bonus()) * (1. + state.spawn_bonuses[1] as f32))
+                .min(2048.),
             default_melee_speed(main.and_then(crate::model::item_id).as_deref()),
         ),
     };
@@ -1190,6 +1203,32 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     };
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
+        goal_phase::START => {
+            if state.spawn_bonuses != [0.; 4]
+                && let Ok(attributes) = moddedmc_api::mobs::require_attribute_modifiers()
+            {
+                use moddedmc_api::mobs::AttributeOperation;
+                for ((attribute, id), bonus) in [
+                    ("minecraft:max_health", "recruits:health_bonus"),
+                    ("minecraft:attack_damage", "recruits:attack_bonus"),
+                    ("minecraft:knockback_resistance", "recruits:knockback_bonus"),
+                    ("minecraft:movement_speed", "recruits:speed_bonus"),
+                ]
+                .into_iter()
+                .zip(state.spawn_bonuses)
+                {
+                    let _ = attributes.set(
+                        mob,
+                        attribute,
+                        id,
+                        bonus,
+                        AttributeOperation::AddMultipliedBase,
+                        true,
+                    );
+                }
+            }
+            false
+        }
         goal_phase::STOP => {
             let _ = ai.set_target(world, mob, None);
             false
@@ -3574,9 +3613,9 @@ mod tests {
         }))
         .unwrap();
         let attrs: ItemAttributes = fastnbt::from_bytes(&raw).unwrap();
-        let damage = main_hand_attribute(&attrs.value, "attack_damage", 0.5, 2048.);
+        let damage = main_hand_attribute(&attrs.value, "attack_damage", 0.5, 2048., 0.);
         assert!((damage - 9.).abs() < f64::EPSILON);
-        let speed = main_hand_attribute(&attrs.value, "attack_speed", 4., 1024.);
+        let speed = main_hand_attribute(&attrs.value, "attack_speed", 4., 1024., 0.);
         assert_eq!(melee_attack_interval(speed), 27);
         assert_eq!(melee_attack_interval(0.), 6);
     }
