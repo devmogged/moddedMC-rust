@@ -262,6 +262,39 @@ impl ArchiveLevelTransfers {
         if edit.item.is_some() || levels < 0 {
             return false;
         }
+        Self::with_cell(edit, cell, |raw, cell| {
+            // SAFETY: all descriptors and both handles are live for the call.
+            unsafe { (self.0.compare_levels)(world.raw(), player.raw(), raw, cell, levels) }
+        })
+    }
+
+    /// Journal an exact point balance exchange with the same custody as a
+    /// level debit. Creative players use the supplied balances like any player.
+    pub fn compare_points(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        cell: Option<CellEdit<'_>>,
+        expected: i32,
+        replacement: i32,
+    ) -> bool {
+        if edit.item.is_some() || expected < 0 || replacement < 0 || expected == replacement {
+            return false;
+        }
+        Self::with_cell(edit, cell, |raw, cell| {
+            // SAFETY: all descriptors and both handles are live for the call.
+            unsafe {
+                (self.0.compare_points)(world.raw(), player.raw(), raw, cell, expected, replacement)
+            }
+        })
+    }
+
+    fn with_cell(
+        edit: ArchiveEdit<'_>,
+        cell: Option<CellEdit<'_>>,
+        compare: impl FnOnce(*const abi::ArchiveItemEdit, *const abi::ArchiveCellEdit) -> bool,
+    ) -> bool {
         let cell = cell.map(|cell| abi::ArchiveCellEdit {
             position: cell.position,
             state: cell.state,
@@ -271,16 +304,10 @@ impl ArchiveLevelTransfers {
             replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
         });
         with_raw_archive(edit, |raw| {
-            // SAFETY: all descriptors and both handles are live for this call.
-            unsafe {
-                (self.0.compare_levels)(
-                    world.raw(),
-                    player.raw(),
-                    raw,
-                    cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
-                    levels,
-                )
-            }
+            compare(
+                raw,
+                cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
         })
     }
 }

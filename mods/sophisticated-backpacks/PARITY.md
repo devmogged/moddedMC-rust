@@ -59,7 +59,7 @@ selected upgrade slot (Core XpPumpUpgradeWrapper.java:48–67,132–146,180–19
 Each successful automatic XP exchange is committed separately; later pumps
 use the updated player balance and tank contents in slot order, including
 eligible Inception upgrades (Core XpPumpUpgradeWrapper.java:48–67,132–146).
-Failed guarded commits stop the exchange pass. Each enabled Mending pump
+Tank XP credits and debits now share the exact player balance, inventory, cursor and optional placed-cell journal. Failed guarded commits stop the exchange pass. Each enabled Mending pump
 also gets one repair attempt with refreshed equipment and tank state, including
 eligible Inception upgrades; failed guarded commits stop the repair pass
 (Core XpPumpUpgradeWrapper.java:48–67,70–98). Each pump now exchanges and
@@ -189,8 +189,7 @@ tabs and live verification remain. Placed tank, battery, fluid pump and XP
 pump menus now use the live placed-cell checks, including cursor transfers,
 manual XP exchange and pump settings. Closed placed processing skips the
 specific open tank or battery so it is not ticked twice. Tank cursor transfers
-use the existing player-cursor/archive journal; live cell admission is checked
-before that transaction, rather than included in its durable preimage.
+include the live cell state, incarnation and block-entity preimage in the player-cursor/archive journal.
 
 Sort mode is saved with backpack settings (including linked canonical
 storage), selectable in the no-sort settings page. Count and tag sorting

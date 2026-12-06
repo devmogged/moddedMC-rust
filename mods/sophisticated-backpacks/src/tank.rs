@@ -699,18 +699,31 @@ pub(super) fn exchange_cursor(
             return None;
         }
         let snapshot = host.transfers.snapshot(entity)?;
-        if !same_stack(&Some(snapshot.cursor.clone()), &Some(expected.to_vec()))
-            || if ctx.placed.is_some() {
-                snapshot
-                    .slots
-                    .iter()
-                    .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == ctx.bag))
-            } else {
-                !unique_carrier(snapshot.slots.iter().cloned(), ctx.root().0, ctx.root().1)
-            }
-        {
+        let (root, tier) = ctx.root();
+        if !same_stack(&Some(snapshot.cursor.clone()), &Some(expected.to_vec())) {
             return None;
         }
+        let cell = if let Some(session) = ctx.placed {
+            if snapshot
+                .slots
+                .iter()
+                .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == root))
+            {
+                return None;
+            }
+            let cell =
+                placed_transfer::live_carrier_snapshot(world, &store, root, tier, session.position)
+                    .filter(|cell| {
+                        cell.state == session.state && cell.incarnation == session.incarnation
+                    })?;
+            let [x, y, z] = session.position;
+            Some((moddedmc_api::Pos { x, y, z }, cell))
+        } else {
+            if !unique_carrier(snapshot.slots.iter().cloned(), root, tier) {
+                return None;
+            }
+            None
+        };
         let bag = store.recipe_bag_mut(ctx)?;
         let cap = capacity(bag, &bag.upgrades);
         let raw = bag.upgrades.get_mut(slot)?.as_mut()?;
@@ -728,25 +741,39 @@ pub(super) fn exchange_cursor(
                 replacement: raw,
             })
             .collect();
-        host.transfers
-            .compare(
-                world,
-                entity,
-                player_transactions::ArchiveEdit {
-                    key,
-                    expected: Some(&before),
-                    replacement: &bytes,
-                    slots: &slots,
-                    selected: Some(snapshot.selected),
-                    selected_after: None,
-                    cursor: Some(player_transactions::StackEdit {
-                        expected: &snapshot.cursor,
-                        replacement: &replacement,
-                    }),
-                    item: None,
-                },
-            )
-            .then_some(state)
+        let edit = player_transactions::ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &bytes,
+            slots: &slots,
+            selected: Some(snapshot.selected),
+            selected_after: None,
+            cursor: Some(player_transactions::StackEdit {
+                expected: &snapshot.cursor,
+                replacement: &replacement,
+            }),
+            item: None,
+        };
+        let committed = if let Some((position, cell)) = cell {
+            player_transactions::require_archive_cell_transfers()
+                .ok()?
+                .compare(
+                    world,
+                    entity,
+                    edit,
+                    player_transactions::CellEdit {
+                        position,
+                        state: cell.state,
+                        incarnation: cell.incarnation,
+                        expected: Some(&cell.nbt),
+                        replacement_state: cell.state,
+                        replacement: Some(&cell.nbt),
+                    },
+                )
+        } else {
+            host.transfers.compare(world, entity, edit)
+        };
+        committed.then_some(())
     })();
     if committed.is_none() {
         return false;

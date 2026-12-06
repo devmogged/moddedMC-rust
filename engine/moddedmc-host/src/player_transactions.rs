@@ -113,6 +113,7 @@ pub static ARCHIVE_TRANSFER_V5: abi::ArchiveItemTransferV5 = abi::ArchiveItemTra
         compare_with_delay: compare_archive_with_delay,
     },
     compare_levels: compare_archive_levels,
+    compare_points: compare_archive_points,
 };
 
 pub static EQUIPPED_ARCHIVE_TRANSACTIONS: abi::EquippedArchiveTransactionV1 =
@@ -595,7 +596,7 @@ fn commit_archive_items(
     source: Option<ItemDebit<'_>>,
     cell: Option<ArchiveCell>,
     publications: Vec<TransferEdit>,
-    levels: i32,
+    experience_edit: Option<ArchiveExperience>,
 ) -> Option<ArchiveCommit> {
     let server = world.server.upgrade()?;
     let root = &world.level.level_folder.root_folder;
@@ -702,12 +703,20 @@ fn commit_archive_items(
     }
     let mut transfer = archive_player_transfer(key, expected, replacement, id, before, after);
     transfer.edits.extend(publications);
-    let experience = if levels > 0 {
+    let experience = if let Some(experience) = experience_edit {
         use menu_checkpoint::transfer::player::{experience_image, write_experience};
         let before = experience_image(&persisted)?;
         let balance = i32::from_le_bytes(before.as_slice().try_into().ok()?);
-        let level = persisted.get_int("XpLevel")?;
-        let after = level_debit(balance, level, levels)?;
+        let after = match experience {
+            ArchiveExperience::Levels(levels) => {
+                level_debit(balance, persisted.get_int("XpLevel")?, levels)?
+            }
+            ArchiveExperience::Points {
+                expected,
+                replacement,
+            } if expected == balance => replacement,
+            ArchiveExperience::Points { .. } => return None,
+        };
         write_experience(&mut nbt, after)?;
         transfer.edits.push(TransferEdit {
             target: Target::PlayerExperience(id),
@@ -866,6 +875,12 @@ unsafe extern "C" fn compare_archive_cell(
     compare_archive_impl(raw, player, edit, Some(cell), false)
 }
 
+#[derive(Clone, Copy)]
+enum ArchiveExperience {
+    Levels(i32),
+    Points { expected: i32, replacement: i32 },
+}
+
 unsafe extern "C" fn compare_archive_levels(
     raw: WorldRef,
     player: EntityRef,
@@ -873,10 +888,47 @@ unsafe extern "C" fn compare_archive_levels(
     cell: *const abi::ArchiveCellEdit,
     levels: i32,
 ) -> bool {
-    // SAFETY: these optional descriptors are borrowed for the synchronous call.
-    if levels < 0 || unsafe { edit.as_ref() }.is_none_or(|edit| !edit.item.is_null()) {
+    if levels < 0 {
         return false;
     }
+    compare_archive_experience(raw, player, edit, cell, ArchiveExperience::Levels(levels))
+}
+
+unsafe extern "C" fn compare_archive_points(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: *const abi::ArchiveCellEdit,
+    expected: i32,
+    replacement: i32,
+) -> bool {
+    if expected < 0 || replacement < 0 || expected == replacement {
+        return false;
+    }
+    compare_archive_experience(
+        raw,
+        player,
+        edit,
+        cell,
+        ArchiveExperience::Points {
+            expected,
+            replacement,
+        },
+    )
+}
+
+fn compare_archive_experience(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: *const abi::ArchiveCellEdit,
+    experience: ArchiveExperience,
+) -> bool {
+    // SAFETY: these optional descriptors are borrowed for the synchronous call.
+    if unsafe { edit.as_ref() }.is_none_or(|edit| !edit.item.is_null()) {
+        return false;
+    }
+    // SAFETY: when present, the descriptor is live for this call.
     let cell = if let Some(cell) = unsafe { cell.as_ref() } {
         let Some(cell) = parse_archive_cell(cell) else {
             return false;
@@ -892,7 +944,7 @@ unsafe extern "C" fn compare_archive_levels(
         cell,
         false,
         ArchiveHandMode::Reject,
-        levels,
+        Some(experience),
     )
 }
 
@@ -910,7 +962,7 @@ fn compare_archive_impl(
         cell,
         allow_finite_delay,
         ArchiveHandMode::Reject,
-        0,
+        None,
     )
 }
 
@@ -930,7 +982,7 @@ unsafe extern "C" fn compare_equipped_archive(
     {
         return false;
     }
-    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Block, 0)
+    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Block, None)
 }
 
 unsafe extern "C" fn compare_item_use_archive(
@@ -949,7 +1001,7 @@ unsafe extern "C" fn compare_item_use_archive(
     {
         return false;
     }
-    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Item, 0)
+    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Item, None)
 }
 
 fn borrowed_stack_edit(
@@ -1013,7 +1065,7 @@ pub unsafe extern "C" fn compare_borrowed_stack_archive(
         } else {
             ArchiveHandMode::Block
         },
-        0,
+        None,
     )
 }
 
@@ -1045,7 +1097,7 @@ fn compare_archive_with_hand(
     cell: Option<ArchiveCell>,
     allow_finite_delay: bool,
     hand_mode: ArchiveHandMode,
-    levels: i32,
+    experience: Option<ArchiveExperience>,
 ) -> bool {
     // SAFETY: ABI borrows the descriptors, world and entities for this call.
     let (Some(world), Some(player), Some(edit)) = (
@@ -1185,7 +1237,10 @@ fn compare_archive_with_hand(
                     source,
                     cell,
                     Vec::new(),
-                    if player.is_creative() { 0 } else { levels },
+                    experience.filter(|edit| match edit {
+                        ArchiveExperience::Levels(cost) => *cost != 0 && !player.is_creative(),
+                        ArchiveExperience::Points { .. } => true,
+                    }),
                 )?;
                 // The journal decision is durable and the live inventory has
                 // been published. Suppress the outer staged hand writeback.
@@ -2866,7 +2921,7 @@ unsafe fn durable_give_archive(
                     None,
                     None,
                     publications,
-                    0,
+                    None,
                 )?;
                 Some(edits)
             });

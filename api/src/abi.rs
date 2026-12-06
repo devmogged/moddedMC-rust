@@ -4936,6 +4936,15 @@ pub struct ArchiveItemTransferV5 {
         *const ArchiveCellEdit,
         i32,
     ) -> bool,
+    /// Compare the same participants and exact old/new spendable point totals.
+    pub compare_points: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ArchiveItemEdit,
+        *const ArchiveCellEdit,
+        i32,
+        i32,
+    ) -> bool,
 }
 
 /// A physical player inventory slot, with full saved stack NBT on either
