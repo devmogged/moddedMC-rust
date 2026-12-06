@@ -1449,7 +1449,6 @@ impl Mod for AlexsMobs {
         pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
         anthill::register(reg)?;
-        carver::register(reg)?;
         ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
         pack6m_blocks::register(reg)?;

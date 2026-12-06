@@ -178,6 +178,7 @@ fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
 
 fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::anthill::tick(world, now, events);
+    super::carver::tick(world, now);
     super::triops::tick_eggs(world, events);
     super::jerboa::tick_fleet(world);
     super::pack6f_blocks::tick(world, events);

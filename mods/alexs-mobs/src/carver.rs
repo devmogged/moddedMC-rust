@@ -6,7 +6,7 @@ use std::{
 };
 
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos,
     abi::{EntityView, heightmap},
     chunks::{self, ChunkTicket},
     content::{self, World, WorldExtension, loaded_worlds},
@@ -63,19 +63,15 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Surface)
 }
 
-pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    content::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_tick(registry, |world, now, _| {
-            if now.is_multiple_of(20)
-                && world.dimension_id() == Some(OVERWORLD)
-                && let Some(time) = world.game_time()
-            {
-                HELD.lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .retain(|_, hold| time <= hold.expires);
-            }
-        })
+pub(super) fn tick(world: World<'_>, now: u64) {
+    if now.is_multiple_of(20)
+        && world.dimension_id() == Some(OVERWORLD)
+        && let Some(time) = world.game_time()
+    {
+        HELD.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|_, hold| time <= hold.expires);
+    }
 }
 
 fn destination_chunk(dimension: &str, position: [f64; 3]) -> (String, i32, i32) {
