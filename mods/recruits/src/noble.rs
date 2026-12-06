@@ -687,31 +687,41 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     } else {
         None
     });
-    let result = player.with_entity_context(|world, sender| {
-        let owner = mobs.uuid(sender)?;
-        let id = mobs.by_uuid(world, &merchant)?;
-        let center = sender.view()?.position;
-        entities.with_entity(world, id, |mob| {
-            let mut state = ai::state(mob)?;
-            let position = mob.view()?.position;
-            if state.class != Class::Noble || state.owner.is_some() || mob.flags() & ENTITY_ALIVE == 0
-                || position.into_iter().zip(center).map(|(a,b)| (a-b).powi(2)).sum::<f64>() > 32.0_f64.powi(2)
-                || !initialize(world, mob, &mut state) { return None; }
-            if trade_embargoed(world, mob, owner) {
-                return Some("Faction embargo prevents trading with this noble".to_owned());
-            }
-            let trader = state.noble.as_ref()?;
-            if let Some(class) = selected {
-                if trader.stock[index(class)] == 0 { return Some("Offer unavailable or out of stock".to_owned()); }
-                let mut map = SELECTIONS.get_or_init(Default::default).lock().ok()?;
-                let now = tick_count();
-                map.retain(|_, value| value.expires > now);
-                if map.len() >= 1024 && !map.contains_key(&owner) { return None; }
-                map.insert(owner, Selection { merchant, class, group, expires: now.saturating_add(1200) });
-                Some(format!("Selected {} for {} {}. Right-click this noble while holding payment within 60 seconds.", class.profile().id, price(class), units::hire_currency()))
-            } else { Some(trader.offers()) }
-        }).flatten()
-    }).flatten();
+    let result = player
+        .with_entity_context(|world, sender| {
+            let owner = mobs.uuid(sender)?;
+            let id = mobs.by_uuid(world, &merchant)?;
+            let center = sender.view()?.position;
+            entities
+                .with_entity(world, id, |mob| {
+                    let mut state = ai::state(mob)?;
+                    let position = mob.view()?.position;
+                    if state.class != Class::Noble
+                        || state.owner.is_some()
+                        || mob.flags() & ENTITY_ALIVE == 0
+                        || position
+                            .into_iter()
+                            .zip(center)
+                            .map(|(a, b)| (a - b).powi(2))
+                            .sum::<f64>()
+                            > 32.0_f64.powi(2)
+                        || !initialize(world, mob, &mut state)
+                    {
+                        return None;
+                    }
+                    if trade_embargoed(world, mob, owner) {
+                        return Some("Faction embargo prevents trading with this noble".to_owned());
+                    }
+                    let trader = state.noble.as_ref()?;
+                    if let Some(class) = selected {
+                        Some(select_offer(owner, merchant, class, group, trader).to_owned())
+                    } else {
+                        Some(trader.offers())
+                    }
+                })
+                .flatten()
+        })
+        .flatten();
     if let Some(message) = result {
         command.reply(&message);
         1
@@ -719,6 +729,117 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         command.reply("Select a living noble within 32 blocks");
         0
     }
+}
+
+fn select_offer(
+    owner: [u8; 16],
+    merchant: [u8; 16],
+    class: Class,
+    group: units::NobleGroup,
+    trader: &Trader,
+) -> &'static str {
+    if trader.stock[index(class)] == 0 {
+        return "Offer unavailable or out of stock";
+    }
+    let Ok(mut map) = SELECTIONS.get_or_init(Default::default).lock() else {
+        return "Recruitment unavailable";
+    };
+    let now = tick_count();
+    map.retain(|_, value| value.expires > now);
+    if map.len() >= 1024 && !map.contains_key(&owner) {
+        return "Recruitment unavailable";
+    }
+    map.insert(
+        owner,
+        Selection {
+            merchant,
+            class,
+            group,
+            expires: now.saturating_add(1200),
+        },
+    );
+    "Offer selected. Hold payment and right-click this noble within 60 seconds."
+}
+
+const OFFER_ACTION: &str = "recruits:offer/";
+
+pub(crate) fn menu_click(player: moddedmc_api::Player<'_>, action: &str) {
+    let Some((merchant, class)) = action
+        .strip_prefix(OFFER_ACTION)
+        .and_then(|s| s.split_once('/'))
+    else {
+        return;
+    };
+    let (Some(merchant), Ok(class)) = (crate::unit_counts::parse_id(merchant), class.parse::<u8>())
+    else {
+        return;
+    };
+    let (Some(class), Some(mobs), Some(entities)) =
+        (Class::deserialize(class), MOBS.get(), ENTITIES.get())
+    else {
+        return;
+    };
+    let message = player
+        .with_entity_context(|world, sender| {
+            let owner = mobs.uuid(sender)?;
+            let id = mobs.by_uuid(world, &merchant)?;
+            let center = sender.view()?.position;
+            entities
+                .with_entity(world, id, |mob| {
+                    let mut state = ai::state(mob)?;
+                    let position = mob.view()?.position;
+                    if state.class != Class::Noble
+                        || state.owner.is_some()
+                        || mob.flags() & ENTITY_ALIVE == 0
+                        || position
+                            .into_iter()
+                            .zip(center)
+                            .map(|(a, b)| (a - b).powi(2))
+                            .sum::<f64>()
+                            > 32_f64.powi(2)
+                        || !initialize(world, mob, &mut state)
+                    {
+                        return None;
+                    }
+                    if trade_embargoed(world, mob, owner) {
+                        return Some("Faction embargo prevents trading with this noble");
+                    }
+                    let trader = state.noble.as_ref()?;
+                    Some(select_offer(
+                        owner,
+                        merchant,
+                        class,
+                        units::NobleGroup(None),
+                        trader,
+                    ))
+                })
+                .flatten()
+        })
+        .flatten();
+    player.send_message(message.unwrap_or("Move within 32 blocks of the noble to recruit."));
+}
+
+fn show_offers(player: moddedmc_api::Player<'_>, merchant: [u8; 16], trader: &Trader) {
+    let merchant = crate::unit_counts::id(merchant);
+    let buttons = CLASSES
+        .into_iter()
+        .filter(|class| trader.stock[index(*class)] != 0)
+        .map(|class| moddedmc_api::MenuButton {
+            label: format!(
+                "{} ? {} {}",
+                class.profile().id.trim_start_matches("recruits:"),
+                price(class),
+                units::hire_currency().trim_start_matches("minecraft:")
+            ),
+            tooltip: format!("{} available", trader.stock[index(class)]),
+            action: format!("{OFFER_ACTION}{merchant}/{}", class.serialized()),
+        })
+        .collect();
+    player.show_menu(&moddedmc_api::Menu {
+        title: "Recruitment".into(),
+        body: trader.offers(),
+        buttons,
+    });
 }
 
 fn trade_embargoed(
@@ -768,12 +889,11 @@ pub(crate) fn interact(
         .and_then(|map| map.get(&owner).copied())
         .filter(|s| s.merchant == merchant && s.expires > tick_count());
     let Some(selection) = selection else {
-        let _ = mobs.message(player, &trader.offers(), false);
-        let _ = mobs.message(
-            player,
-            "Use /recruits noble <noble> select <class> then click with payment",
-            false,
-        );
+        if let Some(viewer) = player.as_player() {
+            show_offers(viewer, merchant, trader);
+        } else {
+            let _ = mobs.message(player, &trader.offers(), false);
+        }
         return UseResult::Success;
     };
     let class = selection.class;

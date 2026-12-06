@@ -1345,13 +1345,7 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let price = u32::from(crate::config::hire_cost(class));
     let currency = hire_currency();
     if !ctx.creative && price != 0 && held_id(&ctx.stack).as_deref() != Some(currency) {
-        notify(
-            Some(player),
-            &format!(
-                "{}: needs {price} {currency} and an adult villager within 4 blocks",
-                class.profile().id
-            ),
-        );
+        show_hire_screen(player, class, price, true);
         return BlockUseResult::Success;
     }
     let Some((source_id, source)) = nearby_villager(ctx.world, at(ctx.position), player.id())
@@ -1381,6 +1375,30 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         ),
     );
     BlockUseResult::Success
+}
+
+fn show_hire_screen(player: Entity<'_>, class: Class, price: u32, worksite: bool) {
+    let Some(player) = player.as_player() else {
+        return;
+    };
+    let class = class.profile().id.trim_start_matches("recruits:");
+    let currency = hire_currency().trim_start_matches("minecraft:");
+    let destination = if worksite {
+        "the table while an adult, unmounted villager is within four blocks"
+    } else {
+        "this recruit"
+    };
+    player.show_menu(&moddedmc_api::Menu {
+        title: "Recruitment".into(),
+        body: format!(
+            "Hire {class} for {price} {currency}. Hold payment and right-click {destination}."
+        ),
+        buttons: vec![moddedmc_api::MenuButton {
+            label: "Close".into(),
+            tooltip: String::new(),
+            action: "recruits:close".into(),
+        }],
+    });
 }
 
 fn journal_worksite_hire(
@@ -1893,10 +1911,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         let cost = u32::from(state.cost);
         let currency = hire_currency();
         if !ctx.creative && cost != 0 && held.as_deref() != Some(currency) {
-            notify(
-                Some(player),
-                &format!("Unhired recruit: {cost} {currency} required"),
-            );
+            show_hire_screen(player, state.class, cost, false);
             return UseResult::Success;
         }
         let home = mob.view().map_or(state.anchor, |view| view.position);

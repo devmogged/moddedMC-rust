@@ -566,6 +566,14 @@ impl Mod for Recruits {
         Ok(())
     }
 
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        if action.starts_with("recruits:offer/") {
+            noble::menu_click(player, action);
+        } else {
+            factions::menu_click(&player, action);
+        }
+    }
+
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
         if tag == eggs::ADMIN_SPAWN {
             return COMMANDS

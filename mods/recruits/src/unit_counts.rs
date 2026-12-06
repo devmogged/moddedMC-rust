@@ -53,6 +53,17 @@ pub(crate) fn id(uuid: Uuid) -> String {
     result
 }
 
+pub(crate) fn parse_id(text: &str) -> Option<Uuid> {
+    if text.len() != 32 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut uuid = [0; 16];
+    for (i, byte) in uuid.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(uuid)
+}
+
 fn adjusted(raw: u32, correction: i64) -> u32 {
     (i64::from(raw) + correction).clamp(0, i64::from(i32::MAX)) as u32
 }

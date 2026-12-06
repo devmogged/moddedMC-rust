@@ -346,8 +346,14 @@ The focused bed and arrow scenarios passed on the server built from
    Faction archives and native scoreboard writes still use separate saves.
 4. The existing villager trade registration supplies the six profession
    worksite offers when `ShouldProfessionBlocksTrade` is enabled. The native
-   equipment menu edits six gear slots and nine reserve slots. The custom
-   recruitment, orders and faction screens remain open.
+   equipment menu edits six gear slots and nine reserve slots. The vanilla
+   recruitment dialog shows the worksite and direct-hire requirements.
+   Nobles open an offer dialog with current prices and stock. Choosing an
+   offer rechecks stock, the embargo and the viewer's range before starting
+   the same journaled held-payment flow as the command. The faction dialog
+   (/recruits-faction screen) supports browsing, membership requests and
+   approvals, diplomacy and treaty responses. Text entry, detailed
+   administration and group orders still use commands.
 5. Main-hand gear and native bow/crossbow draw poses follow the recruit AI.
    The six equipped slots persist in mob state and the owner can edit them
    through a journaled stock inventory menu. Direct held-item exchanges,
