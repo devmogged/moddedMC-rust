@@ -1,0 +1,34 @@
+# The Ruined Pyramid cannon shoots a persistent bomb at a target outside melee range.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart watcher
+await 10 \[bot\] joined as watcher
+cmd gamemode creative watcher
+cmd tp watcher 1025.5 107 1023.5
+cmd forceload add 1025 1025 1040 1025
+wait 3
+cmd difficulty hard
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 100 1020 1045 100 1030 minecraft:stone
+cmd fill 1020 101 1020 1045 110 1030 minecraft:air
+cmd legendary dune spawn 1025 101 1025
+await 5 Dune Sentinel spawned:
+cmd summon minecraft:iron_golem 1039.5 101 1025.5 {NoAI:1b,Health:100.0f,Tags:["bomb_target"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025,y=101,z=1025,distance=..20]
+cmd tick freeze
+cmd tag @e[type=minecraft:interaction,x=1025,y=101,z=1025,distance=..20,sort=nearest,limit=1] add saved_bomb
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=saved_bomb]
+bot quit
+stop
+start
+cmd tick freeze
+botstart watcher
+await 10 \[bot\] joined as watcher
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=saved_bomb]
+cmd tick step 40
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,tag=saved_bomb]
+await-cmd 10 Iron Golem has the following entity data: (?:[1-9]?[0-9])(?:\.[0-9]+)?f && data get entity @e[type=minecraft:iron_golem,tag=bomb_target,limit=1] Health
+await-cmd 5 ^Test passed$ && execute if block 1039 100 1025 minecraft:stone
+bot quit
+stop

@@ -1,0 +1,25 @@
+# Observe the released flame, sand and smoke trail during a Dune Sentinel shot.
+seed 12345
+area -8 98 -7 22 110 7
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd difficulty hard
+cmd fill -8 100 -7 22 100 7 minecraft:smooth_stone
+cmd fill -8 101 -7 22 110 7 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[5.5,101,-6.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd legendary dune spawn 0 101 0
+expect Dune Sentinel spawned:
+cmd summon minecraft:iron_golem 14.5 101 0.5 {NoAI:1b}
+client-step 14 wait_ticks {"ticks":12}
+client assert_particle {"id":"minecraft:flame","since_tick":0}
+client assert_particle {"id":"minecraft:block","since_tick":0}
+client assert_particle {"id":"minecraft:smoke","since_tick":0}
+client screenshot {"name":"dune-bomb-trail","hide_hud":true}
+client-step 22 wait_ticks {"ticks":20}
+client assert_particle {"id":"minecraft:explosion","since_tick":0}
+stop

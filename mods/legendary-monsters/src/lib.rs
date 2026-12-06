@@ -7,6 +7,7 @@ mod annihilation_bottle;
 mod blocks;
 mod chorus_blade;
 mod discs;
+mod dune_bomb;
 mod dune_sentinel;
 mod eggs;
 mod encounters;
@@ -233,6 +234,7 @@ impl Mod for LegendaryMonsters {
         effects.require_effect_flags()?;
         effects.require_custom_effects()?;
         let _ = EFFECTS.set(effects);
+        dune_bomb::require()?;
         Ok(())
     }
 
@@ -312,6 +314,7 @@ impl Mod for LegendaryMonsters {
         interaction.on_player_placed(registry, somber_trapdoor::placed)?;
         interaction.on_player_will_destroy(registry, somber_trapdoor::destroy)?;
         interaction.on_use_block(registry, somber_trapdoor::use_block)?;
+        dune_bomb::register(registry)?;
         encounters::register(registry)?;
         INTERACTION
             .get()
