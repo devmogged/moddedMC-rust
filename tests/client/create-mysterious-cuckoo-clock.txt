@@ -1,0 +1,88 @@
+# A normal use places the mysterious variant. Its smoke and fuse precede native damage.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:immediate_respawn false
+cmd gamerule minecraft:advance_time false
+cmd time set 6170
+cmd weather clear
+cmd fill 1 150 1 15 156 15 minecraft:air
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd setblock 7 151 8 create:creative_motor[facing=east]
+cmd setblock 11 151 11 minecraft:crafting_table
+cmd setworldspawn 14 151 13
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[11.5,151,14.5],"yaw":180,"pitch":24}
+client look_at {"pos":[11.5,151.9,11.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,151,11]}
+client-step 5 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+cmd item replace entity TestClient hotbar.0 with create:cuckoo_clock
+cmd item replace entity TestClient hotbar.1 with minecraft:gunpowder 4
+client-step 10 wait_ticks {"ticks":10}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":5,"button":0}
+client-step 5 slot_click {"slot":38,"button":0}
+client-step 5 slot_click {"slot":2,"button":1}
+client-step 5 slot_click {"slot":4,"button":1}
+client-step 5 slot_click {"slot":6,"button":1}
+client-step 5 slot_click {"slot":8,"button":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Mysterious Cuckoo Clock"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":37,"button":0}
+client close_screen
+client camera {"pos":[11.5,151,8.5],"yaw":90,"pitch":18}
+client hotbar_select {"slot":0}
+client look_at {"pos":[8.5,150.99,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,8]}
+client-step 5 use {"timeout_ms":30000}
+cmd execute if block 8 151 8 create:mysterious_cuckoo_clock[facing=east]
+expect ^Test passed
+client camera {"pos":[10.5,151,8.5],"yaw":90,"pitch":24}
+cmd damage TestClient 19 minecraft:generic
+cmd data get entity TestClient Health
+expect following entity data: 1(?:\.0)?f$
+tick 25
+cmd time set 6000
+tick 43
+client assert_sound {"id":"minecraft:entity.tnt.primed","since_tick":0}
+client assert_particle {"id":"minecraft:large_smoke","since_tick":0}
+cmd execute if block 8 151 8 create:mysterious_cuckoo_clock[facing=east]
+expect ^Test passed
+client screenshot {"name":"mysterious-clock-fuse","hide_hud":true}
+tick 10
+cmd data get entity TestClient Health
+expect following entity data: 0(?:\.0)?f$
+client-step 5 wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.DeathScreen"}
+client-step 40 wait_ticks {"ticks":30}
+client screen_key {"key":"tab"}
+client-step 40 screen_key {"key":"enter"}
+client-step 40 wait_ticks {"ticks":30}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if block 8 151 8 minecraft:air
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 13 150 8 minecraft:smooth_stone
+expect ^Test passed
+client camera {"pos":[13.5,151,8.5],"yaw":90,"pitch":16}
+cmd execute if block 8 151 8 minecraft:air
+expect ^Test passed
+client screenshot {"name":"mysterious-clock-reloaded","hide_hud":true}
+client assert_no_render_errors
+stop
