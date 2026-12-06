@@ -5837,10 +5837,11 @@ fn refresh_detector(api: Runtime, world: World<'_>, site: Pos, state: u32, net: 
 
 /// `DetectorBlock.getSignal`: 15 on every side while powered, no direct signal.
 fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
-    let powered = RUNTIME
-        .get()
-        .is_some_and(|api| blocks::kind(api.content, query.state).is_some_and(|(definition, _)| definition.role == Role::Detector)
-            && blocks::powered(api.content, query.state));
+    let powered = RUNTIME.get().is_some_and(|api| {
+        blocks::kind(api.content, query.state)
+            .is_some_and(|(definition, _)| definition.role == Role::Detector)
+            && blocks::powered(api.content, query.state)
+    });
     if powered && !query.direct { 15 } else { 0 }
 }
 

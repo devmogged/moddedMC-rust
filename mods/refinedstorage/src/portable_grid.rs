@@ -10,7 +10,9 @@ use moddedmc_api::{
     Player, Pos, RegistrationError,
     content::{self, ContentEvent, EntitySnapshot, NativeBlockDrop, NativeBlockLootResult, World},
     entities::Entity,
-    interaction::{BlockItemPlaced, BlockUseResult, UseBlock, UseItem, UseOnBlock, UseResult},
+    interaction::{
+        self, BlockItemPlaced, BlockUseResult, UseBlock, UseItem, UseOnBlock, UseResult,
+    },
     inventory_menu::{Access, Action, ActionSlots, Control},
     player_transactions::{BlockEntityEdit, SlotEdit},
     services::stationary_energy::{self, RECEIVE, StoreQuote},
@@ -260,9 +262,14 @@ impl Carrier {
                 if edits.iter().any(|edit| edit.slot == *slot) {
                     return None;
                 }
-                let mut edits = edits.iter().map(|edit| SlotEdit {
-                    slot: edit.slot, expected: edit.expected, replacement: edit.replacement,
-                }).collect::<Vec<_>>();
+                let mut edits = edits
+                    .iter()
+                    .map(|edit| SlotEdit {
+                        slot: edit.slot,
+                        expected: edit.expected,
+                        replacement: edit.replacement,
+                    })
+                    .collect::<Vec<_>>();
                 edits.push(SlotEdit {
                     slot: *slot,
                     expected: &stack.raw,
@@ -330,7 +337,11 @@ fn show(
                 crate::stack::Sort::Quantity => a.amount.cmp(&b.amount),
                 _ => a.resource.id.cmp(&b.resource.id),
             };
-            if prefs.direction == crate::stack::Direction::Descending { order.reverse() } else { order }
+            if prefs.direction == crate::stack::Direction::Descending {
+                order.reverse()
+            } else {
+                order
+            }
         });
         items.sort_by(|a, b| {
             let order = match prefs.sort {
@@ -347,7 +358,11 @@ fn show(
         items
             .into_iter()
             .map(|record| Entry::Stored(record.sample, record.count))
-            .chain(fluids.into_iter().map(|record| Entry::Fluid(record.resource, record.amount)))
+            .chain(
+                fluids
+                    .into_iter()
+                    .map(|record| Entry::Fluid(record.resource, record.amount)),
+            )
             .collect()
     } else {
         Vec::new()
@@ -366,8 +381,17 @@ fn show(
                 let max = api.stacks.info(&item.raw).map_or(64, |info| info.max_count);
                 item.with_count((*count).min(u64::from(max)) as u32)
             }
-            Entry::Fluid(resource, amount) => Stack::of(fluid_storage::bucket_item(resource).unwrap_or("minecraft:bucket"))
-                .and_then(|icon| decorated(&icon, Some(&format!("{} ({} mB)", resource.id, amount)), &[], false)),
+            Entry::Fluid(resource, amount) => {
+                Stack::of(fluid_storage::bucket_item(resource).unwrap_or("minecraft:bucket"))
+                    .and_then(|icon| {
+                        decorated(
+                            &icon,
+                            Some(&format!("{} ({} mB)", resource.id, amount)),
+                            &[],
+                            false,
+                        )
+                    })
+            }
         };
         controls.push(Control {
             slot: i as u8,
@@ -529,9 +553,17 @@ fn handle(api: Runtime, ctx: &Action<'_>, entity: Entity<'_>, view: View) -> Opt
                         state.disk_changed(&disk)?;
                         state.spend(carrier.creative(api));
                         let empty = Stack::of("minecraft:bucket")?;
-                        let next = carrier.save(api, world, entity, &state, vec![SlotEdit {
-                            slot: *slot, expected: &current.raw, replacement: &empty.raw,
-                        }])?;
+                        let next = carrier.save(
+                            api,
+                            world,
+                            entity,
+                            &state,
+                            vec![SlotEdit {
+                                slot: *slot,
+                                expected: &current.raw,
+                                replacement: &empty.raw,
+                            }],
+                        )?;
                         return show(api, world, &ctx.player, next, deposit, page);
                     }
                     amount = disk.insert(stack, stack.count);
@@ -567,7 +599,9 @@ fn handle(api: Runtime, ctx: &Action<'_>, entity: Entity<'_>, view: View) -> Opt
                 let item = item.with_count(amount).as_deref().and_then(Stack::parse)?;
                 deliver(api, world, entity, &carrier, &state, &item, true)?
             }
-            Entry::Fluid(resource, _) => withdraw_bucket(api, world, entity, &carrier, state, resource)?,
+            Entry::Fluid(resource, _) => {
+                withdraw_bucket(api, world, entity, &carrier, state, resource)?
+            }
         },
     };
     show(api, world, &ctx.player, next, deposit, page)
@@ -614,8 +648,12 @@ fn deliver(
 }
 
 fn withdraw_bucket(
-    api: Runtime, world: World<'_>, entity: Entity<'_>, carrier: &Carrier,
-    mut state: State, resource: &fluid_storage::Resource,
+    api: Runtime,
+    world: World<'_>,
+    entity: Entity<'_>,
+    carrier: &Carrier,
+    mut state: State,
+    resource: &fluid_storage::Resource,
 ) -> Option<Carrier> {
     if !state.active(carrier.creative(api), carrier.signal(world)) {
         return None;
@@ -626,7 +664,9 @@ fn withdraw_bucket(
     if fluid_storage::change_disk(&mut disk, resource, 1000, false) != 1000 {
         return None;
     }
-    let inventory: Vec<_> = (0..36).map(|slot| entity.player_inventory_stack(slot)).collect();
+    let inventory: Vec<_> = (0..36)
+        .map(|slot| entity.player_inventory_stack(slot))
+        .collect();
     let (slot, empty) = inventory.iter().enumerate().find_map(|(slot, bytes)| {
         let stack = Stack::parse(bytes.as_deref()?)?;
         stack.same_item(&sample).then_some((slot as u32, stack))
@@ -634,16 +674,33 @@ fn withdraw_bucket(
     state.disk_changed(&disk)?;
     state.spend(carrier.creative(api));
     if empty.count == 1 {
-        return carrier.save(api, world, entity, &state, vec![SlotEdit {
-            slot, expected: &empty.raw, replacement: &bucket.raw,
-        }]);
+        return carrier.save(
+            api,
+            world,
+            entity,
+            &state,
+            vec![SlotEdit {
+                slot,
+                expected: &empty.raw,
+                replacement: &bucket.raw,
+            }],
+        );
     }
     let remaining = empty.with_count(empty.count - 1)?;
     let (output, _) = player_storage::plan_up_to(&inventory, &bucket, 1)?;
-    let mut edits: Vec<_> = output.iter().map(|edit| SlotEdit {
-        slot: edit.slot, expected: &edit.before, replacement: &edit.after,
-    }).collect();
-    edits.push(SlotEdit { slot, expected: &empty.raw, replacement: &remaining });
+    let mut edits: Vec<_> = output
+        .iter()
+        .map(|edit| SlotEdit {
+            slot: edit.slot,
+            expected: &edit.before,
+            replacement: &edit.after,
+        })
+        .collect();
+    edits.push(SlotEdit {
+        slot,
+        expected: &empty.raw,
+        replacement: &remaining,
+    });
     carrier.save(api, world, entity, &state, edits)
 }
 
@@ -678,10 +735,14 @@ pub(crate) fn use_block(api: Runtime, ctx: &UseBlock<'_>) -> Option<BlockUseResu
     Some(BlockUseResult::Success)
 }
 
-fn open_item(world: World<'_>, actor: Option<Entity<'_>>, bytes: Option<Vec<u8>>) -> Option<()> {
+fn open_item(
+    world: World<'_>,
+    actor: Option<Entity<'_>>,
+    hand: &mut interaction::Stack<'_>,
+) -> Option<()> {
     let api = RUNTIME.get().copied()?;
     let entity = actor?;
-    let expected = Stack::parse(&bytes?)?;
+    let expected = Stack::parse(&hand.read()?)?;
     let mut matching = [
         entity.player_selected_slot().filter(|slot| *slot < 9),
         Some(40),
@@ -692,29 +753,38 @@ fn open_item(world: World<'_>, actor: Option<Entity<'_>>, bytes: Option<Vec<u8>>
         let stack = Stack::parse(&entity.player_inventory_stack(slot)?)?;
         (stack.same_item(&expected) && stack.count == 1).then_some((slot, stack))
     });
-    let (slot, stack) = matching.next()?;
+    let (slot, mut stack) = matching.next()?;
     if matching.next().is_some() {
         return None;
     }
-    open(api, world, entity, Carrier::Item { slot, stack })
+    let player = entity.as_player()?;
+    let mut state = State::read(&item_root(&stack)?)?;
+    if stack.id != CREATIVE && state.energy > 0 {
+        state.spend(false);
+        let replacement = item_with_state(&stack, &state)?;
+        stack = Stack::parse(&replacement)?;
+        // The host owns the staged hand during item use and writes it back after the callback.
+        hand.write(&replacement).then_some(())?;
+    }
+    show(api, world, &player, Carrier::Item { slot, stack }, false, 0)
 }
 
-pub(crate) fn use_item(ctx: &UseItem<'_>) -> UseResult {
+pub(crate) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     if !is_item(ctx.item) {
         return UseResult::Pass;
     }
-    if open_item(ctx.world, ctx.player, ctx.stack.read()).is_some() {
+    if open_item(ctx.world, ctx.player, &mut ctx.stack).is_some() {
         UseResult::Consume
     } else {
         UseResult::Fail
     }
 }
 
-pub(crate) fn use_on(ctx: &UseOnBlock<'_>) -> UseResult {
+pub(crate) fn use_on(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if !is_item(ctx.item) || ctx.sneaking {
         return UseResult::Pass;
     }
-    if open_item(ctx.world, ctx.player, ctx.stack.read()).is_some() {
+    if open_item(ctx.world, ctx.player, &mut ctx.stack).is_some() {
         UseResult::Consume
     } else {
         UseResult::Fail
