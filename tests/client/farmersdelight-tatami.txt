@@ -1,0 +1,26 @@
+# Inspect paired tatami blocks and both halves of the mat at floor height.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock -2 100 0 farmersdelight:tatami[facing=east,paired=true]
+cmd setblock -1 100 0 farmersdelight:tatami[facing=west,paired=true]
+cmd setblock 1 100 0 farmersdelight:full_tatami_mat[facing=south,part=foot]
+cmd setblock 1 100 1 farmersdelight:full_tatami_mat[facing=south,part=head]
+cmd setblock 2 100 0 farmersdelight:half_tatami_mat[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":19}
+client wait_chunks
+client assert_model {"pos":[-2,100,0],"expected":"farmersdelight:block/tatami_odd"}
+client assert_model {"pos":[-1,100,0],"expected":"farmersdelight:block/tatami_even"}
+client assert_model {"pos":[1,100,0],"expected":"farmersdelight:block/tatami_mat_foot"}
+client assert_model {"pos":[1,100,1],"expected":"farmersdelight:block/tatami_mat_head"}
+client assert_model {"pos":[2,100,0],"expected":"farmersdelight:block/tatami_mat_half"}
+client screenshot {"name":"tatami-and-mats","hide_hud":true}
+client assert_no_render_errors
+stop
