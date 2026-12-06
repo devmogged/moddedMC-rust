@@ -2988,29 +2988,36 @@ impl Pack {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
                 };
-                if !pool.contains(&entry.carrier) {
+                let full_cube = pool.contains(&entry.carrier);
+                let door = crate::content_doors::CARRIERS
+                    .iter()
+                    .any(|(door, _)| *door == entry.carrier.to_block());
+                if !full_cube && !door {
                     continue;
                 }
                 if pumpkin_data::content::fluid_at_state(state.id).is_some() {
                     liquids.push(entry.carrier.as_u16());
                     continue;
                 }
-                let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
-                    shape
-                        .iter()
-                        .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-                        .collect::<ShapeBoxes>()
-                };
-                let collision = boxes(&entry.shape);
-                let explicit = entry
-                    .outline_shape
-                    .as_ref()
-                    .map(|outline| ExplicitCarrierShape {
-                        collision: collision.clone(),
-                        outline: boxes(outline),
-                    });
-                shapes.record_explicit(entry.carrier.as_u16(), explicit);
-                shapes.record(entry.carrier.as_u16(), collision);
+                if full_cube {
+                    let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
+                        shape
+                            .iter()
+                            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+                            .collect::<ShapeBoxes>()
+                    };
+                    let collision = boxes(&entry.shape);
+                    let explicit =
+                        entry
+                            .outline_shape
+                            .as_ref()
+                            .map(|outline| ExplicitCarrierShape {
+                                collision: collision.clone(),
+                                outline: boxes(outline),
+                            });
+                    shapes.record_explicit(entry.carrier.as_u16(), explicit);
+                    shapes.record(entry.carrier.as_u16(), collision);
+                }
                 if let Some(shape) = Self::logical_block_shape(state) {
                     let index = *logical_shape_indices
                         .entry(serde_json::to_string(&shape)?)

@@ -71,6 +71,24 @@ pub(crate) fn register(
         content.set_block_entityless(registry, &id)?;
         set_food(defaults, registry, &id, Food(2, 0.1))?;
     }
+    const CAKE_LAYER: &str = "cake_layer";
+    register_block(
+        content,
+        physics,
+        registry,
+        (CAKE_LAYER, "Cake Layer"),
+        &axis_variants(CAKE_LAYER, CAKE_LAYER),
+        Some(crate::place),
+        Material {
+            hardness: 1.5,
+            blast_resistance: 1.0,
+            map_color: Some("dirt"),
+            sound_from: "minecraft:white_wool",
+            ..CHOCOLATE
+        },
+    )?;
+    content.set_block_entityless(registry, "alexscaves:cake_layer")?;
+    set_food(defaults, registry, "alexscaves:cake_layer", Food(1, 0.1))?;
     for source in [
         "alexscaves:candy_cane_block",
         "alexscaves:chiseled_candy_cane_block",

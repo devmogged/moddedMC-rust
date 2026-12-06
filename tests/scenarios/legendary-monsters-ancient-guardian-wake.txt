@@ -1,0 +1,40 @@
+# Use the local 2.2.4 Ancient Stronghold template and run with -Seed 4267.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd gamemode survival hunter
+cmd tp hunter -943.5 140 2112.5
+cmd forceload add -1008 2048 -880 2176
+await-cmd 60 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian",state:[B;76B,77B,71B,1B]}}}]
+cmd tag @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}},limit=1] add sleeping_guardian
+cmd damage @e[tag=sleeping_guardian,limit=1] 10 minecraft:generic
+await-cmd 5 following entity data: 170(?:[.]0)?f$ && data get entity @e[tag=sleeping_guardian,limit=1] Health
+cmd effect give @e[tag=sleeping_guardian,limit=1] minecraft:slowness 30
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeping_guardian,nbt=!{active_effects:[{id:"minecraft:slowness"}]}]
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+await-cmd 30 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeping_guardian,nbt={data:{moddedmc:{state:[B;76B,77B,71B,1B]}}}]
+cmd execute at @e[tag=sleeping_guardian,limit=1] run fill ~-2 ~-1 ~-2 ~8 ~-1 ~2 minecraft:stone
+cmd execute at @e[tag=sleeping_guardian,limit=1] run fill ~-2 ~ ~-2 ~8 ~3 ~2 minecraft:air
+cmd execute at @e[tag=sleeping_guardian,limit=1] run tp hunter ~6 ~ ~
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeping_guardian,nbt={data:{moddedmc:{state:[B;76B,77B,71B,0B]}}}]
+cmd effect give @e[tag=sleeping_guardian,limit=1] minecraft:slowness 30
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeping_guardian,nbt={active_effects:[{id:"minecraft:slowness"}]}]
+cmd damage @e[tag=sleeping_guardian,limit=1] 10 minecraft:generic
+await-cmd 5 following entity data: 16[0-9](?:[.][0-9]+)?f$ && data get entity @e[tag=sleeping_guardian,limit=1] Health
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+await-cmd 30 ^Test passed[.] Count: 1$ && execute if entity @e[tag=sleeping_guardian,nbt={data:{moddedmc:{state:[B;76B,77B,71B,0B]}}}]
+await-cmd 5 following entity data: 16[0-9](?:[.][0-9]+)?f$ && data get entity @e[tag=sleeping_guardian,limit=1] Health
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop
