@@ -7832,6 +7832,11 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(size_of::<InventoryMenuV1Openers>(), 200);
     assert_eq!(offset_of!(InventoryMenuV1Catalogue, open_catalogue), 200);
     assert_eq!(size_of::<InventoryMenuV1Catalogue>(), 208);
+    assert_eq!(
+        offset_of!(InventoryMenuV1ManagedActivity, managed_active),
+        208
+    );
+    assert_eq!(size_of::<InventoryMenuV1ManagedActivity>(), 216);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);

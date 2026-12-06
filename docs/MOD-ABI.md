@@ -5883,6 +5883,8 @@ Require `InteractionExtension::RestoreHeldMob`.
 
 ### Managed inventory activity
 
+The inventory menu v1 table appends `managed_active` after `open_catalogue`
+at byte 208 (216 bytes total on 64-bit hosts).
 `Managed::is_active` reports whether a managed menu kind and inventory ID
 currently have a live projection in the world. Call it before decoding saved
 slots for `Managed::mutate` after an external update. The check does not
