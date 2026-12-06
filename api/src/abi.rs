@@ -4743,19 +4743,29 @@ pub struct MultiEntityCasV2 {
     ) -> bool,
 }
 
+/// A direct player transaction involving exact loaded block-state images.
+pub type PlayerCellStateCompare = unsafe extern "C" fn(
+    WorldRef,
+    EntityRef,
+    *const PlayerSlotEdit,
+    usize,
+    *const OutputCellEdit,
+    usize,
+    *const OutputArchiveEdit,
+) -> bool;
+
 /// Adds journaled placement into exact previously replaceable cells.
 #[repr(C)]
 pub struct MultiEntityCasV2Placement {
     pub base: MultiEntityCasV2,
-    pub place_player: unsafe extern "C" fn(
-        WorldRef,
-        EntityRef,
-        *const PlayerSlotEdit,
-        usize,
-        *const OutputCellEdit,
-        usize,
-        *const OutputArchiveEdit,
-    ) -> bool,
+    pub place_player: PlayerCellStateCompare,
+}
+
+/// Adds journaled replacement of existing custom block entities and their states.
+#[repr(C)]
+pub struct MultiEntityCasV2Replacement {
+    pub base: MultiEntityCasV2Placement,
+    pub replace_player: PlayerCellStateCompare,
 }
 
 #[repr(C)]
