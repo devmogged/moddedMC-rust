@@ -326,11 +326,11 @@ impl Mod for SiegeWeapons {
         }
 
         apis.interaction.on_use_block(registry, siege_table::used)?;
-        apis.interaction
-            .on_block_item_placed(registry, siege_table::placed)?;
         apis.content.on_tick(registry, siege_table::tick)?;
         apis.interaction.on_use_on_block(registry, place_weapon)?;
         apis.interaction.on_item_use(registry, use_siege_item)?;
+        apis.interaction
+            .on_block_item_placed(registry, siege_table::placed)?;
         let _ = RUNTIME.set(Runtime {
             apis,
             actor_kind,

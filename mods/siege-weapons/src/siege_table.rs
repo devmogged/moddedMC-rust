@@ -7,6 +7,7 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
+    abi::SOUND_NEUTRAL,
     content::{self, ContentEvent, World},
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     inventory_menu::{Access, Action, Control, ManagedSlots, Validity},
@@ -630,9 +631,17 @@ pub(super) fn action(event: Action<'_>) {
 fn output_position(pos: Pos) -> [f64; 3] {
     [
         f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 1.0,
+        f64::from(pos.y) + 1.5,
         f64::from(pos.z) + 0.5,
     ]
+}
+
+fn item_output_velocity(horizontal: [f64; 2]) -> [f64; 3] {
+    [horizontal[0] * 0.2 - 0.1, 0.2, horizontal[1] * 0.2 - 0.1]
+}
+
+fn completion_pitch(sample: f32) -> f32 {
+    (sample * 0.4 + 0.8).recip()
 }
 
 fn deliver(world: World<'_>, pos: Pos, job: Job, block: BlockEntityEdit<'_>) -> bool {
@@ -650,7 +659,12 @@ fn deliver(world: World<'_>, pos: Pos, job: Job, block: BlockEntityEdit<'_>) -> 
             runtime
                 .apis
                 .stacks
-                .spawn(world, position, [0.0; 3], &stack)
+                .spawn(
+                    world,
+                    position,
+                    item_output_velocity([rand::random(), rand::random()]),
+                    &stack,
+                )
                 .is_some()
         }
         Output::Entity(_) => {
@@ -757,6 +771,16 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
                 replacement: &cleared,
             },
         ) {
+            if let Some(runtime) = crate::RUNTIME.get() {
+                runtime.apis.effects.play_sound(
+                    world,
+                    [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)],
+                    "minecraft:block.anvil.place",
+                    SOUND_NEUTRAL,
+                    3.0,
+                    completion_pitch(rand::random()),
+                );
+            }
             refresh(world, &snapshot, &tag, None);
             if let Ok(mut index) = active().lock()
                 && let Some(sites) = index.get_mut(dimension)
@@ -809,12 +833,22 @@ mod tests {
         );
         assert_eq!(
             output_position(Pos { x: -2, y: 64, z: 3 }),
-            [-1.5, 65.0, 3.5]
+            [-1.5, 65.5, 3.5]
         );
         assert_eq!(
             position(&context(Pos { x: -2, y: 64, z: 3 })),
             Some(Pos { x: -2, y: 64, z: 3 })
         );
+    }
+
+    #[test]
+    fn completion_feedback_uses_release_item_motion_and_anvil_pitch() {
+        assert_eq!(item_output_velocity([0.0, 0.5]), [-0.1, 0.2, 0.0]);
+        assert_eq!(item_output_velocity([0.5, 0.0]), [0.0, 0.2, -0.1]);
+        assert!((item_output_velocity([0.75, 0.5])[0] - 0.05).abs() < f64::EPSILON);
+        assert!((completion_pitch(0.0) - 1.25).abs() < f32::EPSILON);
+        assert!((completion_pitch(0.5) - 1.0).abs() < f32::EPSILON);
+        assert!((completion_pitch(1.0) - 1.0 / 1.2).abs() < f32::EPSILON);
     }
 
     #[test]
