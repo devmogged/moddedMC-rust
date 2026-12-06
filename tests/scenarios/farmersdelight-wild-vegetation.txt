@@ -1,0 +1,47 @@
+# Fresh world, fixed seed: -Seed 12345
+# Generate wild crops and mushroom colonies before checking their saved states.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:wild_rice
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add -4562 -3709 -4538 -3685
+cmd forceload add -362 189 -338 213
+cmd forceload add -497 595 -473 619
+cmd forceload add 270 251 294 275
+cmd forceload add -861 -179 -837 -155
+cmd forceload add -5234 -5935 -5210 -5911
+cmd forceload add -5226 -5923 -5202 -5899
+cmd forceload add 752 -1650 793 -1601
+await-cmd 60 Test passed && execute if block -4550 63 -3697 farmersdelight:wild_beetroots
+await-cmd 60 Test passed && execute if block -350 107 201 farmersdelight:wild_carrots
+await-cmd 60 Test passed && execute if block -485 103 607 farmersdelight:wild_onions
+await-cmd 60 Test passed && execute if block 282 104 263 farmersdelight:wild_potatoes
+await-cmd 60 Test passed && execute if block -849 107 -167 farmersdelight:wild_tomatoes
+await-cmd 60 Test passed && execute if block -5222 65 -5923 farmersdelight:brown_mushroom_colony[age=3]
+await-cmd 60 Test passed && execute if block -5214 67 -5911 farmersdelight:red_mushroom_colony[age=3]
+await-cmd 60 Test passed && execute if block 776 65 -1638 farmersdelight:wild_cabbages if block 776 65 -1639 farmersdelight:sandy_shrub
+await-cmd 60 Test passed && execute if block 767 62 -1618 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 767 63 -1618 farmersdelight:wild_rice[half=upper,waterlogged=false]
+reject (?i)panicked|trapped|failed to register|could not install native worldgen
+stop
+
+start
+cmd forceload add -4562 -3709 -4538 -3685
+cmd forceload add -362 189 -338 213
+cmd forceload add -497 595 -473 619
+cmd forceload add 270 251 294 275
+cmd forceload add -861 -179 -837 -155
+cmd forceload add -5234 -5935 -5210 -5911
+cmd forceload add -5226 -5923 -5202 -5899
+cmd forceload add 752 -1650 793 -1601
+await-cmd 60 Test passed && execute if block -4550 63 -3697 farmersdelight:wild_beetroots
+await-cmd 60 Test passed && execute if block -350 107 201 farmersdelight:wild_carrots
+await-cmd 60 Test passed && execute if block -485 103 607 farmersdelight:wild_onions
+await-cmd 60 Test passed && execute if block 282 104 263 farmersdelight:wild_potatoes
+await-cmd 60 Test passed && execute if block -849 107 -167 farmersdelight:wild_tomatoes
+await-cmd 60 Test passed && execute if block -5222 65 -5923 farmersdelight:brown_mushroom_colony[age=3]
+await-cmd 60 Test passed && execute if block -5214 67 -5911 farmersdelight:red_mushroom_colony[age=3]
+await-cmd 60 Test passed && execute if block 776 65 -1638 farmersdelight:wild_cabbages if block 776 65 -1639 farmersdelight:sandy_shrub
+await-cmd 60 Test passed && execute if block 767 62 -1618 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 767 63 -1618 farmersdelight:wild_rice[half=upper,waterlogged=false]
+reject (?i)panicked|trapped|failed to register|could not install native worldgen
+stop

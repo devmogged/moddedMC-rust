@@ -12,6 +12,7 @@ static VIEWER: Mutex<i32> = Mutex::new(0);
 static TARGET: Mutex<[f64; 3]> = Mutex::new([0.5, 150.62, 0.5]);
 static TARGET_VALID: Mutex<bool> = Mutex::new(true);
 static PULSE: Mutex<bool> = Mutex::new(true);
+static V2_VIEWER: Mutex<(i32, bool)> = Mutex::new((0, false));
 const QUAD: Quad = Quad {
     vertices: [
         [-1., -0.7, 0., 0., 1.],
@@ -20,6 +21,33 @@ const QUAD: Quad = Quad {
         [1., -0.7, 0., 1., 1.],
     ],
 };
+const CROSSED_QUAD: Quad = Quad {
+    vertices: [
+        [-1., 0., -0.7, 0., 1.],
+        [-1., 0., 0.7, 0., 0.],
+        [1., 0., 0.7, 1., 0.],
+        [1., 0., -0.7, 1., 1.],
+    ],
+};
+
+fn show_v2(world: content::World<'_>, player: i32, offset: f64) -> bool {
+    private_mesh::require_v2().is_ok_and(|meshes| {
+        meshes.show(
+            world,
+            player,
+            "abi_outline:private_v2",
+            &Mesh {
+                texture: "minecraft:textures/block/white_wool.png",
+                origin: [0.5 + offset, 150.62, 0.5],
+                color: 0xffff00ff,
+                ttl: 20,
+                first_person_only: true,
+                quads: &[QUAD, CROSSED_QUAD],
+            },
+            private_mesh::WORLD_LIGHT | private_mesh::STRIP_LIGHT | private_mesh::INTERPOLATE,
+        )
+    })
+}
 
 fn show(world: content::World<'_>, player: i32) -> bool {
     let target = *TARGET.lock().unwrap();
@@ -60,6 +88,11 @@ fn tick(world: content::World<'_>, time: u64, _: &[content::ContentEvent]) {
         if *viewer != 0 {
             let _ = show(world, *viewer);
         }
+        let (viewer, moving) = *V2_VIEWER.lock().unwrap();
+        if viewer != 0 {
+            let offset = if moving { ((time / 5) % 2) as f64 } else { 0. };
+            let _ = show_v2(world, viewer, offset);
+        }
     }
 }
 
@@ -98,6 +131,9 @@ impl Mod for Fixture {
             6,
         )?;
         reg.add_command("abi_place_constant", "Use constant placement opacity", 7)?;
+        reg.add_command("abi_mesh_v2", "Refresh world-lit private strips", 8)?;
+        reg.add_command("abi_mesh_v2_move", "Move world-lit private strips", 9)?;
+        reg.add_command("abi_mesh_v2_clear", "Clear world-lit private strips", 10)?;
         content::require().unwrap().on_tick(reg, tick)
     }
 
@@ -164,6 +200,16 @@ impl Mod for Fixture {
                                 *TARGET_VALID.lock().unwrap() = true;
                                 *active = viewer;
                                 show(world, viewer)
+                            }
+                            8 | 9 => {
+                                *V2_VIEWER.lock().unwrap() = (viewer, tag == 9);
+                                show_v2(world, viewer, 0.)
+                            }
+                            10 => {
+                                *V2_VIEWER.lock().unwrap() = (0, false);
+                                private_mesh::require_v2().is_ok_and(|meshes| {
+                                    meshes.clear(world, viewer, "abi_outline:private_v2")
+                                })
                             }
                             _ => false,
                         }

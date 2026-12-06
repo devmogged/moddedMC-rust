@@ -3,6 +3,10 @@
 use crate::{InterfaceUnavailable, abi, content::World, require_interface};
 
 pub use abi::PrivateMeshQuad as Quad;
+pub use abi::{
+    PRIVATE_MESH_FIRST_PERSON as FIRST_PERSON, PRIVATE_MESH_INTERPOLATE as INTERPOLATE,
+    PRIVATE_MESH_STRIP_LIGHT as STRIP_LIGHT, PRIVATE_MESH_WORLD_LIGHT as WORLD_LIGHT,
+};
 
 #[derive(Clone, Copy)]
 pub struct PrivateMeshes(&'static abi::PrivateMeshV1);
@@ -56,6 +60,62 @@ impl PrivateMeshes {
                 first_person_only: false,
                 quads: &[],
             },
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct PrivateMeshesV2(&'static abi::PrivateMeshV2);
+
+pub fn require_v2() -> Result<PrivateMeshesV2, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:private_mesh v2.
+    unsafe { require_interface(abi::PRIVATE_MESH, 2) }.map(PrivateMeshesV2)
+}
+
+impl PrivateMeshesV2 {
+    /// Set an explicitly world-lit and/or interpolated lease. The caller
+    /// supplies INTERPOLATE only for continuous updates with stable topology.
+    /// Omit it for discontinuous snaps. FIRST_PERSON is derived from mesh.
+    pub fn show(
+        self,
+        world: World<'_>,
+        player: i32,
+        key: &str,
+        mesh: &Mesh<'_>,
+        flags: u8,
+    ) -> bool {
+        let flags = (flags & !FIRST_PERSON) | u8::from(mesh.first_person_only);
+        // SAFETY: all arguments are borrowed for this synchronous call.
+        unsafe {
+            (self.0.show)(
+                world.raw(),
+                player,
+                key.into(),
+                mesh.texture.into(),
+                abi::Vec3(mesh.origin),
+                mesh.color,
+                mesh.ttl,
+                flags,
+                mesh.quads.as_ptr(),
+                mesh.quads.len(),
+            )
+        }
+    }
+
+    pub fn clear(self, world: World<'_>, player: i32, key: &str) -> bool {
+        self.show(
+            world,
+            player,
+            key,
+            &Mesh {
+                texture: "",
+                origin: [0.; 3],
+                color: 0,
+                ttl: 0,
+                first_person_only: false,
+                quads: &[],
+            },
+            0,
         )
     }
 }

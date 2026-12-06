@@ -1,0 +1,55 @@
+# #47: real companion client geometry and targeting of connected and isolated base cables.
+seed 12345
+area -8 145 -12 12 158 8
+properties gamemode=creative
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 150 -11 11 156 7 minecraft:air
+cmd fill -7 149 -11 11 149 7 minecraft:stone
+cmd setblock 0 151 0 storagenetwork:kabel
+cmd setblock 3 151 0 storagenetwork:kabel
+cmd setblock 4 151 0 storagenetwork:kabel
+cmd setblock 3 152 0 storagenetwork:kabel
+cmd setblock 3 151 1 minecraft:barrel
+cmd setblock 7 151 0 storagenetwork:kabel[waterlogged=true]
+tick 10
+cmd execute if block 3 151 0 storagenetwork:kabel[up=cable,east=cable,south=inventory]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-5.5],"yaw":0,"pitch":2}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,151,0]}
+client assert_model {"pos":[3,151,0]}
+client assert_model {"pos":[4,151,0]}
+client assert_model {"pos":[7,151,0]}
+client screenshot {"name":"connected-and-isolated","hide_hud":true}
+# A ray through the isolated center hits, while a ray through its empty corner misses.
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":1}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,0]}}
+client camera {"pos":[0.1,150,-2.5],"yaw":0,"pitch":1}
+client assert_pick {"expected":null}
+cmd setblock 4 151 0 minecraft:air
+cmd setblock 3 152 0 minecraft:air
+tick 10
+cmd execute if block 3 151 0 storagenetwork:kabel[up=none,east=none,south=inventory]
+expect ^Test passed$
+client camera {"pos":[3.5,150,-5.5],"yaw":0,"pitch":2}
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"disconnected-arms","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-5.5],"yaw":0,"pitch":2}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 3 151 0 storagenetwork:kabel[up=none,east=none,south=inventory] if block 7 151 0 storagenetwork:kabel[waterlogged=true]
+expect ^Test passed$
+client assert_model {"pos":[3,151,0]}
+client assert_model {"pos":[7,151,0]}
+client screenshot {"name":"restarted-cables","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
