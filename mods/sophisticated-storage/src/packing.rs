@@ -23,7 +23,7 @@ const TAPE: &[(&str, &str, i32)] = &[
 const PACKED: &str = "packed";
 const PORTABLE_PAYLOAD: &str = "pumpkin:portable_block_entity";
 const CARRIER: &str = "minecraft:paper";
-const PACKED_MODEL: &str = "sophisticatedstorage:packed_storage";
+pub(crate) const PACKED_MODEL: &str = "sophisticatedstorage:packed_storage";
 
 pub(crate) fn require(interaction: Interaction) -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
@@ -76,6 +76,12 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         })
         .collect::<Vec<_>>();
     let wood_recipes = crate::wood::recipes().collect::<Vec<_>>();
+    let flat_recipes = STORAGE
+        .iter()
+        .filter(|storage| storage.family == Family::Barrel)
+        .filter_map(|storage| storage.id.strip_prefix("sophisticatedstorage:"))
+        .map(|name| format!("{}{name}", crate::wood::FLAT_RECIPE_PREFIX))
+        .collect::<Vec<_>>();
     let recipes = STORAGE
         .iter()
         .map(|storage| storage.id)
@@ -90,6 +96,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .chain(chest_conversions.iter().map(String::as_str))
         .chain(vanilla_conversions.iter().map(String::as_str))
         .chain(wood_recipes.iter().map(String::as_str))
+        .chain(flat_recipes.iter().map(String::as_str))
         .chain([
             "sophisticatedstorage:iron_barrel_from_copper_barrel",
             "sophisticatedstorage:iron_chest_from_copper_chest",
@@ -195,6 +202,9 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
 }
 
 fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
+    if recipe.recipe.starts_with(crate::wood::FLAT_RECIPE_PREFIX) {
+        return crate::wood::toggle_flat_top(recipe);
+    }
     if let Some(color) = crate::shulkers::conversion_color(recipe.recipe) {
         return Some(Finished {
             result: crate::shulkers::convert_vanilla(recipe, color)?,
