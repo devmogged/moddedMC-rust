@@ -4,7 +4,7 @@ use moddedmc_api::{
     items::{Item, ItemDefaults, Items},
 };
 
-const COLORS: &[(&str, &str)] = &[
+pub(super) const COLORS: &[(&str, &str)] = &[
     ("white", "White"),
     ("orange", "Orange"),
     ("magenta", "Magenta"),

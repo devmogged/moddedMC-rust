@@ -986,6 +986,7 @@ mod registration_tests {
             hurt_cooldown: None,
             inventory_menu: Registration::default(),
             native_actor: None,
+            native_minecarts: Vec::new(),
             private_container: None,
             services: Vec::new(),
             player_actions: Vec::new(),

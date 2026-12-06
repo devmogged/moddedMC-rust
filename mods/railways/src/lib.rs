@@ -14,12 +14,17 @@ use moddedmc_api::{
 
 mod boilers;
 mod caps;
+mod carts;
 mod compat_tracks;
+mod conductor;
 mod crossing;
 mod hinged_doors;
 mod ladders;
 mod materials;
 mod palettes;
+mod release_items;
+mod special_tracks;
+mod track_hardware;
 mod trapdoors;
 
 static TRACKS: OnceLock<Tracks> = OnceLock::new();
@@ -56,6 +61,9 @@ impl Mod for Railways {
         let resources = moddedmc_api::resources::require()?;
         resources.require_pack_item_filter()?;
         resources.require_packaged_mod_presence()?;
+        release_items::start()?;
+        carts::start()?;
+        conductor::start()?;
         let tracks = create_tracks::require()?;
         tracks.require_without_collision()?;
         tracks.require_mixed_crossing()?;
@@ -81,7 +89,17 @@ impl Mod for Railways {
             items::require_defaults().map_err(unavailable)?,
             registry,
         )?;
+        release_items::register(
+            registry,
+            items,
+            items::require_defaults().map_err(unavailable)?,
+            interaction,
+        )?;
+        carts::register(registry)?;
+        conductor::register(registry, interaction)?;
         let physics = block_physics::require().map_err(unavailable)?;
+        special_tracks::register(registry, content, physics, items, *tracks)?;
+        track_hardware::register(registry, content, physics)?;
         palettes::register(content, physics, registry)?;
         ladders::register(content, physics, registry)?;
         trapdoors::register(content, physics, registry)?;
@@ -164,12 +182,19 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(result) = conductor::use_cap(context).or_else(|| carts::place(context)) {
+        return result;
+    }
     TRACKS
         .get()
         .map_or(UseResult::Fail, |tracks| tracks.use_item(context))
 }
 
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    match track_hardware::wrench(context) {
+        BlockUseResult::Pass => {}
+        result => return result,
+    }
     if let Some(ladders) = ladders::SERVICE.get() {
         match ladders.use_block(context) {
             BlockUseResult::Pass => {}
