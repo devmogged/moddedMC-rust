@@ -1311,15 +1311,18 @@ the local release jar. Audio and event references can use a different namespace.
 ## Native food and stuck movement
 
 - `moddedmc:player_food` v1 appends `finish_consumable(EntityRef, Str, Sink) -> bool` at offset 16. It completes a detached single consumable on a live player or mob and emits the actual remainder at sink key zero. The caller owns the item debit and remainder. Invalid stacks and players who cannot eat the supplied food return false before effects. Require `interaction::require_consumable_finish()`.
-- `moddedmc:player_food` v1 appends `finish_archive` at offset 24. Require `interaction::require_food_archive()`. The player must be live, the archive already durably saved, and the one-count food must pass native eating checks. The synchronous planner receives the canonical native remainder and returns its complete replacement archive with either accounted remainder or player inventory and deferred overflow. The archive debit, player hunger, saturation, remainder and any pending player-local effects commit together. Supported effects include ordinary food status effects and an unmounted native teleport. Mounted teleports, potion damage and plugin-controlled effects return unsupported. The player snapshot serializes the native effect result with removal of the pending record. The planner must leave live state untouched. Native rejection, unsupported consume effects and failed persistence have distinct results. After a committed interruption, startup recovery settles the saved images before admitting the player.
+- `moddedmc:player_food` v1 appends `finish_archive` at offset 24. Require `interaction::require_food_archive()`. The player must be live, the archive already durably saved, and the one-count food must pass native eating checks. The synchronous planner receives the canonical native remainder and returns its complete replacement archive with either accounted remainder or player inventory and deferred overflow. The archive debit, hunger, saturation, remainder and projected player effects commit together. Random teleport projects the accepted position and clears a mounted player's saved vehicle link in the same decision. Status-effect and teleport admission handlers run before settlement. Recovery applies the saved player state without rerunning those decisions. The planner must leave live state untouched. Native rejection, unsupported consume effects and failed persistence have distinct results. Startup recovery settles committed images before admitting the player.
 
 - `interaction::require_durable_potion()` negotiates `moddedmc:player_food` v4.
-  `finish_potion_archive` commits duration effects and non-damaging instant potion
-  effects with one exact saved archive edit on the serial world tick. The
+  `finish_potion_archive` commits duration effects, instant healing and supported
+  nonlethal instant damage to players with one exact saved archive edit on the serial world tick. The
   caller supplies the potion-to-bottle archive replacement or the unchanged
-  creative archive. Damage, nonstandard consumables, plugin-intercepted effects
-  and non-checkpointable targets are rejected before a debit. Client sound,
+  creative archive. Native effect and healing vetoes determine the committed
+  result. Lethal damage, instant damage to mobs, nonstandard potions and
+  non-checkpointable targets are rejected before a debit. Client sound,
   statistics, advancements and game-event notifications run after settlement.
+  Durability covers the participating files. Plugins own persistence for side
+  effects they perform independently from the native result.
 - `moddedmc:player_food` v1: `eat(EntityRef, u8, f32, bool, Str) -> bool`.
   SDK: `interaction::require_player_food()?.eat(player, nutrition,
   saturation_modifier, always_edible, custom_stat)`. Requires a borrowed

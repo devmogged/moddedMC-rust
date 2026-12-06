@@ -6541,7 +6541,7 @@ impl Mod for Backpacks {
         content::require()?.require_extension(content::WorldExtension::MovementProperties)?;
         content::require()?.require_extension(content::WorldExtension::DimensionMinimumY)?;
         moddedmc_api::stacks::require_inspection()?;
-        interaction::require_consumable_finish()?;
+        interaction::require_food_archive()?;
         interaction::require_durable_potion()?;
         moddedmc_api::fluid_world::require_tick_control()?;
         moddedmc_api::services::fluid_handlers::require()?;
