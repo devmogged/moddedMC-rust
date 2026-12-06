@@ -570,10 +570,11 @@ the inventory and opener marker keyed by Java's version-3 UUID of the
 scoreboard team's UTF-8 name; unteamed players retain their individual UUID.
 Sneak-use and selector clearing resolve the same owner. Open menus are
 invalidated when the resolved owner changes, and clicks recheck the owner
-and exact inventory preimage before committing. Concurrent stale views
-cannot overwrite another member's changes; reopen to obtain the latest
-contents. Alternate third-party team resolvers and live synchronized
-shared-menu updates remain outside this slice. Host-backed verification is pending.
+and exact inventory preimage before committing. Concurrent viewers of the
+same claim share one host inventory and receive slot changes on the next
+screen sync. The team-viewers scenario checks simultaneous viewing and
+invalidation when a player leaves the team. Third-party team resolvers and
+integrated verification remain open.
 
 ### Comparator configuration (2026-12-02)
 
@@ -794,10 +795,9 @@ table prefixes.
    subpredicates and support styled or translated menu titles. Deferred
    conversion preserves existing locks on chests, barrels and shulkers.
 7. **Break options.** Cover fake-player break overrides.
-8. **Team screens and saving.** Share updates between simultaneous team
-   viewers. Port release save modes and section-local storage. Verify the
-   frozen v1 migration against a live server and cover claim/progression
-   crash boundaries.
+8. **Team screens and saving.** Run the simultaneous team-viewer scenario.
+   Port release save modes and section-local storage. Verify the frozen v1
+   migration against a live server and cover claim/progression crash boundaries.
 9. **Client presentation.** Verify open and closed markers, unopened
    particles, per-player notifications, the named statistic screen, pot
    decoration and wobble, shulker animation and pushing, and both arms for

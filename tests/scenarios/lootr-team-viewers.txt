@@ -1,0 +1,46 @@
+# Preseed config/lootr/lifecycle.txt with team_loot=true.
+# Players already viewing the same team claim see each other's changes.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+botstart bob
+await 10 \[bot\] joined as bob
+cmd tp alice 1025.5 105 1024.5 0 0
+cmd tp bob 1024.5 105 1024.5 -20 0
+wait 2
+cmd fill 1022 105 1022 1029 108 1029 minecraft:air
+cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd team add delvers
+cmd team join delvers alice
+cmd team join delvers bob
+cmd setblock 1025 105 1026 lootr:chest[facing=north]
+cmd data merge block 1025 105 1026 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7}]}
+botselect alice
+bot use 1025 105 1026 north
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+botselect bob
+bot use 1025 105 1026 north
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+botselect alice
+bot inventory-click 0 shift-left
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+botselect bob
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+cmd team leave bob
+wait 0.5
+bot use 1025 105 1026 north
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot quit
+botselect alice
+bot quit
+stop
