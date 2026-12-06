@@ -5,6 +5,8 @@ use moddedmc_api::{
     mobs,
 };
 
+const WATER_MOB_BUCKET: &str = "minecraft:cod_bucket";
+
 const VESSELS: &[(&str, &str, &str)] = &[
     ("pewen_boat", "Pewen Boat", "minecraft:oak_boat"),
     (
@@ -22,7 +24,23 @@ const VESSELS: &[(&str, &str, &str)] = &[
     (
         "gossamer_worm_bucket",
         "Bucket of Gossamer Worm",
-        "minecraft:cod_bucket",
+        WATER_MOB_BUCKET,
+    ),
+    (
+        "lanternfish_bucket",
+        "Bucket of Lanternfish",
+        WATER_MOB_BUCKET,
+    ),
+    (
+        "tripodfish_bucket",
+        "Bucket of Tripodfish",
+        WATER_MOB_BUCKET,
+    ),
+    ("sea_pig_bucket", "Bucket of Sea Pig", WATER_MOB_BUCKET),
+    (
+        "trilocaris_bucket",
+        "Bucket of Trilocaris",
+        WATER_MOB_BUCKET,
     ),
     (
         "sweetish_fish_red_bucket",
@@ -60,6 +78,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let missing = |_| RegistrationError::InvalidDefinition;
     let items = items::require().map_err(missing)?;
     let defaults = items::require_defaults().map_err(missing)?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
     for &(path, label, carrier) in VESSELS {
         let id = format!("alexscaves:{path}");
         let rarity = if path == "submarine" {
@@ -83,13 +102,12 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             },
             &stack,
         )?;
-        if path.ends_with("_bucket") {
+        if let Some(mob) = path.strip_suffix("_bucket") {
             items.crafting_remainder(registry, &id, "minecraft:bucket")?;
+            if carrier == WATER_MOB_BUCKET {
+                buckets.bind(registry, &id, &format!("alexscaves:{mob}"))?;
+            }
         }
     }
-    mobs::require_fish_buckets().map_err(missing)?.bind(
-        registry,
-        "alexscaves:gossamer_worm_bucket",
-        "alexscaves:gossamer_worm",
-    )
+    Ok(())
 }

@@ -1,0 +1,56 @@
+# Bucket a named Lanternfish in survival and release it after restart.
+# Kill a native Hullbreaker after loading it from disk and check its release drops.
+mods target/mods/alexscaves.mmc
+start
+expect registered content item alexscaves:lanternfish_bucket
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 Test passed && execute if loaded 1025 200 1025
+cmd fill 1024 199 1024 1036 199 1036 minecraft:stone
+cmd fill 1024 200 1024 1036 204 1036 minecraft:air
+cmd setblock 1025 200 1027 minecraft:water
+cmd setblock 1025 200 1028 minecraft:dispenser[facing=north]
+cmd item replace block 1025 200 1028 container.0 with alexscaves:spawn_egg_lanternfish
+cmd setblock 1025 201 1028 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:lanternfish"}}}]
+cmd data merge entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:lanternfish"}}},limit=1] {NoAI:1b,Health:2.0f,CustomName:{text:"Reef Lanternfish"}}
+botstart diver
+await 20 \[bot\] joined as diver
+cmd tp diver 1025.5 200 1025.5
+
+wait 3
+cmd gamemode survival diver
+cmd item replace entity diver hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+bot use-entity cod 1025.5 200 1027.5 main
+await-cmd 10 following entity data: "alexscaves:lanternfish_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 10 following entity data: 2f$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Health
+await-cmd 10 Test passed && execute unless entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:lanternfish"}}}]
+cmd fill 1032 200 1032 1036 203 1036 minecraft:water
+cmd setblock 1031 200 1033 minecraft:dispenser[facing=east]
+cmd item replace block 1031 200 1033 container.0 with alexscaves:spawn_egg_hullbreaker
+cmd setblock 1031 201 1033 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:entities/hullbreaker"$ && data get entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:hullbreaker"}}},limit=1] DeathLootTable
+cmd data merge entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:hullbreaker"}}},limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["loot_hullbreaker"]}
+bot quit
+stop
+
+start
+botstart diver
+await 20 \[bot\] joined as diver
+await-cmd 10 following entity data: "alexscaves:lanternfish_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+cmd setblock 1025 200 1027 minecraft:air
+bot look 0 40
+bot use-item main
+await-cmd 10 following entity data: "minecraft:bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 10 following entity data: .*Reef Lanternfish && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:lanternfish"}}},limit=1] CustomName
+await-cmd 10 following entity data: 2f$ && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:lanternfish"}}},limit=1] Health
+await-cmd 10 following entity data: 1b$ && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:lanternfish"}}},limit=1] FromBucket
+await-cmd 10 Test passed && execute if entity @e[tag=loot_hullbreaker]
+cmd damage @e[tag=loot_hullbreaker,limit=1] 1000 minecraft:player_attack by diver
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:enigmatic_engine"}}]
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:immortal_embryo"}}]
+reject (?i)panicked|failed to load loot table|failed to register
+bot quit
+stop
