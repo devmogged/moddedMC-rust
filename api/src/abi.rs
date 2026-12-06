@@ -5413,6 +5413,8 @@ pub struct EnchantmentsV1 {
     pub item_enchantability: unsafe extern "C" fn(Str) -> i32,
     /// During registration, add supported (and optionally primary) admission for an owned item.
     pub add_enchantment_support: unsafe extern "C" fn(Reg, Str, Str, bool) -> i32,
+    /// Add an item-scoped live tag rule: item, enchantment namespace, tag prefix, promote support.
+    pub add_enchantment_tag_rule: unsafe extern "C" fn(Reg, Str, Str, Str, bool) -> i32,
 }
 
 /// Vanilla tags merged with every loaded datapack's, by id string so content mods' blocks and
