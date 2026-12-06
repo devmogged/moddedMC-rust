@@ -10,7 +10,7 @@ use moddedmc_api::{
     content::{self, World},
     effects,
     entities::Entity,
-    interaction::{BlockUseResult, UseBlock},
+    interaction::{self, BlockUseResult, PlayerDestroyed, UseBlock},
     mobs,
     player_transactions::{self, ArchiveEdit, SlotEdit},
     saved_data::{self, Key},
@@ -67,9 +67,34 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .map_err(missing)?
         .register(reg, "transmutation_tables")?;
     KEY.set(key).map_err(|_| RegistrationError::DuplicateId)?;
+    effects::require()
+        .map_err(missing)?
+        .require_block_explosion()
+        .map_err(missing)?;
+    interaction::require()
+        .map_err(missing)?
+        .on_player_destroyed(reg, destroyed)?;
     mobs::require()
         .map_err(missing)?
         .register_criterion_trigger(reg, CRITERION)
+}
+
+fn destroyed(event: &PlayerDestroyed<'_>) {
+    if !config::transmuting_table_explodes()
+        || event.player.is_none()
+        || !content::require().is_ok_and(|content| {
+            content
+                .describe_state(event.state)
+                .is_some_and(|state| state.split('[').next() == Some(pack6n_table::ID))
+        })
+    {
+        return;
+    }
+    if let Ok(effects) = effects::require() {
+        let point = [event.position.x, event.position.y, event.position.z]
+            .map(|axis| f64::from(axis) + 0.5);
+        effects.block_explosion(event.world, point, 3., false, "minecraft:explosion");
+    }
 }
 
 fn table_record(world: World<'_>, pos: Pos, create: bool) -> Option<i64> {

@@ -54,7 +54,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             shape: if i % 2 == 0 { &NS } else { &EW },
         })
         .collect::<Vec<_>>();
-    // The release's custom renderer and destruction explosion are still pending.
+    // The release's custom renderer is still pending.
     c.add_block(
         reg,
         &Block {

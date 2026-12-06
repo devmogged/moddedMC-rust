@@ -51,9 +51,11 @@ struct Settings {
     leafcutter_ant_fungus_grow_chance: f64,
     #[serde(deserialize_with = "probability")]
     leafcutter_ant_break_leaves_chance: f64,
+    give_book_on_startup: bool,
     transmutation_blacklist: Vec<String>,
     limit_transmuting_to_loot_tables: bool,
     transmuting_experience_cost: u32,
+    transmuting_table_explodes: bool,
     transmuting_weight_add_step: f64,
     transmuting_weight_remove_step: f64,
 }
@@ -98,9 +100,11 @@ impl Default for Settings {
             leafcutter_ant_repopulate_feedings: 25,
             leafcutter_ant_fungus_grow_chance: 0.3_f32 as f64,
             leafcutter_ant_break_leaves_chance: 0.2_f32 as f64,
+            give_book_on_startup: true,
             transmutation_blacklist: vec!["minecraft:beacon".into()],
             limit_transmuting_to_loot_tables: false,
             transmuting_experience_cost: 3,
+            transmuting_table_explodes: true,
             transmuting_weight_add_step: 3.,
             transmuting_weight_remove_step: 4.,
         }
@@ -175,12 +179,20 @@ pub fn straddleboard_enchants() -> bool {
     with_settings(|settings| settings.straddleboard_enchants)
 }
 
+pub fn give_book_on_startup() -> bool {
+    with_settings(|s| s.give_book_on_startup)
+}
+
 pub fn can_transmute(item: &str) -> bool {
     with_settings(|s| {
         !s.transmutation_blacklist
             .iter()
             .any(|blocked| blocked == item)
     })
+}
+
+pub fn transmuting_table_explodes() -> bool {
+    with_settings(|s| s.transmuting_table_explodes)
 }
 
 pub fn transmuting_experience_cost() -> u32 {

@@ -1605,6 +1605,7 @@ impl Mod for AlexsMobs {
     }
 
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        pack6n_items::menu_click(&player, action);
         transmutation::menu_click(player, action);
     }
 
