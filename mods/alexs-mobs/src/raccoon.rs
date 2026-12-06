@@ -158,7 +158,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Some(view)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return;
     };
-    let mut s = Held::load(mob);
+    let before = mobs.state(mob).unwrap_or_default();
+    let mut s = if before.is_empty() {
+        Held::load(mob)
+    } else {
+        Held::decode(&before)
+    };
     let at = pos(view.position);
     s.rest = (s.rest - 1).max(0);
     if !s.stack.is_empty() {
@@ -238,24 +243,45 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             let p = s.perch.unwrap();
             if let Some((container, slot)) = chest_food(world, p) {
                 let d = items::distance(view.position, center(p));
-                if d * d <= 3.
-                    && world
-                        .raycast(view.position, center(p), Some(mob.id()))
-                        .is_some_and(|(b, _)| b.is_none() || b == Some(p))
-                {
-                    if let Some(stack) = container.extract(slot, 1, false) {
-                        s.stack = stack;
-                        s.thrower = None;
-                        s.timer = 10;
-                        s.ticks = 0;
-                        s.perch = None;
-                        if !s.save(mob) {
-                            let _ = container.insert(slot, &s.stack, false);
-                            s.clear();
+                let visible = world
+                    .raycast(view.position, center(p), Some(mob.id()))
+                    .is_some_and(|(b, _)| b.is_none() || b == Some(p));
+                if d * d <= 3. && visible {
+                    if let (Some(expected), Some(stack), Ok(extract)) = (
+                        container.stack(slot),
+                        container.extract(slot, 1, true),
+                        containers::require_mob_extract(),
+                    ) {
+                        let mut after = s.clone();
+                        after.stack = stack;
+                        after.thrower = None;
+                        after.timer = 10;
+                        after.ticks = 0;
+                        after.perch = None;
+                        if after.encode().is_some_and(|state| {
+                            extract.extract(
+                                mob,
+                                p,
+                                containers::NO_FACE,
+                                slot,
+                                &expected,
+                                1,
+                                &before,
+                                &state,
+                            )
+                        }) {
+                            ai.stop(mob);
+                            return;
                         }
                     }
                     ai.stop(mob);
                 } else {
+                    if d * d < 5.
+                        && visible
+                        && let Ok(containers) = containers::require()
+                    {
+                        containers.open_chest_for(world, p, 10);
+                    }
                     ai.walk_to(mob, center(p), 1.);
                 }
             } else {
@@ -318,14 +344,25 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             "",
         );
     }
-    s.save(mob);
+    if let Some(bytes) = s.encode() {
+        mobs.set_state(mob, &bytes);
+    }
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
-    (Held::load(mob).animation == 1).then_some([0.; 3])
+    let state = mobs::require()
+        .ok()?
+        .state(mob)
+        .filter(|state| !state.is_empty());
+    let held = state
+        .as_deref()
+        .map_or_else(|| Held::load(mob), Held::decode);
+    (held.animation == 1).then_some([0.; 3])
 }
 pub(super) fn register(
     reg: &mut moddedmc_api::Registry<'_>,
 ) -> Result<(), moddedmc_api::RegistrationError> {
+    containers::require_mob_extract()
+        .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?;
     items::register_lifecycle(reg, RACCOON)
 }
 #[cfg(test)]
