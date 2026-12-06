@@ -1140,22 +1140,71 @@ pub fn drop_pending(world: &pumpkin_core::world::World, id: Uuid) -> bool {
 }
 
 fn acknowledge_drop(path: &Path, key: &str, expected: &[u8]) -> bool {
+    acknowledge_drops(path, std::iter::once((key, expected)))
+}
+
+fn acknowledge_drops<'a>(
+    path: &Path,
+    entries: impl Iterator<Item = (&'a str, &'a [u8])> + Clone,
+) -> bool {
     crash_at("host_after_drop_entity_persist");
     let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
     let mut all = saves();
     let Loaded::Ready(save) = get_or_load(&mut all, path) else {
         return false;
     };
-    if save.values.get(key).is_none_or(|bytes| bytes != expected) {
+    if !entries
+        .clone()
+        .all(|(key, expected)| save.values.get(key).is_some_and(|bytes| bytes == expected))
+    {
         return false;
     }
     let mut values = save.values.clone();
-    values.remove(key);
+    for (key, _) in entries {
+        values.remove(key);
+    }
     if !replace_values(save, path, values) {
         return false;
     }
     crash_at("host_after_drop_retirement");
     true
+}
+
+type PendingDrop = (String, Vec<u8>, DropPlan);
+type ProjectileBatches = std::collections::BTreeMap<Uuid, Vec<PendingDrop>>;
+
+fn pending_drops(
+    values: &HashMap<String, Vec<u8>>,
+    dimension: &str,
+) -> (Vec<PendingDrop>, ProjectileBatches) {
+    use crate::journaled_projectiles::{LAUNCH_BATCH_TAG, LAUNCH_ORDER_TAG};
+
+    let mut ordinary = Vec::new();
+    let mut batches = ProjectileBatches::new();
+    for (key, bytes) in values {
+        let Some(id) = key
+            .strip_prefix(DROP_PREFIX)
+            .and_then(|key| Uuid::parse_str(key).ok())
+        else {
+            continue;
+        };
+        let Some(drop) = DropPlan::decode(id, bytes).filter(|drop| drop.dimension == dimension)
+        else {
+            continue;
+        };
+        if let Some(id) = drop.record.get_uuid(LAUNCH_BATCH_TAG) {
+            batches
+                .entry(id)
+                .or_default()
+                .push((key.clone(), bytes.clone(), drop));
+        } else if ordinary.len() < 8 {
+            ordinary.push((key.clone(), bytes.clone(), drop));
+        }
+    }
+    for batch in batches.values_mut() {
+        batch.sort_unstable_by_key(|(_, _, drop)| drop.record.get_int(LAUNCH_ORDER_TAG));
+    }
+    (ordinary, batches)
 }
 
 /// Publish only decisions whose player/participant checkpoint has already
@@ -1166,25 +1215,27 @@ pub async fn publish_drops(server: &pumpkin_core::server::Server) {
             continue;
         };
         let path = world_save_path(world);
-        let pending = {
+        let (pending, batches) = {
             let mut all = saves();
             let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
                 continue;
             };
-            save.values
-                .iter()
-                .filter_map(|(key, bytes)| {
-                    let id = Uuid::parse_str(key.strip_prefix(DROP_PREFIX)?).ok()?;
-                    let drop = DropPlan::decode(id, bytes)?;
-                    (drop.dimension == dimension).then(|| (key.clone(), bytes.clone(), drop))
-                })
-                .take(8)
-                .collect::<Vec<_>>()
+            pending_drops(&save.values, &dimension)
         };
         for (key, bytes, drop) in pending {
             crash_at("host_before_drop_entity_persist");
             world
                 .publish_durable_entity(&drop.record, || acknowledge_drop(&path, &key, &bytes))
+                .await;
+        }
+        for batch in batches.into_values().take(8) {
+            let records: Vec<_> = batch.iter().map(|(_, _, drop)| &drop.record).collect();
+            let entries = batch
+                .iter()
+                .map(|(key, bytes, _)| (key.as_str(), bytes.as_slice()));
+            crash_at("host_before_drop_entity_persist");
+            world
+                .publish_durable_entities(&records, || acknowledge_drops(&path, entries))
                 .await;
         }
     }
@@ -7559,29 +7610,35 @@ mod tests {
             drop(storage);
             persist(&path, &HashMap::new())?;
 
-            let plans = ["minecraft:snowball", "minecraft:arrow"].map(|kind| {
-                let mut record = NbtCompound::new();
-                record.put_string("id", kind.into());
-                record.put_uuid("UUID", Uuid::new_v4());
-                record.put_uuid("Owner", player);
-                record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
-                record.put_bool("PumpkinControlledProjectile", true);
-                record.put_bool("NoGravity", true);
-                record.put_list("Pos", [4.5, 64.0, 4.5].map(NbtTag::Double).to_vec());
-                record.put_list("Motion", [1.0, 0.25, -2.0].map(NbtTag::Double).to_vec());
-                let mut flight = NbtCompound::new();
-                flight.put_string("mod", "fixture".into());
-                flight.put("state", NbtTag::ByteArray(Box::new([5, -8, 12])));
-                let mut namespace = NbtCompound::new();
-                namespace.put_compound("controlled_projectile", flight);
-                let mut data = NbtCompound::new();
-                data.put_compound("moddedmc", namespace);
-                record.put_compound("data", data);
-                super::DropPlan {
-                    dimension: "world".into(),
-                    record,
-                }
-            });
+            let batch = Uuid::new_v4();
+            let plans: Vec<_> = (0..moddedmc_api::abi::MAX_PROJECTILE_BATCH)
+                .map(|order| {
+                    let mut record = NbtCompound::new();
+                    let kind = "minecraft:snowball";
+                    record.put_uuid(crate::journaled_projectiles::LAUNCH_BATCH_TAG, batch);
+                    record.put_int(crate::journaled_projectiles::LAUNCH_ORDER_TAG, order as i32);
+                    record.put_string("id", kind.into());
+                    record.put_uuid("UUID", Uuid::new_v4());
+                    record.put_uuid("Owner", player);
+                    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+                    record.put_bool("PumpkinControlledProjectile", true);
+                    record.put_bool("NoGravity", true);
+                    record.put_list("Pos", [4.5, 64.0, 4.5].map(NbtTag::Double).to_vec());
+                    record.put_list("Motion", [1.0, 0.25, -2.0].map(NbtTag::Double).to_vec());
+                    let mut flight = NbtCompound::new();
+                    flight.put_string("mod", "fixture".into());
+                    flight.put("state", NbtTag::ByteArray(Box::new([5, -8, 12])));
+                    let mut namespace = NbtCompound::new();
+                    namespace.put_compound("controlled_projectile", flight);
+                    let mut data = NbtCompound::new();
+                    data.put_compound("moddedmc", namespace);
+                    record.put_compound("data", data);
+                    super::DropPlan {
+                        dimension: "world".into(),
+                        record,
+                    }
+                })
+                .collect();
             let transfer =
                 fixture_staged_projectile_launch(image, Str::new(&[]), Str::new(&expected), &plans)
                     .unwrap();
@@ -7646,7 +7703,19 @@ mod tests {
                     assert!(crate::player_transactions::same(&current.slots[0], &held));
                 }
                 let pending = decode(&std::fs::read(&path)?).unwrap();
-                assert_eq!(pending.len(), if committed { 2 } else { 0 });
+                let expected_count = if committed { plans.len() } else { 0 };
+                assert_eq!(pending.len(), expected_count);
+                let (ordinary, shots) = super::pending_drops(&pending, "world");
+                assert!(ordinary.is_empty());
+                assert_eq!(shots.get(&batch).map_or(0, Vec::len), expected_count);
+                if let Some(shots) = shots.get(&batch) {
+                    assert!(
+                        shots
+                            .iter()
+                            .zip(&plans)
+                            .all(|((_, _, shot), plan)| shot.record == plan.record)
+                    );
+                }
                 for plan in &plans {
                     let id = plan.id().unwrap();
                     if committed {

@@ -17,6 +17,9 @@ use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use std::sync::{Arc, atomic::Ordering};
 use uuid::Uuid;
 
+pub const LAUNCH_BATCH_TAG: &str = "PumpkinControlledLaunchBatch";
+pub const LAUNCH_ORDER_TAG: &str = "PumpkinControlledLaunchOrder";
+
 pub static JOURNALED_LAUNCH: abi::JournaledProjectileLaunchV1 = abi::JournaledProjectileLaunchV1 {
     size: size_of::<abi::JournaledProjectileLaunchV1>(),
     compare_hand,
@@ -49,7 +52,7 @@ unsafe extern "C" fn compare_hand(
                     .iter()
                     .map(|shot| {
                         let projectile = make_projectile(world, Some(owner), shot)?;
-                        publication_edit(dimension, projectile.as_ref())
+                        publication_edit(dimension, projectile.as_ref(), None)
                     })
                     .collect()
             },
@@ -130,10 +133,18 @@ pub fn make_projectile(
     Some(projectile)
 }
 
-pub fn publication_edit(dimension: &str, projectile: &dyn EntityBase) -> Option<Edit> {
+pub fn publication_edit(
+    dimension: &str,
+    projectile: &dyn EntityBase,
+    batch: Option<(Uuid, i32)>,
+) -> Option<Edit> {
     let mut record = NbtCompound::new();
     projectile.write_nbt(&mut record);
     record.put_bool(DURABLE_ENTITY_MARKER, true);
+    if let Some((batch, order)) = batch {
+        record.put_uuid(LAUNCH_BATCH_TAG, batch);
+        record.put_int(LAUNCH_ORDER_TAG, order);
+    }
     if !is_durable_controlled_projectile(&record) {
         return None;
     }

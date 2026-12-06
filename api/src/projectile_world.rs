@@ -223,6 +223,9 @@ impl ProjectileState {
         edit: StackEdit<'_>,
         shots: &[StatefulSpawn<'_>],
     ) -> bool {
+        if !(1..=abi::MAX_PROJECTILE_BATCH).contains(&shots.len()) {
+            return false;
+        }
         let shots: Vec<_> = shots.iter().map(StatefulSpawn::raw).collect();
         // SAFETY: all handles, saved images and descriptors are borrowed for the call.
         unsafe {

@@ -2441,8 +2441,9 @@ step. An unclaimed lease expires as usual.
 
 `spawn` admits a native arrow, snowball or fireball with initial state and an
 optional owner. `compare_hand` journals the exact staged player hand edit
-and complete native records for a batch of the same carriers. The journal
-assigns fresh UUIDs and queues publication after the stack edit settles.
+and complete native records for up to 255 carriers in the same chunk.
+The journal assigns fresh UUIDs and publishes the batch together after the
+stack edit settles, so its carriers begin native ticking together.
 An empty replacement consumes the last item when its durability breaks.
 The caller emits launch effects after success. Mob and dispenser spawns
 participate in normal native saves.

@@ -248,7 +248,7 @@ unsafe extern "C" fn compare_hand(
     shots: *const abi::StatefulProjectileSpawn,
     count: usize,
 ) -> bool {
-    if shots.is_null() || !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&count) {
+    if shots.is_null() || !(1..=abi::MAX_PROJECTILE_BATCH).contains(&count) {
         return false;
     }
     let Some(mod_id) = registered_mod(mod_id) else {
@@ -265,13 +265,21 @@ unsafe extern "C" fn compare_hand(
             expected,
             replacement,
             |world, dimension, owner| {
+                let batch = Uuid::new_v4();
+                let mut chunk = None;
                 shots
                     .iter()
-                    .map(|shot| {
+                    .zip(0_i32..)
+                    .map(|(shot, order)| {
                         let projectile = prepare(world, &mod_id, Some(owner), shot)?;
+                        let position = projectile.get_entity().chunk_pos.load();
+                        if *chunk.get_or_insert(position) != position {
+                            return None;
+                        }
                         crate::journaled_projectiles::publication_edit(
                             dimension,
                             projectile.as_ref(),
+                            Some((batch, order)),
                         )
                     })
                     .collect()

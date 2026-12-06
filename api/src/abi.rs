@@ -5350,6 +5350,7 @@ pub struct JournaledProjectileLaunchV1 {
 
 pub const PROJECTILE_STATE: &str = "moddedmc:projectile_state";
 pub const MAX_PROJECTILE_STATE: usize = 4096;
+pub const MAX_PROJECTILE_BATCH: usize = 255;
 pub type ProjectileResumeFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 
 #[repr(C)]
@@ -5370,7 +5371,7 @@ pub struct ProjectileStateV1 {
     pub spawn: unsafe extern "C" fn(WorldRef, Str, i32, *const StatefulProjectileSpawn) -> i32,
     /// Replace an admitted carrier's state; the next native save includes the new bytes.
     pub set_state: unsafe extern "C" fn(EntityRef, Str) -> bool,
-    /// Journal the player hand edit and publish the complete stateful projectile batch.
+    /// Journal the player hand edit and publish a complete same-chunk projectile batch.
     pub compare_hand: unsafe extern "C" fn(
         WorldRef,
         Str,
