@@ -334,6 +334,32 @@ recipes or additional equipment.
   changed enable flags without rebuilding a full package. Resources already
   omitted by a pack-time profile still require repackaging to restore them.
 
-Live verification is delegated to the coordinator via
-`tests/scenarios/w1-epic-knights.txt` and
-`tests/scenarios/w1-epic-knights-smithing.txt`.
+## Acceptance checklist
+
+1. Combat and equipment. Run `w1-epic-knights`, `epic-knights-shield-resolution`,
+   `epic-knights-living-heavy-shield` and `epic-knights-jousting-decoration`
+   from `tests/scenarios/`. With two players, swap the offhand while watching the
+   attack modifiers on the held two-handed weapon. Land a flameblade hit and
+   check the max-health reduction, localized effect and laceration icon.
+2. Mounted lance and ranged weapons. Run `epic-knights-lance-state` and the
+   [real-client lance scenario](../../tests/client/epic-knights-lance-presentation.txt). With two
+   mounted players, charge at an eligible target after a click and check the
+   dismount window, knockback and exact wear, including with Unbreaking. Check
+   the raised model after impact and recovery drops on break. Draw the longbow
+   and heavy crossbow and check the default pull stages and loaded projectile.
+3. Crafting and heraldry. Run `w1-epic-knights-smithing`. Use a custom pattern
+   in the loom, place the banner and apply it to compatible gear. Attach and
+   remove decorations on native and vanilla armor, then open the recovery bag
+   with a full inventory. Compare dyed armor and barding with the release.
+4. Trades, loot and spawns. With the full local pack loaded, collect matching
+   vanilla chest loot, check the new shepherd and wandering trader offers,
+   then sample custom mob equipment on Hard. Restart and check that saved
+   offers and gear survive.
+5. Placed pavises. Verify both pick-block halves return the exact heraldic stack.
+   Reload the chunk and compare the display, then break either half and count
+   one recovery stack. Check support removal and the rotation of each half.
+
+The client pack supplies released item models, textures, banner sprites and
+the laceration icon. Exact handheld shield geometry, attached-decorations and
+surcoat or caparison overlays still require renderer support. The local pack
+uses vanilla equipment geometry for the worn armor textures.
