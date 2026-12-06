@@ -2,7 +2,7 @@
 use super::random;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    content::{self, World},
+    content::{self, BlockUpdate, World},
     effects,
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase},
@@ -944,9 +944,18 @@ fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
         return;
     };
     let mut state = [0];
-    if !world.read(&[center], &mut state)
-        || (state[0] != air && !world.compare_state(center, state[0], air))
-    {
+    let replace = |position, expected, state| {
+        world.compare_transition(
+            BlockUpdate {
+                position,
+                state,
+                flags: content::UPDATE_ALL,
+            },
+            expected,
+            None,
+        )
+    };
+    if !world.read(&[center], &mut state) || (state[0] != air && !replace(center, state[0], air)) {
         return;
     }
     for dx in -2..=2 {
@@ -968,7 +977,7 @@ fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
                             .describe_state(state[0])
                             .is_some_and(|name| name.starts_with("alexsmobs:ender_residue[")))
                 {
-                    world.compare_state(pos, state[0], residue);
+                    replace(pos, state[0], residue);
                 }
             }
         }
@@ -1093,6 +1102,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
     content.require_extension(moddedmc_api::content::WorldExtension::ClipColliders)?;
     content.require_extension(moddedmc_api::content::WorldExtension::MovementProperties)?;
+    content.require_extension(moddedmc_api::content::WorldExtension::CompareTransition)?;
     moddedmc_api::tags::require()?;
     stacks::require_ground_entities()?.require_item_tick()?;
     effects::require()?.require_tracked_boss_bar()?;

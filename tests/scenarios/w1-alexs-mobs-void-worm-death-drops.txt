@@ -21,6 +21,7 @@ await 20 \[bot\] boss bar add: .*Void Worm
 cmd tag @e[type=minecraft:phantom,nbt={data:{moddedmc:{mob:"alexsmobs:void_worm"}}},limit=1] add death_drop_probe
 cmd data merge entity @e[tag=death_drop_probe,limit=1] {NoAI:1b,Motion:[0.0d,0.0d,0.0d]}
 cmd tp @e[tag=death_drop_probe,limit=1] 1029.5 185 1029.5
+cmd tp tester 1038.5 185 1038.5
 cmd damage @e[tag=death_drop_probe,limit=1] 1000 minecraft:player_attack by tester
 await 15 Applied 1000 damage
 await-cmd 2 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:void_worm_eye"}}]

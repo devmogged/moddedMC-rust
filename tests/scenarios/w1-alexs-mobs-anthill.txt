@@ -20,6 +20,8 @@ await-cmd 15 ^Test passed && execute if block 1029 185 1029 alexsmobs:leafcutter
 await-cmd 10 ^Test passed && execute if block 1029 184 1029 alexsmobs:leafcutter_ant_chamber[fungus=0]
 await-cmd 20 ^Test passed && execute if entity @e[x=1029.5,y=186,z=1029.5,distance=..9,nbt={data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}}]
 cmd tp tester 1029.5 192 1029.5
+await 5 \[bot\] teleported to Vector3 \{ x: 1029\.5, y: 192\.0, z: 1029\.5 \}
+bot physics on
 await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/stomp_leafcutter_anthill=true}]
 reject (?i)panic|panicked|\[bot\] error
 bot quit

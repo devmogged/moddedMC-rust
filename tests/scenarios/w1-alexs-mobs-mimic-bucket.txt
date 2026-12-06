@@ -27,7 +27,9 @@ start
 botstart tester
 await 20 \[bot\] joined as tester
 bot hotbar 0
-bot use 1025 104 1027 up
+await-cmd 10 following entity data: "alexsmobs:mimic_octopus_bucket" && data get entity tester Inventory[{Slot:0b}].id
+bot look 0 39
+bot use-item main
 await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"},"alexsmobs:mimic_octopus":{form:"guardian",locked:1,upgraded:1,moist:60000}}}]
 await-cmd 5 following entity data: 8(\.0)?f && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}},limit=1] Health
 await-cmd 5 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
