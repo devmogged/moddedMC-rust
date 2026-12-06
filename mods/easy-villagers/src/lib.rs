@@ -23,7 +23,7 @@ use moddedmc_api::{
     entities::{self, ENTITY_ALIVE, Entities, EntitiesExtension},
     interaction::{self, Interaction, InteractionExtension, UseMob, UseOnBlock, UseResult},
     inventory_menu::{self, Managed},
-    item_input::{self, ItemInput},
+    item_input::{self, HopperTransfer, ItemInput},
     items::{self, Item, ItemDefaults},
     mobs::{self, Mobs, MobsExtension},
     player_actions::{self, ACTION_PRESSED, PlayerActions},
@@ -44,6 +44,7 @@ struct Runtime {
     content: Content,
     block_output: moddedmc_api::block_output::BlockOutputs,
     input: ItemInput,
+    mixed: moddedmc_api::containers::MixedItemTransfer,
     stacks: Option<ItemStacks>,
     mobs: Option<Mobs>,
     entities: Entities,
@@ -112,6 +113,7 @@ impl Mod for EasyVillagers {
         mobs.require_extension(MobsExtension::CurrentVillagerOffers)?;
         let input = item_input::require()?;
         input.require_output()?;
+        input.require_hopper_transfer()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_limits()?;
         inventory_menu::require_before_slots()?;
@@ -131,6 +133,7 @@ impl Mod for EasyVillagers {
             content,
             block_output: moddedmc_api::block_output::require()?,
             input,
+            mixed: moddedmc_api::containers::require_mixed_item_transfer()?,
             stacks: Some(stacks),
             mobs: Some(mobs),
             entities,
@@ -241,6 +244,20 @@ impl Mod for EasyVillagers {
                 utility::BLOCKS[6],
             ],
             receive_station,
+        )?;
+        runtime.input.register_hopper_transfer(
+            registry,
+            &[
+                station::BLOCK,
+                utility::BLOCKS[0],
+                utility::BLOCKS[1],
+                utility::BLOCKS[2],
+                utility::BLOCKS[3],
+                utility::BLOCKS[4],
+                utility::BLOCKS[5],
+                utility::BLOCKS[6],
+            ],
+            transfer_hopper,
         )?;
         runtime.input.register_outputs(
             registry,
@@ -408,6 +425,42 @@ fn receive_station(offer: item_input::Offer<'_>) -> u32 {
     } else {
         utility::receive(offer)
     }
+}
+
+fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
+    let Some(runtime) = RUNTIME.get() else {
+        return false;
+    };
+    let Some(snapshot) = transfer
+        .world
+        .entity_snapshot(transfer.position)
+        .filter(|snapshot| snapshot.state == transfer.state)
+    else {
+        return false;
+    };
+    let replacement = if runtime.content.state(station::BLOCK) == Some(transfer.state) {
+        station::plan_hopper(&snapshot, &transfer)
+    } else {
+        utility::plan_hopper(&snapshot, &transfer)
+    };
+    let Some(replacement) = replacement else {
+        return false;
+    };
+    runtime.mixed.compare_at(
+        transfer.world,
+        transfer.hopper,
+        moddedmc_api::containers::NO_FACE,
+        transfer.hopper_slot,
+        transfer.hopper_state,
+        transfer.expected,
+        transfer.item,
+        transfer.output_slot.is_some(),
+        &[moddedmc_api::multi_entity_cas::Participant {
+            position: transfer.position,
+            expected: &snapshot,
+            replacement: &replacement,
+        }],
+    )
 }
 
 fn extract_station(take: item_input::Take<'_>) -> Option<Vec<u8>> {

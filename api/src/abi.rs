@@ -5325,6 +5325,22 @@ pub struct WorldgenStructureGroupsV1 {
 
 pub const ITEM_INPUT: &str = "moddedmc:item_input";
 
+#[repr(C)]
+pub struct HopperTransfer {
+    pub hopper: Pos,
+    pub hopper_state: u32,
+    pub hopper_slot: u32,
+    pub expected: Str,
+    pub item: Str,
+    pub position: Pos,
+    pub state: u32,
+    pub face: u8,
+    /// -1 pushes from the hopper. Nonnegative values name content output slots.
+    pub output_slot: i32,
+}
+
+pub type HopperTransferFn = unsafe extern "C" fn(WorldRef, *const HopperTransfer) -> bool;
+
 pub const BLOCK_PHYSICS: &str = "moddedmc:block_physics";
 
 pub const BLOCK_LIGHT: &str = "moddedmc:block_light";
@@ -5540,6 +5556,8 @@ pub struct ItemInputV1 {
         unsafe extern "C" fn(reg: Reg, block: Str, candidates: ItemOutputCandidatesFn) -> i32,
     /// Extend an existing sparse output with its live physical view.
     pub add_output_view: unsafe extern "C" fn(Reg, Str, ItemOutputPageFn, ItemOutputLimitFn) -> i32,
+    /// Settle item transfers initiated by a hopper block through the mod's journal plan.
+    pub add_hopper_transfer: unsafe extern "C" fn(Reg, Str, HopperTransferFn) -> i32,
 }
 
 pub const TAGS: &str = "moddedmc:tags";

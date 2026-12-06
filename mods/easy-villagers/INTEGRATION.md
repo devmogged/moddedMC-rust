@@ -12,8 +12,10 @@
    inventory withdrawals and managed Viewer checkpoints. Player capsule
    release journals the real main-hand or offhand debit and the original
    villager's pending publication. Dispensers now use the same publication
-   journal with the selected native inventory slot. Hopper durability remains
-   open. Validate unloaded UUID conflicts and repeated crash recovery.
+   journal with the selected native inventory slot. Native hopper block
+   moves use the mixed inventory/content journal. The legacy dropper and
+   hopper minecart paths still need equivalents. Validate unloaded UUID
+   conflicts and repeated crash recovery.
 3. **Trader interaction.** Both traders resolve eligible workstation blocks
    and professions through the native POI registry. The rebindable C action
    rerolls offers in a live villager screen, using the source's XP and payment

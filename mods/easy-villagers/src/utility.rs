@@ -2966,6 +2966,23 @@ pub(crate) fn withdraw_to_player(
     }
 }
 
+pub fn plan_hopper(
+    snapshot: &EntitySnapshot,
+    transfer: &crate::HopperTransfer<'_>,
+) -> Option<Vec<u8>> {
+    let mut machine = Machine::read(from_state(snapshot.state)?, &snapshot.nbt)?;
+    if let Some(slot) = transfer.output_slot {
+        machine.take_automation(slot as usize, Some(transfer.item))?;
+    } else {
+        let maximum = RUNTIME.get()?.stacks?.info(transfer.item)?.max_count;
+        if machine.receive_automation(transfer.item, maximum) != 1 {
+            return None;
+        }
+    }
+    machine.invalidate_viewer();
+    machine.write(transfer.position)
+}
+
 pub fn receive(offer: Offer<'_>) -> u32 {
     let Some(kind) = from_state(offer.state) else {
         return 0;

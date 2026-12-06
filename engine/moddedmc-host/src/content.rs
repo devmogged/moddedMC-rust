@@ -1884,6 +1884,7 @@ pub struct Registration {
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
+    hopper_transfer: Option<abi::HopperTransferFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
@@ -1966,6 +1967,7 @@ struct RuntimeBlock {
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     item_input: Option<abi::ItemInputFn>,
+    hopper_transfer: Option<abi::HopperTransferFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
@@ -2477,6 +2479,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         comparator_output: None,
         tooltip: None,
         item_input: None,
+        hopper_transfer: None,
         item_insert_plan: None,
         item_extract_plan: None,
         item_output: None,
@@ -2625,12 +2628,33 @@ unsafe extern "C" fn add_item_output_view(
     code::OK
 }
 
+unsafe extern "C" fn add_hopper_transfer(
+    reg: Reg,
+    block: Str,
+    callback: abi::HopperTransferFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registry and identifier are borrowed during startup.
+    let (staging, block) = unsafe { (native::staging(reg), block.str()) };
+    let Some(definition) = staging.content.iter_mut().find(|entry| entry.id == block) else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.hopper_transfer.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    definition.hopper_transfer = Some(callback);
+    code::OK
+}
+
 pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     size: size_of::<abi::ItemInputV1>(),
     add: add_item_input,
     add_output: add_item_output,
     add_output_candidates: add_item_output_candidates,
     add_output_view: add_item_output_view,
+    add_hopper_transfer,
 };
 
 unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _: Str) {
@@ -5544,6 +5568,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 comparator_output: block.comparator_output,
                 tooltip: block.tooltip,
                 item_input: block.item_input,
+                hopper_transfer: block.hopper_transfer,
                 item_insert_plan: block.item_insert_plan,
                 item_extract_plan: block.item_extract_plan,
                 item_output: block.item_output,
@@ -6109,6 +6134,59 @@ impl BlockBehaviour for Behaviour {
                 state.as_u32(),
             );
         }
+    }
+
+    fn has_hopper_transfer(&self, block: &Block) -> bool {
+        runtime_block(block.id)
+            .and_then(|entry| entry.hopper_transfer)
+            .is_some()
+    }
+
+    fn transfer_hopper(&self, args: pumpkin_core::block::HopperTransferArgs<'_>) -> bool {
+        let Some(hopper_state) = args.world.get_block_state_id_if_loaded(&args.hopper) else {
+            return false;
+        };
+        let Some(callback) = runtime_block(Block::from_state_id(args.state).id)
+            .and_then(|entry| entry.hopper_transfer)
+        else {
+            return false;
+        };
+        if hopper_state.to_block() != &Block::HOPPER
+            || args.world.get_block_state_id_if_loaded(&args.position) != Some(args.state)
+        {
+            return false;
+        }
+        let Some(item) = args
+            .item
+            .to_nbt()
+            .map(|stack| Nbt::from(stack).write_canonical())
+        else {
+            return false;
+        };
+        let expected = args
+            .expected
+            .to_nbt()
+            .map(|stack| Nbt::from(stack).write_canonical());
+        if item.len() > abi::MAX_STACK_BYTES
+            || expected
+                .as_ref()
+                .is_some_and(|bytes| bytes.len() > abi::MAX_STACK_BYTES)
+        {
+            return false;
+        }
+        let transfer = abi::HopperTransfer {
+            hopper: abi_pos(args.hopper),
+            hopper_state: hopper_state.as_u32(),
+            hopper_slot: args.hopper_slot as u32,
+            expected: expected.as_deref().map_or(Str::EMPTY, Str::new),
+            item: Str::new(&item),
+            position: abi_pos(args.position),
+            state: args.state.as_u32(),
+            face: args.face.to_index(),
+            output_slot: args.output_slot.map_or(-1, |slot| slot as i32),
+        };
+        // SAFETY: the descriptor and stack bytes live through synchronous dispatch.
+        unsafe { callback(ptr::from_ref(args.world).cast(), &raw const transfer) }
     }
 
     fn has_item_input(&self, block: &Block) -> bool {
@@ -11268,6 +11346,7 @@ mod tests {
             falling: false,
             placement: None,
             item_input: None,
+            hopper_transfer: None,
             item_insert_plan: None,
             item_extract_plan: None,
             item_output: None,
@@ -11626,6 +11705,7 @@ mod tests {
             placement: None,
             native_placement: None,
             item_input: None,
+            hopper_transfer: None,
             item_insert_plan: None,
             item_extract_plan: None,
             item_output: None,

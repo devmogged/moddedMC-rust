@@ -19,6 +19,50 @@ pub struct Offer<'a> {
     pub simulate: bool,
 }
 
+pub struct HopperTransfer<'a> {
+    pub world: World<'a>,
+    pub hopper: Pos,
+    pub hopper_state: u32,
+    pub hopper_slot: u32,
+    pub expected: &'a [u8],
+    pub item: &'a [u8],
+    pub position: Pos,
+    pub state: u32,
+    pub face: u8,
+    pub output_slot: Option<u32>,
+}
+
+type Transfer = fn(HopperTransfer<'_>) -> bool;
+static HOPPER_TRANSFER: OnceLock<Transfer> = OnceLock::new();
+
+unsafe extern "C" fn hopper_transfer(
+    world: abi::WorldRef,
+    raw: *const abi::HopperTransfer,
+) -> bool {
+    crate::guard("hopper transfer", false, || {
+        // SAFETY: the host borrows the descriptor and stack bytes for the call.
+        let (Some(world), Some(raw), Some(callback)) = (
+            World::borrowed(world),
+            unsafe { raw.as_ref() },
+            HOPPER_TRANSFER.get(),
+        ) else {
+            return false;
+        };
+        callback(HopperTransfer {
+            world,
+            hopper: raw.hopper,
+            hopper_state: raw.hopper_state,
+            hopper_slot: raw.hopper_slot,
+            expected: unsafe { raw.expected.bytes() },
+            item: unsafe { raw.item.bytes() },
+            position: raw.position,
+            state: raw.state,
+            face: raw.face,
+            output_slot: u32::try_from(raw.output_slot).ok(),
+        })
+    })
+}
+
 type Receive = fn(Offer<'_>) -> u32;
 static RECEIVE: OnceLock<Receive> = OnceLock::new();
 pub struct Take<'a> {
@@ -60,6 +104,39 @@ pub fn require() -> Result<ItemInput, InterfaceUnavailable> {
 }
 
 impl ItemInput {
+    pub fn require_hopper_transfer(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemInputV1, add_hopper_transfer))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:item_input.add_hopper_transfer",
+                version: 1,
+            })
+    }
+
+    /// Register a callback that commits both exact endpoints, or returns false.
+    pub fn register_hopper_transfer(
+        self,
+        registry: &mut Registry<'_>,
+        blocks: &[&str],
+        transfer: Transfer,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemInputV1, add_hopper_transfer))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        HOPPER_TRANSFER
+            .set(transfer)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the appended field is size-checked and all registration data is borrowed.
+            RegistrationError::from_code(unsafe {
+                ((*api).add_hopper_transfer)(registry.reg, abi::Str::from(*block), hopper_transfer)
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn require_output_view(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ItemInputV1, add_output_view))
