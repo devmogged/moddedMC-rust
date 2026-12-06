@@ -1,0 +1,76 @@
+# Sort across pages without merging different item components or changing totals.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add -1031 1020 -1020 1031
+await-cmd 30 ^Test passed$ && execute if loaded -1025 100 1025
+cmd difficulty peaceful
+cmd fill -1031 99 1020 -1020 99 1031 minecraft:stone
+cmd fill -1031 100 1020 -1020 104 1031 minecraft:air
+cmd setblock -1025 100 1025 sophisticatedstorage:netherite_barrel[facing=north]
+cmd data merge block -1025 100 1025 {Items:[{Slot:4b,id:"minecraft:gold_ingot",count:22},{Slot:72b,id:"minecraft:diamond",count:40},{Slot:86b,id:"minecraft:diamond",count:31},{Slot:-126b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{marker:5}}}]}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice -1024.5 100 1023.5
+await 10 \[bot\] teleported to .*-1024\.5.*1023\.5
+bot use -1025 100 1025 north
+wait 2
+bot inventory-click 53 left
+wait 2
+bot expect slot 27 minecraft:diamond 40
+await 5 expect inventory ok slot 27 diamond 40
+bot inventory-click 51 left
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {sortBy:"mod"}
+wait 1
+bot inventory-click 51 left
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {sortBy:"count"}
+wait 1
+bot inventory-click 52 left
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:64},{Slot:1b,id:"minecraft:diamond",count:7},{Slot:2b,id:"minecraft:gold_ingot",count:22},{Slot:3b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{marker:5}}}]}
+wait 1
+bot expect slot 27 minecraft:air 0
+await 5 expect inventory ok slot 27 air 0
+bot inventory-click 53 left
+wait 2
+bot inventory-click 53 left
+wait 2
+bot expect slot 0 minecraft:diamond 64
+await 5 expect inventory ok slot 0 diamond 64
+bot inventory-close
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded -1025 100 1025
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:64},{Slot:1b,id:"minecraft:diamond",count:7},{Slot:2b,id:"minecraft:gold_ingot",count:22},{Slot:3b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{marker:5}}}]}
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {sortBy:"count"}
+cmd data merge block -1025 100 1025 {Items:[{Slot:5b,id:"minecraft:command_block",count:1},{Slot:26b,id:"minecraft:oak_planks",count:2},{Slot:51b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_name":"A Custom Tool"}},{Slot:80b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_name":"Z Gold"}}]}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice -1024.5 100 1023.5
+await 10 \[bot\] teleported to .*-1024\.5.*1023\.5
+bot use -1025 100 1025 north
+wait 2
+bot inventory-click 51 left
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {sortBy:"tags"}
+wait 1
+bot inventory-click 52 left
+# Gold has seven item tags in 26.3; oak planks have four.
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:1},{Slot:1b,id:"minecraft:oak_planks",count:2},{Slot:2b,id:"minecraft:command_block",count:1},{Slot:3b,id:"sophisticatedstorage:storage_tool",count:1}]}
+wait 1
+bot inventory-click 51 left
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {sortBy:"name"}
+wait 1
+bot inventory-click 52 left
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {Items:[{Slot:0b,id:"sophisticatedstorage:storage_tool",count:1},{Slot:1b,id:"minecraft:command_block",count:1},{Slot:2b,id:"minecraft:oak_planks",count:2},{Slot:3b,id:"minecraft:gold_ingot",count:1}]}
+wait 1
+bot inventory-click 51 left
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {sortBy:"mod"}
+wait 1
+bot inventory-click 52 left
+await-cmd 5 ^Test passed$ && execute if data block -1025 100 1025 {Items:[{Slot:0b,id:"minecraft:command_block",count:1},{Slot:1b,id:"minecraft:oak_planks",count:2},{Slot:2b,id:"minecraft:gold_ingot",count:1},{Slot:3b,id:"sophisticatedstorage:storage_tool",count:1}]}
+reject \[bot\] error:|panicked
+bot quit
+stop
