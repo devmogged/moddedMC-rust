@@ -14,7 +14,7 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-const DICTIONARY: &str = "alexsmobs:animal_dictionary";
+pub(super) const DICTIONARY: &str = "alexsmobs:animal_dictionary";
 const ACTION: &str = "alexsmobs:dictionary/";
 const PAGE: usize = 12;
 static GIFT: OnceLock<saved_data::Key> = OnceLock::new();
@@ -153,7 +153,6 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .map_err(missing)?
         .on_player_join(reg, player_join)?;
     let interaction = interaction::require().map_err(missing)?;
-    interaction.on_use_item(reg, DICTIONARY, use_item)?;
     interaction.on_use_living(reg, use_living)?;
     items::require_defaults()
         .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -259,7 +258,7 @@ fn entry(player: &Player<'_>, name: &str, target: Option<Entity<'_>>) {
     });
 }
 
-fn use_item(click: &mut UseItem<'_>) -> UseResult {
+pub(super) fn use_item(click: &mut UseItem<'_>) -> UseResult {
     if let Some(player) = click.player.and_then(Entity::as_player) {
         index(&player, 0);
         UseResult::Consume

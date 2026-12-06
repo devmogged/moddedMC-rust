@@ -858,6 +858,9 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
     if context.item == super::pack6f_extras::ENDOLOCATOR {
         return super::pack6f_extras::use_endolocator(context);
     }
+    if context.item == super::pack6n_items::DICTIONARY {
+        return super::pack6n_items::use_item(context);
+    }
     if context.item != MARACA {
         return super::pack2::use_item(context);
     }

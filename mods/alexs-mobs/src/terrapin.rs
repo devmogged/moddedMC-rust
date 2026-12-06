@@ -46,6 +46,45 @@ fn variant(mut roll: u64) -> usize {
     VARIANTS.len() - 1
 }
 
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct Genes {
+    variant: i32,
+    shell: i32,
+    skin: i32,
+    colors: [i32; 3],
+}
+
+impl Genes {
+    fn read(state: &State) -> Self {
+        Self {
+            variant: state.variant as i32,
+            shell: state.shell as i32,
+            skin: state.skin as i32,
+            colors: state.colors,
+        }
+    }
+
+    fn inherit(self, other: Self, state: &mut State) {
+        let choose = |first, second| if random(2) == 0 { first } else { second };
+        state.variant = choose(self.variant, other.variant).clamp(0, 6) as usize;
+        state.shell = choose(self.shell, other.shell).clamp(0, 6) as u64;
+        state.skin = choose(self.skin, other.skin).clamp(0, 3) as u64;
+        state.colors = std::array::from_fn(|i| {
+            (self.colors[i].clamp(0, 0xffffff) + other.colors[i].clamp(0, 0xffffff)) / 2
+        });
+        if random(100) < 15 {
+            state.variant = VARIANTS.len() - 1;
+            state.colors[random(2) as usize] = random(0xffffff) as i32;
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Parents {
+    first: Genes,
+    second: Genes,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct State {
     variant: usize,
@@ -61,6 +100,8 @@ struct State {
     bounce: u32,
     launcher: Option<i32>,
     egg: bool,
+    #[serde(default)]
+    partner: Option<Genes>,
     from_bucket: bool,
     courtship: u32,
     destination: Option<[f64; 3]>,
@@ -91,6 +132,7 @@ impl Default for State {
             bounce: 0,
             launcher: None,
             egg: false,
+            partner: None,
             from_bucket: false,
             courtship: 0,
             destination: None,
@@ -529,6 +571,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                                     m.set_age(other, 6000);
                                     m.set_love_ticks(e, 0);
                                     m.set_age(e, 6000);
+                                    s.partner = Some(Genes::read(&State::load(m, other)));
                                     s.egg = true;
                                     m.award_experience(world, v.position, 1 + random(7) as u32);
                                 }
@@ -575,11 +618,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                             && dist(v.position, at) < reach.powi(2)
                             && air(world, pos(at))
                             && habitat(world, pos(at))
-                            && let Ok(c) = content::require()
-                            && let Some(state) = c.state("alexsmobs:terrapin_egg[eggs=3,hatch=0]")
-                            && write(world, pos(at), state)
+                            && lay(world, pos(at), &s)
                         {
                             s.egg = false;
+                            s.partner = None;
                             s.lay_destination = None;
                             m.set_love_ticks(e, 600);
                             sound(
@@ -908,6 +950,37 @@ pub(super) fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
     );
     UseResult::Success
 }
+fn lay(world: World<'_>, p: Pos, parent: &State) -> bool {
+    let Ok(content) = content::require() else {
+        return false;
+    };
+    let (Some(air), Some(egg)) = (
+        content.state("minecraft:air"),
+        content.state("alexsmobs:terrapin_egg[eggs=3,hatch=0]"),
+    ) else {
+        return false;
+    };
+    let first = Genes::read(parent);
+    let parents = Parents {
+        first,
+        second: parent.partner.unwrap_or(first),
+    };
+    let Ok(saved) = fastnbt::to_bytes(&parents) else {
+        return false;
+    };
+    if !super::replace_block(world, p, air, egg) {
+        return false;
+    }
+    if let Some(snapshot) = world.entity_snapshot(p)
+        && snapshot.state == egg
+        && world.compare_entity(p, &snapshot, &saved)
+    {
+        return true;
+    }
+    super::replace_block(world, p, egg, air);
+    false
+}
+
 fn egg_props(desc: &str) -> Option<(u32, u32)> {
     let props = desc
         .strip_prefix("alexsmobs:terrapin_egg[")?
@@ -956,9 +1029,18 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
                 1.,
             );
         }
-    } else if let Some(air) = c.state("minecraft:air")
-        && super::replace_block(world, p, state, air)
-    {
+    } else if let Some(air) = c.state("minecraft:air") {
+        let parents = if let Some(snapshot) = world.entity_snapshot(p) {
+            if snapshot.state != state || !world.compare_replace_entity(p, &snapshot, air, None) {
+                return;
+            }
+            fastnbt::from_bytes::<Parents>(&snapshot.nbt).ok()
+        } else {
+            if !super::replace_block(world, p, state, air) {
+                return;
+            }
+            None
+        };
         world.emit_game_event("minecraft:block_destroy", center(p), None);
         super::caiman::egg_fragments(world, p, state, eggs);
         sound(
@@ -981,12 +1063,14 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
                 es.with_entity(world, id, |e| {
                     m.set_age(e, -24000);
                     m.make_persistent(e);
-                    // shortcut: parent genetics require egg block-entity storage.
-                    State {
+                    let mut state = State {
                         from_bucket: true,
                         ..Default::default()
+                    };
+                    if let Some(parents) = &parents {
+                        parents.first.inherit(parents.second, &mut state);
                     }
-                    .save(m, e);
+                    state.save(m, e);
                 });
             }
         }
@@ -1125,7 +1209,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         &Block {
             id: EGG,
             display_name: "Terrapin Egg",
-            entity: "",
+            entity: EGG,
             item_model: "minecraft:item/turtle_egg",
             states: &states,
         },

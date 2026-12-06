@@ -14,7 +14,7 @@ cmd setblock 1025 184 1025 minecraft:stone
 cmd setblock 1027 183 1025 minecraft:stone
 cmd setblock 1027 184 1025 minecraft:sand
 cmd setblock 1027 185 1025 alexsmobs:crocodile_egg[eggs=2,hatch=0]
-cmd setblock 1028 184 1025 minecraft:stone
+cmd setblock 1028 184 1025 minecraft:glass
 cmd setblock 1028 185 1025 alexsmobs:crocodile_egg[eggs=2,hatch=0]
 await-cmd 15 ^Test passed && execute if block 1027 185 1025 alexsmobs:crocodile_egg[eggs=2,hatch=0]
 cmd gamerule minecraft:random_tick_speed 4096
