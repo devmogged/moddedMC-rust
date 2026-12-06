@@ -24,6 +24,13 @@
   const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const t = data.totals;
 
+  // Content coverage per port (scripts/port-progress.py), joined to the backlog rows by name.
+  const coverage = new Map((window.COVERAGE?.ports ?? []).map((c) => [c.name, c]));
+  const counted = [...coverage.values()].filter((c) => c.total);
+  const content = { done: counted.reduce((n, c) => n + c.done, 0), total: counted.reduce((n, c) => n + c.total, 0) };
+  const pctOf = (c) => (c?.total ? c.done / c.total : null);
+  const pctText = (f) => `${f < 0.995 && f > 0.99 ? "99" : Math.round(f * 100)}%`;
+
   // Top bar
   $("repo-link").href = repo;
   const short = data.commit ? data.commit.slice(0, 7) : "";
@@ -33,8 +40,10 @@
 
   // Readings
   const readings = [
+    content.total
+      ? ["Content ported", `${pctText(content.done / content.total)}<small>${num(content.total - content.done)} left</small>`, "var(--yellow)"]
+      : ["Ports in progress", num(t.ports.doing), "var(--yellow)"],
     ["Ports done", `${t.ports.done}<small>of ${t.ports.total}</small>`, "var(--lime)"],
-    ["Ports in progress", num(t.ports.doing), "var(--yellow)"],
     ["Issues closed this week", num(t.closed7), "var(--cyan)"],
     ["Test scenarios", `${num(t.scenarios.bot + t.scenarios.client)}<small>${num(t.scenarios.client)} real-client</small>`, "var(--pink)"],
   ];
@@ -58,7 +67,11 @@
         <strong>${title}</strong>
         <div class="legend">${["done", "doing", "todo"].map((s) => `<span data-state="${s}" style="--c:${COLOR[s]}"><i></i>${tally[s]} ${STATE[s].toLowerCase()}</span>`).join("")}</div>
       </div>
-      <div class="cells">${sorted(rows, name).map((r, i) => `<span class="cell" tabindex="0" style="--c:${COLOR[r.state]};--i:${i}" data-state="${r.state}" data-label="${esc(name(r))} · ${STATE[r.state]}" aria-label="${esc(name(r))}: ${STATE[r.state]}"></span>`).join("")}</div>
+      <div class="cells">${sorted(rows, name).map((r, i) => {
+        const f = pctOf(coverage.get(r.name));
+        const label = `${name(r)} · ${STATE[r.state]}${f == null ? "" : ` · ${pctText(f)} content`}`;
+        return `<span class="cell${f == null ? "" : " filled"}" tabindex="0" style="--c:${COLOR[r.state]};--i:${i}${f == null ? "" : `;--p:${(f * 100).toFixed(1)}%`}" data-state="${r.state}" data-label="${esc(label)}" aria-label="${esc(label)}"></span>`;
+      }).join("")}</div>
     </div>`;
   $("ledgers").innerHTML =
     ledger("Mod ports", data.ports, (r) => r.name, t.ports) +
@@ -93,38 +106,122 @@
   list($("prs"), [...data.openPrs].sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)), (p) =>
     `<li><span class="num">#${p.number}</span><span class="title"><a href="${repo}/pull/${p.number}">${esc(p.title)}</a></span><span class="meta">${p.draft ? '<span class="tag">draft</span> ' : ""}${ago(p.updated)}</span><span class="sub">${esc(p.author)}</span></li>`);
 
-  // Ports table
-  const tbody = $("ports").tBodies[0];
-  tbody.innerHTML = sorted(data.ports, (r) => r.name).map((p) => `
-    <tr data-state="${p.state}" data-name="${esc(p.name.toLowerCase())}">
-      <td>${esc(p.name)}</td>
-      <td class="owner">${esc(p.owner)}</td>
-      <td class="status"><span class="state" data-state="${p.state}" style="--c:${COLOR[p.state]}"><i></i>${STATE[p.state]} ${issue(p.issue)}</span></td>
-      <td class="remaining"><div class="clamp" title="Show all">${md(p.remaining)}</div></td>
-    </tr>`).join("");
-  tbody.addEventListener("click", (e) => {
-    const clamp = e.target.closest(".clamp");
-    if (clamp && !e.target.closest("a")) clamp.classList.toggle("open");
+  // Ports: one row per mod, expanding to what the port still lacks.
+  const KIND = { block: "Blocks", item: "Items", entity: "Mobs", recipe: "Recipes" };
+  const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const EXTRA_SCOPES = { "Create: Enchantment Industry": ["cei"], "Create: Central Kitchen": ["cck"], "Create Crafts & Additions": ["additions"] };
+  const scopesOf = (p, c) => new Set([p.name, c?.crate, c?.crate?.replace(/^create-/, ""), ...(EXTRA_SCOPES[p.name] ?? [])].filter(Boolean).map(norm));
+  const scopeList = (title) => (title.match(/^\w+\(([^)]+)\)/)?.[1] ?? "").split(",").map(norm);
+  const byScope = (rows, scopes) => rows.filter((r) => scopeList(r.title).some((s) => scopes.has(s))).length;
+  const SHOW = 60;
+
+  const mods = data.ports.map((p) => {
+    const c = coverage.get(p.name);
+    const scopes = scopesOf(p, c);
+    return {
+      ...p,
+      c,
+      f: pctOf(c),
+      left: c?.total ? c.total - c.done : 0,
+      open: byScope(data.openPrs, scopes),
+      week: byScope(data.mergedWeek ?? [], scopes),
+      haystack: `${p.name} ${p.owner} ${(c?.missing ?? []).map((m) => m[1]).join(" ")}`.toLowerCase(),
+    };
   });
-  let filter = "all";
-  const apply = () => {
-    const q = $("port-search").value.trim().toLowerCase();
-    let visible = 0;
-    for (const row of tbody.rows) {
-      const show = (filter === "all" || row.dataset.state === filter) && (!q || row.dataset.name.includes(q));
-      row.classList.toggle("hidden", !show);
-      visible += show;
-    }
-    $("ports-empty").hidden = visible > 0;
+
+  const meter = (done, total, state) => `<span class="meter" style="--c:${COLOR[state]};--p:${((done / total) * 100).toFixed(1)}%" data-state="${state}"><i></i></span>`;
+  const chips = (names, kind, all) => names.slice(0, all ? undefined : SHOW).map((n) => `<code data-kind="${kind}">${esc(n)}</code>`).join("");
+  const detail = (m) => {
+    const c = m.c;
+    const groups = Object.entries(c?.kinds ?? {});
+    const missing = groups.map(([kind]) => [kind, c.missing.filter((x) => x[0] === kind).map((x) => x[1])]).filter(([, names]) => names.length);
+    const source = c?.private
+      ? `<p class="note">Private code. Measured ${esc(day(c.measured))} from <code>${esc(c.branch)}</code> at <code>${esc(c.commit)}</code>.</p>`
+      : !c?.slug && c ? '<p class="note">Not on Modrinth, so its content is not counted.</p>' : "";
+    const links = [
+      m.issue && `<a href="${repo}/issues/${m.issue}">Issue #${m.issue}</a>`,
+      c?.slug && `<a href="https://modrinth.com/mod/${esc(c.slug)}">Release${c.version ? ` ${esc(c.version)}` : ""}</a>`,
+      c?.crate && !c.private && `<a href="${repo}/tree/main/mods/${esc(c.crate)}">mods/${esc(c.crate)}</a>`,
+      `<a href="${repo}/pulls?q=${encodeURIComponent(`is:pr ${m.name}`)}">Pull requests</a>`,
+    ].filter(Boolean).join("");
+    return `<div class="detail-inner">
+      ${groups.length ? `<dl class="kinds">${groups.map(([kind, [d, n]]) => `<div><dt>${KIND[kind] ?? esc(kind)}</dt><dd>${meter(d, n, m.state)}<span class="mono">${num(d)} / ${num(n)}</span></dd></div>`).join("")}</dl>` : ""}
+      ${m.remaining ? `<div class="remains"><h4>What remains</h4><p>${md(m.remaining)}</p></div>` : ""}
+      ${missing.map(([kind, names]) => `<div class="missing" data-kind="${kind}">
+        <h4>Missing ${(KIND[kind] ?? kind).toLowerCase()} <span class="count">${num(names.length)}</span></h4>
+        <div class="chips">${chips(names, kind, false)}</div>
+        ${names.length > SHOW ? `<button type="button" class="chip-more" data-kind="${kind}">Show all ${num(names.length)}</button>` : ""}
+      </div>`).join("")}
+      ${source}
+      <p class="links">${links}</p>
+    </div>`;
   };
-  $("port-filter").addEventListener("click", (e) => {
+  const row = (m, i) => {
+    const c = m.c;
+    const content = c?.total
+      ? `${meter(c.done, c.total, m.state)}<span class="figure"><strong>${pctText(m.f)}</strong> <span class="mono">${num(c.done)} / ${num(c.total)}</span>${m.left ? `<span class="left">${num(m.left)} left</span>` : ""}</span>`
+      : `<span class="figure muted">${c && !c.slug ? "Not counted" : c ? "Nothing to count" : "No data"}</span>`;
+    const tests = c ? c.scenarios.bot + c.scenarios.client : 0;
+    return `<li class="mod" data-state="${m.state}" data-name="${esc(m.name)}" style="--i:${i}">
+      <button type="button" class="mod-row" aria-expanded="false" aria-controls="mod-${i}">
+        <span class="mod-name"><strong>${esc(m.name)}</strong>${c?.private ? '<span class="tag">private</span>' : ""}<span class="owner">${esc(m.owner)}</span></span>
+        <span class="state" data-state="${m.state}" style="--c:${COLOR[m.state]}">${STATE[m.state]}</span>
+        <span class="content">${content}</span>
+        <span class="num-col mono" title="${c ? `${c.scenarios.bot} bot, ${c.scenarios.client} real-client` : ""}">${num(tests)}</span>
+        <span class="num-col mono" title="${m.open} open, ${m.week} merged in 7 days">${m.open ? `${m.open} open` : ""}${m.open && m.week ? "<br>" : ""}${m.week ? `${m.week} this wk` : m.open ? "" : "–"}</span>
+        <svg class="chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="detail" id="mod-${i}" role="region" aria-label="${esc(m.name)} details"><div>${detail(m)}</div></div>
+    </li>`;
+  };
+
+  const list_ = $("ports");
+  const SORT = {
+    left: (a, b) => b.left - a.left || (a.f ?? 1) - (b.f ?? 1) || a.name.localeCompare(b.name),
+    pct: (a, b) => (a.f ?? 2) - (b.f ?? 2) || b.left - a.left || a.name.localeCompare(b.name),
+    name: (a, b) => a.name.localeCompare(b.name),
+  };
+  let filter = "all";
+  let sort = "left";
+  const render = () => {
+    const q = $("port-search").value.trim().toLowerCase();
+    const shown = [...mods].sort(SORT[sort]).filter((m) => (filter === "all" || m.state === filter) && (!q || m.haystack.includes(q)));
+    list_.innerHTML = shown.map(row).join("");
+    $("ports-empty").hidden = shown.length > 0;
+    // A search that only matches missing ids opens those mods, so the hit is visible.
+    if (q) for (const li of list_.children) {
+      const m = mods.find((x) => x.name === li.dataset.name);
+      if (!m.name.toLowerCase().includes(q) && !m.owner.toLowerCase().includes(q)) toggle(li, true);
+    }
+  };
+  const toggle = (li, open) => {
+    const btn = li.querySelector(".mod-row");
+    btn.setAttribute("aria-expanded", String(open));
+    li.classList.toggle("open", open);
+  };
+  list_.addEventListener("click", (e) => {
+    const more = e.target.closest(".chip-more");
+    if (more) {
+      const m = mods.find((x) => x.name === more.closest(".mod").dataset.name);
+      const names = m.c.missing.filter((x) => x[0] === more.dataset.kind).map((x) => x[1]);
+      more.previousElementSibling.innerHTML = chips(names, more.dataset.kind, true);
+      more.remove();
+      return;
+    }
+    const btn = e.target.closest(".mod-row");
+    if (btn) toggle(btn.parentElement, btn.getAttribute("aria-expanded") !== "true");
+  });
+  const radio = (group, key, set) => $(group).addEventListener("click", (e) => {
     const btn = e.target.closest("button");
     if (!btn) return;
-    filter = btn.dataset.state;
-    for (const b of $("port-filter").children) b.setAttribute("aria-checked", String(b === btn));
-    apply();
+    set(btn.dataset[key]);
+    for (const b of $(group).children) b.setAttribute("aria-checked", String(b === btn));
+    render();
   });
-  $("port-search").addEventListener("input", apply);
+  radio("port-filter", "state", (v) => (filter = v));
+  radio("port-sort", "sort", (v) => (sort = v));
+  $("port-search").addEventListener("input", render);
+  render();
 
   // Engine and platform
   const CAPTION = ["var(--cyan)", "var(--orange)", "var(--lime)", "var(--violet)", "var(--pink)", "var(--yellow)"];
