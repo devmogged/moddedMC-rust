@@ -789,7 +789,10 @@ mod layout {
         assert_eq!(offset_of!(ChunksV1, size), 0);
         assert_eq!(offset_of!(ChunksV1, is_generated), 8);
         assert_eq!(offset_of!(ChunksV1, ensure_generated), 16);
-        assert!(size_of::<ChunksV1>() >= 24);
+        assert_eq!(offset_of!(ChunksV1, saved_regions), 24);
+        assert_eq!(offset_of!(ChunksV1, region_status), 32);
+        assert_eq!(offset_of!(ChunksV1, generate_full), 40);
+        assert_eq!(size_of::<ChunksV1>(), 48);
         assert_eq!(offset_of!(ChunkTicketsV1, acquire), 8);
         assert_eq!(offset_of!(ChunkTicketsV1, release), 16);
         assert_eq!(offset_of!(ChunkTicketsV1, count), 24);
@@ -880,7 +883,8 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
         assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
         assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
-        assert_eq!(size_of::<CraftingV1>(), 160);
+        assert_eq!(offset_of!(CraftingV1, recipe_catalog), 160);
+        assert_eq!(size_of::<CraftingV1>(), 168);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
