@@ -16,6 +16,7 @@ use moddedmc_api::{
 use crate::{
     API, MENU, STORAGE_ACCESS, automation,
     double_chests::Container,
+    filter_menu,
     inventory::{Compound, Inventory, stack_limit},
     open_view,
     sort_order::SortBy,
@@ -28,12 +29,14 @@ const ITEMS_PER_PAGE: usize = 45;
 const NEXT_SLOT: usize = MAX_MENU_SLOTS - 1;
 const SORT_TAG: u64 = 1 << 63;
 const ORDER_TAG: u64 = 1 << 62;
+const FILTER_TAG: u64 = 1 << 61;
 
 #[derive(Clone, Copy)]
 enum ControlAction {
     NextPage,
     Sort,
     ChangeOrder,
+    EditFilters,
 }
 
 #[derive(Clone, Copy)]
@@ -42,6 +45,10 @@ pub(crate) struct Page {
     capacity: usize,
     upgrades: usize,
     sortable: bool,
+}
+
+fn extra_slots(upgrades: usize, sortable: bool) -> usize {
+    2 * usize::from(sortable) + usize::from(upgrades != 0)
 }
 
 impl Page {
@@ -68,7 +75,7 @@ impl Page {
             capacity,
             upgrades,
             sortable,
-            if capacity + upgrades + 2 * usize::from(sortable) > MAX_MENU_SLOTS {
+            if capacity + upgrades + extra_slots(upgrades, sortable) > MAX_MENU_SLOTS {
                 u8::try_from(slot / ITEMS_PER_PAGE).ok()?
             } else {
                 0
@@ -77,7 +84,9 @@ impl Page {
     }
 
     fn count(self) -> usize {
-        if self.capacity + self.upgrades + 2 * usize::from(self.sortable) > MAX_MENU_SLOTS {
+        if self.capacity + self.upgrades + extra_slots(self.upgrades, self.sortable)
+            > MAX_MENU_SLOTS
+        {
             self.capacity.div_ceil(ITEMS_PER_PAGE)
         } else {
             1
@@ -101,7 +110,8 @@ impl Page {
         if self.count() > 1 {
             MAX_MENU_SLOTS
         } else {
-            (self.capacity + self.upgrades + 2 * usize::from(self.sortable)).div_ceil(9) * 9
+            (self.capacity + self.upgrades + extra_slots(self.upgrades, self.sortable)).div_ceil(9)
+                * 9
         }
     }
 
@@ -140,6 +150,9 @@ impl Page {
             stacks[slot] = Some(control_stack("minecraft:hopper", "Sort")?);
             stacks[slot - 1] = Some(control_stack(item, label)?);
         }
+        if let Some(slot) = self.filter_slot() {
+            stacks[slot] = Some(control_stack("minecraft:redstone", "Filter Settings")?);
+        }
         Some(stacks)
     }
 
@@ -151,6 +164,9 @@ impl Page {
         if let Some(slot) = self.sort_slot() {
             limits[slot - 1..=slot].fill(0);
         }
+        if let Some(slot) = self.filter_slot() {
+            limits[slot] = 0;
+        }
         limits
     }
 
@@ -159,9 +175,15 @@ impl Page {
             .then(|| self.menu_slots() - 1 - usize::from(self.count() > 1))
     }
 
+    fn filter_slot(self) -> Option<usize> {
+        (self.upgrades != 0).then(|| {
+            self.menu_slots() - 1 - usize::from(self.count() > 1) - 2 * usize::from(self.sortable)
+        })
+    }
+
     pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {
         let tag = pack_position(pos);
-        let mut controls = Vec::with_capacity(3);
+        let mut controls = Vec::with_capacity(4);
         if self.count() > 1 {
             controls.push(Control {
                 slot: NEXT_SLOT as u8,
@@ -178,11 +200,17 @@ impl Page {
                 tag: tag ^ ORDER_TAG,
             });
         }
+        if let Some(slot) = self.filter_slot() {
+            controls.push(Control {
+                slot: slot as u8,
+                tag: tag ^ FILTER_TAG,
+            });
+        }
         controls
     }
 }
 
-fn control_stack(id: &str, label: &str) -> Option<Vec<u8>> {
+pub(crate) fn control_stack(id: &str, label: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&Compound::from([
         ("id".into(), Value::String(id.into())),
         ("count".into(), Value::Int(1)),
@@ -264,6 +292,10 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let Some((tag, current_id)) = pending.remove(player.name()) else {
                 return;
             };
+            if filter_menu::is_editor(current_id) {
+                let _ = filter_menu::action(world, &player, tag, current_id);
+                return;
+            }
             if entity.flags() & ENTITY_ALIVE == 0 || cursor.get(&player, menu, current_id).is_none()
             {
                 return;
@@ -282,6 +314,9 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 ControlAction::Sort | ControlAction::ChangeOrder => {
                     let _ = apply_sort_action(world, &container, page, action);
                 }
+                ControlAction::EditFilters => {
+                    filter_menu::open_from_storage(world, &player, &container, page);
+                }
             }
         });
         if pending.is_empty() {
@@ -297,6 +332,7 @@ fn target(world: World<'_>, tag: u64, current: u64) -> Option<(Container, Page, 
         (0, ControlAction::NextPage),
         (SORT_TAG, ControlAction::Sort),
         (ORDER_TAG, ControlAction::ChangeOrder),
+        (FILTER_TAG, ControlAction::EditFilters),
     ]
     .into_iter()
     .find_map(|(mask, action)| {
@@ -306,6 +342,7 @@ fn target(world: World<'_>, tag: u64, current: u64) -> Option<(Container, Page, 
         let available = match action {
             ControlAction::NextPage => page.count() > 1,
             ControlAction::Sort | ControlAction::ChangeOrder => page.sortable,
+            ControlAction::EditFilters => page.filter_slot().is_some(),
         };
         (available && container.view(page).menu_id() == current)
             .then_some((container, page, action))
@@ -321,7 +358,7 @@ fn apply_sort_action(
     let mut inventory = container.inventory()?;
     let order = SortBy::load(inventory.entity_data());
     match action {
-        ControlAction::NextPage => return None,
+        ControlAction::NextPage | ControlAction::EditFilters => return None,
         ControlAction::Sort => {
             let api = API.get()?;
             let base_limit = container.view(page).base_limit;

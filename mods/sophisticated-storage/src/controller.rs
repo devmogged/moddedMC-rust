@@ -17,6 +17,7 @@ use moddedmc_api::{
 use crate::{
     API, automation, connectors,
     double_chests::Container,
+    filters::{self, Transfer},
     inventory::{Compound, stack_limit},
     links, shulkers,
 };
@@ -265,7 +266,7 @@ fn plan(
         return None;
     }
     let mut inventory = container.inventory()?;
-    if !inventory.has_item(item) {
+    if !inventory.has_item(item) || !filters::allows(&inventory, stack, Transfer::Input) {
         return None;
     }
     let info = stacks.info(stack)?;

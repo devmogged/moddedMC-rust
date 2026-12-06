@@ -12,6 +12,8 @@ Limited Barrels I through IV have one through four large slots in each of the si
 
 Barrels, Limited Barrels and shulker boxes accept Stack Upgrades and Stack Downgrades on their front face or through the upgrade slots. The menu refuses to remove upgrades when a slot would exceed its reduced capacity. Shulker boxes retain their installed upgrades even when their inventory is empty.
 
+Filter Upgrades restrict automation input, output, or both. Use the filter control to configure a block list, allow list, or a filter based on the stored items. Click an empty sample slot with an item on the cursor to copy its type and data. Advanced Filter Upgrades can match item tags, namespaces, damage and item components.
+
 Release parity still requires packed double-chest items, shulker lid animation and linked item behavior, tank columns, general upgrades, configured automation, storage settings, decoration, and the original screen behavior.
 
 A Storage Controller deposits items into connected storage that already holds that item type. Use once to deposit the held stack, or use again within ten ticks to deposit matching items from the main inventory. The controller follows adjacent storage within 15 blocks on each axis, including both halves of a double chest.

@@ -10,6 +10,7 @@ use crate::{
     blocks::{Family, STORAGE, storage},
     controller,
     double_chests::Container,
+    filters::{self, Transfer},
     inventory::{Compound, Inventory, stack_limit},
     pages::Page,
     shulkers, storage_io,
@@ -84,6 +85,9 @@ fn receive(offer: Offer<'_>) -> u32 {
         }
         let container = container(offer.world, offer.position, offer.state)?;
         let mut inventory = container.inventory()?;
+        if !filters::allows(&inventory, offer.stack, Transfer::Input) {
+            return None;
+        }
         let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
         let limit = stack_limit(base_limit, offer.stack, info.max_count);
         let slot = inventory.insert(offer.stack, limit)?;
@@ -100,6 +104,10 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
         (container(take.world, take.position, take.state)?, slot)
     };
     let mut inventory = container.inventory()?;
+    let (_, resource) = inventory.preview(slot)?;
+    if !filters::allows(&inventory, &resource, Transfer::Output) {
+        return None;
+    }
     let item = inventory.take_one(slot, take.expected)?;
     if take.expected.is_some() && !persist(take.world, &container, inventory, slot)? {
         return None;
@@ -257,6 +265,9 @@ fn controller_insert(offer: Offer<'_>) -> u32 {
             let Some(mut inventory) = container.inventory() else {
                 continue;
             };
+            if !filters::allows(&inventory, offer.stack, Transfer::Input) {
+                continue;
+            }
             let priority = if inventory.has_stack(offer.stack) {
                 0
             } else if inventory.has_item(id) {
