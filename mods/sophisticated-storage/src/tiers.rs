@@ -66,21 +66,15 @@ pub(crate) fn apply(
         .strip_prefix("sophisticatedstorage:")?
         .strip_suffix("_tier_upgrade")?
         .split_once("_to_")?;
-    let family = wood::family(storage.family);
-    let expected = block_id(source, family)?;
+    let expected = block_id(source, storage)?;
     if expected != storage.id {
         return None;
     }
-    let target = block_id(target, family)?;
+    let target = block_id(target, storage)?;
     let next_storage = STORAGE.iter().find(|candidate| candidate.id == target)?;
-    if next_storage.slots <= storage.slots
+    if (next_storage.slots <= storage.slots && next_storage.multiplier <= storage.multiplier)
         || snapshot.state != event.state
-        || has_viewer(
-            event.world,
-            event.position,
-            snapshot.incarnation,
-            storage.slots,
-        )
+        || has_viewer(event.world, event.position, snapshot.incarnation, storage)
     {
         return None;
     }
@@ -116,22 +110,38 @@ pub(crate) fn apply(
     };
     if committed {
         event.world.update_comparator_output(event.position);
+        if storage.is_limited() {
+            crate::limited_visual::changed(event.world, event.position);
+        }
         Some(BlockUseResult::Success)
     } else {
         Some(BlockUseResult::Fail)
     }
 }
 
-fn block_id(tier: &str, family: &str) -> Option<String> {
-    if tier == "basic" {
-        return Some(format!("sophisticatedstorage:{family}"));
+fn block_id(tier: &str, storage: &Storage) -> Option<String> {
+    if !TIERS.contains(&tier) {
+        return None;
     }
-    TIERS
-        .contains(&tier)
-        .then(|| format!("sophisticatedstorage:{tier}_{family}"))
+    let tier = if tier == "basic" {
+        String::new()
+    } else {
+        format!("{tier}_")
+    };
+    Some(if storage.is_limited() {
+        format!(
+            "sophisticatedstorage:limited_{tier}barrel_{}",
+            storage.slots
+        )
+    } else {
+        format!(
+            "sophisticatedstorage:{tier}{}",
+            wood::family(storage.family)
+        )
+    })
 }
 
-fn has_viewer(world: World<'_>, position: Pos, incarnation: u64, capacity: usize) -> bool {
+fn has_viewer(world: World<'_>, position: Pos, incarnation: u64, storage: &Storage) -> bool {
     let (Ok(entities), Ok(cursor), Some(&menu)) = (
         entities::require(),
         inventory_menu::require_cursor(),
@@ -146,11 +156,12 @@ fn has_viewer(world: World<'_>, position: Pos, incarnation: u64, capacity: usize
                     return false;
                 };
                 let views = (0..).map_while(|page| {
-                    Page::new(capacity, page).map(|_| View {
+                    Page::new(storage.slots, page).map(|_| View {
                         position,
                         incarnation,
                         page,
                         reject_shulkers: false,
+                        multiplier: storage.multiplier,
                     })
                 });
                 views
