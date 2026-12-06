@@ -598,6 +598,7 @@ fn build_pack(
         }}),
     )?;
     pack.fallback_models()?;
+    pack.custom_effect_assets();
 
     let mut carrier_variants = CarrierVariants::new();
     let mut display_models = HashMap::new();
@@ -1853,6 +1854,31 @@ impl Pack {
         };
         if let Some(bytes) = bytes {
             self.files.insert(path, bytes);
+        }
+    }
+
+    fn custom_effect_assets(&mut self) {
+        let ids = crate::custom_effects::registered_ids();
+        let mut keys = BTreeMap::<&str, Vec<String>>::new();
+        for (namespace, effect) in ids
+            .iter()
+            .filter(|id| valid_model(id))
+            .filter_map(|id| id.split_once(':'))
+        {
+            let path = format!("assets/{namespace}/textures/mob_effect/{effect}.png");
+            if let Some(bytes) = self.read_asset(namespace, &path) {
+                self.files.insert(path, bytes);
+            }
+            keys.entry(namespace)
+                .or_default()
+                .push(format!("effect.{namespace}.{}", effect.replace('/', ".")));
+        }
+        for (namespace, translations) in keys {
+            self.translations(
+                namespace,
+                &translations.iter().map(String::as_str).collect(),
+                true,
+            );
         }
     }
 

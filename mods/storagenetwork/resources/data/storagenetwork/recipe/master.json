@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "dkd",
+    "kck",
+    "dkd"
+  ],
+  "key": {
+    "k": "storagenetwork:kabel",
+    "d": "minecraft:quartz",
+    "c": "#c:gems/diamond"
+  },
+  "result": {
+    "id": "storagenetwork:master"
+  }
+}

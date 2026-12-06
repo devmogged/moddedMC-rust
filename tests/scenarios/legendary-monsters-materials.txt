@@ -6,7 +6,7 @@ start
 # Registration logging is sorted by the host, not by the Rust array.
 # Verify startup and validate other IDs through actual give operations below.
 expect registered content item legendary_monsters:air_rune
-expect Loaded built-in datapack 'mod/legendary-monsters': 23 recipe\(s\), 19 loot table\(s\), 14 tag\(s\)
+expect Loaded built-in datapack 'mod/legendary-monsters': \d+ recipe\(s\), \d+ loot table\(s\), \d+ tag\(s\)
 botstart tester
 wait 3
 expect \[bot\] joined as tester

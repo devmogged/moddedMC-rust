@@ -194,7 +194,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1 | `save`, `restore` |
 | `moddedmc:mob_target_veto` | v1 | `register` |
-| `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing` |
+| `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `tame_status` |
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
@@ -206,7 +206,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
-| `moddedmc:private_mesh` | v1 | `show` |
+| [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -311,6 +311,8 @@ is read-only with respect to the server. Refresh after datapack reloads.
 
 ### Version 1 tables
 
+### Private mesh (`moddedmc:private_mesh`)
+
 `moddedmc:private_mesh` v1 provides a 2-pointer table with
 `show(world, player_id, key, texture, origin, argb, ttl, first_person_only, quads, count)`.
 It replaces a single viewer's named lease without creating any world entity.
@@ -327,6 +329,22 @@ and translucent with the supplied ARGB tint; no gameplay or collision is implied
 A true host return means a packet was sent to the named loaded player, not that
 the client accepted or rendered it. SDK: `private_mesh::require()`,
 `PrivateMeshes::show/clear`, `Mesh` and `Quad`.
+
+`moddedmc:private_mesh` v2 is a separate two-pointer table with the same
+limits and arguments except that an eight-bit flags field replaces the v1
+first-person boolean. Bit 0 is first-person-only, bit 1 enables world lighting,
+bit 2 requests continuous interpolation over one client tick (50 ms), and
+bit 3 samples paired strip endpoint midpoints instead of individual vertices
+(requires bit 1). Unknown flags are rejected. For crossed strips, vertices
+0/1 and 2/3 are the two endpoint pairs; strips sharing these centerlines receive
+identical light at each end. Missing chunks yield dark samples, not fullbright.
+Interpolate only continuous updates with identical vertex ordering, UVs,
+texture and color. Omit interpolation for discrete placement, snapping to
+another target, or a topology change. The companion also snaps automatically
+when the layout changes, and renewals of identical geometry preserve the
+original interpolation start. V1 is unchanged. SDK:
+`private_mesh::require_v2()`, `PrivateMeshesV2::show/clear`, `WORLD_LIGHT`,
+`STRIP_LIGHT`, `INTERPOLATE`. Both versions share lease keys and expiry.
 
 ### Placement presentation (`moddedmc:placement_presentation` v1)
 
@@ -730,7 +748,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `arrow_lifecycle(reg, item, tick, before_impact)` | Append at offset 216; table size 224. Bind callbacks to a previously registered custom ammunition item. The tick callback receives the native arrow and its transient impacted flag, including embedded ticks; the impact callback receives the arrow and optional target before native hit side effects, and may discard the arrow by returning true. Handles are borrowed synchronously. SDK: `Effects::require_arrow_lifecycle()`. |
 | | `player_afterimage(world, entity, profile, origin, destination)` | Append at offset 224. Broadcast a transient player echo trail to its trackers and self. Profile 0 captures six ticks of motion, profile 1 interpolates five fixed echoes along the segment. Both fade over eight ticks. |
 | | `custom_explosion(source, position, power, destroy, immune_states, immune_count, protected, protected_count)` | Append at offset 232; table size 240. Native source-attributed explosion. Default block state IDs in the borrowed immune slice resist and survive the explosion; all other blocks have zero resistance. Listed entity IDs skip explosion damage but retain native knockback. The destroy flag chooses destroy or keep. This original operation never ignites blocks. |
-| | `register_custom_effect(reg, id, category, color, modifiers, count, tick)` / `effect_instance(entity, id, out)` | Append at offsets 240/248; table size 256. Register a namespaced server-only effect during pre-world mod registration, with native effect stacking, amplifier-scaled attribute modifiers, duration, milk/removal and saved NBT. Category: 0 beneficial, 1 harmful, 2 neutral. Callback receives the active instance before decrement (duration -1 means infinite); false ends the effect. Existing add/remove/has and enumeration APIs accept registered ids; query works for vanilla and custom effects. No custom effect registry id or icon is sent to stock clients; normal colored particles and attribute updates still work. SDK: `Effects::require_custom_effects()`, `register_custom_effect`, `effect_instance`. |
+| | `register_custom_effect(reg, id, category, color, modifiers, count, tick)` / `effect_instance(entity, id, out)` | Append at offsets 240/248; table size 256. Register a namespaced server-only effect during pre-world mod registration, with native effect stacking, amplifier-scaled attribute modifiers, duration, milk/removal and saved NBT. Category: 0 beneficial, 1 harmful, 2 neutral. Callback receives the active instance before decrement (duration -1 means infinite); false ends the effect. Existing add/remove/has and enumeration APIs accept registered ids; query works for vanilla and custom effects. No unknown vanilla registry ID is sent. On negotiated connections, the host projects custom player effects to the companion using the registered ID and current duration, amplifier and visibility flags; the companion resolves the standard translation and icon paths from the accepted resource pack. Normal colored particles and attribute updates continue through the existing native behavior. SDK: `Effects::require_custom_effects()`, `register_custom_effect`, `effect_instance`. |
 | | `emit_game_event(world, event, position, source)` | Append at offset 256; table size 264. Dispatch a vanilla game event through native listeners and plugin cancellation, with a loaded source entity ID in the same world or -1 for no source. False for unknown event, nonfinite position, invalid world or missing source. True means dispatch was requested, not that a listener accepted it. SDK: `Effects::require_game_events()`, `Effects::emit_game_event`, or `World::emit_game_event(event_id, pos, source)` using the same ABI field (no new table entries). The SDK position is `[f64; 3]` and source is `Option<i32>`. |
 | | `mob_sounds(reg, kind, ambient, hurt, death, step)` | Append at offset 264; table size 272. During registration, replace the four native sounds of a mob staged by the same mod with namespaced vanilla or resource-pack sound keys. An empty key suppresses that sound; omitting registration leaves carrier behavior unchanged. Native timing and the entity's silent flag still apply, including after reload. SDK: `Effects::require_mob_sounds()`, `mob_sounds`. |
 | | `play_player_sound(player, position, sound, source, volume, pitch)` | Append at offset 272; table size 280. Queue a native positional sound packet only for the borrowed player, including resource-pack sound IDs. Reject invalid category, nonfinite position/volume/pitch or a nonplayer. SDK: `Effects::require_player_sound()` and `play_player_sound`. |
@@ -881,6 +899,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `step_effect_projectile(EntityRef, Vec3, f64, bool, *const c_void, ProjectileFilter, *mut Vec3) -> i32` | Byte 344. Sweep a persistent interaction carrier against blocks and filtered living entities, with adjustable entity margin (0–1) and optional block-first ordering. Same output and status as controlled step; does not use a lease. Requires `MobsExtension::EffectProjectiles`. |
 | | `step_effect_projectile_contact` | Advances a persistent interaction actor with an entity-first sweep clipped by solid blocks. Returns its exact end or impact coordinates, entity ID, or terrain block and update-order face. A world-border hit has no terrain block. The borrowed filter selects targets and can admit nonliving entities. The call does not apply damage or remove the actor. Require `MobsExtension::EffectProjectileContact`. |
 | | `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block` | Require `MobsExtension::ProjectileImpactActions`. Apply resistance-scaled knockback with an optional immunity timer, try a safe teleport, start Weakness-gated conversion, apply a vanilla instant effect, or spawn a vanilla falling block without taking a block from the world. The caller supplies the applicable impact, effect or conversion parameters. |
+| | `tame_status(entity, family)` | Require `MobsExtension::TameStatus`. Reads the native tame flag for an abstract horse (0) or tamable animal (1), independent of its owner. The SDK returns `None` for other entities and on older hosts. |
 | | `power_beam_wires(WorldRef, EntityRef, *const Pos, usize) -> bool` | Byte 352. Replace a source's transient wire positions, or release with an empty slice; renew each tick. The host unions contributions and recalculates dust on the serial tick, including released wires. Requires `MobsExtension::BeamWires`. |
 | | `set_multipart_regions(EntityRef, *const MultipartRegion, usize) -> bool` | Byte 360. Replace up to 64 transient world-axis-aligned boxes relative to a managed mob or opted-in actor's origin. Each has f64 min/max vectors and an f32 melee damage multiplier. Empty restores ordinary targeting. Requires `MobsExtension::MultipartRegions`. |
 | | `on_spawned(Reg, Str, MobSpawnedFn) -> i32` | Byte 368. Per-kind callback after successful natural/chunk-generation insertion (reason 0/1), with a process-local group ID and whether an earlier member claimed it. Return true to claim the group. Command, egg and explicit API spawns do not invoke it. Requires `MobsExtension::SuccessfulSpawns`. |
@@ -1842,9 +1861,9 @@ The table then appends `accept_cursor` (88), `cursor` (96) and
 `replace_cursor` (104), for 112 bytes. `inventory_menu::require_cursor()`
 checks them. They act on the player's open view of a registered kind and
 inventory, and fail without one or from inside a change callback.
-`Cursor::accept` takes a bit mask of control slots that also fire on a left
-click while the cursor holds a stack; call it after each open, because a new
-view starts with none. In the action handler, `Cursor::get` returns the held
+`Cursor::accept` takes a bit mask of registered control slots that also fire on
+a left click while the cursor holds a stack. It supports legacy and managed
+views. Call it after each open because a new view starts with none. In the action handler, `Cursor::get` returns the held
 stack as saved bytes (empty for an empty cursor). The legacy `Cursor::replace`
 entry retains its ABI offset but rejects actual stack changes because it has
 no durable source or destination participant. An unchanged matching preimage

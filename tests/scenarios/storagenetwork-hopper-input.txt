@@ -1,0 +1,44 @@
+# A vanilla hopper pushes ten emeralds into a storage network's Root through the registered
+# moddedmc:item_input callback. They arrive in the linked barrel and survive restart.
+mods target\mods\storagenetwork.mmc
+start
+expect registered block storagenetwork:master
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd setblock 1026 100 1026 minecraft:hopper[facing=north,enabled=true]
+cmd item replace block 1026 100 1026 container.0 with minecraft:emerald 10
+wait 5
+cmd data get block 1026 100 1026 Items
+wait 0.5
+expect \[\]
+bot use 1025 100 1025
+wait 0.5
+bot expect slot 0 minecraft:emerald 10
+wait 0.5
+expect expect inventory ok slot 0 emerald 10
+bot inventory-close
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 2
+bot use 1025 100 1025
+wait 0.5
+bot expect slot 0 minecraft:emerald 10
+wait 0.5
+expect expect inventory ok slot 0 emerald 10
+bot inventory-close
+reject (?i)panicked|failed to return undelivered items
+bot quit
+stop

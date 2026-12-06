@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["G", "G"],
+  "key": {"G": "alexscaves:radrock_slab"},
+  "result": {"id": "alexscaves:radrock_chiseled", "count": 1}
+}

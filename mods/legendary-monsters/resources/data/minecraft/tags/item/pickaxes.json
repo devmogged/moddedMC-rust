@@ -1,1 +1,7 @@
-{"replace":false,"values":["legendary_monsters:enderitium_pickaxe"]}
+{
+  "replace": false,
+  "values": [
+    "legendary_monsters:enderitium_pickaxe",
+    "legendary_monsters:mossy_hammer"
+  ]
+}

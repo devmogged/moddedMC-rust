@@ -1,0 +1,73 @@
+# A continuous process can be stopped after a real ingredient enters the
+# furnace. Its current machine cycle finishes after restart, without staging
+# any further ore or leaving a stale queued job.
+mods target\mods\storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace block 1028 100 1025 container.0 with minecraft:iron_ore 3
+cmd setblock 1026 100 1026 storagenetwork:process_kabel[south=inventory]
+cmd setblock 1026 100 1027 minecraft:furnace[facing=east]
+cmd item replace block 1026 100 1027 container.1 with minecraft:coal 1
+cmd item replace entity tester hotbar.0 with minecraft:iron_ore 1
+bot hotbar 0
+bot use 1026 100 1026
+wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 1
+bot input sneak
+wait 0.5
+bot use 1026 100 1026
+wait 0.5
+bot input none
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 1026 100 1026
+wait 1
+bot inventory-click 40 left
+wait 0.5
+bot inventory-close
+wait 3
+cmd data get block 1028 100 1025 Items[0].count
+wait 0.5
+expect 2
+# Disable continuous processing while the furnace still owns the staged ore.
+bot use 1026 100 1026
+wait 0.5
+bot inventory-click 40 left
+wait 0.5
+bot inventory-close
+cmd data get block 1026 100 1026 storagenetwork_filter.process.pending
+wait 0.5
+expect 1
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 14
+cmd data get block 1028 100 1025 Items
+wait 0.5
+expect minecraft:iron_ingot
+cmd data get block 1028 100 1025 Items[0].count
+wait 0.5
+expect 2
+cmd data get block 1026 100 1026 storagenetwork_filter.process.pending
+wait 0.5
+expect 0
+wait 14
+cmd data get block 1028 100 1025 Items[0].count
+wait 0.5
+expect 2
+reject (?i)panicked|could not be restored|\[bot\] error:
+bot quit
+stop

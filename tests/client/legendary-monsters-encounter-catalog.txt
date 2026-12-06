@@ -1,0 +1,25 @@
+# Inspect the egg's three crack models and the Ender Anchor's charge models.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock -2 100 0 legendary_monsters:skeletosaurus_egg[hatch=0]
+cmd setblock -1 100 0 legendary_monsters:skeletosaurus_egg[hatch=1]
+cmd setblock 0 100 0 legendary_monsters:skeletosaurus_egg[hatch=2]
+cmd setblock 1 100 0 legendary_monsters:ender_anchor[charges=0]
+cmd setblock 2 100 0 legendary_monsters:ender_anchor[charges=4]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-4.5],"yaw":0,"pitch":12}
+client wait_chunks
+client assert_model {"pos":[-2,100,0],"expected":"legendary_monsters:block/skeletosaurus_egg_not_cracked"}
+client assert_model {"pos":[-1,100,0],"expected":"legendary_monsters:block/skeletosaurus_egg_slightly_cracked"}
+client assert_model {"pos":[0,100,0],"expected":"legendary_monsters:block/skeletosaurus_egg_very_cracked"}
+client assert_model {"pos":[1,100,0],"expected":"legendary_monsters:block/ender_anchor_0"}
+client assert_model {"pos":[2,100,0],"expected":"legendary_monsters:block/ender_anchor_4"}
+client screenshot {"name":"eggs-and-anchors","hide_hud":true}
+stop
