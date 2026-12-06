@@ -933,7 +933,12 @@ pub unsafe extern "C" fn step_controlled_projectile_contact(
     }
 }
 
-pub unsafe extern "C" fn step_recoverable_arrow(
+pub static ARROW_RECOVERY: abi::ArrowRecoveryV1 = abi::ArrowRecoveryV1 {
+    size: std::mem::size_of::<abi::ArrowRecoveryV1>(),
+    step_recoverable_arrow,
+};
+
+unsafe extern "C" fn step_recoverable_arrow(
     raw: abi::EntityRef,
     velocity: abi::Vec3,
     ammunition: Str,

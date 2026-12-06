@@ -11,7 +11,6 @@ pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     register_dispense: crate::content::register_dispense,
     prime_tnt,
     spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
-    step_recoverable_arrow: crate::entities::step_recoverable_arrow,
 };
 
 pub fn dispense(world: &Arc<World>, position: &BlockPos, facing: Facing, stack: &ItemStack) -> u8 {

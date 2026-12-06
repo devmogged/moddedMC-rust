@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-111 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+112 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -131,6 +131,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
+| [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
@@ -207,7 +208,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | `moddedmc:private_mesh` | v1 | `show` |
-| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled`, `step_recoverable_arrow` |
+| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
@@ -1152,19 +1153,9 @@ burn flag keeps fire above the block burning in every dimension. Existing
 dimension-specific infiniburn tags continue to apply. Require it via
 `block_fire::require()`.
 
-Require `moddedmc:projectile_world` v1 with `projectile_world::require()`.
-The original 32-byte prefix provides dispenser actions, TNT priming and
-ownerless controlled spawn on 64-bit hosts.
+The pre-world interface `moddedmc:projectile_world` v1 has 32 bytes on
+64-bit hosts. Require it with `projectile_world::require()`.
 
-- `step_recoverable_arrow` sweeps a leased vanilla arrow against loaded
-  collision shapes and filtered living entities. The mod supplies the
-  ammunition it has debited, as an exact one-item saved stack or empty bytes
-  for a plain arrow. A real block contact can embed the arrow and return it to
-  native simulation with survival pickup enabled. Border and entity contacts
-  leave it controlled. The mod stops driving or discarding the arrow after an
-  embedded result. Call `ProjectileWorld::require_arrow_recovery()` when a
-  mod requires this appended field. The spectral arrow carrier accepts only
-  spectral ammunition. The ordinary carrier accepts plain and tipped arrows.
 - `register_dispense(reg, item, callback)` binds one action to a content item
   already staged by the calling mod. Duplicate or unknown items are rejected.
   The synchronous callback receives the borrowed world, dispenser block
@@ -1386,6 +1377,19 @@ in creative). Edit the supplied stack rather than the inventory slot; it is
 written back to the placing hand after the callback. Failed or denied placements
 do not call it. A consumed last item has count zero; use the original NBT to
 restore placed block entity data in that case. All borrows are callback-scoped.
+
+## Controlled arrow recovery (`moddedmc:arrow_recovery` v1)
+
+Require the interface with `arrow_recovery::require()`.
+`step_recoverable_arrow` sweeps a leased vanilla arrow against loaded
+collision shapes and filtered living entities. The mod supplies the
+ammunition it has debited as an exact one-item saved stack. Empty bytes
+select a plain arrow. The spectral arrow carrier accepts spectral ammunition.
+The ordinary carrier accepts plain and tipped arrows.
+
+A real block contact can embed the arrow and return it to native simulation
+with survival pickup enabled. Border and entity contacts leave it controlled.
+The mod stops driving or discarding an arrow after an embedded result.
 
 ## Arrow ammunition (`moddedmc:arrow_ammo` v1)
 

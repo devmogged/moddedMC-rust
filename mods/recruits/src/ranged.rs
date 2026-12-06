@@ -7,10 +7,10 @@ use std::{
 
 use moddedmc_api::{
     Pos,
+    arrow_recovery::{self, ArrowRecovery, RecoverableArrowStep},
     content::{ContentEvent, Difficulty, World},
     entities::Entity,
     mobs::ProjectileStep,
-    projectile_world::{self, ProjectileWorld, RecoverableArrowStep},
 };
 
 use crate::{
@@ -39,13 +39,11 @@ struct Shot {
 type Flights = HashMap<&'static str, Vec<Shot>>;
 static FLIGHTS: OnceLock<Mutex<Flights>> = OnceLock::new();
 
-static RECOVERY: OnceLock<ProjectileWorld> = OnceLock::new();
+static RECOVERY: OnceLock<ArrowRecovery> = OnceLock::new();
 
 pub(crate) fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     if crate::config::require_arrows() {
-        let projectiles = projectile_world::require()?;
-        projectiles.require_arrow_recovery()?;
-        let _ = RECOVERY.set(projectiles);
+        let _ = RECOVERY.set(arrow_recovery::require()?);
     }
     Ok(())
 }
