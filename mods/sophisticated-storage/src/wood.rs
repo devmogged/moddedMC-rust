@@ -15,6 +15,8 @@ pub(crate) const TYPES: &[&str] = &[
     "pale_oak", "spruce", "warped",
 ];
 const WOOD: &str = "sophisticatedstorage:wood";
+const FLAT_TOP: &str = "sophisticatedstorage:flat_top";
+pub(crate) const FLAT_RECIPE_PREFIX: &str = "sophisticatedstorage:flat_top_barrel_toggle/";
 const CUSTOM_DATA: &str = "minecraft:custom_data";
 const ITEM_MODEL: &str = "minecraft:item_model";
 
@@ -87,7 +89,7 @@ pub(crate) fn finish(recipe: &Finish<'_>, wood: &str) -> Option<Finished> {
         .iter()
         .find(|storage| storage.id == id)?;
     Some(Finished {
-        result: decorate_item(item, wood, storage.family)?,
+        result: decorate_item(item, Some(wood), storage.family, false)?,
         remainders: Vec::new(),
     })
 }
@@ -106,15 +108,16 @@ pub(crate) fn placed(event: &mut BlockItemPlaced<'_>) {
         let Value::Compound(data) = components.get(CUSTOM_DATA)? else {
             return None;
         };
-        let Value::String(wood) = data.get(WOOD)? else {
-            return None;
-        };
-        if !TYPES.contains(&wood.as_str()) {
+        let wood = stored_wood(data);
+        let flat = storage.family == Family::Barrel && is_flat(data);
+        if wood.is_none() && !flat {
             return None;
         }
         let description = api.content.describe_state(event.state)?;
-        let properties = description.strip_suffix(']')?;
-        api.content.state(&format!("{properties},wood={wood}]"))
+        let base = description.strip_suffix(']')?;
+        let flat = if flat { ",flat_top=true" } else { "" };
+        let wood = wood.map_or_else(String::new, |wood| format!(",wood={wood}"));
+        api.content.state(&format!("{base}{flat}{wood}]"))
     };
     if let Some(next) = select() {
         event.world.compare_state(event.position, event.state, next);
@@ -129,42 +132,168 @@ pub(crate) fn decorate_drop(state: u32, storage: &Storage, stack: &[u8]) -> Opti
     let (_, properties) = description.strip_suffix(']')?.split_once('[')?;
     let wood = properties
         .split(',')
-        .find_map(|entry| entry.strip_prefix("wood="))?;
-    decorate_item(fastnbt::from_bytes(stack).ok()?, wood, storage.family)
+        .find_map(|entry| entry.strip_prefix("wood="));
+    let flat = storage.family == Family::Barrel
+        && properties
+            .split(',')
+            .any(|property| property == "flat_top=true");
+    if wood.is_none() && !flat {
+        return None;
+    }
+    decorate_item(fastnbt::from_bytes(stack).ok()?, wood, storage.family, flat)
 }
 
-fn decorate_item(mut item: Compound, wood: &str, kind: Family) -> Option<Vec<u8>> {
-    let Value::Compound(components) = item
-        .entry("components".into())
+fn nested<'a>(outer: &'a mut Compound, key: &str) -> Option<&'a mut Compound> {
+    match outer
+        .entry(key.into())
         .or_insert_with(|| Value::Compound(Compound::new()))
-    else {
-        return None;
-    };
-    let Value::Compound(data) = components
-        .entry(CUSTOM_DATA.into())
-        .or_insert_with(|| Value::Compound(Compound::new()))
-    else {
-        return None;
-    };
-    data.insert(WOOD.into(), Value::String(wood.into()));
-    components.insert(
-        ITEM_MODEL.into(),
-        Value::String(format!("sophisticatedstorage:{wood}_{}", family(kind))),
-    );
+    {
+        Value::Compound(inner) => Some(inner),
+        _ => None,
+    }
+}
+
+fn stored_wood(data: &Compound) -> Option<&str> {
+    match data.get(WOOD)? {
+        Value::String(wood) if TYPES.contains(&wood.as_str()) => Some(wood),
+        _ => None,
+    }
+}
+
+fn is_flat(data: &Compound) -> bool {
+    data.get(FLAT_TOP) == Some(&Value::Byte(1))
+}
+
+fn decorate_item(
+    mut item: Compound,
+    wood: Option<&str>,
+    kind: Family,
+    flat: bool,
+) -> Option<Vec<u8>> {
+    let components = nested(&mut item, "components")?;
+    let data = nested(components, CUSTOM_DATA)?;
+    if let Some(wood) = wood {
+        data.insert(WOOD.into(), Value::String(wood.into()));
+    }
+    if flat {
+        data.insert(FLAT_TOP.into(), Value::Byte(1));
+    } else {
+        data.remove(FLAT_TOP);
+    }
+    if data.is_empty() {
+        components.remove(CUSTOM_DATA);
+    }
+    if !matches!(components.get(ITEM_MODEL), Some(Value::String(model)) if model == crate::packing::PACKED_MODEL)
+    {
+        let model = if flat {
+            Some(format!(
+                "sophisticatedstorage:{}_flat_barrel",
+                wood.unwrap_or("spruce")
+            ))
+        } else {
+            wood.map(|wood| format!("sophisticatedstorage:{wood}_{}", family(kind)))
+        };
+        if let Some(model) = model {
+            components.insert(ITEM_MODEL.into(), Value::String(model));
+        } else {
+            components.remove(ITEM_MODEL);
+        }
+    }
     fastnbt::to_bytes(&item).ok()
 }
 
+pub(crate) fn toggle_flat_top(recipe: &Finish<'_>) -> Option<Finished> {
+    let name = recipe.recipe.strip_prefix(FLAT_RECIPE_PREFIX)?;
+    let id = format!("sophisticatedstorage:{name}");
+    let mut item = recipe
+        .grid
+        .iter()
+        .filter_map(|bytes| fastnbt::from_bytes::<Compound>(bytes).ok())
+        .find(|stack| matches!(stack.get("id"), Some(Value::String(item)) if *item == id))?;
+    let data = nested(nested(&mut item, "components")?, CUSTOM_DATA)?;
+    let wood = stored_wood(data).map(str::to_owned);
+    let flat = !is_flat(data);
+    item.insert("count".into(), Value::Int(1));
+    let result = decorate_item(item, wood.as_deref(), Family::Barrel, flat)?;
+    (result.len() <= moddedmc_api::stacks::MAX_STACK_BYTES).then_some(Finished {
+        result,
+        remainders: Vec::new(),
+    })
+}
+
 pub(crate) fn remove_from_item(components: &mut Compound) {
-    if let Some(Value::Compound(data)) = components.get_mut(CUSTOM_DATA)
-        && data.remove(WOOD).is_some()
-    {
-        components.remove(ITEM_MODEL);
+    if let Some(Value::Compound(data)) = components.get_mut(CUSTOM_DATA) {
+        let had_wood = data.remove(WOOD).is_some();
+        let had_flat_top = data.remove(FLAT_TOP).is_some();
+        if had_wood || had_flat_top {
+            components.remove(ITEM_MODEL);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flat_top_recipe_preserves_packed_inventory_and_wood_in_both_directions() {
+        let item = |count| {
+            Compound::from([
+                (
+                    "id".into(),
+                    Value::String("sophisticatedstorage:barrel".into()),
+                ),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    Value::Compound(Compound::from([
+                        (
+                            ITEM_MODEL.into(),
+                            Value::String(crate::packing::PACKED_MODEL.into()),
+                        ),
+                        (
+                            CUSTOM_DATA.into(),
+                            Value::Compound(Compound::from([
+                                (WOOD.into(), Value::String("cherry".into())),
+                                (
+                                    "pumpkin:portable_block_entity".into(),
+                                    Value::Compound(Compound::from([(
+                                        "id".into(),
+                                        Value::String("sophisticatedstorage:barrel".into()),
+                                    )])),
+                                ),
+                            ])),
+                        ),
+                    ])),
+                ),
+            ])
+        };
+        let ingredient = fastnbt::to_bytes(&item(2)).expect("encode ingredient");
+        let mut recipe = Finish {
+            recipe: "sophisticatedstorage:flat_top_barrel_toggle/barrel",
+            grid: vec![&ingredient],
+            result: &[],
+        };
+        let flat = toggle_flat_top(&recipe).expect("flatten barrel");
+        let mut expected = item(1);
+        nested(
+            nested(&mut expected, "components").expect("components"),
+            CUSTOM_DATA,
+        )
+        .expect("custom data")
+        .insert(FLAT_TOP.into(), Value::Byte(1));
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(&flat.result).expect("decode result"),
+            expected
+        );
+
+        recipe.grid[0] = &flat.result;
+        let reverted = toggle_flat_top(&recipe).expect("restore recessed top");
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(&reverted.result).expect("decode result"),
+            item(1)
+        );
+    }
 
     #[test]
     fn generic_barrel_requires_mixed_or_nonstandard_wood() {
