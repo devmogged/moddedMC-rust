@@ -349,7 +349,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         );
     }
     if s.save(mob) {
-        if previous_owner.is_none() && let Some(owner) = s.owner {
+        if previous_owner.is_none()
+            && let Some(owner) = s.owner
+        {
             super::advancements::award_owner(world, owner, "alexsmobs:alexsmobs/tame_grizzly_bear");
         }
         if (s.stack != previous_hand || (!s.stack.is_empty() && mob.age() == Some(1)))
