@@ -1,0 +1,57 @@
+# Craft the released recipe, persist the item, and extinguish the player at full hunger.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5
+wait 2
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+cmd setblock 1025 300 1027 minecraft:crafting_table
+cmd item replace entity tester hotbar.0 with minecraft:melon_slice 4
+cmd item replace entity tester hotbar.1 with minecraft:ice 2
+cmd item replace entity tester hotbar.2 with minecraft:stick
+wait 0.5
+bot use 1025 300 1027
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 5 right
+bot inventory-click 6 left
+bot inventory-click 38 left
+bot inventory-click 4 right
+bot inventory-click 8 left
+bot inventory-click 39 left
+bot inventory-click 7 left
+wait 0.5
+bot expect slot 2 minecraft:melon_slice 1
+bot expect slot 8 minecraft:ice 1
+bot expect slot 7 minecraft:stick 1
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:melon_popsicle 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:melon_popsicle 0
+await-cmd 6 has the following entity data: 20$ && data get entity tester foodLevel
+cmd setblock 1025 299 1025 minecraft:netherrack
+cmd setblock 1025 300 1025 minecraft:fire
+cmd tp tester 1025.5 300 1025.5
+await-cmd 6 has the following entity data: [1-9][0-9]{2}s$ && data get entity tester Fire
+cmd tp tester 1027.5 300 1025.5
+bot hotbar 0
+bot use-item main
+await-cmd 5 has the following entity data: 0s$ && data get entity tester Fire
+await-cmd 5 No items were found && clear tester farmersdelight:melon_popsicle 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

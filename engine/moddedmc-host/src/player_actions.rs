@@ -23,6 +23,7 @@ use crate::{lock, native};
 use pumpkin_protocol::java::client::play::CCustomPayload;
 
 const CHANNEL: &str = "moddedmc:player_actions";
+const INVENTORY_BUTTON: &str = "moddedmc:inventory_button/";
 const VERSION: u8 = 1;
 const WIDE_MENU_COUNTS: u8 = 32;
 
@@ -382,7 +383,19 @@ fn register(reg: Reg, id: Str, translation: Str, key: Str, phases: u8, callback:
     // SAFETY: registration and all strings are borrowed for this call.
     let (staging, id, translation, key) =
         unsafe { (native::staging(reg), id.str(), translation.str(), key.str()) };
-    if !crate::valid_id(id)
+    let invalid_widget = key.strip_prefix(INVENTORY_BUTTON).is_some_and(|offsets| {
+        !crate::content_pack::valid_model(id)
+            || !matches!(callback, Callback::Plain(_))
+            || phases != abi::ACTION_PRESSED
+            || offsets.split('/').count() != 4
+            || !offsets.split('/').all(|offset| {
+                offset
+                    .parse::<i32>()
+                    .is_ok_and(|v| (-1024..=1024).contains(&v))
+            })
+    });
+    if invalid_widget
+        || !crate::valid_id(id)
         || builtin_phases(id).is_some()
         || key == BUILTIN_KEY
         || id.len() > 128
@@ -464,6 +477,19 @@ pub fn namespaces() -> std::collections::BTreeSet<String> {
         .filter_map(|id| {
             id.split_once(':')
                 .map(|(namespace, _)| namespace.to_owned())
+        })
+        .collect()
+}
+
+pub fn inventory_button_ids() -> Vec<String> {
+    lock(&ACTIONS)
+        .values()
+        .filter_map(|entries| {
+            let action = entries.first()?;
+            (matches!(action.callback, Callback::Plain(_))
+                && action.phases == abi::ACTION_PRESSED
+                && action.key.starts_with(INVENTORY_BUTTON))
+            .then(|| action.id.clone())
         })
         .collect()
 }

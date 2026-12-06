@@ -6,13 +6,12 @@ use crate::{
 };
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    content::World,
+    abi::BlockingResolution,
+    content::{self, World, WorldExtension},
     effects::{self, EffectCategory, EffectModifier, EffectModifierOperation},
     entities::{EntitiesExtension, Entity},
-    equipment,
-    interaction::{
-        self, InteractionExtension, ItemUse, ItemUseControl, ItemUseStagePhase, UseItem, UseResult,
-    },
+    equipment::{self, BlockingHit},
+    interaction::{self, InteractionExtension, UseItem, UseResult},
     mobs::{self, MobsExtension},
     player_transactions::SlotEdit,
     stacks, tags,
@@ -28,13 +27,18 @@ const LACERATION_MAX_AMPLIFIER: u8 = 2;
 const LACERATION_TICKS_PER_DAMAGE: f32 = 50.0;
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
-    let equipment = equipment::require()?;
-    equipment.require_successful_weapon_hit()?;
-    equipment.require_blocking_hit()?;
-    equipment.require_attack_strength()?;
+    equipment::require()?.require_causing_weapon_hurt()?;
+    equipment::require()?.require_player_attack_strength()?;
+    equipment::require()?.require_damage_after_absorb()?;
+    equipment::require()?.require_blocking_hit()?;
+    equipment::require()?.require_blocking_use_duration()?;
+    equipment::require()?.require_player_attack_aimed()?;
+    equipment::require()?.require_player_stack_cooldown()?;
+    content::require()?.require_extension(WorldExtension::Random)?;
     let entities = moddedmc_api::entities::require()?;
     entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
+    entities.require_extension(EntitiesExtension::Damage)?;
     effects::require()?.require_custom_effects()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     tags::require()?;
@@ -42,7 +46,6 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
-    interaction.require_extension(InteractionExtension::ItemUseControl)?;
     Ok(())
 }
 
@@ -66,7 +69,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             |_, _, _| true,
         )?;
     let interaction = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    interaction.on_item_use_control(reg, blocking_use)?;
     interaction.on_use_item(reg, use_item)
 }
 
@@ -139,7 +141,7 @@ fn set_raised(mut stack: StackNbt, raised: bool) -> Option<Vec<u8>> {
 // MedievalWeaponItem.java:219-229 (10.18): a shield in either hand
 // prevents a weapon from entering its blocking stance.
 fn shield_prevents_weapon_block(item: &str, main: Option<&str>, off: Option<&str>) -> bool {
-    weapon_profile(item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
+    weapon_profile(item).is_some_and(|(weapon, _)| weapon.can_block)
         && [main, off]
             .into_iter()
             .flatten()
@@ -150,7 +152,7 @@ fn shield_prevents_weapon_block(item: &str, main: Option<&str>, off: Option<&str
 // over the attacker's weapon effects. A vanilla shield does not take this branch.
 fn medieval_blocking_item(item: &str) -> bool {
     crate::shield_profile(item).is_some()
-        || weapon_profile(item).is_some_and(|(weapon, _)| weapon.block_limit > 0.0)
+        || weapon_profile(item).is_some_and(|(weapon, _)| weapon.can_block)
 }
 
 fn victim_blocks_with_medieval_item(target: Entity<'_>) -> bool {
@@ -165,92 +167,34 @@ fn victim_blocks_with_medieval_item(target: Entity<'_>) -> bool {
         .is_some_and(|item| medieval_blocking_item(&item))
 }
 
-// MedievalShieldItem.java:116-120 and MedievalWeaponItem.java:232-237.
-fn blocking_duration(item: &str) -> Option<std::num::NonZeroU32> {
-    let ticks = if let Some((shield, tier)) = crate::shield_profile(item) {
-        12_000.0 * shield.weight(tier)
-    } else {
-        let (weapon, _) = weapon_profile(item)?;
-        if weapon.block_limit <= 0.0 {
-            return None;
-        }
-        500.0 / weapon.weight
-    };
-    std::num::NonZeroU32::new(ticks as u32)
-}
-
-fn blocking_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, _: u32) -> ItemUseControl {
-    let Some(duration) = blocking_duration(ctx.item) else {
-        return ItemUseControl::Pass;
-    };
-    if ctx.phase != ItemUseStagePhase::Start {
-        return ItemUseControl::Handled;
-    }
-    if weapon_profile(ctx.item).is_some() {
-        let (Some(player), Ok(equipment)) = (ctx.player, equipment::require()) else {
-            return ItemUseControl::Handled;
-        };
-        let main = equipment.living_held_item(player, true);
-        let off = equipment.living_held_item(player, false);
-        if shield_prevents_weapon_block(ctx.item, main.as_deref(), off.as_deref())
-            || equipment
-                .attack_strength(player)
-                .is_none_or(|strength| strength < 1.0)
-        {
-            return ItemUseControl::Handled;
-        }
-    }
-    ItemUseControl::Start(duration)
-}
-
-pub(super) fn blocking_hit(
-    hit: &equipment::BlockingHit<'_>,
-) -> moddedmc_api::abi::BlockingResolution {
-    use rand::Rng;
-    let weapon = weapon_profile(hit.item).map(|(profile, _)| profile);
-    let parried = weapon.is_none_or(|weapon| {
-        hit.direct
-            .zip(hit.attacker)
-            .is_some_and(|(direct, attacker)| direct.id() == attacker.id())
-            && !matches!(
-                hit.damage_type,
-                "minecraft:explosion" | "minecraft:player_explosion"
-            )
-            && f32::from(rand::rng().random_range(0_u8..18)) > weapon.weight
-    });
-    let attacker_weapon = hit
-        .attacker
-        .and_then(|attacker| equipment::require().ok()?.living_held_item(attacker, true));
-    let piercing = attacker_weapon
-        .as_deref()
-        .and_then(weapon_profile)
-        .map(|(weapon, _)| {
-            let fraction = f32::from(weapon.armor_piercing) / 100.0;
-            fraction / (1.0 - fraction)
-        })
-        .unwrap_or(1.0);
-    let limit = weapon
-        .map(|weapon| weapon.block_limit)
-        .or_else(|| {
-            let (shield, tier) = crate::shield_profile(hit.item)?;
-            Some(shield.max_block_damage(tier))
-        })
-        .unwrap_or(hit.blocked);
-    // The overflow remains in the native damage source.
-    let factor = if parried && hit.incoming > limit {
-        1.5 * piercing
-    } else {
-        piercing
-    };
-    moddedmc_api::abi::BlockingResolution {
-        blocked: if parried { hit.blocked.min(limit) } else { 0.0 },
-        wear: hit.wear.saturating_add((factor * hit.incoming) as i32),
-    }
-}
-
 fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     if ctx.item == crate::heraldry::BAG {
         return crate::heraldry::open_bag(ctx);
+    }
+    if weapon_profile(ctx.item).is_some_and(|(w, _)| w.can_block && w.blocking_use_ticks() == 0)
+        || crate::shield_profile(ctx.item).is_some_and(|(s, t)| s.blocking_use_ticks(t) == 0)
+    {
+        return UseResult::Fail;
+    }
+    if let Some(player) = ctx.player
+        && weapon_profile(ctx.item).is_some_and(|(weapon, _)| weapon.can_block)
+    {
+        let main = player
+            .player_selected_slot()
+            .and_then(|slot| player.player_inventory_item(slot));
+        let off = player.player_inventory_item(40);
+        if shield_prevents_weapon_block(ctx.item, main.as_deref(), off.as_deref()) {
+            // Pass would allow the host's native blocks_attacks fallback to start.
+            return UseResult::Fail;
+        }
+        // MedievalWeaponItem.java:205 requires getAttackStrengthScale(0) == 1.
+        if equipment::require()
+            .ok()
+            .and_then(|api| api.player_attack_strength(player))
+            != Some(1.0)
+        {
+            return UseResult::Fail;
+        }
     }
     if !weapon_profile(ctx.item).is_some_and(|(w, _)| w.id == "chivalrylance") {
         return UseResult::Pass;
@@ -283,12 +227,37 @@ pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
     let Some(item) = player.player_inventory_item(slot) else {
         return;
     };
-    if !weapon_profile(&item).is_some_and(|(w, _)| w.id == "chivalrylance")
-        || player.player_item_ready(&item, 0)
-    {
+    let Some((weapon, tier)) = weapon_profile(&item).filter(|(w, _)| w.id == "chivalrylance")
+    else {
+        return;
+    };
+    if !equipment::require().is_ok_and(|api| api.player_stack_cooldown(player, slot, None)) {
+        raise_lance(world, player, slot, &item);
         return;
     }
-    raise_lance(world, player, slot, &item);
+    let Some(stack) = player
+        .player_inventory_stack(slot)
+        .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok())
+    else {
+        return;
+    };
+    if lance_raised(&stack) != Some(false) || player.vehicle().is_none() {
+        return;
+    }
+    let Some(view) = player.view() else { return };
+    let (mass, mount) = mass_and_mount(world, player);
+    let Some(mount) = mount else { return };
+    let dir = direction(view.yaw, view.pitch);
+    let speed = dir.iter().zip(mount.motion).map(|(d, v)| d * v).sum();
+    if charge_bonus(speed, mount.minimum, mass, weapon.damage(tier)) <= 0.0 {
+        return;
+    }
+    if let Ok(api) = equipment::require() {
+        AUTOMATIC_CHARGE.set(true);
+        api.player_attack_aimed(player, weapon.reach);
+        AUTOMATIC_CHARGE.set(false);
+        PENDING.set(None);
+    }
 }
 
 fn raised_lance_replacement(before: &[u8], item: &str) -> Option<Vec<u8>> {
@@ -335,100 +304,148 @@ pub fn register_weapon(
     weapon: Weapon,
     tier: Tier,
 ) -> Result<(), RegistrationError> {
-    let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    if weapon.block_limit > 0.0 {
-        equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
-    }
     if special(weapon, tier) {
-        equipment.on_weapon_hit(reg, id, before_hit)?;
-        equipment.on_successful_weapon_hit(reg, id, after_hit)?;
+        let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        equipment.on_causing_weapon_hurt(reg, id, causing_hit)?;
+        if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
+            equipment.on_weapon_hit(reg, id, before_hit)?;
+        }
+    }
+    if weapon.can_block {
+        let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
+        equipment.blocking_use_duration(reg, id, weapon.blocking_use_ticks())?;
     }
     Ok(())
 }
 
-#[derive(Clone, Copy)]
-struct Defenses {
-    armor: f32,
-    toughness: f32,
-    resistance: f32,
-    protection: u32,
+pub fn register_shield(
+    reg: &mut Registry<'_>,
+    id: &str,
+    shield: crate::catalog::Shield,
+    tier: Tier,
+) -> Result<(), RegistrationError> {
+    let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
+    equipment.blocking_use_duration(reg, id, shield.blocking_use_ticks(tier))
 }
 
-// Saved equipment may encode enchantments directly or under a levels map.
-fn protection_level(stack: &[u8]) -> u32 {
-    use fastnbt::Value;
-    let Ok(Value::Compound(root)) = fastnbt::from_bytes::<Value>(stack) else {
-        return 0;
-    };
-    let Some(Value::Compound(components)) = root.get("components") else {
-        return 0;
-    };
-    let Some(Value::Compound(enchantments)) = components.get("minecraft:enchantments") else {
-        return 0;
-    };
-    let levels = match enchantments.get("levels") {
-        Some(Value::Compound(levels)) => levels,
-        Some(_) => return 0,
-        None => enchantments,
-    };
-    let level = match levels.get("minecraft:protection") {
-        Some(Value::Byte(level)) => i32::from(*level),
-        Some(Value::Short(level)) => i32::from(*level),
-        Some(Value::Int(level)) => *level,
-        _ => 0,
-    };
-    level.clamp(0, 20) as u32
+// ModDamageSources.java:55-61 (10.18): avoid recursion for secondary hits.
+fn additional_source(source: &str) -> bool {
+    matches!(
+        source,
+        "minecraft:generic"
+            | "minecraft:magic"
+            | "magistuarmory:additional"
+            | "magistuarmory:entity_additional"
+            | "magistuarmory:silver"
+            | "magistuarmory:armor_piercing"
+    )
 }
 
-impl Defenses {
-    fn read(entity: Entity<'_>) -> Self {
-        let resistance = effects::require()
-            .ok()
-            .and_then(|e| e.effect_instance(entity, "minecraft:resistance"))
-            .map_or(1.0, |e| {
-                (1.0 - 0.2 * (f32::from(e.amplifier) + 1.0)).max(0.0)
-            });
-        Self {
-            armor: attribute(entity, "minecraft:armor").floor() as f32,
-            toughness: attribute(entity, "minecraft:armor_toughness") as f32,
-            resistance,
-            protection: (36..=39)
-                .filter_map(|slot| entity.player_inventory_stack(slot))
-                .map(|stack| protection_level(&stack))
-                .sum(),
-        }
-    }
+// CombatHelper.java:67-82: even a medieval weapon with no piercing
+// contributes zero additional durability damage.
+fn piercing_wear_factor(attacker: Option<Entity<'_>>) -> f32 {
+    armor_piercing_wear_factor(
+        attacker
+            .and_then(|entity| equipment::require().ok()?.living_held_item(entity, true))
+            .and_then(|id| weapon_profile(&id))
+            .map(|(weapon, _)| weapon.armor_piercing),
+    )
+}
 
-    // CombatHelper.java:88-134 (10.18): enchantment protection follows
-    // armor and resistance. For ordinary melee, use player armor Protection;
-    // other enchantments and absorption still require native mitigation.
-    fn remaining(self, damage: f32) -> f32 {
-        let armor = (self.armor - damage / (2.0 + self.toughness / 4.0))
-            .max(self.armor / 5.0)
-            .min(20.0);
-        damage
-            * (1.0 - armor / 25.0)
-            * self.resistance
-            * (1.0 - self.protection.min(20) as f32 / 25.0)
+fn armor_piercing_wear_factor(percentage: Option<u8>) -> f32 {
+    percentage.map_or(1.0, |percentage| {
+        let p = f32::from(percentage) / 100.0;
+        p / (1.0 - p)
+    })
+}
+
+// MedievalWeaponItem.java:213-216,252-267 (10.18).
+fn parry_succeeds(weight: f32, direct: bool, roll: u8) -> bool {
+    direct && f32::from(roll) > weight
+}
+
+fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f32, i32) {
+    let (extra, wear_factor) = if !parried {
+        (damage, factor)
+    } else if damage > limit {
+        (damage - limit, factor * 1.5)
+    } else {
+        (0.0, factor)
+    };
+    (extra, (wear_factor * damage) as i32)
+}
+
+fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
+    let mut resolution = BlockingResolution {
+        blocked: hit.blocked,
+        wear: hit.wear,
+    };
+    if additional_source(hit.damage_type) {
+        return resolution;
     }
+    let config = crate::config::general();
+    let (limit, parried) = if let Some((shield, tier)) = crate::shield_profile(hit.item) {
+        let limit = if config.disable_shield_overflow {
+            f32::INFINITY
+        } else {
+            shield.max_block_damage(tier)
+        };
+        (limit, true)
+    } else if let Some((weapon, _)) = weapon_profile(hit.item) {
+        let direct = hit.attacker.map(Entity::id) == hit.direct.map(Entity::id);
+        let explosion = matches!(
+            hit.damage_type,
+            "minecraft:explosion" | "minecraft:player_explosion"
+        );
+        (
+            weapon.block_limit,
+            !explosion
+                && direct
+                && (config.disable_randomized_parrying
+                    || parry_succeeds(weapon.weight, direct, rand::random_range(0..18))),
+        )
+    } else {
+        return resolution;
+    };
+    let (extra, wear) = blocking_reaction(
+        hit.incoming,
+        limit,
+        parried,
+        piercing_wear_factor(hit.attacker),
+    );
+    // shortcut: residual damage keeps the incoming source, pending a native secondary-hit result.
+    resolution.blocked = (resolution.blocked - extra).max(0.0);
+    resolution.wear = resolution.wear.saturating_add(wear);
+    resolution
 }
 
 fn attribute(entity: Entity<'_>, id: &str) -> f64 {
     entity.attribute_value(id).unwrap_or(0.0).max(0.0)
 }
 
+// MedievalWeaponItem.java:282-285 (10.18) subtracts the remaining
+// absorption once more after CombatHelper has consumed it.
+fn pierced_damage(damage: f32, percentage: u8, mitigated: f32, absorption: f32) -> f32 {
+    let after = (mitigated - absorption).max(0.0);
+    (f32::from(percentage) / 100.0 * (damage - after)).max(0.0)
+}
+
 fn extra_damage(
     weapon: Weapon,
     tier: Tier,
     undead: bool,
-    defenses: Defenses,
+    armor: f32,
     damage: f32,
     scale: f32,
+    mitigate: impl FnOnce(f32) -> (f32, f32),
 ) -> f32 {
     if tier.id == "silver" && undead {
-        defenses.remaining(weapon.silver_damage(tier)) * scale
-    } else if defenses.armor > 0.0 {
-        f32::from(weapon.armor_piercing) / 100.0 * (damage - defenses.remaining(damage)).max(0.0)
+        mitigate(weapon.silver_damage(tier)).0 * scale
+    } else if armor > 0.0 && weapon.armor_piercing > 0 {
+        let (remaining, absorption) = mitigate(damage);
+        pierced_damage(damage, weapon.armor_piercing, remaining, absorption)
     } else {
         0.0
     }
@@ -531,9 +548,9 @@ struct Pending {
     target: i32,
     weapon: &'static str,
     tier: &'static str,
-    laceration: f32,
     impulse: Option<[f64; 3]>,
     lance_wear: u32,
+    dismount: bool,
 }
 
 // LanceItem.java:153-161 (10.18): armored or blocking victims can consume
@@ -581,14 +598,17 @@ fn drop_broken_lance(world: World<'_>, attacker: Entity<'_>, tier: Tier) {
 
 // The native pre/post hooks are synchronous on the same thread. Replace the
 // pending record on every relevant pre-hit, including rejected hits.
-thread_local! { static PENDING: Cell<Option<Pending>> = const { Cell::new(None) }; }
+thread_local! {
+    static PENDING: Cell<Option<Pending>> = const { Cell::new(None) };
+    static AUTOMATIC_CHARGE: Cell<bool> = const { Cell::new(false) };
+}
 
 fn before_hit(
     world: World<'_>,
     item: &str,
     attacker: Entity<'_>,
     target: Entity<'_>,
-    _: &str,
+    _damage_type: &str,
     damage: f32,
 ) -> f32 {
     PENDING.set(None);
@@ -602,24 +622,21 @@ fn before_hit(
     {
         return damage;
     }
-    if weapon.id != "chivalrylance" && victim_blocks_with_medieval_item(target) {
-        return damage;
-    }
     let held = attacker
         .player_selected_slot()
         .and_then(|slot| attacker.player_inventory_stack(slot))
         .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok());
-    let base = effect_attack_damage(weapon, tier, held.as_ref());
-    let defenses = Defenses::read(target);
-    let undead = tags::require()
-        .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
+    let armor = attribute(target, "minecraft:armor").floor() as f32;
     let mut bonus = 0.0;
     let mut impulse = None;
-    // A stock client's direct mounted strike stands in for the release's
-    // client collision packet. An immediate strike is the dismount attempt.
+    // Native view-ray charges and manual mounted strikes share the same impact.
+    // Only a direct attack click requests dismounting.
     if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
         if held.as_ref().and_then(lance_raised) != Some(false)
-            || !attacker.player_item_ready(item, 0)
+            || !attacker.player_selected_slot().is_some_and(|slot| {
+                equipment::require()
+                    .is_ok_and(|api| api.player_stack_cooldown(attacker, slot, None))
+            })
         {
             return 0.0;
         }
@@ -646,26 +663,28 @@ fn before_hit(
             return 0.0;
         }
     }
+    let dismount = impulse.is_some()
+        && world
+            .random_double()
+            .is_some_and(|roll| roll > if AUTOMATIC_CHARGE.get() { 1.0 } else { 0.0 });
     if victim_blocks_with_medieval_item(target) {
         return damage;
     }
     let damage = damage + bonus;
-    let scale = damage / base.max(f32::EPSILON);
-    // MedievalWeaponItem.java:105-122 (10.18): the dismount precedes damage
-    // resolution and does not require a successful health-damaging hit.
-    if halberd_dismount(weapon, target.vehicle().is_some(), scale, || {
-        rand::random_range(0..20)
-    }) {
-        target.stop_riding();
-    }
     let lance_wear = if impulse.is_some() {
         lance_wear(
-            defenses.armor,
+            armor,
             target.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0,
             tier,
             lance_max_damage(held.as_ref(), weapon.durability(tier)),
             bonus,
-            rand::random::<f64>(),
+            if target.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0
+                || armor >= 9.0 * (tier.bonus + 1.0)
+            {
+                world.random_double().unwrap_or(0.0)
+            } else {
+                0.0
+            },
         )
     } else {
         0
@@ -675,11 +694,81 @@ fn before_hit(
         target: target.id(),
         weapon: weapon.id,
         tier: tier.id,
-        laceration: defenses.remaining(damage * scale),
         impulse,
         lance_wear,
+        dismount,
     }));
-    damage + extra_damage(weapon, tier, undead, defenses, damage, scale)
+    damage
+}
+
+// CommonEvents.java dispatches through the causing entity, including mobs and
+// indirect hits. Secondary damage uses its own release damage type and can
+// trigger the native hurt cooldown independently of the original hit.
+fn causing_hit(
+    world: World<'_>,
+    item: &str,
+    attacker: Entity<'_>,
+    target: Entity<'_>,
+    source: &str,
+    damage: f32,
+) -> f32 {
+    if additional_source(source) || damage <= 0.0 || victim_blocks_with_medieval_item(target) {
+        return damage;
+    }
+    let Some((weapon, tier)) = weapon_profile(item) else {
+        return damage;
+    };
+    let held = equipment::require()
+        .ok()
+        .and_then(|api| api.living_held_stack(attacker, true))
+        .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok());
+    let scale = damage / effect_attack_damage(weapon, tier, held.as_ref()).max(f32::EPSILON);
+    if weapon.id == "chivalrylance" {
+        apply_lance_impact(world, item, attacker, target, damage);
+    }
+    if halberd_dismount(weapon, target.vehicle().is_some(), scale, || {
+        world.random_int(20).unwrap_or(0) as u8
+    }) {
+        target.stop_riding();
+    }
+    let armor = attribute(target, "minecraft:armor").floor() as f32;
+    let undead = !crate::config::general().disable_silver_damage
+        && tags::require()
+            .is_ok_and(|t| t.contains("entity_type", "minecraft:undead", target.type_id()));
+    let mitigate = |amount| {
+        equipment::require()
+            .ok()
+            .and_then(|api| api.damage_after_absorb(target, Some(attacker), source, amount))
+            .unwrap_or((amount, 0.0))
+    };
+    let secondary = if tier.id == "silver" && undead {
+        Some("magistuarmory:silver")
+    } else if weapon.armor_piercing > 0 && armor > 0.0 {
+        Some("magistuarmory:armor_piercing")
+    } else {
+        None
+    };
+    if let Some(kind) = secondary {
+        let bonus = extra_damage(weapon, tier, undead, armor, damage, scale, mitigate);
+        target.hurt_by(attacker.id(), kind, damage + bonus);
+    }
+    if weapon.flamebladed {
+        let absorbed = mitigate(damage * scale).0;
+        if target.type_id().trim_start_matches("minecraft:") != "creeper" {
+            let existing = effects::require()
+                .ok()
+                .and_then(|e| e.effect_instance(target, LACERATION))
+                .map(|e| (e.duration, e.amplifier));
+            let (duration, amplifier) = laceration(absorbed, existing);
+            if duration > 0 {
+                if existing.is_some() {
+                    target.remove_effect(LACERATION);
+                }
+                target.add_effect(LACERATION, duration, amplifier, true, true);
+            }
+        }
+    }
+    damage
 }
 
 fn laceration(damage: f32, existing: Option<(i32, u8)>) -> (i32, u8) {
@@ -692,7 +781,13 @@ fn laceration(damage: f32, existing: Option<(i32, u8)>) -> (i32, u8) {
     })
 }
 
-fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<'_>, dealt: f32) {
+fn apply_lance_impact(
+    world: World<'_>,
+    item: &str,
+    attacker: Entity<'_>,
+    target: Entity<'_>,
+    dealt: f32,
+) {
     let Some(pending) = PENDING.take() else {
         return;
     };
@@ -707,27 +802,14 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
     {
         return;
     }
-    if weapon.flamebladed && target.type_id().trim_start_matches("minecraft:") != "creeper" {
-        let existing = effects::require()
-            .ok()
-            .and_then(|e| e.effect_instance(target, LACERATION))
-            .map(|e| (e.duration, e.amplifier));
-        let (duration, amplifier) = laceration(pending.laceration, existing);
-        if duration > 0 {
-            if existing.is_some() {
-                target.remove_effect(LACERATION);
-            }
-            target.add_effect(LACERATION, duration, amplifier, true, true);
-        }
-    }
     if let Some(impulse) = pending.impulse {
         let speed = attribute(attacker, "minecraft:attack_speed");
-        if speed > 0.0 {
-            let ticks = (20.0 / speed).clamp(1.0, 1200.0) as u32;
+        if speed > 0.0
+            && let Ok(api) = equipment::require()
+        {
+            let ticks = (20.0 / speed) as u32;
             for slot in 0..36 {
-                if let Some(id) = attacker.player_inventory_item(slot) {
-                    attacker.player_item_ready(&id, ticks);
-                }
+                api.player_stack_cooldown(attacker, slot, Some(ticks));
             }
         }
         let push = |entity: Entity<'_>| {
@@ -743,7 +825,9 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
             if let Some(entities) = ENTITIES.get() {
                 entities.with_entity(world, mount.id, push);
             }
-            target.stop_riding();
+            if pending.dismount {
+                target.stop_riding();
+            }
         } else {
             push(target);
         }
@@ -771,6 +855,69 @@ fn after_hit(world: World<'_>, item: &str, attacker: Entity<'_>, target: Entity<
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+    #[test]
+    fn release_parry_roll_uses_strict_weight_threshold() {
+        // Java nextInt(18) draws 0 through 17, with a strict > comparison.
+        for (weight, successes) in [(0.0, 17), (4.0, 13), (4.5, 13), (17.0, 0)] {
+            assert_eq!(
+                (0..18)
+                    .filter(|&roll| parry_succeeds(weight, true, roll))
+                    .count(),
+                successes
+            );
+            assert!((0..18).all(|roll| !parry_succeeds(weight, false, roll)));
+        }
+        assert_eq!(blocking_reaction(12.0, 8.0, false, 1.0), (12.0, 12));
+        assert_eq!(blocking_reaction(12.0, 8.0, true, 1.0), (4.0, 18));
+        assert_eq!(blocking_reaction(8.0, 8.0, true, 1.0), (0.0, 8));
+    }
+
+    #[test]
+    fn shield_overflow_and_durability_follow_material_limit_and_piercing() {
+        let (shield, tier) = crate::shield_profile("magistuarmory:steel_rondache").unwrap();
+        let cap = shield.max_block_damage(tier);
+        assert_eq!(blocking_reaction(cap, cap, true, 1.0), (0.0, cap as i32));
+        assert_eq!(
+            blocking_reaction(cap + 4.0, cap, true, 1.0),
+            (4.0, ((cap + 4.0) * 1.5) as i32)
+        );
+        assert_eq!(armor_piercing_wear_factor(None), 1.0);
+        assert_eq!(armor_piercing_wear_factor(Some(0)), 0.0);
+        assert_eq!(armor_piercing_wear_factor(Some(50)), 1.0);
+        assert!((armor_piercing_wear_factor(Some(25)) - 1.0 / 3.0).abs() < 0.0001);
+        assert_eq!(
+            blocking_reaction(12.0, 8.0, true, armor_piercing_wear_factor(Some(25))),
+            (4.0, 6)
+        );
+        assert_eq!(
+            blocking_reaction(12.0, 8.0, true, armor_piercing_wear_factor(Some(100))),
+            (4.0, i32::MAX)
+        );
+        assert_eq!(blocking_reaction(12.0, f32::INFINITY, true, 1.0), (0.0, 12));
+    }
+
+    #[test]
+    fn additional_damage_does_not_reenter_release_weapon_or_shield_effects() {
+        for source in [
+            "minecraft:generic",
+            "minecraft:magic",
+            "magistuarmory:additional",
+            "magistuarmory:entity_additional",
+            "magistuarmory:silver",
+            "magistuarmory:armor_piercing",
+        ] {
+            assert!(additional_source(source), "{source}");
+        }
+        for source in [
+            "minecraft:player_attack",
+            "minecraft:mob_attack",
+            "minecraft:arrow",
+            "minecraft:explosion",
+            "other:custom",
+        ] {
+            assert!(!additional_source(source), "{source}");
+        }
+    }
     #[test]
     fn special_effects_use_builtin_damage_selected_by_penalty_marker() {
         use fastnbt::Value;
@@ -805,17 +952,6 @@ mod tests {
     }
 
     #[test]
-    fn shield_use_duration_is_weighted_and_not_truncated_to_u16() {
-        let shield = "magistuarmory:iron_heatershield";
-        let (profile, tier) = crate::shield_profile(shield).unwrap();
-        assert_eq!(
-            blocking_duration(shield).unwrap().get(),
-            (12_000.0 * profile.weight(tier)) as u32
-        );
-        assert!(blocking_duration(shield).unwrap().get() > u32::from(u16::MAX));
-    }
-
-    #[test]
     fn lance_break_drops_match_release_materials() {
         // LanceItem.java:64-80 (10.18).
         for tier in crate::catalog::TIERS {
@@ -847,7 +983,7 @@ mod tests {
         for weapon in crate::catalog::WEAPONS {
             let id = format!("magistuarmory:iron_{}", weapon.id);
             if let Some((profile, _)) = weapon_profile(&id) {
-                assert_eq!(medieval_blocking_item(&id), profile.block_limit > 0.0);
+                assert_eq!(medieval_blocking_item(&id), profile.can_block);
             }
         }
     }
@@ -927,92 +1063,62 @@ mod tests {
     #[test]
     fn armor_piercing_uses_the_mitigated_part_of_the_hit() {
         let (weapon, tier) = weapon_profile("magistuarmory:silver_stylet").unwrap();
-        let defenses = Defenses {
-            armor: 20.0,
-            toughness: 0.0,
-            resistance: 1.0,
-            protection: 0,
+        let mitigate = |amount| {
+            assert_eq!(amount, 10.0);
+            (4.0, 0.0)
         };
-        assert!((defenses.remaining(10.0) - 4.0).abs() < 0.001);
-        // MedievalWeaponItem.java:118-119,282-285: only armored victims;
-        // the piercing percentage applies to damage prevented by defenses.
-        // The stiletto's release piercing percentage is 15 (catalog fixture).
-        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
-        let no_armor = Defenses {
-            armor: 0.0,
-            ..defenses
-        };
-        assert_eq!(extra_damage(weapon, tier, false, no_armor, 10.0, 1.0), 0.0);
-        let resistance = Defenses {
-            resistance: 0.8,
-            ..defenses
-        };
-        // CombatHelper.java:97-103: Resistance I leaves 80% of damage.
-        assert!((extra_damage(weapon, tier, false, resistance, 10.0, 1.0) - 1.02).abs() < 0.001);
-        // Piercing does not apply the attack scale a second time.
-        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 0.5) - 0.9).abs() < 0.001);
+        assert!((extra_damage(weapon, tier, false, 20.0, 10.0, 1.0, mitigate) - 0.9).abs() < 0.001);
+        assert_eq!(
+            extra_damage(weapon, tier, false, 0.0, 10.0, 1.0, |_| panic!("unarmored")),
+            0.0
+        );
+        assert!(
+            (extra_damage(weapon, tier, false, 20.0, 10.0, 1.0, |_| (3.2, 0.0)) - 1.02).abs()
+                < 0.001
+        );
+        assert!((extra_damage(weapon, tier, false, 20.0, 10.0, 0.5, mitigate) - 0.9).abs() < 0.001);
     }
     #[test]
     fn silver_bonus_scales_and_takes_precedence_over_piercing() {
         let (weapon, silver) = weapon_profile("magistuarmory:silver_stylet").unwrap();
         let (_, iron) = weapon_profile("magistuarmory:iron_stylet").unwrap();
-        let defenses = Defenses {
-            armor: 20.0,
-            toughness: 0.0,
-            resistance: 1.0,
-            protection: 0,
-        };
-        let no_armor = Defenses {
-            armor: 0.0,
-            ..defenses
-        };
         // CombatHelper.java:61-64: round 6 / weapon speed to two decimal places.
         assert!((weapon.silver_damage(silver) - 3.75).abs() < 0.001);
         // MedievalWeaponItem.java:110,116-119,270-277: undead only, scaled
         // by attack strength, even without armor; never stack with piercing.
-        assert!((extra_damage(weapon, silver, true, no_armor, 10.0, 0.5) - 1.875).abs() < 0.001);
-        assert!((extra_damage(weapon, silver, true, defenses, 10.0, 0.5) - 0.515625).abs() < 0.001);
+        assert!(
+            (extra_damage(weapon, silver, true, 0.0, 10.0, 0.5, |amount| (amount, 0.0)) - 1.875)
+                .abs()
+                < 0.001
+        );
+        assert!(
+            (extra_damage(weapon, silver, true, 20.0, 10.0, 0.5, |amount| {
+                assert_eq!(amount, 3.75);
+                (1.03125, 0.0)
+            }) - 0.515625)
+                .abs()
+                < 0.001
+        );
         assert_eq!(
-            extra_damage(weapon, silver, false, no_armor, 10.0, 1.0),
+            extra_damage(weapon, silver, false, 0.0, 10.0, 1.0, |_| panic!(
+                "unarmored"
+            )),
             0.0
         );
-        assert_eq!(extra_damage(weapon, iron, true, no_armor, 10.0, 1.0), 0.0);
-        assert!((extra_damage(weapon, iron, true, defenses, 10.0, 1.0) - 0.9).abs() < 0.001);
+        assert_eq!(
+            extra_damage(weapon, iron, true, 0.0, 10.0, 1.0, |_| panic!("unarmored")),
+            0.0
+        );
+        assert!(
+            (extra_damage(weapon, iron, true, 20.0, 10.0, 1.0, |_| (4.0, 0.0)) - 0.9).abs() < 0.001
+        );
     }
     #[test]
-    fn melee_estimate_includes_worn_protection_after_resistance() {
-        use fastnbt::Value;
-        let enchantments = HashMap::from([
-            ("minecraft:protection".to_owned(), Value::Int(4)),
-            ("minecraft:projectile_protection".to_owned(), Value::Int(4)),
-        ]);
-        let stack = |enchantments| {
-            fastnbt::to_bytes(&crate::map([(
-                "components",
-                crate::map([("minecraft:enchantments", enchantments)]),
-            )]))
-            .unwrap()
-        };
-        let direct = stack(Value::Compound(enchantments.clone()));
-        let nested = stack(crate::map([("levels", Value::Compound(enchantments))]));
-        let protection = protection_level(&direct) + protection_level(&nested);
-        assert_eq!(protection, 8);
-        assert_eq!(protection_level(&[]), 0);
-        let defenses = Defenses {
-            armor: 20.0,
-            toughness: 0.0,
-            resistance: 0.8,
-            protection,
-        };
-        // 10 -> 4 after armor -> 3.2 after Resistance I -> 2.176 after Protection VIII.
-        assert!((defenses.remaining(10.0) - 2.176).abs() < 0.001);
-        let (weapon, tier) = weapon_profile("magistuarmory:iron_stylet").unwrap();
-        assert!((extra_damage(weapon, tier, false, defenses, 10.0, 1.0) - 1.1736).abs() < 0.001);
-        let capped = Defenses {
-            protection: 40,
-            ..defenses
-        };
-        assert!((capped.remaining(10.0) - 0.64).abs() < 0.001);
+    fn piercing_subtracts_remaining_absorption_again_and_clamps() {
+        assert!((pierced_damage(10.0, 15, 2.176, 0.0) - 1.1736).abs() < 0.001);
+        assert!((pierced_damage(10.0, 15, 4.0, 2.0) - 1.2).abs() < 0.001);
+        assert!((pierced_damage(10.0, 15, 0.0, 8.0) - 1.5).abs() < 0.001);
+        assert_eq!(pierced_damage(10.0, 15, 11.0, 0.0), 0.0);
     }
 
     #[test]

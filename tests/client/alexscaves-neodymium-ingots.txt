@@ -1,0 +1,51 @@
+# Craft one Scarlet Neodymium Ingot with the release resource pack on the 26.3 client.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -8 150 -8 8 155 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -1 150 2 minecraft:crafting_table
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with alexscaves:raw_scarlet_neodymium 3
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot 3
+client camera {"pos":[-0.5,150,1.3],"yaw":0,"pitch":56}
+client wait_chunks
+live 30000
+client look_at {"pos":[-0.5,150.45,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,2]}
+client use {"ticks":3}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":5,"button":1}
+client slot_click {"slot":6,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Scarlet Neodymium Ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"scarlet-neodymium-ingot"}
+client assert_no_render_errors
+client slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+client wait_ticks {"ticks":10}
+cmd clear TestClient alexscaves:scarlet_neodymium_ingot 0
+expect Found 1 matching item
+freeze
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd clear TestClient alexscaves:scarlet_neodymium_ingot 0
+expect Found 1 matching item
+stop

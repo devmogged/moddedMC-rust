@@ -1,10 +1,8 @@
 name: Progress site
 
 # Builds the progress page (site/) from docs/BACKLOG.md, docs/perf.json, the test tree and the
-# GitHub API, and the README's port chart (site/progress.svg), then publishes it to GitHub Pages. Runs hourly, on pushes to main and on demand.
+# GitHub API, and the README's port chart (site/progress.svg), then publishes it to GitHub Pages. Runs hourly and on demand.
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
@@ -14,7 +12,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:

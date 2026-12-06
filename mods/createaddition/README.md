@@ -13,11 +13,11 @@ Native Rust port of **Create Crafts & Additions 1.7.2** (NeoForge Minecraft 1.21
 - Native chocolate and honey cakes, barbed wire damage and slowdown, diamond-grit sandpaper, 6400-tick pellet and 57600-tick biomass block fuel.
 - Original materials, crafting, rolling, processing, mechanical crafting and advancement payloads; five accumulator Display Link modes and the digital adapter's empty text source.
 - Shared stationary liquid-burner fluid capability, heat and deposit-only Mechanical Arm integration; original legacy fuel-tag lookup and returned containers.
-- Native seed oil world fluid, bucket/dispenser placement and collection, release flow parameters and saved levels. Bioethanol retains its registered fluid and bucket identity pending world-state capacity.
+- Native seed oil and bioethanol world fluids, bucket/dispenser placement and collection, release flow parameters and saved levels. The approved W1 logical-state budget is 410; client carrier capacity is unchanged.
 
 ## Evidence and blockers
 
-The full Create and Additions packages now run together. The release ledger records the individual artifact hashes, fresh/restart scenario logs and limitations. At the seed oil milestone, all 102 Additions tests and the changed-package gate passed. The registered gameplay slice uses 394 block states within the W1 budget of 400; this is not the same as the client carrier budget. Both native world fluids together would require 410 states.
+The full Create and Additions packages now run together. The release ledger records the individual artifact hashes, fresh/restart scenario logs and limitations. Seed oil and bioethanol world-fluid slices use 410 logical block states under the owner-approved W1 budget. This is not the same as the client carrier budget. The fluid PR records its native restart/flow scenario and isolated 26.3 client results; current-main revalidation remains pending.
 
 The full release is not accepted. Native seed oil registration uses the shared #406 interface; full world-fluid parity and graphical acceptance remain outstanding. Other shared dependencies and checks (dynamic comparator output #349, exact support geometry #389, generic goggles providers #563, contraption transforms #606, potato cannon projectile data #617, unloaded saved-chunk snapshots #626, train schedule conditions #630, particle packet assertions #923, client mesh/animation support #926 and itemless block registration #1042) are tracked in the release ledger and #67. The previously blocked wrench spool exchange and accumulator Display Board are now verified by fresh/restart scenarios. Client rendering, Java oracle comparisons and complete BUJA coexistence remain outstanding. Do not close #67 until the release ledger's acceptance requirements pass.
 
@@ -35,12 +35,11 @@ fall back to release defaults. Restart after editing. Wire, accumulator,
 portable interface and liquid burner settings are also active; the
 optional docking compatibility configuration requires its corresponding
 integration. The 53 released common keys are represented; the released
-ClientConfig and ServerConfig classes are empty. The current native data
-payload retains 136 of 154 recipe paths, all 62 tag paths, all 20 block loot
-paths and 25 of 26 recipe advancements. The omitted recipes are 17 optional
-compatibility definitions (Immersive Engineering, JEED, Mekanism and
-Tinkers' Construct) and the ComputerCraft-gated Digital Adapter recipe;
-the omitted advancement is its matching acquisition criterion. Counts are
-file coverage, not proof of live execution or exact conversion.
+ClientConfig and ServerConfig classes are empty. The native data payload
+includes all 154 recipe paths, all 62 tag paths, all 20 block loot paths and
+all 26 recipe advancements from the release. The 17 optional compatibility
+recipes and the Digital Adapter recipe/advancement retain their released
+`neoforge:mod_loaded` conditions. File coverage does not prove that optional
+serializers execute or that recipe conversions match the release.
 
 Create is a required dependency. On the coordinated Windows workspace, set the isolated `CARGO_TARGET_DIR` and run Cargo and packaging builds through the shared `.wt/build.ps1` gate using an explicit `-Rest` argument array; do not use an unconstrained Cargo invocation. The checked-in normal packer still forces release mode, contrary to the current no-release build rule. Use a gated dev build and the fixture packaging helper with `-Profile dev -SkipBuild -FixtureOnly -WithAdditions -AdditionsAssets cache/createaddition-1.7.2.jar` until the standard packer is corrected. Original art, local references and generated packages are not committed.

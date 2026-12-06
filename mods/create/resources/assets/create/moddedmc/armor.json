@@ -42,6 +42,7 @@
     "textures": [
       "create:textures/models/armor/copper_diving_layer_1.png"
     ],
+    "powered_tools": ["create:potato_cannon"],
     "air_bar": {
       "data_key": "create:banktank_air",
       "base": 900,
@@ -94,6 +95,7 @@
       "create:textures/models/armor/netherite_diving_layer_1.png"
     ],
     "inner_texture": "create:textures/models/armor/netherite_diving_layer_2.png",
+    "powered_tools": ["create:potato_cannon"],
     "air_bar": {
       "data_key": "create:banktank_air",
       "base": 900,

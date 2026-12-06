@@ -1,0 +1,60 @@
+# Cut wool, add a Precision Mechanism and string, equip the cap and save it.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content item railways:white_conductor_cap && registered content item railways:red_incomplete_conductor_cap && registered content item railways:black_conductor_cap
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2286.5 100 2287.5 180 35
+await 10 \[bot\] teleported to .*2286\.5.*2287\.5
+await-cmd 25 ^Test passed && execute if loaded 2282 99 2282 if loaded 2290 106 2290
+cmd fill 2282 100 2282 2290 106 2290 minecraft:air
+cmd fill 2282 99 2282 2290 99 2290 minecraft:stone
+cmd gamemode survival tester
+cmd recipe give tester railways:dying_existing_cap_red
+await 8 Unlocked 1 recipe
+cmd setblock 2283 100 2285 create:creative_motor[facing=east]
+cmd setblock 2284 100 2285 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2284 100 2284 create:depot
+cmd setblock 2287 100 2284 create:depot
+cmd setblock 2287 102 2284 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2286 102 2284 create:creative_motor[facing=east]
+await-cmd 15 ^create:mechanical_saw.*Speed=16\b && kinetics 2284 100 2285
+await-cmd 15 ^create:deployer.*Speed=16\b && kinetics 2287 102 2284
+cmd kinetics 2283 100 2285 192
+cmd kinetics 2286 102 2284 128
+await-cmd 15 ^create:mechanical_saw.*Speed=192 && kinetics 2284 100 2285
+await-cmd 15 ^create:deployer.*Speed=128 && kinetics 2287 102 2284
+cmd summon minecraft:item 2284.5 101.25 2285.5 {Item:{id:"minecraft:red_wool",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "railways:red_incomplete_conductor_cap"$ && data get block 2284 100 2284 HeldItem.Item.id
+await-cmd 8 block data: 1$ && data get block 2284 100 2284 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+bot use 2284 100 2284 up
+await-cmd 8 Found 1 matching item && clear tester railways:red_incomplete_conductor_cap 0
+bot use 2287 100 2284 up
+await-cmd 8 block data: "railways:red_incomplete_conductor_cap"$ && data get block 2287 100 2284 HeldItem.Item.id
+cmd item replace entity tester hotbar.0 with create:precision_mechanism
+await 8 Replaced a slot on tester
+bot use 2287 102 2284 down
+await-cmd 15 block data: 2$ && data get block 2287 100 2284 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd item replace entity tester hotbar.0 with minecraft:string
+await 8 Replaced a slot on tester
+bot use 2287 102 2284 down
+await-cmd 15 block data: "railways:red_conductor_cap"$ && data get block 2287 100 2284 HeldItem.Item.id
+bot use 2287 100 2284 up
+await-cmd 8 Found 1 matching item && clear tester railways:red_conductor_cap 0
+bot look 180 -45
+bot use-item main
+await-cmd 8 entity data: "railways:red_conductor_cap"$ && data get entity tester equipment.head.id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 entity data: "railways:red_conductor_cap"$ && data get entity tester equipment.head.id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

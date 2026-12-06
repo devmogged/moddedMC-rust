@@ -1,0 +1,33 @@
+seed 12345
+area 0 150 0 11 155 11
+start
+cmd time set 11200
+cmd fill 0 150 0 11 150 11 minecraft:stone
+cmd fill 0 151 0 11 154 11 minecraft:air
+bot join survivor
+bot survivor physics manual
+cmd tp survivor 5.5 151 5.5 180 0
+bot survivor await-teleport
+bot survivor physics-tick 2
+cmd item replace entity survivor hotbar.0 with minecraft:red_bed
+cmd item replace entity survivor hotbar.1 with minecraft:red_bed
+cmd item replace entity survivor hotbar.2 with minecraft:red_bed
+tick 1
+bot survivor expect slot 36 minecraft:red_bed 1
+bot survivor place 3 150 4 up
+probe execute if block 3 151 3 minecraft:red_bed[part=head]
+expect Test passed
+bot survivor hotbar 1
+bot survivor place 5 150 4 up
+probe execute if block 5 151 3 minecraft:red_bed[part=head]
+expect Test passed
+bot survivor hotbar 2
+bot survivor place 7 150 4 up
+probe execute if block 7 151 3 minecraft:red_bed[part=head]
+expect Test passed
+cmd summon minecraft:villager 4.5 151 6.5 {Tags:["breeding_parent"],PersistenceRequired:1b,Inventory:[{id:"minecraft:bread",count:3}]}
+cmd summon minecraft:villager 6.5 151 6.5 {Tags:["breeding_parent"],PersistenceRequired:1b,Inventory:[{id:"minecraft:bread",count:3}]}
+tick 1000
+probe execute positioned 5 151 5 if entity @e[type=minecraft:villager,tag=!breeding_parent,distance=..24]
+expect Test passed
+stop

@@ -1,0 +1,38 @@
+# Each bale follows clicked faces, and the placed blocks survive a restart.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1022 105 1022 1030 110 1030 minecraft:air
+cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
+cmd item replace entity tester hotbar.0 with farmersdelight:rice_bale 2
+cmd item replace entity tester hotbar.1 with farmersdelight:straw_bale 2
+cmd item replace entity tester hotbar.2 with farmersdelight:canvas_rug
+wait 0.5
+bot use 1025 104 1027 up
+await-cmd 5 Test passed && execute if block 1025 105 1027 farmersdelight:rice_bale[facing=up]
+bot use 1025 105 1027 east
+await-cmd 5 Test passed && execute if block 1026 105 1027 farmersdelight:rice_bale[facing=east]
+bot hotbar 1
+bot use 1027 104 1027 up
+await-cmd 5 Test passed && execute if block 1027 105 1027 farmersdelight:straw_bale[axis=y]
+bot use 1027 105 1027 north
+await-cmd 5 Test passed && execute if block 1027 105 1026 farmersdelight:straw_bale[axis=z]
+bot hotbar 2
+bot use 1026 104 1026 up
+await-cmd 5 Test passed && execute if block 1026 105 1026 farmersdelight:canvas_rug
+await-cmd 5 No items were found && clear tester farmersdelight:rice_bale 0
+await-cmd 5 No items were found && clear tester farmersdelight:straw_bale 0
+await-cmd 5 No items were found && clear tester farmersdelight:canvas_rug 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 15 Test passed && execute if block 1025 105 1027 farmersdelight:rice_bale[facing=up] if block 1026 105 1027 farmersdelight:rice_bale[facing=east] if block 1027 105 1027 farmersdelight:straw_bale[axis=y] if block 1027 105 1026 farmersdelight:straw_bale[axis=z] if block 1026 105 1026 farmersdelight:canvas_rug
+stop

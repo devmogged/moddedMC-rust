@@ -39,7 +39,7 @@ fn armor(boots: bool) -> Value {
             13 * 9,
             1.,
             8,
-            "alexsmobs:flying_fish",
+            "#alexsmobs:flying_fish_repair",
             "feet",
             "alexsmobs:flying_fish_boots/armor",
         )
@@ -94,7 +94,7 @@ fn centipede_armor() -> Value {
         ("minecraft:enchantable", map([("value", Value::Int(22))])),
         (
             "minecraft:repairable",
-            map([("items", text("alexsmobs:centipede_leg"))]),
+            map([("items", text("#alexsmobs:centipede_leg_repair"))]),
         ),
         (
             "minecraft:attribute_modifiers",
@@ -467,6 +467,7 @@ mod tests {
             };
             assert_eq!(modifiers.len(), if boots { 2 } else { 1 });
             if boots {
+                crate::tests::assert_custom_repair_tag(&c["minecraft:repairable"], "flying_fish");
                 assert_eq!(
                     modifiers[1],
                     modifier(
@@ -539,6 +540,7 @@ mod tests {
         let Value::Compound(c) = centipede_armor() else {
             panic!("armor")
         };
+        crate::tests::assert_custom_repair_tag(&c["minecraft:repairable"], "centipede_leg");
         assert_eq!(c["minecraft:max_damage"], Value::Int(300));
         assert_eq!(
             c["minecraft:attribute_modifiers"],

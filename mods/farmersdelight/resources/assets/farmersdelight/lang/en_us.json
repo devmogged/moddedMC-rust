@@ -1,0 +1,13 @@
+{
+  "block.farmersdelight.cutting_board": "Cutting Board",
+  "advancements.farmersdelight.use_cutting_board.title": "Watch Your Fingers",
+  "advancements.farmersdelight.use_cutting_board.description": "With a tool in hand, use a Cutting Board to break down an item",
+  "subtitles.farmersdelight.block.cutting_board.place_item": "Item placed on board",
+  "subtitles.farmersdelight.block.cutting_board.remove_item": "Item removed from board",
+  "subtitles.farmersdelight.block.cutting_board.carve_tool": "Tool carved on board",
+  "subtitles.farmersdelight.block.cutting_board.knife_cut": "Knife cuts",
+  "block.farmersdelight.cutting_board.invalid_item": "This doesn't seem cuttable...",
+  "block.farmersdelight.cutting_board.invalid_tool": "Maybe with a different tool...",
+  "block.farmersdelight.cutting_board.remaining_items": "%s remaining...",
+  "effect.farmersdelight.comfort": "Comfort"
+}

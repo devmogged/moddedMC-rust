@@ -219,7 +219,7 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
     }
     block_names = alloy_blocks + dripstone_blocks + decorative_blocks + [
         base + "_" + kind for base in slab_bases for kind in ("slab", "stairs", "wall")
-    ]
+    ] + ["soul_candle"]
     assert len(set(names)) == len(names), "duplicate Rust item IDs"
     assert all(carrier for _, _, carrier in registrations)
     with ZipFile(jar_path) as original:
@@ -230,6 +230,15 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
         ]
         assert set(models) <= archive, "original model reference missing: " + str(set(models) - archive)
         for name in block_names:
+            if name == "soul_candle":
+                variants = json.loads(original.read(f"assets/{NAMESPACE}/blockstates/{name}.json"))["variants"]
+                assert variants == {
+                    f"candles={count},lit={lit}": {"model": f"{NAMESPACE}:block/{name}_{count}"}
+                    for count in range(1, 5) for lit in ("false", "true")
+                }
+                for count in range(1, 5):
+                    assert f"assets/{NAMESPACE}/models/block/{name}_{count}.json" in archive
+                continue
             model = name + "_post" if name.endswith("_wall") else name
             assert f"assets/{NAMESPACE}/models/block/{model}.json" in archive
         for name in ("polished_diorite_pillar", "chiseled_enderstone_pillar", "enderstone_pillar"):
@@ -272,7 +281,7 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
                 assert f"assets/{NAMESPACE}/models/block/{base}_wall_{suffix}.json" in archive
         # The original models and textures are intentionally never copied.
         recipes = sorted((MOD / "resources/data/legendary_monsters/recipe").glob("*.json"))
-        assert len(recipes) == 107, f"unexpected locally shipped recipes: {len(recipes)}"
+        assert len(recipes) == 108, f"unexpected locally shipped recipes: {len(recipes)}"
         for recipe in recipes:
             archive_name = "data/legendary_monsters/recipe/" + recipe.name
             assert archive_name in archive, f"unknown source recipe {archive_name}"
@@ -305,7 +314,7 @@ def verify(jar_path: Path, java_path: Path | None) -> None:
                         for e in enchantments
                     ]}
                 assert actual == expected
-        for name in ("mineable/pickaxe", "needs_diamond_tool", "needs_wooden_tool", "walls"):
+        for name in ("candles", "mineable/pickaxe", "needs_diamond_tool", "needs_wooden_tool", "walls"):
             path = f"data/minecraft/tags/block/{name}.json"
             actual = json.loads((MOD / "resources" / path).read_text(encoding="utf-8"))
             expected = {v for v in json.loads(original.read(path))["values"] if v in {f"{NAMESPACE}:{b}" for b in block_names}}

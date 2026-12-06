@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import dev.moddedmc.companion.MobModels;
 import dev.moddedmc.companion.MobPresentation;
 import net.minecraft.client.model.Model;
@@ -10,6 +11,8 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.UvMapping;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -27,7 +30,29 @@ abstract class MobModelRendererMixin {
 
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V", at = @At("TAIL"))
     private void moddedmc$extractModel(LivingEntity entity, LivingEntityRenderState state, float delta, CallbackInfo ci) {
-        ((MobModels.Holder) state).moddedmc$mobFrame(MobModels.frame(MobPresentation.state(entity), state, delta));
+        var presentation = MobPresentation.state(entity);
+        var horizontal = MobPresentation.Horizontal.of(entity, presentation);
+        ((MobPresentation.HorizontalHolder) state).moddedmc$horizontal(horizontal);
+        ((MobModels.Holder) state).moddedmc$mobFrame(MobModels.frame(presentation, state, delta));
+        if (horizontal != null) {
+            state.pose = Pose.STANDING;
+            state.bedOrientation = null;
+            state.bodyRot = 0;
+            state.yRot = 0;
+            state.xRot = 0;
+        }
+    }
+
+    @Inject(method = SUBMIT, at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", shift = At.Shift.AFTER))
+    private void moddedmc$layActor(LivingEntityRenderState state, PoseStack pose, SubmitNodeCollector collector,
+                                  CameraRenderState camera, CallbackInfo ci) {
+        var horizontal = ((MobPresentation.HorizontalHolder) state).moddedmc$horizontal();
+        if (horizontal == null) return;
+        float direction = horizontal.faceDown() ? 1 : -1;
+        pose.rotate(Axis.YP.rotationDegrees(-horizontal.yaw()));
+        pose.rotate(Axis.XP.rotationDegrees(direction * 90));
+        pose.translate(0.0, -1.0, -direction * 2.01 / 16.0);
     }
 
     @Redirect(method = SUBMIT, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;scale(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V"))

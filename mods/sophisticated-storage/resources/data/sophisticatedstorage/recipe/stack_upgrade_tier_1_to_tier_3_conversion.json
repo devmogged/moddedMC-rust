@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GGG",
+    "GSG",
+    "BGB"
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "B": "minecraft:gold_block",
+    "S": "sophisticatedstorage:stack_upgrade_tier_1_to_tier_2_conversion"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_upgrade_tier_1_to_tier_3_conversion",
+    "count": 1
+  }
+}

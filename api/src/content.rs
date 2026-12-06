@@ -641,6 +641,7 @@ pub enum WorldExtension {
     JournaledBlockItemPlacementPlan,
     DimensionMinimumY,
     LoadedSafeLandingNear,
+    Random,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -903,6 +904,10 @@ impl WorldExtension {
                 std::mem::offset_of!(abi::BlockWorldV1, place_block_item_plan_journaled),
                 "moddedmc:block_world.place_block_item_plan_journaled",
             ),
+            Self::Random => (
+                std::mem::offset_of!(abi::BlockWorldV1, random_double),
+                "moddedmc:block_world.random_double",
+            ),
             Self::DimensionMinimumY => (
                 std::mem::offset_of!(abi::BlockWorldV1, min_y),
                 "moddedmc:block_world.min_y",
@@ -1150,6 +1155,32 @@ impl Content {
                 version: 1,
             })
         }
+    }
+
+    pub fn require_block_entityless(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_entityless))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_block_entityless",
+                version: 1,
+            })
+    }
+
+    /// Suppress the implicit entity of a block that has no per-position data.
+    pub fn set_block_entityless(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_entityless))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and the token and ID are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_block_entityless).read())(reg.reg, s(id))
+        })
     }
 
     pub fn add_block(
@@ -1886,6 +1917,26 @@ impl World<'_> {
         (!name.is_empty()).then_some(name)
     }
 
+    /// Draw a bounded integer from the world's Java-compatible gameplay stream.
+    pub fn random_int(self, bound: i32) -> Option<i32> {
+        if bound <= 0 || !WorldExtension::Random.available(self.api) {
+            return None;
+        }
+        // SAFETY: the appended entries exist and the world is borrowed.
+        let value = unsafe { ((&raw const (*self.api.ptr).random_int).read())(self.raw, bound) };
+        (0..bound).contains(&value).then_some(value)
+    }
+
+    /// Draw a double in [0, 1) from the same world stream.
+    pub fn random_double(self) -> Option<f64> {
+        if !WorldExtension::Random.available(self.api) {
+            return None;
+        }
+        // SAFETY: the appended entries exist and the world is borrowed.
+        let value = unsafe { ((&raw const (*self.api.ptr).random_double).read())(self.raw) };
+        (0.0..1.0).contains(&value).then_some(value)
+    }
+
     /// Minimum build Y, including non-vanilla dimension configurations.
     pub fn min_y(self) -> Option<i32> {
         if !WorldExtension::DimensionMinimumY.available(self.api) {
@@ -1894,6 +1945,26 @@ impl World<'_> {
         // SAFETY: the appended entry exists and the world is borrowed.
         let y = unsafe { ((&raw const (*self.api.ptr).min_y).read())(self.raw) };
         (y != i32::MIN).then_some(y)
+    }
+
+    /// Probe the native tool transformation without placing, damaging or consuming anything.
+    pub fn can_transform_block(self, pos: Pos, face: u8, stack: &[u8]) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, can_transform_block))?;
+        // SAFETY: the appended field is checked and all inputs are borrowed.
+        match unsafe {
+            ((&raw const (*api).can_transform_block).read())(
+                self.raw,
+                pos,
+                face,
+                abi::Str::new(stack),
+            )
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     pub fn read(self, positions: &[Pos], states: &mut [u32]) -> bool {

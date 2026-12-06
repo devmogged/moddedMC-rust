@@ -1,0 +1,30 @@
+# Seed 12345. Collect a rod from a Blaze spawned by the generated fortress.
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether positioned 0 64 0 run locate structure minecraft:fortress
+await 30 The nearest minecraft:fortress is at \[112, ~, 672\]
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd effect give survivor minecraft:resistance 90 4 true
+cmd effect give survivor minecraft:fire_resistance 90 0 true
+cmd item replace entity survivor hotbar.0 with minecraft:netherite_sword[minecraft:enchantments={"minecraft:looting":3}]
+cmd execute in minecraft:the_nether run tp survivor 114.5 76 679.5
+await 30 \[bot\] teleported to .*114\.5.*76\.0.*679\.5
+await-cmd 45 Test passed && execute in minecraft:the_nether if block 117 75 681 minecraft:spawner
+await-cmd 65 Test passed && execute in minecraft:the_nether positioned 117 75 681 if entity @e[type=minecraft:blaze,distance=..12]
+cmd execute in minecraft:the_nether positioned 117 75 681 as @e[type=minecraft:blaze,distance=..12] run damage @s 40 minecraft:player_attack by survivor
+await-cmd 20 Test passed && execute in minecraft:the_nether positioned 117 75 681 if entity @e[type=minecraft:item,distance=..12,nbt={Item:{id:"minecraft:blaze_rod"}}]
+cmd execute in minecraft:the_nether positioned 117 75 681 run tp @e[type=minecraft:item,distance=..12,nbt={Item:{id:"minecraft:blaze_rod"}}] survivor
+await-cmd 20 Found [1-9][0-9]* matching item && clear survivor minecraft:blaze_rod 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+await-cmd 15 Found [1-9][0-9]* matching item && clear survivor minecraft:blaze_rod 0
+await-cmd 30 Test passed && execute in minecraft:the_nether if block 117 75 681 minecraft:spawner
+bot quit
+stop

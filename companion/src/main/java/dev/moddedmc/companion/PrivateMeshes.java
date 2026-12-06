@@ -29,12 +29,13 @@ public final class PrivateMeshes {
     private static final Map<Identifier, Lease> leases = new LinkedHashMap<>();
     // Published from the client thread; rendering consumes only immutable snapshots.
     private static volatile List<Geometry> visible = List.of();
+    private static volatile Map<String, Object> presentationAlphaProbe = Map.of();
     private static Object level;
     private static long tick;
 
     record Vertex(float x, float y, float z, float u, float v) {}
     record Quad(List<Vertex> vertices, float nx, float ny, float nz) {}
-    record Geometry(Identifier texture, Vec3 origin, int color, boolean firstPersonOnly, List<Quad> quads) {}
+    record Geometry(Identifier key, Identifier texture, Vec3 origin, int color, boolean firstPersonOnly, List<Quad> quads) {}
     record Update(Identifier key, Identifier dimension, int ttl, Geometry geometry) {}
     private record Lease(Geometry geometry, long deadline) {}
 
@@ -74,6 +75,7 @@ public final class PrivateMeshes {
     private static void reset() {
         leases.clear();
         visible = List.of();
+        presentationAlphaProbe = Map.of();
         tick = 0;
         level = null;
     }
@@ -141,7 +143,7 @@ public final class PrivateMeshes {
                 normal.normalize();
                 quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z()));
             }
-            return new Update(key, dimension, ttl, new Geometry(texture, origin, color, flags == 1, List.copyOf(quads)));
+            return new Update(key, dimension, ttl, new Geometry(key, texture, origin, color, flags == 1, List.copyOf(quads)));
         } catch (RuntimeException invalid) {
             return null;
         }
@@ -149,25 +151,41 @@ public final class PrivateMeshes {
 
     public static void submit(PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
         if (!camera.initialized || camera.pos == null) return;
+        presentationAlphaProbe = Map.of();
         for (var mesh : visible) {
             if (mesh.firstPersonOnly() && !camera.isFirstPerson) continue;
             var offset = mesh.origin().subtract(camera.pos);
             pose.pushPose();
             pose.translate(offset.x, offset.y, offset.z);
             int color = mesh.color();
+            long wallClockMillis = System.currentTimeMillis();
+            Map<String, Object> animation = PlacementPresentations.meshAlphaProbe(mesh.key(), wallClockMillis);
+            float placementAlpha = ((Number)animation.get("mesh_placement_alpha")).floatValue();
+            int baseAlpha = color >>> 24;
+            int alpha = Math.clamp(Math.round(baseAlpha * placementAlpha), 0, 255);
             collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(mesh.texture()), (matrix, out) -> {
                 for (var quad : mesh.quads()) {
                     for (var vertex : quad.vertices()) {
                         out.addVertex(matrix, vertex.x(), vertex.y(), vertex.z())
-                                .setColor((color >>> 16) & 255, (color >>> 8) & 255, color & 255, color >>> 24)
+                                .setColor((color >>> 16) & 255, (color >>> 8) & 255, color & 255, alpha)
                                 .setUv(vertex.u(), vertex.v()).setOverlay(OverlayTexture.NO_OVERLAY)
                                 .setLight(0xF000F0).setNormal(matrix, quad.nx(), quad.ny(), quad.nz());
                     }
                 }
             });
+            if (PlacementPresentations.manages(mesh.key())) {
+                var probe = new LinkedHashMap<String, Object>(animation);
+                probe.put("mesh_key", mesh.key().toString());
+                probe.put("mesh_alpha", alpha);
+                probe.put("mesh_base_alpha", baseAlpha);
+                probe.put("mesh_wall_clock_millis", wallClockMillis);
+                presentationAlphaProbe = Map.copyOf(probe);
+            }
             pose.popPose();
         }
     }
+
+    static Map<String, Object> presentationAlphaProbe() { return presentationAlphaProbe; }
 
     private record Packet(byte[] bytes) implements CustomPacketPayload {
         static final Type<Packet> TYPE = new Type<>(Identifier.fromNamespaceAndPath("moddedmc", "private_mesh"));

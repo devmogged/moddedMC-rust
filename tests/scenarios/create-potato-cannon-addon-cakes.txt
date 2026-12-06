@@ -1,0 +1,56 @@
+# Additions 1.7.2 cake projectile data is loaded without a Create-side item list.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start
+expect registered content block createaddition:chocolate_cake
+cmd tick freeze
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd forceload add 0 0 16 32
+await-cmd 20 ^Test passed && execute if loaded 8 150 19
+cmd fill 1 149 1 15 157 30 minecraft:air
+cmd fill 1 149 1 15 149 30 minecraft:smooth_stone
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd gamemode survival Gunner
+cmd tp Gunner 8.5 150 4.5 0 -3
+cmd item replace entity Gunner hotbar.0 with create:potato_cannon
+cmd item replace entity Gunner hotbar.1 with createaddition:chocolate_cake 2
+cmd summon minecraft:cow 8.5 150 19 {Tags:["chocolate_target"],NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:cow 13.5 150 19 {Tags:["honey_target"],NoAI:1b,PersistenceRequired:1b}
+wait 0.5
+bot use-item main
+wait 0.2
+cmd tick step 2
+await-cmd 15 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
+cmd tick step 10
+await-cmd 8 data: 2(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=chocolate_target,limit=1] Health
+bot expect entity minecraft:item_display near 8 151 19 within 2 count 1
+bot quit
+stop
+start
+cmd tick freeze
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd tick step 1
+await-cmd 10 ^Test passed && execute positioned 8 151 19 if entity @e[type=minecraft:interaction,distance=..2]
+cmd tick step 32
+await-cmd 10 ^Test passed && execute positioned 8 151 19 unless entity @e[type=minecraft:interaction,distance=..2]
+await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
+botstart Baker
+await 30 ^\[bot\] joined as Baker
+cmd gamemode survival Baker
+cmd tp Baker 13.5 150 4.5 0 -3
+cmd item replace entity Baker hotbar.0 with create:potato_cannon
+cmd item replace entity Baker hotbar.1 with createaddition:honey_cake 2
+wait 0.5
+bot use-item main
+wait 0.2
+cmd tick step 2
+await-cmd 15 data: 1$ && data get entity Baker Inventory[{Slot:1b}].count
+cmd tick step 11
+await-cmd 8 data: 2(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=honey_target,limit=1] Health
+bot expect entity minecraft:item_display near 13 151 19 within 2 count 1
+await-cmd 8 data: 1$ && data get entity Baker Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
+stop

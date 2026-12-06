@@ -1,0 +1,20 @@
+{
+  "replace": false,
+  "values": [
+    "railways:track_acacia",
+    "railways:track_bamboo",
+    "railways:track_birch",
+    "railways:track_blackstone",
+    "railways:track_cherry",
+    "railways:track_crimson",
+    "railways:track_dark_oak",
+    "railways:track_ender",
+    "railways:track_jungle",
+    "railways:track_mangrove",
+    "railways:track_oak",
+    "railways:track_spruce",
+    "railways:track_stripped_bamboo",
+    "railways:track_tieless",
+    "railways:track_warped"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "textures": [
+    "textures/misc/map/default_background.png",
+    "textures/misc/map/border_background.png",
+    "textures/misc/map/water_background.png",
+    "textures/misc/map/frozen_ocean_background.png",
+    "textures/misc/map/plains_background.png",
+    "textures/misc/map/desert_background.png",
+    "textures/misc/map/forest_background.png",
+    "textures/misc/map/jungle_background.png",
+    "textures/misc/map/taiga_background.png",
+    "textures/misc/map/snowy_background.png",
+    "textures/misc/map/snowy_taiga_background.png",
+    "textures/misc/map/badlands_background.png",
+    "textures/misc/map/mountain_background.png",
+    "textures/misc/map/snowy_mountain_background.png",
+    "textures/misc/map/roofed_forest_background.png",
+    "textures/misc/map/mushroom_background.png",
+    "textures/misc/map/swamp_background.png",
+    "textures/misc/map/savanna_background.png",
+    "textures/misc/map/ice_spikes_background.png",
+    "textures/misc/map/beach_background.png",
+    "textures/misc/map/stony_shore_background.png",
+    "textures/misc/map/dripstone_caves_background.png",
+    "textures/misc/map/lush_caves_background.png",
+    "textures/misc/map/deep_dark_background.png",
+    "textures/misc/map/magnetic_caves_background.png",
+    "textures/misc/map/primordial_caves_background.png",
+    "textures/misc/map/toxic_caves_background.png",
+    "textures/misc/map/abyssal_chasm_background.png",
+    "textures/misc/map/forlorn_hollows_background.png",
+    "textures/misc/map/candy_cavity_background.png",
+    "textures/misc/map/cave_map_player.png"
+  ],
+  "translations": [
+    "biome.alexscaves.magnetic_caves",
+    "biome.alexscaves.primordial_caves",
+    "biome.alexscaves.toxic_caves",
+    "biome.alexscaves.abyssal_chasm",
+    "biome.alexscaves.forlorn_hollows",
+    "biome.alexscaves.candy_cavity"
+  ]
+}
