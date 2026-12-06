@@ -53,9 +53,10 @@ class PrepareResourcesTest(unittest.TestCase):
             lance = json.loads((definitions / "iron_chivalrylance.json").read_text())["model"]
             self.assertEqual(lance["on_true"]["model"], "magistuarmory:item/iron_chivalrylance_raised")
             bow = json.loads((definitions / "longbow.json").read_text())["model"]
-            self.assertEqual(bow["on_true"]["scale"], 1 / 36)
+            self.assertEqual(bow["on_true"]["property"], "moddedmc:configured_draw")
             crossbow = json.loads((definitions / "heavy_crossbow.json").read_text())["model"]
             self.assertEqual({case["when"] for case in crossbow["cases"]}, {"arrow", "rocket"})
+            self.assertEqual(crossbow["fallback"]["on_true"]["property"], "minecraft:crossbow/pull")
             pack = json.loads((assets / "moddedmc/local_client_assets.json").read_text())
             with ZipFile(jar) as archive:
                 for name in ("mob_effect/laceration", "entity/banner/lion1", "entity/shield/lion1"):
@@ -67,6 +68,48 @@ class PrepareResourcesTest(unittest.TestCase):
             self.assertIn("barding", equipment)
             self.assertIn("gambeson", equipment)
             self.assertTrue((assets / "textures/entity/equipment/horse_body/barding.png").is_file())
+
+    @unittest.skipUnless(os.environ.get("EPIC_KNIGHTS_RELEASE_JAR"), "requires the local release jar")
+    def test_release_geometry_and_overlay_assets(self):
+        jar = Path(os.environ["EPIC_KNIGHTS_RELEASE_JAR"])
+        layers = prepare.export_layers(jar, prepare.minecraft_home())
+        with tempfile.TemporaryDirectory() as directory, ZipFile(jar) as archive:
+            root = Path(directory)
+            textures = prepare.layered_assets(archive, root, prepare.registered_ids(), layers)
+            assets = root / "assets/magistuarmory"
+            definitions = list((assets / "moddedmc/item_definitions").glob("*.json"))
+            self.assertEqual(len(definitions), 100)
+            for path in definitions:
+                self.assertLessEqual(path.stat().st_size, 16 * 1024)
+                model = json.loads(path.read_bytes())["model"]
+                self.assertEqual(model["property"], "minecraft:using_item")
+                for pose in ("on_true", "on_false"):
+                    entry = model[pose]
+                    self.assertEqual(entry["model"]["type"], "moddedmc:layered_shield")
+                    parts = entry["model"]["definition"]["mesh"]["root"]["children"]
+                    self.assertEqual(set(parts), {"handle", "plate"})
+                    self.assertTrue(parts["plate"]["cubes"])
+                    base = entry["base"].removeprefix("magistuarmory:")
+                    archive.getinfo(f"assets/magistuarmory/models/{base}.json")
+            corrupted = json.loads((assets / "moddedmc/item_definitions/corruptedroundshield.json").read_bytes())["model"]
+            self.assertEqual(corrupted["on_true"]["model"]["definition"]["mesh"], layers["item.TargeModel"])
+            self.assertEqual(corrupted["on_false"]["model"]["definition"]["mesh"], layers["item.CorruptedRoundShieldModel"])
+            equipment = json.loads((assets / "moddedmc/equipment_overlays.json").read_bytes())
+            self.assertEqual(len(equipment["decorations"]), 29)
+            self.assertEqual(len(equipment["armor"]), 70)
+            self.assertEqual(equipment["armor"]["magistuarmory:wingedhussar_chestplate"],
+                             "armor.WingedHussarChestplateModel")
+            self.assertEqual(equipment["armor"]["magistuarmory:pantyhose"],
+                             "armor.DefaultLeggingsModel")
+            self.assertEqual(len(equipment["model_blocking_pose"]), 113)
+            self.assertEqual(equipment["ranged_draw_ticks"],
+                             {"magistuarmory:heavy_crossbow": 50, "magistuarmory:longbow": 36})
+            self.assertNotIn("magistuarmory:iron_buckler", equipment["model_blocking_pose"])
+            self.assertIn("lion1", equipment["humanoid"]["patterns"])
+            self.assertIn("lion1", equipment["horse"]["patterns"])
+            self.assertLessEqual(len(textures), 2048)
+            for texture in textures:
+                self.assertEqual((assets / texture).read_bytes(), archive.read(f"assets/magistuarmory/{texture}"))
 
     def test_pavise_assets_are_material_and_ordered_pattern_selectors(self):
         with tempfile.TemporaryDirectory() as directory:

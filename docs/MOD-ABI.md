@@ -5977,6 +5977,10 @@ at startup when the corresponding group is mandatory.
 - `entity_vertical_collision(EntityRef) -> i32` (appended at byte 760) reads the
   native vertical movement collision flag (1 true, 0 false, -1 invalid entity).
   SDK `Entity::vertical_collision()` returns None on older hosts.
+- `world_random_int(entity, bound)` (offset 792 on x64) draws from the entity's
+  current world gameplay stream with an exclusive positive bound. It returns -1
+  for invalid inputs. Require `EntitiesExtension::WorldRandom` before calling
+  `Entity::world_random_int`.
 - `trace_motion(EntityRef, context, ProjectileFilter, *mut Pos, *mut u8, *mut i32) -> i32`
   (appended at byte 768) queries the entity's current motion against collider shapes
   and filtered entities, without moving it or invoking impacts. Returns 0 for a
