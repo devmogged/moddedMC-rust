@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CCC",
+    "CPC",
+    "BCB"
+  ],
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "B": "minecraft:copper_block",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_upgrade_tier_1_to_tier_1_plus_conversion",
+    "count": 1
+  }
+}

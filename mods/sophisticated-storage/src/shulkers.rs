@@ -222,11 +222,15 @@ pub(crate) fn accepts(storage: &Storage, stack: &[u8]) -> bool {
     storage.family != Family::Shulker || is_regular_stack(stack)
 }
 
-pub(crate) fn allows_menu(context: &[u8], _: u8, stack: &[u8]) -> bool {
+pub(crate) fn allows_menu(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     let Some(view) = View::decode(context) else {
         return false;
     };
-    !view.reject_shulkers || is_regular_stack(stack)
+    if view.upgrade_range().contains(&usize::from(slot)) {
+        crate::stack_upgrades::accepts(stack)
+    } else {
+        !view.reject_shulkers || is_regular_stack(stack)
+    }
 }
 
 fn is_regular_stack(stack: &[u8]) -> bool {

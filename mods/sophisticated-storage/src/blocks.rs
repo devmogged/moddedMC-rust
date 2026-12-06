@@ -17,6 +17,7 @@ pub(crate) struct Storage {
     pub(crate) id: &'static str,
     pub(crate) name: &'static str,
     pub(crate) slots: usize,
+    pub(crate) upgrade_slots: usize,
     pub(crate) family: Family,
     pub(crate) multiplier: u32,
 }
@@ -27,14 +28,29 @@ impl Storage {
             id,
             name,
             slots,
+            upgrade_slots: match slots {
+                27 | 45 => 1,
+                54 => 2,
+                81 => 3,
+                108 => 4,
+                132 => 5,
+                _ => 0,
+            },
             family,
             multiplier: 1,
         }
     }
 
-    const fn limited(id: &'static str, name: &'static str, slots: usize, multiplier: u32) -> Self {
+    const fn limited(
+        id: &'static str,
+        name: &'static str,
+        slots: usize,
+        multiplier: u32,
+        upgrade_slots: usize,
+    ) -> Self {
         Self {
             multiplier,
+            upgrade_slots,
             ..Self::new(id, name, slots, Family::Barrel)
         }
     }
@@ -45,12 +61,13 @@ impl Storage {
 }
 
 macro_rules! limited {
-    ($tier:literal, $title:literal, $size:literal, $roman:literal, $multiplier:literal) => {
+    ($tier:literal, $title:literal, $size:literal, $roman:literal, $multiplier:literal, $upgrade_slots:literal) => {
         Storage::limited(
             concat!("sophisticatedstorage:limited_", $tier, "barrel_", $size),
             concat!("Limited ", $title, "Barrel ", $roman),
             $size,
             $multiplier,
+            $upgrade_slots,
         )
     };
 }
@@ -154,30 +171,30 @@ pub(crate) const STORAGE: &[Storage] = &[
         132,
         Family::Shulker,
     ),
-    limited!("", "", 1, "I", 32),
-    limited!("", "", 2, "II", 16),
-    limited!("", "", 3, "III", 10),
-    limited!("", "", 4, "IV", 8),
-    limited!("copper_", "Copper ", 1, "I", 53),
-    limited!("copper_", "Copper ", 2, "II", 27),
-    limited!("copper_", "Copper ", 3, "III", 17),
-    limited!("copper_", "Copper ", 4, "IV", 13),
-    limited!("iron_", "Iron ", 1, "I", 64),
-    limited!("iron_", "Iron ", 2, "II", 32),
-    limited!("iron_", "Iron ", 3, "III", 20),
-    limited!("iron_", "Iron ", 4, "IV", 16),
-    limited!("gold_", "Gold ", 1, "I", 96),
-    limited!("gold_", "Gold ", 2, "II", 48),
-    limited!("gold_", "Gold ", 3, "III", 30),
-    limited!("gold_", "Gold ", 4, "IV", 24),
-    limited!("diamond_", "Diamond ", 1, "I", 128),
-    limited!("diamond_", "Diamond ", 2, "II", 64),
-    limited!("diamond_", "Diamond ", 3, "III", 40),
-    limited!("diamond_", "Diamond ", 4, "IV", 32),
-    limited!("netherite_", "Netherite ", 1, "I", 160),
-    limited!("netherite_", "Netherite ", 2, "II", 80),
-    limited!("netherite_", "Netherite ", 3, "III", 50),
-    limited!("netherite_", "Netherite ", 4, "IV", 40),
+    limited!("", "", 1, "I", 32, 1),
+    limited!("", "", 2, "II", 16, 1),
+    limited!("", "", 3, "III", 10, 1),
+    limited!("", "", 4, "IV", 8, 1),
+    limited!("copper_", "Copper ", 1, "I", 53, 1),
+    limited!("copper_", "Copper ", 2, "II", 27, 1),
+    limited!("copper_", "Copper ", 3, "III", 17, 1),
+    limited!("copper_", "Copper ", 4, "IV", 13, 1),
+    limited!("iron_", "Iron ", 1, "I", 64, 2),
+    limited!("iron_", "Iron ", 2, "II", 32, 2),
+    limited!("iron_", "Iron ", 3, "III", 20, 2),
+    limited!("iron_", "Iron ", 4, "IV", 16, 2),
+    limited!("gold_", "Gold ", 1, "I", 96, 3),
+    limited!("gold_", "Gold ", 2, "II", 48, 3),
+    limited!("gold_", "Gold ", 3, "III", 30, 3),
+    limited!("gold_", "Gold ", 4, "IV", 24, 3),
+    limited!("diamond_", "Diamond ", 1, "I", 128, 4),
+    limited!("diamond_", "Diamond ", 2, "II", 64, 4),
+    limited!("diamond_", "Diamond ", 3, "III", 40, 4),
+    limited!("diamond_", "Diamond ", 4, "IV", 32, 4),
+    limited!("netherite_", "Netherite ", 1, "I", 160, 5),
+    limited!("netherite_", "Netherite ", 2, "II", 80, 5),
+    limited!("netherite_", "Netherite ", 3, "III", 50, 5),
+    limited!("netherite_", "Netherite ", 4, "IV", 40, 5),
 ];
 
 pub(crate) const CHEST_SHAPE: &[ShapeBox] = &[ShapeBox {

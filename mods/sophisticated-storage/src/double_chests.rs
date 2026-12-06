@@ -325,7 +325,25 @@ impl Container {
                 .map_or(0, |(_, other)| other.incarnation),
             page,
             reject_shulkers: self.storage.family == Family::Shulker,
-            multiplier: self.storage.multiplier,
+            limited_slots: if self.storage.is_limited() {
+                self.storage.slots as u8
+            } else {
+                0
+            },
+            upgrade_slots: if self.storage.is_limited() {
+                self.storage.upgrade_slots as u8
+            } else {
+                0
+            },
+            base_limit: if self.storage.is_limited() {
+                fastnbt::from_bytes(&self.snapshot.nbt)
+                    .ok()
+                    .map_or(self.storage.multiplier * 64, |data| {
+                        crate::stack_upgrades::base_limit(self.storage, &data)
+                    })
+            } else {
+                self.storage.multiplier * 64
+            },
         }
     }
 
