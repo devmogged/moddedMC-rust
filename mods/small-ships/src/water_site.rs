@@ -1,6 +1,6 @@
 //! Loaded terrain search of Small Ships 2.0.2 WaterSpawnFinder.java.
 //! Observed vessel overlaps are rejected; the host query is bounded.
-use crate::{API, LIVE, dockyard::hull_parts, ship::TYPES};
+use crate::{API, LIVE, ship::Ship};
 use moddedmc_api::{Pos, abi::UNLOADED_STATE, content::World};
 use std::collections::HashMap;
 
@@ -31,9 +31,9 @@ impl Bounds {
     }
 }
 
-fn hull_boxes(kind: usize, position: [f64; 3], yaw: f64) -> impl Iterator<Item = Bounds> {
+fn hull_boxes(parts: &[[f64; 5]], position: [f64; 3], yaw: f64) -> impl Iterator<Item = Bounds> {
     let (sin, cos) = yaw.sin_cos();
-    hull_parts(kind)
+    parts
         .iter()
         .map(move |&[fore, vertical, lateral, width, height]| {
             let x = position[0] - fore * sin - lateral * cos;
@@ -47,10 +47,10 @@ fn hull_boxes(kind: usize, position: [f64; 3], yaw: f64) -> impl Iterator<Item =
         })
 }
 
-fn site_boxes(kind: usize, yard: Pos, site: Pos) -> impl Iterator<Item = Bounds> {
+fn site_boxes(parts: &[[f64; 5]], yard: Pos, site: Pos) -> impl Iterator<Item = Bounds> {
     let yaw = (-f64::from(site.x - yard.x)).atan2(f64::from(site.z - yard.z));
     hull_boxes(
-        kind,
+        parts,
         [
             f64::from(site.x) + 0.5,
             f64::from(site.y) + 1.,
@@ -60,8 +60,8 @@ fn site_boxes(kind: usize, yard: Pos, site: Pos) -> impl Iterator<Item = Bounds>
     )
 }
 
-fn known_overlap(kind: usize, yard: Pos, site: Pos, occupied: &[Bounds]) -> bool {
-    site_boxes(kind, yard, site).any(|part| occupied.iter().any(|other| part.overlaps(*other)))
+fn known_overlap(parts: &[[f64; 5]], yard: Pos, site: Pos, occupied: &[Bounds]) -> bool {
+    site_boxes(parts, yard, site).any(|part| occupied.iter().any(|other| part.overlaps(*other)))
 }
 
 pub(crate) fn vanilla_boat(id: &str) -> bool {
@@ -93,20 +93,27 @@ fn observed_vessels(world: World<'_>, yard: Pos, except: i32) -> Vec<Bounds> {
     );
     let mut occupied = Vec::new();
     for id in ids {
-        let known = LIVE
-            .lock()
-            .unwrap()
-            .get(&id)
-            .map(|ship| (ship.kind, ship.uuid));
+        let known = LIVE.lock().unwrap().get(&id).map(|ship| ship.uuid);
         api.entities.with_entity(world, id, |entity| {
-            if let Some((kind, uuid)) = known
+            if let Some(uuid) = known
                 && api.mobs.uuid(entity) == Some(uuid)
                 && let Some(view) = entity.view()
             {
-                occupied.extend(
-                    hull_boxes(kind, view.position, f64::from(view.yaw).to_radians())
+                if let Some(ship) = api
+                    .actors
+                    .data(entity)
+                    .and_then(|bytes| serde_json::from_slice::<Ship>(&bytes).ok())
+                    .filter(Ship::valid)
+                {
+                    occupied.extend(
+                        hull_boxes(
+                            ship.hull_parts(),
+                            view.position,
+                            f64::from(view.yaw).to_radians(),
+                        )
                         .filter(|b| b.valid()),
-                );
+                    );
+                }
             } else if vanilla_boat(entity.type_id())
                 && let Some(body) = entity.body()
             {
@@ -123,15 +130,14 @@ fn observed_vessels(world: World<'_>, yard: Pos, except: i32) -> Vec<Bounds> {
     occupied
 }
 
-fn depth(kind: usize) -> Option<i32> {
-    let parts = hull_parts(kind);
+fn depth(parts: &[[f64; 5]]) -> Option<i32> {
     (!parts.is_empty()).then(|| (-parts.iter().map(|p| p[1]).fold(0., f64::min)).ceil() as i32 + 1)
 }
 
-fn footprint(kind: usize, yard: Pos, site: Pos, mut visit: impl FnMut(Pos) -> bool) -> bool {
+fn footprint(parts: &[[f64; 5]], yard: Pos, site: Pos, mut visit: impl FnMut(Pos) -> bool) -> bool {
     // The hull faces away from the yard. Square part AABBs are translated
     // exactly as in Definition.boxAt; a border touch excludes the next cell.
-    for part in site_boxes(kind, yard, site) {
+    for part in site_boxes(parts, yard, site) {
         for bx in part.min[0].floor() as i32..=(part.max[0] - 1e-4).floor() as i32 {
             for bz in part.min[2].floor() as i32..=(part.max[2] - 1e-4).floor() as i32 {
                 if !visit(Pos {
@@ -155,13 +161,13 @@ enum Search {
 }
 
 fn search(
-    kind: usize,
+    parts: &[[f64; 5]],
     yard: Pos,
     budget: usize,
     mut column: impl FnMut(Pos, i32, i32) -> Option<bool>,
     mut blocked: impl FnMut(Pos) -> bool,
 ) -> Search {
-    let Some(depth) = depth(kind) else {
+    let Some(depth) = depth(parts) else {
         return Search::Incomplete;
     };
     let mut cache = HashMap::new();
@@ -197,7 +203,7 @@ fn search(
                     // The center only needs to be a water surface: a hull
                     // whose parts leave a gap amidships need not cover it.
                     if fits(site, 1, 1)
-                        && footprint(kind, yard, site, |p| fits(p, depth, 3))
+                        && footprint(parts, yard, site, |p| fits(p, depth, 3))
                         && !blocked(site)
                     {
                         return Search::Found(site);
@@ -246,7 +252,12 @@ fn water_column(
     Some(states[..count].iter().all(|state| air.contains(state)))
 }
 
-pub(crate) fn find(world: World<'_>, yard: Pos, kind: usize, previous: Option<Pos>) -> Option<Pos> {
+pub(crate) fn find(
+    world: World<'_>,
+    yard: Pos,
+    parts: &[[f64; 5]],
+    previous: Option<Pos>,
+) -> Option<Pos> {
     let api = API.get()?;
     let [Some(a), Some(b), Some(c)] = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
         .map(|id| api.content.state(id))
@@ -255,30 +266,30 @@ pub(crate) fn find(world: World<'_>, yard: Pos, kind: usize, previous: Option<Po
     };
     let air = [a, b, c];
     let occupied = observed_vessels(world, yard, -1);
-    let draft = depth(kind)?;
+    let draft = depth(parts)?;
     if let Some(site) = previous
         && water_column(world, site, 1, 1, &air) == Some(true)
-        && footprint(kind, yard, site, |p| {
+        && footprint(parts, yard, site, |p| {
             water_column(world, p, draft, 3, &air) == Some(true)
         })
-        && !known_overlap(kind, yard, site, &occupied)
+        && !known_overlap(parts, yard, site, &occupied)
     {
         return Some(site);
     }
     match search(
-        kind,
+        parts,
         yard,
         COLUMN_BUDGET,
         |p, depth, clearance| water_column(world, p, depth, clearance, &air),
-        |site| known_overlap(kind, yard, site, &occupied),
+        |site| known_overlap(parts, yard, site, &occupied),
     ) {
         Search::Found(site) => Some(site),
         _ => None,
     }
 }
 
-pub fn preview(world: World<'_>, yard: Pos, kind: usize, except: i32) -> String {
-    let Some((name, depth)) = TYPES.get(kind).zip(depth(kind)) else {
+pub fn preview(world: World<'_>, yard: Pos, name: &str, parts: &[[f64; 5]], except: i32) -> String {
+    let Some(depth) = depth(parts) else {
         return "Water site preview unavailable.".into();
     };
     let Some(api) = API.get() else {
@@ -292,12 +303,12 @@ pub fn preview(world: World<'_>, yard: Pos, kind: usize, except: i32) -> String 
     let occupied = observed_vessels(world, yard, except);
     let mut rejected = 0;
     let result = search(
-        kind,
+        parts,
         yard,
         COLUMN_BUDGET,
         |p, depth, clearance| water_column(world, p, depth, clearance, &[a, b, c]),
         |site| {
-            let blocked = known_overlap(kind, yard, site, &occupied);
+            let blocked = known_overlap(parts, yard, site, &occupied);
             rejected += usize::from(blocked);
             blocked
         },
@@ -317,11 +328,14 @@ pub fn preview(world: World<'_>, yard: Pos, kind: usize, except: i32) -> String 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dockyard::hull_parts;
 
     #[test]
     fn released_keel_depths_and_rotated_footprints() {
         assert_eq!(
-            (0..7).map(depth).collect::<Vec<_>>(),
+            (0..7)
+                .map(|kind| depth(hull_parts(kind)))
+                .collect::<Vec<_>>(),
             vec![
                 Some(1),
                 Some(2),
@@ -335,11 +349,16 @@ mod tests {
         let yard = Pos::default();
         let mut north = Vec::new();
         let mut east = Vec::new();
-        assert!(footprint(6, yard, Pos { z: -10, ..yard }, |p| {
-            north.push(p);
-            true
-        }));
-        assert!(footprint(6, yard, Pos { x: 10, ..yard }, |p| {
+        assert!(footprint(
+            hull_parts(6),
+            yard,
+            Pos { z: -10, ..yard },
+            |p| {
+                north.push(p);
+                true
+            }
+        ));
+        assert!(footprint(hull_parts(6), yard, Pos { x: 10, ..yard }, |p| {
             east.push(p);
             true
         }));
@@ -354,7 +373,7 @@ mod tests {
         let yard = Pos::default();
         assert_eq!(
             search(
-                0,
+                hull_parts(0),
                 yard,
                 4096,
                 |p, _, _| Some(p.y == 0 && p.x.abs() <= 12 && p.z.abs() <= 12),
@@ -364,7 +383,7 @@ mod tests {
         );
         assert_eq!(
             search(
-                6,
+                hull_parts(6),
                 yard,
                 30_000,
                 |p, d, _| Some(p.y == 0 && d <= 1),
@@ -375,7 +394,7 @@ mod tests {
         // A water surface with only two air blocks cannot fit even a cog.
         assert_eq!(
             search(
-                0,
+                hull_parts(0),
                 yard,
                 30_000,
                 |p, _, air| Some(p.y == 0 && air <= 2),
@@ -384,15 +403,21 @@ mod tests {
             Search::None
         );
         assert_eq!(
-            search(0, yard, 1, |_, _, _| Some(true), |_| false),
+            search(hull_parts(0), yard, 1, |_, _, _| Some(true), |_| false),
             Search::Incomplete
         );
         assert_eq!(
-            search(0, yard, 4096, |_, _, _| None, |_| false),
+            search(hull_parts(0), yard, 4096, |_, _, _| None, |_| false),
             Search::Incomplete
         );
         assert_eq!(
-            search(0, yard, 24_000, |_, _, _| Some(false), |_| false),
+            search(
+                hull_parts(0),
+                yard,
+                24_000,
+                |_, _, _| Some(false),
+                |_| false
+            ),
             Search::None
         );
     }
@@ -403,10 +428,11 @@ mod tests {
         let site = Pos { z: 10, ..yard };
         // A galleon's stern extends into the cog's footprint despite widely
         // separated centers. Turning the galleon makes the overlap disappear.
-        let long: Vec<_> = hull_boxes(6, [0.5, 1., 19.5], 0.).collect();
-        assert!(known_overlap(0, yard, site, &long));
-        let rotated: Vec<_> = hull_boxes(6, [0.5, 1., 19.5], std::f64::consts::FRAC_PI_2).collect();
-        assert!(!known_overlap(0, yard, site, &rotated));
+        let long: Vec<_> = hull_boxes(hull_parts(6), [0.5, 1., 19.5], 0.).collect();
+        assert!(known_overlap(hull_parts(0), yard, site, &long));
+        let rotated: Vec<_> =
+            hull_boxes(hull_parts(6), [0.5, 1., 19.5], std::f64::consts::FRAC_PI_2).collect();
+        assert!(!known_overlap(hull_parts(0), yard, site, &rotated));
         let unit = Bounds {
             min: [0.; 3],
             max: [1.; 3],
@@ -441,22 +467,22 @@ mod tests {
         };
         let mut skipped = 0;
         let result = search(
-            0,
+            hull_parts(0),
             yard,
             30_000,
             |p, _, _| Some(p.y == 0),
             |site| {
-                let blocked = known_overlap(0, yard, site, &[boat]);
+                let blocked = known_overlap(hull_parts(0), yard, site, &[boat]);
                 skipped += usize::from(blocked);
                 blocked
             },
         );
-        assert!(known_overlap(0, yard, first, &[boat]));
+        assert!(known_overlap(hull_parts(0), yard, first, &[boat]));
         assert!(skipped > 0);
         let Search::Found(site) = result else {
             panic!("open water should have another site")
         };
         assert_ne!(site, first);
-        assert!(!known_overlap(0, yard, site, &[boat]));
+        assert!(!known_overlap(hull_parts(0), yard, site, &[boat]));
     }
 }

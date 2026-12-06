@@ -2935,6 +2935,29 @@ using the entity identity and guarded NBT update; consumers must preserve that
 compound when saving their own fields. No host ABI table changes are needed.
 Providers needed by an addon register eagerly before worlds load.
 
+### Small Ships dockyard factories
+
+A Small Ships add-on with ID `example:longship` can publish
+`example:smallships_factory/longship` v1 during registration with
+`services::small_ships_factory::publish`. The static, size-prefixed table
+has one callback. It receives the selected bare wood ID and emits one JSON
+object at sink key zero. The callback is synchronous and side-effect-free.
+Returning false or supplying a missing, repeated or oversized result
+rejects the preview or build before any material is charged.
+
+Set `"factory": true` in the add-on's
+`data/example/smallships_hulls/longship.json` to use this service.
+Alternatively put the same object in the definition's `geometry` field.
+The object contains `carrier_width` and two arrays, `hull_parts` and
+`mast_parts`. Each part is `[fore, vertical, lateral, width, height]` in
+blocks. Its bottom is at the vertical offset and its square footprint is
+centered at the fore and lateral offsets. One or more hull parts and up to
+32 combined parts are allowed. The carrier width must be between 0.25 and
+4 blocks. The yard validates dimensions and keeps its existing base-hull
+fallback for definitions without a geometry or factory. Paid jobs and
+finished hulls save the geometry, so completing or reloading an admitted
+job does not depend on calling the factory again.
+
 Only explicit dependencies on native `.mmc`/other discovered mod IDs are supported;
 this is not a Java classloader, Java `ServiceLoader` or a binary interface for Rust
 trait objects. The table is synchronous and its callbacks must not unwind across C.

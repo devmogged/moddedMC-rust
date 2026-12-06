@@ -89,7 +89,7 @@ impl Motion {
         ship: &Ship,
         at: [f64; 3],
     ) -> Option<Step> {
-        let hull = placement::immersion_bounds(ship.kind, at, 0., HEIGHT)?;
+        let hull = placement::immersion_bounds(ship.physical_carrier_width(), at, 0., HEIGHT);
         let fluid = |pos| water(api, world, pos);
         let plane = |y| water_plane(hull, y, fluid);
         let top = hull.max[1] + EPSILON;
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn surface_contact_distinguishes_flowing_and_source_columns() {
-        let hull = placement::immersion_bounds(2, [0., 20.5, 0.], 0., HEIGHT).unwrap();
+        let hull = placement::immersion_bounds(3.5, [0., 20.5, 0.], 0., HEIGHT);
         let plane = water_plane(hull, 21.751, |pos| {
             Some(if pos.x == -1 {
                 Some((21.82, true))

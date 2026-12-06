@@ -172,8 +172,13 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   A datapack can override the recipe at data/<namespace>/dockyard_recipes/<path>.json.
   The yard sorts all hulls by price and checks each full ID against its
   whitelist. The paid job and finished actor retain the full add-on ID
-  across reloads. Add-ons use the selected base hull's geometry and mechanics.
-  Independent geometry and factory callbacks remain outstanding.
+  across reloads. Add-ons may supply independent hull and mast geometry and a
+  carrier width. A native add-on factory can supply the same geometry for a
+  selected wood. The yard previews and revalidates that footprint and saves
+  the validated geometry before charging materials. Collision, boarding,
+  ram mass, mast damage and dockyard reach use the saved geometry. The
+  chosen base hull still supplies movement, cargo, seats and gun mounts.
+  Live geometry and native factory integration checks remain pending.
   Dockyard block loot is already registered.
 - [x] Audit `SmallShipsConfig` and client state. Core sailing, wind, damage and
   dockyard quote settings are present. Stock displays and optional licensed

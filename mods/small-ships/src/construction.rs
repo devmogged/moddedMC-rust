@@ -1,5 +1,5 @@
 //! Released dockyard recipe costs and inventory quotes.
-use crate::ship::{TYPES, WOODS};
+use crate::ship::{HullGeometry, Ship, TYPES, WOODS};
 use moddedmc_api::{
     InterfaceUnavailable,
     entities::Entity,
@@ -75,6 +75,9 @@ impl Recipe {
 struct AddonDefinition {
     base_hull: String,
     fallback_recipe: Recipe,
+    geometry: Option<HullGeometry>,
+    #[serde(default)]
+    factory: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -93,6 +96,8 @@ impl HullChoice {
 struct AddonHull {
     hull: HullChoice,
     recipe: Recipe,
+    geometry: Option<HullGeometry>,
+    factory: bool,
 }
 
 const ADDON_HULLS: &str = "smallships_hulls";
@@ -135,16 +140,18 @@ fn parse_addon(path: &str, bytes: &[u8], known_item: impl Fn(&str) -> bool) -> O
         .strip_prefix("smallships:")
         .unwrap_or(&definition.base_hull);
     let kind = TYPES.iter().position(|name| *name == base)?;
-    definition
-        .fallback_recipe
-        .valid(known_item)
-        .then_some(AddonHull {
-            hull: HullChoice {
-                kind,
-                addon_id: Some(id),
-            },
-            recipe: definition.fallback_recipe,
-        })
+    (definition.fallback_recipe.valid(known_item)
+        && definition.geometry.as_ref().is_none_or(HullGeometry::valid)
+        && !(definition.factory && definition.geometry.is_some()))
+    .then_some(AddonHull {
+        hull: HullChoice {
+            kind,
+            addon_id: Some(id),
+        },
+        recipe: definition.fallback_recipe,
+        geometry: definition.geometry,
+        factory: definition.factory,
+    })
 }
 
 fn addons() -> Option<Vec<AddonHull>> {
@@ -202,6 +209,25 @@ pub(crate) fn addon_choice(id: &str) -> Option<HullChoice> {
         .into_iter()
         .find(|addon| addon.hull.addon_id.as_deref() == Some(id))
         .map(|addon| addon.hull)
+}
+
+/// Resolve a factory before the dockyard takes any materials. Completion uses
+/// the saved geometry so a reload cannot change the footprint of a paid job.
+pub(crate) fn ship_for_build(wood: usize, hull: &HullChoice) -> Option<Ship> {
+    let mut ship = Ship::new(wood, hull.kind, 0.)?;
+    if let Some(id) = &hull.addon_id {
+        let addon = addons()?.into_iter().find(|addon| addon.hull == *hull)?;
+        let geometry = if addon.factory {
+            let bytes = moddedmc_api::services::small_ships_factory::geometry(id, WOODS[wood])?;
+            Some(serde_json::from_slice::<HullGeometry>(&bytes).ok()?)
+        } else {
+            addon.geometry
+        };
+        ship.addon_id = Some(id.clone());
+        ship.geometry = geometry;
+        ship.sail_health = Some(ship.max_sail_hp());
+    }
+    ship.valid().then_some(ship)
 }
 
 pub(crate) fn buildable(hull: &HullChoice) -> bool {
