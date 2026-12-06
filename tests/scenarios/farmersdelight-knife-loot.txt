@@ -1,0 +1,67 @@
+# Knives yield straw, pastry slices and extra mob loot, with ordinary-tool controls.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content item farmersdelight:flint_knife
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 105 1025.5
+wait 2
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+await 10 Successfully filled 49 block
+cmd setblock 1025 104 1027 minecraft:farmland[moisture=7]
+cmd setblock 1027 104 1027 minecraft:farmland[moisture=7]
+cmd setblock 1025 105 1027 minecraft:wheat[age=7]
+cmd setblock 1027 105 1027 minecraft:wheat[age=6]
+cmd item replace entity tester hotbar.0 with farmersdelight:flint_knife
+await 6 Replaced a slot on tester with \[Flint Knife\]
+bot dig start 1025 105 1027 north
+wait 0.5
+bot dig finish
+await-cmd 6 Test passed && execute if block 1025 105 1027 minecraft:air
+cmd execute as @e[type=minecraft:item,x=1025.5,y=105,z=1027.5,distance=..3,nbt={Item:{id:"farmersdelight:straw"}}] run tp @s tester
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:straw 0
+bot dig start 1027 105 1027 north
+wait 0.5
+bot dig finish
+await-cmd 6 Test passed && execute if block 1027 105 1027 minecraft:air unless entity @e[type=minecraft:item,x=1027.5,y=105,z=1027.5,distance=..1.25,nbt={Item:{id:"farmersdelight:straw"}}]
+cmd setblock 1026 105 1027 minecraft:cake[bites=2]
+await-cmd 6 Test passed && execute if block 1026 105 1027 minecraft:cake[bites=2]
+bot dig start 1026 105 1027 north
+wait 1
+bot dig finish
+await-cmd 6 Test passed && execute if block 1026 105 1027 minecraft:air
+cmd execute as @e[type=minecraft:item,x=1026.5,y=105,z=1027.5,distance=..2,nbt={Item:{id:"farmersdelight:cake_slice"}}] run tp @s tester
+await-cmd 8 Found 5 matching item && clear tester farmersdelight:cake_slice 0
+cmd summon minecraft:hoglin 1025.5 105 1025.5 {Tags:["fd_knife_hoglin"],Health:1f,NoAI:1b,IsImmuneToZombification:1b}
+await 6 Summoned new Hoglin
+wait 1
+bot expect entity minecraft:hoglin near 1025.5 105 1025.5 within 1 count 1
+bot attack minecraft:hoglin 1025.5 105 1025.5
+await-cmd 8 Test passed && execute unless entity @e[tag=fd_knife_hoglin,type=minecraft:hoglin,nbt={Health:1f}]
+cmd execute as @e[type=minecraft:item,x=1025.5,y=105,z=1025.5,distance=..3,nbt={Item:{id:"farmersdelight:ham"}}] run tp @s tester
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:ham 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_sword
+await 6 Replaced a slot on tester with \[Iron Sword\]
+cmd summon minecraft:hoglin 1028.5 105 1025.5 {Tags:["fd_sword_hoglin"],Health:1f,NoAI:1b,IsImmuneToZombification:1b}
+await 6 Summoned new Hoglin
+wait 1
+bot expect entity minecraft:hoglin near 1028.5 105 1025.5 within 1 count 1
+bot attack minecraft:hoglin 1028.5 105 1025.5
+await-cmd 8 Test passed && execute unless entity @e[tag=fd_sword_hoglin] unless entity @e[type=minecraft:item,x=1028.5,y=105,z=1025.5,distance=..1,nbt={Item:{id:"farmersdelight:ham"}}]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:straw 0
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:ham 0
+await-cmd 8 Found 5 matching item && clear tester farmersdelight:cake_slice 0
+bot quit
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
