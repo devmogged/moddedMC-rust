@@ -2,6 +2,7 @@
 mod alligator_snapping_turtle;
 mod anteater;
 mod anthill;
+mod anthill_worldgen;
 mod bald_eagle;
 mod banana_slug;
 mod bison;
@@ -1219,6 +1220,7 @@ impl Mod for AlexsMobs {
         pack3::require()?;
         insects::require()?;
         anthill::require()?;
+        anthill_worldgen::require()?;
         feeder::require()?;
         jerboa::require()?;
         triops::require()?;
@@ -1449,6 +1451,7 @@ impl Mod for AlexsMobs {
         pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
         anthill::register(reg)?;
+        anthill_worldgen::register(reg)?;
         ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
         pack6m_blocks::register(reg)?;

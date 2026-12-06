@@ -12,7 +12,7 @@ use moddedmc_api::{
 };
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, OnceLock},
 };
 
 pub(super) const HILL: &str = "alexsmobs:leafcutter_anthill";
@@ -31,6 +31,7 @@ const NEIGHBORS: [[i32; 3]; 6] = [
 ];
 type HillSchedule = HashMap<&'static str, HashMap<Pos, i64>>;
 static HILLS: LazyLock<Mutex<HillSchedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HILL_STATES: OnceLock<[(u32, i32); 4]> = OnceLock::new();
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Occupant {
@@ -42,6 +43,31 @@ struct Occupant {
 struct Colony {
     #[serde(default)]
     occupants: Vec<Occupant>,
+}
+
+pub(super) fn hill_selector(occupants: i32) -> String {
+    format!("{HILL}[starting_ants={occupants}]")
+}
+
+fn initial_occupants(state: u32) -> Option<i32> {
+    let content = content::require().ok()?;
+    HILL_STATES
+        .get_or_init(|| {
+            [0, 3, 4, 5].map(|count| {
+                (
+                    content
+                        .state(&hill_selector(count))
+                        .unwrap_or(content::UNLOADED_STATE),
+                    count,
+                )
+            })
+        })
+        .iter()
+        .find_map(|&(id, count)| (id == state && id != content::UNLOADED_STATE).then_some(count))
+}
+
+pub(super) fn is_hill(state: u32) -> bool {
+    initial_occupants(state).is_some()
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
@@ -66,7 +92,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let content = content::require().map_err(missing)?;
     for (id, name, entity, hardness, states) in [
-        (HILL, "Leafcutter Anthill", HILL, 0.75, vec![String::new()]),
+        (
+            HILL,
+            "Leafcutter Anthill",
+            HILL,
+            0.75,
+            [0, 3, 4, 5]
+                .map(|count| format!("starting_ants={count}"))
+                .to_vec(),
+        ),
         (
             CHAMBER,
             "Leafcutter Ant Chamber",
@@ -234,6 +268,33 @@ fn open_exit(world: World<'_>, pos: Pos) -> bool {
         .is_some_and(|shape| shape.is_empty())
 }
 
+fn initialize_generated_colony(world: World<'_>, pos: Pos) -> Option<()> {
+    let snapshot = world.entity_snapshot(pos)?;
+    let count = initial_occupants(snapshot.state)?;
+    if count == 0 {
+        return Some(());
+    }
+    let hill = content::require().ok()?.state(HILL)?;
+    let now = world.game_time()?;
+    if fastnbt::from_bytes::<Colony>(&snapshot.nbt)
+        .map_or(true, |colony| colony.occupants.is_empty())
+    {
+        let colony = Colony {
+            occupants: (0..count)
+                .map(|index| Occupant {
+                    queen: index == 0,
+                    release: now.saturating_add((201 - super::random(599) as i64).max(0)),
+                })
+                .collect(),
+        };
+        let bytes = fastnbt::to_bytes(&colony).ok()?;
+        if !world.compare_entity(pos, &snapshot, &bytes) {
+            return None;
+        }
+    }
+    world.compare_state(pos, snapshot.state, hill).then_some(())
+}
+
 fn release(
     world: World<'_>,
     pos: Pos,
@@ -249,6 +310,7 @@ fn release(
         return None;
     };
     let hill = content.state(HILL)?;
+    initialize_generated_colony(world, pos)?;
     let mut snapshot = world.entity_snapshot(pos)?;
     if snapshot.state != hill {
         return None;
@@ -352,7 +414,7 @@ pub fn use_block(
     block: &str,
 ) -> Option<BlockUseResult> {
     let content = content::require().ok()?;
-    if block == HILL {
+    if block.split('[').next() == Some(HILL) {
         let item = click
             .stack
             .read()
@@ -461,19 +523,13 @@ pub fn random_tick(world: World<'_>, pos: Pos, state: u32) {
 }
 
 pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
-    let (Some(dimension), Some(hill), Some(game_time)) = (
-        world.dimension_id(),
-        content::require()
-            .ok()
-            .and_then(|content| content.state(HILL)),
-        world.game_time(),
-    ) else {
+    let (Some(dimension), Some(game_time)) = (world.dimension_id(), world.game_time()) else {
         return;
     };
     let mut index = HILLS.lock().unwrap_or_else(|error| error.into_inner());
     let due = index.entry(dimension).or_default();
     for event in events {
-        if event.reason != content::UNLOADED && event.state == hill {
+        if event.reason != content::UNLOADED && is_hill(event.state) {
             due.entry(event.position).or_insert(game_time);
         } else {
             due.remove(&event.position);
@@ -488,6 +544,9 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         .collect();
     drop(index);
     for pos in ready {
+        if initialize_generated_colony(world, pos).is_none() {
+            continue;
+        }
         let colony = world
             .entity(pos)
             .and_then(|bytes| fastnbt::from_bytes::<Colony>(&bytes).ok())

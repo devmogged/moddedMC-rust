@@ -180,7 +180,7 @@ fn land(
     entity: moddedmc_api::entities::Entity<'_>,
     distance: f64,
 ) {
-    if content::require().is_ok_and(|content| content.state(super::anthill::HILL) == Some(state)) {
+    if super::anthill::is_hill(state) {
         super::anthill::land(world, pos, state, entity, distance);
     } else {
         super::caiman::land_on_egg(world, pos, state, entity, distance);

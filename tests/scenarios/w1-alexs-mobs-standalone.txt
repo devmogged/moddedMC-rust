@@ -1,0 +1,6 @@
+# Register the port from one drop-in package with no other mods installed.
+mods target\mods\alexs-mobs.mmc
+start
+await 5 moddedmc: registered command /alexsmobs \(alexs-mobs\)
+reject (?i)failed to register|panicked
+stop
