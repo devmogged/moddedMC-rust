@@ -19,6 +19,24 @@ spawn-predicate metadata. Fractured Apostle *does* have original drops
 (0–2 Books and 0–4 Paper); previous contradictory notes were corrected.
 The original JAR and extracted Java stay in ignored local cache.
 
+## Soul Candle
+
+The 2.2.4 NeoForge release's `ModBlocks`, `SoulCandleBlock` and
+`AbstractSoulCandleBlock` bytecode define a plain block item, 16 block states,
+candle material, center support for placement, and light level three per lit
+candle. The port uses the released recipe, loot and candle tag. The four-candle
+block drops one item. Count, waterlogging and lit status live in block state.
+The scenario exercises survival crafting, stacking, flint and steel, bucket
+extinguishing, wet ignition refusal, loot and a graceful restart.
+
+The landed `minecraft:candles` hook also extinguishes by empty hand and wind
+charge. The released class defines the legacy `use` signature while NeoForge
+1.21.1 dispatches through `useItemOn` and `useWithoutItem`. The released class
+also inherits its explosion handling from `Block`. Matching those two cases
+requires independent controls in the candle hook. The cyan candle models are
+vanilla baselines. The release's blue flame, wick smoke placement and ambient
+sound use client animation ticks and remain outside this slice.
+
 ## Generic natural spawning required in host/Pumpkin
 
 Both NeoForge modifiers are already packaged under

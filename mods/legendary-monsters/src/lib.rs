@@ -176,6 +176,7 @@ impl Mod for LegendaryMonsters {
         equipment::start()?;
         let content = moddedmc_api::content::require()?;
         content.require_block_material()?;
+        content.require_block_entityless()?;
         content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
         content.require_extension(moddedmc_api::content::WorldExtension::GameTime)?;
         content.require_extension(moddedmc_api::content::WorldExtension::CollisionShape)?;

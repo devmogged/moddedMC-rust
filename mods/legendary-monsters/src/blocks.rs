@@ -2,7 +2,7 @@
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, Content, Placement, State},
+    content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
 };
 
 // These are RotatedPillarBlock constructors in the released ModBlocks bytecode,
@@ -283,6 +283,81 @@ fn register_stairs_and_walls(
     Ok(())
 }
 
+fn register_soul_candle(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    const ID: &str = "legendary_monsters:soul_candle";
+    // Released SoulCandleBlock uses taller bounds than the vanilla candle.
+    let layouts = [
+        (
+            "one_candle",
+            ShapeBox {
+                min: [6, 0, 6],
+                max: [10, 10, 10],
+            },
+        ),
+        (
+            "two_candles",
+            ShapeBox {
+                min: [3, 0, 6],
+                max: [13, 10, 10],
+            },
+        ),
+        (
+            "three_candles",
+            ShapeBox {
+                min: [3, 0, 3],
+                max: [13, 10, 13],
+            },
+        ),
+        (
+            "four_candles",
+            ShapeBox {
+                min: [3, 0, 3],
+                max: [13, 10, 13],
+            },
+        ),
+    ];
+    let mut variants = Vec::with_capacity(16);
+    for (index, (model, shape)) in layouts.into_iter().enumerate() {
+        let candles = index + 1;
+        for (lit, suffix) in [(false, ""), (true, "_lit")] {
+            for waterlogged in [false, true] {
+                let properties = format!("candles={candles},lit={lit},waterlogged={waterlogged}");
+                let physical = format!("minecraft:candle[{properties}]");
+                let model = format!("minecraft:block/cyan_candle_{model}{suffix}");
+                variants.push((properties, physical, model, shape));
+            }
+        }
+    }
+    let states: Vec<_> = variants
+        .iter()
+        .map(|(properties, physical, model, shape)| State {
+            properties,
+            physical,
+            model,
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0., 0., 0., 1.],
+            shape: std::slice::from_ref(shape),
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: ID,
+            display_name: "Soul Candle",
+            entity: "",
+            item_model: "minecraft:item/cyan_candle",
+            states: &states,
+        },
+        None,
+    )?;
+    content.set_block_entityless(registry, ID)
+}
+
 pub fn register(
     content: Content,
     physics: BlockPhysics,
@@ -519,7 +594,8 @@ pub fn register(
         )?;
     }
     register_slabs(content, physics, registry)?;
-    register_stairs_and_walls(content, physics, registry)
+    register_stairs_and_walls(content, physics, registry)?;
+    register_soul_candle(content, registry)
 }
 
 #[cfg(test)]
