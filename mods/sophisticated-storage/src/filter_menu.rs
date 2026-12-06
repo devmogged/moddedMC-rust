@@ -12,7 +12,7 @@ use crate::{
     filters, hopper_menu, hopper_upgrades,
     inventory::{Compound, decode_stack},
     limited::Direction,
-    open_view,
+    magnets, open_view,
     pages::{Page, control_stack},
     stack_upgrades, voiding,
 };
@@ -34,7 +34,7 @@ const DURABILITY: usize = 44;
 const TAG_MODE: usize = 16;
 const NEXT_TAG_PAGE: usize = 17;
 const GUI: usize = 45;
-const PAGE_STRIDE: u64 = 1024;
+const PAGE_STRIDE: u64 = 2048;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Kind {
@@ -42,6 +42,7 @@ enum Kind {
     Compacting,
     Hopper,
     Void,
+    Magnet,
 }
 
 impl Kind {
@@ -51,6 +52,7 @@ impl Kind {
             1 => Some(Self::Compacting),
             2 => Some(Self::Hopper),
             3 => Some(Self::Void),
+            4 => Some(Self::Magnet),
             _ => None,
         }
     }
@@ -89,7 +91,7 @@ impl Editor {
 
     fn slots(self) -> usize {
         SLOTS
-            + if matches!(self.kind, Kind::Compacting | Kind::Void) {
+            + if matches!(self.kind, Kind::Compacting | Kind::Void | Kind::Magnet) {
                 9
             } else {
                 0
@@ -177,6 +179,7 @@ fn kind(stack: Option<&Compound>) -> Kind {
         Some(id) if compacting::label(id).is_some() => Kind::Compacting,
         Some(id) if hopper_upgrades::kind(id).is_some() => Kind::Hopper,
         Some(id) if voiding::label(id).is_some() => Kind::Void,
+        Some(id) if magnets::label(id).is_some() => Kind::Magnet,
         _ => Kind::Filter,
     }
 }
@@ -220,7 +223,11 @@ fn open(
     let count = capacity(upgrade).unwrap_or(0);
     let title = upgrade
         .and_then(filters::item_id)
-        .and_then(|id| compacting::label(id).or_else(|| voiding::label(id)))
+        .and_then(|id| {
+            compacting::label(id)
+                .or_else(|| voiding::label(id))
+                .or_else(|| magnets::label(id))
+        })
         .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
         .unwrap_or(if count > 9 {
             "Advanced Filter Upgrade"
@@ -360,6 +367,16 @@ fn render(
                 "Void During Inventory Clicks"
             } else {
                 "Void During Automation"
+            },
+        )?;
+    } else if editor.kind == Kind::Magnet {
+        button(
+            GUI,
+            "minecraft:hopper",
+            if settings.get(magnets::PICKUP_ITEMS) == Some(&Value::Byte(0)) {
+                "Item Pickup Disabled"
+            } else {
+                "Item Pickup Enabled"
             },
         )?;
     } else {
@@ -580,6 +597,9 @@ pub(crate) fn action(
     if hopper.is_some() {
         hopper_upgrades::changed(world, container.position);
     }
+    if editor.kind == Kind::Magnet {
+        magnets::changed(world, container.position);
+    }
     Some(())
 }
 
@@ -609,19 +629,16 @@ fn change(
             return Some(());
         }
         MODE => {
+            let content_filter = matches!(editor.kind, Kind::Filter | Kind::Magnet);
             let storage = filters::flag(settings, "filter_by_storage");
             let allow = filters::flag(settings, "is_allow_list");
             settings.insert(
                 "filter_by_storage".into(),
-                value(editor.kind == Kind::Filter && !allow && !storage),
+                value(content_filter && !allow && !storage),
             );
             settings.insert(
                 "is_allow_list".into(),
-                value(if editor.kind == Kind::Filter {
-                    storage
-                } else {
-                    !allow
-                }),
+                value(if content_filter { storage } else { !allow }),
             );
             return Some(());
         }
@@ -651,7 +668,11 @@ fn change(
             voiding::WORK_IN_GUI,
             value(!filters::flag(settings, voiding::WORK_IN_GUI)),
         ),
-        DIRECTION => (
+        GUI if editor.kind == Kind::Magnet => (
+            magnets::PICKUP_ITEMS,
+            value(settings.get(magnets::PICKUP_ITEMS) == Some(&Value::Byte(0))),
+        ),
+        DIRECTION if editor.kind == Kind::Filter => (
             "direction",
             Value::String(
                 match mode {

@@ -4691,6 +4691,8 @@ pub struct ResourcesV1 {
     pub read_stack: unsafe extern "C" fn(id: Str, generation: u64, out: Sink) -> bool,
     /// Exclude an item from this mod's packaged recipes, item tags and loot entries.
     pub disable_pack_item: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Exclude one namespaced file from this mod's packaged datapack.
+    pub disable_pack_resource: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 pub const CONTAINERS: &str = "moddedmc:containers";
