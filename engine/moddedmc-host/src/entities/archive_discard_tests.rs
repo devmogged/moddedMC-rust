@@ -220,8 +220,7 @@ async fn crash_after_discard_or_publication(
             Str::new(&claim),
         )
     });
-    let plan = |record: &[u8]| {
-        let record = content::read_nbt(record).unwrap();
+    let plan = |record: NbtCompound| {
         assert_eq!(record.get_uuid("UUID"), Some(CART));
         assert!(record.get("Passengers").is_none());
         assert_eq!(
@@ -242,7 +241,7 @@ async fn crash_after_discard_or_publication(
         })
     };
     tokio::time::timeout(Duration::from_secs(5), async {
-        while journal_discard(world, cart.get_entity(), 1, Some(&claim), plan).is_none() {
+        while journal_discard(world, cart.get_entity(), Some((1, Some(&claim))), plan).is_none() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })

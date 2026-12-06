@@ -2594,6 +2594,10 @@ Version 2 preserves the v1 prefix and adds `discard` at byte 16 (24-byte
 table; SDK `block_output::require_archive_discard()`). Its synchronous
 planner receives the exact saved root entity NBT and returns a replacement
 archive plus up to 64 exact stacks, emitted at sink keys 0 and 1..N.
+The actor drop extension appends `discard_actor` at byte 24. Use
+`block_output::require_actor_discard_drop()` and run `discard` on the serial
+world tick. The root's exact native payload is compared before journaled
+removal and publication of one saved item stack, using its current position.
 The serial world tick must own a live, uniquely indexed root without
 passengers. The host journals the archive change, root removal and deferred
 drop records together; outputs cannot publish before source retirement.

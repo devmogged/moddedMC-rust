@@ -10,7 +10,7 @@ pub mod siege_table;
 mod vehicle_interactions;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Mutex, MutexGuard, OnceLock},
 };
 
@@ -22,7 +22,7 @@ use moddedmc_api::{
         PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, UNLOADED_STATE,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
-    block_output::{self, ArchiveDiscard, PositionedBlockOutput},
+    block_output::{self, ActorDiscardDrop, ArchiveDiscard, PositionedBlockOutput},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
     effects::{self, Effects, ParticleOption},
     entities::{self, Entities, EntitiesExtension, Entity},
@@ -73,6 +73,8 @@ static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 // every archive write and through a launch's read, preflush and publication.
 static MACHINE_CACHE: Mutex<BTreeMap<String, MachineRecord>> = Mutex::new(BTreeMap::new());
 static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new();
+type PendingBoltDrops = BTreeMap<String, BTreeSet<[u8; 16]>>;
+static BOLT_DROPS: Mutex<PendingBoltDrops> = Mutex::new(BTreeMap::new());
 
 #[derive(Clone, Copy)]
 struct Apis {
@@ -101,6 +103,7 @@ struct Apis {
     cart_menus: Managed,
     table_transactions: moddedmc_api::player_transactions::Transactions,
     bolt_pickup: moddedmc_api::player_transactions::DurableGive,
+    bolt_drop: ActorDiscardDrop,
     lifecycle: Lifecycle,
     text: TextLocalization,
 }
@@ -269,6 +272,7 @@ impl Mod for SiegeWeapons {
             cart_menus,
             table_transactions: moddedmc_api::player_transactions::require()?,
             bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
+            bolt_drop: block_output::require_actor_discard_drop()?,
             lifecycle: lifecycle::require()?.require_config_reload()?,
             text: text_localization::require()?,
         });
@@ -434,7 +438,52 @@ impl Mod for SiegeWeapons {
 
 fn tick_content(world: World<'_>, tick: u64, events: &[content::ContentEvent]) {
     cart_inventory::discard_pending(world);
+    drop_pending_bolts(world);
     siege_table::tick(world, tick, events);
+}
+
+fn queue_bolt_drop(world: World<'_>, uuid: [u8; 16]) {
+    if let (Some(dimension), Ok(mut queued)) = (world.dimension_id(), BOLT_DROPS.lock()) {
+        queued.entry(dimension.into()).or_default().insert(uuid);
+    }
+}
+
+fn drop_pending_bolts(world: World<'_>) {
+    let (Some(runtime), Some(dimension)) = (RUNTIME.get(), world.dimension_id()) else {
+        return;
+    };
+    let queued = BOLT_DROPS
+        .lock()
+        .ok()
+        .and_then(|mut queued| queued.remove(dimension));
+    let Some(queued) = queued else {
+        return;
+    };
+    let Some(stack) = bolt_stack() else {
+        return;
+    };
+    for uuid in queued {
+        let Some(id) = runtime.apis.mobs.by_uuid(world, &uuid) else {
+            continue;
+        };
+        runtime.apis.entities.with_entity(world, id, |actor| {
+            if runtime.apis.mobs.uuid(actor) != Some(uuid) {
+                return;
+            }
+            let Some(payload) = runtime.apis.actors.data(actor) else {
+                return;
+            };
+            if let Ok(ActorData::Projectile(projectile)) = serde_json::from_slice(&payload)
+                && projectile.validate()
+                && projectile.drop_pending
+            {
+                let _ = runtime
+                    .apis
+                    .bolt_drop
+                    .discard(world, actor, &payload, &stack);
+            }
+        });
+    }
 }
 
 fn on_actor(event: Event<'_>) -> bool {
@@ -772,6 +821,11 @@ fn on_actor(event: Event<'_>) -> bool {
                 ActorData::Projectile(mut projectile) => {
                     if !projectile.validate() || projectile.recovered {
                         event.actor.entity.discard();
+                        return true;
+                    }
+                    if projectile.drop_pending {
+                        queue_bolt_drop(event.world, event.actor.uuid);
+                        clear_visuals(runtime, event.world, event.actor.uuid);
                         return true;
                     }
                     if event.phase == Phase::Loaded {
@@ -2014,15 +2068,18 @@ fn tick_projectile(
         }
         if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
             if !projectile.bounce(previous, incoming, fraction) {
-                if projectile.allows_pickup()
-                    && let Some(stack) = bolt_stack()
-                {
-                    let _ = runtime
-                        .apis
-                        .stacks
-                        .spawn(world, projectile.position, [0.0; 3], &stack);
+                if projectile.allows_pickup() {
+                    projectile.drop_pending = true;
+                    if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone()))
+                        && actor.set_data(&data)
+                    {
+                        actor.entity.set_position(projectile.position);
+                        clear_visuals(runtime, world, actor.uuid);
+                        queue_bolt_drop(world, actor.uuid);
+                    }
+                } else {
+                    actor.entity.discard();
                 }
-                actor.entity.discard();
                 return false;
             }
             actor.entity.set_position(projectile.position);

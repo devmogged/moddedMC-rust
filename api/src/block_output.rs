@@ -90,6 +90,36 @@ pub fn require_archive_drops() -> Result<ArchiveDrops, InterfaceUnavailable> {
 #[derive(Clone, Copy)]
 pub struct ArchiveDiscard(&'static abi::ArchiveDropsV2);
 
+#[derive(Clone, Copy)]
+pub struct ActorDiscardDrop(&'static abi::ArchiveDropsV2Actor);
+
+pub fn require_actor_discard_drop() -> Result<ActorDiscardDrop, InterfaceUnavailable> {
+    // SAFETY: require the complete append-only table with the actor drop operation.
+    unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 2) }.map(ActorDiscardDrop)
+}
+
+impl ActorDiscardDrop {
+    /// During the serial world tick, remove the root actor with this exact
+    /// payload and publish the supplied saved stack from the same decision.
+    pub fn discard(
+        self,
+        world: World<'_>,
+        actor: crate::entities::Entity<'_>,
+        expected: &[u8],
+        stack: &[u8],
+    ) -> bool {
+        // SAFETY: the handles and both byte slices are borrowed for the call.
+        unsafe {
+            (self.0.discard_actor)(
+                world.raw(),
+                actor.raw(),
+                abi::Str::new(expected),
+                abi::Str::new(stack),
+            )
+        }
+    }
+}
+
 pub fn require_archive_discard() -> Result<ArchiveDiscard, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:archive_drops v2.
     unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 2) }.map(ArchiveDiscard)

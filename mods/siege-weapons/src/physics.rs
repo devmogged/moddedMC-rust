@@ -970,6 +970,8 @@ pub struct Projectile {
     pub recovered: bool,
     #[serde(default)]
     bolt_spent: bool,
+    #[serde(default)]
+    pub drop_pending: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ignition: Option<PendingIgnition>,
 }
@@ -1036,6 +1038,7 @@ impl Projectile {
             embedded: None,
             recovered: false,
             bolt_spent: false,
+            drop_pending: false,
             ignition: None,
         };
         projectile.validate().then_some(projectile)
@@ -1113,6 +1116,11 @@ impl Projectile {
             && self.hit_entities.len() <= 64
             && (!self.recovered || self.embedded.is_some())
             && (!self.bolt_spent || self.ammunition == Ammunition::BallistaBolt)
+            && (!self.drop_pending
+                || (self.allows_pickup()
+                    && self.embedded.is_none()
+                    && !self.fresh_launch
+                    && self.velocity.iter().map(|v| v * v).sum::<f64>() < 1e-7))
             && self.ignition.as_ref().is_none_or(|ignition| {
                 self.ammunition == Ammunition::FirePot
                     && self.fire_radius > 8
@@ -1516,6 +1524,9 @@ mod tests {
         assert!(restored.advance(false));
         assert!(restored.position[0] < bolt.position[0]);
         assert!(!restored.bounce([0.0; 3], [0.0001, 0.0, 0.0], 0.0));
+        restored.drop_pending = true;
+        let pending = Projectile::decode(&restored.encode().unwrap()).unwrap();
+        assert!(pending.drop_pending);
     }
 
     #[test]

@@ -5209,6 +5209,13 @@ pub struct ArchiveDropsV2 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct ArchiveDropsV2Actor {
+    pub base: ArchiveDropsV2,
+    /// Remove a saved native root actor and queue one exact item stack.
+    pub discard_actor: unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn archive_drops_v1_layout() {
@@ -5219,6 +5226,7 @@ fn archive_drops_v1_layout() {
     assert_eq!(size_of::<ArchiveDropsV1>(), 16);
     assert_eq!(std::mem::offset_of!(ArchiveDropsV2, discard), 16);
     assert_eq!(size_of::<ArchiveDropsV2>(), 24);
+    assert_eq!(std::mem::offset_of!(ArchiveDropsV2Actor, discard_actor), 24);
 }
 
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";

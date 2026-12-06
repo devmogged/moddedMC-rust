@@ -31,6 +31,22 @@ const PHYSICS_KEY: &str = "native_actor_physics";
 const DATA_KEY: &str = "native_actor_data";
 const TYPE_KEY: &str = "native_actor_type";
 
+pub fn checkpoint_matches(record: &NbtCompound, payload: &[u8]) -> bool {
+    let Some(data) = record
+        .get_compound("data")
+        .and_then(|data| data.get_compound(DATA_NAMESPACE))
+    else {
+        return false;
+    };
+    matches!(data.get(OWNER_KEY), Some(NbtTag::String(_)))
+        && data.get_byte_array(DATA_KEY).is_some_and(|saved| {
+            saved
+                .iter()
+                .map(|byte| byte.cast_unsigned())
+                .eq(payload.iter().copied())
+        })
+}
+
 #[derive(Clone)]
 struct Kind {
     id: u64,
