@@ -297,6 +297,9 @@ impl ContentHandler {
                     return stack;
                 };
                 let bytes = Nbt::from(saved).write_canonical();
+                if bytes.len() > abi::MAX_STACK_BYTES {
+                    return stack;
+                }
                 // SAFETY: the world and saved stack are borrowed for this synchronous call.
                 let accepted = dispatch_content(|| unsafe {
                     insert(
