@@ -70,21 +70,33 @@ pub(super) fn live_session(
     tier: u8,
     cell: Session,
 ) -> bool {
-    let Some(dimension) = world.dimension_id() else {
-        return false;
-    };
-    let Some(observed) = world.entity_snapshot(cell.pos()) else {
-        return false;
+    live_carrier_snapshot(world, store, id, tier, cell.position).is_some_and(|observed| {
+        observed.state == cell.state && observed.incarnation == cell.incarnation
+    })
+}
+
+pub(super) fn live_carrier_snapshot(
+    world: World<'_>,
+    store: &Store,
+    id: u64,
+    tier: u8,
+    position: [i32; 3],
+) -> Option<EntitySnapshot> {
+    let dimension = world.dimension_id()?;
+    let [x, y, z] = position;
+    let observed = world.entity_snapshot(Pos { x, y, z })?;
+    let cell = Session {
+        position,
+        state: observed.state,
+        incarnation: observed.incarnation,
     };
     if !session_matches(store, dimension, id, tier, cell, &observed) {
-        return false;
+        return None;
     }
-    let Some(content) = content::require().ok() else {
-        return false;
-    };
+    let content = content::require().ok()?;
     let p = &store.placed[&id];
-    state_selector(tier, p.facing, p.waterlogged).and_then(|selector| content.state(&selector))
-        == Some(cell.state)
+    (content.state(&state_selector(tier, p.facing, p.waterlogged)?) == Some(cell.state))
+        .then_some(observed)
 }
 
 /// Reap closed, disconnected, out-of-reach and unloaded views without holding
@@ -1011,6 +1023,19 @@ mod tests {
             &observed
         ));
         observed.state = cell.state;
+        let valid_nbt = std::mem::take(&mut observed.nbt);
+        let mut replacement = placed.clone();
+        replacement.stack = with_new_identity(&raw, 18).unwrap();
+        observed.nbt = fastnbt::to_bytes(&entity_fields(&replacement)).unwrap();
+        assert!(!session_matches(
+            &store,
+            &placed.dimension,
+            17,
+            0,
+            cell,
+            &observed
+        ));
+        observed.nbt = valid_nbt;
         let mut store = store;
         assert_eq!(store.plan_break(&placed), Some(placed.stack.clone()));
         assert_eq!(store.plan_break(&placed), None);

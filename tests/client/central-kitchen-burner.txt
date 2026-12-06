@@ -1,0 +1,47 @@
+# A cold blaze burner leaves rice raw. Passive heat cooks it in the same pot.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 create:blaze_burner[blaze=none,facing=north]
+cmd setblock 0 101 0 farmersdelight:cooking_pot[facing=north,support=tray,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client look_at {"pos":[0.5,101.4,0.5]}
+cmd item replace entity TestClient hotbar.1 with farmersdelight:rice
+cmd item replace entity TestClient hotbar.2 with minecraft:bowl
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Cooking Pot"}
+client-step 8 wait_ticks {"ticks":6}
+client-step 4 slot_click {"slot":46,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":8}
+cmd data get block 0 101 0 Inventory.Items[{Slot:0L}].id
+expect block data: "farmersdelight:rice"$
+client-step 120 wait_ticks {"ticks":110,"timeout_ms":45000}
+cmd data get block 0 101 0 Inventory.Items[{Slot:0L}].id
+expect block data: "farmersdelight:rice"$
+client screenshot {"name":"central-kitchen-cold-burner"}
+cmd setblock 0 100 0 create:blaze_burner[blaze=smouldering,facing=north]
+client-step 35 wait_ticks {"ticks":30}
+client screenshot {"name":"central-kitchen-pot-heating"}
+client-step 110 wait_ticks {"ticks":100,"timeout_ms":45000}
+cmd data get block 0 101 0 Inventory.Items[{Slot:6L}].id
+expect block data: "farmersdelight:cooked_rice"$
+client-step 4 slot_click {"slot":47,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/8/count","equals":1}
+cmd data get block 0 101 0 Inventory.Items[{Slot:8L}].id
+expect block data: "farmersdelight:cooked_rice"$
+client screenshot {"name":"central-kitchen-pot-served"}
+client close_screen
+client assert_no_render_errors
+stop

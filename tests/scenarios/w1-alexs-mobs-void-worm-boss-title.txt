@@ -1,0 +1,24 @@
+# Void Worm boss-bar title follows the head's custom name (EntityVoidWorm.java:220-227).
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 185 1025.5
+cmd forceload add 1025 1025
+cmd setblock 1025 184 1027 minecraft:stone
+await-cmd 15 Test passed && execute if block 1025 184 1027 minecraft:stone
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_void_worm
+bot hotbar 0
+wait 1
+bot use 1025 184 1027 up
+await 20 \[bot\] boss bar add: .*Void Worm
+cmd tag @e[type=minecraft:phantom,nbt={data:{moddedmc:{mob:"alexsmobs:void_worm"}}},limit=1] add void_worm_title_probe
+cmd data merge entity @e[tag=void_worm_title_probe,limit=1] {CustomName:"Named Worm"}
+await 15 \[bot\] boss bar title: .*Named Worm
+cmd data remove entity @e[tag=void_worm_title_probe,limit=1] CustomName
+await 15 \[bot\] boss bar title: .*Void Worm
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
