@@ -1,6 +1,6 @@
 use std::{
     borrow::Cow,
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
     fmt::Write as _,
     fs::{self, File},
     io::{self, Cursor, Read, Write},
@@ -1001,13 +1001,32 @@ type CarrierVariants = BTreeMap<&'static str, BTreeMap<String, Value>>;
 type ShapeBoxes = Vec<[f64; 6]>;
 const FULL_CARRIER_BOX: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
 
+#[derive(Debug, PartialEq, serde::Serialize)]
+struct ExplicitCarrierShape {
+    collision: ShapeBoxes,
+    outline: ShapeBoxes,
+}
+
 #[derive(Default)]
 struct CarrierShapeCatalog {
     candidates: BTreeMap<u16, Option<ShapeBoxes>>,
     partial: BTreeSet<u16>,
+    explicit: BTreeMap<u16, Option<ExplicitCarrierShape>>,
 }
 
 impl CarrierShapeCatalog {
+    fn record_explicit(&mut self, carrier: u16, shape: Option<ExplicitCarrierShape>) {
+        match self.explicit.entry(carrier) {
+            Entry::Vacant(entry) => {
+                entry.insert(shape);
+            }
+            Entry::Occupied(mut entry) if *entry.get() != shape => {
+                entry.insert(None);
+            }
+            Entry::Occupied(_) => {}
+        }
+    }
+
     fn record(&mut self, carrier: u16, boxes: ShapeBoxes) {
         let shape = (!boxes.is_empty() && !boxes.contains(&FULL_CARRIER_BOX)).then_some(boxes);
         if shape.is_some() {
@@ -2500,21 +2519,39 @@ impl Pack {
                     liquids.push(entry.carrier.as_u16());
                     continue;
                 }
-                shapes.record(
-                    entry.carrier.as_u16(),
-                    entry
-                        .shape
+                let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
+                    shape
                         .iter()
                         .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-                        .collect(),
-                );
+                        .collect::<ShapeBoxes>()
+                };
+                let collision = boxes(&entry.shape);
+                let explicit = entry
+                    .outline_shape
+                    .as_ref()
+                    .map(|outline| ExplicitCarrierShape {
+                        collision: collision.clone(),
+                        outline: boxes(outline),
+                    });
+                shapes.record_explicit(entry.carrier.as_u16(), explicit);
+                shapes.record(entry.carrier.as_u16(), collision);
             }
         }
+        let explicit: BTreeMap<_, _> = std::mem::take(&mut shapes.explicit)
+            .into_iter()
+            .filter_map(|(id, shape)| shape.map(|shape| (id, shape)))
+            .collect();
         let shapes = shapes.finish();
         if !shapes.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/carrier_shapes.json",
                 &serde_json::to_value(shapes)?,
+            )?;
+        }
+        if !explicit.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/carrier_explicit_shapes.json",
+                &serde_json::to_value(explicit)?,
             )?;
         }
         if !liquids.is_empty() {
@@ -3179,7 +3216,10 @@ mod face_uv_tests {
 
 #[cfg(test)]
 mod stock_carrier_model_tests {
-    use super::{Block, CarrierShapeCatalog, FULL_CARRIER_BOX, block_variant, stock_carrier_model};
+    use super::{
+        Block, CarrierShapeCatalog, ExplicitCarrierShape, FULL_CARRIER_BOX, block_variant,
+        stock_carrier_model,
+    };
     use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
 
     #[test]
@@ -3216,6 +3256,27 @@ mod stock_carrier_model_tests {
                 assert_eq!(actual["y"], y);
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_carriers_keep_empty_collision_and_a_separate_outline() -> serde_json::Result<()> {
+        let thin = [0.0, 0.0, 0.0, 1.0, 0.0625, 1.0];
+        let carpet = || ExplicitCarrierShape {
+            collision: Vec::new(),
+            outline: vec![thin],
+        };
+        let mut catalog = CarrierShapeCatalog::default();
+        catalog.record_explicit(1, Some(carpet()));
+        catalog.record_explicit(1, Some(carpet()));
+        catalog.record_explicit(2, Some(carpet()));
+        catalog.record_explicit(2, None);
+        catalog.record_explicit(2, Some(carpet()));
+        assert_eq!(
+            serde_json::to_value(&catalog.explicit[&1])?,
+            serde_json::json!({ "collision": [], "outline": [thin] })
+        );
+        assert_eq!(catalog.explicit[&2], None);
         Ok(())
     }
 
