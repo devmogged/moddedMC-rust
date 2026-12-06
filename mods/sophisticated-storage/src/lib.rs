@@ -15,6 +15,7 @@ mod shulkers;
 mod stack_upgrades;
 mod storage_io;
 mod storage_tool;
+mod tanks;
 mod tape_visual;
 mod tiers;
 mod wood;
@@ -89,6 +90,7 @@ impl Mod for SophisticatedStorage {
         controller::require(content)?;
         links::require(interaction)?;
         storage_tool::require()?;
+        tanks::require()?;
         let _ = API.set(Interfaces {
             content,
             interaction,
@@ -102,6 +104,7 @@ impl Mod for SophisticatedStorage {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(api.content, registry)?;
         controller::register(api.content, registry)?;
+        tanks::register(api.content, registry)?;
         storage_io::register(api.content, registry)?;
         links::register(api.content, api.interaction, registry)?;
         storage_tool::register(registry)?;
@@ -118,8 +121,9 @@ impl Mod for SophisticatedStorage {
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
         let blocks: Vec<_> = blocks::STORAGE.iter().map(|storage| storage.id).collect();
+        let comparator_blocks: Vec<_> = blocks.iter().copied().chain(tanks::ids()).collect();
         api.content
-            .on_comparator_output(registry, &blocks, comparator)?;
+            .on_comparator_output(registry, &comparator_blocks, comparator)?;
         api.content.on_replaced(registry, drop_contents)?;
         api.content.on_tick(registry, tick)?;
         automation::register(registry, &blocks)?;
@@ -150,6 +154,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
     lock_visual::tick(world, events);
+    tanks::tick(world, events);
     for event in events {
         if event.reason != content::UNLOADED {
             shulkers::restore_color(world, event);
@@ -251,7 +256,7 @@ impl View {
 
 fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(storage) = storage(event.state) else {
-        return controller::use_block(event);
+        return tanks::use_block(event).unwrap_or_else(|| controller::use_block(event));
     };
     if !event.main_hand && !storage.is_limited() {
         return BlockUseResult::Pass;
@@ -434,9 +439,11 @@ fn change_inventory(mut event: ManagedChange<'_>) {
 }
 
 fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
+    let Some(storage) = storage(state) else {
+        return tanks::comparator(world, pos, state);
+    };
     let filled = || {
         let api = API.get()?;
-        let storage = storage(state)?;
         let (inventory, slots) =
             if storage.family == Family::Chest && double_chests::is_double(state) {
                 let container = Container::load(world, pos)?;
