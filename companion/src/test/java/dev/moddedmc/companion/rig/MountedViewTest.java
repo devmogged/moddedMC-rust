@@ -23,6 +23,12 @@ class MountedViewTest {
         packet.put(0, (byte) 2);
         assertTrue(MountedView.Lease.read(packet.array()).pointer());
         packet.put(0, (byte) 3);
+        var offer = MountedView.Lease.read(packet.array());
+        assertNotNull(offer);
+        assertTrue(offer.admission());
+        assertFalse(offer.pointer());
+        assertEquals(42, offer.id());
+        packet.put(0, (byte) 4);
         assertNull(MountedView.Lease.read(packet.array()));
         packet.put(0, (byte) 2);
         packet.putFloat(33, Float.POSITIVE_INFINITY);

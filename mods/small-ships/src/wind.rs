@@ -38,6 +38,29 @@ impl Wind {
         1. + (profiles[kind][self.zone(yaw)] - 1.) * self.strength * f64::from(sail) / 4.
     }
 
+    pub(crate) fn show(
+        self,
+        effects: moddedmc_api::effects::Effects,
+        rider: moddedmc_api::entities::Entity<'_>,
+        origin: [f64; 3],
+    ) {
+        if self.strength < 0.15 {
+            return;
+        }
+        let (sin, cos) = self.direction.to_radians().sin_cos();
+        let speed = 0.075 + 0.2 * self.strength;
+        let velocity = [-sin * speed, 0., cos * speed];
+        let mut random = rand::rng();
+        for _ in 0..(3. * self.strength).ceil() as u8 {
+            let at = [
+                origin[0] + random.random_range(-64. ..64.),
+                origin[1].floor() + 3.02,
+                origin[2] + random.random_range(-64. ..64.),
+            ];
+            effects.private_custom_particle(rider, "smallships:wind_line", at, velocity);
+        }
+    }
+
     fn zone(self, yaw: f64) -> usize {
         let angle = wrap(self.direction - yaw).abs();
         if angle <= 45. {

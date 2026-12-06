@@ -50,6 +50,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
@@ -79,6 +80,8 @@ public final class PlayerActions {
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
     private static final String BUILTIN_KEY = "moddedmc:mounted";
+    private static final String MOUNTED_USE_KEY = "moddedmc:mounted_use";
+    private static final String MOUNTED_JUMP_KEY = "moddedmc:mounted_jump";
     private static final MountedInput mountedInput = new MountedInput();
     private static final Map<String, Definition> mountControls = new HashMap<>();
     private static final MountedInput scopedInput = new MountedInput();
@@ -356,6 +359,11 @@ public final class PlayerActions {
             }
             boolean merchant = action.key.startsWith(MERCHANT_KEY);
             if (merchant && (action.targeted || action.phases != PRESSED)) continue;
+            if (action.key.equals(MOUNTED_USE_KEY) || action.key.equals(MOUNTED_JUMP_KEY)) {
+                var mapping = action.key.equals(MOUNTED_USE_KEY) ? client.options.keyUse : client.options.keyJump;
+                active.put(action.id, new Binding(action, mapping, false, false, true));
+                continue;
+            }
             boolean ctrl = action.key.startsWith("ctrl+");
             boolean alt = action.key.startsWith("alt+");
             String keyName = merchant ? action.key.substring(MERCHANT_KEY.length())
@@ -364,7 +372,7 @@ public final class PlayerActions {
             if (mapping == null) continue;
             if (action.id.equals(AutoWalk.ACTION)) AutoWalk.bind(mapping, saved);
             else if (action.id.equals(BackKey.ACTION)) BackKey.bind(mapping);
-            else active.put(action.id, new Binding(action, mapping, ctrl, alt));
+            else active.put(action.id, new Binding(action, mapping, ctrl, alt, false));
         }
         ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
         KeyMapping.resetMapping();
@@ -454,7 +462,18 @@ public final class PlayerActions {
             scopedClick = true;
             return true;
         }
-        return mountedEligible(client) && mounted.containsKey(USE);
+        if (mountedEligible(client) && mounted.containsKey(USE)) return true;
+        if (!enabled || client.getConnection() == null) return false;
+        var binding = active.get(dev.moddedmc.companion.rig.MountedView.offeredUse(client));
+        if (binding == null || !binding.eligible(client)) return false;
+        // Vanilla can dispatch a click that started and ended before the
+        // action tick. Capture it once, then let the action tick release it.
+        if (!binding.down) {
+            send(client, binding.definition, PRESSED);
+            binding.down = true;
+            binding.ticks = 0;
+        }
+        return true;
     }
 
     private static CompoundTag controlTag(Entity vehicle, ItemDisplay marker) {
@@ -669,20 +688,37 @@ public final class PlayerActions {
 
     public static boolean holding(Minecraft client, String id) {
         var binding = active.get(id);
-        return enabled && binding != null && client.gui.screen() == null
-                && client.player != null && client.player.isAlive()
-                && binding.mapping.isDown() && (!binding.ctrl || client.hasControlDown())
-                && (!binding.alt || client.hasAltDown());
+        return enabled && binding != null && binding.eligible(client) && binding.mapping.isDown();
+    }
+
+    public static boolean isMountedUse(String id) {
+        var binding = active.get(id);
+        return binding != null && binding.definition.key.equals(MOUNTED_USE_KEY);
     }
 
     private static final class Binding {
         final Definition definition;
         final KeyMapping mapping;
-        final boolean ctrl, alt;
+        final boolean ctrl, alt, sharedMapping;
         boolean down;
         int ticks;
-        Binding(Definition definition, KeyMapping mapping, boolean ctrl, boolean alt) {
-            this.definition = definition; this.mapping = mapping; this.ctrl = ctrl; this.alt = alt;
+
+        Binding(Definition definition, KeyMapping mapping, boolean ctrl, boolean alt, boolean sharedMapping) {
+            this.definition = definition;
+            this.mapping = mapping;
+            this.ctrl = ctrl;
+            this.alt = alt;
+            this.sharedMapping = sharedMapping;
+        }
+
+        boolean eligible(Minecraft client) {
+            if (client.gui.screen() != null || client.player == null || !client.player.isAlive()
+                    || (ctrl && !client.hasControlDown()) || (alt && !client.hasAltDown())) return false;
+            if (!sharedMapping) return true;
+            if (client.player.getVehicle() == null) return false;
+            return !definition.key.equals(MOUNTED_USE_KEY)
+                    || (client.player.getMainHandItem().getUseAnimation() == ItemUseAnimation.NONE
+                     && client.player.getOffhandItem().getUseAnimation() == ItemUseAnimation.NONE);
         }
     }
 
@@ -762,12 +798,11 @@ public final class PlayerActions {
         if (sneakAction != null && sneakAction.vehicle() != client.player.getVehicle()) sneakAction = null;
         String sneak = client.player.input.keyPresses.shift() ? mountedSneakAction(client.player) : "";
         for (var binding : active.values()) {
-            boolean clicked = binding.mapping.consumeClick();
-            while (binding.mapping.consumeClick()) {}
-            boolean eligible = !binding.definition.key.startsWith(MERCHANT_KEY)
-                    && client.gui.screen() == null && client.player.isAlive()
-                    && (!binding.ctrl || client.hasControlDown())
-                    && (!binding.alt || client.hasAltDown());
+            boolean clicked = !binding.sharedMapping && binding.mapping.consumeClick();
+            if (!binding.sharedMapping) {
+                while (binding.mapping.consumeClick()) {}
+            }
+            boolean eligible = !binding.definition.key.startsWith(MERCHANT_KEY) && binding.eligible(client);
             boolean down = eligible && (binding.mapping.isDown() || binding.definition.id.equals(sneak));
             if (!binding.down && (down || (eligible && clicked))) {
                 send(client, binding.definition, PRESSED);

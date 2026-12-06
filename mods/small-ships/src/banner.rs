@@ -173,11 +173,19 @@ impl LiveBanner {
             self.remove(displays, world);
             return;
         };
+        // The display rotates about the existing mast attachment, in world wind
+        // direction. The stock item renderer supplies the patterned cloth.
+        let local_yaw = if crate::config::get().wind_enable {
+            (f64::from(ship.yaw) - crate::wind::current(world).direction - 180.).rem_euclid(360.)
+                as f32
+        } else {
+            0.
+        };
         self.show(
             displays,
             world,
             Some(stack),
-            fitting_frame(ship, position, [0., 3.5, 0.], 0., 1.),
+            fitting_frame(ship, position, [0., 3.5, 0.], local_yaw, 1.),
         );
     }
 

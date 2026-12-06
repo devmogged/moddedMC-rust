@@ -1185,6 +1185,39 @@ unsafe extern "C" fn custom_particles(
     true
 }
 
+unsafe extern "C" fn private_custom_particle(
+    raw: abi::EntityRef,
+    particle: Str,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+) -> bool {
+    // SAFETY: the entity and particle ID are borrowed for the call.
+    let (Some(player), name) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { particle.str() },
+    ) else {
+        return false;
+    };
+    let (Some(at), Some(velocity)) = (finite(position), particle_spread(velocity)) else {
+        return false;
+    };
+    if !crate::content_pack::valid_model(name)
+        || !name.contains(':')
+        || name.len() > 256
+        || (player.position() - at).length_squared() > 128. * 128.
+    {
+        return false;
+    }
+    let Ok(bytes) = serde_json::to_vec(&serde_json::json!({
+        "particle": name, "position": position.0,
+        "spread": [velocity.x, velocity.y, velocity.z], "speed": 1.0, "count": 0
+    })) else {
+        return false;
+    };
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:custom_particles", &bytes));
+    true
+}
+
 unsafe extern "C" fn active_effects(raw: abi::EntityRef, out: abi::Sink) -> bool {
     use pumpkin_data::effect::MobEffectCategory;
     // SAFETY: entity and sink are borrowed for this call.
@@ -1371,6 +1404,36 @@ unsafe extern "C" fn mounted_view(
     ) {
         payload[0] = 2;
     }
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:mounted_view", &payload));
+    true
+}
+
+unsafe extern "C" fn offer_mounted_use(raw: abi::EntityRef, action: Str) -> bool {
+    // SAFETY: the entity and action ID are borrowed for the call.
+    let (Some(player), action) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { action.str() },
+    ) else {
+        return false;
+    };
+    let Some(mount) = player.get_entity().get_vehicle() else {
+        return false;
+    };
+    let entity = mount.get_entity();
+    let Some(mut payload) = mounted_view_payload(
+        entity.entity_id,
+        entity.entity_uuid,
+        action,
+        abi::MountedView {
+            offset: [0.; 3],
+            yaw: 0.,
+            pitch: 0.,
+            forward: 0.,
+        },
+    ) else {
+        return false;
+    };
+    payload[0] = 3;
     player.try_send_client_packet(&CCustomPayload::new("moddedmc:mounted_view", &payload));
     true
 }
@@ -1930,6 +1993,19 @@ unsafe extern "C" fn block_explosion(
     true
 }
 
+unsafe extern "C" fn teams_allow_collision(entity: abi::EntityRef, target: abi::EntityRef) -> bool {
+    // SAFETY: the two entity handles are borrowed for the call.
+    let (Some(entity), Some(target)) = (unsafe { crate::content::entity(entity) }, unsafe {
+        crate::content::entity(target)
+    }) else {
+        return false;
+    };
+    pumpkin_core::entity::living::is_allowed_by_team_rules(
+        entity.get_team().as_ref(),
+        target.get_team().as_ref(),
+    )
+}
+
 unsafe extern "C" fn teams_allow_damage(raw: WorldRef, owner: i32, target: i32) -> bool {
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {
@@ -2135,6 +2211,9 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     mounted_view,
     play_block_break_sound,
     status_effect_in_tag,
+    private_custom_particle,
+    offer_mounted_use,
+    teams_allow_collision,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

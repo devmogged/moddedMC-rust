@@ -178,6 +178,10 @@ impl HullGeometry {
     }
 }
 
+fn is_zero(ticks: &u16) -> bool {
+    *ticks == 0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ship {
     pub wood: usize,
@@ -203,6 +207,8 @@ pub struct Ship {
     // Old saves contain only remaining health.
     #[serde(default)]
     pub hull_damage: Option<f32>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) hull_fire_ticks: u16,
     #[serde(default)]
     pub upgrades: [bool; 3],
     #[serde(default)]
@@ -245,6 +251,7 @@ impl Ship {
             health: max,
             hull_max: Some(max),
             hull_damage: Some(0.),
+            hull_fire_ticks: 0,
             upgrades: [false; 3],
             sail_health: Some(sail_max_health(kind)),
             sail_color: 0,
@@ -311,6 +318,7 @@ impl Ship {
             })
             && self.yaw.is_finite()
             && self.sail <= 4
+            && self.hull_fire_ticks <= 300
             && (-10..=10).contains(&self.obstacle_hold)
             && usize::from(self.sail_color) < SAIL_COLORS.len()
             && self

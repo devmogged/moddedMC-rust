@@ -685,7 +685,10 @@ pub(crate) fn cruising_collision(
             let Some(target_view) = entity.view() else {
                 return;
             };
-            if target_view.kind & ENTITY_LIVING == 0 || is_crew(api, world, actor, entity) {
+            if target_view.kind & ENTITY_LIVING == 0
+                || is_crew(api, world, actor, entity)
+                || api.effects.teams_allow_collision(actor, entity) == Some(false)
+            {
                 return;
             }
             let motion = collision_motion(
@@ -1274,6 +1277,50 @@ pub fn cannon_hit(
     );
 }
 
+fn fire_step(ticks: u16, lava: bool, wet: bool) -> (u16, f32) {
+    // Entity.baseTick: lava ignites for 15 seconds and deals four points
+    // each tick. The residual fire ticks on whole seconds outside lava.
+    if lava {
+        return (300, 4.);
+    }
+    let amount = if ticks != 0 && ticks.is_multiple_of(20) {
+        1.
+    } else {
+        0.
+    };
+    (if wet { 0 } else { ticks.saturating_sub(1) }, amount)
+}
+
+pub(crate) fn tick_fire(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    ship: &mut Ship,
+    currents: crate::boat_physics::Currents,
+) -> bool {
+    let lava = currents.lava.is_some();
+    let wet = currents.water.is_some()
+        || (ship.hull_fire_ticks > 0
+            && !lava
+            && actor.view().is_some_and(|view| {
+                let [x, bottom, z] = view.position;
+                [bottom, bottom + crate::boat_physics::HEIGHT]
+                    .into_iter()
+                    .any(|y| world.raining_at(crate::block_pos([x, y, z])) == Some(true))
+            }));
+    let (ticks, amount) = fire_step(ship.hull_fire_ticks, lava, wet);
+    if ticks == ship.hull_fire_ticks && amount == 0. {
+        return true;
+    }
+    ship.hull_fire_ticks = ticks;
+    if amount > 0. {
+        let _ = apply_hull_hit(api, world, actor, ship, None, amount, false);
+    } else {
+        let _ = save(api, actor, ship);
+    }
+    LIVE.lock().unwrap().contains_key(&actor.id())
+}
+
 // Returns false once the wreck is removed; called under the ship action lock.
 pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &mut Ship) -> bool {
     let spread = ship.wreck.sinking_particle_spread(ship.kind);
@@ -1327,6 +1374,16 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lava_applies_one_contact_hit_each_tick_and_leaves_residual_fire() {
+        assert_eq!(fire_step(0, true, false), (300, 4.));
+        assert_eq!(fire_step(300, true, false), (300, 4.));
+        assert_eq!(fire_step(300, false, false), (299, 1.));
+        assert_eq!(fire_step(299, false, false), (298, 0.));
+        assert_eq!(fire_step(299, false, true), (0, 0.));
+        assert_eq!(fire_step(0, false, false), (0, 0.));
+    }
 
     #[test]
     fn cannon_alliance_uses_only_an_eligible_helm() {

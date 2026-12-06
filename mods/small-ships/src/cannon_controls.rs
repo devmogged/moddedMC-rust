@@ -1,6 +1,6 @@
 //! Companion cannon controls and transactional broadside ignition.
 use crate::{
-    CANNON_DATA, Interfaces, LIVE, SHIP_ACTION_LOCK,
+    API, CANNON_DATA, Interfaces, LIVE, SHIP_ACTION_LOCK,
     ammo::{self, Aim, Ammo, AmmoSource, AmmoStock, CannonData, Charge},
     cargo, current_seats, dockyard, seats, ship, supplies,
 };
@@ -80,6 +80,34 @@ fn control(
         manned,
         driver,
     })
+}
+
+pub(crate) fn offer_aim(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    kind: usize,
+    guns: &CannonData,
+    driver: Option<i32>,
+    passengers: &[i32],
+) {
+    let mask = seats::gun_mask(guns);
+    for &id in passengers {
+        if driver == Some(id)
+            || api
+                .actors
+                .passenger_seat(actor, id)
+                .and_then(|seat| seats::by_id(kind, seat))
+                .and_then(|seat| seat.gunner_slot(mask))
+                .is_some()
+        {
+            api.entities.with_entity(world, id, |rider| {
+                if rider.as_player().is_some() && rider.vehicle() == Some(actor.id()) {
+                    api.effects.offer_mounted_use(rider, AIM);
+                }
+            });
+        }
+    }
 }
 
 pub fn act(
@@ -337,68 +365,6 @@ fn aim_view(
     })
 }
 
-pub(crate) fn npc_fire(
-    world: World<'_>,
-    actor: Entity<'_>,
-    rider: Entity<'_>,
-    yaw: f32,
-    pitch: f32,
-) -> bool {
-    let Some(api) = crate::API.get() else {
-        return false;
-    };
-    let Ok(_guard) = SHIP_ACTION_LOCK.lock() else {
-        return false;
-    };
-    if !crate::npc_helm::admitted_rider(actor, rider) || dockyard::working(world, actor) {
-        return false;
-    }
-    let Some((kind, uuid)) = LIVE.lock().ok().and_then(|live| {
-        let live = live.get(&actor.id()).filter(|live| live.wreck.afloat())?;
-        Some((live.kind, live.uuid))
-    }) else {
-        return false;
-    };
-    if api.mobs.uuid(actor) != Some(uuid) {
-        return false;
-    }
-    let (Some(profile), Some(view), Some(before)) =
-        (ship::profile(kind), actor.view(), actor.data(CANNON_DATA))
-    else {
-        return false;
-    };
-    let Ok(mut data) = fastnbt::from_bytes::<CannonData>(&before) else {
-        return false;
-    };
-    if !data.normalize(profile.cannons) || data.guns.is_empty() {
-        return false;
-    }
-    let Some(control) =
-        control(api, world, actor, rider, kind, &data).filter(|control| control.driver)
-    else {
-        return false;
-    };
-    let (right, _, _) = ammo::broadside(view.yaw.into(), yaw.into(), pitch.into());
-    let Some(aim) = Aim::from_look(view.yaw.into(), yaw.into(), pitch.into(), right) else {
-        return false;
-    };
-    let slots = ammo::firing_slots(right, control.manned, None, true);
-    ignite(
-        api,
-        world,
-        actor,
-        rider,
-        uuid,
-        kind,
-        data,
-        &before,
-        slots,
-        control.manned,
-        Some(aim),
-    )
-    .is_some()
-}
-
 fn powder_count(stack: &supplies::Stack) -> Option<usize> {
     match stack.get("count")? {
         fastnbt::Value::Int(count) if (1..=99).contains(count) => Some(*count as usize),
@@ -428,36 +394,61 @@ fn plan_powder<'a>(
         .collect()
 }
 
-/// A configured NPC at the helm uses its submitted jump bit to fire. Its
-/// rounds and powder are debited from the vessel's hold in the ignition CAS.
-pub(crate) fn npc_fire_helm(
+/// Service callers can lay a broadside at an explicit target without changing
+/// the NPC's head rotation or overwriting the player's saved aim.
+pub(crate) fn request_npc_broadside(
+    world: World<'_>,
+    actor: Entity<'_>,
+    rider: Entity<'_>,
+    yaw: f32,
+    pitch: f32,
+) -> bool {
+    let Some(api) = API.get() else { return false };
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
+    let Some((kind, uuid)) = LIVE
+        .lock()
+        .unwrap()
+        .get(&actor.id())
+        .filter(|live| live.wreck.afloat())
+        .map(|live| (live.kind, live.uuid))
+    else {
+        return false;
+    };
+    if api.mobs.uuid(actor) != Some(uuid)
+        || dockyard::working(world, actor)
+        || crate::current_seats(api, world, actor).and_then(|(_, helm)| helm) != Some(rider.id())
+    {
+        return false;
+    }
+    npc_fire(api, world, actor, rider, kind, uuid, [yaw, pitch]).is_some()
+}
+
+/// A configured NPC at the helm may also use the submitted jump bit. Both
+/// control paths pay for rounds and powder from the hold in the ignition CAS.
+pub(crate) fn npc_fire(
     api: &Interfaces,
     world: World<'_>,
     actor: Entity<'_>,
     rider: Entity<'_>,
-    ship: &ship::Ship,
+    kind: usize,
     uuid: [u8; 16],
+    look: [f32; 2],
 ) -> Option<()> {
     if rider.as_player().is_some() || rider.vehicle() != Some(actor.id()) {
         return None;
     }
-    let profile = ship::profile(ship.kind).filter(|profile| profile.cannons != 0)?;
+    let profile = ship::profile(kind).filter(|profile| profile.cannons != 0)?;
     let before = actor.data(CANNON_DATA)?;
     let mut data: CannonData = fastnbt::from_bytes(&before).ok()?;
     if !data.normalize(profile.cannons) || data.guns.is_empty() {
         return None;
     }
-    let control = control(api, world, actor, rider, ship.kind, &data)?;
-    if !control.driver {
-        return None;
-    }
-    let view = rider.view()?;
-    if !view.yaw.is_finite() || !view.pitch.is_finite() {
-        return None;
-    }
-    let (right, _, _) = ammo::broadside(ship.yaw.into(), view.yaw.into(), view.pitch.into());
-    let aim = Aim::from_look(ship.yaw.into(), view.yaw.into(), view.pitch.into(), right)?;
-    data.set_aim(right, None, aim)?;
+    let control =
+        control(api, world, actor, rider, kind, &data).filter(|control| control.driver)?;
+    let hull = actor.view()?;
+    let [yaw, pitch] = look.map(f64::from);
+    let (right, _, _) = ammo::broadside(hull.yaw.into(), yaw, pitch);
+    let aim = Aim::from_look(hull.yaw.into(), yaw, pitch, right)?;
     let slots = ammo::firing_slots(right, control.manned, None, true);
     ignite(
         api,
@@ -465,7 +456,7 @@ pub(crate) fn npc_fire_helm(
         actor,
         rider,
         uuid,
-        ship.kind,
+        kind,
         data,
         &before,
         slots,

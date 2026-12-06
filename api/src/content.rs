@@ -128,6 +128,7 @@ mod extension_tests {
         assert!(!WorldExtension::WeatherControl.available(api));
         assert!(!WorldExtension::Raycast.available(api));
         assert_eq!(world.weather_state(), None);
+        assert_eq!(world.raining_at(Pos { x: 0, y: 64, z: 0 }), None);
         assert_eq!(world.set_weather_state(WeatherState::default()), None);
         assert!(!WorldExtension::WeatherState.available(api));
         assert_eq!(world.signal(Pos::default(), 0), 0);
@@ -645,6 +646,7 @@ pub enum WorldExtension {
     WeatherControl,
     Raycast,
     WeatherState,
+    RainExposure,
     /// `signal` and `update_neighbors`.
     Signal,
     CompareState,
@@ -809,6 +811,10 @@ impl WorldExtension {
             Self::Raycast => (
                 std::mem::offset_of!(abi::BlockWorldV1, raycast),
                 "moddedmc:block_world.raycast",
+            ),
+            Self::RainExposure => (
+                std::mem::offset_of!(abi::BlockWorldV1, raining_at),
+                "moddedmc:block_world.raining_at",
             ),
             Self::WeatherState => (
                 std::mem::offset_of!(abi::BlockWorldV1, set_weather_state),
@@ -3736,6 +3742,20 @@ impl World<'_> {
         // SAFETY: the optional field is size-checked and the world is borrowed.
         WorldExtension::Surface.available(self.api)
             && unsafe { ((&raw const (*self.api.ptr).can_see_sky).read())(self.raw, pos) }
+    }
+
+    /// Native rain exposure, including sky, shelter and biome precipitation.
+    /// Returns None when the host field or the cell is unavailable.
+    pub fn raining_at(self, pos: Pos) -> Option<bool> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, raining_at))?;
+        // SAFETY: the field is size-checked and the world is borrowed for the call.
+        match unsafe { ((&raw const (*table).raining_at).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     pub fn id(self) -> usize {

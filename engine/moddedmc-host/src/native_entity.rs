@@ -56,6 +56,7 @@ struct Kind {
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
+    passenger_seats: Option<abi::NativePassengerSeatsFn>,
     shear: Option<Arc<crate::actor_leashes::ShearCommit>>,
 }
 
@@ -65,6 +66,7 @@ pub struct Registration {
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
+    passenger_seats: Option<abi::NativePassengerSeatsFn>,
     named_projectiles: Vec<(String, NamedProjectile)>,
     hopper: Option<abi::ActorHopperFn>,
     pub(super) shear: Option<Arc<crate::actor_leashes::ShearCommit>>,
@@ -118,8 +120,9 @@ pub static NAMED_PROJECTILE_COMMANDS: abi::NamedProjectilesV2 = abi::NamedProjec
 
 mod persistent_dismount;
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PersistentDismount =
-    abi::NativeEntitiesV1PersistentDismount {
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PassengerSeats =
+    abi::NativeEntitiesV1PassengerSeats {
+      base: abi::NativeEntitiesV1PersistentDismount {
         base: abi::NativeEntitiesV1HorizontalVisual {
             base: abi::NativeEntitiesV1PlayerSpawn {
                 base: abi::NativeEntitiesV1DamageRegion {
@@ -133,7 +136,7 @@ pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PersistentDismount =
                                                 visual: abi::NativeEntitiesV1Visual {
                                                     base: abi::NativeEntitiesV1 {
                                                         size: size_of::<
-                                                            abi::NativeEntitiesV1PersistentDismount,
+                                                            abi::NativeEntitiesV1PassengerSeats,
                                                         >(
                                                         ),
                                                         register: stage,
@@ -173,6 +176,8 @@ pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PersistentDismount =
             show_horizontal: crate::actor_visual::show_horizontal,
         },
         dismount_persistent: persistent_dismount::dismount_persistent,
+      },
+      on_passenger_seats,
     };
 
 unsafe extern "C" fn seat_policies(
@@ -410,6 +415,7 @@ unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *
         use_item: None,
         damage: None,
         item_spawn: None,
+        passenger_seats: None,
         named_projectiles: Vec::new(),
         hopper: None,
         shear: None,
@@ -426,6 +432,7 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
         use_item,
         damage,
         item_spawn,
+        passenger_seats,
         named_projectiles,
         hopper,
         shear,
@@ -441,6 +448,7 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
                 use_item,
                 damage,
                 item_spawn,
+                passenger_seats,
                 shear,
             },
         );
@@ -856,6 +864,18 @@ unsafe extern "C" fn on_damage_region(reg: Reg, callback: abi::NativeEntityDamag
     unsafe { register_damage(reg, DamageCallback::Region(callback)) }
 }
 
+unsafe extern "C" fn on_passenger_seats(reg: Reg, callback: abi::NativePassengerSeatsFn) -> i32 {
+    // SAFETY: reg is the current registration.
+    let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if actor.passenger_seats.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    actor.passenger_seats = Some(callback);
+    code::OK
+}
+
 const unsafe fn register_damage(reg: Reg, callback: DamageCallback) -> i32 {
     // SAFETY: reg is the active registration.
     let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
@@ -998,6 +1018,20 @@ impl Kind {
 }
 
 impl InteractionBehavior for Kind {
+    fn passenger_seats(&self, carrier: &InteractionEntity, rider: &dyn EntityBase) -> Option<u64> {
+        let callback = self.passenger_seats?;
+        let world = carrier.entity.world.load();
+        let actor: &dyn EntityBase = carrier;
+        // SAFETY: the world and both entities are borrowed through the callback.
+        Some(unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                ptr::from_ref(&actor).cast(),
+                ptr::from_ref(&rider).cast(),
+            )
+        })
+    }
+
     fn accepts_damage(&self) -> bool {
         self.damage.is_some()
     }

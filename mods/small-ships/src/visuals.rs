@@ -18,11 +18,13 @@ static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static AVAILABLE: OnceLock<bool> = OnceLock::new();
 const MANIFEST: &str = "smallships:client_rigs/manifest.0.bin";
+const CAMERA_ANCHOR: &str = "smallships:camera_anchor";
 
 #[derive(Default)]
 pub struct LiveRig {
     ids: [Option<i32>; 2],
     appearance: Option<Appearance>,
+    camera: Option<(i32, Mount, [f64; 3])>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,6 +43,44 @@ pub struct Mount {
     pub id: i32,
     pub uuid: [u8; 16],
     pub helm: Option<i32>,
+}
+
+impl Mount {
+    fn camera_data(self) -> HashMap<String, Value> {
+        let uuid: String = self.uuid.iter().map(|byte| format!("{byte:02x}")).collect();
+        let driver = self.helm.unwrap_or(-1);
+        HashMap::from([
+            ("moddedmc:rig_mount".into(), Value::Int(self.id)),
+            ("smallships:mount_uuid".into(), Value::String(uuid.clone())),
+            ("smallships:helm".into(), Value::Int(driver)),
+            (
+                "moddedmc:mounted_camera".into(),
+                Value::Compound(HashMap::from([
+                    ("version".into(), Value::Int(1)),
+                    ("mount_uuid".into(), Value::String(uuid)),
+                    ("driver".into(), Value::Int(driver)),
+                    ("min_zoom".into(), Value::Float(5.)),
+                    ("initial_zoom".into(), Value::Float(6.)),
+                    ("max_zoom".into(), Value::Float(20.)),
+                ])),
+            ),
+        ])
+    }
+}
+
+fn display_stack(id: &str, data: HashMap<String, Value>) -> Vec<u8> {
+    fastnbt::to_bytes(&HashMap::from([
+        ("id", Value::String(id.to_owned())),
+        ("count", Value::Int(1)),
+        (
+            "components",
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".to_owned(),
+                Value::Compound(data),
+            )])),
+        ),
+    ]))
+    .expect("fixed ship display stack fields")
 }
 
 impl Appearance {
@@ -81,58 +121,30 @@ impl Appearance {
             ("moddedmc:rig_mount".to_owned(), Value::Int(self.mount.id)),
         ]);
         if !sail {
-            let uuid: String = self
-                .mount
-                .uuid
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect();
-            let driver = self.mount.helm.unwrap_or(-1);
-            // Retain the legacy fields for previous companion releases.
-            data.insert(
-                "smallships:mount_uuid".to_owned(),
-                Value::String(uuid.clone()),
-            );
-            data.insert("smallships:helm".to_owned(), Value::Int(driver));
-            data.insert(
-                "moddedmc:mounted_camera".to_owned(),
-                Value::Compound(HashMap::from([
-                    ("version".to_owned(), Value::Int(1)),
-                    ("mount_uuid".to_owned(), Value::String(uuid)),
-                    ("driver".to_owned(), Value::Int(driver)),
-                    ("min_zoom".to_owned(), Value::Float(5.)),
-                    ("initial_zoom".to_owned(), Value::Float(6.)),
-                    ("max_zoom".to_owned(), Value::Float(20.)),
-                ])),
-            );
+            data.extend(self.mount.camera_data());
         }
-        fastnbt::to_bytes(&HashMap::from([
-            (
-                "id",
-                Value::String(format!("smallships:rig_{}_{part}", TYPES[self.kind])),
-            ),
-            ("count", Value::Int(1)),
-            (
-                "components",
-                Value::Compound(HashMap::from([(
-                    "minecraft:custom_data".to_owned(),
-                    Value::Compound(data),
-                )])),
-            ),
-        ]))
-        .expect("fixed rig stack fields")
+        display_stack(&format!("smallships:rig_{}_{part}", TYPES[self.kind]), data)
     }
 }
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
+    let _ = DISPLAYS.set(stacks::require_displays()?);
     if cfg!(feature = "original-rigs") {
-        let _ = DISPLAYS.set(stacks::require_displays()?);
         let _ = RESOURCES.set(resources::require()?);
     }
     Ok(())
 }
 
 pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    items.add_item(
+        registry,
+        &Item {
+            id: CAMERA_ANCHOR,
+            model: "smallships:item/camera_anchor",
+            carrier: "minecraft:paper",
+            display_name: "Ship camera",
+        },
+    )?;
     if cfg!(feature = "original-rigs") {
         for kind in TYPES {
             for (part, carrier) in [("hull", "oak_boat"), ("sail", "white_banner")] {
@@ -188,12 +200,59 @@ pub(crate) fn rig_rotation(yaw: f32, wreck: crate::damage::Wreck) -> [f32; 4] {
 
 impl LiveRig {
     pub fn remove(&mut self, world: World<'_>) {
+        self.remove_camera(world);
         if let Some(displays) = DISPLAYS.get() {
             for id in self.ids.iter_mut().filter_map(Option::take) {
                 displays.remove(world, id);
             }
         }
         self.appearance = None;
+    }
+
+    fn remove_camera(&mut self, world: World<'_>) {
+        if let Some((id, _, _)) = self.camera.take()
+            && let Some(displays) = DISPLAYS.get()
+        {
+            displays.remove(world, id);
+        }
+    }
+
+    pub fn fallback_camera(&mut self, world: World<'_>, mount: Option<Mount>, position: [f64; 3]) {
+        let Some(mount) = mount else {
+            self.remove_camera(world);
+            return;
+        };
+        let Some(displays) = DISPLAYS.get() else {
+            return;
+        };
+        let frame = ItemDisplay {
+            position,
+            rotation: [0., 0., 0., 1.],
+            scale: 1.,
+            context: 0,
+            interpolation: 0,
+        };
+        if let Some((id, last_mount, last_position)) = self.camera {
+            if (last_position == position || displays.update(world, id, &frame))
+                && (last_mount == mount
+                    || displays.set_item(
+                        world,
+                        id,
+                        &display_stack(CAMERA_ANCHOR, mount.camera_data()),
+                    ))
+            {
+                self.camera = Some((id, mount, position));
+                return;
+            }
+            self.remove_camera(world);
+        }
+        self.camera = displays
+            .spawn_item(
+                world,
+                &display_stack(CAMERA_ANCHOR, mount.camera_data()),
+                &frame,
+            )
+            .map(|id| (id, mount, position));
     }
 
     pub fn draw(
@@ -207,6 +266,7 @@ impl LiveRig {
         let Some(displays) = DISPLAYS.get().filter(|_| available()) else {
             return false;
         };
+        self.remove_camera(world);
         let appearance = Appearance::new(ship, fills, mount);
         let frame = ItemDisplay {
             position,

@@ -31,19 +31,16 @@ pub(crate) fn vessel(actor: Entity<'_>) -> Option<Vessel> {
     })
 }
 
-pub(crate) fn admitted_rider(actor: Entity<'_>, rider: Entity<'_>) -> bool {
-    rider.as_player().is_none()
-        && actor.seat_occupant(0) == Some(rider.id())
-        && rider.vehicle() == Some(actor.id())
-        && API
-            .get()
-            .and_then(|api| api.mobs.kind(rider))
-            .is_some_and(|kind| config::get().can_drive(false, kind))
-}
-
 pub(crate) fn request(actor: Entity<'_>, rider: Entity<'_>, setting: u8) -> bool {
     let Some(api) = API.get() else { return false };
-    if !admitted_rider(actor, rider) {
+    if rider.as_player().is_some()
+        || actor.seat_occupant(0) != Some(rider.id())
+        || rider.vehicle() != Some(actor.id())
+        || !api
+            .mobs
+            .kind(rider)
+            .is_some_and(|kind| config::get().can_drive(false, kind))
+    {
         return false;
     }
     let (Some(carrier), Some(rider_uuid), Ok(mut pending)) =
