@@ -1,4 +1,10 @@
 {
+  "effect.alexsmobs.knockback_resistance": "Knockback Resistance",
+  "effect.alexsmobs.lava_vision": "Lava Vision",
+  "effect.alexsmobs.poison_resistance": "Poison Resistance",
+  "effect.alexsmobs.bug_pheromones": "Bug Pheromones",
+  "effect.alexsmobs.soulsteal": "Soulsteal",
+  "effect.alexsmobs.clinging": "Clinging",
   "item.minecraft.potion.effect.alexs-mobs.knockback_resistance": "Potion of Knockback Resistance",
   "item.minecraft.splash_potion.effect.alexs-mobs.knockback_resistance": "Splash Potion of Knockback Resistance",
   "item.minecraft.lingering_potion.effect.alexs-mobs.knockback_resistance": "Lingering Potion of Knockback Resistance",
