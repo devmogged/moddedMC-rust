@@ -1,0 +1,67 @@
+# Survival placement, native collision, graph persistence and exact rail drops.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content block railways:track_monorail \(76 states\) && registered content block railways:track_phantom \(76 states\) && registered content item railways:track_incomplete_monorail && registered content item railways:track_incomplete_phantom && registered content block railways:track_coupler \(6 states\) && registered content block railways:track_switch_andesite \(8 states\) && registered content block railways:track_switch_brass \(8 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:track_monorail 4
+await 8 Replaced a slot on tester
+bot place 2309 99 2316 up
+await-cmd 8 ^Test passed && execute if block 2309 100 2316 railways:track_monorail[shape=zo]
+bot place 2309 99 2317 up
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:track_monorail[shape=zo]
+cmd item replace entity tester weapon.mainhand with railways:track_phantom 4
+await 8 Replaced a slot on tester
+bot place 2310 99 2317 up
+await-cmd 8 ^Test passed && execute if block 2310 100 2317 railways:track_phantom[shape=zo]
+cmd summon minecraft:armor_stand 2309.5 101.5 2316.5 {Tags:["monorail_collision"]}
+cmd summon minecraft:armor_stand 2310.5 101.5 2317.5 {Tags:["phantom_collision"]}
+await-cmd 8 entity data: 100\.9375d$ && data get entity @e[type=minecraft:armor_stand,tag=monorail_collision,limit=1] Pos[1]
+await-cmd 8 entity data: 100d$ && data get entity @e[type=minecraft:armor_stand,tag=phantom_collision,limit=1] Pos[1]
+cmd item replace entity tester weapon.mainhand with railways:track_coupler
+await 8 Replaced a slot on tester
+bot place 2308 99 2317 up
+await-cmd 8 ^Test passed && execute if block 2308 100 2317 railways:track_coupler[mode=both,powered=false]
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 8 Replaced a slot on tester
+bot use 2308 100 2317 up
+await-cmd 8 ^Test passed && execute if block 2308 100 2317 railways:track_coupler[mode=coupling]
+cmd item replace entity tester weapon.mainhand with railways:track_switch_andesite
+await 8 Replaced a slot on tester
+bot place 2308 99 2318 up
+await-cmd 8 ^Test passed && execute if block 2308 100 2318 railways:track_switch_andesite[facing=north,locked=false]
+cmd item replace entity tester weapon.mainhand with railways:track_switch_brass
+await 8 Replaced a slot on tester
+bot place 2310 99 2318 up
+await-cmd 8 ^Test passed && execute if block 2310 100 2318 railways:track_switch_brass[facing=north,locked=false]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 12 ^Test passed && execute if block 2309 100 2316 railways:track_monorail[shape=zo] if block 2310 100 2317 railways:track_phantom[shape=zo]
+await-cmd 12 ^Test passed && execute if block 2308 100 2317 railways:track_coupler[mode=coupling] if block 2308 100 2318 railways:track_switch_andesite[facing=north] if block 2310 100 2318 railways:track_switch_brass[facing=north]
+await-cmd 12 Create railway: Graphs=[1-9] && railway 2309 100 2316
+cmd item replace entity tester weapon.mainhand with minecraft:iron_pickaxe
+await 8 Replaced a slot on tester
+bot dig start 2309 100 2317 up
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 minecraft:air
+cmd tp tester 2309.5 100 2317.5
+await-cmd 8 Found 1 matching item && clear tester railways:track_monorail 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

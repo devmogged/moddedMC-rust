@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-129 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+130 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -211,6 +211,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2 | `on_summon`, `set_presentation` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1 | `withdraw` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place` |
 | [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update`, `available`, `context` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
@@ -2424,6 +2425,15 @@ The SDK requires the appended field with `require_protection`.
 two viewers, rejected changes, and equipment restoration with overflow.
 `tests/scenarios/abi-inventory-actions.txt` exercises matching-slot restoration
 and opening another view from controls using vanilla menu packets.
+
+## Native minecart variants (`moddedmc:native_minecarts` v1)
+
+Register a namespaced variant with a vanilla display block through
+`native_minecarts::require()` and `Minecarts::register`. Place it on a loaded rail
+with `Minecarts::place`, passing the saved item stack whose ID matches the variant.
+The native cart handles rail motion, displays the registered block and saves both
+the display and logical variant across restarts. Debit a placing item after the
+host returns success.
 
 ## Persistent nonliving actors (`moddedmc:native_entities` v1)
 

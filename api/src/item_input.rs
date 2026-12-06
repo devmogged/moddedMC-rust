@@ -537,7 +537,10 @@ mod tests {
             24
         );
         assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add_output_view), 32);
-        assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add_hopper_transfer), 40);
+        assert_eq!(
+            std::mem::offset_of!(abi::ItemInputV1, add_hopper_transfer),
+            40
+        );
         assert_eq!(
             std::mem::offset_of!(abi::ItemInputV1, add_hopper_entity_output),
             48

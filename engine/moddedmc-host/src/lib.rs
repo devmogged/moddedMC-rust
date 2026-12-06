@@ -56,6 +56,7 @@ mod mob_presentation;
 mod mobs;
 mod native;
 mod native_entity;
+mod native_minecarts;
 mod pack_item_filter;
 mod pack_screen;
 mod placement_presentation;
@@ -223,6 +224,7 @@ pub struct Staging<'a> {
     hurt_cooldown: Option<abi::HurtCooldownFn>,
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<native_entity::Registration>,
+    native_minecarts: Vec<native_minecarts::Registration>,
     private_container: Option<abi::PrivateContainerCallback>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
@@ -744,6 +746,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         hurt_cooldown_callback,
         inventory_menu_kind,
         native_actor_kind,
+        minecart_variants,
         private_container_kind,
         services,
         player_actions,
@@ -810,6 +813,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             hurt_cooldown: None,
             inventory_menu: inventory_menu::Registration::default(),
             native_actor: None,
+            native_minecarts: Vec::new(),
             private_container: None,
             services: Vec::new(),
             player_actions: Vec::new(),
@@ -874,6 +878,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.hurt_cooldown,
             staging.inventory_menu,
             staging.native_actor,
+            staging.native_minecarts,
             staging.private_container,
             staging.services,
             staging.player_actions,
@@ -969,6 +974,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     mob_ai::register_hurt_cooldown(hurt_cooldown_callback);
     inventory_menu::register(module.id, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
+    native_minecarts::commit(minecart_variants);
     private_container::commit(module.id, private_container_kind);
     services::commit(services);
     player_actions::commit(player_actions);
