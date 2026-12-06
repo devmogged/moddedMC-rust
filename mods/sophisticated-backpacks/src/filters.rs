@@ -749,6 +749,9 @@ impl Filter {
 pub(super) trait Native {
     fn components(&self, a: &[u8], b: &[u8], components: bool, damage: bool) -> Option<bool>;
     fn tag(&self, raw: &[u8], tag: &str) -> Option<bool>;
+    fn hover_name(&self, _raw: &[u8]) -> Option<String> {
+        None
+    }
 }
 
 impl Native for moddedmc_api::stacks::ItemStacks {
@@ -757,6 +760,17 @@ impl Native for moddedmc_api::stacks::ItemStacks {
     }
     fn tag(&self, raw: &[u8], tag: &str) -> Option<bool> {
         self.in_tag(raw, tag)
+    }
+    fn hover_name(&self, raw: &[u8]) -> Option<String> {
+        let localization = moddedmc_api::text_localization::require().ok()?;
+        for key in ["minecraft:custom_name", "minecraft:item_name"] {
+            if let Some(bytes) = self.component(raw, key) {
+                let value = super::stack_fields(&bytes)?.remove("value")?;
+                let json = serde_json::to_string(&value).ok()?;
+                return localization.resolve(&json);
+            }
+        }
+        None
     }
 }
 

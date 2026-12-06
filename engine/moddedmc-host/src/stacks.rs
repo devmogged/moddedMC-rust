@@ -1958,6 +1958,7 @@ mod tests {
             display_name: name.to_owned(),
             carrier: &Item::PAPER,
             components: Vec::new(),
+            removed_components: Vec::new(),
             client_components: Vec::new(),
             crafting_remainder: match name {
                 "registry_test:first" => Some("minecraft:glass_bottle".into()),

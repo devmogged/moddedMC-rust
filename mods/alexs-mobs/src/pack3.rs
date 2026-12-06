@@ -2264,6 +2264,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         reg,
         &Goal {
             kind: CAPUCHIN,
+            key: super::pack3_capuchin_combat::BALLOON,
+            priority: 5,
+            controls: goal_control::TARGET,
+        },
+    )?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: CAPUCHIN,
             key: super::pack3_capuchin_combat::MELEE,
             priority: 3,
             controls: goal_control::MOVE | goal_control::LOOK,

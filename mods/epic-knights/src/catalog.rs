@@ -121,12 +121,20 @@ pub struct Weapon {
     pub weight: f32,
     pub armor_piercing: u8,
     pub two_handed: u8,
-    // Zero means the release weapon cannot block.
+    pub can_block: bool,
     pub block_limit: f32,
     pub flamebladed: bool,
     pub halberd: bool,
 }
 impl Weapon {
+    pub fn blocking_use_ticks(self) -> i32 {
+        if self.can_block {
+            (500.0 / self.weight) as i32
+        } else {
+            0
+        }
+    }
+
     pub fn damage(self, tier: Tier) -> f32 {
         self.base + 1.6 * tier.bonus / self.rate
     }
@@ -155,6 +163,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 0.6,
         armor_piercing: 15,
         two_handed: 0,
+        can_block: false,
         block_limit: 0.0,
         flamebladed: false,
         halberd: false,
@@ -169,6 +178,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 0.9,
         armor_piercing: 0,
         two_handed: 0,
+        can_block: false,
         block_limit: 0.0,
         flamebladed: false,
         halberd: false,
@@ -183,6 +193,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 1.1,
         armor_piercing: 0,
         two_handed: 0,
+        can_block: false,
         block_limit: 0.0,
         flamebladed: false,
         halberd: false,
@@ -197,6 +208,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 3.0,
         armor_piercing: 0,
         two_handed: 2,
+        can_block: false,
         block_limit: 0.0,
         flamebladed: false,
         halberd: false,
@@ -211,6 +223,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 2.5,
         armor_piercing: 0,
         two_handed: 1,
+        can_block: true,
         block_limit: 3.0,
         flamebladed: false,
         halberd: false,
@@ -225,6 +238,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 4.0,
         armor_piercing: 12,
         two_handed: 2,
+        can_block: true,
         block_limit: 3.0,
         flamebladed: false,
         halberd: false,
@@ -239,6 +253,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 4.5,
         armor_piercing: 10,
         two_handed: 0,
+        can_block: false,
         block_limit: 0.0,
         flamebladed: false,
         halberd: false,
@@ -253,6 +268,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 1.8,
         armor_piercing: 0,
         two_handed: 1,
+        can_block: true,
         block_limit: 5.0,
         flamebladed: false,
         halberd: false,
@@ -267,6 +283,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 2.0,
         armor_piercing: 3,
         two_handed: 1,
+        can_block: true,
         block_limit: 5.0,
         flamebladed: false,
         halberd: false,
@@ -281,6 +298,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 2.6,
         armor_piercing: 0,
         two_handed: 2,
+        can_block: true,
         block_limit: 6.0,
         flamebladed: false,
         halberd: false,
@@ -295,6 +313,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 4.0,
         armor_piercing: 4,
         two_handed: 2,
+        can_block: true,
         block_limit: 6.0,
         flamebladed: false,
         halberd: false,
@@ -309,6 +328,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 4.0,
         armor_piercing: 4,
         two_handed: 2,
+        can_block: true,
         block_limit: 6.0,
         flamebladed: true,
         halberd: false,
@@ -323,6 +343,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 3.5,
         armor_piercing: 0,
         two_handed: 1,
+        can_block: true,
         block_limit: 3.0,
         flamebladed: false,
         halberd: false,
@@ -337,6 +358,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 4.1,
         armor_piercing: 2,
         two_handed: 2,
+        can_block: true,
         block_limit: 3.0,
         flamebladed: false,
         halberd: true,
@@ -351,6 +373,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 2.6,
         armor_piercing: 0,
         two_handed: 0,
+        can_block: false,
         block_limit: 0.0,
         flamebladed: false,
         halberd: false,
@@ -365,6 +388,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 2.5,
         armor_piercing: 15,
         two_handed: 0,
+        can_block: false,
         block_limit: 0.0,
         flamebladed: false,
         halberd: false,
@@ -379,6 +403,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 2.5,
         armor_piercing: 20,
         two_handed: 1,
+        can_block: false,
         block_limit: 0.0,
         flamebladed: false,
         halberd: false,
@@ -393,6 +418,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 2.5,
         armor_piercing: 0,
         two_handed: 0,
+        can_block: false,
         block_limit: 0.0,
         flamebladed: false,
         halberd: false,
@@ -407,6 +433,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 3.0,
         armor_piercing: 0,
         two_handed: 0,
+        can_block: false,
         block_limit: 0.0,
         flamebladed: false,
         halberd: false,
@@ -421,6 +448,7 @@ pub const WEAPONS: &[Weapon] = &[
         weight: 2.5,
         armor_piercing: 0,
         two_handed: 1,
+        can_block: true,
         block_limit: 3.3,
         flamebladed: false,
         halberd: false,
@@ -438,6 +466,7 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             weight: 1.4,
             armor_piercing: 4,
             two_handed: 0,
+            can_block: false,
             block_limit: 0.0,
             flamebladed: false,
             halberd: false,
@@ -455,6 +484,7 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             weight: 1.0,
             armor_piercing: 0,
             two_handed: 0,
+            can_block: false,
             block_limit: 0.0,
             flamebladed: false,
             halberd: false,
@@ -472,6 +502,7 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             weight: 1.2,
             armor_piercing: 0,
             two_handed: 0,
+            can_block: false,
             block_limit: 0.0,
             flamebladed: false,
             halberd: false,
@@ -489,6 +520,7 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             weight: 2.7,
             armor_piercing: 0,
             two_handed: 1,
+            can_block: true,
             block_limit: 5.0,
             flamebladed: false,
             halberd: false,
@@ -506,6 +538,7 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             weight: 2.7,
             armor_piercing: 0,
             two_handed: 1,
+            can_block: true,
             block_limit: 5.0,
             flamebladed: false,
             halberd: false,
@@ -523,6 +556,7 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             weight: 2.6,
             armor_piercing: 0,
             two_handed: 0,
+            can_block: false,
             block_limit: 0.0,
             flamebladed: false,
             halberd: false,
@@ -540,6 +574,7 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             weight: 5.0,
             armor_piercing: 0,
             two_handed: 1,
+            can_block: false,
             block_limit: 0.0,
             flamebladed: false,
             halberd: false,
@@ -557,6 +592,7 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
             weight: 1.2,
             armor_piercing: 0,
             two_handed: 0,
+            can_block: true,
             block_limit: 5.0,
             flamebladed: false,
             halberd: false,
@@ -574,6 +610,10 @@ pub struct Shield {
     pub base_block_damage: f32,
 }
 impl Shield {
+    pub fn blocking_use_ticks(self, tier: Tier) -> i32 {
+        (12000.0 * self.weight(tier)) as i32
+    }
+
     pub fn durability(self, tier: Tier) -> i32 {
         (self.base as f32 + self.factor * tier.uses as f32) as i32
     }
@@ -740,3 +780,28 @@ pub const DECORATIONS: &[&str] = &[
     "rondel_decoration",
     "cat_ears_decoration",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_blocking_durations_follow_weight_and_material() {
+        let mut weapon = WEAPONS[0];
+        assert_eq!(weapon.blocking_use_ticks(), 0);
+        weapon.can_block = true;
+        weapon.weight = 4.0;
+        assert_eq!(weapon.blocking_use_ticks(), 125);
+        weapon.weight = 3.0;
+        assert_eq!(weapon.blocking_use_ticks(), 166);
+        weapon.weight = 0.0;
+        assert_eq!(weapon.blocking_use_ticks(), i32::MAX);
+        let shield = SHIELDS[0];
+        for tier in TIERS {
+            assert_eq!(
+                shield.blocking_use_ticks(*tier),
+                (12000.0 * (shield.base_weight + tier.bonus)) as i32
+            );
+        }
+    }
+}
