@@ -6,7 +6,7 @@ use std::{
 };
 
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
-use pumpkin_core::server::Server;
+use pumpkin_core::{entity::EntityBase, server::Server, world::World};
 use pumpkin_protocol::java::client::play::CCustomPayload;
 use uuid::Uuid;
 
@@ -99,6 +99,16 @@ unsafe extern "C" fn set(raw: WorldRef, mob: EntityRef, pose: Str, variant: Str)
     true
 }
 
+const ACTOR_VISUAL: &str = "moddedmc:actor_visual";
+
+pub fn set_actor_visual(world: &World, visual: &dyn EntityBase, pose: &str) {
+    let entity = visual.get_entity();
+    crate::lock(&ACTIVE)
+        .entry((world.uuid, entity.entity_uuid))
+        .or_default()
+        .update(entity.entity_id, ACTOR_VISUAL, pose, "");
+}
+
 pub fn tick(server: &Server, time: u64) {
     let mut active = crate::lock(&ACTIVE);
     if active.is_empty() {
@@ -112,9 +122,12 @@ pub fn tick(server: &Server, time: u64) {
         let Some(entity) = world.get_entity_by_id(entry.entity) else {
             return false;
         };
-        if entity.get_entity().entity_uuid != *uuid
-            || crate::mobs::registered_kind(entity.as_ref()) != Some(entry.kind)
-        {
+        let matches_kind = if entry.kind == ACTOR_VISUAL {
+            crate::actor_visual::horizontal_pose(entity.as_ref()) == Some(entry.pose.as_str())
+        } else {
+            crate::mobs::registered_kind(entity.as_ref()) == Some(entry.kind)
+        };
+        if entity.get_entity().entity_uuid != *uuid || !matches_kind {
             return false;
         }
         let since = *entry.since.get_or_insert(time);

@@ -6916,6 +6916,13 @@ pub struct NativeEntitiesV1DamageRegion {
     pub on_damage_region: unsafe extern "C" fn(Reg, NativeEntityDamageRegionFn) -> i32,
 }
 
+#[repr(C)]
+pub struct NativeEntitiesV1HorizontalVisual {
+    pub base: NativeEntitiesV1PlayerSpawn,
+    /// Show a horizontal actor model with its face down or up.
+    pub show_horizontal: unsafe extern "C" fn(EntityRef, *const NativeEntityVisual, bool) -> bool,
+}
+
 #[test]
 fn native_entity_damage_region_layout() {
     use std::mem::{offset_of, size_of};
