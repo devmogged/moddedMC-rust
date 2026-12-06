@@ -461,6 +461,56 @@ impl MobClone {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct DurableMobStorage(&'static abi::MobStorageV2);
+
+pub fn require_durable_storage() -> Result<DurableMobStorage, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:mob_storage v2.
+    unsafe { crate::require_interface(abi::MOB_STORAGE, 2) }.map(DurableMobStorage)
+}
+
+impl DurableMobStorage {
+    /// Report native hostility for a live, storable, unmounted living root.
+    pub fn storable_hostile(self, mob: Entity<'_>) -> Option<bool> {
+        // SAFETY: the mob is borrowed for this synchronous query.
+        match unsafe { (self.0.storable_mob)(mob.raw()) } {
+            1 => Some(false),
+            2 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Commit the exact archive edit and queue the saved UUID for publication.
+    /// False leaves the supplied archive and the world unchanged.
+    pub fn restore_archive(
+        self,
+        world: World<'_>,
+        kind: &str,
+        nbt: &[u8],
+        at: [f64; 3],
+        yaw: f32,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: world, snapshot and archive inputs are borrowed for the call.
+        unsafe {
+            (self.0.restore_archive)(
+                world.raw(),
+                s(kind),
+                abi::Str::new(nbt),
+                abi::Vec3(at),
+                yaw,
+                &raw const archive,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MobLocation {
     /// Save-relative dimension folder. Empty for the root dimension.
