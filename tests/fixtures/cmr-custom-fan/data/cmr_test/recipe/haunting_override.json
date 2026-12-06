@@ -4,5 +4,5 @@
     {"item": "minecraft:sand"},
     {"item": "minecraft:soul_campfire"}
   ],
-  "results": [{"id": "minecraft:diamond", "count": 2}]
+  "results": [{"item": "minecraft:diamond", "count": 2}]
 }
