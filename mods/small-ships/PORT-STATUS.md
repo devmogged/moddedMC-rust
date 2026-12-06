@@ -110,8 +110,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   component-bearing diamonds conserved through rollback, replay, retirement
   and collection back into the player's inventory.
   Individual cannon slots now support paid installation and timed removal,
-  returning one cannon at the yard. The dockyard supports a free rename
-  from the held name tag and reset to the hull name. The companion's existing
+  returning one cannon at the yard. The server scenario verified payment,
+  the timed reservation and completion of installation and removal. The
+  dockyard supports a free rename from the held name tag and reset to the hull
+  name. The companion's existing
   token-validated text editor supports free names up to 21 UTF-16 units;
   renaming is also allowed during the selected ship's own yard service.
   Cannon installation is exclusive to
@@ -284,6 +286,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   iron nuggets spent nothing. With both materials, patching a damaged galley
   consumed exactly one nugget and one oak plank. Log
   `run/m-ships-hand-repair-02/scenario.log`.
+- The dockyard scenario passed on the same artifact. Quotes counted the
+  selected wood in main inventory, site previews rejected obstructed water,
+  replacing the yard invalidated old actions, and paid cannon installation
+  and removal completed after the timed work. Log
+  `run/m-ships-dockyard-02/scenario.log`.
   With the same package, `run/m-ships-cargo-crash-07/scenario.log` passed all
   three crash boundaries, mount and conservation assertions. Its initial
   bot hotbar stand-in observation raced the inventory packet.
