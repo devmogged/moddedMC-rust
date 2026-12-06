@@ -209,8 +209,10 @@ fn render_slot(
         },
     )?;
     let count_offset = if capacity == 1 { 0.25 } else { 0.11 };
-    let (pos, rotation) = direction.display(position, x, y - count_offset, 0.51);
     let count_scale = if capacity == 1 { 0.52 } else { 0.26 };
+    // Text displays anchor below the line, while the barrel renderer anchors above it.
+    let line_height = f64::from(count_scale) * 9.0 * 0.025;
+    let (pos, rotation) = direction.display(position, x, y - count_offset - line_height, 0.51);
     let label = labels.spawn(
         world,
         &count.to_string(),
