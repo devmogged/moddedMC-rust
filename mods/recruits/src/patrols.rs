@@ -894,7 +894,13 @@ mod tests {
         register_commands(&mut nodes);
         let tags: std::collections::HashSet<_> = nodes.iter().filter_map(|node| node.tag).collect();
         assert_eq!(tags.len(), 10);
-        assert!(tags.iter().all(|&tag| handles(tag)));
+        for tag in tags {
+            assert!(handles(tag));
+            assert!(
+                !crate::upkeep::handles(tag),
+                "patrol and upkeep share command tag {tag}"
+            );
+        }
         assert!(!handles(SPAWN_TAG + 6));
         assert!(!handles(SPAWN_TAG + 14));
         assert_eq!(
