@@ -16,6 +16,31 @@ use moddedmc_api::{
 const SPEED: f64 = 0.38;
 const BREATH_RANGE: f64 = 37.8;
 
+fn takeoff_destination(
+    position: f::Point,
+    target: f::Point,
+    mut fit: impl FnMut(f::Point) -> Option<f::Point>,
+) -> Option<f::Point> {
+    let direction = f::horizontal(offset(target, position), [0.0; 3]);
+    let above = add(position, [0.0, 8.0, 0.0]);
+    fit(add(above, f::scale(direction, 14.0))).or_else(|| fit(above))
+}
+
+#[test]
+fn volitans_takeoff_prefers_forward_clearance_and_falls_back_to_vertical() {
+    let origin = [1.0, 2.0, 3.0];
+    let target = [1.0, 30.0, 30.0];
+    assert_eq!(
+        takeoff_destination(origin, target, Some),
+        Some([1.0, 10.0, 17.0])
+    );
+    assert_eq!(
+        takeoff_destination(origin, target, |p| (p[2] == 3.0).then_some(p)),
+        Some([1.0, 10.0, 3.0]),
+    );
+    assert_eq!(takeoff_destination(origin, target, |_| None), None);
+}
+
 #[derive(Default)]
 pub(super) struct Course {
     target: Option<i32>,
@@ -129,12 +154,30 @@ impl Course {
             self.last_seen = Some(anchor.position);
         }
         if view.on_ground {
-            // VolitansAirCombatBehaviour.java:313-315.
+            // VolitansAirCombatBehaviour tries the forward lane before the vertical one.
+            let destination = mob.body().and_then(|body| {
+                takeoff_destination(view.position, anchor.position, |candidate| {
+                    f::fit(world, mob, view, candidate).filter(|&fitted| {
+                        fitted[1] >= view.position[1] + 3.0
+                            && crate::flight::corridor_clear(
+                                world,
+                                body,
+                                view.position,
+                                view.position,
+                                fitted,
+                            )
+                    })
+                })
+            });
+            let Some(destination) = destination else {
+                f::hold(mob);
+                return;
+            };
             f::steer_flight(
                 world,
                 mob,
                 view,
-                add(view.position, [0.0, 8.0, 0.0]),
+                destination,
                 Some(center),
                 f::flight_speed(mob, "volitans", SPEED),
                 30.0,
