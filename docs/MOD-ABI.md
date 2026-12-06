@@ -482,7 +482,7 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `roll_block(world, pos, state, tool, seed, out)` | Evaluate the active loot table for an explicit block state at the given origin, with an optional saved tool stack (empty means bare hand). No block is placed, broken or modified. Emit the resulting complete stack NBT values in roll order, without chest slot shuffling. |
 | | `roll_entity(world, pos, table, entity, damage, seed, out)` | Evaluate a named active loot table with an unspawned native entity of the specified type and environmental damage source, no attacker or player luck. The entity is never added to the world. Empty output is a successful empty roll; false is a failed roll. These four appended operations occupy bytes 32–63; require `ContainerLoot::require_explicit_rolls()` before use. |
 | | `register_tables(reg, callback)` | Byte 64, size 72. Independent additive named-table supplier, one per mod. For each source loot ID, return namespaced table references from the active registry; sink key 1 inherits the parent table modifiers, 0 performs a raw post-generation append. Native evaluation shares the current seed stream and context, preserving weighted empty alternatives, roll ranges and conditions. Appended subtrees do not redispatch global append hooks; normal recursion guards remain active. Invalid or missing references add nothing. Require `ContainerLoot::require_tables`. |
-| | `roll_with_luck(world, id, luck, seed)` | Appended at byte 88. Rolls the named native table with world and luck as its only extra context. Suitable for loot such as a mob fishing without a hook, which does not meet the native open-water condition. SDK: `require_luck_rolls`, `roll_with_luck`. |
+| | `roll_with_luck(world, id, luck, seed)` | Appended at byte 120, size 128 on 64-bit hosts. Rolls the named native table with world and luck as its only extra context. Suitable for loot such as a mob fishing without a hook, which does not meet the native open-water condition. SDK: `require_luck_rolls`, `roll_with_luck`. |
 | | `table_exists(world, id)` | Appended at byte 80, size 88 on 64-bit hosts. Read the active native loot catalog without rolling or loading chunks. A registered table with no drops still exists. Accepts namespaced IDs or vanilla shorthand, up to 256 bytes. Returns 1 if present, 0 if absent, and -1 for an invalid ID or unavailable world. Older hosts and -1 both map to `None` in `ContainerLoot::table_exists`. |
 | | `register_result_transform(reg, id, callback)` | Appended at byte 112, size 120 on 64-bit hosts. Register against an exact namespaced loot table ID up to 256 bytes. SDK: `ContainerLoot::require_result_transform()`, then `register_result_transform::<T>(reg, id)` with a `LootResultTransform` implementation. See [Native loot result transforms](#native-loot-result-transforms). |
 | | `register_weighted_entry(reg, entry)` | Byte 72, size 80. Append an item or nested table reference to an existing zero-based pool of a namespaced table ID. Entries from multiple mods compete in the original pool with effective weight `max(0, floor(weight + quality * luck))`, retaining the original rolls, conditions and modifiers. Item counts are inclusive, 0–4096; nested table references use count 1 and inherit pool/table modifiers. The active table is used after datapack replacement or reload; nonexistent pools are ignored. References use the existing recursion guard and do not redispatch global append callbacks. Require `ContainerLoot::require_weighted_entries`. |
@@ -2485,11 +2485,11 @@ Returns true only if a nonempty stack was dropped. Require
 `previous_position` at offset 568 reads the native last movement-tick
 position. Require `EntitiesExtension::PreviousPosition`.
 
-The optional `Entity::previous_yaw` slot at byte 936 returns the native yaw in
+The optional `Entity::previous_yaw` slot at byte 952 returns the native yaw in
 degrees sampled alongside `previous_position` during the last movement tick.
 
-`MobAi::walk_target_value` at byte 296 queries a loaded position through the
-carrier's native walk-target scoring. `MobAi::move_control_target` at byte 304
+`MobAi::walk_target_value` at byte 312 queries a loaded position through the
+carrier's native walk-target scoring. `MobAi::move_control_target` at byte 320
 sets the carrier's wanted position and speed without replacing its path.
 
 `MobLifecycle::configure` accepts `carrier_behavior::HOPPING` to use ordinary
@@ -7338,19 +7338,12 @@ before a protected cell changes and outside the ordinary mutation gate. The
 callback must complete the exact journaled replacement before returning true.
 Older protection callbacks still receive their original arguments.
 
-## Equipped mob attacks
-
-moddedmc:mob_ai v1 appends attack_equipped at byte 264 (table size 272
-on x64). It takes the same world, attacker, target and base amount as
-attack, applies native main-hand weapon damage and post-hit enchantments,
-and reports whether damage was accepted. The mod still owns weapon wear.
-The SDK returns None when the host omits this operation.
-
 ## Small Ships helm services
 
 Small Ships publishes `smallships:operator` v1 for hull identity, heading,
 sail state and sail requests from the current helm. The SDK also maps hull
 identity to the Small Ships mount IDs used by Recruits.
+
 ## Equipped mob attacks
 
 moddedmc:mob_ai v1 appends attack_equipped at byte 264 (table size 272

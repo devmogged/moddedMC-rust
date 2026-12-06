@@ -1937,6 +1937,7 @@ fn spawn_definition(spawn: &Spawn<'_>, scope: &str) -> abi::SpawnDefinition {
         location: match spawn.location {
             SpawnLocation::Unrestricted => abi::spawn_location::UNRESTRICTED,
             SpawnLocation::OnGround => abi::spawn_location::ON_GROUND,
+            SpawnLocation::OnGroundDefaultMob => abi::spawn_location::ON_GROUND_DEFAULT_MOB,
             SpawnLocation::InWater => abi::spawn_location::IN_WATER,
             SpawnLocation::InLava => abi::spawn_location::IN_LAVA,
         },

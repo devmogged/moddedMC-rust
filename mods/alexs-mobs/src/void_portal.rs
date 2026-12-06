@@ -47,12 +47,11 @@ const fn worm_lifespan() -> u16 {
 
 impl Portal {
     fn shattered(&self) -> bool {
-        self.shattered
-            || self.lifespan == SHATTERED_LIFESPAN
-                && self
-                    .link
-                    .as_ref()
-                    .is_some_and(|link| link.ticket_dimension.is_some())
+        self.lifespan == SHATTERED_LIFESPAN
+            && self
+                .link
+                .as_ref()
+                .is_some_and(|link| link.ticket_dimension.is_some())
     }
 
     fn open(&self) -> bool {
@@ -415,6 +414,7 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
                     event.actor.uuid.min(link.sister),
                     (here, view.position),
                     (dimension, portal.void_portal_destination),
+                    portal.shattered(),
                 );
             }
             return false;

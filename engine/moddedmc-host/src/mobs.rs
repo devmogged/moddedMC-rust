@@ -2757,13 +2757,19 @@ pub unsafe extern "C" fn mob_sound_profile(
         Some(step),
         Some(blocking_hurt),
     ] = [
-        profile.ambient,
-        profile.hurt,
-        profile.death,
-        profile.step,
-        profile.blocking_hurt,
+        decode(profile.ambient),
+        decode(profile.hurt),
+        decode(profile.death),
+        if !profile.step.ptr.is_null()
+            // SAFETY: the profile borrows its step sound key through registration.
+            && unsafe { profile.step.str() } == abi::BLOCK_STEP_SOUND
+        {
+            Some(Some(SoundOverride::BlockStep))
+        } else {
+            decode(profile.step)
+        },
+        decode(profile.blocking_hurt),
     ]
-    .map(decode)
     else {
         return code::INVALID_DEFINITION;
     };

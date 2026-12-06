@@ -659,7 +659,11 @@ fn pools_are_appended() {
         std::mem::offset_of!(abi::ContainerLootV1, register_result_transform),
         112
     );
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 120);
+    assert_eq!(
+        std::mem::offset_of!(abi::ContainerLootV1, roll_with_luck),
+        120
+    );
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 128);
     assert_eq!(std::mem::size_of::<abi::LootResultContext>(), 56);
     assert_eq!(std::mem::size_of::<abi::LootWeightedEntry>(), 56);
 }
