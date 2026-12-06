@@ -87,7 +87,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     }
     entities::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_entity_inside(registry, landed)?;
+        .on_entity_inside(registry, entity_inside)?;
     ITEM_INPUT
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
@@ -271,8 +271,9 @@ pub fn retrieve(ctx: &mut moddedmc_api::interaction::UseBlock<'_>, pos: Pos) -> 
     false
 }
 
-fn landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
+fn entity_inside(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     if crate::grindstone_machine::drain_kind(state).is_none() {
+        crate::ink::entity_inside(world, pos, state, entity);
         return;
     }
     let Some(view) = entity.view() else { return };
