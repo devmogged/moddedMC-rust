@@ -44,6 +44,10 @@ impl Digestion {
 
 pub(super) struct Swallow;
 
+pub(super) fn shedding(mob: Entity<'_>) -> bool {
+    Digestion::read(mob).is_some_and(|state| state.shedding > 0)
+}
+
 impl mobs::MobKill for Swallow {
     fn on_kill(_: World<'_>, killer: Entity<'_>, _: Entity<'_>) -> bool {
         let mut state = Digestion::read(killer).unwrap_or_default();

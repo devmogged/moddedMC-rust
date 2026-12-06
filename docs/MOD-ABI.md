@@ -202,7 +202,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -1106,7 +1106,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `add_spawn_goal(mob, def)` | Offset 184. Attach a goal to the individual vanilla mob during its scoped spawn callback. Require `MobAi::require_spawn_goal()`. |
 | | `prepare_horse(horse, owner)` | Offset 192. Require `MobAiExtension::MountedMobControl`. Tames and saddles a living adult horse for the UUID behind `owner` (`*const [u8; 16]`, nil for unowned; null fails); refuses a horse owned by someone else. On this extension, navigation, stop, navigation state and look requests on a controlling mob passenger drive its living mob vehicle through native controls. |
 | | `navigation_score(mob, pos, out)`, `navigation_reaches(mob, target, distance)` | Offsets 200 and 208. Require `MobAiExtension::NavigationQueries`. Read native walk preference and path malus, or try a path without changing the mob's route. |
-| | `add_vanilla_target(reg, definition)` | Offset 312. Register a native nearest-target goal for a vanilla mob and a logical mod mob. Set priority, reciprocal check interval, visibility and navigation checks, and whether only untamed hunters can search. SDK: `require_vanilla_target`, `add_vanilla_target`. |
+| | `add_vanilla_target(reg, definition)` | Offset 320. Register a native nearest-target goal for a vanilla mob and a logical mod mob. Set priority, reciprocal check interval, visibility and navigation checks, and whether only untamed hunters can search. SDK: `require_vanilla_target`, `add_vanilla_target`. |
 | | `add_vanilla_avoid(reg, definition)` | Offset 216. Stage a native avoidance goal on every vanilla mob of the specified kind, targeting only the specified logical mod species. The definition selects goal or target selector, priority, distance and slow/fast speed. SDK: `require_vanilla_avoid`, `add_vanilla_avoid`. |
 | | `random_ground_position(mob, horizontal, vertical, animal_preference, out)` | Offset 256, table size 264 on 64-bit hosts. Require `MobAiExtension::RandomGroundPosition`. Sample a destination using the mob's native ground navigation restrictions and path malus. Both radii must be in 0–64 blocks. Select ordinary animal grass and light scoring with `animal_preference`. Return false for an invalid mob, invalid radii or no suitable loaded destination. |
 
@@ -4186,6 +4186,10 @@ Both operations mutate only registered custom mobs.
 `sample_land_pos` at byte 288 returns a candidate using the native land
 destination scorer and optional away direction. It samples without starting
 navigation. Horizontal and vertical radii are bounded by 64 and 32 blocks.
+
+`MobAi::idle_ticks` at byte 328 (table size 336) reads a mob's native no-action
+counter for random-stroll gating. The SDK returns `None` for a non-mob or an
+older host.
 
 `WorldExtension::BeehiveHarvest` appends `World::harvest_beehive` at byte 784
 (size 792). On a matching loaded native hive state, the operation resets the

@@ -2,6 +2,7 @@
 mod advancements;
 mod alligator_snapping_turtle;
 mod anaconda_digestion;
+mod anaconda_water;
 mod anteater;
 mod anthill;
 mod anthill_workers;
@@ -575,6 +576,12 @@ fn gazelle_tick(mob: Entity<'_>) {
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    if matches!(
+        key,
+        anaconda_water::FIND_WATER | anaconda_water::LEAVE_WATER
+    ) {
+        return anaconda_water::goal(phase, key, world, mob);
+    }
     if key == sunbird::FLY {
         return sunbird::goal(phase, world, mob);
     }
@@ -889,7 +896,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == GAZELLE_WANDER {
         return match phase {
             goal_phase::CAN_START => {
-                if random(100) != 0 || !mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+                if ai.idle_ticks(mob).is_none_or(|ticks| ticks >= 100)
+                    || random(100) != 0
+                    || !mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
                 {
                     return false;
                 }
@@ -1290,6 +1299,7 @@ impl Mod for AlexsMobs {
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
         ai.require_native_panic_state()?;
+        ai.require_idle_ticks()?;
         ai.require_extension(MobAiExtension::NavigatorSelection)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
@@ -1547,7 +1557,11 @@ impl Mod for AlexsMobs {
         ] {
             ai.configure_navigator(reg, kind, MobNavigator::Swimming)?;
         }
-        for kind in [alligator_snapping_turtle::KIND, pack6a::SHARK] {
+        for kind in [
+            alligator_snapping_turtle::KIND,
+            pack5::ANACONDA,
+            pack6a::SHARK,
+        ] {
             ai.configure_navigator(reg, kind, MobNavigator::Amphibious)?;
         }
         ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;

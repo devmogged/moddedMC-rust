@@ -417,6 +417,26 @@ unsafe extern "C" fn goal(phase: u32, key: u64, world: abi::WorldRef, mob: abi::
 }
 
 impl MobAi {
+    pub fn require_idle_ticks(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, idle_ticks))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.idle_ticks",
+                version: 1,
+            })
+            .map(|_| ())
+    }
+
+    /// Elapsed native no-action ticks for a mob.
+    pub fn idle_ticks(self, mob: Entity<'_>) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, idle_ticks))?;
+        // SAFETY: the live mob is borrowed for the call.
+        let ticks = unsafe { ((&raw const (*api).idle_ticks).read())(mob.raw()) };
+        (ticks >= 0).then_some(ticks)
+    }
+
     pub fn require_land_teleport_clear(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobAiV1, land_teleport_clear))

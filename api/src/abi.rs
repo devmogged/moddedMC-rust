@@ -8203,6 +8203,8 @@ pub struct MobAiV1 {
     pub move_control_target: unsafe extern "C" fn(EntityRef, Vec3, f64) -> bool,
     /// Stage a native nearest-target goal on a vanilla mob type.
     pub add_vanilla_target: unsafe extern "C" fn(Reg, *const VanillaTargetDefinition) -> i32,
+    /// Native mob idle ticks used by random-stroll goals, or -1 for a non-mob.
+    pub idle_ticks: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(u8)]
@@ -8336,7 +8338,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, walk_target_value), 304);
         assert_eq!(offset_of!(MobAiV1, move_control_target), 312);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_target), 320);
-        assert_eq!(size_of::<MobAiV1>(), 328);
+        assert_eq!(offset_of!(MobAiV1, idle_ticks), 328);
+        assert_eq!(size_of::<MobAiV1>(), 336);
         assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
         assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);
