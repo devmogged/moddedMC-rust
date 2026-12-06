@@ -1,0 +1,67 @@
+# Move an installed upgrade into the double chest's shared slot and preserve stored items on split.
+mods target/mods/sophisticated-storage.mmc
+start
+expect moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1026 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:iron_chest 2
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 8 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:iron_chest[type=single]
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:stack_upgrade_tier_1
+bot hotbar 1
+bot use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1"}]}
+await-cmd 5 No items were found && clear tester sophisticatedstorage:stack_upgrade_tier_1 0
+bot hotbar 0
+bot look 0 25
+bot place 1026 99 1025 up
+await-cmd 8 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:iron_chest[type=left] if block 1026 100 1025 sophisticatedstorage:iron_chest[type=right] if data block 1026 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1"}]}
+await-cmd 5 ^Found no elements matching UpgradeItems$ && data get block 1025 100 1025 UpgradeItems
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:filter_upgrade
+bot use 1025 100 1025 north
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 {UpgradeItems:[{Slot:1b,id:"sophisticatedstorage:filter_upgrade"}]}
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.0 with minecraft:cobblestone
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:65}]}
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 8 ^Test passed$ && execute if data block 1026 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1"},{Slot:1b,id:"sophisticatedstorage:filter_upgrade"}]} if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:65}]}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd setblock 1025 101 1025 minecraft:air
+bot hotbar 8
+bot use 1025 100 1025 north
+wait 1
+bot expect slot 45 minecraft:paper 1
+bot inventory-click 45 left
+wait 1
+bot expect slot 45 minecraft:paper 1
+bot inventory-close
+cmd item replace entity tester hotbar.8 with minecraft:netherite_axe
+bot dig start 1026 100 1025 north
+wait 3
+bot dig finish
+await-cmd 8 ^Test passed$ && execute if block 1026 100 1025 minecraft:air if block 1025 100 1025 sophisticatedstorage:iron_chest[type=single] if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:65}]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026.5,y=100.5,z=1025.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}}]
+bot dig start 1025 100 1025 north
+wait 3
+bot dig finish
+await-cmd 8 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,nbt={Item:{id:"minecraft:cobblestone",count:64}}] if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,nbt={Item:{id:"minecraft:cobblestone",count:1}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
