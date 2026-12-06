@@ -334,8 +334,10 @@ fn combat_target(world: World<'_>, mob: Entity<'_>, s: &mut State) -> Option<i32
     let valid = |id| {
         id != mob.id()
             && entities.with_entity(world, id, |other| {
-                other.flags() & (entities::ENTITY_ALIVE | entities::ENTITY_LIVING)
-                    == entities::ENTITY_ALIVE | entities::ENTITY_LIVING
+                other.flags() & entities::ENTITY_ALIVE != 0
+                    && other
+                        .view()
+                        .is_some_and(|v| v.kind & entities::ENTITY_LIVING != 0)
                     && mobs.uuid(other) != Some(owner)
                     && mobs.pet_owner(other) != Some(owner)
                     && !(mobs.kind(other) == Some(OCTOPUS)

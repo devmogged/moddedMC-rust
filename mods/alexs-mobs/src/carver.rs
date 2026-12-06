@@ -53,7 +53,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     loaded_worlds::require()?;
     chunks::require_tickets(OWNER)?;
     native_entity::require_staged_actor_pair()?;
-    fluid_world::require()?;
+    fluid_world::require_geometry()?;
     content::require()?.require_extension(WorldExtension::Outline)
 }
 
@@ -226,7 +226,7 @@ fn destination(
 }
 
 fn entrance_hit(world: World<'_>, eye: [f64; 3], end: [f64; 3]) -> Option<[f64; 3]> {
-    let fluid = fluid_world::require().ok()?;
+    let fluid = fluid_world::require_geometry().ok()?;
     let mut closest = world.outline(eye, end)?.location.0;
     let distance_squared = |point: [f64; 3]| {
         point
