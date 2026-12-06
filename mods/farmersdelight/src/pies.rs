@@ -1,0 +1,315 @@
+use std::{collections::HashMap, sync::OnceLock};
+
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{NEIGHBOR_CHANGED, ShapeBox},
+    content::{Block, Content, ContentEvent, Placement, State, World, WorldExtension},
+    effects::{self, Effects, ParticleOption},
+    interaction::{self, BlockUseResult, PlayerFood, UseBlock},
+    mobs::{self, Mobs},
+    stacks::{self, ItemInspection, ItemStacks},
+    tags::{self, Tags},
+};
+
+use crate::{
+    crops::{offset, update},
+    pot::Stack,
+};
+
+pub(super) const IDS: [&str; 3] = [
+    "farmersdelight:apple_pie",
+    "farmersdelight:sweet_berry_cheesecake",
+    "farmersdelight:chocolate_pie",
+];
+const NAMES: [&str; 3] = ["Apple Pie", "Sweet Berry Cheesecake", "Chocolate Pie"];
+const SLICES: [&str; 3] = [
+    "farmersdelight:apple_pie_slice",
+    "farmersdelight:sweet_berry_cheesecake_slice",
+    "farmersdelight:chocolate_pie_slice",
+];
+const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
+const STEPS: [[f64; 2]; 4] = [[0.0, -1.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]];
+const KNIVES: &str = "farmersdelight:tools/knives";
+const BITES: usize = 4;
+const SHAPES: [&[ShapeBox]; BITES] = [
+    &[ShapeBox {
+        min: [2, 0, 2],
+        max: [14, 4, 14],
+    }],
+    &[
+        ShapeBox {
+            min: [2, 0, 8],
+            max: [8, 4, 14],
+        },
+        ShapeBox {
+            min: [2, 0, 2],
+            max: [14, 4, 8],
+        },
+    ],
+    &[ShapeBox {
+        min: [2, 0, 2],
+        max: [14, 4, 8],
+    }],
+    &[ShapeBox {
+        min: [8, 0, 2],
+        max: [14, 4, 8],
+    }],
+];
+
+struct Host {
+    effects: Effects,
+    stacks: ItemStacks,
+    inspect: ItemInspection,
+    food: PlayerFood,
+    mobs: Mobs,
+    tags: Tags,
+}
+static HOST: OnceLock<Host> = OnceLock::new();
+type Variants = [[[Option<u32>; BITES]; 4]; IDS.len()];
+struct States {
+    variants: Variants,
+    by_state: HashMap<u32, (usize, usize, usize)>,
+    air: u32,
+}
+static STATES: OnceLock<States> = OnceLock::new();
+
+pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_extension(WorldExtension::CompareTransition)?;
+    content.require_extension(WorldExtension::FaceSturdy)?;
+    let effects = effects::require()?;
+    effects.require_particle_options()?;
+    effects.require_effect_flags()?;
+    let _ = HOST.set(Host {
+        effects,
+        stacks: stacks::require()?,
+        inspect: stacks::require_inspection()?,
+        food: interaction::require_player_food()?,
+        mobs: mobs::require()?,
+        tags: tags::require()?,
+    });
+    Ok(())
+}
+
+fn properties(facing: &str, bites: usize) -> String {
+    format!("bites={bites},facing={facing}")
+}
+
+fn states() -> Option<&'static States> {
+    if let Some(states) = STATES.get() {
+        return Some(states);
+    }
+    let content = crate::CONTENT.get()?;
+    let air = content.state("minecraft:air")?;
+    Some(STATES.get_or_init(|| {
+        let variants = IDS.map(|id| {
+            FACINGS.map(|facing| {
+                std::array::from_fn(|bites| {
+                    content.state(&format!("{id}[{}]", properties(facing, bites)))
+                })
+            })
+        });
+        let mut by_state = HashMap::new();
+        for (pie, facings) in variants.iter().enumerate() {
+            for (facing, bites) in facings.iter().enumerate() {
+                for (bites, state) in bites.iter().enumerate() {
+                    if let Some(state) = state {
+                        by_state.insert(*state, (pie, facing, bites));
+                    }
+                }
+            }
+        }
+        States {
+            variants,
+            by_state,
+            air,
+        }
+    }))
+}
+
+fn variant(state: u32) -> Option<(usize, usize, usize)> {
+    states()?.by_state.get(&state).copied()
+}
+
+fn rotate(mut shape: ShapeBox, facing: usize) -> ShapeBox {
+    for _ in 0..facing {
+        let [left, bottom, front] = shape.min;
+        let [right, top, back] = shape.max;
+        shape = ShapeBox {
+            min: [16 - back, bottom, left],
+            max: [16 - front, top, right],
+        };
+    }
+    shape
+}
+
+pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    for (id, name) in IDS.into_iter().zip(NAMES) {
+        let path = id.trim_start_matches("farmersdelight:");
+        let models: [String; BITES] = std::array::from_fn(|bites| {
+            if bites == 0 {
+                format!("farmersdelight:block/{path}")
+            } else {
+                format!("farmersdelight:block/{path}_slice{bites}")
+            }
+        });
+        let definitions: Vec<_> = FACINGS
+            .iter()
+            .enumerate()
+            .flat_map(|(facing, name)| {
+                models.iter().enumerate().map(move |(bites, model)| {
+                    (
+                        properties(name, bites),
+                        model,
+                        SHAPES[bites]
+                            .iter()
+                            .copied()
+                            .map(|shape| rotate(shape, facing))
+                            .collect::<Vec<_>>(),
+                        facing as i16 * 90,
+                    )
+                })
+            })
+            .collect();
+        let states: Vec<_> = definitions
+            .iter()
+            .map(|(properties, model, shape, y)| State {
+                properties,
+                physical: "minecraft:cake[bites=0]",
+                model,
+                rotating_model: "",
+                x: 0,
+                y: *y,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                shape,
+            })
+            .collect();
+        content.add_block(
+            reg,
+            &Block {
+                id,
+                display_name: name,
+                entity: "",
+                item_model: &format!("farmersdelight:item/{path}"),
+                states: &states,
+            },
+            Some(crate::place_block),
+        )?;
+    }
+    Ok(())
+}
+
+fn direction(yaw: f32) -> usize {
+    ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize
+}
+
+pub(super) fn place(context: Placement<'_>) -> Option<u32> {
+    let (pie, _, _) = variant(context.state)?;
+    let direction = (direction(context.yaw) + 2) % 4;
+    states()?.variants[pie][direction][0]
+}
+
+pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
+    variant(state)?;
+    Some(world.face_sturdy(offset(pos, 0, -1, 0), 1))
+}
+
+pub(super) fn comparator(state: u32) -> Option<u8> {
+    let (_, _, bites) = variant(state)?;
+    Some((BITES - bites) as u8)
+}
+
+pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    let Some(states) = states() else {
+        return;
+    };
+    for event in events {
+        if event.reason == NEIGHBOR_CHANGED
+            && can_survive(world, event.position, event.state) == Some(false)
+        {
+            world.compare_transition(update(event.position, states.air), event.state, None);
+        }
+    }
+}
+
+pub(super) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    let (pie, facing, bites) = variant(args.state)?;
+    let host = HOST.get()?;
+    let player = args.player?;
+    let states = states()?;
+    let next = if bites + 1 < BITES {
+        states.variants[pie][facing][bites + 1]?
+    } else {
+        states.air
+    };
+    let knife = if args.with_item {
+        let knife = args.stack.read().and_then(|bytes| Stack::read(&bytes));
+        match knife.filter(|knife| host.tags.contains("item", KNIVES, &knife.id)) {
+            Some(knife) => Some(knife),
+            None => return Some(BlockUseResult::TryEmptyHand),
+        }
+    } else {
+        let food = host.inspect.hunger(player)?;
+        if food.food >= 20 && !args.creative {
+            return Some(BlockUseResult::Pass);
+        }
+        None
+    };
+    let serving = Stack::plain(SLICES[pie]).bytes()?;
+    if !args
+        .world
+        .compare_transition(update(args.position, next), args.state, None)
+    {
+        return Some(BlockUseResult::Fail);
+    }
+    let [x, y, z] = [args.position.x, args.position.y, args.position.z].map(f64::from);
+    let position = [x + 0.5, y + 0.3, z + 0.5];
+    let sound = if let Some(knife) = knife {
+        let [dx, dz] = STEPS[direction(player.view().map_or(0.0, |view| view.yaw))];
+        host.stacks
+            .spawn(args.world, position, [dx * 0.15, 0.05, dz * 0.15], &serving);
+        host.mobs.award_stat(player, "minecraft:used", &knife.id, 1);
+        "farmersdelight:block.food.slice"
+    } else {
+        let profile = crate::food_values::profile("PIE_SLICE")?;
+        let nutrition = u8::try_from(profile.nutrition?).ok()?;
+        if !host
+            .food
+            .eat(player, nutrition, profile.saturation_modifier?, false, None)
+        {
+            args.world
+                .compare_transition(update(args.position, args.state), next, None);
+            return Some(BlockUseResult::Pass);
+        }
+        let speed = profile.effects.first()?;
+        host.effects.add_effect_with_flags(
+            player,
+            "minecraft:speed",
+            speed.duration_ticks as i32,
+            0,
+            false,
+            false,
+            false,
+        );
+        "minecraft:entity.generic.eat"
+    };
+    args.world.update_comparator_output(args.position);
+    host.effects.play_sound(
+        args.world,
+        position,
+        sound,
+        effects::SOUND_PLAYERS,
+        0.8,
+        0.8,
+    );
+    host.effects.particles_with_options(
+        args.world,
+        "minecraft:block",
+        position,
+        [0.1; 3],
+        0.001,
+        3,
+        ParticleOption::Block(args.state),
+        None,
+    );
+    Some(BlockUseResult::Success)
+}

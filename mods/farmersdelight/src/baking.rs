@@ -21,10 +21,16 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let recipes: Vec<_> = [PIE_CRUST, CAKE_FROM_MILK_BOTTLE, FOOD_SERVING]
-        .into_iter()
-        .chain(DOUGH)
-        .collect();
+    let recipes: Vec<_> = [
+        PIE_CRUST,
+        CAKE_FROM_MILK_BOTTLE,
+        FOOD_SERVING,
+        "farmersdelight:sweet_berry_cheesecake",
+        "farmersdelight:chocolate_pie",
+    ]
+    .into_iter()
+    .chain(DOUGH)
+    .collect();
     CRAFTING
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
