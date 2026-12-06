@@ -1549,6 +1549,9 @@ fn admit_mob(kind: &str, width: f64, carrier_width: f64, config: &config::Config
 }
 
 fn ship_passenger_seats(world: World<'_>, actor: Entity<'_>, rider: Entity<'_>) -> u64 {
+    if ground_cannon::known(actor.id()) {
+        return u64::MAX;
+    }
     let Some(api) = API.get() else { return 0 };
     let Some(ship) = api
         .actors
