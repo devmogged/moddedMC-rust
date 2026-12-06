@@ -1,0 +1,55 @@
+# Quark 4.1-489 DuskboundBlocksModule. Uses the release asset jar.
+seed 12345
+area -9 145 -12 9 161 7
+properties gamemode=survival
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd fill -9 150 -12 9 158 7 minecraft:air
+cmd fill -9 149 -12 9 149 7 minecraft:smooth_stone
+cmd setblock -5 150 0 quark:duskbound_block
+cmd setblock -3 150 0 quark:duskbound_block_slab[type=bottom,waterlogged=false]
+cmd setblock -1 150 0 quark:duskbound_block_slab[type=top,waterlogged=false]
+cmd setblock 1 150 0 quark:duskbound_lantern
+cmd setblock 3 150 0 quark:duskbound_block_slab[type=double,waterlogged=false]
+cmd setblock 5 150 0 quark:duskbound_block_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+client join
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":7}
+client wait_chunks
+client-step 25 wait_ticks {"ticks":25}
+client screenshot {"name":"duskbound-palette","hide_hud":true}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/duskbound_block"}
+client assert_item_displays {"pos":[-3,150,0],"model":"quark:moddedmc/display/duskbound_block_slab/0","count":1}
+client assert_item_displays {"pos":[-1,150,0],"model":"quark:moddedmc/display/duskbound_block_slab/2","count":1}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/duskbound_lantern"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/duskbound_block"}
+client assert_item_displays {"pos":[5,150,0],"model":"quark:moddedmc/display/duskbound_block_stairs/0","count":1}
+client disconnect
+restart
+cmd time set midnight
+client reconnect
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":7}
+client wait_chunks
+client-step 25 wait_ticks {"ticks":25}
+client assert_model {"pos":[-5,150,0],"expected":"quark:block/duskbound_block"}
+client assert_item_displays {"pos":[-3,150,0],"model":"quark:moddedmc/display/duskbound_block_slab/0","count":1}
+client assert_item_displays {"pos":[-1,150,0],"model":"quark:moddedmc/display/duskbound_block_slab/2","count":1}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/duskbound_lantern"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/duskbound_block"}
+client assert_item_displays {"pos":[5,150,0],"model":"quark:moddedmc/display/duskbound_block_stairs/0","count":1}
+client screenshot {"name":"duskbound-lantern-at-night","hide_hud":true}
+client camera {"pos":[1.5,150,-3.5],"yaw":0,"pitch":17}
+client wait_chunks
+live 15000
+client screenshot {"name":"duskbound-lantern-frame-a","hide_hud":true}
+client wait_ticks {"ticks":4}
+client screenshot {"name":"duskbound-lantern-frame-b","hide_hud":true}
+client wait_ticks {"ticks":6}
+client screenshot {"name":"duskbound-lantern-frame-c","hide_hud":true}
+freeze
+client assert_no_render_errors
+stop

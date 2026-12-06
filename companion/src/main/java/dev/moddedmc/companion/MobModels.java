@@ -5,9 +5,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
@@ -38,12 +40,12 @@ public final class MobModels {
 
     public record Frame(Definition definition, Identifier texture, String pose, float age,
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
-                        Identifier kind) {}
+                        Identifier kind, String variant) {}
     private record Transform(String part, boolean rotate, float[] value) {}
     private record Keyframe(int ticks, List<Transform> transforms) {}
     private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes) {}
     public record Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
-                             float scale, List<String> hidden) {}
+                             float scale, List<String> hidden, Map<String, List<String>> variantHidden) {}
 
     static void register() {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
@@ -78,7 +80,7 @@ public final class MobModels {
         var texture = definition.variants().getOrDefault(presentation.variant(), definition.texture());
         return new Frame(definition, texture, presentation.pose(), presentation.age() + delta,
                 state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
-                presentation.kind());
+                presentation.kind(), presentation.variant());
     }
 
     private static float finite(float value) {
@@ -204,24 +206,51 @@ public final class MobModels {
             }
             animations.put(name(animation.getKey()), List.copyOf(frames));
         }
+        var hidden = json.has("hidden") ? readHidden(json.getAsJsonArray("hidden"), models) : List.<String>of();
+        var variantHidden = new HashMap<String, List<String>>();
+        if (json.has("variant_hidden")) {
+            var variantsWithHiddenParts = json.getAsJsonObject("variant_hidden").entrySet();
+            if (variantsWithHiddenParts.size() > 64) throw new IllegalArgumentException("too many hidden part variants");
+            for (var entry : variantsWithHiddenParts) {
+                variantHidden.put(name(entry.getKey()), readHidden(entry.getValue().getAsJsonArray(), models));
+            }
+        }
+        var holdFinal = new HashSet<String>();
+        if (json.has("hold_final_poses")) {
+            var poses = json.getAsJsonArray("hold_final_poses");
+            if (poses.size() > animations.size()) throw new IllegalArgumentException("too many held poses");
+            for (var value : poses) {
+                var pose = name(value.getAsString());
+                if (!animations.containsKey(pose) || !holdFinal.add(pose))
+                    throw new IllegalArgumentException("invalid held pose");
+            }
+        }
+        return new Definition(new NativeModel(root, models, animations, holdFinal), base, Map.copyOf(variants),
+                scale, hidden, Map.copyOf(variantHidden));
+    }
+
+    private static List<String> readHidden(JsonArray values, Map<String, ModelPart> models) {
+        if (values.size() > models.size()) throw new IllegalArgumentException("too many hidden parts");
         var hidden = new ArrayList<String>();
-        if (json.has("hidden")) for (var value : json.getAsJsonArray("hidden")) {
+        for (var value : values) {
             var id = name(value.getAsString());
             if (!models.containsKey(id)) throw new IllegalArgumentException("unknown hidden part");
             hidden.add(id);
         }
-        return new Definition(new NativeModel(root, models, animations), base, Map.copyOf(variants),
-                scale, List.copyOf(hidden));
+        return List.copyOf(hidden);
     }
 
     public static final class NativeModel extends Model<Frame> {
         private final Map<String, ModelPart> parts;
         private final Map<String, List<Keyframe>> animations;
+        private final Set<String> holdFinal;
 
-        NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations) {
+        NativeModel(ModelPart root, Map<String, ModelPart> parts, Map<String, List<Keyframe>> animations,
+                    Set<String> holdFinal) {
             super(root, RenderTypes::entityCutout);
             this.parts = Map.copyOf(parts);
             this.animations = Map.copyOf(animations);
+            this.holdFinal = Set.copyOf(holdFinal);
         }
 
         /** Read-only sample of the exact timeline used by setupAnim for a submitted frame. */
@@ -245,6 +274,9 @@ public final class MobModels {
             resetPose();
             parts.values().forEach(part -> part.visible = true);
             for (var id : frame.definition().hidden()) parts.get(id).visible = false;
+            for (var id : frame.definition().variantHidden().getOrDefault(frame.variant(), List.of())) {
+                parts.get(id).visible = false;
+            }
             var animation = animations.get(frame.pose());
             if (animation == null) return;
             List<Transform> previous = List.of();
@@ -259,6 +291,7 @@ public final class MobModels {
                 age -= keyframe.ticks();
                 previous = keyframe.transforms();
             }
+            if (holdFinal.contains(frame.pose())) apply(previous, 1);
         }
 
         private void apply(List<Transform> transforms, float weight) {

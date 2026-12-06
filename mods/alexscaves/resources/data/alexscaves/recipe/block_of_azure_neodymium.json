@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "NNN",
+    "NNN",
+    "NNN"
+  ],
+  "key": {
+    "N": "alexscaves:azure_neodymium_ingot"
+  },
+  "result": {
+    "id": "alexscaves:block_of_azure_neodymium",
+    "count": 1
+  }
+}
