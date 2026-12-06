@@ -38,6 +38,26 @@ pub fn require_actor_contact() -> Result<ActorProjectileContact, InterfaceUnavai
 }
 
 impl ActorProjectileContact {
+    /// Nearest native collider or unavailable cell in front of the projectile.
+    pub fn sweep(
+        self,
+        world: World<'_>,
+        from: [f64; 3],
+        to: [f64; 3],
+    ) -> Option<abi::ActorProjectileSweep> {
+        let mut contact = std::mem::MaybeUninit::uninit();
+        // SAFETY: the world is borrowed and the host initializes output on true.
+        unsafe {
+            (self.0.sweep)(
+                world.raw(),
+                abi::Vec3(from),
+                abi::Vec3(to),
+                contact.as_mut_ptr(),
+            )
+            .then(|| contact.assume_init())
+        }
+    }
+
     pub fn block(
         self,
         projectile: Entity<'_>,

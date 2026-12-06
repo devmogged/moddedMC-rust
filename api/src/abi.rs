@@ -5603,11 +5603,19 @@ pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
 pub const ACTOR_PROJECTILE_CONTACT: &str = "moddedmc:actor_projectile_contact";
 
 #[repr(C)]
+pub struct ActorProjectileSweep {
+    pub block: Pos,
+    pub fraction: f64,
+    pub loaded: bool,
+}
+
+#[repr(C)]
 pub struct ActorProjectileContactV1 {
     pub size: usize,
     pub block: unsafe extern "C" fn(EntityRef, i32, bool, Pos, Vec3) -> bool,
     /// -1 invalid, 0 damage rejected, 1 damage accepted, 2 rejected without arrow deflection.
     pub entity: unsafe extern "C" fn(EntityRef, EntityRef, EntityRef, Vec3, f32, bool, bool) -> i32,
+    pub sweep: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut ActorProjectileSweep) -> bool,
 }
 
 pub const NAMED_PROJECTILES: &str = "moddedmc:named_projectiles";

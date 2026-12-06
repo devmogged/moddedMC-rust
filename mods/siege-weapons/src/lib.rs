@@ -1396,7 +1396,7 @@ fn mounted_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8)
     point[1] += machine.launch_height();
     for tick in 0..48 {
         let next = std::array::from_fn(|axis| point[axis] + velocity[axis]);
-        let contact = block_hit(world, point, next);
+        let contact = block_hit(runtime, world, point, next);
         if contact.is_some_and(|contact| !contact.loaded) {
             break;
         }
@@ -2135,7 +2135,7 @@ fn tick_projectile(
         );
     }
     let end = projectile.position;
-    let mut block = block_hit(world, previous, end);
+    let mut block = block_hit(runtime, world, previous, end);
     let block_t = block.map_or(f64::INFINITY, |contact| contact.fraction);
     let size = f64::from(projectile.ammunition.projectile_size());
     let half = size / 2.0;
@@ -2391,6 +2391,10 @@ fn tick_projectile(
             }
             return true;
         }
+        let queued_blast = !in_water && projectile.blast_power > 64.0;
+        if !queued_blast {
+            projectile_impact(runtime, world, hit, previous, projectile, in_water);
+        }
         if let Some(sound) = catapult_impact_sound(projectile.ammunition) {
             let _ = runtime.apis.effects.play_sound(
                 world,
@@ -2401,7 +2405,7 @@ fn tick_projectile(
                 1.0 / rand::random_range(0.8..1.2),
             );
         }
-        if !in_water && projectile.blast_power > 64.0 {
+        if queued_blast {
             projectile.pending_blast = Some(PendingBlast {
                 center: previous,
                 power: projectile.blast_power,
@@ -2413,7 +2417,6 @@ fn tick_projectile(
             }
             return true;
         }
-        projectile_impact(runtime, world, hit, previous, projectile, in_water);
         actor.entity.discard();
         return false;
     }
@@ -2588,53 +2591,21 @@ fn order_projectile_contacts(
     }
 }
 
-fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<BlockContact> {
-    let low: [i32; 3] = std::array::from_fn(|i| from[i].min(to[i]).floor() as i32);
-    let high: [i32; 3] = std::array::from_fn(|i| from[i].max(to[i]).floor() as i32);
-    let mut nearest: Option<BlockContact> = None;
-    let min_y = world.min_y().unwrap_or(i32::MIN);
-    // Check only cells intersected by the segment; the bounding volume is bounded
-    // by the validated projectile velocity. Test each actual shape analytically.
-    for x in low[0]..=high[0] {
-        for y in low[1].max(min_y)..=high[1] {
-            for z in low[2]..=high[2] {
-                let pos = Pos { x, y, z };
-                let base = [f64::from(x), f64::from(y), f64::from(z)];
-                let Some(cell_t) = segment_aabb_hit(from, to, base, base.map(|v| v + 1.0), 0.0)
-                else {
-                    continue;
-                };
-                if nearest.is_some_and(|contact| cell_t > contact.fraction) {
-                    continue;
-                }
-                let shape = world.collision_shape(pos);
-                let loaded = shape.is_some();
-                let hit = match shape {
-                    Some(shape) => shape
-                        .iter()
-                        .filter_map(|bounds| {
-                            let min = std::array::from_fn(|i| base[i] + bounds.min[i]);
-                            let max = std::array::from_fn(|i| base[i] + bounds.max[i]);
-                            segment_aabb_hit(from, to, min, max, 0.0)
-                        })
-                        .min_by(f64::total_cmp),
-                    None => Some(cell_t),
-                };
-                if let Some(t) = hit.filter(|t| {
-                    nearest.is_none_or(|old| {
-                        *t < old.fraction || (*t == old.fraction && loaded && !old.loaded)
-                    })
-                }) {
-                    nearest = Some(BlockContact {
-                        position: pos,
-                        fraction: t,
-                        loaded,
-                    });
-                }
-            }
-        }
-    }
-    nearest
+fn block_hit(
+    runtime: Runtime,
+    world: World<'_>,
+    from: [f64; 3],
+    to: [f64; 3],
+) -> Option<BlockContact> {
+    runtime
+        .apis
+        .projectile_contact
+        .sweep(world, from, to)
+        .map(|contact| BlockContact {
+            position: contact.block,
+            fraction: contact.fraction,
+            loaded: contact.loaded,
+        })
 }
 
 fn projectile_impact(

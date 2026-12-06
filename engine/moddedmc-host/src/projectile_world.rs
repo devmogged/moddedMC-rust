@@ -30,7 +30,69 @@ pub static ACTOR_CONTACT: abi::ActorProjectileContactV1 = abi::ActorProjectileCo
     size: size_of::<abi::ActorProjectileContactV1>(),
     block: actor_block_contact,
     entity: actor_entity_contact,
+    sweep: actor_block_sweep,
 };
+
+unsafe extern "C" fn actor_block_sweep(
+    raw: WorldRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    out: *mut abi::ActorProjectileSweep,
+) -> bool {
+    use pumpkin_util::math::{boundingbox::BoundingBox, vector3::Vector3};
+    use pumpkin_world::clip::traverse_blocks;
+
+    if out.is_null()
+        || !from
+            .0
+            .iter()
+            .chain(&to.0)
+            .all(|axis| axis.abs() <= 30_000_000.0)
+    {
+        return false;
+    }
+    // SAFETY: the world handle is borrowed for the synchronous sweep.
+    let Some(world) = (unsafe { crate::content::world(raw) }) else {
+        return false;
+    };
+    let [x, y, z] = from.0;
+    let from = Vector3::new(x, y, z);
+    let [x, y, z] = to.0;
+    let to = Vector3::new(x, y, z);
+    let delta = to - from;
+    if delta.length_squared() > 256.0 {
+        return false;
+    }
+    let hit = traverse_blocks(from, to, |pos| {
+        if !world.is_in_height_limit(pos.0.y) {
+            return None;
+        }
+        let state = world.get_block_state_if_loaded(pos);
+        let fraction = state.map_or_else(
+            || {
+                BoundingBox::new_array([0.0; 3], [1.0; 3])
+                    .at_pos(*pos)
+                    .ray_intersection(from, delta)
+            },
+            |state| {
+                state
+                    .get_block_collision_shapes_at(pos)
+                    .filter_map(|bounds| bounds.at_pos(*pos).ray_intersection(from, delta))
+                    .filter(|fraction| *fraction <= 1.0)
+                    .min_by(f64::total_cmp)
+            },
+        )?;
+        (fraction <= 1.0).then_some(abi::ActorProjectileSweep {
+            block: crate::native::pos(*pos),
+            fraction,
+            loaded: state.is_some(),
+        })
+    });
+    let Some(hit) = hit else { return false };
+    // SAFETY: the SDK provides a writable output for this call.
+    unsafe { out.write(hit) };
+    true
+}
 
 fn actor_contact_point(
     projectile: &pumpkin_core::entity::Entity,

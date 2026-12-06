@@ -128,7 +128,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | [moddedmc:actor_hopper](#actor-hopper-automation-moddedmcactor_hopper-v1) | v1 | `register`, `transfer` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
-| [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity` |
+| [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5 | `compare_placement` |
@@ -1987,7 +1987,9 @@ Report an entity contact with the borrowed shooter, target, hit point,
 damage and piercing flag. The host dispatches native damage attribution,
 arrow fire and embedded arrows on eligible targets. Its result distinguishes
 accepted damage, a rejected hit that should bounce, and a rejection that
-leaves the arrow in flight. Mods retain missile motion and pierce limits.
+leaves the arrow in flight. The loaded-cell sweep reports the first native
+collider or the first unknown cell, treating positions outside build
+height as air. Mods retain missile motion and pierce limits.
 
 ## Actor hopper automation (`moddedmc:actor_hopper` v1)
 
