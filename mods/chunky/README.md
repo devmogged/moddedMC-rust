@@ -47,9 +47,21 @@ of running and saved tasks. All checks passed on the shared native server
 then all 4225 chunks completed. The marker was verified after force-loading
 its chunk, and both cancellation paths remained cancelled after restart.
 
-The current port exposes square and circle shapes and one task per dimension.
-It does not yet implement Chunky's full pattern/rate-limit configuration,
-region status cache, alternate spiral/row patterns or graphical progress UI.
+Use `/chunky pattern <pattern>` to select `ring` (the default), `loop`,
+`spiral`, `concentric`, `strip`, or `region`. These patterns checkpoint their
+iterator position, including skipped circle corners, and resume the same
+order. Region traversal follows the release`s Hilbert order for full regions
+and column order for clipped regions. The `world` and `csv` patterns still
+need existing-region enumeration and an external selection-file reader.
+
+`/chunky limit <chunks-per-second>` updates the selection and the task in
+the current dimension, including saved tasks. Zero disables throttling.
+The native limit spaces generation submissions, with the existing in-flight
+cap still bounding concurrent requests. Chunky`s Java release also applies a
+rolling completion-rate budget. The host`s generation request checks saved
+chunk status before generating. Chunky`s additional region status cache and
+full configuration remain open.
+
 The current lifecycle API exposes a shutdown hook but no matching server-start
-hook, so task admission is re-armed by a process restart; an in-process
+hook, so task admission is re-armed by a process restart. An in-process
 integrated-server restart needs a host lifecycle extension.
