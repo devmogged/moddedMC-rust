@@ -893,7 +893,7 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
         assert_eq!(offset_of!(CraftingV1, smithing_menu_ingredient), 160);
         assert_eq!(offset_of!(CraftingV1, register_native_serializer), 168);
-        assert_eq!(size_of::<CraftingV1>(), 168);
+        assert_eq!(size_of::<CraftingV1>(), 176);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
