@@ -106,7 +106,7 @@ pub(crate) fn register(
         // Both source variants inherit IZetaBlock's lava-ignitable 5/20 defaults.
         fire.set(reg, id, 5, 20, true, false)?;
     }
-    content.on_tick(reg, check_support)
+    Ok(())
 }
 
 fn offset(pos: Pos, dx: i32, dy: i32, dz: i32) -> Pos {
@@ -156,7 +156,7 @@ pub(crate) fn place(p: &Placement<'_>) -> Option<u32> {
     Some(mat[match_neighbor(direction, behind, ahead)])
 }
 
-fn check_support(world: World<'_>, _: u64, events: &[ContentEvent]) {
+pub(crate) fn check_support(world: World<'_>, _: u64, events: &[ContentEvent]) {
     // Until #389 exposes synchronous survival validation, remove unsupported carpets
     // through the ordinary destruction/loot path when a relevant event is delivered.
     let Some(ids) = states() else {

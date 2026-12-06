@@ -1,0 +1,22 @@
+# Before starting, put {"catapultCobbleDestruction":66} into
+# <run dir>/config/siege-weapons/server.json and omit -Fresh.
+# At power 66 the 130-block target dies and the 135-block target is outside the blast.
+mods target/mods/siege-weapons.mmc
+start
+cmd forceload add 1028 1028
+cmd forceload add 1158 1028
+await-cmd 60 ^Test passed$ && execute if loaded 1028 301 1028 if loaded 1158 301 1028
+cmd gamerule minecraft:mob_griefing false
+cmd setblock 1028 301 1028 minecraft:stone
+await 15 Changed the block
+cmd fill 1153 302 1025 1166 302 1031 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd summon minecraft:chicken 1158.5 303 1028.5 {NoAI:1b,NoGravity:1b,Tags:["blast66_inside"]}
+cmd summon minecraft:chicken 1163.5 303 1028.5 {NoAI:1b,NoGravity:1b,Tags:["blast66_outside"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:chicken,tag=blast66_inside]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:chicken,tag=blast66_outside]
+cmd summon siegeweapons:catapult_projectile 1028.5 303 1028.5
+await 15 Summoned.*siegeweapons:catapult_projectile
+await-cmd 40 ^Test passed$ && execute unless entity @e[type=minecraft:chicken,tag=blast66_inside]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:chicken,tag=blast66_outside]
+stop

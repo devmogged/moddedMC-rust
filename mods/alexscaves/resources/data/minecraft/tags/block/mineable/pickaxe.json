@@ -145,6 +145,12 @@
     "alexscaves:copper_valve",
     "alexscaves:candy_cane_pole",
     "alexscaves:stripped_candy_cane_pole",
-    "alexscaves:conversion_crucible"
+    "alexscaves:conversion_crucible",
+    "alexscaves:abyssmarine_bricks",
+    "alexscaves:abyssmarine_pillar",
+    "alexscaves:abyssmarine_tiles",
+    "alexscaves:abyssmarine_brick_stairs",
+    "alexscaves:abyssmarine_brick_slab",
+    "alexscaves:abyssmarine_brick_wall"
   ]
 }

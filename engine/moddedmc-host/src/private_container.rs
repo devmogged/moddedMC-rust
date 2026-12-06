@@ -237,7 +237,7 @@ unsafe extern "C" fn settle_cart(
     let stacks = if count == 0 {
         &[]
     } else {
-        // SAFETY: the checked pointer refers to count descriptors borrowed for this call.
+        // SAFETY: the caller borrowed count initialized stack descriptors for this call.
         unsafe { std::slice::from_raw_parts(stacks, count) }
     };
     crate::block_output::archive_cart_settlement(cart, owner, expected, mode, stacks, edit)

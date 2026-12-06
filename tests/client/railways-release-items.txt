@@ -28,7 +28,8 @@ cmd item replace entity TestClient hotbar.6 with railways:blue_paint_pitcher
 cmd item replace entity TestClient hotbar.7 with railways:chartreuse_paint_pitcher
 cmd item replace entity TestClient hotbar.8 with railways:scorchia_paint_pitcher
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
-client assert_model {"pos":[-2,149,0],"expected":"railways:block/monorail/monorail/static_blocks/z_ortho"}
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[-2,149,0],"model":"railways:moddedmc/display/track_monorail/0","count":1}
 client look_at {"pos":[0.5,149.8,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
 client-step 8 use
@@ -51,7 +52,8 @@ restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
-client assert_model {"pos":[-2,149,0],"expected":"railways:block/monorail/monorail/static_blocks/z_ortho"}
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[-2,149,0],"model":"railways:moddedmc/display/track_monorail/0","count":1}
 cmd data get entity TestClient Inventory[{Slot:0b}].id
 expect entity data: "railways:benchcart"
 client open_screen {"screen":"inventory"}

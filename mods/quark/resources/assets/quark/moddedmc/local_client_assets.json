@@ -1,0 +1,18 @@
+{
+  "textures": [
+    "textures/entity/signs/ancient.png",
+    "textures/gui/hanging_signs/ancient.png",
+    "textures/entity/signs/azalea.png",
+    "textures/gui/hanging_signs/azalea.png",
+    "textures/entity/signs/blossom.png",
+    "textures/gui/hanging_signs/blossom.png"
+  ],
+  "texture_aliases": {
+    "textures/block/moddedmc/signs/standing/ancient.png": "textures/entity/signs/ancient.png",
+    "textures/block/moddedmc/signs/hanging/ancient.png": "textures/entity/signs/hanging/ancient.png",
+    "textures/block/moddedmc/signs/standing/azalea.png": "textures/entity/signs/azalea.png",
+    "textures/block/moddedmc/signs/hanging/azalea.png": "textures/entity/signs/hanging/azalea.png",
+    "textures/block/moddedmc/signs/standing/blossom.png": "textures/entity/signs/blossom.png",
+    "textures/block/moddedmc/signs/hanging/blossom.png": "textures/entity/signs/hanging/blossom.png"
+  }
+}

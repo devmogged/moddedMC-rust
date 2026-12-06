@@ -9,6 +9,22 @@ pub struct ArrowRecovery(&'static abi::ArrowRecoveryV1);
 #[derive(Clone, Copy)]
 pub struct TypedArrows(&'static abi::ArrowRecoveryV1Typed);
 
+#[derive(Clone, Copy)]
+pub struct ArrowDamage(&'static abi::ArrowRecoveryV1Damage);
+
+pub fn require_damage() -> Result<ArrowDamage, InterfaceUnavailable> {
+    // SAFETY: this is the complete extension after the typed-arrow functions.
+    unsafe { require_interface(abi::ARROW_RECOVERY, 1) }.map(ArrowDamage)
+}
+
+impl ArrowDamage {
+    pub fn modify(self, arrow: Entity<'_>, victim: Entity<'_>, base: f64) -> Option<f64> {
+        // SAFETY: both entity references are live for this read-only call.
+        let modified = unsafe { (self.0.modify_arrow_damage)(arrow.raw(), victim.raw(), base) };
+        modified.is_finite().then_some(modified)
+    }
+}
+
 pub fn require_typed() -> Result<TypedArrows, InterfaceUnavailable> {
     // SAFETY: request the complete append-only table, including the typed arrow calls.
     unsafe { require_interface(abi::ARROW_RECOVERY, 1) }.map(TypedArrows)

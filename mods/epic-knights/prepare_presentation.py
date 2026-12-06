@@ -19,8 +19,8 @@ def write_json(output, path, value):
     write(output, path, json.dumps(value, separators=(",", ":")).encode("utf-8"))
 
 
-def status_and_banner_assets(archive, output):
-    textures = []
+def status_and_banner_assets(archive, output, extra_textures, equipment_overlays):
+    textures = set(extra_textures)
     translations = {"effect.magistuarmory.laceration"}
     for path in archive.namelist():
         if re.fullmatch(r"data/magistuarmory/banner_pattern/[a-z0-9_]+\.json", path):
@@ -29,13 +29,14 @@ def status_and_banner_assets(archive, output):
             rf"{ASSETS}/textures/entity/(?:banner|shield)/[a-z0-9_]+\.png", path
         ):
             write(output, path, archive.read(path))
-            textures.append(path.removeprefix(ASSETS + "/"))
+            textures.add(path.removeprefix(ASSETS + "/"))
         if re.fullmatch(rf"{ASSETS}/lang/[a-z_]+\.json", path):
             write(output, path, archive.read(path))
     if textures:
         write_json(output, f"{ASSETS}/moddedmc/local_client_assets.json", {
             "textures": sorted(textures),
             "translations": sorted(translations),
+            "equipment_overlays": equipment_overlays,
         })
 
 
@@ -54,8 +55,9 @@ def condition(prop, yes, no, **extra):
 def ranged_model(item):
     # Release pull thresholds are expressed as a fraction of the native draw.
     bow = item == "longbow"
-    charge = {"type": "minecraft:range_dispatch", "property": "minecraft:use_duration",
-              "scale": 1 / (36 if bow else 50), "fallback": baked(item + "_pulling_0"),
+    prop = "moddedmc:configured_draw" if bow else "minecraft:crossbow/pull"
+    charge = {"type": "minecraft:range_dispatch", "property": prop,
+              "scale": 1, "fallback": baked(item + "_pulling_0"),
               "entries": [{"threshold": threshold, "model": baked(f"{item}_pulling_{index}")}
                           for index, threshold in enumerate((.65, .9) if bow else (.58, 1), 1)]}
     model = condition("using_item", charge, baked(item))
@@ -85,8 +87,7 @@ def item_assets(archive, output, known):
         elif has_model(item + "_raised"):
             model = condition("custom_model_data", baked(item + "_raised"), model, index=0)
         elif has_model(item + "_blocking"):
-            # Special-renderer shields retain vanilla shield presentation until
-            # their texture and geometry layers can be baked into vanilla models.
+            # The layered model importer handles the release shields.
             if release.get("fallback", {}).get("type") == "minecraft:special":
                 continue
             model = condition("using_item", baked(item + "_blocking"), model)

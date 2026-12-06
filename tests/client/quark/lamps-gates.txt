@@ -27,6 +27,7 @@ client look_at {"pos":[4.5,150.55,0.5]}
 client-step 10 use {"ticks":1}
 cmd execute if block 4 150 0 quark:nether_brick_fence_gate[open=true]
 expect ^Test passed$
+client assert_sound {"id":"minecraft:block.nether_wood_fence_gate.open","since_tick":0}
 client assert_model {"pos":[4,150,0],"expected":"quark:block/nether_brick_fence_gate_open"}
 # Redstone exercises the gate's sound independently of local click prediction.
 cmd setblock 4 150 0 quark:nether_brick_fence_gate[facing=north,in_wall=false,open=false,powered=false]

@@ -1,1 +1,1 @@
-{"replace":false,"values":[{"id":"#c:iron_plates","required":false},{"id":"#forge:plates/iron","required":false},"create:iron_sheet"]}
+{"replace":false,"values":[{"id":"#c:plates/iron","required":false},{"id":"#c:iron_plates","required":false},{"id":"#forge:plates/iron","required":false},"create:iron_sheet"]}

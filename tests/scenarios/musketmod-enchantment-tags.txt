@@ -1,0 +1,30 @@
+# Native enchant admission follows a datapack replacing the source tag at runtime.
+mods target/mods/musketmod.mmc
+datapack tests/fixtures/musketmod-enchantment-tags musketmod-enchantment-tags
+start
+cmd difficulty peaceful
+cmd datapack disable "file/musketmod-enchantment-tags"
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with musketmod:pistol
+cmd enchant tester minecraft:quick_charge 3
+await-cmd 5 entity data: 3$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:quick_charge"
+cmd item replace entity tester hotbar.0 with musketmod:musket
+cmd enchant tester minecraft:quick_charge 3
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:quick_charge"
+
+cmd datapack enable "file/musketmod-enchantment-tags" last
+await 20 Loaded datapack 'musketmod-enchantment-tags'
+cmd enchant tester minecraft:quick_charge 3
+await-cmd 5 entity data: 3$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:quick_charge"
+cmd item replace entity tester hotbar.0 with musketmod:pistol
+cmd enchant tester minecraft:quick_charge 3
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:quick_charge"
+
+cmd datapack disable "file/musketmod-enchantment-tags"
+cmd enchant tester minecraft:quick_charge 3
+await-cmd 5 entity data: 3$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:quick_charge"
+reject (?i)panicked|failed to register|\[bot\] error:
+bot quit
+stop

@@ -399,32 +399,39 @@ fn throw_animal_egg(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
     if !view.on_ground {
         velocity[1] += view.motion[1];
     }
-    let Ok(marker) = fastnbt::to_bytes(&Nbt::from([(
-        "Item".into(),
-        Value::String(ctx.item.into()),
-    )])) else {
-        return ItemUseResult::Handled;
-    };
-    let Some(id) = entities.spawn_projectile(
-        ctx.world,
-        "minecraft:egg",
-        player.id(),
-        None,
-        from,
-        velocity,
-    ) else {
-        return ItemUseResult::Handled;
-    };
-    if entities.with_entity(ctx.world, id, |egg| {
-        if egg.set_data(super::pack3_emu::ANIMAL_EGG, &marker) {
-            true
-        } else {
-            egg.discard();
-            false
+    if ctx.item == super::dispenser::OOTHECA {
+        let owner = mobs::require().ok().and_then(|mobs| mobs.uuid(player));
+        if !super::dispenser::throw_ootheca(ctx.world, from, velocity, owner) {
+            return ItemUseResult::Handled;
         }
-    }) != Some(true)
-    {
-        return ItemUseResult::Handled;
+    } else {
+        let Ok(marker) = fastnbt::to_bytes(&Nbt::from([(
+            "Item".into(),
+            Value::String(ctx.item.into()),
+        )])) else {
+            return ItemUseResult::Handled;
+        };
+        let Some(id) = entities.spawn_projectile(
+            ctx.world,
+            "minecraft:egg",
+            player.id(),
+            None,
+            from,
+            velocity,
+        ) else {
+            return ItemUseResult::Handled;
+        };
+        if entities.with_entity(ctx.world, id, |egg| {
+            if egg.set_data(super::pack3_emu::ANIMAL_EGG, &marker) {
+                true
+            } else {
+                egg.discard();
+                false
+            }
+        }) != Some(true)
+        {
+            return ItemUseResult::Handled;
+        }
     }
     effects.emit_game_event(
         ctx.world,

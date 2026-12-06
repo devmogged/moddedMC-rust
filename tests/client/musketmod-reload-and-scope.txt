@@ -1,0 +1,50 @@
+# Hold Use through reload, then fire once per gesture and observe the scoped impact.
+seed 20261205
+area 1018 148 1018 1033 158 1033
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1018 150 1018 1033 158 1033 minecraft:air
+cmd fill 1018 149 1018 1033 149 1033 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[1024.5,150,1024.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with musketmod:musket
+cmd item replace entity TestClient inventory.0 with musketmod:cartridge 2
+client hotbar_select {"slot":0}
+client-step 14 use {"phase":"hold"}
+client screenshot {"name":"musket-ramming"}
+client-step 45 wait_ticks {"ticks":40}
+client assert_sound {"id":"musketmod:musket_ready","since_tick":0}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B; 1B\]$
+cmd data get entity TestClient Inventory[{Slot:9b}].count
+expect entity data: 1$
+client use {"phase":"release"}
+client-step 8 use {"ticks":2}
+client assert_sound {"id":"musketmod:musket_fire","since_tick":0}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 1$
+
+cmd setblock 1024 151 1027 minecraft:glass_pane
+cmd setblock 1024 151 1028 minecraft:stone
+cmd item replace entity TestClient hotbar.0 with musketmod:musket_with_scope[minecraft:custom_data={"moddedmc:data":[B;1b]}]
+client-step 8 use {"phase":"hold"}
+client assert_sound {"id":"minecraft:item.spyglass.use","since_tick":0}
+client screenshot {"name":"musket-scope"}
+client-step 8 attack {"ticks":2}
+client use {"phase":"release"}
+client assert_sound {"id":"minecraft:block.glass.break","since_tick":0}
+client assert_particle {"id":"minecraft:block","since_tick":0}
+cmd execute if block 1024 151 1027 minecraft:air if block 1024 151 1028 minecraft:stone
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 1$
+cmd data get entity TestClient Inventory[{Slot:9b}].count
+expect entity data: 1$
+client assert_no_render_errors
+stop

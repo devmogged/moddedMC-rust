@@ -5,7 +5,7 @@ use pumpkin_core::block::{
     blocks::slabs::SlabBlock,
 };
 use pumpkin_data::{
-    Block, BlockStateId, Property,
+    Block, BlockStateId,
     block_properties::{BlockProperties, SlabProperties, SlabType},
 };
 
@@ -51,26 +51,14 @@ pub fn carrier_model(block: &Block, variant: &str) -> Option<String> {
 /// A complete slab state set using one vanilla slab as its physical template.
 pub fn template(states: &[RegisteredState]) -> Option<&'static Block> {
     let base = states.first()?.physical.id.to_block();
-    if !SlabProperties::handles_block_id(base.id) || states.len() != 6 {
+    if !SlabProperties::handles_block_id(base.id) {
         return None;
     }
-    states
-        .iter()
-        .all(|state| {
-            if state.physical.id.to_block() != base || state.properties.len() != 2 {
-                return false;
-            }
-            let props = SlabProperties::from_state_id(state.physical.id);
-            state
-                .properties
-                .get("type")
-                .is_some_and(|ty| Property::SlabType(props.r#type).value_str() == ty)
-                && state
-                    .properties
-                    .get("waterlogged")
-                    .is_some_and(|wet| Property::Waterlogged(props.waterlogged).value_str() == wet)
-        })
-        .then_some(base)
+    crate::content::has_complete_geometry(states, base.states.len(), |state| {
+        (state.physical.id.to_block() == base)
+            .then(|| SlabProperties::from_state_id(state.physical.id).to_props())
+    })
+    .then_some(base)
 }
 
 fn vanilla_state(block: &Block, state: BlockStateId, template: &Block) -> Option<BlockStateId> {
@@ -95,6 +83,10 @@ pub fn can_update_at(args: &CanUpdateAtArgs<'_>, template: &Block) -> bool {
 
 pub fn on_place(args: OnPlaceArgs<'_>, template: &Block) -> BlockStateId {
     let block = args.block;
+    let original = match args.replacing {
+        BlockIsReplacing::Itself(state) => state,
+        _ => block.default_state.id,
+    };
     let replacing = match args.replacing {
         BlockIsReplacing::Itself(state) => {
             let Some(state) = vanilla_state(block, state, template) else {
@@ -110,7 +102,12 @@ pub fn on_place(args: OnPlaceArgs<'_>, template: &Block) -> BlockStateId {
         ..args
     });
     let props = SlabProperties::from_state_id(vanilla);
-    block.from_properties(&props.to_props()).to_state_id(block)
+    props
+        .to_props()
+        .into_iter()
+        .fold(original, |state, property| {
+            block.with_property(state, property).unwrap_or(state)
+        })
 }
 
 pub fn neighbor_update(args: &GetStateForNeighborUpdateArgs<'_>, template: &Block) -> BlockStateId {

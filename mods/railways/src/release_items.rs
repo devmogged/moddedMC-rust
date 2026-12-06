@@ -14,7 +14,7 @@ mod definitions;
 const EMPTY_PITCHER: &str = "railways:empty_paint_pitcher";
 const SANDY_PITCHER: &str = "railways:sandy_paint_pitcher";
 const DRINK_TICKS: u16 = 42;
-const MAX_LEVELS: i32 = 32;
+pub(super) const MAX_LEVELS: i32 = 32;
 
 #[derive(Deserialize)]
 struct ItemId {

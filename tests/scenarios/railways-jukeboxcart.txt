@@ -1,0 +1,43 @@
+# Insert a record, hear the moving entity sound, and eject the same record after restart.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2309 100 2317 minecraft:rail[shape=north_south]
+cmd item replace entity tester weapon.mainhand with railways:jukeboxcart
+await 8 Replaced a slot on tester
+bot use 2309 100 2317 up
+await-cmd 8 entity data: "railways:jukeboxcart"$ && data get entity @e[type=minecraft:minecart,limit=1] data.moddedmc.minecart_variant
+cmd item replace entity tester weapon.mainhand with minecraft:music_disc_cat
+await 8 Replaced a slot on tester
+bot use-entity minecraft:minecart 2309.5 100 2317.5 main
+await 10 \[bot\].*music_disc.cat
+await-cmd 8 entity data: "minecraft:music_disc_cat"$ && data get entity @e[type=minecraft:minecart,limit=1] data.moddedmc.minecart_record.id
+await-cmd 8 ^No items were found on player tester && clear tester minecraft:music_disc_cat 0
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 12 entity data: "minecraft:music_disc_cat"$ && data get entity @e[type=minecraft:minecart,limit=1] data.moddedmc.minecart_record.id
+bot use-entity minecraft:minecart 2309.5 100 2317.5 main
+await-cmd 8 entity data: "minecraft:music_disc_cat"$ && data get entity @e[type=minecraft:item,x=2309,y=100,z=2317,distance=..4,sort=nearest,limit=1] Item.id
+await-cmd 8 ^Test failed && execute if entity @e[type=minecraft:minecart,nbt={data:{moddedmc:{minecart_record:{id:"minecraft:music_disc_cat"}}}}]
+wait 1
+cmd execute as @e[type=minecraft:item,x=2309,y=100,z=2317,distance=..5,sort=nearest,limit=1,nbt={Item:{id:"minecraft:music_disc_cat"}}] at @s run tp tester ~ ~ ~
+await-cmd 8 Found 1 matching item && clear tester minecraft:music_disc_cat 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -165,6 +165,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MULTI_ENTITY_CAS, 2) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V2).cast()
         }
+        (abi::ACTOR_HOPPER, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::containers::actor_hopper::ACTOR_HOPPER).cast()
+        }
         (abi::NATIVE_CONTAINER_WITHDRAW, 1) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_WITHDRAW).cast()
         }
@@ -227,6 +231,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NAMED_PROJECTILES, 2) => {
             ptr::from_ref(&crate::native_entity::NAMED_PROJECTILE_COMMANDS).cast()
         }
+        (abi::ACTOR_PROJECTILE_CONTACT, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::projectile_world::ACTOR_CONTACT).cast()
+        }
         (abi::NAMED_PROJECTILES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NAMED_PROJECTILES).cast()
@@ -243,6 +251,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::LOADED_VOLUME, 1) => ptr::from_ref(&crate::loaded_volume::LOADED_VOLUME).cast(),
         (abi::LOADED_VOLUME, 2) => ptr::from_ref(&crate::loaded_volume::ROTATED_VOLUME).cast(),
+        (abi::LOADED_VOLUME, 3) => ptr::from_ref(&crate::loaded_volume::MOVEMENT_SHAPES).cast(),
         (abi::VOLUME_CONTACTS, 1) => ptr::from_ref(&crate::loaded_volume::CONTACTS).cast(),
         (abi::LOADED_CELL_REPLACE, 1) => ptr::from_ref(&crate::loaded_volume::CELL_REPLACE).cast(),
         (abi::ACTOR_LEASHES, 1) => ptr::from_ref(&crate::actor_leashes::LEASHES).cast(),
@@ -272,7 +281,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V4).cast()
         }
         (abi::ARCHIVE_ITEM_TRANSFER, 5) => {
-            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V5).cast()
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V6.base).cast()
+        }
+        (abi::ARCHIVE_ITEM_TRANSFER, 6) => {
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V6).cast()
         }
         (abi::EQUIPPED_ARCHIVE_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::EQUIPPED_ARCHIVE_TRANSACTIONS).cast()
@@ -371,6 +383,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CONTAINER_ARCHIVE_INSERT, 1) => {
             ptr::from_ref(&crate::containers::ARCHIVE_INSERT).cast()
         }
+        (abi::CONTAINER_ARCHIVE_INSERT, 2) => {
+            ptr::from_ref(&crate::containers::ARCHIVE_SLOT_TRANSFER).cast()
+        }
         (abi::CONTAINER_ARCHIVE_STACKED_INSERT, 1) => {
             ptr::from_ref(&crate::containers::ARCHIVE_STACKED_INSERT).cast()
         }
@@ -420,8 +435,11 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&STACK_DATA_CAPACITY).cast()
         }
         (abi::PLAYER_STACK_DATA, 1) => ptr::from_ref(&crate::interaction::PLAYER_STACK_DATA).cast(),
-        (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
-        (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
+        (abi::PLAYER_FOOD, 1 | 3) => {
+            ptr::from_ref(&crate::interaction::PLAYER_FOOD.base.base).cast()
+        }
+        (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
+        (abi::PLAYER_FOOD, 5) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
         (abi::PLAYER_EXPERIENCE, 1) => ptr::from_ref(&crate::interaction::PLAYER_EXPERIENCE).cast(),
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),

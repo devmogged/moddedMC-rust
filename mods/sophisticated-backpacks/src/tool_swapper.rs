@@ -511,12 +511,17 @@ pub(super) fn pre_mine(world: World<'_>, entity: Entity<'_>, pos: Pos, state: u3
     let Ok(inspection) = moddedmc_api::stacks::require_inspection() else {
         return;
     };
-    // shortcut: native real/fake-player destroy progress (effects, environment,
-    // enchantments) is unavailable; use the base vanilla formula.
-    on_block_click(world, entity, state, block, hardness, |raw, _| {
-        inspection
-            .tool(raw, state)
-            .map_or(0.0, |tool| base_progress(tool, hardness))
+    let mining = moddedmc_api::stacks::require_mining_inspection().ok();
+    on_block_click(world, entity, state, block, hardness, |raw, neutral| {
+        if let Some(mining) = mining {
+            mining
+                .progress(world, entity, pos, state, raw, neutral)
+                .unwrap_or(0.0)
+        } else {
+            inspection
+                .tool(raw, state)
+                .map_or(0.0, |tool| base_progress(tool, hardness))
+        }
     });
 }
 

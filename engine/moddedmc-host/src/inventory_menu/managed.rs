@@ -3,9 +3,8 @@ use std::{ffi::c_void, sync::Arc};
 
 use super::{
     HashMap, IN_CALLBACK, InventoryId, InventoryPlayer, ItemStack, KINDS, Kind, LazyLock, Mutex,
-    Nbt, Ordering, Player, Str, TextComponent, Transaction, ValidateMenu, Weak, abi, decode_access,
-    encode, initialize_descriptors, initialize_stacks, invoke_callback, lock, menu_actions, ptr,
-    stacks,
+    Nbt, Ordering, Player, Str, Transaction, ValidateMenu, Weak, abi, decode_access, encode,
+    initialize_descriptors, initialize_stacks, invoke_callback, lock, menu_actions, ptr, stacks,
 };
 
 pub mod replacement;
@@ -62,6 +61,20 @@ pub(super) fn accept_cursor_clicks(
         .and_then(Weak::upgrade)
         .is_some_and(|view| screen.is_view_of(&view));
     Some(matches && screen.accept_cursor_clicks(slots))
+}
+
+pub(super) fn allow_result_actions(
+    handler: &mut dyn pumpkin_inventory::screen_handler::ScreenHandler,
+    id: InventoryId,
+    slots: u64,
+) -> bool {
+    if !is_open_view(handler, id) {
+        return false;
+    }
+    handler
+        .as_any_mut()
+        .downcast_mut::<ManagedScreen>()
+        .is_some_and(|screen| screen.allow_result_actions(slots))
 }
 
 fn view(id: InventoryId) -> View {
@@ -381,7 +394,7 @@ fn open_impl(
     };
     menu.context = context;
     // SAFETY: title is borrowed through the open request.
-    let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
+    let title = super::menu_title(unsafe { request.title.str() });
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
 }
@@ -806,6 +819,10 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "compare legacy and managed view lookup in one fixture"
+    )]
     fn cursor_lookup_requires_the_exact_legacy_or_managed_view() {
         use super::super::{INVENTORIES, LiveInventory, cursor_for_view, legacy_inventory};
         use super::{ManagedScreen, Rule, VIEWS, accept_cursor_clicks, view};
@@ -853,7 +870,7 @@ mod tests {
             &player,
             managed_view.clone(),
             Arc::new(|_| true),
-            vec![(0, Arc::new(|_| {})), (1, Arc::new(|_| {}))],
+            vec![(0, Arc::new(|_, _| {})), (1, Arc::new(|_, _| {}))],
             &accepts,
             Arc::new(|_| 0),
             &[0; 9],
@@ -892,6 +909,12 @@ mod tests {
         managed.on_slot_click(1, 0, SlotActionType::Pickup, &player);
         assert!(managed.take_slot_action().is_none());
         managed.on_slot_click(0, 0, SlotActionType::Pickup, &player);
+        assert!(managed.take_slot_action().is_some());
+        assert!(!super::allow_result_actions(&mut managed, wrong_id, 2));
+        assert!(super::allow_result_actions(&mut managed, managed_id, 2));
+        managed.on_slot_click(0, 0, SlotActionType::QuickMove, &player);
+        assert!(managed.take_slot_action().is_none());
+        managed.on_slot_click(1, 0, SlotActionType::QuickMove, &player);
         assert!(managed.take_slot_action().is_some());
         assert!(
             lookup(&managed, managed_id)
@@ -1140,7 +1163,7 @@ mod tests {
             Arc::new(|_| true),
             vec![(
                 1,
-                Arc::new(move |player| {
+                Arc::new(move |player, _| {
                     let player = player.as_any().downcast_ref::<Player>().unwrap();
                     let handler = player.current_screen_handler.try_lock().unwrap().clone();
                     assert!(handler.try_lock().is_ok());
@@ -1325,7 +1348,7 @@ mod tests {
                 player,
                 shared.clone(),
                 Arc::new(|_| true),
-                vec![(1, Arc::new(|_| {}))],
+                vec![(1, Arc::new(|_, _| {}))],
                 &accepts,
                 Arc::new(|_| 0),
                 &[0; 9],

@@ -162,6 +162,60 @@ impl FoodArchive {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct DurableConsumable(&'static abi::PlayerFoodV5);
+
+pub struct ConsumableUse {
+    pub ticks: u32,
+    pub remainder: Vec<u8>,
+}
+
+pub fn require_durable_consumable() -> Result<DurableConsumable, InterfaceUnavailable> {
+    // SAFETY: require the complete player food v5 table.
+    unsafe { crate::require_interface(abi::PLAYER_FOOD, 5) }.map(DurableConsumable)
+}
+
+impl DurableConsumable {
+    pub fn describe(self, stack: &[u8]) -> Option<ConsumableUse> {
+        let mut ticks = 0;
+        let mut remainder = Vec::new();
+        let out = abi::Sink {
+            ctx: (&raw mut remainder).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the stack, duration output and sink are borrowed for the call.
+        unsafe { (self.0.describe_consumable)(abi::Str::new(stack), &raw mut ticks, out) }
+            .then_some(ConsumableUse { ticks, remainder })
+    }
+
+    /// Commit a detached consumable with the caller's exact archive debit and remainder.
+    pub fn finish(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        stack: &[u8],
+        creative: bool,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: all handles and buffers are borrowed for this call.
+        unsafe {
+            (self.0.finish_consumable_archive)(
+                world.raw(),
+                entity.raw(),
+                abi::Str::new(stack),
+                creative,
+                &raw const archive,
+            )
+        }
+    }
+}
+
 impl PlayerFood {
     /// False leaves hunger, saturation and statistics unchanged. Native creative
     /// food acceptance applies. The caller owns block state and game-event policy.
@@ -2444,6 +2498,14 @@ impl Interaction {
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_use_block).read())(reg.reg, use_block)
         })
+    }
+
+    /// Set or refresh a player's cooldown group, also when that group is already cooling down.
+    pub fn refresh_cooldown(self, player: Entity<'_>, group: &str, ticks: u32) {
+        // SAFETY: the v1 callback borrows the player and group synchronously.
+        unsafe {
+            ((&raw const (*self.0.ptr).cooldown).read())(player.raw(), crate::s(group), ticks)
+        }
     }
 
     /// Vanilla `Block.playerWillDestroy` for every content block this mod registers: after the

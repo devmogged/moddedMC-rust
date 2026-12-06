@@ -2,6 +2,7 @@ package dev.moddedmc.companion;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -32,6 +33,24 @@ class ScreenLayoutTest {
         assertTrue(layout.layers().get(1).horizontal());
         assertEquals(7, layout.layers().getLast().emptySlot());
         assertNull(ScreenLayout.parse(json.replace("\"emptySlot\": 7", "\"emptySlot\": 9"), "cooking_pot"));
+    }
+
+    @Test
+    void easyVillagersLayoutsKeepMachineAndControlSlots() throws Exception {
+        String json = Files.readString(Path.of("../mods/easy-villagers/pack/screens.json"));
+        var trader = ScreenLayout.parse(json, "auto_trader");
+        assertNotNull(trader);
+        assertEquals(List.of(13, 17), trader.buttons().stream().map(ScreenLayout.Button::slot).toList());
+        assertEquals("exhausted", trader.layers().getFirst().visibleWhen());
+        assertEquals(64, trader.buttonAtlas(trader.buttons().getFirst()).width());
+        assertNull(ScreenLayout.parse(json.replace("\"atlas\": \"arrows\"", "\"atlas\": \"unknown\""), "auto_trader"));
+        var viewer = ScreenLayout.parse(json, "inventory_viewer");
+        assertNotNull(viewer);
+        assertEquals(List.of(11, 10, 9, 8), viewer.slots().subList(8, 12).stream()
+                .map(ScreenLayout.Position::index).toList());
+        for (String id : List.of("breeder", "incubator", "converter", "output")) {
+            assertNotNull(ScreenLayout.parse(json, id), id);
+        }
     }
 
     private static String crucible() throws Exception {

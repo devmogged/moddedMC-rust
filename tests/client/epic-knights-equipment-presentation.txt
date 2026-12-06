@@ -1,0 +1,31 @@
+# Generate the 10.18 local resources before packaging and use the updated companion.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd fill -8 150 -8 8 157 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with magistuarmory:iron_heatershield[minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
+client assert_item_context {"slot":"hand","item":"magistuarmory:iron_heatershield","context":"firstperson_righthand","expected":"magistuarmory:iron_heatershield","different":"minecraft:shield"}
+client screenshot {"name":"heater-shield-rest"}
+client-step 9 use {"ticks":1}
+client screenshot {"name":"heater-shield-block"}
+cmd item replace entity TestClient hotbar.0 with magistuarmory:iron_ranseur
+client-step 9 use {"ticks":1}
+client screenshot {"name":"ranseur-parry"}
+cmd summon minecraft:armor_stand 0.5 150 3.5 {ShowArms:1b,Rotation:[180f,0f],Tags:["knight"]}
+cmd item replace entity @e[tag=knight,limit=1] armor.head with magistuarmory:armet[minecraft:custom_data={"magistuarmory:armor_decoration":{Items:[{name:"magistuarmory:plume_middle",dyeable:1b,color:-65536},{name:"magistuarmory:duck",dyeable:0b,color:1}]}}]
+cmd item replace entity @e[tag=knight,limit=1] armor.chest with magistuarmory:knight_chestplate[minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"}],minecraft:custom_data={"magistuarmory:armor_decoration":{Items:[{name:"magistuarmory:ecranche",dyeable:1b,color:-65536}]}}]
+cmd item replace entity @e[tag=knight,limit=1] weapon.offhand with magistuarmory:iron_tartsche[minecraft:base_color=red,minecraft:banner_patterns=[{pattern:"minecraft:cross",color:"white"}]]
+cmd summon minecraft:horse -2.5 150 4.5 {Tame:1b,NoAI:1b,Tags:["barding"]}
+cmd item replace entity @e[tag=barding,limit=1] armor.body with magistuarmory:barding[minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"}]]
+client-step 12 wait_ticks {"ticks":12}
+client screenshot {"name":"worn-decorations-surcoat-and-caparison"}
+client assert_no_render_errors
+stop

@@ -97,14 +97,11 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return;
     };
-    if ACTIVE
-        .lock()
-        .map_or(true, |active| active.contains_key(&id))
-    {
-        return;
-    }
     let Some(mut store) = read(world) else { return };
-    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+    if store.root_lockout(id, tier).is_some()
+        || !store.idle_upgrade_root(id)
+        || !no_foreign_carrier(world, Some(entity.id()), id)
+    {
         return;
     }
     let Some(snapshot) = host.transfers.snapshot(entity) else {
@@ -143,9 +140,9 @@ fn feed(
     filter: &filters::Filter,
 ) -> bool {
     let Some(host) = HOST.get() else { return false };
-    let (Ok(inspection), Ok(finish)) = (
+    let (Ok(inspection), Ok(archive)) = (
         moddedmc_api::stacks::require_inspection(),
-        interaction::require_consumable_finish(),
+        interaction::require_food_archive(),
     ) else {
         return false;
     };
@@ -187,51 +184,24 @@ fn feed(
             |store, id, slot, _, remaining| {
                 let consumed =
                     processing::with_amount(store.bags.get(&id)?.items[slot].as_deref()?, 1)?;
-                if let Ok(archive) = interaction::require_food_archive() {
-                    let key = *KEY.get()?;
-                    let expected = host.saved.read(&world, key)?;
-                    let original = store.bags.get(&id)?.items.clone();
-                    let revision = store.food_revision;
-                    let next_revision = revision.checked_add(1)?;
-                    let result = archive.finish(world, entity, &consumed, key, &expected, |rest| {
-                        let bag = store.bags.get_mut(&id)?;
-                        bag.items[slot].clone_from(&remaining);
-                        let give = !rest.is_empty() && !insert_remainder(bag, rest, host.stacks);
-                        store.food_revision = next_revision;
-                        Some((store.encode()?, give))
-                    });
-                    if result == FoodArchiveResult::Applied {
-                        return Some(true);
-                    }
-                    store.bags.get_mut(&id)?.items = original;
-                    store.food_revision = revision;
-                    match result {
-                        FoodArchiveResult::Rejected => return Some(false),
-                        FoodArchiveResult::SaveFailed => return None,
-                        FoodArchiveResult::Unsupported => (),
-                        FoodArchiveResult::Applied => return Some(true),
-                    }
-                }
-                let stack = &mut store.bags.get_mut(&id)?.items[slot];
-                let original = std::mem::replace(stack, remaining);
-                // Native effects outside the food checkpoint still use the
-                // legacy path, which commits the exact debit before use.
-                if !write(world, store) {
-                    store.bags.get_mut(&id)?.items[slot] = original;
-                    return None;
-                }
-                if let Some(remainder) = finish.finish(entity, &consumed) {
-                    if !remainder.is_empty() {
-                        place_remainder(world, entity, store, id, &remainder, host.stacks);
-                    }
+                let key = *KEY.get()?;
+                let expected = host.saved.read(&world, key)?;
+                let original = store.bags.get(&id)?.items.clone();
+                let revision = store.food_revision;
+                let next_revision = revision.checked_add(1)?;
+                let result = archive.finish(world, entity, &consumed, key, &expected, |rest| {
+                    let bag = store.bags.get_mut(&id)?;
+                    bag.items[slot].clone_from(&remaining);
+                    let give = !rest.is_empty() && !insert_remainder(bag, rest, host.stacks);
+                    store.food_revision = next_revision;
+                    Some((store.encode()?, give))
+                });
+                if result == FoodArchiveResult::Applied {
                     return Some(true);
                 }
-                store.bags.get_mut(&id)?.items[slot] = original;
-                if !write(world, store) {
-                    moddedmc_api::error("Feeding upgrade could not restore rejected food debit");
-                    return None;
-                }
-                Some(false)
+                store.bags.get_mut(&id)?.items = original;
+                store.food_revision = revision;
+                (result != FoodArchiveResult::SaveFailed).then_some(false)
             },
         );
     let after = inspection
@@ -260,30 +230,6 @@ fn insert_remainder(
     true
 }
 
-fn place_remainder(
-    world: World<'_>,
-    entity: Entity<'_>,
-    store: &mut Store,
-    id: u64,
-    remainder: &[u8],
-    stacks: moddedmc_api::stacks::ItemStacks,
-) {
-    if let Some(bag) = store.bags.get_mut(&id) {
-        let previous = bag.items.clone();
-        if insert_remainder(bag, remainder, stacks) {
-            if write(world, store) {
-                return;
-            }
-            if let Some(bag) = store.bags.get_mut(&id) {
-                bag.items = previous;
-            }
-        }
-    }
-    if !interaction::require().is_ok_and(|interaction| interaction.give(entity, remainder)) {
-        moddedmc_api::error("Feeding upgrade could not deliver consumed item remainder");
-    }
-}
-
 fn in_range(body: moddedmc_api::abi::EntityBody, block: [i32; 3]) -> bool {
     // The source queries intersecting player bounding boxes, not feet positions.
     (0..3).all(|axis| {
@@ -308,22 +254,21 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         .iter()
         .filter_map(|(&id, placement)| {
             let (_, tier) = single_bag(&placement.stack)?;
-            (placement.dimension == dimension && store.group_view(id, tier).is_none())
-                .then_some((id, placement.position))
+            (placement.dimension == dimension && store.canonical(id) == id).then_some((
+                id,
+                tier,
+                placement.position,
+            ))
         })
         .collect();
     if candidates.is_empty() {
         return;
     }
     let players = host.entities.players(world);
-    for (id, position) in candidates {
-        if ACTIVE.lock().map_or(true, |views| views.contains_key(&id)) {
-            continue;
-        }
-        let [x, y, z] = position;
-        let mut state = [content::UNLOADED_STATE];
-        if !world.read(&[moddedmc_api::abi::Pos { x, y, z }], &mut state)
-            || state[0] == content::UNLOADED_STATE
+    for (id, tier, position) in candidates {
+        if !store.idle_upgrade_root(id)
+            || !no_foreign_carrier(world, None, id)
+            || placed_transfer::live_carrier_snapshot(world, &store, id, tier, position).is_none()
         {
             continue;
         }

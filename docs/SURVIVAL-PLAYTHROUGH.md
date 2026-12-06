@@ -17,7 +17,7 @@ The fresh-spawn scenario mines an oak log placed within the generated spawn area
 
 The `generated-village` stage locates a plains village and verifies that a resident retains its home POI after restart. The `raid-victory` stage loads a small Java 26.3 raid checkpoint with two Easy waves completed. The bot defeats the last wave, including its Ravager, then verifies Hero of the Village before and after restart.
 
-Restarting during a live raid wave still depends on the native raid membership patch. [Tracking issue #2179](https://github.com/devmogged/moddedMC-rust/issues/2179)
+The `raid-active-wave` stage restarts during the first Easy wave, checks that each original raider is restored once, then advances to wave two. [Tracking issue #2179](https://github.com/devmogged/moddedMC-rust/issues/2179)
 
 Nether fixtures check portal travel, Piglin bartering, rod and pearl loot, and Eye of Ender crafting. The bot retains a rod from a generated fortress spawner and a smithing template from a generated bastion treasure chest across restarts. Another fixture throws an Eye, inserts Eyes into the twelve naturally generated stronghold frames, enters the End and checks that the portal and player dimension persist. The End fixtures also compare dragon part damage against Java and check arena movement at simulation distance 3, restart during dragon death, XP, the exit portal, the egg, gateway travel, and Elytra pickup from a generated End ship with Shulkers. The client hits one crystal, restarts the server and reconnects to the same dragon with the crystal still gone.
 

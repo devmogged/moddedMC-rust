@@ -125,7 +125,7 @@ impl Repair {
                 ship.health = max - repaired;
             }
             Self::Sail => {
-                let limit = sail_max_health(ship.kind) * 0.33;
+                let limit = ship.max_sail_hp() * 0.33;
                 if ship.sail_hp() >= limit {
                     return None;
                 }
@@ -548,7 +548,7 @@ pub enum SailCondition {
 pub fn sail_condition(ship: &Ship) -> SailCondition {
     if ship.sail_hp() <= 0. {
         SailCondition::Destroyed
-    } else if ship.sail_hp() <= sail_max_health(ship.kind) * 0.5 {
+    } else if ship.sail_hp() <= ship.max_sail_hp() * 0.5 {
         SailCondition::Torn
     } else {
         SailCondition::Intact
@@ -577,11 +577,11 @@ fn sail_hit(ship: &mut Ship, amount: f32, enabled: bool) -> bool {
     before != sail_condition(ship)
 }
 
-fn regions(kind: usize, yaw: f32) -> Vec<MultipartRegion> {
+fn regions(ship: &Ship, yaw: f32) -> Vec<MultipartRegion> {
     let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
-    dockyard::hull_parts(kind)
+    ship.hull_parts()
         .iter()
-        .chain(mast_parts(kind))
+        .chain(ship.mast_parts())
         .map(|&[fore, vertical, lateral, width, height]| {
             let x = -fore * sin - lateral * cos;
             let z = fore * cos - lateral * sin;
@@ -595,20 +595,20 @@ fn regions(kind: usize, yaw: f32) -> Vec<MultipartRegion> {
         .collect()
 }
 
-fn is_mast(kind: usize, region: Option<usize>) -> bool {
-    let hull = dockyard::hull_parts(kind).len();
-    region.is_some_and(|i| (hull..hull + mast_parts(kind).len()).contains(&i))
+fn is_mast(ship: &Ship, region: Option<usize>) -> bool {
+    let hull = ship.hull_parts().len();
+    region.is_some_and(|i| (hull..hull + ship.mast_parts().len()).contains(&i))
 }
 
 /// Ordinary part damage reaches the canvas only while sail damage is enabled
 /// and the ship has canvas left; otherwise the parent hull handles the hit.
 fn native_sail_hit(ship: &Ship, region: Option<usize>, enabled: bool) -> bool {
-    enabled && ship.sail_hp() > 0. && is_mast(ship.kind, region)
+    enabled && ship.sail_hp() > 0. && is_mast(ship, region)
 }
 
 pub fn publish_regions(api: &Interfaces, actor: Entity<'_>, ship: &Ship) {
     api.mobs
-        .set_multipart_regions(actor, &regions(ship.kind, ship.yaw));
+        .set_multipart_regions(actor, &regions(ship, ship.yaw));
 }
 
 fn cannon_damage(ammo: Ammo, roll: u32, mast: bool) -> f32 {
@@ -685,7 +685,10 @@ pub(crate) fn cruising_collision(
             let Some(target_view) = entity.view() else {
                 return;
             };
-            if target_view.kind & ENTITY_LIVING == 0 || is_crew(api, world, actor, entity) {
+            if target_view.kind & ENTITY_LIVING == 0
+                || is_crew(api, world, actor, entity)
+                || api.effects.teams_allow_collision(actor, entity) == Some(false)
+            {
                 return;
             }
             let motion = collision_motion(
@@ -863,8 +866,8 @@ pub(crate) fn take_ram_impulse(id: i32) -> [f64; 2] {
     impulse
 }
 
-fn mass(kind: usize) -> f64 {
-    dockyard::hull_parts(kind)
+fn mass(ship: &Ship) -> f64 {
+    ship.hull_parts()
         .iter()
         .map(|part| part[3].powi(2) * part[4])
         .sum::<f64>()
@@ -904,7 +907,7 @@ fn ram_plan(a: &Ship, b: &Ship, offset: [f64; 2], impulses: [[f64; 2]; 2]) -> Op
     if kmh < 20. || !kmh.is_finite() {
         return None;
     }
-    let masses = [mass(a.kind), mass(b.kind)];
+    let masses = [mass(a), mass(b)];
     let total = masses.iter().sum::<f64>();
     let shares = [2. * masses[1] / total, 2. * masses[0] / total];
     let into = |ship: &Ship, velocity: [f64; 2], direction: [f64; 2]| {
@@ -1160,6 +1163,10 @@ fn projectile_damage(key: Option<&str>, indirect: bool) -> bool {
 
 pub fn native_hit(event: DamageEvent<'_>) -> bool {
     let Some(api) = API.get() else { return false };
+    if crate::ground_cannon::known(event.actor.id()) {
+        return crate::ground_cannon::hit(api, event);
+    }
+
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
     let Some(mut ship) = saved_ship(api, event.actor) else {
         return false;
@@ -1239,7 +1246,7 @@ pub fn cannon_hit(
     {
         return;
     }
-    let mast = is_mast(ship.kind, region);
+    let mast = is_mast(&ship, region);
     let amount = cannon_damage(ammo, rand::random_range(10..20), mast);
     if mast {
         let changed = sail_hit(&mut ship, amount, config::get().sail_damage_enable);
@@ -1268,6 +1275,50 @@ pub fn cannon_hit(
         3.3,
         rand::random_range(0.8..1.2),
     );
+}
+
+fn fire_step(ticks: u16, lava: bool, wet: bool) -> (u16, f32) {
+    // Entity.baseTick: lava ignites for 15 seconds and deals four points
+    // each tick. The residual fire ticks on whole seconds outside lava.
+    if lava {
+        return (300, 4.);
+    }
+    let amount = if ticks != 0 && ticks.is_multiple_of(20) {
+        1.
+    } else {
+        0.
+    };
+    (if wet { 0 } else { ticks.saturating_sub(1) }, amount)
+}
+
+pub(crate) fn tick_fire(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    ship: &mut Ship,
+    currents: crate::boat_physics::Currents,
+) -> bool {
+    let lava = currents.lava.is_some();
+    let wet = currents.water.is_some()
+        || (ship.hull_fire_ticks > 0
+            && !lava
+            && actor.view().is_some_and(|view| {
+                let [x, bottom, z] = view.position;
+                [bottom, bottom + crate::boat_physics::HEIGHT]
+                    .into_iter()
+                    .any(|y| world.raining_at(crate::block_pos([x, y, z])) == Some(true))
+            }));
+    let (ticks, amount) = fire_step(ship.hull_fire_ticks, lava, wet);
+    if ticks == ship.hull_fire_ticks && amount == 0. {
+        return true;
+    }
+    ship.hull_fire_ticks = ticks;
+    if amount > 0. {
+        let _ = apply_hull_hit(api, world, actor, ship, None, amount, false);
+    } else {
+        let _ = save(api, actor, ship);
+    }
+    LIVE.lock().unwrap().contains_key(&actor.id())
 }
 
 // Returns false once the wreck is removed; called under the ship action lock.
@@ -1323,6 +1374,16 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lava_applies_one_contact_hit_each_tick_and_leaves_residual_fire() {
+        assert_eq!(fire_step(0, true, false), (300, 4.));
+        assert_eq!(fire_step(300, true, false), (300, 4.));
+        assert_eq!(fire_step(300, false, false), (299, 1.));
+        assert_eq!(fire_step(299, false, false), (298, 0.));
+        assert_eq!(fire_step(299, false, true), (0, 0.));
+        assert_eq!(fire_step(0, false, false), (0, 0.));
+    }
 
     #[test]
     fn cannon_alliance_uses_only_an_eligible_helm() {
@@ -1553,7 +1614,7 @@ mod tests {
 
         ship.sail_health = Some(63.);
         assert!(Repair::Sail.apply(&mut ship, 5.).is_some());
-        assert_eq!(ship.sail_hp(), sail_max_health(ship.kind) * 0.33);
+        assert_eq!(ship.sail_hp(), ship.max_sail_hp() * 0.33);
         assert!(Repair::Sail.apply(&mut ship, 5.).is_none());
         assert!(ship.valid());
     }
@@ -1668,12 +1729,13 @@ mod tests {
         }
         for kind in 0..7 {
             let hull = dockyard::hull_parts(kind).len();
-            let parts = regions(kind, 90.);
+            let ship = Ship::new(0, kind, 90.).unwrap();
+            let parts = regions(&ship, 90.);
             assert_eq!(parts.len(), hull + mast_parts(kind).len());
-            assert!(!is_mast(kind, None));
-            assert!(!is_mast(kind, Some(hull - 1)));
-            assert!(is_mast(kind, Some(hull)));
-            assert!(!is_mast(kind, Some(parts.len())));
+            assert!(!is_mast(&ship, None));
+            assert!(!is_mast(&ship, Some(hull - 1)));
+            assert!(is_mast(&ship, Some(hull)));
+            assert!(!is_mast(&ship, Some(parts.len())));
             let [fore, _, lateral, width, height] = mast_parts(kind)[0];
             assert!((parts[hull].min[0] - (-fore - width / 2.)).abs() < 1e-9);
             assert!((parts[hull].max[2] - (-lateral + width / 2.)).abs() < 1e-9);

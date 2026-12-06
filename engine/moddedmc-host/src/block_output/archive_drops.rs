@@ -150,6 +150,7 @@ pub enum CartSettlement {
     Destroy,
 }
 
+#[derive(Clone, Copy)]
 enum NativeSource<'a> {
     Frame(&'a ItemFrameEntity, &'a str, &'a [u8]),
     Cart(&'a AbstractMinecart, &'a str, &'a [u8], CartSettlement),

@@ -126,7 +126,12 @@ impl FluidHandlers {
     }
 }
 
-unsafe extern "C" fn collect(ctx: *mut c_void, id: abi::Str, amount: u32, capacity: u32) {
+pub(super) unsafe extern "C" fn collect(
+    ctx: *mut c_void,
+    id: abi::Str,
+    amount: u32,
+    capacity: u32,
+) {
     // SAFETY: ctx is the caller's borrowed vector, and id lives for this visit.
     let (tanks, fluid) = unsafe { (&mut *ctx.cast::<Vec<Tank>>(), id.str()) };
     if capacity > 0 && amount <= capacity && (amount == 0) == fluid.is_empty() {

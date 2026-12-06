@@ -79,6 +79,14 @@ fn jukebox_tick_slot(only_worn: bool, slot: u32, selected: Option<u32>) -> bool 
     !only_worn || (36..=40).contains(&slot) || (slot < 9 && selected == Some(slot))
 }
 
+pub(super) fn inventory_tick_slot(slot: u32, selected: u8) -> bool {
+    jukebox_tick_slot(
+        config().only_worn_backpack_triggers_upgrades,
+        slot,
+        Some(u32::from(selected)),
+    )
+}
+
 pub(super) fn jukebox_keep_alive(entity: Entity<'_>, id: u64, tier: u8) -> bool {
     let only_worn = config().only_worn_backpack_triggers_upgrades;
     // The caller already verified unique physical custody.

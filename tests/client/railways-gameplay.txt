@@ -1,0 +1,83 @@
+# Native cart interactions, paint settlement and local Phantom Track visibility.
+seed 20261126
+area -7 146 -6 7 157 7
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -6 7 155 7 minecraft:air
+cmd fill -7 148 -6 7 148 7 minecraft:smooth_stone
+cmd setblock -2 149 0 minecraft:rail[shape=north_south]
+cmd setblock 2 149 0 minecraft:rail[shape=north_south]
+cmd setblock 0 149 0 railways:locometal_pillar[axis=x]
+cmd setblock -2 149 2 railways:track_phantom[shape=zo]
+cmd setblock 3 149 3 railways:smokestack_long[axis=z,part=single,style=iron_cap_steel]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+cmd item replace entity TestClient hotbar.0 with railways:track_phantom
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+cmd item replace entity TestClient weapon.offhand with railways:track_phantom
+cmd item replace entity TestClient hotbar.0 with railways:benchcart
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+client camera {"pos":[0.5,149,-0.8],"yaw":0,"pitch":24}
+client look_at {"pos":[-1.5,149.08,0.5]}
+client-step 8 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[-1.5,149.35,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with railways:jukeboxcart
+client look_at {"pos":[2.5,149.08,0.5]}
+client-step 8 use {"ticks":1}
+client-step 8 wait_ticks {"ticks":5}
+cmd item replace entity TestClient hotbar.0 with minecraft:music_disc_cat
+client look_at {"pos":[2.5,149.35,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:music_disc.cat","since_tick":0}
+cmd data get entity @e[type=minecraft:minecart,x=2,y=149,z=0,distance=..1,limit=1] data.moddedmc.minecart_record.id
+expect entity data: "minecraft:music_disc_cat"
+cmd data get entity @e[type=minecraft:minecart,x=2,y=149,z=0,distance=..1,limit=1] DisplayState.Properties.has_record
+expect entity data: "true"
+cmd item replace entity TestClient hotbar.0 with railways:paint_brush
+cmd item replace entity TestClient weapon.offhand with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:1}]
+client look_at {"pos":[0.5,149.6,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 149 0 railways:blue_locometal_pillar[axis=x]
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:-106b}].id
+expect entity data: "railways:empty_paint_pitcher"
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 30 wait_ticks {"ticks":25}
+cmd execute if block 0 149 0 railways:blue_locometal_pillar[axis=x]
+expect Test passed
+cmd data get entity @e[type=minecraft:minecart,x=2,y=149,z=0,distance=..1,limit=1] data.moddedmc.minecart_record.id
+expect entity data: "minecraft:music_disc_cat"
+cmd data get entity @e[type=minecraft:minecart,x=2,y=149,z=0,distance=..1,limit=1] DisplayState.Properties.has_record
+expect entity data: "true"
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":0}
+cmd item replace entity TestClient weapon.offhand with railways:track_phantom
+client-step 8 wait_ticks {"ticks":5}
+client assert_item_displays {"pos":[-2,149,2],"model":"railways:moddedmc/display/track_phantom/0","count":1}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":18}
+client screenshot {"name":"railways-gameplay","hide_hud":true}
+client assert_no_render_errors
+stop

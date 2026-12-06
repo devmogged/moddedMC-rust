@@ -1,6 +1,12 @@
 {
   "replace": false,
   "values": [
-    "quark:gold_bars"
+    "quark:gold_bars",
+    "quark:azalea_chest",
+    "quark:trapped_azalea_chest",
+    "quark:blossom_chest",
+    "quark:trapped_blossom_chest",
+    "quark:ancient_chest",
+    "quark:trapped_ancient_chest"
   ]
 }

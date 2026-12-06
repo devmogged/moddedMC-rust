@@ -1076,14 +1076,18 @@ mod tests {
     #[test]
     fn completion_marker_prevents_legacy_fallback() {
         let (mut store, _, _, _) = fixture();
-        let last_legacy = shard_for(B).unwrap();
+        let first = shard_for(A).unwrap();
+        let last = shard_for(B).unwrap();
+        assert!(load_or_init(&mut store, first).is_some());
+        assert!(load_or_init(&mut store, COUNT - 1).is_some());
+        assert_ne!(store.legacy.as_deref(), Some(MIGRATED));
+
         store.reject_marker = true;
-        assert!(load_or_init(&mut store, 0).is_some());
-        assert!(load_or_init(&mut store, last_legacy).is_some());
+        assert!(load_or_init(&mut store, last).is_some());
         assert_ne!(store.legacy.as_deref(), Some(MIGRATED));
         // Retry compaction without re-initializing an existing shard.
         store.reject_marker = false;
-        assert!(load_or_init(&mut store, last_legacy).is_some());
+        assert!(load_or_init(&mut store, last).is_some());
         assert_eq!(store.legacy.as_deref(), Some(MIGRATED));
         assert!(
             load_or_init(&mut store, 17)
@@ -1092,8 +1096,8 @@ mod tests {
                 .records
                 .is_empty()
         );
-        store.shards.remove(&0);
-        assert!(load_or_init(&mut store, 0).is_none());
+        store.shards.remove(&first);
+        assert!(load_or_init(&mut store, first).is_none());
     }
 
     #[test]

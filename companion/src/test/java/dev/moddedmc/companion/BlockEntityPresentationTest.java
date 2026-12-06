@@ -10,6 +10,18 @@ class BlockEntityPresentationTest {
              "snapshot":{"item_model":"example:station/tool","progress":3}}
             """;
 
+    @Test
+    void stationPhasesAreExplicitAndClearDoesNotSpawnDecorations() {
+        String station = VALID.replace("example:station\"", "easy_villagers:iron_farm\"");
+        var golem = decode(station.replace("\"progress\":3", "\"golem\":true"));
+        assertEquals("iron_farm", golem.station());
+        assertTrue(golem.golem());
+        assertFalse(golem.curing());
+        var clear = decode(station.replace("{\"item_model\":\"example:station/tool\",\"progress\":3}", "null"));
+        assertEquals("", clear.station());
+        assertFalse(clear.golem());
+    }
+
     private static BlockEntityPresentation.State decode(String json) {
         return BlockEntityPresentation.decode(json.getBytes(StandardCharsets.UTF_8));
     }

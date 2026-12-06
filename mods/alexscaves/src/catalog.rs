@@ -31,7 +31,7 @@ const CINDER: Material = material(
     (5.0, 20.0),
     true,
 );
-const ABYSSMARINE: Material = material(
+pub(crate) const ABYSSMARINE: Material = material(
     "minecraft:cake",
     "minecraft:deepslate",
     "color_blue",
@@ -387,9 +387,21 @@ pub(crate) fn register(
         }
     }
 
-    for (stem, name, material) in [
-        ("pewen", "Pewen", PEWEN),
-        ("thornwood", "Thornwood", THORNWOOD),
+    for (stem, name, material, stripped_log, stripped_wood) in [
+        (
+            "pewen",
+            "Pewen",
+            PEWEN,
+            "stripped_pewen_log",
+            "stripped_pewen_wood",
+        ),
+        (
+            "thornwood",
+            "Thornwood",
+            THORNWOOD,
+            "stripped_thornwood_log",
+            "stripped_thornwood_wood",
+        ),
     ] {
         let planks = format!("{stem}_planks");
         let slab = format!("{stem}_slab");
@@ -415,18 +427,20 @@ pub(crate) fn register(
             blast_resistance: 2.0,
             ..material
         };
-        for (form, label) in [("log", "Log"), ("wood", "Wood")] {
+        for (form, label, stripped) in [
+            ("log", "Log", stripped_log),
+            ("wood", "Wood", stripped_wood),
+        ] {
             let raw = format!("{stem}_{form}");
-            let stripped = format!("stripped_{raw}");
             let raw_side = if stem == "thornwood" {
                 raw.clone()
             } else {
                 format!("{raw}_horizontal")
             };
             for (path, label, horizontal) in [
-                (&raw, format!("{name} {label}"), raw_side),
+                (raw.as_str(), format!("{name} {label}"), raw_side),
                 (
-                    &stripped,
+                    stripped,
                     format!("Stripped {name} {label}"),
                     format!("{stripped}_horizontal"),
                 ),
@@ -797,7 +811,7 @@ pub(crate) fn place_axis(placement: &Placement<'_>) -> Option<u32> {
     content.state(&format!("{id}[axis={axis}]"))
 }
 
-fn walls(path: &str) -> Vec<Variant> {
+pub(crate) fn walls(path: &str) -> Vec<Variant> {
     const SIDES: [&str; 3] = ["none", "low", "tall"];
     let model = format!("{path}_post");
     let mut variants = Vec::with_capacity(324);

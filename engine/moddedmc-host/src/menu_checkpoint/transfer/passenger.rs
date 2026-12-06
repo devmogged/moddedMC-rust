@@ -592,11 +592,11 @@ impl DormantDismountStorage<'_> {
             .iter()
             .filter(|candidate| candidate.level.level_folder.root_folder == self.root)
             .collect();
+        // The region writer can hold a checkpoint gate even before the first tick.
         let gates: Vec<_> = peers
             .iter()
-            .map(|peer| peer.try_entity_checkpoint())
-            .collect::<Option<_>>()
-            .ok_or(ReplayError::Unavailable)?;
+            .map(|peer| wait(self.server, peer.level.lock_entity_checkpoint()))
+            .collect();
         let own = peers
             .iter()
             .position(|peer| std::sync::Arc::ptr_eq(peer, &world))
