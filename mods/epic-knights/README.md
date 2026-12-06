@@ -150,15 +150,18 @@ recipes or additional equipment.
   secondary damage sources before the original hit continues.
   Halberd dismount rolls use a uniform integer from 0 through 19 scaled by
   incoming damage relative to the active built-in weapon damage modifier.
-  Combat, monster equipment and native ranged sound pitch use the shared
-  world-seeded Java-compatible gameplay stream. Other vanilla randomness and
-  restart persistence of the stream are not yet synchronized with Java.
+  Lance and halberd impacts, monster equipment and native ranged sound pitch
+  use the shared world-seeded Java-compatible gameplay stream. Admitted weapon
+  parries still use the mod's local random stream. Other vanilla randomness
+  and restart persistence of the world stream remain unsynchronized with Java.
   Active medieval shields and blocking weapons take precedence over attacker
   special effects, as in CommonEvents.java:77-92. Vanilla shields do not.
   Laceration applies the server-side max-health modifier for its calculated
   duration. The custom client icon requires client effect registry synchronization.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
+  A charge applies its boosted hit as `magistuarmory:entity_additional` when
+  silver or armor piercing does not already apply the boosted damage.
   A successful charge immediately raises the surviving lance, before a player
   can switch slots; the inventory tick also raises a selected lance during
   cooldown (LanceItem.java:164-168,218-223). Guarded edits preserve impact wear
