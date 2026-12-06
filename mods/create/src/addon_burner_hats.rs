@@ -59,6 +59,7 @@ unsafe extern "C" fn declare(
     let conductor = if conductor.len == 0 {
         None
     } else {
+        // SAFETY: the nonempty optional ID is bounded and borrowed by the caller.
         Some(unsafe { conductor.str() })
     };
     let valid = |id: &str| {

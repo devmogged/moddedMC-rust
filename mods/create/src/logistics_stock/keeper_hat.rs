@@ -106,11 +106,13 @@ pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 addon_burner_hats::model(world, pos, small)
             }
         {
-            hats.displays.entry(pos).or_default().show(
-                world,
-                model,
-                &transform(pos, facing, model != MODEL),
-            );
+            let hat = hats.displays.entry(pos).or_default();
+            let pose = transform(pos, facing, model != MODEL);
+            if model == MODEL {
+                hat.show(world, model, &pose);
+            } else {
+                hat.show_exterior(world, model, &pose);
+            }
         } else if let Some(mut hat) = hats.displays.remove(&pos) {
             hat.clear(world);
         }
