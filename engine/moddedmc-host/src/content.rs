@@ -7782,7 +7782,7 @@ pub fn protected_break_context(
                 raw,
                 abi_pos(pos),
                 state.as_u32(),
-                player.map_or(ptr::null(), native::player_ref),
+                player.map_or(abi::PlayerRef(ptr::null()), native::player_ref),
                 drop_items,
             ),
         }

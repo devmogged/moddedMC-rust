@@ -309,7 +309,7 @@ Placed Inception children now use their parent cell and exact child slot for adm
 8. Complete exact manual tool interaction predicates and configurable Java tool mappings. Verify mining and entity interaction with tools in nested storage.
 9. Run Mob Catcher capture and release with competing viewers, invalid destinations and forced process termination. Verify the captured entity controls in a real client.
 10. Exercise compaction, memory and infinity seed handling, exclusions after a config reload, stack downgrades, setting persistence and full destinations. The native display cannot show the Java infinity count or all taller tab layouts.
-11. Journal the native XP orb payout from cooking output takes. Verify progress across open and closed views, nested and linked routing, and restarts. Wide linked views still need live cooking projection support.
+11. Managed cooking output takes reserve native XP orbs in the same checkpoint as the upgrade and player slots. Verify the payout across restart and forced crash. Wide linked cooking projection and XP from legacy saved cooking jobs still need parity.
 12. Run integrated crafting, stonecutting, smithing, anvil and upgrade-recipe scenarios with exact counts, alternative recipes, stack limits, cursor custody and rejected inputs.
 13. Verify tank and battery state, pump access after linking, XP balance transfer and Mending, and the new exact placed-cell journals. Placed pumps still lack playerless world-source transfer and component-aware source selection for non-Backpack handlers.
 14. Verify placed facing, waterlogged and replaceable-cell placement, admin and creative break, Everlasting immunity and piston or structure rotation. Structure rotation still needs a carrier-ledger transition.

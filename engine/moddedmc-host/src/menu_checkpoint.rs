@@ -2,7 +2,7 @@
 
 use moddedmc_api::abi::{MAX_STACK_BYTES, Str};
 use pumpkin_core::{
-    entity::{EntityBase, player::Player},
+    entity::{EntityBase, experience_orb::ExperienceOrbEntity, player::Player},
     world::{DURABLE_ENTITY_MARKER, World},
 };
 use pumpkin_data::data_component_impl::{BundleContentsImpl, EquipmentSlot};
@@ -459,6 +459,10 @@ impl DropPlan {
         plan.validates(id, Some(stack)).then_some(plan)
     }
 
+    fn is_experience(&self) -> bool {
+        ExperienceOrbEntity::is_durable_record(&self.record)
+    }
+
     pub fn id(&self) -> Option<Uuid> {
         self.record.get_uuid("UUID")
     }
@@ -518,7 +522,9 @@ impl DropPlan {
                     .get_float("height")
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
-        if pumpkin_core::world::is_durable_controlled_projectile(&self.record) {
+        if self.is_experience()
+            || pumpkin_core::world::is_durable_controlled_projectile(&self.record)
+        {
             return expected.is_none();
         }
         if self.record.get_string("id") == Some("minecraft:splash_potion") {
@@ -920,6 +926,32 @@ pub fn read_wide(bytes: &[u8]) -> Option<WideStack> {
 }
 
 impl Pending {
+    pub fn add_experience(&mut self, world: &World, amount: u32) -> Option<()> {
+        if amount == 0 || !self.trial.container_changed() {
+            return None;
+        }
+        let player = world.get_player_by_uuid(self.player)?;
+        let world = player.world();
+        if world.server.upgrade()?.plugin_manager.has_handlers::<pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent>() {
+            return None;
+        }
+        let revision = self.predecessor.0.checked_add(1)?;
+        let mut index = self.drops.len();
+        let dimension = dimension_key(&world)?;
+        let position = player.living_entity.entity.pos.load();
+        let records = ExperienceOrbEntity::durable_award(&world, position, amount, || {
+            let id = drop_id(self.player, revision, index);
+            index += 1;
+            id
+        });
+        self.drops
+            .extend(records.into_iter().map(|record| DropPlan {
+                dimension: dimension.clone(),
+                record,
+            }));
+        Some(())
+    }
+
     pub fn prepare(player: &Player, transfer: &MenuTransfer<'_>) -> Option<Self> {
         Self::prepare_with_conversion(player, transfer, None, None)
     }
@@ -1058,28 +1090,31 @@ impl Journal {
         if trial.drops.len() > 1 || !trial.conserved(&predecessor_image, &after_image) {
             return None;
         }
-        let drops = if trial.drops.is_empty() {
-            if nbt.get("publication").is_some() {
-                return None;
-            }
-            Vec::new()
-        } else {
+        let drops = if nbt.get("publication").is_some() {
             let list = nbt.get_list("publication")?;
-            if list.len() != trial.drops.len() {
+            // There are eleven native denominations and at most one item drop.
+            if list.is_empty()
+                || list.len() < trial.drops.len()
+                || list.len() > trial.drops.len() + 11
+            {
                 return None;
             }
             list.iter()
-                .zip(&trial.drops)
                 .enumerate()
-                .map(|(index, (tag, stack))| {
-                    let NbtTag::Compound(compound) = tag else {
+                .map(|(index, tag)| {
+                    let plan = DropPlan::from_compound(tag.extract_compound()?)?;
+                    let expected = trial.drops.get(index);
+                    if expected.is_none() && !plan.is_experience() {
                         return None;
-                    };
-                    let plan = DropPlan::from_compound(compound)?;
-                    plan.validates(drop_id(player, after_image.revision, index), Some(stack))
+                    }
+                    plan.validates(drop_id(player, after_image.revision, index), expected)
                         .then_some(plan)
                 })
                 .collect::<Option<Vec<_>>>()?
+        } else if trial.drops.is_empty() {
+            Vec::new()
+        } else {
+            return None;
         };
         let predecessor = (
             predecessor_image.revision,
@@ -1126,7 +1161,10 @@ impl Journal {
             Some((_, None, _)) => 7,
             Some((_, Some(_), _)) => 8,
         };
-        if participant.is_none() && trial.container_changed() {
+        if (participant.is_none() && trial.container_changed())
+            || (drops.len() > trial.drops.len()
+                && (participant.is_none() || !trial.container_changed()))
+        {
             return None;
         }
         if nbt.child_tags.len() != expected_tags + usize::from(!drops.is_empty()) {
@@ -1481,6 +1519,38 @@ mod tests {
         plan.record.put_float("Health", 7.0);
         plan.record.put_list("Passengers", Vec::new());
         assert!(DropPlan::decode(id, &plan.encode().unwrap()).is_none());
+    }
+
+    #[test]
+    fn experience_publication_belongs_to_the_menu_revision() {
+        let player = Uuid::new_v4();
+        let (mut journal, _) = fixture_journal(player, "fixture:shared", b"remaining");
+        let id = drop_id(player, 1, 0);
+        let mut record = NbtCompound::new();
+        record.put_uuid("UUID", id);
+        record.put_string("id", "minecraft:experience_orb".to_owned());
+        record.put_bool(DURABLE_ENTITY_MARKER, true);
+        record.put_short("Health", 5);
+        record.put_short("Value", 7);
+        record.put_int("Count", 2);
+        record.put_list(
+            "Pos",
+            vec![
+                NbtTag::Double(10.5),
+                NbtTag::Double(100.0),
+                NbtTag::Double(-20.5),
+            ],
+        );
+        journal.pending.drops.push(DropPlan {
+            dimension: "dimensions/minecraft/overworld".to_owned(),
+            record,
+        });
+        let decoded = Journal::decode(player, &journal.encode().unwrap()).unwrap();
+        assert_eq!(decoded.pending.drops[0].record.get_int("Count"), Some(2));
+        journal.pending.drops[0]
+            .record
+            .put_uuid("UUID", Uuid::new_v4());
+        assert!(Journal::decode(player, &journal.encode().unwrap()).is_none());
     }
 
     #[test]

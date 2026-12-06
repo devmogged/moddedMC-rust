@@ -8519,6 +8519,15 @@ fn native_actor_combat_preserves_original_table_prefix() {
     );
 }
 
+pub const INVENTORY_MENU_EXPERIENCE: &str = "moddedmc:inventory_menu_experience";
+
+#[repr(C)]
+pub struct InventoryMenuExperienceV1 {
+    pub size: usize,
+    /// The proposed managed menu change, its archive replacement and native XP output.
+    pub commit: unsafe extern "C" fn(*mut c_void, u64, Str, u32) -> bool,
+}
+
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";
 pub const MENU_TAKE: u8 = 1;
 pub const MENU_INSERT: u8 = 2;

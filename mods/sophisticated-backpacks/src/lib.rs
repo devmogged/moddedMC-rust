@@ -2108,29 +2108,13 @@ fn changed(mut event: ManagedChange<'_>) {
         let snapshot = bag.clone();
         if let Some(&key) = KEY.get()
             && let Some(bytes) = store.encode()
-            && event.change.commit(key, &bytes)
+            && event.change.commit_experience(key, &bytes, xp)
+            && let Ok(mut views) = ACTIVE.lock()
+            && let Some(view) = views.get_mut(&ctx.root().0)
+            && view.context == ctx
         {
-            if let Ok(mut views) = ACTIVE.lock()
-                && let Some(view) = views.get_mut(&ctx.root().0)
-                && view.context == ctx
-            {
-                view.bag = Some(snapshot);
-                view.projection[..3].clone_from_slice(&slots);
-            }
-            drop(_lock);
-            if xp > 0
-                && let Some(host) = HOST.get()
-            {
-                host.entities
-                    .with_entity(world, ctx.owner.entity, |entity| {
-                        if ctx.owner.matches(entity)
-                            && let Some(player) = entity.as_player()
-                        {
-                            let p = player.position();
-                            let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
-                        }
-                    });
-            }
+            view.bag = Some(snapshot);
+            view.projection[..3].clone_from_slice(&slots);
         }
         return;
     }

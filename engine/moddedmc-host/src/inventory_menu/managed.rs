@@ -1160,7 +1160,7 @@ mod tests {
             Arc::new(|_| true),
             vec![(
                 1,
-                Arc::new(move |player| {
+                Arc::new(move |player, _quick_move| {
                     let player = player.as_any().downcast_ref::<Player>().unwrap();
                     let handler = player.current_screen_handler.try_lock().unwrap().clone();
                     assert!(handler.try_lock().is_ok());
@@ -1345,7 +1345,7 @@ mod tests {
                 player,
                 shared.clone(),
                 Arc::new(|_| true),
-                vec![(1, Arc::new(|_| {}))],
+                vec![(1, Arc::new(|_, _| {}))],
                 &accepts,
                 Arc::new(|_| 0),
                 &[0; 9],
