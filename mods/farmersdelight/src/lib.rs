@@ -20,6 +20,7 @@ mod knives;
 mod pies;
 mod pot;
 mod prepared_foods;
+mod rope_fence;
 mod skillet;
 mod soil;
 mod stove;
@@ -39,6 +40,12 @@ use moddedmc_api::{
     items::{self, Item, ItemDefaults, Items},
 };
 
+const HORIZONTAL_FACINGS: [&str; 4] = ["north", "east", "south", "west"];
+
+fn horizontal_index(yaw: f32) -> usize {
+    ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize
+}
+
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static ITEM_DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
@@ -51,6 +58,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
         skillet::ID => skillet::place(context),
         stove::ID => stove::place(context),
         crops::ropes::ID => crops::ropes::place(context),
+        rope_fence::FENCE | rope_fence::GATE => rope_fence::place(context),
         decor::RICE => decor::place_rice(context),
         decor::STRAW => decor::place_straw(context),
         id if pies::IDS.contains(&id) => pies::place(context),
@@ -276,6 +284,7 @@ impl Mod for FarmersDelight {
         let _ = ITEMS.set(items);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
         crops::start(content)?;
+        rope_fence::start(content)?;
         board::start(content)?;
         cabinet::start()?;
         canvas_signs::start(content)?;
@@ -445,6 +454,7 @@ impl Mod for FarmersDelight {
             .chain(cabinet::basket::IDS.map(|id| (id, 27)));
         automation.register_outputs(registry, outputs, extract)?;
         crops::register(*content, registry)?;
+        rope_fence::register(*content, registry)?;
         decor::register(*content, registry)?;
         tatami::register(*content, registry)?;
         trades::register(registry)

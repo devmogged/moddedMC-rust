@@ -506,6 +506,9 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = crate::pies::use_block(args) {
         return result;
     }
+    if let Some(result) = crate::rope_fence::use_block(args) {
+        return result;
+    }
     if let Some(result) = crate::cabinet::use_block(args) {
         return result;
     }
@@ -580,6 +583,7 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::cabinet::tick(world, tick, events);
     crate::canvas_signs::tick(world, events);
     crate::cabinet::basket::tick(world, events);
+    crate::rope_fence::tick(world, events);
     crate::soil::tick(world, events);
     crate::pies::tick(world, events);
     crate::tatami::tick(world, events);
