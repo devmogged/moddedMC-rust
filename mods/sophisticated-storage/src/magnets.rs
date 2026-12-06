@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, OnceLock},
 };
 
@@ -33,6 +33,7 @@ pub(crate) const PICKUP_XP: &str = "pickup_xp";
 
 const COOLDOWN_TICKS: u64 = 10;
 const FULL_COOLDOWN_TICKS: u64 = 40;
+const CONTACT_EPSILON: f64 = 1.0e-4;
 
 struct Interfaces {
     ground: GroundEntities,
@@ -44,8 +45,13 @@ struct Interfaces {
 
 static INTERFACES: OnceLock<Interfaces> = OnceLock::new();
 static JOURNAL: OnceLock<Key> = OnceLock::new();
-type Schedule = HashMap<usize, HashMap<Pos, u64>>;
-static SCHEDULE: LazyLock<Mutex<Schedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+#[derive(Default)]
+struct Schedule {
+    magnets: HashMap<Pos, u64>,
+    contacts: HashSet<Pos>,
+}
+static SCHEDULE: LazyLock<Mutex<HashMap<usize, Schedule>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -71,10 +77,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     let key = api.saved_data.register(registry, "magnet_transfers")?;
-    JOURNAL
-        .set(key)
-        .map_err(|_| RegistrationError::DuplicateId)?;
-    api.entities.on_entity_inside(registry, pickup_on_contact)
+    JOURNAL.set(key).map_err(|_| RegistrationError::DuplicateId)
 }
 
 pub(crate) fn label(id: &str) -> Option<&'static str> {
@@ -117,6 +120,21 @@ fn item_magnets(inventory: &Inventory) -> impl Iterator<Item = (f64, usize, &Com
         .filter(|(_, _, settings)| settings.get(PICKUP_ITEMS) != Some(&Value::Byte(0)))
 }
 
+fn contact_upgrades(inventory: &Inventory) -> impl Iterator<Item = (usize, &Compound)> {
+    stack_upgrades::installed(inventory.entity_data())
+        .iter()
+        .filter_map(|entry| {
+            let Value::Compound(upgrade) = entry else {
+                return None;
+            };
+            let id = filters::item_id(upgrade)?;
+            pickup_label(id)?;
+            let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
+            (settings.get("enabled") != Some(&Value::Byte(0)))
+                .then_some((filters::slot_count(id)?, settings))
+        })
+}
+
 pub(crate) fn xp_radius(data: &Compound) -> Option<f64> {
     active(data)
         .filter(|(_, _, settings)| settings.get(PICKUP_XP) != Some(&Value::Byte(0)))
@@ -141,22 +159,30 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
         return;
     };
     let schedule = all.entry(world.id()).or_default();
+    schedule.contacts.remove(&position);
     if let Some(container) = container {
         if container.position != position {
-            schedule.remove(&position);
+            schedule.magnets.remove(&position);
         }
-        if container
-            .inventory()
-            .is_some_and(|inventory| item_magnets(&inventory).next().is_some())
+        let inventory = container.inventory();
+        if inventory
+            .as_ref()
+            .is_some_and(|inventory| contact_upgrades(inventory).next().is_some())
         {
-            schedule.entry(container.position).or_insert(0);
+            schedule.contacts.insert(position);
+        }
+        if inventory
+            .as_ref()
+            .is_some_and(|inventory| item_magnets(inventory).next().is_some())
+        {
+            schedule.magnets.entry(container.position).or_insert(0);
         } else {
-            schedule.remove(&container.position);
+            schedule.magnets.remove(&container.position);
         }
     } else if tanks::magnet_radius(world, position).is_some() {
-        schedule.entry(position).or_insert(0);
+        schedule.magnets.entry(position).or_insert(0);
     } else {
-        schedule.remove(&position);
+        schedule.magnets.remove(&position);
     }
 }
 
@@ -166,29 +192,33 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             if let Ok(mut all) = SCHEDULE.lock()
                 && let Some(schedule) = all.get_mut(&world.id())
             {
-                schedule.remove(&event.position);
+                schedule.magnets.remove(&event.position);
+                schedule.contacts.remove(&event.position);
             }
-        } else if storage(event.state).is_some() || tanks::is_state(event.state) {
+        } else if [event.state, event.previous]
+            .into_iter()
+            .any(|state| storage(state).is_some() || tanks::is_state(state))
+        {
             changed(world, event.position);
         }
     }
-    let due: Vec<_> = SCHEDULE
+    let (due, contacts) = SCHEDULE
         .lock()
         .ok()
         .and_then(|mut all| {
             let schedule = all.get_mut(&world.id())?;
-            Some(
-                schedule
-                    .iter_mut()
-                    .filter_map(|(&position, next)| {
-                        if *next > now {
-                            return None;
-                        }
-                        *next = now.saturating_add(COOLDOWN_TICKS);
-                        Some(position)
-                    })
-                    .collect(),
-            )
+            let due = schedule
+                .magnets
+                .iter_mut()
+                .filter_map(|(&position, next)| {
+                    if *next > now {
+                        return None;
+                    }
+                    *next = now.saturating_add(COOLDOWN_TICKS);
+                    Some(position)
+                })
+                .collect::<Vec<_>>();
+            Some((due, schedule.contacts.iter().copied().collect::<Vec<_>>()))
         })
         .unwrap_or_default();
     for position in due {
@@ -202,13 +232,16 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
                 if let Ok(mut all) = SCHEDULE.lock()
                     && let Some(next) = all
                         .get_mut(&world.id())
-                        .and_then(|schedule| schedule.get_mut(&position))
+                        .and_then(|schedule| schedule.magnets.get_mut(&position))
                 {
                     *next = now.saturating_add(FULL_COOLDOWN_TICKS);
                 }
             }
             Some(true) => {}
         }
+    }
+    for position in contacts {
+        collect_contacts(world, position);
     }
 }
 
@@ -335,28 +368,21 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
     Some(empty || moved)
 }
 
-fn pickup_on_contact(world: World<'_>, position: Pos, state: u32, item: Entity<'_>) {
-    if storage(state).is_none() {
-        return;
-    }
-    collect_item(world, position, item, |inventory, stack, stack_id| {
-        let matches =
-            |slots, settings| filters::matches_filter(slots, settings, inventory, stack, stack_id);
-        item_magnets(inventory).any(|(_, slots, settings)| matches(slots, settings))
-            || stack_upgrades::installed(inventory.entity_data())
-                .iter()
-                .any(|entry| {
-                    let Value::Compound(upgrade) = entry else {
-                        return false;
-                    };
-                    let Some(id @ (CONTACT | ADVANCED_CONTACT)) = filters::item_id(upgrade) else {
-                        return false;
-                    };
-                    let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
-                    settings.get("enabled") != Some(&Value::Byte(0))
-                        && filters::slot_count(id).is_some_and(|slots| matches(slots, settings))
+fn collect_contacts(world: World<'_>, position: Pos) {
+    let Some(api) = INTERFACES.get() else { return };
+    let min = [position.x, position.y, position.z].map(f64::from);
+    let mut max = min.map(|coord| coord + 1.0);
+    // The native inside callback misses item entities resting on the top face.
+    max[1] += CONTACT_EPSILON;
+    for id in api.ground.query(world, min, max, false) {
+        api.entities.with_entity(world, id, |item| {
+            collect_item(world, position, item, |inventory, stack, stack_id| {
+                contact_upgrades(inventory).any(|(slots, settings)| {
+                    filters::matches_filter(slots, settings, inventory, stack, stack_id)
                 })
-    });
+            })
+        });
+    }
 }
 
 fn collect_item(

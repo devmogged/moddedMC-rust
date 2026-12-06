@@ -32,6 +32,8 @@ const BUCKET: u32 = 1_000;
 const EMPTY_BUCKET: &str = "minecraft:bucket";
 const FLUID: &str = "tankFluid";
 const VOIDED: &str = "voidedFluid";
+const XP: &str = "sophisticatedcore:xp_still";
+pub(crate) const MB_PER_POINT: u32 = 20;
 const SHAPE: &[ShapeBox] = &[
     ShapeBox {
         min: [1, 0, 1],
@@ -367,13 +369,49 @@ pub(crate) fn xp_insertion(
     points: u64,
 ) -> Option<(EntitySnapshot, Vec<u8>, u64)> {
     let (saved, mut tank) = snapshot(world, pos)?;
-    const MB_PER_POINT: u32 = 20;
-    const XP: &str = "sophisticatedcore:xp_still";
     let request =
         u32::try_from(points.min(u64::from(u32::MAX / MB_PER_POINT))).ok()? * MB_PER_POINT;
     let accepted = tank.exchange(XP, request, true);
     let points = accepted.div_ceil(MB_PER_POINT);
     (points != 0).then_some((saved, tank.encode()?, u64::from(points)))
+}
+
+pub(crate) fn plan_pump(
+    world: World<'_>,
+    pos: Pos,
+    request: u32,
+    insert: bool,
+    granularity: u32,
+) -> Option<(EntitySnapshot, Vec<u8>, u32)> {
+    let (saved, mut tank) = snapshot(world, pos)?;
+    let fluid = if tank.amount == 0 || tank.fluid == XP {
+        XP.to_owned()
+    } else if moddedmc_api::tags::require()
+        .ok()?
+        .contains("fluid", "c:experience", &tank.fluid)
+    {
+        tank.fluid.clone()
+    } else {
+        return None;
+    };
+    let available = if insert {
+        if ["always", "storage_overflow", "slot_overflow"]
+            .into_iter()
+            .any(|mode| voids(&tank.data, &fluid, mode))
+        {
+            request
+        } else {
+            tank.tier.capacity - tank.amount
+        }
+    } else {
+        tank.amount
+    };
+    let mut amount = request.min(available);
+    amount -= amount % granularity;
+    if amount == 0 || tank.exchange(&fluid, amount, insert) != amount {
+        return None;
+    }
+    Some((saved, tank.encode()?, amount))
 }
 
 pub(crate) fn refresh_contents(world: World<'_>, pos: Pos) {
@@ -484,7 +522,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if let Some(state) = upgraded_state(id, tank.tier, old.state) {
         return Some(upgrade_tier(event, &before, &held, &old, tank, state));
     }
-    if voiding::label(id).is_some() || magnets::label(id).is_some() {
+    if voiding::label(id).is_some() || magnets::label(id).is_some() || id == crate::xp_pump::ID {
         let mut upgrades =
             stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.upgrade_slots))?;
         let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
@@ -513,6 +551,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         };
         if applied {
             magnets::changed(event.world, event.position);
+            crate::xp_pump::changed(event.world, event.position);
             return Some(BlockUseResult::Success);
         }
         return Some(BlockUseResult::Fail);

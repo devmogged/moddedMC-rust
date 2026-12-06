@@ -102,7 +102,7 @@ impl Cooler {
                 burn_time = self
                     .remaining
                     .saturating_add(burn_time)
-                    .min(MAX_HEAT_CAPACITY);
+                    .min(MAX_HEAT_CAPACITY.max(self.remaining));
             } else {
                 return false;
             }
@@ -224,6 +224,15 @@ mod tests {
         assert_eq!(cooler.remaining, INSERTION_THRESHOLD);
         assert!(cooler.refuel(Fuel::Special, false, false));
         assert_eq!(cooler.remaining, SPECIAL_FUEL_TICKS + INSERTION_THRESHOLD);
+    }
+
+    #[test]
+    fn forced_refuel_preserves_an_over_capacity_save() {
+        let remaining = MAX_HEAT_CAPACITY + 500;
+        let mut cooler =
+            Cooler::restore(Fuel::Normal as i32, remaining as i32, false, Heat::Cooling);
+        assert!(cooler.refuel(Fuel::Normal, true, false));
+        assert_eq!(cooler.remaining, remaining);
     }
 
     #[test]

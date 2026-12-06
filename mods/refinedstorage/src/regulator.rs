@@ -236,6 +236,18 @@ pub fn desired(upgrades: &[Stack], resource: &Stack) -> u64 {
         .unwrap_or(0)
 }
 
+pub(crate) fn desired_fluid(upgrades: &[Stack], resource: &Resource) -> u64 {
+    upgrades
+        .iter()
+        .filter_map(State::decode)
+        .find_map(|state| {
+            (state.fluid.as_ref() == Some(resource))
+                .then(|| state.normalized_amount())
+                .filter(|amount| *amount > 0)
+        })
+        .unwrap_or(0)
+}
+
 #[derive(Clone)]
 struct View {
     owner: String,
