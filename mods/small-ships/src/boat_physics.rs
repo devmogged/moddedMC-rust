@@ -1,4 +1,4 @@
-//! Boat carrier water status and inertial movement.
+//! Boat carrier fluid status and inertial movement.
 
 use crate::{Interfaces, placement, ship::Ship};
 use moddedmc_api::{Pos, abi::CollisionBox, content::World};
@@ -7,6 +7,8 @@ pub(crate) const HEIGHT: f64 = 1.25;
 const EPSILON: f64 = 0.001;
 const AIR_DRAG: f64 = 0.9_f32 as f64;
 const WATER_PUSH_SPEED: f64 = 0.014;
+const HOT_LAVA_PUSH_SPEED: f64 = 0.007;
+const LAVA_PUSH_SPEED: f64 = 0.002_333_333;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Medium {
@@ -100,14 +102,33 @@ impl Motion {
         } else {
             ground_friction(api, world, hull)?.map_or(Medium::Air, Medium::Ground)
         };
-        let wet = placement::in_water(world, ship, at)?;
         // Entity.baseTick adds the current before Boat.floatBoat applies drag.
-        let current = if wet {
-            water_current(hull, fluid, |pos| api.fluid_flow.velocity(world, pos))?
+        let currents = fluid_currents(
+            hull,
+            |pos| {
+                let id = world.fluid_id(pos)?;
+                let lava = match id.as_str() {
+                    "minecraft:water" | "minecraft:flowing_water" => false,
+                    "minecraft:lava" | "minecraft:flowing_lava" => true,
+                    _ => return Some(None),
+                };
+                let height = api.fluids.heights(world, pos)?.height;
+                Some(Some((f64::from(pos.y) + f64::from(height), lava)))
+            },
+            |pos| api.fluid_flow.velocity(world, pos),
+        )?;
+        let lava_speed = if currents.lava.is_some()
+            && api
+                .fluid_world
+                .water_evaporates(world, crate::block_pos(at))
+        {
+            HOT_LAVA_PUSH_SPEED
         } else {
-            [0.; 3]
+            LAVA_PUSH_SPEED
         };
-        let velocity = std::array::from_fn(|axis| self.velocity[axis] + current[axis]);
+        let velocity = apply_current(self.velocity, currents.water, WATER_PUSH_SPEED);
+        let velocity = apply_current(velocity, currents.lava, lava_speed);
+        let wet = currents.water.is_some();
         let air_entry = self.was_airborne && medium.water();
         let entry = if air_entry {
             let surface = water_above(hull, self.velocity[1], fluid)?;
@@ -145,41 +166,62 @@ fn water(api: &Interfaces, world: World<'_>, pos: Pos) -> Option<Option<(f64, bo
     )))
 }
 
-// Entity's water-current scan only samples water touching the contracted
-// carrier. A non-player normalizes the combined flow before applying speed.
-fn water_current(
+#[derive(Debug, Default, PartialEq)]
+struct Currents {
+    water: Option<[f64; 3]>,
+    lava: Option<[f64; 3]>,
+}
+
+// The two fluids accumulate independently within the contracted carrier.
+fn fluid_currents(
     hull: CollisionBox,
-    water: impl Fn(Pos) -> Option<Option<(f64, bool)>>,
+    fluid: impl Fn(Pos) -> Option<Option<(f64, bool)>>,
     flow: impl Fn(Pos) -> Option<[f64; 3]>,
-) -> Option<[f64; 3]> {
+) -> Option<Currents> {
     let min = hull.min.map(|value| value + EPSILON);
     let max = hull.max.map(|value| value - EPSILON);
-    let mut combined = [0.; 3];
-    let mut depth: f64 = 0.;
+    let mut combined = [None, None];
+    let mut depths = [0_f64; 2];
     for x in min[0].floor() as i32..max[0].ceil() as i32 {
         for y in min[1].floor() as i32..max[1].ceil() as i32 {
             for z in min[2].floor() as i32..max[2].ceil() as i32 {
                 let pos = Pos { x, y, z };
-                let Some((surface, _)) = water(pos)? else {
+                let Some((surface, lava)) = fluid(pos)? else {
                     continue;
                 };
                 if surface < min[1] {
                     continue;
                 }
-                depth = depth.max(surface - min[1]);
+                let index = usize::from(lava);
+                depths[index] = depths[index].max(surface - min[1]);
+                let depth = depths[index];
                 let scale = if depth < 0.4 { depth } else { 1. };
                 let velocity = flow(pos)?;
+                let sum = combined[index].get_or_insert([0.; 3]);
                 for axis in 0..3 {
-                    combined[axis] += velocity[axis] * scale;
+                    sum[axis] += velocity[axis] * scale;
                 }
             }
         }
     }
-    let length = combined.iter().map(|n| n * n).sum::<f64>().sqrt();
+    let [water, lava] = combined;
+    Some(Currents { water, lava })
+}
+
+fn apply_current(velocity: [f64; 3], current: Option<[f64; 3]>, speed: f64) -> [f64; 3] {
+    let Some(current) = current else {
+        return velocity;
+    };
+    let length = current.iter().map(|n| n * n).sum::<f64>().sqrt();
     if length < 1e-8 {
-        return Some([0.; 3]);
+        return velocity;
     }
-    Some(combined.map(|n| n / length * WATER_PUSH_SPEED))
+    let scale = if velocity[0].abs() < 0.003 && velocity[2].abs() < 0.003 && speed < 0.0045 {
+        0.0045
+    } else {
+        speed
+    } / length;
+    std::array::from_fn(|axis| velocity[axis] + current[axis] * scale)
 }
 
 // Flowing water takes precedence when both kinds overlap the carrier's top.
@@ -316,29 +358,46 @@ mod tests {
     }
 
     #[test]
-    fn water_current_joins_contacting_cells_and_ignores_water_below_the_carrier() {
+    fn currents_join_contacting_cells_and_keep_water_and_lava_separate() {
         let hull = CollisionBox {
             min: [0.5, 10.2, 0.],
             max: [1.5, 11.45, 1.],
         };
         let water = |pos: Pos| Some((pos.y == 10).then_some((10.7, false)));
         assert_eq!(
-            water_current(hull, water, |pos| Some([f64::from(2 * pos.x - 1), 0., 0.])),
-            Some([0.; 3])
+            fluid_currents(hull, water, |pos| Some([f64::from(2 * pos.x - 1), 0., 0.])),
+            Some(Currents {
+                water: Some([0.; 3]),
+                lava: None
+            })
+        );
+        let currents = fluid_currents(
+            hull,
+            |pos| Some((pos.y == 10).then_some((10.7, pos.x == 1))),
+            |pos| Some([0., f64::from(2 * pos.x - 1), 0.]),
+        )
+        .unwrap();
+        assert_eq!(
+            apply_current([0.; 3], currents.water, WATER_PUSH_SPEED),
+            [0., -WATER_PUSH_SPEED, 0.]
         );
         assert_eq!(
-            water_current(hull, water, |_| Some([0., -1., 0.])),
-            Some([0., -WATER_PUSH_SPEED, 0.])
+            apply_current([0.; 3], currents.lava, HOT_LAVA_PUSH_SPEED),
+            [0., HOT_LAVA_PUSH_SPEED, 0.]
         );
         assert_eq!(
-            water_current(
+            apply_current([0.; 3], currents.lava, LAVA_PUSH_SPEED),
+            [0., 0.0045, 0.]
+        );
+        assert_eq!(
+            fluid_currents(
                 hull,
                 |_| Some(Some((10.2, false))),
                 |_| panic!("dry cell sampled")
             ),
-            Some([0.; 3])
+            Some(Currents::default())
         );
-        assert_eq!(water_current(hull, water, |_| None), None);
+        assert_eq!(fluid_currents(hull, water, |_| None), None);
     }
 
     #[test]

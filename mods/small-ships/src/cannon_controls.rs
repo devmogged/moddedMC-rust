@@ -26,6 +26,12 @@ pub(crate) struct AimSession {
     pointer: bool,
 }
 
+impl AimSession {
+    pub(crate) fn active(self, tick: i64) -> bool {
+        self.expires >= tick
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Control {
     station: Option<u8>,
@@ -118,7 +124,7 @@ pub fn act(
         let existing = {
             let mut live = LIVE.lock().unwrap();
             let live = live.get_mut(&vehicle)?;
-            live.cannon_aims.retain(|_, session| session.expires >= now);
+            live.cannon_aims.retain(|_, session| session.active(now));
             live.cannon_aims
                 .get(&player_uuid)
                 .copied()

@@ -76,6 +76,7 @@ struct Interfaces {
     effects: Effects,
     fluids: moddedmc_api::fluid_world::FluidGeometry,
     fluid_flow: moddedmc_api::fluid_world::FluidFlow,
+    fluid_world: moddedmc_api::fluid_world::FluidWorld,
     volumes: moddedmc_api::loaded_volume::RotatedVolume,
     contacts: moddedmc_api::loaded_volume::Contacts,
 }
@@ -241,6 +242,7 @@ impl Mod for SmallShips {
             effects,
             fluids: moddedmc_api::fluid_world::require_geometry()?,
             fluid_flow: moddedmc_api::fluid_world::require_flow()?,
+            fluid_world: moddedmc_api::fluid_world::require()?,
             volumes: moddedmc_api::loaded_volume::require_rotated()?,
             contacts: moddedmc_api::loaded_volume::require_contacts()?,
         });
@@ -987,7 +989,16 @@ fn actor_event(event: Event<'_>) -> bool {
                 .and_then(|(motion, view)| motion.step(api, event.world, &ship, view.position));
             let wet = boat_step.is_some_and(|step| step.wet);
             let inertial = boat_step.map_or([0.; 3], |step| step.motion);
-            let (motion, intermediate_sail) = if leashed || locked || !wet {
+            let wind_update = event.world.game_time().filter(|tick| {
+                config.wind_enable && ship.wreck.afloat() && tick % 30 == 0 && driver.is_some()
+            });
+            let sailing = !leashed && !locked && wet;
+            let wind = if sailing || wind_update.is_some() {
+                wind::current(event.world)
+            } else {
+                wind::Wind::CALM
+            };
+            let (motion, intermediate_sail) = if !sailing {
                 // The release only applies propulsion and rudder input in water,
                 // with neither a tow nor a dockyard lock.
                 ship.suspend_propulsion(driver.is_some());
@@ -1002,7 +1013,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     input,
                     installed,
                     cargo_fill,
-                    wind::current(event.world),
+                    wind,
                     water_color,
                     &config::get(),
                 );
@@ -1135,6 +1146,22 @@ fn actor_event(event: Event<'_>) -> bool {
             }
             if old_yaw != ship.yaw {
                 damage::publish_regions(api, actor.entity, &ship);
+            }
+            if let Some((tick, driver)) = wind_update.zip(driver) {
+                api.entities.with_entity(event.world, driver, |rider| {
+                    if let Some(player) = rider.as_player()
+                        && rider.vehicle() == Some(id)
+                        && !api.mobs.uuid(rider).is_some_and(|uuid| {
+                            LIVE.lock().unwrap().get(&id).is_some_and(|live| {
+                                live.cannon_aims
+                                    .get(&uuid)
+                                    .is_some_and(|aim| aim.active(tick))
+                            })
+                        })
+                    {
+                        player.action_bar(&wind.helm_message(ship.yaw));
+                    }
+                });
             }
             if ship.wreck.afloat() {
                 damage::cruising_collision(

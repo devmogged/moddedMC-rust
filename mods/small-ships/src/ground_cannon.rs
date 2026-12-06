@@ -309,10 +309,10 @@ pub fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     };
     if item == "minecraft:flint_and_steel" {
-        if state.dye.take().is_some() {
-            if !serde_json::to_vec(&state).is_ok_and(|after| api.actors.set_data(entity, &after)) {
-                return UseResult::Fail;
-            }
+        if state.dye.take().is_some()
+            && !serde_json::to_vec(&state).is_ok_and(|after| api.actors.set_data(entity, &after))
+        {
+            return UseResult::Fail;
         }
         return UseResult::Consume;
     }
