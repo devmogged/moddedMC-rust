@@ -413,6 +413,9 @@ impl TrainRuntime {
                 } else if train.fuel_ticks != fuel_before {
                     dirty.push(*id);
                 }
+                if train.fuel_ticks > fuel_before {
+                    changed_blocks.push(*id);
+                }
                 driver.seat != 0 || driver.speed != 0.0
             });
             if scheduled && let (Some((_, network)), Some(signals)) = (&self.network, &mut signals)
@@ -442,8 +445,12 @@ impl TrainRuntime {
                         .and_then(|schedule| schedule.destination())
                         .and_then(|destination| docks.get(destination))
                         .is_none_or(|&id| id == train.id);
+                    let fuel_before = train.fuel_ticks;
                     let (changed, travelled) =
                         runner.tick(world, content, time, network, signals, train, available);
+                    if train.fuel_ticks > fuel_before {
+                        changed_blocks.push(train.id);
+                    }
                     if changed || prepared {
                         dirty.push(train.id);
                         if let Some(before) = before {

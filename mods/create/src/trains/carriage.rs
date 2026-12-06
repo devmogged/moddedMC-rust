@@ -271,6 +271,7 @@ impl Train {
     pub(super) fn copy_position(&mut self, source: &Self) {
         self.stopped_at.clone_from(&source.stopped_at);
         self.schedule.clone_from(&source.schedule);
+        self.fuel_ticks = source.fuel_ticks;
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
             carriage.wheels.clone_from(&moved.wheels);
             carriage.frame = moved.frame;
