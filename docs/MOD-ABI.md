@@ -475,9 +475,9 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `register_tables(reg, callback)` | Byte 64, size 72. Independent additive named-table supplier, one per mod. For each source loot ID, return namespaced table references from the active registry; sink key 1 inherits the parent table modifiers, 0 performs a raw post-generation append. Native evaluation shares the current seed stream and context, preserving weighted empty alternatives, roll ranges and conditions. Appended subtrees do not redispatch global append hooks; normal recursion guards remain active. Invalid or missing references add nothing. Require `ContainerLoot::require_tables`. |
 | | `table_exists(world, id)` | Appended at byte 80, size 88 on 64-bit hosts. Read the active native loot catalog without rolling or loading chunks. A registered table with no drops still exists. Accepts namespaced IDs or vanilla shorthand, up to 256 bytes. Returns 1 if present, 0 if absent, and -1 for an invalid ID or unavailable world. Older hosts and -1 both map to `None` in `ContainerLoot::table_exists`. |
 | | `register_weighted_entry(reg, entry)` | Byte 72, size 80. Append an item or nested table reference to an existing zero-based pool of a namespaced table ID. Entries from multiple mods compete in the original pool with effective weight `max(0, floor(weight + quality * luck))`, retaining the original rolls, conditions and modifiers. Item counts are inclusive, 0–4096; nested table references use count 1 and inherit pool/table modifiers. The active table is used after datapack replacement or reload; nonexistent pools are ignored. References use the existing recursion guard and do not redispatch global append callbacks. Require `ContainerLoot::require_weighted_entries`. |
-| | `table_ids(world, sink)` | Byte 80, size 88 on 64-bit. Copy the active loot registry IDs through the sink with ascending zero-based indexes. |
-| | `unlocks(player, locks)` | Byte 88, size 96 on 64-bit. Evaluate saved container lock NBT using the player's main-hand item, supporting native item lists, exact components, count bounds, legacy custom names, custom-data subsets and durability bounds. Malformed or unsupported lock conditions deny access. |
-| | `first_stack(world, player, table, seed, pos, sink)` | Byte 96, size 104. Use the same player loot context as generate and emit only the first generated stack before random slot distribution. A successful empty roll emits no stack. |
+| | `table_ids(world, sink)` | Byte 88, size 96 on 64-bit. Copy the active loot registry IDs through the sink with ascending zero-based indexes. |
+| | `unlocks(player, locks)` | Byte 96, size 104 on 64-bit. Evaluate saved container lock NBT using the player's main-hand item, supporting native item lists, exact components, count bounds, legacy custom names, custom-data subsets and durability bounds. Malformed or unsupported lock conditions deny access. |
+| | `first_stack(world, player, table, seed, pos, sink)` | Byte 104, size 112. Use the same player loot context as generate and emit only the first generated stack before random slot distribution. A successful empty roll emits no stack. |
 | `moddedmc:player_stack_data` | `compare(player, item, expected, new, replace)` | Match exactly one single-item stack by item id and nonempty expected mod data in the main inventory or offhand. Check only, or replace and synchronize that same stack. Absent or ambiguous matches fail. |
 | | `compare_lodestone(player, item, expected, new, dimension, pos)` | Atomically replace matching stack data and its untracked lodestone target. Empty dimension clears tracking. |
 | | `compare_lodestone_debit(player, ..., levels)` | `compare_lodestone` that also takes `levels` in the same step, behind the player's experience lock. Too few levels, a stale match or lock contention changes neither the stack nor the levels. Creative players pay nothing. Appended: use `interaction::require_player_stack_data_debit()` in `Mod::start` so older hosts fail. |
@@ -779,7 +779,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `entities_in(world, min, max, except, out, capacity)` | Ids of the entities and players whose boxes intersect the box. |
 | | `has_indirect_passenger(entity, other)` | Vanilla `hasIndirectPassenger`. |
 | | `seat_occupant(vehicle, index)` / `controlling_passenger(vehicle)` | Appended at bytes 776 and 784. Read the live direct rider in a stable seat, or the controller selected by the native vehicle. Return an entity ID or -1 for absent or unavailable. Stable seats use their explicit indices. Mods still decide which of their stations grants control. SDK: `EntitiesExtension::RidingQueries`. |
-| | `is_simulated_player(entity)` | Appended at byte 792. True for a server-owned simulated player and false for connected players or other entities. SDK: `EntitiesExtension::SimulatedPlayer` and `Entity::is_simulated_player`. |
+| | `is_simulated_player(entity)` | Appended at byte 880. True for a server-owned simulated player and false for connected players or other entities. SDK: `EntitiesExtension::SimulatedPlayer` and `Entity::is_simulated_player`. |
 | | `data(entity, key, out)`, `set_data(entity, key, nbt)` | A mod compound saved with the entity under `key` (Pumpkin's entity `data`; NeoForge `getPersistentData()`), Java named-root NBT up to 64 KiB, empty removes. Keys use the `ResourceLocation` charset, at most 64 bytes. Appended: require `EntitiesExtension::Data`. |
 | | `compare_data_archive(entity, key, expected, replacement, archive_key, archive_expected, archive_replacement)` | Appended at byte 664; require `EntitiesExtension::JournaledData`. Journal the exact custom compound and a registered, already durably saved archive together. Empty entity NBT denotes absence; empty archive bytes denote a present empty value. Both owners must change. Supported loaded non-player root entities without passengers; stale, unavailable or unsupported images return false before a decision. After a committed apply failure the host stops for restart recovery. The caller owns conservation in its opaque images and must not separately write either replacement. Legacy `set_data` remains live-only. |
 | | `is_arthropod(entity)` | Byte 672. Native entity type membership in `minecraft:arthropod`, including the native carrier type of a custom mob. 1 true, 0 false, -1 unavailable. Require `EntitiesExtension::Arthropod`; SDK `Entity::is_arthropod() -> Option<bool>`. |
@@ -2455,8 +2455,8 @@ The SDK requires the appended field with `require_protection`.
 | Appended field | Contract |
 | --- | --- |
 | `break_drops(world, cell, stacks, count)` | Atomically removes an exact loaded custom block entity and queues up to 64 saved native item stacks at the block position, each with its own durable UUID. The destination state must differ and have no block entity. The mod owns accounting for the contents and any block item; do not spawn or debit them separately. A zero-length list removes the cell without drops. Stale, invalid, unavailable or contended inputs reject before commit; committed pending decisions require restart recovery. Use `BlockOutputs::require_break_drops` and `break_drops` in an opted-in protected break callback. Ordinary breaks and the single-item output API retain their existing behavior. |
-| `on_player_break(reg, callback)` | Byte 32 on 64-bit. For the registered owner's custom blocks, run after the native mining decision and outside the mutation gate. A global or event veto never grants authority. The callback can handle the owner-denied attempt, pass through an allowed attempt, refuse it, or report exact journaled removal. |
-| `break_drops_archive(world, cell, stacks, count, archive)` | Byte 40, size 48. The exact loaded custom source, physical drops and registered archive preimage settle through one durable decision. |
+| `on_player_break(reg, callback)` | Byte 40 on 64-bit. For the registered owner's custom blocks, run after the native mining decision and outside the mutation gate. A global or event veto never grants authority. The callback can handle the owner-denied attempt, pass through an allowed attempt, refuse it, or report exact journaled removal. |
+| `break_drops_archive(world, cell, stacks, count, archive)` | Byte 48, size 56. The exact loaded custom source, physical drops and registered archive preimage settle through one durable decision. |
 
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.
@@ -2648,7 +2648,7 @@ passengers. The host journals the archive change, root removal and deferred
 drop records together; outputs cannot publish before source retirement.
 The planner must be pure, and the caller must account for every output.
 
-Version 3 preserves both prefixes and adds `spawn_with_held` at byte 24
+Version 3 uses the original version 2 prefix and adds `spawn_with_held` at byte 24
 (32-byte table; SDK `block_output::require_held_archive_drops()`).
 `OutputHeldEdit` identifies the live borrowed block-use hand, the player
 and exact saved before and after stacks. An empty replacement represents
@@ -3219,7 +3219,7 @@ at startup when the corresponding group is mandatory.
   with entity ID, or -1 for invalid input. SDK `Entity::trace_motion` returns
   `Option<MotionHit>`; require `EntitiesExtension::MotionTrace` for this feature.
 - `launch_from_vehicle(rider, vehicle, position, velocity, spin_ticks)` is appended
-  at byte 792. It requires the exact live vehicle, a loaded launch cell within
+  at byte 888. It requires the exact live vehicle, a loaded launch cell within
   eight blocks, and a finite velocity up to sixteen blocks per tick. Native
   dismount cancellation is respected. On success the rider starts at the supplied
   position with synchronized motion; no ordinary landing offset is applied.
