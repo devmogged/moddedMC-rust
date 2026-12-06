@@ -20,6 +20,8 @@ pub struct Archive {
     schedules: BTreeMap<String, crate::lifecycle::Schedule>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     native_refresh: BTreeMap<String, i64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    native_decay: BTreeMap<String, i64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -188,6 +190,12 @@ impl Archive {
                 .filter(|(id, _)| accepts(id))
                 .map(|(id, time)| (id.clone(), *time))
                 .collect(),
+            native_decay: self
+                .native_decay
+                .iter()
+                .filter(|(id, _)| accepts(id))
+                .map(|(id, time)| (id.clone(), *time))
+                .collect(),
         };
         // Preserve site ownership in legacy records independently of claims.
         for record in &part.records {
@@ -222,6 +230,7 @@ impl Archive {
             .chain(self.bindings.keys().map(String::as_str))
             .chain(self.schedules.keys().map(String::as_str))
             .chain(self.native_refresh.keys().map(String::as_str))
+            .chain(self.native_decay.keys().map(String::as_str))
     }
 
     pub(crate) fn all_containers_match(&self, accepts: impl Fn(&str) -> bool) -> bool {
@@ -241,6 +250,7 @@ impl Archive {
             && self
                 .native_refresh
                 .iter()
+                .chain(&self.native_decay)
                 .all(|(id, time)| valid_id(id) && *time >= 0 && !self.bindings.contains_key(id))
             && self.bindings.iter().all(|(id, site)| {
                 valid_id(id) && !site.dimension.is_empty() && sites.insert(id, site).is_none()
@@ -256,8 +266,7 @@ impl Archive {
                     && r.native.as_ref().is_none_or(|native| {
                         r.site.is_none()
                             && !self.bindings.contains_key(&r.container)
-                            && (!self.native_refresh.contains_key(&r.container)
-                                || native.family == "cart")
+                            && (!self.has_native_schedule(&r.container) || native.family == "cart")
                             && valid_id(&native.uuid)
                             && matches!(native.family.as_str(), "cart" | "frame")
                             && native.container() == r.container
@@ -293,7 +302,7 @@ impl Archive {
     pub(crate) fn bind_site(&mut self, container: &str, site: &Site) -> bool {
         if !valid_id(container)
             || site.dimension.is_empty()
-            || self.native_refresh.contains_key(container)
+            || self.has_native_schedule(container)
             || !self.site_available(container, site)
         {
             return false;
@@ -398,7 +407,7 @@ impl Archive {
         };
         if !valid_id(&native.uuid)
             || self.bindings.contains_key(&container)
-            || (native.family != "cart" && self.native_refresh.contains_key(&container))
+            || (native.family != "cart" && self.has_native_schedule(&container))
             || self
                 .records
                 .iter()
@@ -457,14 +466,42 @@ impl Archive {
         self.schedules.get(container)
     }
 
-    pub(crate) fn native_refresh_deadline(&self, container: &str) -> Option<i64> {
-        self.native_refresh.get(container).copied()
+    fn has_native_schedule(&self, container: &str) -> bool {
+        self.native_refresh.contains_key(container) || self.native_decay.contains_key(container)
     }
 
-    pub(crate) fn begin_native_refresh(&mut self, container: &str, deadline: i64) {
-        self.native_refresh
-            .entry(container.into())
-            .or_insert(deadline);
+    pub(crate) fn native_schedule(&self, container: &str) -> crate::lifecycle::Schedule {
+        crate::lifecycle::Schedule {
+            refresh_at: self.native_refresh.get(container).copied(),
+            decay_at: self.native_decay.get(container).copied(),
+        }
+    }
+
+    pub(crate) fn set_native_schedule(
+        &mut self,
+        container: &str,
+        schedule: &crate::lifecycle::Schedule,
+    ) {
+        for (timers, deadline) in [
+            (&mut self.native_refresh, schedule.refresh_at),
+            (&mut self.native_decay, schedule.decay_at),
+        ] {
+            if let Some(deadline) = deadline {
+                timers.insert(container.into(), deadline);
+            } else {
+                timers.remove(container);
+            }
+        }
+    }
+
+    pub(crate) fn retire_native(&mut self, container: &str, max_id: i64) -> Option<()> {
+        // Even an unopened cart changes its archive generation in the
+        // settlement, so the journal compares the exact archive preimage.
+        let next = self.next_id.checked_add(1).filter(|next| *next <= max_id)?;
+        self.refresh(container);
+        self.native_decay.remove(container);
+        self.next_id = next;
+        Some(())
     }
 
     /// Reject a mutation through an already-open menu when a persisted
@@ -477,10 +514,7 @@ impl Archive {
         config: &crate::lifecycle::Config,
         now: i64,
     ) -> bool {
-        (config.refresh.perform_while_ticking
-            && self
-                .native_refresh_deadline(container)
-                .is_some_and(|deadline| now >= deadline))
+        self.native_schedule(container).due(config, now, true) != crate::lifecycle::Action::None
             || self.schedule(container).is_some_and(|schedule| {
                 schedule.due(config, now, true) != crate::lifecycle::Action::None
             })

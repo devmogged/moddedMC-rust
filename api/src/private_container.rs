@@ -6,7 +6,7 @@ use crate::{
 use std::{ffi::c_void, sync::OnceLock};
 
 #[derive(Clone, Copy)]
-pub struct PrivateContainers(InterfacePrefix<abi::PrivateContainersV1Spawn>);
+pub struct PrivateContainers(InterfacePrefix<abi::PrivateContainersV1Lifecycle>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
@@ -30,6 +30,16 @@ pub enum Phase {
     Use,
     Damage,
     View,
+    Tick,
+    Break,
+}
+
+#[derive(Clone, Copy)]
+pub enum CartSettlement {
+    Keep = 0,
+    Remove = 1,
+    Replace = 2,
+    Destroy = 3,
 }
 
 pub struct Event<'a> {
@@ -73,7 +83,7 @@ impl PrivateContainers {
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: registration and the callback are live for this call.
         RegistrationError::from_code(unsafe {
-            ((&raw const (*self.0.ptr).base.register).read())(registry.reg, dispatch)
+            ((&raw const (*self.0.ptr).base.base.register).read())(registry.reg, dispatch)
         })
     }
 
@@ -88,20 +98,70 @@ impl PrivateContainers {
         seed: i64,
     ) -> bool {
         let Some(api) = self.0.upto(std::mem::offset_of!(
-            abi::PrivateContainersV1Spawn,
-            spawn_cart
+            abi::PrivateContainersV1Lifecycle,
+            base
         )) else {
             return false;
         };
+        if self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::PrivateContainersV1Spawn,
+                spawn_cart
+            ))
+            .is_none()
+        {
+            return false;
+        }
         // SAFETY: checked field, borrowed world and identifiers.
         unsafe {
-            ((&raw const (*api).spawn_cart).read())(
+            ((&raw const (*api).base.spawn_cart).read())(
                 world.raw(),
                 pos,
                 yaw,
                 abi::Str::from(owner),
                 abi::Str::from(table),
                 seed,
+            )
+        }
+    }
+
+    /// Settle one exact native cart, its private archive and its drops.
+    pub fn settle_cart(
+        self,
+        entity: Entity<'_>,
+        owner: &str,
+        expected: &[u8],
+        mode: CartSettlement,
+        stacks: &[&[u8]],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::PrivateContainersV1Lifecycle,
+            settle_cart
+        )) else {
+            return false;
+        };
+        if expected.is_empty() || stacks.len() > abi::MAX_BLOCK_BREAK_DROPS {
+            return false;
+        }
+        let stacks: Vec<_> = stacks.iter().map(|bytes| abi::Str::new(bytes)).collect();
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the table is size checked, and descriptors are borrowed until return.
+        unsafe {
+            ((&raw const (*api).settle_cart).read())(
+                entity.raw(),
+                abi::Str::from(owner),
+                abi::Str::new(expected),
+                mode as u32,
+                stacks.as_ptr(),
+                stacks.len(),
+                &raw const archive,
             )
         }
     }
@@ -114,7 +174,7 @@ impl PrivateContainers {
         };
         // SAFETY: the handle, owner and output slot are borrowed synchronously.
         unsafe {
-            ((&raw const (*self.0.ptr).base.inspect).read())(
+            ((&raw const (*self.0.ptr).base.base.inspect).read())(
                 entity.raw(),
                 abi::Str::from(owner),
                 sink,
@@ -147,7 +207,7 @@ impl PrivateContainers {
         };
         // SAFETY: the entity and all descriptors are borrowed for this call.
         unsafe {
-            ((&raw const (*self.0.ptr).base.claim_drops).read())(
+            ((&raw const (*self.0.ptr).base.base.claim_drops).read())(
                 entity.raw(),
                 abi::Str::from(owner),
                 abi::Str::new(expected),
@@ -188,6 +248,8 @@ unsafe extern "C" fn dispatch(raw: *const abi::PrivateContainerEvent) -> bool {
             abi::PRIVATE_USE => Phase::Use,
             abi::PRIVATE_DAMAGE => Phase::Damage,
             abi::PRIVATE_VIEW => Phase::View,
+            abi::PRIVATE_TICK => Phase::Tick,
+            abi::PRIVATE_BREAK => Phase::Break,
             _ => return false,
         };
         if !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&raw.nbt.len) {

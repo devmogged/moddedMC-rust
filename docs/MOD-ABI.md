@@ -2504,6 +2504,14 @@ container provider and an active loot table, reserves the table before the
 chest cart is published, and fails if the spawn position is unloaded or
 native spawn admission rejects it.
 
+`settle_cart` starts at byte 40. Tick callbacks are phased across loaded
+carts and run after the native tick mutation fence has been released. A break
+callback runs after native admission and before destruction. It can veto
+normal removal and settle the private archive and native cart with one
+journal decision. Settlement can leave the private cart intact, retire it
+without a vehicle drop, return it to an empty vanilla cart, or retire it with
+the ordinary vehicle item when entity drops are enabled.
+
 ### `moddedmc:archive_drops`
 
 SDK `block_output::require_archive_drops()` exposes `spawn` at byte 8 in

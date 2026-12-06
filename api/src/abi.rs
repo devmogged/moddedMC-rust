@@ -8239,6 +8239,8 @@ pub const PRIVATE_PROPOSE: u32 = 0;
 pub const PRIVATE_USE: u32 = 1;
 pub const PRIVATE_DAMAGE: u32 = 2;
 pub const PRIVATE_VIEW: u32 = 3;
+pub const PRIVATE_TICK: u32 = 4;
+pub const PRIVATE_BREAK: u32 = 5;
 
 #[repr(C)]
 pub struct PrivateContainerEvent {
@@ -8286,6 +8288,23 @@ pub struct PrivateContainersV1Spawn {
     pub base: PrivateContainersV1,
     /// Create and reserve a native chest minecart before it becomes visible.
     pub spawn_cart: unsafe extern "C" fn(WorldRef, Pos, f32, Str, Str, i64) -> bool,
+}
+
+/// Optional settlement for native cart inventory and the exact saved entity.
+#[repr(C)]
+pub struct PrivateContainersV1Lifecycle {
+    pub base: PrivateContainersV1Spawn,
+    /// Mode 0 keeps the private cart; 1 removes it; 2 leaves an empty vanilla cart.
+    /// Mode 3 removes it and emits the ordinary vehicle item if entity drops are enabled.
+    pub settle_cart: unsafe extern "C" fn(
+        EntityRef,
+        Str,
+        Str,
+        u32,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]

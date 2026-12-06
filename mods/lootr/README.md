@@ -764,10 +764,11 @@ table prefixes.
   released entity type tag and the item blacklist, which excludes maps.
   Eligible frames with the scoreboard tag `lootr:lootr_can_convert_item_frame`
   also convert on admission.
-  A moving cart saves its first refresh deadline and renews its claims when
-  next opened after that deadline. Tick-managed settings also expire already
-  open views. Background scheduling, cart decay and special end-ship
-  conversions remain open.
+  Moving carts persist refresh and decay deadlines against the game clock.
+  The native tick processes enabled background timers, and opening also
+  checks for expiry. Cart removal, replacement with an empty vanilla cart
+  and private break drops use the recovery journal. Special End-ship
+  conversion remains open.
 - `enable_fake_player_break=true` lets native server-owned simulated players
   bypass Lootr's break setting. Source client-local settings and visual
   markers remain open. The port uses
@@ -791,9 +792,8 @@ table prefixes.
    convert eligible loaded sources. Close any vanilla screen and rerun if it
    still holds the inventory. Scanning generated, unloaded chunks for
    `custom-map` and area conversion remains open.
-4. **Moving cart lifecycle.** Extend moving cart refresh to background
-   scheduling. Add decay and replacement with an empty vanilla cart when
-   configured, and settle private break-to-drop options for moving carts.
+4. **Moving cart lifecycle.** Run the background refresh, decay and
+   private break settlement scenarios on an integrated pack.
 5. **Frame conversion and support.** Implement the end-ship elytra settings
    and the self-support setting. Verify per-viewer
    tracking and invisibility after successful claims.

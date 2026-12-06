@@ -2364,7 +2364,7 @@ fn journal_discard(
             .map(menu_checkpoint::DropPlan::id)
             .collect::<Option<Vec<_>>>()?;
         let transfer = discard_drop_transfer(archive, id, before, &plans)?;
-        let mut storage = DeathDropStorage {
+        let mut storage = EntityDropStorage {
             source,
             outputs: crate::block_output::OutputAbsence {
                 server: &server,
@@ -2507,12 +2507,12 @@ pub fn death_drop_transfer(
     })
 }
 
-struct DeathDropStorage<'a, 'g> {
-    source: crate::menu_checkpoint::transfer::entity::LiveEntityStorage<'a, 'g>,
-    outputs: crate::block_output::OutputAbsence<'a>,
+pub(crate) struct EntityDropStorage<'a, 'g> {
+    pub source: crate::menu_checkpoint::transfer::entity::LiveEntityStorage<'a, 'g>,
+    pub outputs: crate::block_output::OutputAbsence<'a>,
 }
 
-impl crate::menu_checkpoint::transfer::Storage for DeathDropStorage<'_, '_> {
+impl crate::menu_checkpoint::transfer::Storage for EntityDropStorage<'_, '_> {
     fn read(
         &mut self,
         target: &crate::menu_checkpoint::transfer::Target,
@@ -2628,7 +2628,7 @@ pub fn journal_death_drops(
         .map(crate::menu_checkpoint::DropPlan::id)
         .collect::<Option<Vec<_>>>()?;
     let transfer = death_drop_transfer(id, before, &plans)?;
-    let mut storage = DeathDropStorage {
+    let mut storage = EntityDropStorage {
         source: LiveEntityStorage {
             server: &server,
             world,

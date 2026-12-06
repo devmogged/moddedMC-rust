@@ -23,7 +23,7 @@ bot use 1025 100 1025 north
 wait 1
 bot expect slot 4 minecraft:diamond 7
 await 5 expect inventory ok slot 4 diamond 7
-bot click 4
+bot inventory-click 4 shift-left
 bot inventory-close
 await-cmd 5 ^Test passed$ && execute if items entity alice inventory.* minecraft:diamond[minecraft:custom_data={LootrTest:36}]
 bot quit

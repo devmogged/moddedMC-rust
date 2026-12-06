@@ -20,14 +20,17 @@ type Providers = BTreeMap<&'static str, abi::PrivateContainerCallback>;
 static PENDING: Mutex<Providers> = Mutex::new(BTreeMap::new());
 static PROVIDERS: OnceLock<Providers> = OnceLock::new();
 
-pub static TABLE: abi::PrivateContainersV1Spawn = abi::PrivateContainersV1Spawn {
-    base: abi::PrivateContainersV1 {
-        size: size_of::<abi::PrivateContainersV1Spawn>(),
-        register,
-        inspect,
-        claim_drops,
+pub static TABLE: abi::PrivateContainersV1Lifecycle = abi::PrivateContainersV1Lifecycle {
+    base: abi::PrivateContainersV1Spawn {
+        base: abi::PrivateContainersV1 {
+            size: size_of::<abi::PrivateContainersV1Lifecycle>(),
+            register,
+            inspect,
+            claim_drops,
+        },
+        spawn_cart,
     },
-    spawn_cart,
+    settle_cart,
 };
 
 unsafe extern "C" fn spawn_cart(
@@ -96,6 +99,8 @@ pub fn install() -> bool {
             interact,
             damage,
             frame_visible,
+            cart_tick,
+            cart_break,
         })
 }
 
@@ -125,6 +130,68 @@ fn owned_source(entity: &dyn EntityBase) -> Option<(String, Source)> {
         let (owner, item) = frame.private_source()?;
         Some((owner, Source::Frame(item)))
     }
+}
+
+pub fn matches_cart_source(cart: &AbstractMinecart, owner: &str, expected: &[u8]) -> bool {
+    cart.private_source().is_some_and(|(actual, table, seed)| {
+        owner == actual
+            && encode(&Source::Cart { table, seed })
+                .is_some_and(|(_, bytes)| bytes.as_ref() == expected)
+    })
+}
+
+unsafe extern "C" fn settle_cart(
+    raw: abi::EntityRef,
+    owner: Str,
+    expected: Str,
+    mode: u32,
+    stacks: *const Str,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    use crate::block_output::CartSettlement;
+    let mode = match mode {
+        0 => CartSettlement::Keep,
+        1 => CartSettlement::Remove,
+        2 => CartSettlement::Replace,
+        3 => CartSettlement::Destroy,
+        _ => return false,
+    };
+    if count > abi::MAX_BLOCK_BREAK_DROPS
+        || (count != 0 && stacks.is_null())
+        || owner.ptr.is_null()
+        || !(1..=128).contains(&owner.len)
+        || expected.ptr.is_null()
+        || !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&expected.len)
+    {
+        return false;
+    }
+    // SAFETY: the caller supplies a borrowed entity and bounded borrowed descriptors.
+    let (Some(entity), Some(archive)) = (unsafe { crate::content::entity(raw) }, unsafe {
+        archive.as_ref()
+    }) else {
+        return false;
+    };
+    let Some(cart) = entity.cast_any().downcast_ref::<AbstractMinecart>() else {
+        return false;
+    };
+    // SAFETY: both byte descriptors were checked above.
+    let (owner, expected) = unsafe { (owner.str(), expected.bytes()) };
+    if !crate::saved_data::output_archive_key(archive.key).is_some_and(|key| {
+        key.split_once(':')
+            .is_some_and(|(namespace, _)| namespace == owner)
+    }) {
+        return false;
+    }
+    let Some(edit) = crate::block_output::archive_edit(archive) else {
+        return false;
+    };
+    let stacks = if count == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(stacks, count) }
+    };
+    crate::block_output::archive_cart_settlement(cart, owner, expected, mode, stacks, edit)
 }
 
 pub fn matches_frame_source(frame: &ItemFrameEntity, owner: &str, expected: &[u8]) -> bool {
@@ -321,6 +388,32 @@ fn frame_visible(entity: &dyn EntityBase, owner: &str, player: &Player) -> bool 
         Dispatch {
             player: Some(player),
             ..Dispatch::phase(abi::PRIVATE_VIEW)
+        },
+    )
+}
+
+fn cart_tick(entity: &dyn EntityBase, owner: &str) {
+    dispatch_owned(entity, owner, Dispatch::phase(abi::PRIVATE_TICK));
+}
+
+fn cart_break(
+    entity: &dyn EntityBase,
+    owner: &str,
+    _amount: f32,
+    kind: DamageType,
+    source: Option<&dyn EntityBase>,
+    cause: Option<&dyn EntityBase>,
+) -> bool {
+    let player = cause
+        .and_then(EntityBase::get_player)
+        .or_else(|| source.and_then(EntityBase::get_player));
+    dispatch_owned(
+        entity,
+        owner,
+        Dispatch {
+            player,
+            damage: kind.message_id,
+            ..Dispatch::phase(abi::PRIVATE_BREAK)
         },
     )
 }
