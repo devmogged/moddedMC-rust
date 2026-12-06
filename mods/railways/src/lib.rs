@@ -14,6 +14,7 @@ use moddedmc_api::{
 
 mod caps;
 mod crossing;
+mod hinged_doors;
 mod ladders;
 mod materials;
 mod palettes;
@@ -77,6 +78,7 @@ impl Mod for Railways {
         palettes::register(content, physics, registry)?;
         ladders::register(content, physics, registry)?;
         trapdoors::register(content, physics, registry)?;
+        hinged_doors::register(content, physics, registry)?;
         tracks.register_mixed_crossing(
             registry,
             crossing::ID,
@@ -166,6 +168,10 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
     }
     match trapdoors::wrench(context) {
+        BlockUseResult::Pass => {}
+        result => return result,
+    }
+    match hinged_doors::use_block(context) {
         BlockUseResult::Pass => crossing::use_block(context),
         result => result,
     }
