@@ -17,6 +17,12 @@ use crate::{
 };
 
 pub(crate) const ID: &str = "create:cuckoo_clock";
+const MYSTERIOUS: &str = "create:mysterious_cuckoo_clock";
+const SURPRISE_FRAME: u8 = 50;
+
+const fn block_id(mysterious: bool) -> &'static str {
+    if mysterious { MYSTERIOUS } else { ID }
+}
 const FACES: [u8; 4] = [2, 3, 4, 5];
 const BASE_ROTATION: [i16; 4] = [0, 180, 270, 90];
 const SHAPE: [ShapeBox; 1] = [ShapeBox {
@@ -32,6 +38,15 @@ pub(crate) fn register(
     content: Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    register_variant(content, registry, false)?;
+    register_variant(content, registry, true)
+}
+
+fn register_variant(
+    content: Content,
+    registry: &mut Registry<'_>,
+    mysterious: bool,
+) -> Result<(), RegistrationError> {
     let properties = FACES.map(properties);
     let states = std::array::from_fn::<_, 4, _>(|i| State {
         properties: &properties[i],
@@ -46,10 +61,18 @@ pub(crate) fn register(
     content.add_block(
         registry,
         &Block {
-            id: ID,
-            display_name: "Cuckoo Clock",
+            id: block_id(mysterious),
+            display_name: if mysterious {
+                "Mysterious Cuckoo Clock"
+            } else {
+                "Cuckoo Clock"
+            },
             entity: ID,
-            item_model: "create:item/cuckoo_clock",
+            item_model: if mysterious {
+                "create:item/mysterious_cuckoo_clock"
+            } else {
+                "create:item/cuckoo_clock"
+            },
             states: &states,
         },
         Some(crate::placed_state),
@@ -57,17 +80,24 @@ pub(crate) fn register(
 }
 
 pub(crate) fn add_states(content: Content, states: &mut StateIds) {
-    for face in FACES {
-        states.add(
-            content,
-            ID,
-            &properties(face),
-            Some(Kind::CuckooClock(face)),
-        );
+    for mysterious in [false, true] {
+        for face in FACES {
+            states.add(
+                content,
+                block_id(mysterious),
+                &properties(face),
+                Some(Kind::CuckooClock(face, mysterious)),
+            );
+        }
     }
 }
 
-pub(crate) fn place(states: &StateIds, neighbors: &[u32; 7], yaw: f32) -> Option<u32> {
+pub(crate) fn place(
+    states: &StateIds,
+    neighbors: &[u32; 7],
+    yaw: f32,
+    mysterious: bool,
+) -> Option<u32> {
     // Iterate.horizontalDirections is north, east, south, west.
     let mut shafts = [2, 5, 3, 4]
         .into_iter()
@@ -76,7 +106,7 @@ pub(crate) fn place(states: &StateIds, neighbors: &[u32; 7], yaw: f32) -> Option
         .next_back()
         .filter(|face| shafts.all(|other| face_axis(*face) == face_axis(other)));
     let face = preferred.unwrap_or_else(|| crate::nearest_looking_direction(yaw, 0.0)) ^ 1;
-    states.lookup(&format!("{ID}[{}]", properties(face)))
+    states.lookup(&format!("{}[{}]", block_id(mysterious), properties(face)))
 }
 
 pub(crate) fn hours_minutes(day_ticks: i64) -> (i64, i64) {
@@ -118,6 +148,17 @@ pub(crate) fn stopwatch(started: i64, now: i64) -> String {
 enum Figure {
     Pig,
     Creeper,
+    Surprise,
+}
+
+impl Figure {
+    const fn interval(self) -> u8 {
+        if matches!(self, Self::Surprise) {
+            3
+        } else {
+            15
+        }
+    }
 }
 
 fn figure_at(hour: i64, minute: i64) -> Option<Figure> {
@@ -144,7 +185,7 @@ struct Clock {
 impl Clocks {
     pub(crate) fn event(&mut self, world: World<'_>, states: &StateIds, event: &ContentEvent) {
         if event.reason != content::UNLOADED
-            && matches!(states.kind(event.state), Some(Kind::CuckooClock(_)))
+            && matches!(states.kind(event.state), Some(Kind::CuckooClock(..)))
         {
             self.0.entry(event.position).or_default();
         } else if let Some(mut clock) = self.0.remove(&event.position) {
@@ -155,21 +196,47 @@ impl Clocks {
         }
     }
 
-    pub(crate) fn tick(&mut self, world: World<'_>, kinetics: &Kinetics, tick: u64) {
+    pub(crate) fn tick(&mut self, world: World<'_>, kinetics: &Kinetics, tick: u64) -> Vec<Pos> {
+        let mut surprises = Vec::new();
         if self.0.is_empty() {
-            return;
+            return surprises;
         }
-        let Some(day) = world.day_time() else { return };
+        let Some(day) = world.day_time() else {
+            return surprises;
+        };
         for (&pos, clock) in &mut self.0 {
             let Some(be) = kinetics.get(pos) else {
                 continue;
             };
-            let Kind::CuckooClock(face) = be.kind else {
+            let Kind::CuckooClock(face, mysterious) = be.kind else {
                 continue;
             };
-            clock.tick(world, pos, face, be.get_speed() != 0.0, day, tick);
+            if clock.tick(
+                world,
+                pos,
+                (face, mysterious),
+                be.get_speed() != 0.0,
+                day,
+                tick,
+            ) {
+                surprises.push(pos);
+            }
         }
+        surprises
     }
+}
+
+pub(crate) fn detonate(world: World<'_>, states: &StateIds, pos: Pos) {
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[pos], &mut state)
+        || !matches!(states.kind(state[0]), Some(Kind::CuckooClock(_, true)))
+    {
+        return;
+    }
+    let Some(effects) = EFFECTS.get() else { return };
+    let center = [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5);
+    world.destroy(pos, false);
+    effects.block_explosion(world, center, 3.0, false, "create:cuckoo_surprise");
 }
 
 impl Clock {
@@ -177,11 +244,11 @@ impl Clock {
         &mut self,
         world: World<'_>,
         pos: Pos,
-        face: u8,
+        (face, mysterious): (u8, bool),
         turning: bool,
         day: DayTime,
         tick: u64,
-    ) {
+    ) -> bool {
         let center = [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5);
         let turned = self.last_facing != Some(face);
         self.last_facing = Some(face);
@@ -197,10 +264,14 @@ impl Clock {
             if day.fixed_time {
                 ticking_sound(world, center, tick, 3);
             } else if let Some((figure, frame)) = self.animation {
+                if figure == Figure::Surprise && frame + 1 == SURPRISE_FRAME {
+                    self.animation = None;
+                    return true;
+                }
                 play_animation(world, center, figure, frame);
                 self.animation = (frame <= 100).then_some((figure, frame + 1));
             } else if let Some(figure) = figure_at(hour, minute) {
-                self.animation = Some((figure, 0));
+                self.animation = Some((if mysterious { Figure::Surprise } else { figure }, 0));
             } else {
                 ticking_sound(world, center, tick, 16);
             }
@@ -224,9 +295,11 @@ impl Clock {
             }
         }
         if !turned && previous_animation == self.animation {
-            return;
+            return false;
         }
-        let angle = self.animation.map_or(0.0, |(_, frame)| door_angle(frame));
+        let angle = self
+            .animation
+            .map_or(0.0, |(figure, frame)| door_angle(frame, figure.interval()));
         for (i, (part, sign)) in [("left_door", -1.0), ("right_door", 1.0)]
             .into_iter()
             .enumerate()
@@ -245,7 +318,7 @@ impl Clock {
         if let Some((figure, _)) = self.animation {
             let part = match figure {
                 Figure::Pig => "pig",
-                Figure::Creeper => "creeper",
+                Figure::Creeper | Figure::Surprise => "creeper",
             };
             let shift = rotate_vector(yaw, [0.625 - angle / 270.0, 0.0, 0.0]);
             self.figure.show_exterior(
@@ -262,6 +335,7 @@ impl Clock {
         } else {
             self.figure.clear(world);
         }
+        false
     }
 }
 
@@ -293,14 +367,18 @@ fn part_transform(
     }
 }
 
-fn door_angle(frame: u8) -> f32 {
-    let frame = i32::from(frame);
-    for phase in [30, 45, 60] {
-        match frame - phase {
-            t @ -5..=-1 => return (t + 5) as f32 * 27.0,
-            0..=4 => return 135.0,
-            t @ 5..=9 => return (10 - t) as f32 * 27.0,
-            _ => {}
+fn door_angle(frame: u8, interval: u8) -> f32 {
+    let third = i32::from(interval / 3);
+    for phase in (30..=60).step_by(usize::from(interval)) {
+        let local = i32::from(frame) - phase;
+        if (-third..0).contains(&local) {
+            return (local + 5) as f32 * 27.0;
+        }
+        if (0..third).contains(&local) {
+            return 135.0;
+        }
+        if (third..(2 * third)).contains(&local) {
+            return (10 - local) as f32 * 27.0;
         }
     }
     0.0
@@ -316,13 +394,36 @@ fn play_animation(world: World<'_>, pos: [f64; 3], figure: Figure, frame: u8) {
             2.0,
             0.793701,
         ),
-        25 | 40 | 55 => sound(world, pos, "minecraft:block.chest.open", 0.0625, 2.0),
-        30 | 45 | 60 if figure == Figure::Pig => {
-            sound(world, pos, "minecraft:entity.pig.ambient", 0.25, 1.0)
+        40 if figure == Figure::Surprise => {
+            sound(world, pos, "minecraft:entity.tnt.primed", 1.0, 1.0)
         }
-        30 | 45 | 60 => sound(world, pos, "minecraft:entity.creeper.hurt", 0.25, 3.0),
-        35 | 50 | 65 => sound(world, pos, "minecraft:block.chest.close", 0.0625, 2.0),
         _ => {}
+    }
+    if figure == Figure::Surprise
+        && frame > 30
+        && let Some(effects) = EFFECTS.get()
+    {
+        let smoke = pos.map(|coordinate| {
+            coordinate + f64::from(crate::belt_inventory::next_int(1 << 20)) / f64::from(1 << 20)
+                - 0.5
+        });
+        effects.particles(world, "minecraft:large_smoke", smoke, [0.0; 3], 0.0, 1);
+    }
+    let interval = figure.interval();
+    let third = i32::from(interval / 3);
+    for phase in (30..=60).step_by(usize::from(interval)) {
+        let local = i32::from(frame) - phase;
+        if local == -third {
+            sound(world, pos, "minecraft:block.chest.open", 0.0625, 2.0);
+        } else if local == 0 {
+            if figure == Figure::Pig {
+                sound(world, pos, "minecraft:entity.pig.ambient", 0.25, 1.0);
+            } else {
+                sound(world, pos, "minecraft:entity.creeper.hurt", 0.25, 3.0);
+            }
+        } else if local == third {
+            sound(world, pos, "minecraft:block.chest.close", 0.0625, 2.0);
+        }
     }
 }
 
