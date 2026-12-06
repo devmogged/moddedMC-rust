@@ -2116,6 +2116,8 @@ pub struct BlockWorldV1 {
     pub clip_colliders: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
     /// Local biome and exposure-aware rain. -1 when the position is unavailable.
     pub raining_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Reset a matching loaded native hive and release its bees. Returns harvested honey or -1.
+    pub harvest_beehive: unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, f64, i32, i32) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2253,7 +2255,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, raining_at) + size_of::<usize>()
+            offset_of!(BlockWorldV1, harvest_beehive) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2300,6 +2302,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, harvest_replant), 736);
         assert_eq!(offset_of!(BlockWorldV1, clip_colliders), 744);
         assert_eq!(offset_of!(BlockWorldV1, raining_at), 752);
+        assert_eq!(offset_of!(BlockWorldV1, harvest_beehive), 760);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

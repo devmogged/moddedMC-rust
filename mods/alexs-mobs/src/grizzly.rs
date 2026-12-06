@@ -197,6 +197,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 let tameable = s.item().is_some_and(|id| items::tagged(SALMON, &id));
                 remember_salmon_thrower(&mut s, honeyed_at_pickup, tameable);
             }
+        } else if let Some(standing) = super::grizzly_hive::tick(world, mob, view) {
+            s.animation = i32::from(standing);
         } else if !items::follow(world, mob, s.owner, 5.) && random(120) == 0 {
             let p = [
                 view.position[0] + random(15) as f64 - 7.,

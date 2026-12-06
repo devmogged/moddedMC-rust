@@ -659,6 +659,7 @@ pub enum WorldExtension {
     HarvestReplant,
     ClipColliders,
     LocalRain,
+    BeehiveHarvest,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -876,6 +877,10 @@ impl WorldExtension {
             Self::LocalRain => (
                 std::mem::offset_of!(abi::BlockWorldV1, raining_at),
                 "moddedmc:block_world.raining_at",
+            ),
+            Self::BeehiveHarvest => (
+                std::mem::offset_of!(abi::BlockWorldV1, harvest_beehive),
+                "moddedmc:block_world.harvest_beehive",
             ),
             Self::LoadedSafeLandingNear => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_near_loaded),
@@ -3545,6 +3550,35 @@ impl World<'_> {
         // SAFETY: the field is present and the world is borrowed for this call.
         let result = unsafe { ((&raw const (*api).raining_at).read())(self.raw, pos) };
         (result >= 0).then_some(result == 1)
+    }
+
+    /// Harvest the honey of an exact native hive state, releasing the saved occupants.
+    /// The caller owns the resulting item drops. Radius and durations control nearby bees.
+    pub fn harvest_beehive(
+        self,
+        pos: Pos,
+        expected: u32,
+        raider: crate::entities::Entity<'_>,
+        radius: f64,
+        anger_ticks: i32,
+        stay_out_ticks: i32,
+    ) -> Option<u8> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, harvest_beehive))?;
+        // SAFETY: the field is present and both handles are borrowed for the call.
+        let result = unsafe {
+            ((&raw const (*api).harvest_beehive).read())(
+                self.raw,
+                pos,
+                expected,
+                raider.raw(),
+                radius,
+                anger_ticks,
+                stay_out_ticks,
+            )
+        };
+        u8::try_from(result).ok()
     }
 
     pub fn id(self) -> usize {

@@ -1,0 +1,24 @@
+# A honeyed native hive is drained and yields one comb per honey level.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd gamemode creative tester
+cmd tp tester 1025.5 185 1025.5
+cmd forceload add 1025 1025
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1039 191 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd setblock 1030 186 1030 minecraft:beehive[facing=north,honey_level=3]
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_grizzly_bear
+bot hotbar 0
+wait 1
+bot use 1029 184 1030 up
+await-cmd 30 ^Test passed && execute if block 1030 186 1030 minecraft:beehive[facing=north,honey_level=0]
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,x=1030,y=186,z=1030,distance=..4,nbt={Item:{id:"minecraft:honeycomb"}}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

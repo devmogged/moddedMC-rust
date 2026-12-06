@@ -276,6 +276,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     harvest_replant,
     clip_colliders,
     raining_at,
+    harvest_beehive,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1906,6 +1907,94 @@ unsafe extern "C" fn raining_at(raw: WorldRef, pos: Pos) -> i32 {
         return -1;
     }
     i32::from(world.is_raining_at(&position))
+}
+
+unsafe extern "C" fn harvest_beehive(
+    raw: WorldRef,
+    position: Pos,
+    expected: u32,
+    raider: abi::EntityRef,
+    radius: f64,
+    anger_ticks: i32,
+    stay_out_ticks: i32,
+) -> i32 {
+    use pumpkin_core::{
+        block::entities::beehive::BeehiveBlockEntity,
+        entity::{
+            mob::{Mob, neutral::NeutralMob},
+            passive::bee::BeeEntity,
+        },
+        plugin::api::events::entity::entity_target::TargetReason,
+    };
+    use pumpkin_data::block_properties::BeeNestLikeProperties;
+    use pumpkin_util::math::boundingbox::BoundingBox;
+    if !(0.0..=32.0).contains(&radius) || anger_ticks < 0 || stay_out_ticks < 0 {
+        return -1;
+    }
+    // SAFETY: both handles are borrowed synchronously from the mod callback.
+    let (Some(world), Some(raider)) = ((unsafe { world(raw) }).and_then(shared), unsafe {
+        entity(raider)
+    }) else {
+        return -1;
+    };
+    if !ptr::eq(raider.get_entity().world.load().as_ref(), world.as_ref())
+        || !world.level_info.load().game_rules.mob_griefing
+    {
+        return -1;
+    }
+    let position = block_pos(position);
+    let Some(state) = world
+        .get_block_state_id_if_loaded(&position)
+        .filter(|state| state.as_u32() == expected)
+    else {
+        return -1;
+    };
+    let block = state.to_block();
+    if block.id != Block::BEE_NEST.id && block.id != Block::BEEHIVE.id {
+        return -1;
+    }
+    let mut properties = BeeNestLikeProperties::from_state_id(state);
+    let honey = properties.honey_level;
+    if honey == 0 {
+        return -1;
+    }
+    let Some(block_entity) = world.get_block_entity(&position) else {
+        return -1;
+    };
+    let Some(hive) = block_entity.as_any().downcast_ref::<BeehiveBlockEntity>() else {
+        return -1;
+    };
+    properties.honey_level = 0;
+    let drained = properties.to_state_id(block);
+    if world
+        .set_block_state_if(&position, drained, BlockFlags::NOTIFY_ALL, |current| {
+            current == state
+        })
+        .is_none()
+    {
+        return -1;
+    }
+    hive.release_occupants(&world, drained, true, None);
+    world.update_neighbour_for_output_signal(&position, block);
+    if let Some(target) = world.get_entity_by_id(raider.get_entity().entity_id) {
+        let base = position.to_f64();
+        let bounds = BoundingBox::new(
+            base.add_raw(-radius, -radius, -radius),
+            base.add_raw(radius, radius, radius),
+        );
+        for actor in
+            world.get_entities_of_type_at_box(&bounds, |kind| kind.id == EntityType::BEE.id)
+        {
+            if let Some(bee) = actor.cast_any().downcast_ref::<BeeEntity>() {
+                bee.set_time_to_remain_angry(anger_ticks);
+                bee.set_persistent_anger_target(Some(target.get_entity().entity_uuid));
+                bee.set_mob_target(Some(target.clone()), TargetReason::Angry);
+                bee.cannot_enter_hive_ticks
+                    .store(stay_out_ticks, Ordering::Relaxed);
+            }
+        }
+    }
+    i32::from(honey)
 }
 
 unsafe extern "C" fn raw_brightness(raw: WorldRef, position: Pos, sky_darken: u8) -> i32 {

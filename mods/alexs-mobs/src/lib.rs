@@ -41,6 +41,7 @@ mod gelada_monkey;
 mod ghostly_pickaxe;
 mod giant_squid;
 mod grizzly;
+mod grizzly_hive;
 mod gust;
 mod guster;
 mod hemolymph;
