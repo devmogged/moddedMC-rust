@@ -41,15 +41,17 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
     entities::require()?.require_extension(entities::EntitiesExtension::PlayerInventory)?;
     entities::require()?.require_extension(entities::EntitiesExtension::PlayerFlight)?;
+    remote_view::require()?;
     Ok(())
 }
 
 use super::{pack2_items as items, random};
 use moddedmc_api::{
     abi,
-    entities::EntityChange,
+    entities::{EntityChange, EntityView},
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
+    remote_view::{self, Input},
     stacks, tags,
 };
 use serde::{Deserialize, Serialize};
@@ -74,6 +76,9 @@ struct State {
     command: u8,
     hood: bool,
     launched: bool,
+    controlled: bool,
+    control_return: u16,
+    control_cooldown: u8,
     return_idle_ticks: u16,
     flying: bool,
     flight_ticks: u16,
@@ -424,6 +429,11 @@ fn launch(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
             state.launched = true;
             state.return_idle_ticks = 0;
             state.command = 0;
+            state.controlled = state.hood
+                && remote_view::require().is_ok_and(|camera| camera.begin(player, eagle));
+            state.flight_ticks = 0;
+            state.control_return = 0;
+            state.control_cooldown = 0;
             let target = (!state.hood)
                 .then(|| aimed_target(world, player, origin, motion))
                 .flatten();
@@ -433,7 +443,16 @@ fn launch(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
             }
             let flying = state.hood || state.target.is_some();
             state.fly(m, eagle, flying);
-            state.save(eagle)
+            if state.save(eagle) {
+                true
+            } else {
+                if state.controlled
+                    && let Ok(camera) = remote_view::require()
+                {
+                    camera.end(player, eagle);
+                }
+                false
+            }
         });
         if sent == Some(true) {
             return;
@@ -462,7 +481,9 @@ fn return_to_glove(world: World<'_>, mob: Entity<'_>, state: &mut State) {
         if view.motion.iter().map(|motion| motion.powi(2)).sum::<f64>() < 0.03 {
             state.return_idle_ticks = state.return_idle_ticks.saturating_add(1);
         }
-        if state.return_idle_ticks > 200 {
+        if state.return_idle_ticks > 200
+            && (!state.hood || super::config::falconry_teleports_back())
+        {
             mob.set_position(viewer.position);
             state.return_idle_ticks = 0;
         }
@@ -490,6 +511,122 @@ fn return_to_glove(world: World<'_>, mob: Entity<'_>, state: &mut State) {
         ai.stop(mob);
         steer(mob, at, 1.);
     });
+}
+
+fn pilot(
+    world: World<'_>,
+    mob: Entity<'_>,
+    owner: Entity<'_>,
+    state: &mut State,
+    view: EntityView,
+) -> Option<()> {
+    let (m, es, ai, camera) = (
+        mobs::require().ok()?,
+        entities::require().ok()?,
+        mob_ai::require().ok()?,
+        remote_view::require().ok()?,
+    );
+    let owner_position = owner.view()?.position;
+    if owner.flags() & (entities::ENTITY_ALIVE | entities::ENTITY_SNEAKING)
+        != entities::ENTITY_ALIVE
+        || !state.hood
+        || state.flight_ticks >= 12_000
+    {
+        camera.end(owner, mob);
+        return None;
+    }
+    let input = match camera.input(owner, mob) {
+        Input::Waiting => return Some(()),
+        Input::Steering(input) => input,
+        Input::Closed => return None,
+    };
+    state.flight_ticks += 1;
+    state.control_cooldown = state.control_cooldown.saturating_sub(1);
+    let distance = items::distance(owner_position, view.position);
+    let teleports = super::config::falconry_teleports_back();
+    let previous = mob.previous_position().unwrap_or(view.position);
+    if (0..3).any(|axis| (previous[axis] - view.position[axis]).abs() > 0.1) {
+        state.return_idle_ticks = 0;
+    } else {
+        state.return_idle_ticks = state.return_idle_ticks.saturating_add(1);
+    }
+    state.control_return = if distance > 150. {
+        100
+    } else {
+        state.control_return.saturating_sub(1)
+    };
+    let timeout = if teleports { 200 } else { 6000 };
+    if (teleports && state.control_return > 0)
+        || (state.return_idle_ticks > timeout && distance > 30.)
+    {
+        mob.set_position(owner_position);
+        camera.end(owner, mob);
+        return None;
+    }
+    ai.stop(mob);
+    ai.set_target(world, mob, None);
+    if input.pitch < 10. && view.on_ground {
+        state.fly(m, mob, true);
+    }
+    let (sin, cos) = f64::from(input.yaw).to_radians().sin_cos();
+    let pitch = f64::from(input.pitch).to_radians();
+    let destination = if state.control_return > 0 {
+        [
+            owner_position[0],
+            owner_position[1] + 10.,
+            owner_position[2],
+        ]
+    } else {
+        [
+            view.position[0] - 4.5 * sin,
+            view.position[1] - 3. * pitch.sin(),
+            view.position[2] + 4.5 * cos,
+        ]
+    };
+    steer(mob, destination, 1.2);
+    if state.control_return == 0 {
+        mob.change(&EntityChange {
+            mask: entities::SET_YAW | entities::SET_HEAD_YAW | entities::SET_BODY_YAW,
+            yaw: input.yaw,
+            head_yaw: input.yaw,
+            body_yaw: input.yaw,
+            ..Default::default()
+        });
+        mob.set_pitch(input.pitch);
+    }
+    let can_tackle = |victim: Entity<'_>| {
+        valid(m, mob, victim, state)
+            && victim.is_attackable() == Some(true)
+            && victim.view().is_some_and(|target| {
+                items::distance(view.position, target.position) <= body_size(victim).0 + 2.
+                    && visible(world, mob, target.position)
+            })
+    };
+    if state.control_cooldown == 0 {
+        let target = es
+            .with_entity(world, input.aimed_entity, can_tackle)
+            .filter(|&admitted| admitted)
+            .map(|_| input.aimed_entity)
+            .or_else(|| items::nearest(world, mob, 3., can_tackle).map(|(id, _)| id));
+        if let Some(target) = target {
+            let speed = view
+                .motion
+                .iter()
+                .map(|axis| axis * axis)
+                .sum::<f64>()
+                .sqrt();
+            let damage = 5. + ((speed + 0.2).min(1.2) * 3.333).ceil() as f32 + random(2) as f32;
+            ai.attack(world, mob, target, damage);
+            state.control_cooldown = 22;
+            let killed = es.with_entity(world, target, |target| {
+                m.health(target).is_some_and(|(health, _)| health <= 0.)
+            }) == Some(true);
+            if distance >= 100. && killed {
+                m.fire_criterion_trigger(owner, CHALLENGE, "{}");
+            }
+        }
+    }
+    Some(())
 }
 
 fn item_stack(id: &str) -> Vec<u8> {
@@ -637,6 +774,30 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         install_native_goals(mob);
     }
     let mut s = State::load(mob);
+    if s.controlled {
+        let active = s
+            .owner
+            .and_then(|owner| m.by_uuid(world, &owner))
+            .is_some_and(|id| {
+                es.with_entity(world, id, |owner| {
+                    pilot(world, mob, owner, &mut s, v).is_some()
+                }) == Some(true)
+            });
+        if active {
+            if let Ok(presentation) = mobs::require_presentation() {
+                let pose = if s.control_cooldown > 15 {
+                    "tackle"
+                } else {
+                    "flying"
+                };
+                presentation.set(world, mob, pose, "hooded");
+            }
+            s.save(mob);
+            return;
+        }
+        s.controlled = false;
+        s.return_idle_ticks = 0;
+    }
     if let Some(vehicle) = mob.vehicle() {
         if !es
             .with_entity(world, vehicle, |e| {
@@ -767,6 +928,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut s = State::load(mob);
+    if s.controlled {
+        return false;
+    }
     let start = phase == goal_phase::CAN_START;
     let continuing = phase == goal_phase::CONTINUE;
     if phase == goal_phase::STOP {

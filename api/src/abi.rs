@@ -1506,6 +1506,25 @@ pub struct ActorLeashesV1 {
     pub detach: unsafe extern "C" fn(EntityRef, expected: i32, drop_lead: bool) -> bool,
 }
 
+pub const REMOTE_VIEW: &str = "moddedmc:remote_view";
+
+#[repr(C)]
+pub struct RemoteViewV1 {
+    pub size: usize,
+    pub begin: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// -1 for a closed lease, 0 while waiting on the client, 1 with valid input.
+    pub input: unsafe extern "C" fn(EntityRef, EntityRef, *mut RemoteViewInput) -> i32,
+    pub end: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct RemoteViewInput {
+    pub yaw: f32,
+    pub pitch: f32,
+    pub aimed_entity: i32,
+}
+
 pub const ACTOR_CONTROLS: &str = "moddedmc:actor_controls";
 
 #[repr(C)]
@@ -5564,6 +5583,8 @@ pub struct ProjectileWorldV1 {
     pub spawn_ownerless_controlled: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3) -> i32,
     /// Apply the saved stack's firework burst damage from a loaded source entity.
     pub firework_payload: unsafe extern "C" fn(WorldRef, i32, i32, i32, Str) -> bool,
+    /// Reset the native pierce level of an arrow, spectral arrow or trident.
+    pub clear_piercing: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 const _: () = {
@@ -5574,7 +5595,8 @@ const _: () = {
             == 3 * size_of::<usize>()
     );
     assert!(std::mem::offset_of!(ProjectileWorldV1, firework_payload) == 4 * size_of::<usize>());
-    assert!(size_of::<ProjectileWorldV1>() == 5 * size_of::<usize>());
+    assert!(std::mem::offset_of!(ProjectileWorldV1, clear_piercing) == 5 * size_of::<usize>());
+    assert!(size_of::<ProjectileWorldV1>() == 6 * size_of::<usize>());
 };
 
 #[repr(C)]

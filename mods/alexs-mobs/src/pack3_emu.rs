@@ -7,6 +7,7 @@ use moddedmc_api::{
     entities::{self, Entity},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, ProjectileImpact},
+    projectile_world,
 };
 
 pub const KIND: &str = "alexsmobs:emu";
@@ -124,6 +125,9 @@ fn projectile_impact(hit: ProjectileImpact<'_>) -> bool {
     if mobs.kind(mob) != Some(KIND) {
         return false;
     }
+    if let Ok(projectiles) = projectile_world::require() {
+        projectiles.clear_piercing(hit.projectile);
+    }
     let Some(view) = mob.view() else {
         return false;
     };
@@ -236,6 +240,9 @@ pub(super) fn hatch_eggs_at(world: World<'_>, kind: &str, position: [f64; 3]) {
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
+    projectile_world::require()
+        .and_then(|projectiles| projectiles.require_clear_piercing())
+        .map_err(missing)?;
     let mobs = mobs::require().map_err(missing)?;
     mobs.register_criterion_trigger(reg, DODGE)?;
     mobs.on_projectile_impact(reg, projectile_impact)?;

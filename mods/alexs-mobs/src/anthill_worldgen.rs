@@ -40,7 +40,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 
 fn sources(source: Source) -> Vec<Pos> {
     // The release attempts one placement per eligible chunk with probability 0.0175.
-    if source.seed % 10_000 >= 175 {
+    if source.seed % 10_000 >= 175 || !super::config::anthills_generate() {
         return Vec::new();
     }
     vec![Pos {

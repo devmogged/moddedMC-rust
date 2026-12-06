@@ -1156,6 +1156,14 @@ fn variant(mob: Entity<'_>, key: &str) -> i32 {
     }
 }
 
+pub(super) fn tusked(mob: Entity<'_>) -> bool {
+    variant(mob, "Tusked") != 0
+}
+
+pub(super) fn caravan_blocked(mob: Entity<'_>) -> bool {
+    meal(mob).is_some() || mob.controlling_passenger().is_some()
+}
+
 pub(super) fn silverback(mob: Entity<'_>) -> bool {
     variant(mob, "Silverback") != 0
 }
@@ -2388,15 +2396,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    ai.add_goal(
-        reg,
-        &Goal {
-            kind: GORILLA,
-            key: super::pack3_caravan::FOLLOW,
-            priority: 2,
-            controls: goal_control::MOVE,
-        },
-    )?;
+    for (kind, priority) in [(GORILLA, 2), (ELEPHANT, 7)] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: super::pack3_caravan::FOLLOW,
+                priority,
+                controls: goal_control::MOVE,
+            },
+        )?;
+    }
     ai.add_goal(
         reg,
         &Goal {

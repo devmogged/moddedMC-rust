@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-120 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+121 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -216,7 +216,8 @@ Calls are the functions in the newest version's table.
 | [moddedmc:portal_travel](#portal-travel-moddedmcportal_travel-v1) | v1 | `enter` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
-| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled`, `firework_payload` |
+| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled`, `firework_payload`, `clear_piercing` |
+| `moddedmc:remote_view` | v1 | `begin`, `input`, `end` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
@@ -1113,6 +1114,16 @@ recipe's potion output. Drinking, splash, lingering and arrow paths all read the
 registered effect and use native duration rules. This representation needs no
 custom effect registry ID on the wire.
 
+## Remote entity view
+
+The `moddedmc:remote_view` v1 service sends a companion camera attachment to a
+same-world player without changing their server position or game mode. Only the
+player attached to a live lease can submit input for it. Mods start and end a
+lease against the same subject and poll `input` for bounded look angles and the
+client's aimed entity ID. Validate range, line of sight and interaction with the
+aimed entity before acting. The host ends the lease on death, dimension changes,
+disconnect, target removal or two seconds without input.
+
 ## Firework payload damage
 
 The appended `projectile_world::firework_payload` call at byte 32 applies native
@@ -1121,6 +1132,10 @@ firework damage from a loaded source entity using the supplied stack's
 causing entity and the attached entity. The attached entity receives full damage.
 Other living entities within five blocks use the native distance falloff and
 collider visibility checks. The caller owns the projectile and its visuals.
+
+At byte 40, the appended `projectile_world::clear_piercing` operation clears
+the native pierce level of a borrowed arrow, spectral arrow or trident. This
+also updates tracked projectile metadata. Other entity types return false.
 
 ## Scheduled native block ticks (`moddedmc:block_ticks` v1)
 

@@ -198,7 +198,7 @@ fn shore(world: World<'_>, p: Pos) -> Option<Pos> {
     if !water(world, p) {
         return None;
     }
-    [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    [(0, -1), (0, 1), (-1, 0), (1, 0)]
         .into_iter()
         .map(|(x, z)| Pos {
             x: p.x + x,
@@ -213,26 +213,26 @@ fn shore(world: World<'_>, p: Pos) -> Option<Pos> {
         })
 }
 fn find_water(world: World<'_>, at: Pos) -> Option<Pos> {
-    for radius in 0_i32..=16 {
-        for dx in -radius..=radius {
-            for dz in -radius..=radius {
-                if dx.abs().max(dz.abs()) != radius {
-                    continue;
-                }
-                for dy in [0, -1, 1] {
-                    let p = Pos {
-                        x: at.x + dx,
-                        y: at.y + dy,
-                        z: at.z + dz,
-                    };
-                    if shore(world, p).is_some() {
-                        return Some(p);
-                    }
-                }
-            }
+    let content = content::require().ok()?;
+    let min_y = world.min_y()?;
+    let air =
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
+    let mut result = None;
+    for _ in 0..15 {
+        let mut p = Pos {
+            x: at.x + random(32) as i32 - 16,
+            y: at.y + 3,
+            z: at.z + random(32) as i32 - 16,
+        };
+        let mut state = [content::UNLOADED_STATE];
+        while p.y > min_y && world.read(&[p], &mut state) && air.contains(&Some(state[0])) {
+            p.y -= 1;
+        }
+        if shore(world, p).is_some() {
+            result = Some(p);
         }
     }
-    None
+    result
 }
 fn raidable(world: World<'_>, p: Pos) -> bool {
     let Ok(api) = content::require() else {
@@ -320,7 +320,15 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     s.rest = (s.rest - 1).max(0);
     if !s.stack.is_empty() {
         let id = s.item().unwrap_or_default();
-        if s.animation != 1
+        let swimming = mob.water_contact().is_some_and(|(water, _, _)| water);
+        let washing_food = !swimming && food(&s.stack);
+        if !washing_food && s.perch.take().is_some() {
+            s.animation = 0;
+            s.ticks = 0;
+            s.timer = 100;
+        }
+        if washing_food
+            && s.animation != 1
             && s.timer > 0
             && s.perch.is_none()
             && (s.timer == 10 || s.timer.unsigned_abs().is_multiple_of(20))
@@ -332,13 +340,39 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
         if let Some(p) = s.perch {
             if let Some(land) = shore(world, p) {
-                if wash_in_range(items::distance(view.position, center(p))) {
+                let target = center(p);
+                let distance = items::distance(view.position, target);
+                if wash_in_range(distance) {
                     s.animation = 1;
                     ai.stop(mob);
-                    ai.look_at(mob, center(p));
+                    let yaw = ((target[2] - view.position[2])
+                        .atan2(target[0] - view.position[0])
+                        .to_degrees()
+                        - 90.) as f32;
+                    mob.change(&entities::EntityChange {
+                        mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
+                        yaw,
+                        body_yaw: yaw,
+                        head_yaw: yaw,
+                        ..Default::default()
+                    });
                     s.timer = 0;
                     if s.ticks.unsigned_abs().is_multiple_of(10) {
-                        super::desert::mob_sound(world, mob, "minecraft:entity.generic.swim", 0.7);
+                        world.emit_game_event(
+                            "minecraft:block_activate",
+                            view.position,
+                            Some(mob.id()),
+                        );
+                        if let Ok(effects) = moddedmc_api::effects::require() {
+                            effects.play_entity_sound(
+                                world,
+                                mob.id(),
+                                "minecraft:entity.generic.swim",
+                                moddedmc_api::effects::SOUND_NEUTRAL,
+                                0.7,
+                                0.5 + random(1000) as f32 / 1000.,
+                            );
+                        }
                     }
                     s.ticks += 1;
                     let dissolves = items::tagged("alexsmobs:raccoon_dissolves", &id);
@@ -361,12 +395,22 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                         s.timer = 0;
                     }
                 } else {
-                    s.animation = 0;
-                    s.ticks = 0;
-                    if s.timer == 0 {
+                    if distance.powi(2) > 2. {
+                        s.animation = 0;
+                    }
+                    if s.timer == 0 && s.animation != 1 {
                         s.timer = 1800;
                     }
-                    ai.walk_to(mob, center(land), 1.2);
+                    let approach = center(land);
+                    ai.walk_to(
+                        mob,
+                        [
+                            target[0] + (approach[0] - target[0]) * 0.55,
+                            f64::from(land.y),
+                            target[2] + (approach[2] - target[2]) * 0.55,
+                        ],
+                        1.2,
+                    );
                 }
             } else {
                 s.perch = None;

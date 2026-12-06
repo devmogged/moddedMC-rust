@@ -12,7 +12,25 @@ pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     prime_tnt,
     spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
     firework_payload,
+    clear_piercing,
 };
+
+unsafe extern "C" fn clear_piercing(raw: abi::EntityRef) -> bool {
+    use pumpkin_core::entity::projectile::{arrow::ArrowEntity, trident::TridentEntity};
+
+    // SAFETY: the projectile is borrowed for this synchronous call.
+    let Some(projectile) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    if let Some(arrow) = projectile.cast_any().downcast_ref::<ArrowEntity>() {
+        arrow.set_pierce_level(0);
+    } else if let Some(trident) = projectile.cast_any().downcast_ref::<TridentEntity>() {
+        trident.set_pierce_level(0);
+    } else {
+        return false;
+    }
+    true
+}
 
 unsafe extern "C" fn firework_payload(
     raw: WorldRef,

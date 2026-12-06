@@ -62,6 +62,7 @@ mod player_transactions;
 mod private_container;
 mod private_mesh;
 mod projectile_world;
+mod remote_view;
 mod resources;
 mod saved_chunk_snapshots;
 mod saved_data;
@@ -359,6 +360,10 @@ pub fn attach(server: &Arc<Server>) {
     );
     let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
+    server.plugin_manager.register_blocking::<
+        pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent,
+        _,
+    >(Arc::new(remote_view::InputHandler), EventPriority::Normal, None);
     custom_effects::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
@@ -665,6 +670,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 beam_wires::tick(server);
             }
             effects::tick_display(event.tick as u64);
+            remote_view::tick();
             custom_effects::project(server, event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
             block_entity_presentation::tick(server);
