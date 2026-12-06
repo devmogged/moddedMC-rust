@@ -378,7 +378,7 @@ fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f3
 }
 
 fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
-    let mut resolution = BlockingResolution {
+    let resolution = BlockingResolution {
         blocked: hit.blocked,
         wear: hit.wear,
     };
@@ -415,10 +415,24 @@ fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
         parried,
         piercing_wear_factor(hit.attacker),
     );
-    // shortcut: residual damage keeps the incoming source, pending a native secondary-hit result.
-    resolution.blocked = (resolution.blocked - extra).max(0.0);
-    resolution.wear = resolution.wear.saturating_add(wear);
-    resolution
+    resolve_blocking_hit(resolution, extra, wear, |source, amount| {
+        hit.defender.hurt(source, amount);
+    })
+}
+
+fn resolve_blocking_hit(
+    mut native: BlockingResolution,
+    extra_damage: f32,
+    extra_wear: i32,
+    hurt: impl FnOnce(&str, f32),
+) -> BlockingResolution {
+    // The release applies uncredited damage without a source position, then
+    // lets the original hit finish blocking and apply its native shield wear.
+    if extra_damage > 0.0 {
+        hurt("magistuarmory:additional", extra_damage);
+    }
+    native.wear = native.wear.saturating_add(extra_wear);
+    native
 }
 
 fn attribute(entity: Entity<'_>, id: &str) -> f64 {
@@ -894,6 +908,42 @@ mod tests {
             (4.0, i32::MAX)
         );
         assert_eq!(blocking_reaction(12.0, f32::INFINITY, true, 1.0), (0.0, 12));
+    }
+
+    #[test]
+    fn blocking_overflow_and_failed_parries_apply_a_separate_hit() {
+        for (parried, expected_damage, expected_wear) in
+            [(true, Some(4.0), 31), (false, Some(12.0), 25)]
+        {
+            let (damage, wear) = blocking_reaction(12.0, 8.0, parried, 1.0);
+            let mut hit = None;
+            let result = resolve_blocking_hit(
+                BlockingResolution {
+                    blocked: 12.0,
+                    wear: 13,
+                },
+                damage,
+                wear,
+                |source, amount| {
+                    assert_eq!(source, "magistuarmory:additional");
+                    hit = Some(amount);
+                },
+            );
+            assert_eq!(hit, expected_damage);
+            assert_eq!(result.blocked, 12.0);
+            assert_eq!(result.wear, expected_wear);
+        }
+        let result = resolve_blocking_hit(
+            BlockingResolution {
+                blocked: 4.0,
+                wear: 5,
+            },
+            0.0,
+            4,
+            |_, _| panic!("a hit within the block limit must not deal secondary damage"),
+        );
+        assert_eq!(result.blocked, 4.0);
+        assert_eq!(result.wear, 9);
     }
 
     #[test]
