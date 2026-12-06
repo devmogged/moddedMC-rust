@@ -36,6 +36,7 @@ mod unit_counts;
 pub mod units;
 mod upkeep;
 mod villages;
+mod water_route;
 
 use std::sync::OnceLock;
 

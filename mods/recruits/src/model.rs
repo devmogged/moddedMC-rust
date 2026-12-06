@@ -1679,7 +1679,7 @@ impl Recruit {
                 }
             }
             if version == 11 {
-                if class != Class::PatrolLeader
+                if !matches!(class, Class::PatrolLeader | Class::Captain)
                     || owner.is_none()
                     || order != Order::Wander
                     || original_villager.is_some()

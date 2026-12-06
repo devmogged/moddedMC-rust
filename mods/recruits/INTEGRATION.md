@@ -856,8 +856,10 @@ error outputs to prime rather than assuming absent gates are code failures.
   it waits for health recovery rather than immediately cycling back into
   combat. Commander-directed resupply uses the persistent army roster described
   below; enemy-army strength assessment remains incomplete.
-  Unloaded surfaces pause navigation. Captain sailing along authored
-  waypoints, companion army control and the original map rendering remain open.
+  Mounted captains can follow the same authored route, turn at loaded
+  water waypoints, and use the source's squared arrival thresholds.
+  A bounded surface search routes the hull around land and rejects unloaded
+  water. Companion army control and original map rendering remain open.
 
 ## Named groups (Recruits 1.15.2)
 

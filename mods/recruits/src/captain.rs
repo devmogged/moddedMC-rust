@@ -49,26 +49,50 @@ pub(crate) fn tick(world: World<'_>, rider: Entity<'_>, state: &Recruit) {
         };
         let (keys, sails) = if let Some(yaw) = ai::face_yaw(rider.id()) {
             (turn(vessel.yaw, yaw), 0)
-        } else if let Some(target) = ai::mounted_destination(world, state) {
+        } else if let Some(target) = destination(world, rider, state, origin) {
             let distance = (target[0] - origin[0]).hypot(target[2] - origin[2]);
             let reach = if matches!(state.order, Order::Follow | Order::Protect) {
-                14.
+                230_f64.sqrt()
+            } else if state.route.is_some() {
+                150_f64.sqrt()
             } else {
-                10.
+                115_f64.sqrt()
             };
+            let radius = actor
+                .body()
+                .map_or(1, |body| {
+                    (((body.max[0] - body.min[0]).min(body.max[2] - body.min[2])) / 2.).floor()
+                        as i32
+                })
+                .clamp(1, 4);
             if distance <= reach {
                 (0, 0)
-            } else {
-                let yaw = (origin[0] - target[0])
-                    .atan2(target[2] - origin[2])
+            } else if let Some(waypoint) = crate::water_route::steering_target(
+                world,
+                actor.id(),
+                origin,
+                target,
+                reach,
+                radius,
+            ) {
+                let yaw = (origin[0] - waypoint[0])
+                    .atan2(waypoint[2] - origin[2])
                     .to_degrees() as f32;
                 let steer = turn(vessel.yaw, yaw);
                 let delta = (yaw - vessel.yaw + 180.).rem_euclid(360.) - 180.;
-                if delta.abs() < 35. {
-                    (steer, if distance > reach * 2. { 4 } else { 1 })
+                let segment = (waypoint[0] - origin[0]).hypot(waypoint[2] - origin[2]);
+                let sail = if delta.abs() >= 35. {
+                    0
+                } else if segment < 5. {
+                    1
+                } else if distance < 500_f64.sqrt() {
+                    2
                 } else {
-                    (steer, 0)
-                }
+                    4
+                };
+                (steer, sail)
+            } else {
+                (0, 0)
             }
         } else {
             (0, 0)
@@ -78,6 +102,18 @@ pub(crate) fn tick(world: World<'_>, rider: Entity<'_>, state: &Recruit) {
         }
         let _ = controls.submit(actor, rider, keys);
     });
+}
+
+fn destination(
+    world: World<'_>,
+    rider: Entity<'_>,
+    state: &Recruit,
+    origin: [f64; 3],
+) -> Option<[f64; 3]> {
+    if let Some(route) = &state.route {
+        return crate::routes::captain_waypoint(world, rider, state, route, origin);
+    }
+    ai::mounted_destination(world, state)
 }
 
 fn turn(current: f32, desired: f32) -> i32 {
