@@ -1,0 +1,22 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "item": "create_enchantment_industry:experience_rotor"
+    },
+    {
+      "type": "neoforge:single",
+      "fluid": "pneumaticcraft:memory_essence",
+      "amount": 200
+    }
+  ],
+  "results": [
+    {
+      "id": "create_enchantment_industry:experience_rotor"
+    },
+    {
+      "id": "create_enchantment_industry:experience",
+      "amount": 10
+    }
+  ]
+}
