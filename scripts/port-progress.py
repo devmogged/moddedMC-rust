@@ -70,6 +70,11 @@ PRIVATE_FILE = Path("docs/private-coverage.json")
 
 # The pinned releases retain translations that do not name their own registry entries.
 NON_REGISTRY_TRANSLATIONS = {
+    "alexscaves": {
+        ("block", "cave_painting"),  # Shared name for the individually registered designs.
+        ("item", "natures_compass_warning"),  # Action-bar message.
+        ("item", "underground_cabin_explorer_map"),  # Name on a vanilla filled map.
+    },
     # AMBlockRegistry has the two live leafcutter blocks, but none of the old pirate blocks.
     # Cachalot and giant squid use Forge PartEntity children, and the two item labels are tooltips.
     "alexsmobs": {

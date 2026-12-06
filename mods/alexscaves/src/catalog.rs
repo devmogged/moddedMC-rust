@@ -31,7 +31,7 @@ const CINDER: Material = material(
     (5.0, 20.0),
     true,
 );
-const ABYSSMARINE: Material = material(
+pub(crate) const ABYSSMARINE: Material = material(
     "minecraft:cake",
     "minecraft:deepslate",
     "color_blue",
@@ -811,7 +811,7 @@ pub(crate) fn place_axis(placement: &Placement<'_>) -> Option<u32> {
     content.state(&format!("{id}[axis={axis}]"))
 }
 
-fn walls(path: &str) -> Vec<Variant> {
+pub(crate) fn walls(path: &str) -> Vec<Variant> {
     const SIDES: [&str; 3] = ["none", "low", "tall"];
     let model = format!("{path}_post");
     let mut variants = Vec::with_capacity(324);

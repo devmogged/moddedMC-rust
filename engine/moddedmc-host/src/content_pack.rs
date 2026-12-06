@@ -715,19 +715,48 @@ fn build_pack(
             }
             continue;
         }
-        if let Some(first) = block.states.first().filter(|assets| assets.wall.is_some()) {
-            let id = pack.wall_item(namespace, path, &first.model, &block.model_tints)?;
+        if block
+            .states
+            .first()
+            .is_some_and(|assets| assets.wall.is_some())
+        {
             let position_tint = !block.model_tints.is_empty();
-            if position_tint {
-                item_tints.insert(id.clone(), &block.model_tints);
+            let mut items = HashMap::<&str, String>::new();
+            for (state, assets) in registered.states.iter().zip(&block.states) {
+                let slot = items.len();
+                let id = match items.entry(&assets.model) {
+                    std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        let item_path = if slot == 0 {
+                            path.to_owned()
+                        } else {
+                            format!("{path}/variant_{slot}")
+                        };
+                        let id = pack.wall_item(
+                            namespace,
+                            &item_path,
+                            &assets.model,
+                            &block.model_tints,
+                        )?;
+                        if position_tint {
+                            item_tints.insert(id.clone(), &block.model_tints);
+                        }
+                        entry.insert(id)
+                    }
+                };
+                display_models.insert(
+                    state.id.as_u32(),
+                    OverlayModel {
+                        id: id.clone(),
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        bounded: true,
+                        rescaled: false,
+                        selector: assets.wall.map(OverlaySelector::Wall),
+                        body: None,
+                        position_tint,
+                    },
+                );
             }
-            extend_wall_overlays(
-                &mut display_models,
-                registered,
-                &block.states,
-                &id,
-                position_tint,
-            );
             continue;
         }
         if block.states.first().is_some_and(|assets| assets.pane) {
@@ -949,29 +978,6 @@ fn extend_pane_overlays(
                 selector: None,
                 body: None,
                 position_tint: false,
-            },
-        )
-    }));
-}
-
-fn extend_wall_overlays(
-    models: &mut HashMap<u32, OverlayModel>,
-    block: &Block,
-    assets: &[StateAssets],
-    id: &str,
-    position_tint: bool,
-) {
-    models.extend(block.states.iter().zip(assets).map(|(state, assets)| {
-        (
-            state.id.as_u32(),
-            OverlayModel {
-                id: id.to_owned(),
-                orientation: [0.0, 0.0, 0.0, 1.0],
-                bounded: true,
-                rescaled: false,
-                selector: assets.wall.map(OverlaySelector::Wall),
-                body: None,
-                position_tint,
             },
         )
     }));
@@ -1674,8 +1680,8 @@ impl Pack {
         let arm_prefix = format!("{namespace}:moddedmc/wall/{path}");
         for (shape, top, suffix) in [("low", 14, "_side"), ("tall", 16, "_side_tall")] {
             // Models with explicit geometry can define separate textures for each wall face.
-            let source = post.strip_suffix("_post").and_then(|stem| {
-                let id = format!("{stem}{suffix}");
+            let source = content_walls::wall_model_parts(post).and_then(|(stem, variant)| {
+                let id = format!("{stem}_wall{suffix}{variant}");
                 let (source_namespace, source_path) = id.split_once(':')?;
                 let key = format!("assets/{source_namespace}/models/{source_path}.json");
                 let bytes = self
