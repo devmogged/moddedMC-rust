@@ -1,0 +1,202 @@
+package dev.moddedmc.companion;
+
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.zip.ZipFile;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.slf4j.LoggerFactory;
+
+/** Logical state identities are scoped to a loaded section of one client world. */
+public final class LogicalBlockShapes {
+    static final String ENTRY = "assets/moddedmc/moddedmc/logical_block_shapes.json";
+    private static final int MAX_BYTES = 32 * 1024 * 1024;
+    private static final int MAX_PACKET = 16 + 4096 * 6;
+    private static final int HEADER = 16;
+    private static final int VERSION = 1;
+
+    record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision) {}
+    record ShapePair(VoxelShape outline, VoxelShape collision) {}
+    record Section(int x, int y, int z) {}
+    record Update(Section section, boolean replace, Map<Integer, Integer> states) {}
+
+    private static final Map<Section, Map<Integer, Integer>> SECTIONS = new ConcurrentHashMap<>();
+    private static volatile ClientLevel level;
+
+    private LogicalBlockShapes() {}
+
+    static void register() {
+        PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
+            var world = context.client().level;
+            if (!Companion.canUseLogicalShapes() || world == null) return;
+            if (level != world) {
+                SECTIONS.clear();
+                level = world;
+            }
+            var update = decode(packet.bytes());
+            if (update == null || !world.hasChunk(update.section.x, update.section.z)) return;
+            SECTIONS.compute(update.section, (key, old) -> apply(old, update));
+        });
+        ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
+            if (world == level) {
+                SECTIONS.keySet().removeIf(key -> key.x == chunk.getPos().x() && key.z == chunk.getPos().z());
+            }
+        });
+        ClientChunkEvents.CHUNK_LOAD.register((world, chunk) -> {
+            if (world == level) {
+                SECTIONS.keySet().removeIf(key -> key.x == chunk.getPos().x() && key.z == chunk.getPos().z());
+            }
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
+            level = null;
+            SECTIONS.clear();
+        });
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (level != client.level) {
+                SECTIONS.clear();
+                level = client.level;
+            }
+        });
+    }
+
+    static Update decode(byte[] bytes) {
+        if (bytes.length < HEADER || bytes.length > MAX_PACKET) return null;
+        var buf = ByteBuffer.wrap(bytes);
+        if (buf.get() != VERSION) return null;
+        int mode = Byte.toUnsignedInt(buf.get());
+        if (mode > 1) return null;
+        var section = new Section(buf.getInt(), buf.getInt(), buf.getInt());
+        int count = Short.toUnsignedInt(buf.getShort());
+        if (count > 4096 || buf.remaining() != count * 6) return null;
+        var states = new HashMap<Integer, Integer>();
+        for (int i = 0; i < count; i++) {
+            int index = Short.toUnsignedInt(buf.getShort());
+            int state = buf.getInt();
+            if (index >= 4096 || state < 0 || states.putIfAbsent(index, state) != null) return null;
+        }
+        return new Update(section, mode == 0, Map.copyOf(states));
+    }
+
+    static Map<Integer, Integer> apply(Map<Integer, Integer> old, Update update) {
+        var next = update.replace || old == null
+                ? new HashMap<Integer, Integer>() : new HashMap<>(old);
+        update.states.forEach((position, state) -> {
+            if (state == 0) next.remove(position);
+            else next.put(position, state);
+        });
+        return next.isEmpty() ? null : Map.copyOf(next);
+    }
+
+    public static VoxelShape lookup(BlockState carrier, BlockGetter world, BlockPos pos, boolean collision) {
+        var current = level;
+        // Movement queries can pass the loaded chunk directly.
+        if (current == null || (world != current && !(world instanceof LevelChunk chunk && chunk.getLevel() == current))
+                || !Companion.canUseLogicalShapes()) return null;
+        var states = SECTIONS.get(new Section(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4));
+        if (states == null) return null;
+        int index = (pos.getX() & 15) | ((pos.getZ() & 15) << 4) | ((pos.getY() & 15) << 8);
+        var state = states.get(index);
+        if (state == null) return null;
+        var shape = Companion.logicalShape(state);
+        return shape == null || shape.carrier != carrier ? null : collision ? shape.collision : shape.outline;
+    }
+
+    static Map<Integer, Shape> load(Path verifiedPack) {
+        try (var zip = new ZipFile(verifiedPack.toFile())) {
+            var entry = zip.getEntry(ENTRY);
+            if (entry == null) return Map.of();
+            byte[] bytes;
+            try (var input = zip.getInputStream(entry)) {
+                bytes = input.readNBytes(MAX_BYTES + 1);
+            }
+            if (bytes.length > MAX_BYTES) throw new IOException("Logical shape catalog too large");
+            var catalog = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
+            var entries = catalog.getAsJsonObject("states");
+            var definitions = catalog.getAsJsonArray("shapes");
+            if (entries.size() > 1_000_000 || definitions.size() > 100_000)
+                throw new IOException("Too many logical shapes");
+            var pairs = new ShapePair[definitions.size()];
+            for (int i = 0; i < pairs.length; i++) {
+                var definition = definitions.get(i).getAsJsonObject();
+                pairs[i] = new ShapePair(boxes(definition.getAsJsonArray("outline")),
+                        boxes(definition.getAsJsonArray("collision")));
+            }
+            var result = new HashMap<Integer, Shape>();
+            for (var indexed : entries.entrySet()) {
+                int id = Integer.parseInt(indexed.getKey());
+                var value = indexed.getValue().getAsJsonArray();
+                if (value.size() != 2) throw new IOException("Invalid logical shape reference");
+                int carrierId = value.get(0).getAsBigDecimal().intValueExact();
+                int shapeIndex = value.get(1).getAsBigDecimal().intValueExact();
+                var carrier = Block.stateById(carrierId);
+                if (id <= 0 || carrierId < 0 || Block.getId(carrier) != carrierId
+                        || shapeIndex < 0 || shapeIndex >= pairs.length) {
+                    throw new IOException("Invalid logical shape identity");
+                }
+                var shape = pairs[shapeIndex];
+                result.put(id, new Shape(carrier, shape.outline, shape.collision));
+            }
+            return Map.copyOf(result);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read logical block shapes", error);
+            return Map.of();
+        }
+    }
+
+    private static VoxelShape boxes(com.google.gson.JsonArray boxes) throws IOException {
+        if (boxes.size() > 32) throw new IOException("Too many logical shape boxes");
+        var result = Shapes.empty();
+        for (var value : boxes) {
+            var box = value.getAsJsonArray();
+            if (box.size() != 6) throw new IOException("Invalid logical shape bounds");
+            var c = new double[6];
+            for (int i = 0; i < 6; i++) {
+                c[i] = box.get(i).getAsDouble();
+                if (!Double.isFinite(c[i]) || c[i] < -1 || c[i] > 2)
+                    throw new IOException("Invalid logical shape coordinate");
+            }
+            if (c[0] >= c[3] || c[1] >= c[4] || c[2] >= c[5]) throw new IOException("Empty logical shape box");
+            result = Shapes.or(result, Shapes.box(c[0], c[1], c[2], c[3], c[4], c[5]));
+        }
+        return result;
+    }
+
+    private record Packet(byte[] bytes) implements CustomPacketPayload {
+        private static final Type<Packet> TYPE = new Type<>(Identifier.fromNamespaceAndPath("moddedmc", "logical_shapes"));
+        private static final StreamCodec<FriendlyByteBuf, Packet> CODEC = StreamCodec.of(
+                (buf, packet) -> buf.writeBytes(packet.bytes()),
+                buf -> {
+                    int length = buf.readableBytes();
+                    if (length > MAX_PACKET) {
+                        buf.skipBytes(length);
+                        return new Packet(new byte[0]);
+                    }
+                    byte[] bytes = new byte[length];
+                    buf.readBytes(bytes);
+                    return new Packet(bytes);
+                });
+        @Override public Type<Packet> type() { return TYPE; }
+    }
+}
