@@ -332,7 +332,9 @@ pub(crate) fn tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
 }
 
 fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
-    if apply_ingot(args).is_some() {
+    if let Some(result) = crate::dinosaur_chops::use_block(args) {
+        result
+    } else if apply_ingot(args).is_some() {
         BlockUseResult::Success
     } else {
         BlockUseResult::TryEmptyHand
