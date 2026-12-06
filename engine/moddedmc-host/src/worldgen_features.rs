@@ -4,18 +4,24 @@ use std::{ffi::c_void, sync::Mutex};
 
 use moddedmc_api::abi::{self, Pos, Reg, Str, code};
 use pumpkin_util::math::vector3::Vector3;
-use pumpkin_world::generation::native_features::{
-    self, Feature, Handler, Placement, Region, Source,
+use pumpkin_world::generation::{
+    native_features::{self, Feature, Handler, Placement, Region, Source},
+    structure::structures::jigsaw::{self, PoolAddition},
 };
 
 static PENDING: Mutex<Vec<Feature>> = Mutex::new(Vec::new());
+static POOLS: Mutex<Vec<PoolAddition>> = Mutex::new(Vec::new());
 
-pub static TABLE: abi::WorldgenFeaturesV1 = abi::WorldgenFeaturesV1 {
-    size: size_of::<abi::WorldgenFeaturesV1>(),
-    register,
-    read,
-    replace,
-    surface_height,
+pub static TABLE: abi::WorldgenFeaturesV1Pools = abi::WorldgenFeaturesV1Pools {
+    base: abi::WorldgenFeaturesV1 {
+        size: size_of::<abi::WorldgenFeaturesV1Pools>(),
+        register,
+        read,
+        replace,
+        surface_height,
+    },
+    ocean_floor_height,
+    add_pool_template,
 };
 
 struct Callbacks {
@@ -160,11 +166,50 @@ unsafe extern "C" fn register(reg: Reg, raw: *const abi::WorldgenFeatureDefiniti
     code::OK
 }
 
-pub fn commit(features: Vec<Feature>) {
+unsafe extern "C" fn add_pool_template(
+    reg: Reg,
+    pool: Str,
+    template: Str,
+    weight: u32,
+    prefer_once: bool,
+) -> i32 {
+    if crate::native::SERVER.get().is_some()
+        || pool.len > 256
+        || template.len > 256
+        || !(1..=150).contains(&weight)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and resource identifiers are borrowed for this call.
+    let (staging, pool, template) =
+        unsafe { (crate::native::staging(reg), pool.str(), template.str()) };
+    if !resource_id(pool) || !resource_id(template) {
+        return code::INVALID_DEFINITION;
+    }
+    let duplicate =
+        |existing: &PoolAddition| existing.pool == pool && existing.template == template;
+    if staging.worldgen_pools.iter().any(duplicate) || crate::lock(&POOLS).iter().any(duplicate) {
+        return code::DUPLICATE_ID;
+    }
+    staging.worldgen_pools.push(PoolAddition {
+        pool: pool.to_owned(),
+        template: template.to_owned(),
+        weight,
+        prefer_once,
+    });
+    code::OK
+}
+
+pub fn commit(features: Vec<Feature>, pools: Vec<PoolAddition>) {
     crate::lock(&PENDING).extend(features);
+    crate::lock(&POOLS).extend(pools);
 }
 
 pub fn install() {
+    let pools = std::mem::take(&mut *crate::lock(&POOLS));
+    if let Err(error) = jigsaw::install_pool_additions(pools) {
+        tracing::error!("moddedmc: could not install native jigsaw pool additions: {error}");
+    }
     let features = std::mem::take(&mut *crate::lock(&PENDING));
     if let Err(error) = native_features::install(features) {
         tracing::error!("moddedmc: could not install native worldgen features: {error}");
@@ -182,6 +227,13 @@ unsafe extern "C" fn replace(raw: *mut c_void, pos: Pos, expected: u32, next: u3
     // SAFETY: region is an exclusive synchronous generation borrow.
     unsafe { raw.cast::<Region<'_>>().as_mut() }
         .is_some_and(|region| region.replace(vector(pos), expected, next))
+}
+
+unsafe extern "C" fn ocean_floor_height(raw: *mut c_void, x: i32, z: i32) -> i32 {
+    // SAFETY: the generation region is borrowed for the duration of the callback.
+    unsafe { raw.cast::<Region<'_>>().as_ref() }
+        .and_then(|region| region.ocean_floor_height(x, z))
+        .unwrap_or(i32::MIN)
 }
 
 unsafe extern "C" fn surface_height(raw: *mut c_void, x: i32, z: i32) -> i32 {

@@ -455,6 +455,12 @@ replays features in existing full chunks. Source geometry is deterministic;
 callbacks that inspect neighboring decoration may observe generation order or
 existing player edits. Flat and plugin-provided generators are not affected.
 
+A size-gated v1 extension adds the frozen ocean-floor height and startup
+jigsaw pool additions. Request it with `Features::require_pool_templates`.
+`Features::add_pool_template` appends a rigid legacy template supplied through
+the mod datapack. The optional preference tries matching templates ahead of
+the ordinary weighted pool until one fits in a structure start.
+
 ## Packaging
 
 A `.mmc` is a zip with
