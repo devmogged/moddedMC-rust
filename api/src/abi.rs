@@ -6902,6 +6902,10 @@ pub struct MobsV1 {
     pub cycle_current_villager_offers: unsafe extern "C" fn(EntityRef) -> bool,
     /// Sum positive biome spawn weights, optionally excluding a namespace.
     pub spawn_pool_weight: unsafe extern "C" fn(WorldRef, Pos, Str, Str) -> i64,
+    /// Native persistent anger for a neutral mob. Returns -1 for other entities.
+    pub native_angry: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Synchronize a registered tamable carrier with the mod's saved owner and sit command.
+    pub update_native_pet: unsafe extern "C" fn(EntityRef, *const [u8; 16], bool) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -7750,8 +7754,16 @@ mod mobs_layout {
             offset_of!(MobsV1, cycle_current_villager_offers) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, native_angry),
             offset_of!(MobsV1, spawn_pool_weight) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, update_native_pet),
+            offset_of!(MobsV1, native_angry) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, update_native_pet) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

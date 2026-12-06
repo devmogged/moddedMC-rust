@@ -23,6 +23,8 @@ cmd gamerule minecraft:random_tick_speed 0
 await-cmd 5 ^Test passed && execute if block 1027 185 1025 minecraft:air
 await-cmd 5 ^Test passed && execute if block 1028 185 1025 alexsmobs:crocodile_egg[eggs=2,hatch=0]
 await-cmd 5 following entity data: -[0-9]+ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:crocodile"}}},limit=1] Age
+# The closest player is mirrored into each hatchling's native owner field.
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[nbt={Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],data:{moddedmc:{mob:"alexsmobs:crocodile"}}}]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

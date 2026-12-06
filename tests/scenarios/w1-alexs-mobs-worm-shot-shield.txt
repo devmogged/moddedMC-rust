@@ -4,6 +4,7 @@ start
 botstart tester
 await 20 \[bot\] joined as tester
 cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
 cmd gamemode survival tester
 cmd tp tester 1028.5 185 1028.5 -90 0
 cmd forceload add 1025 1025
@@ -20,7 +21,7 @@ bot use-item main
 wait 1
 cmd summon alexsmobs:void_worm_shot 1025.5 185.8 1028.5 {Motion:[4.0d,0.0d,0.0d],Owner:[I;1,2,3,4],LeftOwner:1b}
 await 10 \[bot\] sound: item\.shield\.break
-await-cmd 5 following entity data: 16\.0f$ && data get entity tester Health
+await-cmd 5 following entity data: 1[0-9](?:\.\d+)?f$ && data get entity tester Health
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

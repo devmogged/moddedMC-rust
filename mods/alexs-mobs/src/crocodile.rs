@@ -112,7 +112,8 @@ pub(super) fn hatch(world: World<'_>, pos: Pos, state: u32) {
                 ..State::default()
             }
             .save(mobs, mob);
-            if owner.is_some() {
+            if let Some(owner) = owner {
+                mobs.update_native_pet(mob, owner, true);
                 mobs.tame_effect(world, mob, true);
             }
         },
@@ -564,6 +565,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         presentation.set(world, mob, pose, if s.desert { "desert" } else { "" });
     }
     s.save(mobs, mob);
+    if let Some(owner) = s.owner {
+        mobs.update_native_pet(mob, owner, s.sitting);
+    }
 }
 
 #[cfg(test)]

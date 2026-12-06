@@ -463,8 +463,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         };
         p.set(world, mob, pose, "");
     }
-    if s.save(mob) && (s.stack != previous_stack || mob.age() == Some(1)) {
-        sync_hand(mob, &s.stack);
+    if s.save(mob) {
+        if let Some(owner) = s.owner {
+            mobs.update_native_pet(mob, owner, s.rest == 2);
+        }
+        if s.stack != previous_stack || mob.age() == Some(1) {
+            sync_hand(mob, &s.stack);
+        }
     }
 }
 

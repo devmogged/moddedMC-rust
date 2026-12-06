@@ -213,6 +213,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_block_material()?;
     content::require()?.require_extension(content::WorldExtension::LocalRain)?;
     moddedmc_api::mob_ai::require()?.require_land_teleport_clear()?;
+    mobs::require()?.require_native_pet_state()?;
     content::require()?.require_extension(content::WorldExtension::BeehiveHarvest)?;
     Ok(())
 }

@@ -155,6 +155,8 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     workstation_profession,
     cycle_current_villager_offers,
     spawn_pool_weight,
+    native_angry,
+    update_native_pet,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -1225,6 +1227,51 @@ unsafe extern "C" fn pet_owner(raw: EntityRef, out: *mut [u8; 16]) -> bool {
         return false;
     };
     *out = *owner.as_bytes();
+    true
+}
+
+unsafe extern "C" fn native_angry(raw: EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous observation.
+    (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(pumpkin_core::entity::mob::Mob::as_neutral)
+        .map_or(-1, |mob| i32::from(mob.is_angry()))
+}
+
+unsafe extern "C" fn update_native_pet(
+    raw: EntityRef,
+    owner: *const [u8; 16],
+    sitting: bool,
+) -> bool {
+    // SAFETY: both the logical mob and the UUID are borrowed for the call.
+    let (Some(base), Some(owner)) = (
+        (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some()),
+        unsafe { owner.as_ref() },
+    ) else {
+        return false;
+    };
+    let Some(pet) = base
+        .get_mob()
+        .and_then(pumpkin_core::entity::mob::Mob::as_tamable)
+    else {
+        return false;
+    };
+    let owner = uuid::Uuid::from_bytes(*owner);
+    if owner.is_nil() {
+        return false;
+    }
+    if pet.get_owner() != Some(owner) {
+        pet.set_owner(Some(owner));
+    }
+    if !pet.is_tame() {
+        pet.set_tame(true);
+    }
+    if pet.is_ordered_to_sit() != sitting {
+        pet.set_ordered_to_sit(sitting);
+    }
+    if pet.is_in_sitting_pose() != sitting {
+        pet.set_in_sitting_pose(sitting);
+    }
     true
 }
 
