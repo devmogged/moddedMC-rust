@@ -28,5 +28,23 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Recruits factions"}
 client screenshot {"name":"recruits-factions-dialog"}
 client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/recruits route screen"}
+client-step 20 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Recruits editor"}
+client screen_click {"dx":-105,"dy":-71}
+client type_text {"text":"Harbor Patrol"}
+client-step 20 screen_click {"dx":-105,"dy":-49}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Patrol route"}
+client screenshot {"name":"recruits-route-terrain"}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/recruits groups screen"}
+client-step 20 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Recruits editor"}
+client close_screen
 client assert_no_render_errors
 stop

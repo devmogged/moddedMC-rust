@@ -2242,6 +2242,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     offer_mounted_use,
     teams_allow_collision,
     queue_mob_explosion,
+    mob_sound_profile: crate::mobs::mob_sound_profile,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

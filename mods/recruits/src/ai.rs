@@ -12,7 +12,9 @@ use std::{
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::World,
-    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW},
+    entities::{
+        ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
+    },
     mob_ai::{Goal, MobAi, goal_control, goal_phase},
     tick_count,
 };
@@ -423,7 +425,11 @@ fn near(a: [f64; 3], b: [f64; 3], radius: f64) -> bool {
     distance_squared(a, b) <= radius * radius
 }
 
-fn mounted_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+fn with_cavalry_mount<T>(
+    world: World<'_>,
+    mob: Entity<'_>,
+    use_mount: impl FnOnce(Entity<'_>) -> Option<T>,
+) -> Option<T> {
     ENTITIES
         .get()?
         .with_entity(world, mob.vehicle()?, |mount| {
@@ -435,8 +441,32 @@ fn mounted_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
             {
                 return None;
             }
-            mount.view().map(|view| view.position)
+            use_mount(mount)
         })?
+}
+
+fn mounted_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    with_cavalry_mount(world, mob, |mount| mount.view().map(|view| view.position))
+}
+
+fn cavalry_momentum(world: World<'_>, rider: Entity<'_>) {
+    let Some(impulse) = rider.view().map(|view| view.motion) else {
+        return;
+    };
+    if impulse == [0.; 3] || !impulse.iter().all(|axis| axis.is_finite()) {
+        return;
+    }
+    // HorsemanEntity.aiStep and NomadEntity.aiStep carry twice the rider's
+    // movement into the horse, in addition to the mount's own navigation.
+    let _ = with_cavalry_mount(world, rider, |mount| {
+        let motion = mount.view()?.motion;
+        let combined = std::array::from_fn(|axis| motion[axis] + impulse[axis] * 2.);
+        Some(mount.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: combined,
+            ..Default::default()
+        }))
+    });
 }
 
 fn navigation_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -866,6 +896,24 @@ fn main_hand_attribute(
     max: f64,
     spawn_modifier: f64,
 ) -> f64 {
+    equipped_attribute(
+        modifiers,
+        name,
+        &["hand", "mainhand"],
+        base,
+        max,
+        spawn_modifier,
+    )
+}
+
+fn equipped_attribute(
+    modifiers: &[ItemAttribute],
+    name: &str,
+    slots: &[&str],
+    base: f64,
+    max: f64,
+    spawn_modifier: f64,
+) -> f64 {
     let (mut add, mut multiply_base, mut multiply_total) = (0., spawn_modifier, 1.);
     for modifier in modifiers {
         if modifier
@@ -873,10 +921,10 @@ fn main_hand_attribute(
             .strip_prefix("minecraft:")
             .unwrap_or(&modifier.attribute)
             != name
-            || !matches!(
-                modifier.slot.as_deref(),
-                None | Some("any" | "hand" | "mainhand")
-            )
+            || modifier
+                .slot
+                .as_deref()
+                .is_some_and(|slot| slot != "any" && !slots.contains(&slot))
             || !modifier.amount.is_finite()
         {
             continue;
@@ -896,7 +944,7 @@ fn main_hand_attribute(
     }
 }
 
-fn read_main_hand_attributes(stack: &[u8]) -> Option<Vec<ItemAttribute>> {
+fn read_stack_attributes(stack: &[u8]) -> Option<Vec<ItemAttribute>> {
     let stacks = moddedmc_api::stacks::require().ok()?;
     stacks
         .require_extension(moddedmc_api::stacks::StacksExtension::Component)
@@ -909,10 +957,31 @@ fn read_main_hand_attributes(stack: &[u8]) -> Option<Vec<ItemAttribute>> {
     }
 }
 
+pub(crate) fn spare_attack_damage(stack: &[u8]) -> Option<f64> {
+    let modifiers = read_stack_attributes(stack)?;
+    Some(main_hand_attribute(
+        &modifiers,
+        "attack_damage",
+        0.,
+        2048.,
+        0.,
+    ))
+}
+
+pub(crate) fn spare_armor_attributes(stack: &[u8], slot: usize) -> Option<(f64, f64)> {
+    let slot = ["feet", "legs", "chest", "head"].get(slot.checked_sub(2)?)?;
+    let modifiers = read_stack_attributes(stack)?;
+    let slots = ["armor", *slot];
+    Some((
+        equipped_attribute(&modifiers, "armor", &slots, 0., 30., 0.),
+        equipped_attribute(&modifiers, "armor_toughness", &slots, 0., 20., 0.),
+    ))
+}
+
 fn melee_damage_and_cooldown(state: &Recruit) -> (f32, u64) {
     let base = state.class.profile().damage + state.level_bonuses().1;
     let main = state.equipment[0].as_deref();
-    let (damage, speed) = match main.and_then(read_main_hand_attributes) {
+    let (damage, speed) = match main.and_then(read_stack_attributes) {
         Some(modifiers) => (
             main_hand_attribute(
                 &modifiers,
@@ -1301,6 +1370,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             tick_face(*ai, mob);
             if (state.route.is_some() && crate::routes::retreat_if_needed(world, mob))
                 || state.aggression == Aggression::Passive
+                || crate::tactics::ignoring(world, mob, state)
                 || matches!(
                     state.mission,
                     Some(crate::special::Mission::Messenger { .. })
@@ -2208,6 +2278,11 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     let ranged_attack = state.is_ranged_weapon()
         && (mounted_nomad || distance >= crate::ranged::STOP_RANGE)
         && distance * distance < crate::ranged::ABANDON_SQUARED;
+    // The source hold toggle lets lower-priority movement return to the post
+    // while keeping attacks available to an enemy already within reach.
+    if state.hold_formation && !ranged_attack && !within_melee_reach(squared) {
+        return false;
+    }
     if !combat_allowed(state, ranged_attack) || !ranged_move_attack_allowed(state, pos, distance) {
         return false;
     }
@@ -2690,6 +2765,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if key == GUARD_TARGET && phase == goal_phase::TICK {
         tick_dismount(mob, &state);
+        if matches!(state.class, Class::Horseman | Class::Nomad) && mob.vehicle().is_some() {
+            cavalry_momentum(world, mob);
+        }
         crate::chunk_loading::refresh(world, mob, state.class, tick_count());
         if mob.flags() & ENTITY_ALIVE != 0
             && tick_count()

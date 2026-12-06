@@ -4183,6 +4183,20 @@ pub struct EffectsV1 {
     /// Durably accept a large native MOB explosion under a caller-supplied UUID.
     pub queue_mob_explosion:
         unsafe extern "C" fn(WorldRef, *const [u8; 16], Vec3, f32, bool, *const [u8; 16]) -> bool,
+    /// Stage independent sound overrides and a contextual hurt sound.
+    pub mob_sound_profile: unsafe extern "C" fn(Reg, Str, *const MobSoundProfile) -> i32,
+}
+
+/// A null pointer with zero length inherits the carrier or ordinary hurt cue.
+/// A nonnull empty key suppresses that cue. Other keys are sound resource IDs.
+#[repr(C)]
+pub struct MobSoundProfile {
+    pub ambient: Str,
+    pub hurt: Str,
+    pub death: Str,
+    pub step: Str,
+    pub blocking_hurt: Str,
+    pub voice_volume: f32,
 }
 
 #[repr(C)]
@@ -4371,7 +4385,12 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, queue_mob_explosion),
         projectile_prefix + 25 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 26 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, mob_sound_profile),
+        projectile_prefix + 26 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 27 * pointer);
+    assert_eq!(size_of::<MobSoundProfile>(), 88);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
@@ -6149,6 +6168,21 @@ pub struct AtomicGiveV4 {
         unsafe extern "C" fn(WorldRef, EntityRef, Str, *const ContentEntityEdit) -> bool,
 }
 
+/// Durable output from an exact registered mob state, optionally with an archive update.
+#[repr(C)]
+pub struct AtomicGiveV5 {
+    pub base: AtomicGiveV4,
+    pub give_mob_or_drop: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Str,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 #[test]
 fn atomic_give_v4_layout() {
     assert_eq!(std::mem::offset_of!(AtomicGiveV4, base), 0);
@@ -7368,6 +7402,21 @@ pub struct ActorRiderTransactionV1 {
     pub compare: unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, Str, Str, Str) -> bool,
 }
 
+#[repr(C)]
+pub struct ActorRiderTransactionV1Data {
+    pub base: ActorRiderTransactionV1,
+    /// Commit actor payload and named compound edits with a directly mounted mob's state.
+    pub compare_with_data: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        EntityRef,
+        *const ActorPayloadEdit,
+        *const ActorPayloadEdit,
+        *const ActorDataEdit,
+        usize,
+    ) -> bool,
+}
+
 /// Borrowed descriptor for a registered mob to publish with a journaled edit.
 #[repr(C)]
 pub struct JournaledMobSpawn {
@@ -8110,6 +8159,8 @@ pub struct MobAiV1 {
     pub random_ground_position: unsafe extern "C" fn(EntityRef, i32, i32, bool, *mut Vec3) -> bool,
     /// Attack using the current native main-hand weapon's enchantments.
     pub attack_equipped: unsafe extern "C" fn(WorldRef, EntityRef, i32, f32) -> bool,
+    /// Forget the mob's last attacker without changing its current target.
+    pub clear_retaliation: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(u8)]
@@ -8219,7 +8270,7 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
         assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 272);
+        assert_eq!(size_of::<MobAiV1>(), 280);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
@@ -8228,6 +8279,7 @@ mod mob_ai_layout {
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
         assert_eq!(offset_of!(MobAiV1, attack_equipped), 264);
+        assert_eq!(offset_of!(MobAiV1, clear_retaliation), 272);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
         assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
         assert_eq!(offset_of!(GoalDefinition, key), 16);

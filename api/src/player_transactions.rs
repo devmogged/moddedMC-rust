@@ -913,6 +913,56 @@ impl DurableOverflowGive {
 #[derive(Clone, Copy)]
 pub struct DurableBlockOverflowGive(&'static abi::AtomicGiveV4);
 
+#[derive(Clone, Copy)]
+pub struct DurableMobOverflowGive(&'static abi::AtomicGiveV5);
+
+pub fn require_durable_mob_overflow_give() -> Result<DurableMobOverflowGive, InterfaceUnavailable> {
+    // SAFETY: this is the published atomic-give v5 table.
+    unsafe { crate::require_interface(abi::ATOMIC_GIVE, 5) }.map(DurableMobOverflowGive)
+}
+
+impl DurableMobOverflowGive {
+    /// Give the complete stack or durably drop overflow and change the loaded
+    /// mob and optional archive in the same recovery decision. A missing stack
+    /// commits only the mob and archive. Use outside staged hand callbacks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn give(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        mob: Entity<'_>,
+        uuid: [u8; 16],
+        stack: Option<&[u8]>,
+        state: crate::native_entity::PayloadEdit<'_>,
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+    ) -> bool {
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(state.expected),
+            replacement: abi::Str::new(state.replacement),
+        };
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: edit.expected.map_or(abi::Str::EMPTY, abi::Str::new),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        // SAFETY: descriptors and all handles are borrowed for this call.
+        unsafe {
+            (self.0.give_mob_or_drop)(
+                world.raw(),
+                player.raw(),
+                stack.map_or(abi::Str::EMPTY, abi::Str::new),
+                mob.raw(),
+                &raw const uuid,
+                &raw const payload,
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
+
 pub fn require_durable_block_overflow_give()
 -> Result<DurableBlockOverflowGive, InterfaceUnavailable> {
     // SAFETY: the complete v4 table is required.

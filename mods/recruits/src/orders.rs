@@ -168,7 +168,7 @@ pub(crate) fn apply(state: &mut Recruit, target: TargetOrder, at: [f64; 3]) {
     state.order = target.order();
     state.anchor = at;
     state.route = None;
-    state.formation = None;
+    state.clear_formation();
     state.move_target = None;
     state.target_order = Some(target);
 }
@@ -364,7 +364,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                             if matches!(directive, TargetOrder::Mount(..)) {
                                 crate::ai::cancel_dismount(mob.id());
                             }
-                            let _ = ai_api.set_target(world, mob, None);
+                            crate::units::clear_movement_target(world, mob);
                             ai_api.stop(mob);
                             true
                         })

@@ -543,7 +543,9 @@ pub(crate) fn reequip_spare(state: &mut Recruit, slot: usize) -> bool {
         return false;
     };
     if count == 1 {
-        state.spare_equipment.remove(index);
+        if crate::inventory::take_supply_stack(state, index).is_none() {
+            return false;
+        }
     } else {
         let Some(left) = crate::model::with_stack_count(item, count - 1) else {
             return false;
@@ -574,8 +576,10 @@ fn preferred_spare(slot: usize, candidate: &[u8], current: &[u8]) -> bool {
             .unwrap_or(0)
     };
     if slot >= 2 {
-        let next_stats = crate::model::armor_piece(&next, slot);
-        let old_stats = crate::model::armor_piece(&old, slot);
+        let next_stats = ai::spare_armor_attributes(candidate, slot)
+            .unwrap_or_else(|| crate::model::armor_piece(&next, slot));
+        let old_stats = ai::spare_armor_attributes(current, slot)
+            .unwrap_or_else(|| crate::model::armor_piece(&old, slot));
         if next_stats != old_stats {
             return next_stats > old_stats;
         }
@@ -588,8 +592,10 @@ fn preferred_spare(slot: usize, candidate: &[u8], current: &[u8]) -> bool {
             return true;
         }
         if (next_sword && (old_sword || old_axe)) || (next_axe && old_axe) {
-            let next_damage = Recruit::weapon_damage_for(&next);
-            let old_damage = Recruit::weapon_damage_for(&old);
+            let next_damage = ai::spare_attack_damage(candidate)
+                .unwrap_or_else(|| f64::from(Recruit::weapon_damage_for(&next)));
+            let old_damage = ai::spare_attack_damage(current)
+                .unwrap_or_else(|| f64::from(Recruit::weapon_damage_for(&old)));
             if next_damage != old_damage {
                 return next_damage > old_damage;
             }
@@ -1796,7 +1802,7 @@ pub(crate) fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3]
         upkeep.finish_visit();
     }
     recruit.route = None;
-    recruit.formation = None;
+    recruit.clear_formation();
     recruit.target_order = None;
     if order == recruit.order && order != Order::HoldHere {
         return;
@@ -1818,7 +1824,7 @@ pub(crate) fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
         upkeep.finish_visit();
     }
     recruit.route = None;
-    recruit.formation = None;
+    recruit.clear_formation();
     recruit.target_order = None;
     // The explicit destination uses Java follow state 3, not state 2
     // (which captures the recruit's own current position).
@@ -1890,6 +1896,7 @@ pub(crate) fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recrui
 pub(crate) fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
     if let Some(ai) = MOB_AI.get() {
         let _ = ai.set_target(world, mob, None);
+        let _ = ai.clear_retaliation(mob);
     }
 }
 
@@ -2230,7 +2237,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 return UseResult::Success;
             }
             state.route = None;
-            state.formation = None;
+            state.clear_formation();
             state.target_order = None;
             state.order = Order::Return;
             state.move_target = None;
@@ -2251,7 +2258,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 return UseResult::Success;
             }
             state.route = None;
-            state.formation = None;
+            state.clear_formation();
             state.target_order = None;
             state.anchor = at;
             state.order = Order::HoldHere;
@@ -2656,8 +2663,10 @@ pub(crate) fn set_formation_post(
     anchor: [f64; 3],
     follow: bool,
     index: Option<u16>,
+    hold: bool,
 ) {
     if follow {
+        state.clear_formation();
         state.route = None;
         state.move_target = None;
         state.order = Order::Follow;
@@ -2665,6 +2674,7 @@ pub(crate) fn set_formation_post(
         state.target_order = None;
     } else {
         set_hold_post(state, anchor);
+        state.hold_formation = hold;
     }
     if index.is_some() {
         state.formation_index = index;
@@ -2851,6 +2861,7 @@ pub(crate) fn formation_command(
                     follow,
                     index: remembers.then(|| u16::try_from(index).ok()).flatten(),
                     face: (mode == FormationMode::Face).then_some(view.yaw),
+                    hold: mode == FormationMode::Hold,
                 };
                 let Some(id) = id else {
                     deferred.push((uuid, order));

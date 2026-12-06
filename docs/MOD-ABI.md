@@ -135,7 +135,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
-| `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
+| `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
 | [moddedmc:block_entity_presentation](#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
@@ -166,7 +166,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:dimension_travel` | v1, v2, v3, v4, v5 | `journaled_dimension` |
 | [moddedmc:dispense_mobs](#dispenser-mob-publication-moddedmcdispense_mobs-v1) | v1 | `register` |
 | `moddedmc:displays` | v1 | `spawn_item`, `update`, `set_item`, `remove` |
-| `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles`, `block_explosion`, `enable_full_hunger_food_use`, `natural_regeneration`, `set_food_exhaustion`, `boat_acceleration`, `mounted_view`, `play_block_break_sound`, `status_effect_in_tag`, `private_custom_particle`, `offer_mounted_use`, `teams_allow_collision`, `queue_mob_explosion` |
+| `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles`, `block_explosion`, `enable_full_hunger_food_use`, `natural_regeneration`, `set_food_exhaustion`, `boat_acceleration`, `mounted_view`, `play_block_break_sound`, `status_effect_in_tag`, `private_custom_particle`, `offer_mounted_use`, `teams_allow_collision`, `queue_mob_explosion`, `mob_sound_profile` |
 | `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support`, `add_enchantment_tag_rule`, `apply_tagged` |
 | [moddedmc:energy_world](#world-energy-plans-moddedmcenergy_world-v1) | v1 | `plan` |
 | `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner`, `is_pickable`, `player_permission_level`, `player_is_listed_operator`, `player_has_named_permission`, `entity_vertical_collision`, `trace_motion`, `seat_occupant`, `controlling_passenger`, `is_animal`, `is_enemy`, `is_crouching`, `world_random_int`, `combat_random_int`, `combat_random_float`, `combat_random_gaussian`, `dominant_arm`, `is_equine`, `equine_control`, `notify_arrow_hit`, `is_simulated_player`, `launch_from_vehicle` |
@@ -200,7 +200,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -877,6 +877,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `enable_full_hunger_food_use(reg, id)`, `natural_regeneration(entity)`, `set_food_exhaustion(entity, exhaustion)` | Appended after `block_explosion`. An effect registered by the current mod can opt its players into the native food-use check at full hunger, including on the companion. Read the player's natural-regeneration gamerule and set finite, nonnegative exhaustion without emitting an exhaustion event. SDK: `Effects::require_food_effects()`. |
 | | `emit_game_event(world, event, position, source)` | Append at offset 256; table size 264. Dispatch a vanilla game event through native listeners and plugin cancellation, with a loaded source entity ID in the same world or -1 for no source. False for unknown event, nonfinite position, invalid world or missing source. True means dispatch was requested, not that a listener accepted it. SDK: `Effects::require_game_events()`, `Effects::emit_game_event`, or `World::emit_game_event(event_id, pos, source)` using the same ABI field (no new table entries). The SDK position is `[f64; 3]` and source is `Option<i32>`. |
 | | `mob_sounds(reg, kind, ambient, hurt, death, step)` | Append at offset 264; table size 272. During registration, replace the four native sounds of a mob staged by the same mod with namespaced vanilla or resource-pack sound keys. An empty key suppresses that sound; omitting registration leaves carrier behavior unchanged. Native timing and the entity's silent flag still apply, including after reload. SDK: `Effects::require_mob_sounds()`, `mob_sounds`. |
+| | `mob_sound_profile(reg, kind, profile)` | Append after `play_block_break_sound`. Nullable keys inherit native sound (or the ordinary hurt cue for `blocking_hurt`). An explicit empty key mutes that event. A finite nonnegative voice volume applies to replaced ambient, hurt and death cues. Step replacements keep native step volume. SDK: `Effects::require_mob_sound_profile()` and `MobSoundProfile`. |
 | | `play_player_sound(player, position, sound, source, volume, pitch)` | Append at offset 272; table size 280. Queue a native positional sound packet only for the borrowed player, including resource-pack sound IDs. Reject invalid category, nonfinite position/volume/pitch or a nonplayer. SDK: `Effects::require_player_sound()` and `play_player_sound`. |
 | | `mob_explosion(world, position, power, fire, source)` / `teams_allow_damage(world, owner, target)` | Append at offsets 280/288; table size 296. Run a native mob explosion using resistance, exposure, knockback, mob-griefing and drop-decay rules. Power must be finite and in [0,1453]; center must be loaded; source is a loaded entity ID or -1. Zero power emits the native event. Powers above 64 join a bounded per-world queue for ray tracing, entity effects, block changes and fire. A full queue rejects the request for retry. True means accepted, subject to native cancellation. The queued blast is loaded-world work and does not survive server restart. Team admission uses authoritative native scoreboard names and friendly-fire options; missing entities fail closed. SDK: `Effects::require_mob_explosion()`. |
 | | `projectile_left_owner(world, owner, min, max)` / `projectile_can_hit(world, owner, target, left_owner)` | Append at offsets 296/304; size 312. The first checks a caller-expanded swept AABB against the native owner's vehicle and passenger tree; persist a true result. The second checks native projectile target eligibility and same-vehicle exclusion until clearance. Missing target fails closed; absent owner is allowed. SDK: `Effects::require_projectile_owner()`. |
@@ -4418,6 +4419,13 @@ A real block contact can embed the arrow and return it to native simulation
 with survival pickup enabled. Border and entity contacts leave it controlled.
 The mod stops driving or discarding an arrow after an embedded result.
 
+The optional typed operations spawn a leased native arrow from the exact
+ammunition and firing weapon and apply its post-hit effects after the mod
+accepts damage. The damage entry at byte 32 (table size 40 on x64) computes
+native enchantment damage from the retained weapon before contact multipliers.
+Use the SDK's `arrow_recovery::require_typed()` and
+`arrow_recovery::require_damage()` to check availability.
+
 ## Arrow ammunition (`moddedmc:arrow_ammo` v1)
 
 `bind(reg, item, velocity_multiplier, water_inertia, after_hurt)` makes an item
@@ -7090,11 +7098,34 @@ optional second root must match a complete villager snapshot.
 ### Native actor rider transactions (`moddedmc:actor_rider_transaction` v1)
 
 `native_entity::require_rider_transaction` compares a native actor payload
-and the opaque state of its sole directly mounted registered mob. Both state
+and the opaque state of a directly mounted registered mob. Both state
 changes share the journal entry for the actor's persisted root. The exact
-passenger UUID, position, carrier and topology are preserved. A stale payload,
-missing passenger, nested passenger tree or an unavailable checkpoint rejects
-the transaction. Callers plan both replacements and own resource accounting.
+passenger UUID, position, carrier and topology are preserved. Other occupants
+remain in the same root. A stale payload, missing or duplicate passenger, an
+edited passenger carrying its own passengers, or an unavailable checkpoint
+rejects the transaction.
+
+`native_entity::require_rider_data_transaction` additionally checks for the
+appended `compare_with_data` entry. It takes an optional actor payload edit,
+one required rider payload edit and up to 32 exact actor compound edits.
+Namespaced compound keys use the same rules as actor transactions. The actor
+must supply a payload edit or at least one compound edit. All participants
+use the same root checkpoint and callers own resource accounting.
+
+`moddedmc:atomic_give` v5 appends `give_mob_or_drop` after the full v4
+prefix. It accepts the exact registered mob UUID and state preimage, an
+optional complete stack and optional registered archive edit. The loaded mob
+state, inventory credit, owned overflow and archive share one durable
+decision. An empty stack supplies no inventory credit. Use this outside
+staged hand interactions and recheck the mod's authorization immediately
+before the call.
+
+Small Ships publishes `smallships:supply` v1 on hosts with that operation.
+It exposes the hull's damage, speed and cannonball storage status. An admitted
+NPC helm can request a repair or deposit a component-preserving cannonball
+stack in the first empty cargo slot. The provider settles the hull or cargo
+image with the caller's exact rider debit. Invoke settlement outside an
+entity tick so the checkpoint can acquire both mutation guards.
 
 ### Create package unpacking
 
@@ -7168,6 +7199,17 @@ The SDK returns None when the host omits this operation.
 Small Ships publishes `smallships:operator` v1 for hull identity, heading,
 sail state and sail requests from the current helm. The SDK also maps hull
 identity to the Small Ships mount IDs used by Recruits.
+## Equipped mob attacks
+
+moddedmc:mob_ai v1 appends attack_equipped at byte 264 (table size 272
+for the prefix on x64). It takes the same world, attacker, target and base amount as
+attack, applies native main-hand weapon damage and post-hit enchantments,
+and reports whether damage was accepted. The mod still owns weapon wear.
+The SDK returns None when the host omits this operation. The next entry at byte
+272 is `clear_retaliation(mob)`. It clears the living mob's native last-attacker
+reference while leaving its current target for the caller to handle.
+
+## Small Ships broadside service
 
 Small Ships publishes the optional `smallships:broadside` v1 service for
 NPC helms. Its C table has a leading byte size followed by

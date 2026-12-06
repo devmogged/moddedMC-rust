@@ -126,6 +126,7 @@ fn periodic(world: World<'_>, mob: Entity<'_>, state: Recruit) -> bool {
     upkeep::advance(world, mob);
     if resupply {
         crate::routes::tick_resupply(world, mob);
+        crate::routes::tick_tactics(world, mob);
     }
     if mission && let Some(current) = ai::state(mob) {
         crate::special::tick(world, mob, current);

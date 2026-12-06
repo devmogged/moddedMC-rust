@@ -43,6 +43,7 @@ final class StandalonePackScreen extends Screen {
     private String token, tab, selected = "";
     private JsonObject state;
     private List<PlotPoint> plotPoints = List.of();
+    private PlotTerrain terrain;
     private int left, top, page, ticks;
     private boolean waiting;
     private EditBox input;
@@ -77,7 +78,9 @@ final class StandalonePackScreen extends Screen {
         this.token = token;
         this.state = state;
         if (layout.plot() != null) {
-            plotPoints = projectPlot(state.get(layout.plot().field()), layout.plot());
+            var plot = layout.plot();
+            terrain = plot.terrainField() == null ? null : PlotTerrain.parse(state.get(plot.terrainField()));
+            plotPoints = projectPlot(state.get(plot.field()), plot, terrain);
         }
         waiting = false;
         ticks = 0;
@@ -571,7 +574,41 @@ final class StandalonePackScreen extends Screen {
 
     record PlotPoint(int x, int y) {}
 
+    record PlotTerrain(int x, int z, int step, int columns, int rows, int[] colors) {
+        static PlotTerrain parse(JsonElement value) {
+            if (!(value instanceof JsonArray data) || data.size() != 6
+                    || !(data.get(5) instanceof JsonArray palette)) return null;
+            try {
+                int step = data.get(2).getAsInt(), columns = data.get(3).getAsInt(), rows = data.get(4).getAsInt();
+                if (step < 1 || step > 6_000_000 || columns < 1 || columns > 64
+                        || rows < 1 || rows > 64 || palette.size() != columns * rows) return null;
+                Integer x = plotCoordinate(data.get(0)), z = plotCoordinate(data.get(1));
+                if (x == null || z == null) return null;
+                int[] colors = new int[palette.size()];
+                for (int i = 0; i < colors.length; i++) colors[i] = palette.get(i).getAsInt();
+                return new PlotTerrain(x, z, step, columns, rows, colors);
+            } catch (RuntimeException ignored) {
+                return null;
+            }
+        }
+
+        PlotPoint project(int worldX, int worldZ, StandaloneLayout.Plot plot) {
+            return new PlotPoint((int) Math.round((worldX - x + 0.5) * plot.width() / (columns * step)),
+                    (int) Math.round((worldZ - z + 0.5) * plot.height() / (rows * step)));
+        }
+
+        String coordinates(double px, double py, StandaloneLayout.Plot plot) {
+            int worldX = x + (int) Math.floor(px / plot.width() * columns * step);
+            int worldZ = z + (int) Math.floor(py / plot.height() * rows * step);
+            return worldX + " " + worldZ;
+        }
+    }
+
     static List<PlotPoint> projectPlot(JsonElement value, StandaloneLayout.Plot plot) {
+        return projectPlot(value, plot, null);
+    }
+
+    private static List<PlotPoint> projectPlot(JsonElement value, StandaloneLayout.Plot plot, PlotTerrain terrain) {
         if (!(value instanceof JsonArray points) || points.isEmpty() || points.size() > 512) return List.of();
         var source = new ArrayList<PlotPoint>(points.size());
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
@@ -580,12 +617,13 @@ final class StandalonePackScreen extends Screen {
             if (!(element instanceof JsonArray pair) || pair.size() != 2) return List.of();
             Integer x = plotCoordinate(pair.get(0)), y = plotCoordinate(pair.get(1));
             if (x == null || y == null) return List.of();
-            source.add(new PlotPoint(x, y));
+            source.add(terrain == null ? new PlotPoint(x, y) : terrain.project(x, y, plot));
             minX = Math.min(minX, x);
             maxX = Math.max(maxX, x);
             minY = Math.min(minY, y);
             maxY = Math.max(maxY, y);
         }
+        if (terrain != null) return source;
         double scale = Math.min((plot.width() - 12.0) / Math.max(1, maxX - minX),
                 (plot.height() - 12.0) / Math.max(1, maxY - minY));
         double centerX = (minX + maxX) * 0.5, centerY = (minY + maxY) * 0.5;
@@ -612,11 +650,22 @@ final class StandalonePackScreen extends Screen {
     private void extractPlot(GuiGraphicsExtractor graphics, StandaloneLayout.Plot plot) {
         int x = left + plot.x(), y = top + plot.y();
         graphics.fill(x, y, x + plot.width(), y + plot.height(), 0xff263331);
-        for (int grid = 16; grid < plot.width(); grid += 16) {
-            graphics.fill(x + grid, y, x + grid + 1, y + plot.height(), 0xff374744);
-        }
-        for (int grid = 16; grid < plot.height(); grid += 16) {
-            graphics.fill(x, y + grid, x + plot.width(), y + grid + 1, 0xff374744);
+        if (terrain != null) {
+            for (int row = 0; row < terrain.rows(); row++) {
+                for (int col = 0; col < terrain.columns(); col++) {
+                    int color = terrain.colors()[row * terrain.columns() + col];
+                    if (color == 0) continue;
+                    graphics.fill(x + col * plot.width() / terrain.columns(), y + row * plot.height() / terrain.rows(),
+                            x + (col + 1) * plot.width() / terrain.columns(), y + (row + 1) * plot.height() / terrain.rows(), color);
+                }
+            }
+        } else {
+            for (int grid = 16; grid < plot.width(); grid += 16) {
+                graphics.fill(x + grid, y, x + grid + 1, y + plot.height(), 0xff374744);
+            }
+            for (int grid = 16; grid < plot.height(); grid += 16) {
+                graphics.fill(x, y + grid, x + plot.width(), y + grid + 1, 0xff374744);
+            }
         }
         var pose = graphics.pose();
         for (int i = 1; i < plotPoints.size(); i++) {
@@ -821,6 +870,13 @@ final class StandalonePackScreen extends Screen {
             return super.mouseClicked(event, doubleClick);
         }
         double x = event.x() - left, y = event.y() - top;
+        var plot = layout.plot();
+        if (terrain != null && plot != null && input != null && input.isVisible()
+                && hit(x, y, plot.x(), plot.y(), plot.width(), plot.height())) {
+            input.setValue(terrain.coordinates(x - plot.x(), y - plot.y(), plot));
+            setFocused(input);
+            return true;
+        }
         for (var t : layout.tabs()) if (hit(x, y, t.x(), t.y(), t.width(), t.height())) {
             tab = t.key();
             page = 0;

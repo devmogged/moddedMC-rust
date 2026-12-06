@@ -5,8 +5,8 @@ use moddedmc_api::{
     abi::{PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
-    native_entity,
-    services::ship_operator::{self, Vessel},
+    native_entity::{self, PayloadEdit},
+    services::ship_operator::{self, SupplyStatus, Vessel},
 };
 
 use crate::{
@@ -31,6 +31,71 @@ pub(crate) fn vessel(actor: Entity<'_>) -> Option<Vessel> {
 
 pub(crate) fn mounted(world: World<'_>, rider: Entity<'_>, state: &Recruit) -> bool {
     with_helm(world, rider, state, |_, _| ()).is_some()
+}
+
+pub(crate) fn supply_station(
+    world: World<'_>,
+    rider: Entity<'_>,
+    state: &Recruit,
+) -> Option<([u8; 16], SupplyStatus)> {
+    let mobs = MOBS.get()?;
+    with_helm(world, rider, state, |ship, _| {
+        Some((mobs.uuid(ship)?, ship_operator::supply_status(ship)?))
+    })?
+}
+
+// None means the helm or its checkpoint provider is unavailable. True means
+// another supply pass is needed, including when the durable compare must retry.
+pub(crate) fn resupply(world: World<'_>, rider: Entity<'_>, state: &Recruit) -> Option<bool> {
+    let mobs = MOBS.get()?;
+    with_helm(world, rider, state, |ship, _| {
+        let status = ship_operator::supply_status(ship)?;
+        let expected = mobs.state(rider)?;
+        let current = Recruit::decode(&expected)?;
+        if current != *state {
+            return Some(true);
+        }
+        let apply = |next: &Recruit, cargo| {
+            ship_operator::supply(
+                world,
+                ship,
+                rider,
+                cargo,
+                PayloadEdit {
+                    expected: &expected,
+                    replacement: &next.encode(),
+                },
+            )
+        };
+        if status.hull_damage > 10. {
+            let mut next = current.clone();
+            if let Ok(stacks) = moddedmc_api::stacks::require()
+                && crate::inventory::spend_supply(&mut next, |stack| {
+                    crate::model::item_id(stack).as_deref() == Some("minecraft:iron_nugget")
+                })
+                .is_some()
+                && crate::inventory::spend_supply(&mut next, |stack| {
+                    stacks.in_tag(stack, "minecraft:planks") == Some(true)
+                })
+                .is_some()
+            {
+                let _ = apply(&next, None);
+                return Some(true);
+            }
+        }
+        if status.cannon_balls < 128 && status.cargo_space {
+            let mut next = current;
+            if let Some(index) = next.spare_equipment.iter().position(|stack| {
+                crate::model::item_id(stack).as_deref() == Some("smallships:cannon_ball")
+                    && crate::model::stack_count(stack).is_some_and(|count| count <= 64)
+            }) {
+                let ammunition = crate::inventory::take_supply_stack(&mut next, index)?;
+                let _ = apply(&next, Some(&ammunition));
+                return Some(true);
+            }
+        }
+        Some(false)
+    })?
 }
 
 fn with_helm<T>(
@@ -60,8 +125,20 @@ pub(crate) fn tick(world: World<'_>, rider: Entity<'_>, state: &Recruit) {
         let Some(origin) = actor.view().map(|view| view.position) else {
             return;
         };
-        let target = naval_target(world, rider, state, actor, origin);
-        let (keys, sails) = if let Some(yaw) = ai::face_yaw(rider.id()) {
+        let supplying = state
+            .route
+            .as_ref()
+            .is_some_and(crate::routes::ActiveRoute::resupplying);
+        let order = state
+            .route
+            .as_ref()
+            .and_then(|_| crate::tactics::leader_order(world, rider, state));
+        let target = (!supplying && !order.is_some_and(|order| order.ignore))
+            .then(|| naval_target(world, rider, state, actor, origin))
+            .flatten();
+        let (keys, sails) = if supplying {
+            (0, 0)
+        } else if let Some(yaw) = ai::face_yaw(rider.id()) {
             (turn(vessel.yaw, yaw), 0)
         } else if let Some((bearing, _)) = target
             .filter(|target| distance(origin, *target) <= 4500_f64.sqrt())
@@ -88,6 +165,8 @@ pub(crate) fn tick(world: World<'_>, rider: Entity<'_>, state: &Recruit) {
                 );
             }
             (turn(vessel.yaw, heading), 0)
+        } else if order.is_some_and(|order| !order.patrol) {
+            (0, 0)
         } else if let Some(target) = destination(world, rider, state, origin).or_else(|| {
             (state.order == Order::Wander && state.move_target.is_none())
                 .then_some(target)

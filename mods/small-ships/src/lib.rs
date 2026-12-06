@@ -334,6 +334,13 @@ impl Mod for SmallShips {
             registry,
             cannon_controls::request_npc_broadside,
         )?;
+        if native_entity::require_rider_data_transaction().is_ok() {
+            moddedmc_api::services::ship_operator::publish_supply(
+                registry,
+                npc_helm::supply_status,
+                npc_helm::supply,
+            )?;
+        }
         api.actors.on_damage(registry, damage::native_hit)?;
         api.interaction.on_use_actor(registry, shields::use_actor)?;
         visuals::register(api.items, registry)?;

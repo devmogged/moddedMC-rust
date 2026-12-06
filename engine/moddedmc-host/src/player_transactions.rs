@@ -1885,6 +1885,25 @@ pub static ATOMIC_GIVE_V4: abi::AtomicGiveV4 = abi::AtomicGiveV4 {
     give_block_or_drop,
 };
 
+pub static ATOMIC_GIVE_V5: abi::AtomicGiveV5 = abi::AtomicGiveV5 {
+    base: abi::AtomicGiveV4 {
+        base: abi::AtomicGiveV3 {
+            base: abi::AtomicGiveV2 {
+                base: abi::AtomicGiveV1 {
+                    size: size_of::<abi::AtomicGiveV5>(),
+                    give: atomic_give,
+                },
+                give_archive: atomic_give_archive,
+                give_actor: atomic_give_actor,
+            },
+            give_archive_or_drop,
+            give_actor_or_drop,
+        },
+        give_block_or_drop,
+    },
+    give_mob_or_drop,
+};
+
 pub static ACTOR_TRANSACTIONS: abi::ActorTransactionV1 = abi::ActorTransactionV1 {
     size: size_of::<abi::ActorTransactionV1>(),
     compare: compare_actor,
@@ -3856,6 +3875,84 @@ unsafe fn durable_give_actor(
     sync_give(player, result)
 }
 
+unsafe extern "C" fn give_mob_or_drop(
+    raw: WorldRef,
+    player: EntityRef,
+    source: Str,
+    mob: EntityRef,
+    uuid: *const [u8; 16],
+    state: *const abi::ActorPayloadEdit,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the handles and descriptors remain borrowed for the call.
+    let (Some(world), Some(player), Some(mob), Some(uuid), Some(state)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(player).and_then(EntityBase::get_player),
+            crate::content::entity(mob),
+            uuid.as_ref(),
+            state.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let actor = mob.get_entity();
+    let (Some(kind), Some(living), Some(before), Some(after), Some(stack), Some(server)) = (
+        crate::mobs::registered_kind(mob),
+        mob.get_living_entity(),
+        payload_tag(state.expected),
+        payload_tag(state.replacement),
+        parse_stack(source),
+        world.server.upgrade(),
+    ) else {
+        return false;
+    };
+    if actor.entity_uuid.as_bytes() != uuid
+        || before == after
+        || !std::ptr::eq(world, player.world().as_ref())
+        || player.get_entity().is_removed()
+        || crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: a non-null archive descriptor is borrowed for this call.
+    let archive = match unsafe { archive.as_ref() } {
+        Some(edit) => match crate::block_output::archive_edit(edit) {
+            Some(edit) => Some(edit),
+            None => return false,
+        },
+        None => None,
+    };
+    let guard = managed_mob::Admission::new(kind, living, actor.pos.load());
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let (edits, mut publications) = if stack.is_empty() {
+                (Vec::new(), Vec::new())
+            } else {
+                let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+                plan_give(world, player, &image, &stack, true)?
+            };
+            publications.extend(archive);
+            durable_actor_compare(
+                world,
+                actor,
+                PayloadKind::ManagedMob(guard),
+                Some(player),
+                &edits,
+                Some((before, after)),
+                Vec::new(),
+                Some(save),
+                None,
+                None,
+                publications,
+            )?;
+            Some(edits)
+        });
+    sync_give(player, result)
+}
+
 unsafe extern "C" fn give_block_or_drop(
     raw: WorldRef,
     player: EntityRef,
@@ -4309,10 +4406,14 @@ struct RiderEdit<'a> {
     state: (NbtTag, NbtTag),
 }
 
-pub static ACTOR_RIDER_TRANSACTION: abi::ActorRiderTransactionV1 = abi::ActorRiderTransactionV1 {
-    size: size_of::<abi::ActorRiderTransactionV1>(),
-    compare: compare_actor_rider,
-};
+pub static ACTOR_RIDER_TRANSACTION: abi::ActorRiderTransactionV1Data =
+    abi::ActorRiderTransactionV1Data {
+        base: abi::ActorRiderTransactionV1 {
+            size: size_of::<abi::ActorRiderTransactionV1Data>(),
+            compare: compare_actor_rider,
+        },
+        compare_with_data: compare_actor_rider_with_data,
+    };
 
 unsafe extern "C" fn compare_actor_rider(
     world: WorldRef,
@@ -4323,6 +4424,40 @@ unsafe extern "C" fn compare_actor_rider(
     expected_rider: Str,
     next_rider: Str,
 ) -> bool {
+    let actor_data = abi::ActorPayloadEdit {
+        expected: expected_actor,
+        replacement: next_actor,
+    };
+    let rider_data = abi::ActorPayloadEdit {
+        expected: expected_rider,
+        replacement: next_rider,
+    };
+    // SAFETY: the legacy descriptor bytes are borrowed by the caller.
+    unsafe {
+        compare_actor_rider_with_data(
+            world,
+            actor,
+            rider,
+            &raw const actor_data,
+            &raw const rider_data,
+            std::ptr::null(),
+            0,
+        )
+    }
+}
+
+unsafe extern "C" fn compare_actor_rider_with_data(
+    world: WorldRef,
+    actor: EntityRef,
+    rider: EntityRef,
+    actor_data: *const abi::ActorPayloadEdit,
+    rider_data: *const abi::ActorPayloadEdit,
+    data: *const abi::ActorDataEdit,
+    count: usize,
+) -> bool {
+    if count > 32 || (count != 0 && data.is_null()) || (actor_data.is_null() && count == 0) {
+        return false;
+    }
     // SAFETY: the handles remain borrowed through the synchronous call.
     let (Some(world), Some(actor), Some(rider)) = (unsafe {
         (
@@ -4333,16 +4468,39 @@ unsafe extern "C" fn compare_actor_rider(
     }) else {
         return false;
     };
-    let (Some(actor_before), Some(actor_after), Some(rider_before), Some(rider_after)) = (
-        payload_tag(expected_actor),
-        payload_tag(next_actor),
-        payload_tag(expected_rider),
-        payload_tag(next_rider),
+    let borrowed = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: this non-null array is borrowed from the caller.
+        unsafe { std::slice::from_raw_parts(data, count) }
+    };
+    // SAFETY: payload descriptors are borrowed from the caller.
+    let (actor_data, Some(rider_data)) = (unsafe { (actor_data.as_ref(), rider_data.as_ref()) })
+    else {
+        return false;
+    };
+    let (Some(edits), Some(rider_before), Some(rider_after)) = (
+        parse_data(borrowed),
+        payload_tag(rider_data.expected),
+        payload_tag(rider_data.replacement),
     ) else {
         return false;
     };
-    if actor_before == actor_after
-        || rider_before == rider_after
+    let payload = if let Some(payload) = actor_data {
+        let (Some(before), Some(after)) = (
+            payload_tag(payload.expected),
+            payload_tag(payload.replacement),
+        ) else {
+            return false;
+        };
+        if before == after && edits.is_empty() {
+            return false;
+        }
+        Some((before, after))
+    } else {
+        None
+    };
+    if rider_before == rider_after
         || crate::mobs::registered_kind(rider).is_none()
         || saved_data::external_checkpoint().is_some()
     {
@@ -4358,8 +4516,8 @@ unsafe extern "C" fn compare_actor_rider(
         PayloadKind::ActorRider(&edit),
         None,
         &[],
-        Some((actor_before, actor_after)),
-        Vec::new(),
+        payload,
+        edits,
         None,
         None,
         None,
@@ -4453,10 +4611,14 @@ fn mounted_record_after(
     let Some(NbtTag::List(passengers)) = after.child_tags.get_mut("Passengers") else {
         return None;
     };
-    let [NbtTag::Compound(passenger)] = passengers.as_mut_slice() else {
-        return None;
-    };
-    if passenger.get_uuid("UUID") != Some(rider.0)
+    let mut matching = passengers.iter_mut().filter_map(|tag| match tag {
+        NbtTag::Compound(passenger) if passenger.get_uuid("UUID") == Some(rider.0) => {
+            Some(passenger)
+        }
+        _ => None,
+    });
+    let passenger = matching.next()?;
+    if matching.next().is_some()
         || passenger.get_compound("data") != Some(rider.1)
         || passenger
             .get_list("Passengers")

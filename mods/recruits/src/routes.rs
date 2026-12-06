@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     ENTITIES, MOB_AI, MOBS, ai,
     model::{Class, Order, Recruit},
+    tactics::{self, EnemyAction},
 };
 
 const FIRST: u64 = 1200;
@@ -23,6 +24,7 @@ const MAX_ROUTES: usize = 32;
 const MAX_ARMY_MEMBERS: usize = 512;
 const SHARE_POINTS: usize = 3;
 const MAP_ACTION: &str = "recruits:route_map/";
+const ROUTE_LIBRARY: &str = "recruits:route_library/";
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static EDIT: Mutex<()> = Mutex::new(());
@@ -46,6 +48,10 @@ pub(crate) struct ActiveRoute {
 }
 
 impl ActiveRoute {
+    pub(crate) fn resupplying(&self) -> bool {
+        self.resupplying
+    }
+
     fn new(points: Vec<Waypoint>, at: [f64; 3]) -> Option<Self> {
         if points.len() > MAX_POINTS || !points.iter().all(valid_point) {
             return None;
@@ -225,7 +231,7 @@ fn member_matches(
 ) -> bool {
     actual == Some(expected)
         && selection.matches(state, owner)
-        && state.class != Class::PatrolLeader
+        && !matches!(state.class, Class::PatrolLeader | Class::Captain)
         && state.route.is_none()
         && !crate::special::delivering(state)
 }
@@ -246,8 +252,8 @@ pub(crate) fn companion_leader(
             && mobs.uuid(entity) == Some(leader)
             && state.owner == Some(owner)
             && state.ownership_epoch == epoch
-            && state.class == Class::PatrolLeader)
-            .then_some(state)
+            && matches!(state.class, Class::PatrolLeader | Class::Captain))
+        .then_some(state)
     })?
 }
 
@@ -330,12 +336,16 @@ fn set_companion_order(member: &mut Recruit, leader: Id, epoch: u64, leader_stat
     if member.upkeep.as_ref().is_some_and(|upkeep| upkeep.forced) {
         member.order = Order::Wander;
         member.target_order = None;
-    } else {
+    } else if !matches!(
+        member.target_order,
+        Some(crate::orders::TargetOrder::Mount(..))
+    ) || leader_state.class != Class::Captain
+    {
         member.order = Order::Protect;
         member.target_order = Some(crate::orders::TargetOrder::Protect(leader));
     }
     member.move_target = None;
-    member.formation = None;
+    member.clear_formation();
 }
 
 fn clear_companion_order(member: &mut Recruit, at: [f64; 3]) {
@@ -344,7 +354,7 @@ fn clear_companion_order(member: &mut Recruit, at: [f64; 3]) {
         member.anchor = at;
         member.target_order = None;
         member.move_target = None;
-        member.formation = None;
+        member.clear_formation();
         if let Some(upkeep) = &mut member.upkeep {
             upkeep.finish_visit();
         }
@@ -360,7 +370,7 @@ pub(crate) fn reconcile_companion(
     state: &Recruit,
 ) -> Option<Recruit> {
     let owner = state.owner?;
-    if state.class == Class::PatrolLeader
+    if matches!(state.class, Class::PatrolLeader | Class::Captain)
         || state.route.is_some()
         || crate::special::delivering(state)
     {
@@ -373,6 +383,7 @@ pub(crate) fn reconcile_companion(
     let uuid = mobs.uuid(mob)?;
     let routes = load(world)?;
     let mut next = state.clone();
+    let mut target = None;
     let army = state.group.and_then(|group| {
         let selection = crate::groups::resolve_id(world, owner, group);
         routes.armies.iter().find(|army| {
@@ -390,6 +401,29 @@ pub(crate) fn reconcile_companion(
             let selection = crate::groups::resolve_id(world, owner, army.group);
             if selection.matches(&leader, owner) {
                 set_companion_order(&mut next, army.leader, army.leader_epoch, &leader);
+                if !next.upkeep.as_ref().is_some_and(|upkeep| upkeep.forced)
+                    && !leader
+                        .route
+                        .as_ref()
+                        .is_some_and(|route| route.resupplying || route.retreating)
+                    && let Some(order) =
+                        tactics::member_order(world, uuid, &next).filter(|order| !order.patrol)
+                {
+                    next.set_aggression(leader.aggression);
+                    next.order = if order.post.is_some() {
+                        Order::HoldHere
+                    } else {
+                        Order::Wander
+                    };
+                    if let Some(post) = order.post {
+                        next.anchor = post;
+                    }
+                    next.target_order = None;
+                    next.force_shield = order.shield;
+                    target = order.target;
+                } else if leader.class == Class::PatrolLeader {
+                    next.force_shield = false;
+                }
             } else {
                 clear_companion_order(&mut next, mob.view()?.position);
             }
@@ -400,14 +434,23 @@ pub(crate) fn reconcile_companion(
     } else {
         clear_companion_order(&mut next, mob.view()?.position);
     }
-    if next == *state || !mobs.set_state(mob, &next.encode()) {
+    let changed = next != *state;
+    if changed && !mobs.set_state(mob, &next.encode()) {
         return None;
     }
     if let Some(ai) = MOB_AI.get() {
-        ai.stop(mob);
-        let _ = ai.set_target(world, mob, None);
+        if changed {
+            ai.stop(mob);
+        }
+        let desired = target.and_then(|(id, uuid)| {
+            (mobs.by_uuid(world, &uuid) == Some(id) && ai::can_attack(&next, world, mob, id))
+                .then_some(id)
+        });
+        if (changed || desired.is_some()) && ai.target(mob) != desired {
+            let _ = ai.set_target(world, mob, desired);
+        }
     }
-    Some(next)
+    changed.then_some(next)
 }
 
 fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 3]) -> bool {
@@ -431,7 +474,11 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
         .group
         .map(|group| crate::groups::resolve_id(world, owner, group));
     let members = squad(world, mob, state);
-    if route.resupply_seconds != 0 {
+    let station = crate::captain::supply_station(world, mob, state);
+    let ship_needs_supply = station.is_some_and(|(_, status)| {
+        status.hull_damage > 10. || (status.has_cannons && status.cannon_balls < 32)
+    });
+    if route.resupply_seconds != 0 && !ship_needs_supply {
         let mut health = 0.0;
         let mut morale = 0.0;
         let mut count = 0.0;
@@ -454,6 +501,36 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
             return false;
         }
     }
+    if let (Some(selection), Some(commander), Some(routes)) =
+        (selection.as_ref(), mobs.uuid(mob), load(world))
+        && let Some(army) = routes.army(owner, commander)
+        && army.leader_epoch == state.ownership_epoch
+        && selection.contains(army.group)
+    {
+        let missing: Vec<_> = army
+            .members
+            .iter()
+            .filter(|member| mobs.by_uuid(world, &member.id()).is_none())
+            .map(|member| (member.id(), member.epoch()))
+            .collect();
+        let moddedmc_api::Pos { x, y, z } = target.position;
+        if crate::groups::queue_resupply(
+            world,
+            owner,
+            selection,
+            &missing,
+            crate::groups::ArmyOrder::Resupply {
+                commander,
+                commander_epoch: state.ownership_epoch,
+                position: [x, y, z],
+                entity: target.entity,
+            },
+        )
+        .is_none()
+        {
+            return false;
+        }
+    }
     let mut updated = state.clone();
     let Some(route) = updated.route.as_mut() else {
         return false;
@@ -462,6 +539,9 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
     route.resupply_seconds = 50;
     route.retreating = false;
     updated.upkeep = Some(target.clone());
+    if let Some((ship, _)) = station {
+        updated.remembered_mount = Some(ship);
+    }
     if !mobs.set_state(mob, &updated.encode()) {
         return false;
     }
@@ -480,11 +560,7 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
             }) {
                 return;
             }
-            member.order = Order::Wander;
-            member.move_target = None;
-            member.formation = None;
-            member.target_order = None;
-            member.upkeep = Some(target.clone());
+            force_supply_visit(&mut member, target.clone());
             if mobs.set_state(unit, &member.encode()) {
                 api.stop(unit);
                 let _ = api.set_target(world, unit, None);
@@ -492,6 +568,46 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
         });
     }
     true
+}
+
+pub(crate) fn force_supply_visit(state: &mut Recruit, target: crate::upkeep::Upkeep) {
+    state.order = Order::Wander;
+    state.move_target = None;
+    state.clear_formation();
+    state.target_order = None;
+    state.upkeep = Some(target);
+}
+
+pub(crate) fn resupply_order_valid(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    commander: Id,
+    epoch: u64,
+) -> bool {
+    let (Some(owner), Some(group), Some(mobs), Some(routes)) =
+        (state.owner, state.group, MOBS.get(), load(world))
+    else {
+        return false;
+    };
+    let Some(uuid) = mobs.uuid(mob) else {
+        return false;
+    };
+    if mobs.by_uuid(world, &commander).is_some()
+        && companion_leader(world, owner, commander, epoch).is_none()
+    {
+        return false;
+    }
+    let selection = crate::groups::resolve_id(world, owner, group);
+    routes.army(owner, commander).is_some_and(|army| {
+        army.leader_epoch == epoch
+            && selection.contains(army.group)
+            && member_matches(&selection, owner, uuid, Some(uuid), state)
+            && army
+                .members
+                .iter()
+                .any(|member| member.id() == uuid && member.epoch() == state.ownership_epoch)
+    })
 }
 
 pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
@@ -505,8 +621,39 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
     if route.resupply_seconds == 0 && !route.resupplying {
         return;
     }
-    let completed = route.resupplying
-        && route.resupply_seconds <= 1
+    let captain_return = state.class == Class::Captain
+        && state.remembered_mount.is_some()
+        && moddedmc_api::services::ship_operator::supports_supply();
+    if captain_return
+        && route.resupplying
+        && route.resupply_seconds != 0
+        && let (Some(ship), Some(owner)) = (state.remembered_mount, state.owner)
+        && let Some((hull, _)) = crate::orders::mount_position(world, ship, owner, Class::Captain)
+        && entities.with_entity(world, hull, |vessel| {
+            moddedmc_api::services::ship_operator::supply_status(vessel)
+                .is_some_and(|status| status.speed.abs() < 0.01)
+        }) == Some(true)
+    {
+        if mob.vehicle() == Some(hull) {
+            let _ = mob.stop_riding();
+        }
+        for (identity, id) in squad(world, mob, &state) {
+            let _ = entities.with_entity(world, id, |unit| {
+                if mobs.uuid(unit) == Some(identity.id())
+                    && unit.vehicle().is_some()
+                    && ai::state(unit).is_some_and(|member| {
+                        member.owner == Some(owner)
+                            && member.ownership_epoch == identity.epoch()
+                            && pending(&member)
+                    })
+                {
+                    let _ = unit.stop_riding();
+                }
+            });
+        }
+    }
+    let mut completed = route.resupplying
+        && route.resupply_seconds <= u16::from(!captain_return)
         && !pending(&state)
         && !squad(world, mob, &state).into_iter().any(|(identity, id)| {
             entities
@@ -520,6 +667,12 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
                 })
                 .unwrap_or(false)
         });
+    if completed && captain_return {
+        let Some(ship) = state.remembered_mount else {
+            return;
+        };
+        completed = finish_captain_resupply(world, mob, &mut state, ship);
+    }
     let Some(route) = state.route.as_mut() else {
         return;
     };
@@ -534,6 +687,107 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
         return;
     }
     let _ = mobs.set_state(mob, &state.encode());
+}
+
+pub(crate) fn tick_tactics(world: World<'_>, leader: Entity<'_>) {
+    let now = tick_count();
+    if !(now / 20)
+        .wrapping_add(leader.id() as u64)
+        .is_multiple_of(10)
+    {
+        return;
+    }
+    let Some((state, uuid)) = ai::state(leader).zip(MOBS.get().and_then(|mobs| mobs.uuid(leader)))
+    else {
+        return;
+    };
+    if !matches!(state.class, Class::PatrolLeader | Class::Captain)
+        || !state
+            .route
+            .as_ref()
+            .is_some_and(|route| !route.resupplying && !route.retreating)
+    {
+        return;
+    }
+    let Some(owner) = state.owner else { return };
+    let Some(archive) = load(world) else { return };
+    let Some(army) = archive
+        .army(owner, uuid)
+        .filter(|army| army.leader_epoch == state.ownership_epoch)
+    else {
+        tactics::clear(world, uuid);
+        return;
+    };
+    let members = squad(world, leader, &state);
+    tactics::plan(
+        world,
+        leader,
+        &state,
+        uuid,
+        army.enemy_action,
+        members.into_iter().map(|(_, id)| id),
+    );
+}
+
+fn finish_captain_resupply(
+    world: World<'_>,
+    captain: Entity<'_>,
+    state: &mut Recruit,
+    ship: Id,
+) -> bool {
+    let (Some(mobs), Some(entities), Some(owner)) = (MOBS.get(), ENTITIES.get(), state.owner)
+    else {
+        return false;
+    };
+    let Some((ship_entity, _)) = crate::orders::mount_position(world, ship, owner, Class::Captain)
+    else {
+        return false;
+    };
+    if captain.vehicle() != Some(ship_entity) {
+        if (captain.vehicle().is_none() || captain.stop_riding())
+            && remount_for_resupply(state, ship)
+        {
+            let _ = mobs.set_state(captain, &state.encode());
+        }
+        return false;
+    }
+    if crate::captain::resupply(world, captain, state) != Some(false) {
+        return false;
+    }
+    let mut complete = true;
+    for (identity, id) in squad(world, captain, state) {
+        let aboard = entities.with_entity(world, id, |unit| {
+            if mobs.uuid(unit) != Some(identity.id()) {
+                return true;
+            }
+            let Some(mut member) = ai::state(unit).filter(|member| {
+                member.owner == Some(owner) && member.ownership_epoch == identity.epoch()
+            }) else {
+                return true;
+            };
+            if unit.vehicle() == Some(ship_entity) {
+                return true;
+            }
+            if (unit.vehicle().is_none() || unit.stop_riding())
+                && remount_for_resupply(&mut member, ship)
+            {
+                let _ = mobs.set_state(unit, &member.encode());
+            }
+            false
+        });
+        complete &= aboard != Some(false);
+    }
+    complete
+}
+
+fn remount_for_resupply(state: &mut Recruit, ship: Id) -> bool {
+    if matches!(state.target_order, Some(crate::orders::TargetOrder::Mount(target, _)) if target == ship)
+    {
+        return false;
+    }
+    state.target_order = Some(crate::orders::TargetOrder::Mount(ship, 10));
+    state.order = Order::Hold;
+    true
 }
 
 // AbstractLeaderEntity.hurt: retreat below a quarter of maximum health.
@@ -594,6 +848,16 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
     }
     if phase != goal_phase::START && (phase != goal_phase::TICK || !tick_count().is_multiple_of(20))
     {
+        return false;
+    }
+    if !route.retreating
+        && let Some(order) = tactics::leader_order(world, mob, state).filter(|order| !order.patrol)
+    {
+        if let Some(post) = order.post {
+            let _ = ai.walk_to(mob, post, 1.);
+        } else {
+            ai.stop(mob);
+        }
         return false;
     }
     let [x, _, z] = route.points[route.index].position;
@@ -691,6 +955,8 @@ struct Army {
     leader_epoch: u64,
     group: Id,
     members: Vec<Member>,
+    #[serde(default)]
+    enemy_action: EnemyAction,
 }
 
 /// Older archives stored bare UUIDs; those refer only to the original tenure.
@@ -758,6 +1024,10 @@ impl Routes {
         if group == owner || members.is_empty() || members.len() > MAX_ARMY_MEMBERS {
             return false;
         }
+        let enemy_action = self
+            .army(owner, leader)
+            .filter(|army| army.leader_epoch == leader_epoch)
+            .map_or(EnemyAction::default(), |army| army.enemy_action);
         self.clear_army(owner, leader);
         // A recruit can belong to only one army for its current owner.
         for army in self.armies.iter_mut().filter(|army| army.owner == owner) {
@@ -774,6 +1044,7 @@ impl Routes {
             leader_epoch,
             group,
             members,
+            enemy_action,
         });
         true
     }
@@ -791,6 +1062,20 @@ impl Routes {
         let id = self.allocate_id()?;
         self.get_mut(owner, name)?.id = id;
         Some(id)
+    }
+
+    fn identify_routes(&mut self, owner: Id) -> Option<bool> {
+        let mut changed = false;
+        for route in self
+            .routes
+            .iter_mut()
+            .filter(|route| route.owner == owner && route.id == 0)
+        {
+            self.next = self.next.checked_add(1)?;
+            route.id = self.next;
+            changed = true;
+        }
+        Some(changed)
     }
 
     fn transfer(&mut self, owner: [u8; 16], name: &str, recipient: [u8; 16]) -> bool {
@@ -969,6 +1254,8 @@ pub(crate) fn register(
         ("army-clear", &["recruit"][..]),
         ("army-show", &["recruit"][..]),
         ("map", &["name"][..]),
+        ("army-screen", &["recruit"][..]),
+        ("screen", &[][..]),
     ]
     .into_iter()
     .enumerate()
@@ -1013,7 +1300,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..=FIRST + 16).contains(&tag)
+    (FIRST..=FIRST + 18).contains(&tag)
 }
 
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
@@ -1024,7 +1311,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     };
     let name = commands.string(&command, "name").unwrap_or_default();
     let mut selected = None;
-    if matches!(tag - FIRST, 8 | 9 | 13..=15)
+    if matches!(tag - FIRST, 8 | 9 | 13..=15 | 17)
         && !commands.select(&command, "recruit", Argument::Entity, |_, entity, _| {
             selected = mobs.uuid(entity);
         })
@@ -1066,6 +1353,15 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 return Some(Err("Saved routes are unreadable"));
             };
             let changed = match tag - FIRST {
+                18 => {
+                    if routes.identify_routes(owner)?
+                        && !saved.write(&world, *key, &serde_json::to_vec(&routes).ok()?)
+                    {
+                        return Some(Err("Could not save route identities"));
+                    }
+                    show_library(&player, &routes, owner, "", None);
+                    return Some(Ok(()));
+                }
                 0 => {
                     let names: Vec<_> = routes
                         .routes
@@ -1104,7 +1400,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         .routes
                         .iter()
                         .find(|route| route.owner == owner && route.id == id)?;
-                    show_map(&player, route, "");
+                    show_map(&player, world, sender.view()?.position, route, "");
                     return Some(Ok(()));
                 }
                 5 => routes
@@ -1150,7 +1446,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         .zip(commands.string(&command, "data"))
                         .is_some_and(|(start, data)| route.import(start, &data))
                 }),
-                13..=15 => {
+                13..=15 | 17 => {
                     let selected = selected?;
                     let Some((group, leader_epoch)) =
                         owned_leader_group(world, sender, owner, selected)
@@ -1181,6 +1477,16 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                 .reply(&format!("Assigned army: {count} saved recruit identities"));
                             return Some(Ok(()));
                         }
+                        17 => {
+                            let Some(army) = routes
+                                .army(owner, selected)
+                                .filter(|army| army.leader_epoch == leader_epoch)
+                            else {
+                                return Some(Err("Assign an army to that commander first"));
+                            };
+                            show_army(&player, army);
+                            return Some(Ok(()));
+                        }
                         _ => return None,
                     }
                     true
@@ -1201,7 +1507,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     match result {
         Some(Ok(())) => {
             match tag - FIRST {
-                0 | 4 | 11 | 15 | 16 => {}
+                0 | 4 | 11 | 15..=18 => {}
                 8 => command.reply("Patrol route assigned and started"),
                 9 => command.reply("Patrol route cleared"),
                 10 => command.reply("Route copied to recipient"),
@@ -1231,11 +1537,76 @@ fn route_revision(route: &Route) -> u64 {
     hash.finish()
 }
 
-fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
+const ARMY_MENU: &str = "recruits:army/";
+
+fn show_army(player: &Player<'_>, army: &Army) {
+    let leader = crate::unit_counts::id(army.leader);
+    let current = army.enemy_action;
+    let buttons = EnemyAction::ALL
+        .into_iter()
+        .map(|action| MenuButton {
+            label: action.label().into(),
+            action: format!("{ARMY_MENU}{leader}/{}", action.id()),
+            tooltip: String::new(),
+        })
+        .collect();
+    player.show_menu(&Menu {
+        title: "Commander orders".into(),
+        body: format!(
+            "{} assigned recruits. On contact: {}.",
+            army.members.len(),
+            current.label()
+        ),
+        buttons,
+    });
+}
+
+pub(crate) fn army_click(player: &Player<'_>, action: &str) {
+    let Some((leader, policy)) = action
+        .strip_prefix(ARMY_MENU)
+        .and_then(|action| action.split_once('/'))
+    else {
+        return;
+    };
+    let (Some(leader), Some(policy), Some(mobs), Some(saved), Some(key)) = (
+        crate::unit_counts::parse_id(leader),
+        EnemyAction::parse(policy),
+        MOBS.get(),
+        SAVED.get(),
+        KEY.get(),
+    ) else {
+        return;
+    };
+    let _edit = EDIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _ = player.with_entity_context(|world, sender| {
+        let owner = mobs.uuid(sender)?;
+        let (_, epoch) = owned_leader_group(world, sender, owner, leader)?;
+        let mut routes = load(world)?;
+        let army = routes.armies.iter_mut().find(|army| {
+            army.owner == owner && army.leader == leader && army.leader_epoch == epoch
+        })?;
+        army.enemy_action = policy;
+        if saved.write(&world, *key, &serde_json::to_vec(&routes).ok()?) {
+            tactics::clear(world, leader);
+            show_army(player, routes.army(owner, leader)?);
+        }
+        Some(())
+    });
+}
+
+fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, feedback: &str) {
     let revision = route_revision(route);
     let mut actions = serde_json::Map::new();
     let mut controls = Vec::new();
     let mut buttons = Vec::new();
+    let library = format!("{ROUTE_LIBRARY}list");
+    let delete = format!("{ROUTE_LIBRARY}confirm/{}/{revision}", route.id);
+    for (label, action) in [("All routes", library), ("Delete route…", delete)] {
+        actions.insert(action.clone(), false.into());
+        controls.push(serde_json::json!({ "label": label, "action": action }));
+    }
     for (label, operation, enabled) in [
         ("Add my position", "add", route.points.len() < MAX_POINTS),
         ("Remove last waypoint", "remove", !route.points.is_empty()),
@@ -1254,20 +1625,53 @@ fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
         });
     }
     let refresh = format!("{MAP_ACTION}{}/{revision}/refresh", route.id);
-    let import = format!("{MAP_ACTION}{}/{revision}/import", route.id);
-    let transfer = format!("{MAP_ACTION}{}/{revision}/transfer", route.id);
     let mut free_text_actions = Vec::new();
-    if route.points.len() < MAX_POINTS {
-        actions.insert(import.clone(), true.into());
-        free_text_actions.push(import.clone());
+    for (label, operation, enabled) in [
+        (
+            "Add waypoint (X Z or X Y Z seconds)",
+            "append",
+            route.points.len() < MAX_POINTS,
+        ),
+        (
+            "Replace waypoint (number X Y Z seconds)",
+            "edit",
+            !route.points.is_empty(),
+        ),
+        (
+            "Set wait (number seconds)",
+            "wait",
+            !route.points.is_empty(),
+        ),
+        (
+            "Move waypoint (number destination)",
+            "move",
+            route.points.len() > 1,
+        ),
+        (
+            "Remove waypoint (number)",
+            "delete",
+            !route.points.is_empty(),
+        ),
+        ("Rename route (new name)", "rename", true),
+        (
+            "Import pasted waypoints",
+            "import",
+            route.points.len() < MAX_POINTS,
+        ),
+        (
+            "Copy route to player in this world",
+            "transfer",
+            !route.points.is_empty(),
+        ),
+    ] {
+        if !enabled {
+            continue;
+        }
+        let typed = format!("{MAP_ACTION}{}/{revision}/{operation}", route.id);
+        actions.insert(typed.clone(), true.into());
+        free_text_actions.push(typed.clone());
         controls.push(serde_json::json!({
-            "label": "Import pasted waypoints", "action": refresh, "typed": import, "free_text": true,
-        }));
-    }
-    if !route.points.is_empty() {
-        actions.insert(transfer.clone(), true.into());
-        controls.push(serde_json::json!({
-            "label": "Copy route to player in this world", "action": refresh, "typed": transfer,
+            "label": label, "action": refresh, "typed": typed, "free_text": true,
         }));
     }
     let mut points = Vec::with_capacity(route.points.len());
@@ -1289,7 +1693,9 @@ fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
             "free_text_actions": free_text_actions,
             "state": {
                 "name": route.name, "points": points, "waypoints": rows, "controls": controls,
-                "copy_help": "Click a waypoint to copy", "feedback": feedback
+                "terrain": map_terrain(world, at, &route.points), "feedback": feedback,
+                "editing": true, "copy_help": "Click waypoint to copy",
+                "plot_help": "Click the map for X Z, then choose Add waypoint."
             }
         })
         .to_string(),
@@ -1302,6 +1708,255 @@ fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
         ),
         buttons,
     });
+}
+
+fn show_library(
+    player: &Player<'_>,
+    routes: &Routes,
+    owner: Id,
+    feedback: &str,
+    delete: Option<&Route>,
+) {
+    let refresh = format!("{ROUTE_LIBRARY}list");
+    let mut rows = Vec::new();
+    if let Some(route) = delete {
+        rows.push((
+            "Keep route".into(),
+            format!("{ROUTE_LIBRARY}view/{}", route.id),
+            false,
+            None,
+        ));
+        rows.push((
+            format!("Delete {}", route.name),
+            format!(
+                "{ROUTE_LIBRARY}delete/{}/{}",
+                route.id,
+                route_revision(route)
+            ),
+            false,
+            None,
+        ));
+    } else {
+        rows.push((
+            "Create route".into(),
+            format!("{ROUTE_LIBRARY}create"),
+            true,
+            None,
+        ));
+        for route in routes.routes.iter().filter(|route| route.owner == owner) {
+            rows.push((
+                format!("{} ({} waypoints)", route.name, route.points.len()),
+                format!("{ROUTE_LIBRARY}open/{}", route.id),
+                false,
+                None,
+            ));
+        }
+    }
+    crate::editor::show(player, "Patrol routes", feedback, &refresh, rows);
+}
+
+pub(crate) fn library_click(player: &Player<'_>, action: &str) {
+    let Some(action) = action.strip_prefix(ROUTE_LIBRARY) else {
+        return;
+    };
+    let (Some(mobs), Some(saved), Some(key)) = (MOBS.get(), SAVED.get(), KEY.get()) else {
+        return;
+    };
+    let _edit = EDIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _ = player.with_entity_context(|world, sender| {
+        let at = sender.view()?.position;
+        let owner = mobs.uuid(sender)?;
+        let mut routes = load(world)?;
+        let (op, argument) = action.split_once('/').unwrap_or((action, ""));
+        let find = |routes: &Routes, id: u64| {
+            routes
+                .routes
+                .iter()
+                .position(|route| route.owner == owner && route.id == id)
+        };
+        let write = |routes: &Routes| {
+            let bytes = serde_json::to_vec(routes).ok()?;
+            saved.write(&world, *key, &bytes).then_some(())
+        };
+        match op {
+            "list" => {
+                if routes.identify_routes(owner)? {
+                    write(&routes)?;
+                }
+                show_library(player, &routes, owner, "", None);
+            }
+            "create" => {
+                if routes.create(owner, argument) {
+                    write(&routes)?;
+                    show_map(
+                        player,
+                        world,
+                        at,
+                        routes.get(owner, argument)?,
+                        "Route created.",
+                    );
+                } else {
+                    show_library(
+                        player,
+                        &routes,
+                        owner,
+                        "Invalid or duplicate name, or route limit reached.",
+                        None,
+                    );
+                }
+            }
+            "open" | "view" => {
+                let id = argument.parse::<u64>().ok().filter(|id| *id != 0)?;
+                let route = &routes.routes[find(&routes, id)?];
+                show_map(player, world, at, route, "");
+            }
+            "confirm" | "delete" => {
+                let (id, revision) = argument.split_once('/')?;
+                let index = find(&routes, id.parse().ok()?)?;
+                let route = &routes.routes[index];
+                if route_revision(route) != revision.parse::<u64>().ok()? {
+                    show_map(
+                        player,
+                        world,
+                        at,
+                        route,
+                        "Route changed. Review it before deleting.",
+                    );
+                } else if op == "confirm" {
+                    show_library(
+                        player,
+                        &routes,
+                        owner,
+                        "Delete this saved route?",
+                        Some(route),
+                    );
+                } else {
+                    routes.routes.remove(index);
+                    write(&routes)?;
+                    show_library(player, &routes, owner, "Route deleted.", None);
+                }
+            }
+            _ => return None,
+        }
+        Some(())
+    });
+}
+
+const TERRAIN_WIDTH: usize = 24;
+const TERRAIN_HEIGHT: usize = 18;
+
+fn map_terrain(world: World<'_>, at: [f64; 3], points: &[Waypoint]) -> serde_json::Value {
+    let mut min_x = (at[0].floor() as i32).clamp(-29_999_999, 29_999_999);
+    let mut min_z = (at[2].floor() as i32).clamp(-29_999_999, 29_999_999);
+    let (mut max_x, mut max_z) = (min_x, min_z);
+    for point in points.iter().filter(|point| valid_point(point)) {
+        let [x, _, z] = point.position;
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_z = min_z.min(z);
+        max_z = max_z.max(z);
+    }
+    let step = ((max_x - min_x + 16) / TERRAIN_WIDTH as i32 + 1)
+        .max((max_z - min_z + 16) / TERRAIN_HEIGHT as i32 + 1)
+        .max(2);
+    let x0 = (min_x + max_x - step * TERRAIN_WIDTH as i32) / 2;
+    let z0 = (min_z + max_z - step * TERRAIN_HEIGHT as i32) / 2;
+    let mut colors = Vec::with_capacity(TERRAIN_WIDTH * TERRAIN_HEIGHT);
+    let claims = (world.dimension_id() == Some("minecraft:overworld"))
+        .then(|| crate::claim_commands::load_claims(world))
+        .flatten();
+    for z in 0..TERRAIN_HEIGHT as i32 {
+        for x in 0..TERRAIN_WIDTH as i32 {
+            let x = x0 + x * step + step / 2;
+            let z = z0 + z * step + step / 2;
+            let height = world.surface_height(x, z, heightmap::WORLD_SURFACE);
+            let color = height.map_or(0, |height| {
+                let shade = ((height + 64) / 3).clamp(0, 95) as u32;
+                let rgb = match claims
+                    .as_ref()
+                    .and_then(|claims| claims.at(crate::claims::Chunk::from_block(x, z)))
+                {
+                    Some(claim) if claim.main_attacker.is_some() => [143, 48, 40],
+                    Some(claim) if claim.admin => [95, 68, 132],
+                    Some(_) => [38, 81, 132],
+                    None => [36, 58, 43],
+                };
+                (0xff00_0000
+                    | ((rgb[0] + shade) << 16)
+                    | ((rgb[1] + shade) << 8)
+                    | (rgb[2] + shade)) as i32
+            });
+            colors.push(color);
+        }
+    }
+    serde_json::json!([x0, z0, step, TERRAIN_WIDTH, TERRAIN_HEIGHT, colors])
+}
+
+fn edit_point(
+    route: &mut Route,
+    operation: &str,
+    input: &str,
+    surface: impl Fn(i32, i32) -> Option<i32>,
+) -> Option<bool> {
+    let mut fields = input.split_whitespace();
+    let index = |field: Option<&str>| field?.parse::<usize>().ok()?.checked_sub(1);
+    let number = |field: Option<&str>| field?.parse::<i32>().ok();
+    let seconds = |field: Option<&str>| field?.parse::<u16>().ok();
+    match operation {
+        "append" | "edit" => {
+            let slot = if operation == "edit" {
+                Some(index(fields.next())?)
+            } else {
+                None
+            };
+            let x = number(fields.next())?;
+            let next = number(fields.next())?;
+            let (y, z, wait) = if let Some(z) = fields.next() {
+                (next, z.parse().ok()?, seconds(fields.next())?)
+            } else if slot.is_none()
+                && x.unsigned_abs() < 30_000_000
+                && next.unsigned_abs() < 30_000_000
+            {
+                (surface(x, next)?, next, 0)
+            } else {
+                return None;
+            };
+            let point = Waypoint {
+                position: [x, y, z],
+                wait,
+            };
+            (fields.next().is_none()).then(|| match slot {
+                Some(index) => route.edit(index, point),
+                None => route.add(point),
+            })
+        }
+        "wait" => {
+            let point = route.points.get_mut(index(fields.next())?)?;
+            let wait = seconds(fields.next())?;
+            (fields.next().is_none()).then(|| {
+                point.wait = wait;
+                true
+            })
+        }
+        "move" => {
+            let from = index(fields.next())?;
+            let to = index(fields.next())?;
+            (fields.next().is_none() && from < route.points.len() && to < route.points.len()).then(
+                || {
+                    let point = route.points.remove(from);
+                    route.points.insert(to, point);
+                    true
+                },
+            )
+        }
+        "delete" => {
+            let index = index(fields.next())?;
+            (fields.next().is_none()).then(|| route.remove(index))
+        }
+        _ => None,
+    }
 }
 
 pub(crate) fn map_click(player: &Player<'_>, action: &str) {
@@ -1328,6 +1983,7 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let _ = player.with_entity_context(|world, sender| {
         let owner = mobs.uuid(sender)?;
+        let at = sender.view()?.position;
         let mut routes = load(world)?;
         let index = routes
             .routes
@@ -1338,13 +1994,19 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
         if route_revision(route) == revision {
             let changed = match operation {
                 "add" => {
-                    let position = sender
-                        .view()?
-                        .position
-                        .map(|coordinate| coordinate.floor() as i32);
+                    let position = at.map(|coordinate| coordinate.floor() as i32);
                     route.add(Waypoint { position, wait: 0 })
                 }
                 "remove" => route.points.pop().is_some(),
+                "append" | "edit" | "wait" | "move" | "delete" => input.is_some_and(|text| {
+                    edit_point(route, operation, text, |x, z| {
+                        world.surface_height(x, z, heightmap::WORLD_SURFACE)
+                    }) == Some(true)
+                }),
+                "rename" => {
+                    let name = route.name.clone();
+                    input.is_some_and(|text| routes.rename(owner, &name, text))
+                }
                 "import" => input.is_some_and(|token| route.import(route.points.len(), token)),
                 "transfer" => {
                     let name = route.name.clone();
@@ -1366,11 +2028,15 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
                 match operation {
                     "import" => "Invalid waypoint segment or route limit reached.",
                     "transfer" => "Could not copy to that player.",
+                    "rename" => "Invalid or duplicate route name.",
+                    "append" | "edit" | "wait" | "move" | "delete" => {
+                        "Invalid waypoint input or unloaded map position."
+                    }
                     _ => "",
                 }
             };
         }
-        show_map(player, &routes.routes[index], feedback);
+        show_map(player, world, at, &routes.routes[index], feedback);
         Some(())
     });
 }
@@ -1413,7 +2079,7 @@ fn owned_leader_group(
             let state = ai::state(mob)?;
             if mobs.uuid(mob) != Some(selected)
                 || mob.flags() & ENTITY_ALIVE == 0
-                || state.class != Class::PatrolLeader
+                || !matches!(state.class, Class::PatrolLeader | Class::Captain)
                 || state.owner != Some(owner)
             {
                 return None;
@@ -1448,7 +2114,6 @@ fn nearby_members(
                         let uuid = mobs.uuid(mob)?;
                         let state = ai::state(mob)?;
                         (uuid != leader
-                            && state.class != Class::PatrolLeader
                             && mob.flags() & ENTITY_ALIVE != 0
                             && member_matches(&selection, owner, uuid, Some(uuid), &state))
                         .then_some(Member::Current {
@@ -1506,7 +2171,7 @@ fn assign(
                 None => None,
             };
             state.move_target = None;
-            state.formation = None;
+            state.clear_formation();
             state.target_order = None;
             state.order = if state.route.is_some() {
                 Order::Wander
@@ -1528,6 +2193,41 @@ fn assign(
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_edits_resolve_loaded_columns_and_preserve_waypoint_order() {
+        let mut route = Route {
+            owner: [1; 16],
+            id: 1,
+            name: "Patrol".into(),
+            points: Vec::new(),
+        };
+        let surface = |x, z| ((x, z) == (4, -6)).then_some(72);
+        assert_eq!(
+            edit_point(&mut route, "append", "4 -6", surface),
+            Some(true)
+        );
+        assert_eq!(edit_point(&mut route, "append", "5 -6", surface), None);
+        assert_eq!(
+            edit_point(&mut route, "append", "10 64 20 5", surface),
+            Some(true)
+        );
+        assert_eq!(edit_point(&mut route, "wait", "1 15", surface), Some(true));
+        assert_eq!(edit_point(&mut route, "wait", "1 50 extra", surface), None);
+        assert_eq!(edit_point(&mut route, "move", "1 2", surface), Some(true));
+        assert_eq!(
+            edit_point(&mut route, "edit", "1 20 65 30 7", surface),
+            Some(true)
+        );
+        assert_eq!(edit_point(&mut route, "delete", "1", surface), Some(true));
+        assert_eq!(
+            route.points,
+            [Waypoint {
+                position: [4, 72, -6],
+                wait: 15
+            }]
+        );
+    }
 
     #[test]
     fn companion_protects_leader_after_reload_and_holds_after_release() {
