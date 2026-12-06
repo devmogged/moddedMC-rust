@@ -1170,6 +1170,7 @@ mod layout {
 pub const CONTENT: &str = "moddedmc:content";
 pub const BLOCK_WORLD: &str = "moddedmc:block_world";
 pub const FLUID_WORLD: &str = "moddedmc:fluid_world";
+pub const BOAT_PHYSICS: &str = "moddedmc:boat_physics";
 pub const ITEMS: &str = "moddedmc:items";
 pub const ITEM_DEFAULTS: &str = "moddedmc:item_defaults";
 pub const COMPOSTABILITY: &str = "moddedmc:compostability";
@@ -2300,6 +2301,30 @@ pub const DEFAULT_FLUID_TICK_DELAY: u32 = u32::MAX;
 pub struct FluidCell {
     pub state: u32,
     pub flags: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BoatPhysicsStep {
+    pub motion: Vec3,
+    /// Vertical displacement to try before applying the ordinary motion.
+    pub entry: f64,
+    /// The sampled eye position is below the local water surface.
+    pub eye_submerged: bool,
+    pub airborne: bool,
+}
+
+#[repr(C)]
+pub struct BoatPhysicsV1 {
+    pub size: usize,
+    pub step: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        Vec3,
+        bool,
+        Vec3,
+        *mut BoatPhysicsStep,
+    ) -> bool,
 }
 
 #[repr(C)]
@@ -6611,6 +6636,39 @@ pub struct MobAiV1 {
     pub navigation_reaches: unsafe extern "C" fn(EntityRef, Vec3, f32) -> i32,
     /// Add a native avoidance goal to a vanilla mob, targeting a logical species.
     pub add_vanilla_avoid: unsafe extern "C" fn(Reg, *const VanillaAvoidDefinition) -> i32,
+    pub configure_navigator: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+    pub navigation_route:
+        unsafe extern "C" fn(EntityRef, NavigationQuery, *mut NavigationRoute) -> bool,
+    pub follow_navigation_route:
+        unsafe extern "C" fn(EntityRef, NavigationQuery, Vec3, f64) -> bool,
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, Debug)]
+pub enum MobNavigator {
+    Ground,
+    Flying,
+    Swimming,
+    Amphibious,
+    BreachingSwimmer,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct NavigationQuery {
+    pub target: Vec3,
+    /// Maximum path length in nodes, counting the starting node.
+    pub max_nodes: u16,
+    /// Exclude water nodes when using a ground navigator.
+    pub avoid_water: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NavigationRoute {
+    /// Actual position at the last node, including the mob's width offset.
+    pub endpoint: Vec3,
+    pub nodes: u16,
 }
 
 #[repr(C)]
@@ -6685,7 +6743,15 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
         assert_eq!(offset_of!(MobAiV1, navigation_score), 200);
         assert_eq!(offset_of!(MobAiV1, navigation_reaches), 208);
-        assert_eq!(size_of::<MobAiV1>(), 224);
+        assert_eq!(offset_of!(MobAiV1, configure_navigator), 224);
+        assert_eq!(offset_of!(MobAiV1, navigation_route), 232);
+        assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 240);
+        assert_eq!(size_of::<MobAiV1>(), 248);
+        assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
+        assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
+        assert_eq!(size_of::<NavigationQuery>(), 32);
+        assert_eq!(offset_of!(NavigationRoute, nodes), 24);
+        assert_eq!(size_of::<NavigationRoute>(), 32);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);

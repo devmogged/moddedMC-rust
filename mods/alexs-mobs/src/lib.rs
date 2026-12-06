@@ -1239,6 +1239,7 @@ impl Mod for AlexsMobs {
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
+        ai.require_extension(MobAiExtension::NavigatorSelection)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
@@ -1460,6 +1461,23 @@ impl Mod for AlexsMobs {
         comb_jelly::register(reg)?;
         blobfish::register(reg)?;
         flying_fish::register(reg)?;
+        use moddedmc_api::abi::MobNavigator;
+        for kind in [
+            blobfish::KIND,
+            cachalot_whale::KIND,
+            catfish::KIND,
+            devils_hole_pupfish::KIND,
+            frilled_shark::KIND,
+            giant_squid::KIND,
+            triops::KIND,
+        ] {
+            ai.configure_navigator(reg, kind, MobNavigator::Swimming)?;
+        }
+        for kind in [alligator_snapping_turtle::KIND, pack6a::SHARK] {
+            ai.configure_navigator(reg, kind, MobNavigator::Amphibious)?;
+        }
+        ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;
+        ai.configure_navigator(reg, "alexsmobs:hummingbird", MobNavigator::Flying)?;
         void_worm::register(reg)?;
         worm_parts::register(reg)?;
         eggs::register(reg)?;
