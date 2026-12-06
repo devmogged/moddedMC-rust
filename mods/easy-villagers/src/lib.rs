@@ -27,7 +27,7 @@ use moddedmc_api::{
     inventory_menu::{self, Managed},
     item_input::{self, ItemInput},
     items::{self, Item, ItemDefaults},
-    mobs::{self, MobStorage, Mobs, MobsExtension},
+    mobs::{self, MobIdentity, MobLookup, MobStorage, Mobs, MobsExtension},
     player_transactions::{self, Transactions},
     projectile_world::{self, DispenseBehaviour, ProjectileWorld},
     stacks::{self, ItemStacks},
@@ -42,6 +42,7 @@ struct Runtime {
     defaults: ItemDefaults,
     content: Content,
     storage: MobStorage,
+    mob_lookup: MobLookup,
     input: ItemInput,
     stacks: Option<ItemStacks>,
     mobs: Option<Mobs>,
@@ -134,6 +135,7 @@ impl Mod for EasyVillagers {
             defaults: items::require_defaults()?,
             content,
             storage: mobs::require_storage()?,
+            mob_lookup: mobs::require_lookup()?,
             input,
             stacks: Some(stacks),
             mobs: Some(mobs),
@@ -470,12 +472,6 @@ fn dispense_villager(
     let mob = capsule::decode_item(stack).ok()?;
     let identity = capsule::validate_mob(&mob).ok()?;
     let payload = capsule::dispenser_payload(&mob, facing).ok()?;
-    if runtime
-        .mobs
-        .is_some_and(|mobs| mobs.by_uuid(world, &uuid_bytes(identity)).is_some())
-    {
-        return None;
-    }
     runtime.storage.restore(world, VILLAGER, &payload, at)?;
     captured.remove(&identity);
     Some(())
@@ -506,25 +502,23 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
         ctx.action_bar("Villager equipment data is damaged");
         return UseResult::Fail;
     };
-    if runtime
-        .mobs
-        .is_some_and(|mobs| mobs.by_uuid(ctx.world, &uuid_bytes(identity)).is_some())
-    {
-        ctx.action_bar("A villager with this UUID is already loaded");
-        return UseResult::Fail;
-    }
     let Some(at) = target_position(ctx) else {
         return UseResult::Fail;
     };
-    // Reject unloaded areas, occupied spaces and a duplicate live UUID
-    // without touching the capsule or world; the vanilla mob loader does all
-    // actual entity initialization including profession, offers, XP and age.
+    // Native restore checks live and saved UUIDs before publishing the villager.
+    // Debit the capsule only after publication succeeds.
     if runtime
         .storage
         .restore(ctx.world, VILLAGER, &payload, at)
         .is_none()
     {
-        ctx.action_bar("Cannot release villager at this position");
+        let message = match runtime.mob_lookup.lookup(ctx.world, uuid_bytes(identity)) {
+            MobIdentity::Live(_) => "A villager with this UUID is already loaded",
+            MobIdentity::Dormant(_) => "A villager with this UUID is saved in an unloaded chunk",
+            MobIdentity::Unknown => "Cannot verify whether this villager already exists",
+            MobIdentity::Absent => "Cannot release villager at this position",
+        };
+        ctx.action_bar(message);
         return UseResult::Fail;
     }
     ctx.stack.shrink(1);
