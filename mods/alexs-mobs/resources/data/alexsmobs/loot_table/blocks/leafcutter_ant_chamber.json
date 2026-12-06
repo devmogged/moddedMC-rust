@@ -9,30 +9,53 @@
           "children": [
             {
               "type": "minecraft:item",
-              "name": "alexsmobs:leafcutter_ant_chamber",
               "conditions": [
                 {
                   "condition": "minecraft:match_tool",
                   "predicate": {
                     "predicates": {
-                      "minecraft:enchantments": [{"enchantments": "minecraft:silk_touch", "levels": {"min": 1}}]
+                      "minecraft:enchantments": [
+                        {
+                          "levels": {
+                            "min": 1
+                          },
+                          "enchantments": "minecraft:silk_touch"
+                        }
+                      ]
                     }
                   }
                 }
-              ]
+              ],
+              "name": "alexsmobs:leafcutter_ant_chamber"
             },
             {
               "type": "minecraft:alternatives",
-              "conditions": [{"condition": "minecraft:survives_explosion"}],
+              "conditions": [
+                {
+                  "condition": "minecraft:survives_explosion"
+                }
+              ],
               "children": [
                 {
                   "type": "minecraft:item",
-                  "name": "alexsmobs:leafcutter_ant_pupa",
                   "conditions": [
-                    {"condition": "minecraft:table_bonus", "enchantment": "minecraft:fortune", "chances": [0.1, 0.14285715, 0.25, 1.0]}
-                  ]
+                    {
+                      "condition": "minecraft:table_bonus",
+                      "enchantment": "minecraft:fortune",
+                      "chances": [
+                        0.1,
+                        0.14285715,
+                        0.25,
+                        1.0
+                      ]
+                    }
+                  ],
+                  "name": "alexsmobs:leafcutter_ant_pupa"
                 },
-                {"type": "minecraft:item", "name": "alexsmobs:leafcutter_ant_chamber"}
+                {
+                  "type": "minecraft:item",
+                  "name": "alexsmobs:leafcutter_ant_chamber"
+                }
               ]
             }
           ]

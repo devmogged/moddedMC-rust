@@ -1,0 +1,45 @@
+# The mixer serves Farmer's Delight cabbage leaves and the spout fills a pie crust.
+seed 12345
+area -8 96 -8 8 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 109 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 create:basin
+cmd setblock 0 102 0 create:mechanical_mixer
+cmd setblock -1 101 0 create:creative_motor[facing=up]
+cmd setblock -1 102 0 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 3 100 0 create:depot
+cmd setblock 3 102 0 create:spout
+cmd data merge block 3 102 0 {Tanks:[{TankContent:{Fluid:{id:"create:chocolate",amount:750}}}]}
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":14}
+client wait_chunks
+cmd kinetics -1 101 0 64
+cmd summon minecraft:item 0.5 101.6 0.5 {Item:{id:"farmersdelight:cabbage",count:1},PickupDelay:32767s}
+client-step 170 wait_ticks {"ticks":155}
+cmd data get block 0 100 0 OutputItems.Items[0].id
+expect has the following block data: "farmersdelight:cabbage_leaf"$
+client look_at {"pos":[0.5,100.7,0.5]}
+client-step 10 use {"ticks":1}
+cmd clear TestClient farmersdelight:cabbage_leaf 0
+expect Found 2 matching item
+client screenshot {"name":"create-cabbage-mixing"}
+client camera {"pos":[3.5,100,-2.5],"yaw":0,"pitch":10}
+cmd item replace entity TestClient weapon.mainhand with farmersdelight:pie_crust
+client look_at {"pos":[3.5,100.64,0.5]}
+client-step 45 use {"ticks":1}
+cmd data get block 3 100 0 HeldItem.Item.id
+expect has the following block data: "farmersdelight:chocolate_pie"$
+cmd data get block 3 102 0 Tanks[0].TankContent.Fluid.amount
+expect has the following block data: 250$
+client screenshot {"name":"create-chocolate-pie-filling"}
+client-step 10 use {"ticks":1}
+cmd clear TestClient farmersdelight:chocolate_pie 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop

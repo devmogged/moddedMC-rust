@@ -1,0 +1,65 @@
+# Pot a fern, stack cycads, collect leaves, and reopen the same world.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:ancient_leaves
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1031
+cmd fill 1020 104 1020 1031 104 1031 minecraft:dirt
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1022 106 1026 minecraft:stone
+cmd setblock 1023 105 1027 minecraft:flower_pot
+cmd setblock 1026 105 1026 alexscaves:pewen_log[axis=y]
+cmd setblock 1024 105 1023 minecraft:crafting_table
+botstart gardener
+await 30 \[bot\] joined as gardener
+bot physics manual
+cmd tp gardener 1024.5 105 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival gardener
+cmd item replace entity gardener hotbar.0 with alexscaves:curly_fern 2
+cmd item replace entity gardener hotbar.1 with alexscaves:cycad 2
+cmd item replace entity gardener hotbar.2 with alexscaves:ancient_leaves
+cmd item replace entity gardener hotbar.3 with minecraft:shears
+cmd item replace entity gardener hotbar.4 with alexscaves:thornwood_sapling
+bot hotbar 0
+bot use 1023 105 1027 north
+await-cmd 10 Test passed && execute if block 1023 105 1027 alexscaves:potted_curly_fern
+bot use 1024 105 1023 south
+wait 0.8
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 2 matching item && clear gardener minecraft:lime_dye 0
+bot hotbar 1
+bot use 1025 104 1026 up
+bot use 1025 105 1026 up
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:cycad[top=false] if block 1025 106 1026 alexscaves:cycad[top=true]
+bot hotbar 2
+bot use 1026 105 1026 north
+await-cmd 10 Test passed && execute if block 1026 105 1025 alexscaves:ancient_leaves[distance=1,persistent=true]
+bot hotbar 4
+bot use 1022 106 1026 up
+await-cmd 10 Test passed && execute if block 1022 107 1026 alexscaves:thornwood_sapling[stage=0]
+bot quit
+stop
+
+start
+await-cmd 30 Test passed && execute if block 1023 105 1027 alexscaves:potted_curly_fern if block 1026 105 1025 alexscaves:ancient_leaves[distance=1,persistent=true] if block 1022 107 1026 alexscaves:thornwood_sapling[stage=0]
+botstart gardener
+await 30 \[bot\] joined as gardener
+bot physics manual
+bot hotbar 3
+wait 0.5
+bot physics-tick 3
+bot dig start 1026 105 1025 north
+wait 0.4
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 105 1025 minecraft:air
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,x=1026.5,y=105.5,z=1025.5,distance=..2,nbt={Item:{id:"alexscaves:ancient_leaves"}}]
+bot quit
+reject (?i)panicked|\[bot\] error:|failed to load loot table
+stop

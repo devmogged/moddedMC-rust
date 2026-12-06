@@ -1360,6 +1360,8 @@ impl Mod for AlexsMobs {
         desert::register(reg)?;
         pack3::register(reg)?;
         insects::register(reg)?;
+        anthill::register(reg)?;
+        anthill_worldgen::register(reg)?;
         feeder::register(reg)?;
         pack5::register(reg)?;
         jerboa::register(reg)?;
@@ -1450,8 +1452,6 @@ impl Mod for AlexsMobs {
         pack6_weapons::register(reg)?;
         pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
-        anthill::register(reg)?;
-        anthill_worldgen::register(reg)?;
         ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
         pack6m_blocks::register(reg)?;

@@ -1221,6 +1221,33 @@ impl Content {
         })
     }
 
+    pub fn require_sign_pairs(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_sign_pair))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_sign_pair",
+                version: 1,
+            })
+    }
+
+    /// Bind registered standing and wall forms with matching sign entity types.
+    pub fn set_sign_pair(
+        self,
+        reg: &mut Registry<'_>,
+        sign: &str,
+        wall: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_sign_pair))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table field exists, and the registration and IDs are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_sign_pair).read())(reg.reg, s(sign), s(wall))
+        })
+    }
+
     pub fn add_block(
         self,
         reg: &mut Registry<'_>,

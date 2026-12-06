@@ -91,12 +91,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let content = content::require().map_err(missing)?;
-    for (id, name, entity, hardness, states) in [
+    for (id, name, entity, hardness, model, states) in [
         (
             HILL,
             "Leafcutter Anthill",
             HILL,
             0.75,
+            "alexsmobs:block/leafcutter_anthill",
             [0, 3, 4, 5]
                 .map(|count| format!("starting_ants={count}"))
                 .to_vec(),
@@ -106,6 +107,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             "Leafcutter Ant Chamber",
             "",
             1.3,
+            "alexsmobs:block/leafcutter_ant_chamber",
             (0..=5).map(|level| format!("fungus={level}")).collect(),
         ),
     ] {
@@ -113,11 +115,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .iter()
             .map(|properties| State {
                 properties,
-                physical: "minecraft:coarse_dirt",
+                physical: "minecraft:dirt",
                 model: if properties == "fungus=5" {
-                    "minecraft:block/brown_mushroom_block"
+                    "alexsmobs:block/leafcutter_ant_chamber_fungus"
                 } else {
-                    "minecraft:block/coarse_dirt"
+                    model
                 },
                 rotating_model: "",
                 x: 0,
@@ -132,7 +134,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 id,
                 display_name: name,
                 entity,
-                item_model: "minecraft:block/coarse_dirt",
+                item_model: model,
                 states: &states,
             },
             None,
@@ -143,7 +145,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             &BlockMaterial {
                 template: "minecraft:gravel",
                 hardness: Some(hardness),
-                map_color: Some("dirt"),
+                map_color: (id == CHAMBER).then_some("dirt"),
             },
         )?;
     }

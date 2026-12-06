@@ -3,13 +3,25 @@
   "pools": [
     {
       "rolls": 1,
-      "entries": [{"type": "minecraft:item", "name": "alexsmobs:leafcutter_anthill"}],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "alexsmobs:leafcutter_anthill"
+        }
+      ],
       "conditions": [
         {
           "condition": "minecraft:match_tool",
           "predicate": {
             "predicates": {
-              "minecraft:enchantments": [{"enchantments": "minecraft:silk_touch", "levels": {"min": 1}}]
+              "minecraft:enchantments": [
+                {
+                  "levels": {
+                    "min": 1
+                  },
+                  "enchantments": "minecraft:silk_touch"
+                }
+              ]
             }
           }
         }
