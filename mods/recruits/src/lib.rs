@@ -196,7 +196,7 @@ impl Mod for Recruits {
         effects.require_pvp()?;
         let commands = commands::require()?;
         commands.require_selectors()?;
-        commands.require_branches()?;
+        commands.require_tree()?;
         units::initialize()?;
         inventory::initialize()?;
         unit_counts::initialize()?;
@@ -557,11 +557,12 @@ impl Mod for Recruits {
                 op_level: if index >= admin_start { 2 } else { 0 },
             })
             .collect();
-        commands.add_branches(
+        commands.add_tree(
             reg,
             "recruits",
             "Orders nearby owned Recruits through stock Java commands",
             0,
+            None,
             &branches,
         )?;
         Ok(())

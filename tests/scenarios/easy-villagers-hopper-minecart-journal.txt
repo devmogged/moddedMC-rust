@@ -33,8 +33,8 @@ expect injected process termination at host_after_transfer_commit
 start
 cmd forceload add 1020 1020 1033 1033
 await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1025
-await-cmd 10 following block data: \[B;\]$ && data get block 1026 102 1025 EasyVillagers.Output[0]
+await-cmd 10 following block data: \[B;\s*\]$ && data get block 1026 102 1025 EasyVillagers.Output[0]
 await-cmd 10 following entity data: 1$ && data get entity @e[type=minecraft:hopper_minecart,tag=ev_journal_cart,limit=1] Items[0].count
 await-cmd 10 following entity data: 17$ && data get entity @e[type=minecraft:hopper_minecart,tag=ev_journal_cart,limit=1] Items[0].components."minecraft:custom_data".CartJournal
-await-cmd 10 ^Test passed$ && execute as @e[type=minecraft:hopper_minecart,tag=ev_journal_cart] unless data entity @s Items[1]
+await-cmd 10 ^Found no elements matching Items\[1\]$ && data get entity @e[type=minecraft:hopper_minecart,tag=ev_journal_cart,limit=1] Items[1]
 stop
