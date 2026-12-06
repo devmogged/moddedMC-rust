@@ -802,11 +802,13 @@ pub(crate) fn accept_messenger_treaty(
     recipient: PlayerId,
     teams: (&str, &str),
     hours: u32,
+    commit: impl FnOnce(moddedmc_api::block_output::ArchiveEdit<'_>) -> bool,
 ) -> bool {
     let (Ok(_guard), Some(data), Some(key)) = (EDIT.lock(), DATA.get(), KEY.get()) else {
         return false;
     };
-    let Ok(mut state) = decode(data.read(&world, *key).as_deref()) else {
+    let expected = data.read(&world, *key);
+    let Ok(mut state) = decode(expected.as_deref()) else {
         return false;
     };
     if state.leader_team(sender).ok().as_deref() != Some(teams.0)
@@ -819,7 +821,96 @@ pub(crate) fn accept_messenger_treaty(
     {
         return false;
     }
-    serde_json::to_vec(&state).is_ok_and(|bytes| data.write(&world, *key, &bytes))
+    let Ok(replacement) = serde_json::to_vec(&state) else {
+        return false;
+    };
+    commit(moddedmc_api::block_output::ArchiveEdit {
+        key: *key,
+        expected: expected.as_deref(),
+        replacement: &replacement,
+    })
+}
+
+pub(crate) fn player_may_take_hit(world: World<'_>, victim: Entity<'_>, damage: f32) -> bool {
+    let (Some(mobs), Some(ai), Some(entities)) = (
+        crate::MOBS.get(),
+        crate::MOB_AI.get(),
+        crate::ENTITIES.get(),
+    ) else {
+        return true;
+    };
+    let (Some(victim_owner), Some((causing, direct))) = (mobs.uuid(victim), ai.damage_source())
+    else {
+        return true;
+    };
+    entities
+        .with_entity(
+            world,
+            if causing >= 0 { causing } else { direct },
+            |attacker| {
+                let recruit = crate::ai::state(attacker);
+                let source_owner = if let Some(recruit) = &recruit {
+                    recruit.owner
+                } else if attacker.as_player().is_some() {
+                    mobs.uuid(attacker)
+                } else {
+                    return true;
+                };
+                if recruit.is_some() && source_owner == Some(victim_owner) {
+                    return false;
+                }
+                let Some(state) = load(world) else {
+                    return true;
+                };
+                let from = recruit
+                    .as_ref()
+                    .and_then(|recruit| state.recruit_team(recruit))
+                    .or_else(|| source_owner.and_then(|owner| state.team_of(owner)));
+                let to = state.team_of(victim_owner);
+                let config = crate::config::faction_rules();
+                let allowed = state.can_harm_factions(
+                    from,
+                    to,
+                    now_seconds(),
+                    config.global_team.then_some(config.friendly_fire),
+                );
+                if allowed
+                    && let Some(owner) = source_owner
+                    && mobs
+                        .health(victim)
+                        .is_some_and(|(health, max)| health - damage < max * 0.75)
+                {
+                    declare_war(world, owner, victim_owner);
+                }
+                allowed
+            },
+        )
+        .unwrap_or(true)
+}
+
+pub(crate) fn villager_embargo(
+    ctx: &mut moddedmc_api::interaction::UseMob<'_>,
+) -> moddedmc_api::interaction::UseResult {
+    use moddedmc_api::interaction::UseResult;
+    let (Some(villager), Some(player), Some(mobs)) = (ctx.mob, ctx.player, crate::MOBS.get())
+    else {
+        return UseResult::Pass;
+    };
+    if !crate::units::is_villager_type(villager.type_id()) || mobs.kind(villager).is_some() {
+        return UseResult::Pass;
+    }
+    if let (Some(player_id), Some(team), Some(factions)) =
+        (mobs.uuid(player), mobs.team(villager), load(ctx.world))
+        && factions.embargoed(&team, player_id)
+    {
+        let _ = mobs.message(
+            player,
+            "Faction embargo prevents trading with this villager",
+            true,
+        );
+        return UseResult::Fail;
+    }
+    UseResult::Pass
 }
 
 pub(crate) fn declare_war(

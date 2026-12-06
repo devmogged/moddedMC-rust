@@ -188,6 +188,15 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::journaled_projectiles::JOURNALED_LAUNCH).cast()
         }
         (abi::PROJECTILE_STATE, 1) => ptr::from_ref(&crate::projectile_world::STATE).cast(),
+        (abi::MOB_REPLACEMENT, 1) => {
+            ptr::from_ref(&crate::player_transactions::mob_replacement::TABLE).cast()
+        }
+        (abi::ACTOR_RIDER_TRANSACTION, 1) => {
+            ptr::from_ref(&crate::player_transactions::ACTOR_RIDER_TRANSACTION).cast()
+        }
+        (abi::MOB_HAND_TRANSACTION, 1) => {
+            ptr::from_ref(&crate::interaction::MOB_HAND_TRANSACTION).cast()
+        }
         (abi::ARROW_RECOVERY, 1) => ptr::from_ref(&crate::entities::ARROW_RECOVERY).cast(),
         (abi::MERCHANT_SCREEN, 1) => {
             native::request_pre_world();

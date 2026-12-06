@@ -314,6 +314,11 @@ impl Mod for SiegeWeapons {
                     ammo.projectile_size(),
                 )?;
         }
+        moddedmc_api::services::siege_operator::publish(registry, inspect_operator_machine)?;
+        moddedmc_api::services::siege_operator::publish_supplies(
+            registry,
+            vehicle_interactions::supply_operator,
+        )?;
         apis.actors
             .on_damage(registry, vehicle_interactions::damage_vehicle)?;
         apis.interaction
@@ -2930,6 +2935,50 @@ fn encode_machine_index(records: &BTreeMap<String, MachineRecord>) -> Option<Vec
     serde_json::to_vec(records)
         .ok()
         .filter(|bytes| bytes.len() <= 4 * 1024 * 1024)
+}
+
+fn inspect_operator_machine(
+    actor: moddedmc_api::entities::Entity<'_>,
+) -> Option<moddedmc_api::services::siege_operator::Machine> {
+    use moddedmc_api::services::siege_operator as operator;
+    use physics::{BallistaPhase, CatapultPhase, Weapon};
+    let runtime = RUNTIME.get()?;
+    let bytes = runtime.apis.actors.data(actor)?;
+    let ActorData::Machine(machine) = serde_json::from_slice(&bytes).ok()? else {
+        return None;
+    };
+    if !machine.validate() || machine.health <= 0.0 {
+        return None;
+    }
+    let (kind, phase, range) = match machine.weapon {
+        Weapon::Catapult { phase, range, .. } => (
+            operator::CATAPULT,
+            match phase {
+                CatapultPhase::Shot | CatapultPhase::Loading => operator::DRAW,
+                CatapultPhase::Loaded => operator::READY_FOR_AMMO,
+                CatapultPhase::ProjectileLoaded => operator::LOADED,
+                CatapultPhase::Shooting => operator::FIRING,
+            },
+            range,
+        ),
+        Weapon::Ballista { phase, .. } => (
+            operator::BALLISTA,
+            match phase {
+                BallistaPhase::Unloaded => operator::DRAW,
+                BallistaPhase::Loaded => operator::READY_FOR_AMMO,
+                BallistaPhase::ProjectileLoaded => operator::LOADED,
+            },
+            0.0,
+        ),
+    };
+    Some(operator::Machine {
+        owner: machine.owner,
+        yaw: machine.yaw,
+        pitch: machine.pitch,
+        range,
+        kind,
+        phase,
+    })
 }
 
 fn encode_actor(data: &ActorData) -> Option<Vec<u8>> {

@@ -229,6 +229,10 @@ at the source hunger/injury thresholds. Effective item-use container remainders
 are retained in the recruit's reserve (including stack components); eating is
 deferred if no room remains. The eating animation and native consume effects
 remain unavailable. Chest/entity resupply remains unavailable.
+Use `/recruits inventory <recruit>` within eight blocks of an owned, unmounted
+recruit to edit its six gear slots and nine reserve slots in a vanilla
+inventory menu. The older plain-arrow counter is shown separately.
+
 Sneak-right-click an owned recruit with compatible equipment while its
 matching slot is occupied to store one spare. Normal right-click replaces
 the equipment as before. Spares and food share nine reserve slots (at most
@@ -308,6 +312,12 @@ assign persistent slots relative to your position and facing. Group selection
 works the same way as for stationary formations; issue a normal movement
 order to release the slots.
 
+Use `formation-hold` to center on your recruits, `formation-face` to
+rotate around the last stationary center, `formation-forward` or
+`formation-backward` to shift it, and `formation-move` to set it from
+your look direction. Pass the layout name as the final argument. Add
+`-tight` for half spacing or use the commands under a named group.
+
 `/recruits protect-entity <target>` and its group variant protect a loaded
 living entity instead of the commander. `/recruits mount <recruit> <target>`
 orders one owned recruit to approach an eligible nearby vanilla mount for
@@ -323,8 +333,10 @@ mount order is accepted first.
 bows to hold and fire high-arcing volleys at the block you are looking at
 (within 200 blocks). The group variant selects only that group.
 `strategic-fire-off` or a new movement order cancels the volley.
-Normal combat takes priority; ammunition and bow durability are consumed
-through the existing ranged combat implementation.
+Normal combat takes priority for archers. Ammunition and bow durability are
+consumed through the existing ranged combat implementation. Siege engineers
+mounted on their commander's catapult or ballista can aim and fire a loaded
+round with the same order when Siege Weapons is installed.
 
 ## Factions, diplomacy and treaties
 
@@ -344,8 +356,8 @@ faction screens and packets:
   `treaty-offer <id> <hours>`, `treaty-accept <id>`, `treaty-reject <id>`.
   Relations are directional; accepted treaties reset both directions to
   neutral and prevent combat in both directions until real-time expiry.
-- `embargo <player>`, `unembargo <player>` store the trade restriction;
-  enforcing it in villager merchant screens is not yet supported.
+- Use `embargo <player>` and `unembargo <player>` to manage trade access
+  to the faction's nobles and vanilla villagers on its scoreboard team.
 
 Faction creation costs 10 recruitment currency by default and a faction
 holds at most five players (including the leader). Set
@@ -481,12 +493,12 @@ The native villager appearance and fletching-table crafting are deliberate
 stock-client substitutions. Exact source-level AI/combat parity cannot yet
 be claimed.
 
-The host also lacks a durable transaction spanning entity snapshots,
-recruit state and player emerald inventories. The code performs synchronous
-reversible checks and rollback for ordinary failures, but hard process death
-between independent saves can still duplicate or lose a villager or currency.
-That needs a generic host transaction journal. Mounted/passenger villagers
-fail closed on conscription.
+Direct hires and held-item exchanges journal the recruit state and player
+inventory. Worksite hires journal the source villager, payment, population
+count and recruit publication. Dismissal restores the original villager and
+drops recruit gear in one journal decision. Noble purchases include the
+merchant's stock and any source villager in the purchase journal.
+Mounted or passenger villagers are ineligible.
 
 The crate has targeted Cargo validation and dedicated scenarios, but package
 and live gameplay validation remain coordinator gates. See

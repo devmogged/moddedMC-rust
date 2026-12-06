@@ -2424,7 +2424,7 @@ fn tick_held_block_use(player: &Player, hand: Hand, expected: &ItemStack, target
 /// The live inventory is authoritative once a transaction changes this slot.
 #[derive(Clone, Copy)]
 pub struct TransactionHand {
-    slot: usize,
+    pub(crate) slot: usize,
     hand: Hand,
     stack: *mut ItemStack,
     committed: *const Cell<bool>,
@@ -2788,15 +2788,23 @@ unsafe fn compare_hand_block_impl(
     )
 }
 
-unsafe extern "C" fn compare_hand_entity(
+pub static MOB_HAND_TRANSACTION: abi::MobHandTransactionV1 = abi::MobHandTransactionV1 {
+    size: size_of::<abi::MobHandTransactionV1>(),
+    compare: compare_mob_hand,
+};
+
+unsafe extern "C" fn compare_mob_hand(
     raw: abi::EntityRef,
     stack: abi::StackRef,
     target: abi::EntityRef,
     expected: Str,
     replacement: Str,
+    credit: Str,
     payload: *const abi::ActorPayloadEdit,
+    additional_debit: u32,
+    archive: *const abi::OutputArchiveEdit,
 ) -> bool {
-    // SAFETY: the handles and descriptor are borrowed for this ABI call.
+    // SAFETY: all handles and descriptors are borrowed for this call.
     let (Some(player), Some(target), Some(payload)) = (unsafe {
         (
             crate::content::entity(raw).and_then(EntityBase::get_player),
@@ -2807,26 +2815,50 @@ unsafe extern "C" fn compare_hand_entity(
         return false;
     };
     let world = player.world();
-    let Some(hand) = clicked_entity_hand(player, stack, target, &world) else {
+    let Some(hand) = matching_entity_hand(player, &world, stack, target) else {
         return false;
     };
-    crate::player_transactions::compare_callback_entity(
+    // SAFETY: a non-null archive descriptor is borrowed for this call.
+    let archive = match unsafe { archive.as_ref() } {
+        Some(edit) => match crate::block_output::archive_edit(edit) {
+            Some(edit) => Some(edit),
+            None => return false,
+        },
+        None => None,
+    };
+    crate::player_transactions::compare_mob_hand(
         &world,
         player,
         target,
-        hand.slot,
         expected,
         replacement,
+        credit,
         payload,
+        additional_debit,
+        archive,
         hand,
     )
 }
 
-fn clicked_entity_hand(
+pub(crate) fn replacement_hand(
     player: &Player,
+    world: &World,
+    stack: abi::StackRef,
+) -> Option<TransactionHand> {
+    let TransactionAccess::Block(hand) = transaction_hand(player).ok()? else {
+        return None;
+    };
+    (ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        && ptr::eq(hand.world, world)
+        && !hand.committed())
+    .then_some(hand)
+}
+
+pub(crate) fn matching_entity_hand(
+    player: &Player,
+    world: &World,
     stack: abi::StackRef,
     target: &dyn EntityBase,
-    world: &World,
 ) -> Option<TransactionHand> {
     let single = BORROWED_HANDS.with_borrow(|hands| {
         hands
@@ -2847,6 +2879,40 @@ fn clicked_entity_hand(
     .then_some(hand)
 }
 
+unsafe extern "C" fn compare_hand_entity(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    expected: Str,
+    replacement: Str,
+    payload: *const abi::ActorPayloadEdit,
+) -> bool {
+    // SAFETY: the handles and descriptor are borrowed for this ABI call.
+    let (Some(player), Some(target), Some(payload)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            crate::content::entity(target),
+            payload.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let world = player.world();
+    let Some(hand) = matching_entity_hand(player, &world, stack, target) else {
+        return false;
+    };
+    crate::player_transactions::compare_callback_entity(
+        &world,
+        player,
+        target,
+        hand.slot,
+        expected,
+        replacement,
+        payload,
+        hand,
+    )
+}
+
 unsafe extern "C" fn capture_mob(
     raw: abi::EntityRef,
     stack: abi::StackRef,
@@ -2864,7 +2930,7 @@ unsafe extern "C" fn capture_mob(
         return false;
     };
     let world = player.world();
-    let Some(hand) = clicked_entity_hand(player, stack, target, &world)
+    let Some(hand) = matching_entity_hand(player, &world, stack, target)
         .filter(|hand| hand.hand == Hand::Right && target.get_mob().is_some())
     else {
         return false;

@@ -120,13 +120,14 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-125 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+128 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
+| [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5 | `compare_placement` |
@@ -197,10 +198,12 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route` |
+| `moddedmc:mob_hand_transaction` | v1 | `compare` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
+| `moddedmc:mob_replacement` | v1 | `replace`, `restore`, `purchase` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1, v2 | `storable_mob`, `restore_archive` |
 | `moddedmc:mob_target_veto` | v1 | `register`, `register_active_filter` |
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `tame_status`, `on_spawn_context`, `spawn_with_reason`, `configure_raider_patrol`, `raid_wave_leader`, `close_to_village`, `villager_poi`, `set_villager_alarm`, `raid_environment_allows_start`, `configure_raider_patrol_state`, `step_controlled_projectile_with_margin`, `controlled_projectile_block_callback`, `controlled_projectile_may_interact`, `previous_projectile_hit`, `workstation_profession`, `cycle_current_villager_offers` |
@@ -3315,8 +3318,9 @@ the context, world, or sink, and must not unwind across the ABI.
 ### Farmer's Delight heat providers
 
 `farmersdelight:heat` v1 accepts a read-only state resolver during registration.
-The resolver returns `-1` for an unrecognized state, `0` for a cold source or
-`1` for a hot source. Farmer's Delight consults the resolver only for blocks
+The resolver returns `-1` for an unrecognized state, `0` for a cold source, or
+the positive number of cooking ticks applied per game tick. `1` is ordinary
+heat. Farmer's Delight consults the resolver only for blocks
 in its heat-source tag, either directly below cookware or below a conductor.
 The registered callback is borrowed for the lifetime of the process.
 
@@ -6679,3 +6683,37 @@ gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge wi
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
+### moddedmc:mob_hand_transaction v1
+
+`interaction::require_mob_hand_transaction` requires the entity-use checkpoint.
+During a registered mob's use callback, compare its opaque state and the exact
+physical hand, including stack components. The hand may be an unchanged guard.
+A supplemental debit can draw matching items from the remaining inventory
+after the held stack is consumed.
+An optional returned stack goes into inventory, with overflow published as a
+durable drop. An optional registered archive edit participates in the same
+journal decision. The transaction owns all writes and suppresses ordinary hand
+writeback after committing. Passenger trees and stale or mismatching
+preimages are rejected.
+
+### moddedmc:mob_replacement v1
+
+The replacement operation compares the complete loaded root snapshot of a
+vanilla villager or iron golem from MobStorage and reserves a fresh UUID
+for a private registered mob.
+Optional staged block-use payment and saved archive edits are committed with
+retiring the old root and publishing the new one. The source must be awake
+and unmounted. The inverse operation retires a registered root and publishes
+its waking villager snapshot and optional equipment drops. Success means
+publication is durable and may still be queued. The purchase operation also
+compares a clicked registered merchant's stock while settling payment. Its
+optional second root must match a complete villager snapshot.
+
+### Native actor rider transactions (`moddedmc:actor_rider_transaction` v1)
+
+`native_entity::require_rider_transaction` compares a native actor payload
+and the opaque state of its sole directly mounted registered mob. Both state
+changes share the journal entry for the actor's persisted root. The exact
+passenger UUID, position, carrier and topology are preserved. A stale payload,
+missing passenger, nested passenger tree or an unavailable checkpoint rejects
+the transaction. Callers plan both replacements and own resource accounting.

@@ -6863,7 +6863,7 @@ pub const MOB_STORAGE: &str = "moddedmc:mob_storage";
 #[repr(C)]
 pub struct MobStorageV1 {
     pub size: usize,
-    /// Save a living registered mob or vanilla villager as named-root NBT, excluding passengers.
+    /// Save a living registered mob, vanilla villager or iron golem as named-root NBT, excluding passengers.
     pub save: unsafe extern "C" fn(entity: EntityRef, out: Sink) -> bool,
     /// Restore a saved registered mob or vanilla villager at a loaded, unoccupied position with its original UUID.
     /// Returns its new runtime entity ID, or -1 if it could not be spawned.
@@ -6930,6 +6930,99 @@ pub struct SpawnEggsV1 {
 
 pub const ARROW_RECOVERY: &str = "moddedmc:arrow_recovery";
 
+/// Durable held-stack and registered mob state exchange with optional item return.
+pub const MOB_HAND_TRANSACTION: &str = "moddedmc:mob_hand_transaction";
+
+pub const MOB_REPLACEMENT: &str = "moddedmc:mob_replacement";
+
+pub const ACTOR_RIDER_TRANSACTION: &str = "moddedmc:actor_rider_transaction";
+
+#[repr(C)]
+pub struct ActorRiderTransactionV1 {
+    pub size: usize,
+    /// Journal a native actor's payload and the opaque mob state of its only rider.
+    pub compare: unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, Str, Str, Str) -> bool,
+}
+
+#[repr(C)]
+pub struct JournaledMobSpawn {
+    pub uuid: [u8; 16],
+    pub kind: Str,
+    pub position: Vec3,
+    pub state: Str,
+    pub name: Str,
+}
+
+#[repr(C)]
+pub struct MobReplacementV1 {
+    pub size: usize,
+    pub replace: unsafe extern "C" fn(
+        world: WorldRef,
+        source: EntityRef,
+        source_snapshot: Str,
+        spawn: *const JournaledMobSpawn,
+        release_job_site: bool,
+        player: EntityRef,
+        hand: StackRef,
+        expected_hand: Str,
+        replacement_hand: Str,
+        additional_debit: u32,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+    pub restore: unsafe extern "C" fn(
+        world: WorldRef,
+        source: EntityRef,
+        expected: Str,
+        saved_villager: Str,
+        drops: *const Str,
+        count: usize,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+    pub purchase: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        merchant: EntityRef,
+        stock: *const ActorPayloadEdit,
+        payment: *const ActorPayloadEdit,
+        additional_debit: u32,
+        source: EntityRef,
+        source_snapshot: Str,
+        spawn: *const JournaledMobSpawn,
+        release_job_site: bool,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(JournaledMobSpawn, kind) == 16);
+    assert!(size_of::<JournaledMobSpawn>() == 88);
+    assert!(std::mem::offset_of!(MobReplacementV1, replace) == 8);
+    assert!(std::mem::offset_of!(MobReplacementV1, restore) == 16);
+    assert!(std::mem::offset_of!(MobReplacementV1, purchase) == 24);
+    assert!(size_of::<MobReplacementV1>() == 32);
+};
+
+#[repr(C)]
+pub struct MobHandTransactionV1 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        mob: EntityRef,
+        expected: Str,
+        replacement: Str,
+        credit: Str,
+        payload: *const ActorPayloadEdit,
+        additional_debit: u32,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MobHandTransactionV1, compare) == 8);
+    assert!(size_of::<MobHandTransactionV1>() == 16);
+};
+
 /// Controlled native arrows that can become recoverable on landing.
 #[repr(C)]
 pub struct ArrowRecoveryV1 {
@@ -6946,6 +7039,15 @@ pub struct ArrowRecoveryV1 {
         ProjectileFilter,
         *mut ControlledProjectileContact,
     ) -> i32,
+}
+
+#[repr(C)]
+pub struct ArrowRecoveryV1Typed {
+    pub base: ArrowRecoveryV1,
+    /// Spawn a native controlled arrow with sampled ammunition and weapon data.
+    pub spawn_typed_arrow: unsafe extern "C" fn(WorldRef, EntityRef, Vec3, Vec3, Str, Str) -> i32,
+    /// Apply native effects after the caller's filtered damage was accepted.
+    pub apply_arrow_effects: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 const _: () = {

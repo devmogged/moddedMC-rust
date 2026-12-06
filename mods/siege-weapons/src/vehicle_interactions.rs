@@ -534,6 +534,90 @@ fn ammunition(item: &str) -> Option<Ammunition> {
     }
 }
 
+pub(super) fn supply_operator(
+    world: World<'_>,
+    actor: moddedmc_api::entities::Entity<'_>,
+    rider: moddedmc_api::entities::Entity<'_>,
+    owner: [u8; 16],
+    material: &str,
+    rider_data: PayloadEdit<'_>,
+) -> bool {
+    let (Some(runtime), Ok(transaction)) = (
+        RUNTIME.get().copied(),
+        native_entity::require_rider_transaction(),
+    ) else {
+        return false;
+    };
+    let (Some(expected), Some(uuid), Some(view)) = (
+        runtime.apis.actors.data(actor),
+        runtime.apis.mobs.uuid(actor),
+        actor.view(),
+    ) else {
+        return false;
+    };
+    let Ok(ActorData::Machine(mut machine)) = serde_json::from_slice(&expected) else {
+        return false;
+    };
+    let key = uuid_key(&uuid);
+    if let Some(record) = cache_get(&key)
+        && record.machine.revision > machine.revision
+    {
+        machine = record.machine;
+    }
+    if machine.owner != owner || !machine.validate() || machine.health <= 0.0 {
+        return false;
+    }
+    let repair = material == moddedmc_api::services::siege_operator::REPAIR;
+    if repair {
+        if machine.health >= 90.0 {
+            return false;
+        }
+        let amount = repair_amount(machine.max_health(), rand::random_range(0..5));
+        if machine.repair(amount) == 0 {
+            return false;
+        }
+    } else if !ammunition(material).is_some_and(|ammo| machine.load_ammunition(ammo)) {
+        return false;
+    }
+    let kind = machine.kind();
+    let Some(replacement) = encode_actor(&ActorData::Machine(machine.clone())) else {
+        return false;
+    };
+    if !transaction.compare(
+        world,
+        actor,
+        rider,
+        PayloadEdit {
+            expected: &expected,
+            replacement: &replacement,
+        },
+        rider_data,
+    ) {
+        return false;
+    }
+    cache_insert(
+        key,
+        MachineRecord {
+            dimension: world
+                .dimension_id()
+                .unwrap_or("minecraft:overworld")
+                .to_owned(),
+            position: view.position,
+            machine,
+        },
+    );
+    if !persist_cache(runtime, world) {
+        moddedmc_api::warn("siegeweapons: failed to refresh weapon index after operator supply");
+    }
+    let (sound, volume) = if repair {
+        ("minecraft:block.wood.place", 1.0)
+    } else {
+        audio::loaded(kind)
+    };
+    play_sound(runtime, world, view.position, sound, volume);
+    true
+}
+
 fn debit_one(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut tag: BTreeMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
     match tag.get_mut("count")? {

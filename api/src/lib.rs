@@ -51,6 +51,7 @@ pub mod lifecycle;
 pub mod lightning;
 pub mod loaded_volume;
 pub mod mob_ai;
+pub mod mob_replacement;
 pub mod mobs;
 pub mod multi_entity_cas;
 pub mod native_entity;

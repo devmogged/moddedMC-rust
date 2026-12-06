@@ -399,6 +399,8 @@ pub struct Recruit {
     pub(crate) food_reserve: Vec<Vec<u8>>,
     /// Backup equipment and other retained items in the nine non-equipment slots.
     pub(crate) spare_equipment: Vec<Vec<u8>>,
+    /// Slot order from the equipment screen. Earlier saves use compact order.
+    pub(crate) reserve_layout: Option<[u8; 9]>,
     pub color: u8,
     /// Main hand, offhand, feet, legs, chest and head, matching the source inventory.
     pub equipment: [Option<Vec<u8>>; EQUIPMENT_SLOTS],
@@ -503,6 +505,7 @@ impl Recruit {
             payment_credit: 0,
             food_reserve: Vec::new(),
             spare_equipment: Vec::new(),
+            reserve_layout: None,
             color: 0,
             equipment,
             arrows: if crate::config::require_arrows()
@@ -1274,14 +1277,30 @@ impl Recruit {
             bytes.extend_from_slice(&mount);
             bytes[2] = 25;
         }
+        if let Some(layout) = self.reserve_layout {
+            bytes.push(bytes[2]);
+            bytes.extend_from_slice(&layout);
+            bytes[2] = 26;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=25) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=26) {
             return None;
         }
-        let (raw, version, remembered_mount) = if raw[2] == 25 {
+        let (raw, version, reserve_layout) = if raw[2] == 26 {
+            let (base, trailer) = raw.split_at(raw.len().checked_sub(10)?);
+            let (&version, layout) = trailer.split_first()?;
+            if base.len() < 85 || !matches!(version, 2..=25) || layout.iter().any(|slot| *slot > 2)
+            {
+                return None;
+            }
+            (base, version, Some(layout.try_into().ok()?))
+        } else {
+            (raw, raw[2], None)
+        };
+        let (raw, version, remembered_mount) = if version == 25 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(17)?);
             let version = trailer[0];
             if base.len() < 85 || !matches!(version, 2..=24) {
@@ -1289,7 +1308,7 @@ impl Recruit {
             }
             (base, version, Some(trailer[1..].try_into().ok()?))
         } else {
-            (raw, raw[2], None)
+            (raw, version, None)
         };
         let (raw, version, formation_index) = if version == 24 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(3)?);
@@ -1709,6 +1728,7 @@ impl Recruit {
             payment_credit,
             food_reserve,
             spare_equipment,
+            reserve_layout,
             color,
             equipment,
             arrows,

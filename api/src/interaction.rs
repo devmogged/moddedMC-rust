@@ -1373,6 +1373,56 @@ impl Interaction {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MobHandTransaction(&'static abi::MobHandTransactionV1);
+
+pub fn require_mob_hand_transaction() -> Result<MobHandTransaction, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::MOB_HAND_TRANSACTION, 1) }.map(MobHandTransaction)
+}
+
+impl MobHandTransaction {
+    /// Commit the clicked mob's exact state and held stack. Return an optional
+    /// saved stack to the player's inventory, dropping any overflow durably.
+    /// The hand may be an unchanged guard. The caller accounts for all items.
+    pub fn compare(
+        self,
+        ctx: &UseMob<'_>,
+        hand: crate::player_transactions::StackEdit<'_>,
+        payload: crate::native_entity::PayloadEdit<'_>,
+        credit: Option<&[u8]>,
+        additional_debit: u32,
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+    ) -> bool {
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        // SAFETY: all handles, descriptors and bytes are borrowed for the callback.
+        unsafe {
+            (self.0.compare)(
+                ctx.raw_player,
+                ctx.stack.raw,
+                ctx.raw_mob,
+                abi::Str::new(hand.expected),
+                abi::Str::new(hand.replacement),
+                abi::Str::new(credit.unwrap_or_default()),
+                &raw const payload,
+                additional_debit,
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
+
 impl UseMob<'_> {
     /// Atomically replace the clicked root mob with one item made from its checkpointed record.
     /// Uses the empty clicked main hand first, then the first empty main inventory slot.
@@ -1426,6 +1476,12 @@ impl UseMob<'_> {
                 &raw const payload,
             )
         }
+    }
+
+    pub(crate) const fn transaction_handles(
+        &self,
+    ) -> (abi::EntityRef, abi::StackRef, abi::EntityRef) {
+        (self.raw_player, self.stack.raw, self.raw_mob)
     }
 
     /// Add a cooldown to the held item, using its registered ID.

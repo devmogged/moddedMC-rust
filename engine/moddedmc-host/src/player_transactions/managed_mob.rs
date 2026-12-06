@@ -18,7 +18,19 @@ pub(super) struct Admission<'a> {
     position: Vector3<f64>,
 }
 
-impl Admission<'_> {
+impl<'a> Admission<'a> {
+    pub(super) const fn new(
+        kind: &'static str,
+        living: &'a LivingEntity,
+        position: Vector3<f64>,
+    ) -> Self {
+        Self {
+            kind,
+            living,
+            position,
+        }
+    }
+
     pub(super) fn matches(self, entity: &Entity) -> bool {
         self.living.is_alive() && entity.pos.load() == self.position
     }
