@@ -5,19 +5,26 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.state.ChestRenderState;
+import net.minecraft.client.renderer.blockentity.state.DecoratedPotRenderState;
 import net.minecraft.client.renderer.blockentity.state.ShulkerBoxRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -27,16 +34,21 @@ import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.entity.TrappedChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** Native vanilla geometry for companion-rendered containers. */
 public final class NativeContainerPresentation {
     private static final Map<BlockPos, View> VIEWS = new HashMap<>();
     private static final Map<BlockPos, BlockState> HIDDEN = new ConcurrentHashMap<>();
+    private static final VoxelShape BROKEN_POT = Block.box(1, 0, 1, 15, 8, 15);
 
     private static final class View {
         final BlockState source;
         final BlockEntity entity;
         boolean open;
+        boolean claimed;
         long changed;
         long wobble = -1;
         float start;
@@ -55,7 +67,7 @@ public final class NativeContainerPresentation {
 
     private NativeContainerPresentation() {}
 
-    static void update(ClientLevel level, BlockPos pos, Identifier kind, JsonObject data) {
+    static void update(ClientLevel level, BlockPos pos, Identifier kind, JsonObject data, boolean claimed) {
         if (!level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) return;
         if (data == null || !kind.getNamespace().equals("lootr") || !data.has("facing")) {
             remove(level, pos);
@@ -77,6 +89,7 @@ public final class NativeContainerPresentation {
                 var sherds = data.getAsJsonArray("pot_sherds");
                 if (sherds.size() != 4) return;
                 var pot = (DecoratedPotBlockEntity) view.entity;
+                view.claimed = claimed;
                 var stack = new ItemStack(Items.DECORATED_POT);
                 stack.set(DataComponents.POT_DECORATIONS, new PotDecorations(
                         sherd(sherds.get(0).getAsString()), sherd(sherds.get(1).getAsString()),
@@ -121,6 +134,41 @@ public final class NativeContainerPresentation {
             if (HIDDEN.put(pos, source) != source) dirty(level, pos);
         } catch (RuntimeException ignored) {
             remove(level, pos);
+        }
+    }
+
+    public static VoxelShape contextualShape(BlockPos pos, BlockState state, CollisionContext context) {
+        if (!(context instanceof EntityCollisionContext collision)) return null;
+        var entity = collision.getEntity();
+        if (entity == null) return null;
+        var view = VIEWS.get(pos);
+        if (view == null || view.source != state || !(view.entity instanceof DecoratedPotBlockEntity)
+                || entity.level() != view.entity.getLevel()) return null;
+        return entity instanceof ItemEntity || (view.claimed && entity == Minecraft.getInstance().player)
+                ? BROKEN_POT : null;
+    }
+
+    public static boolean claimedPot(DecoratedPotRenderState state) {
+        var view = VIEWS.get(state.blockPos);
+        return view != null && view.claimed && view.entity instanceof DecoratedPotBlockEntity;
+    }
+
+    static void breakPot(ClientLevel level, BlockPos pos, boolean ownClaim) {
+        var view = VIEWS.get(pos);
+        if (view == null || view.source != level.getBlockState(pos)
+                || !(view.entity instanceof DecoratedPotBlockEntity pot)) return;
+        var sound = ownClaim ? SoundEvents.DECORATED_POT_BREAK : SoundEvents.DECORATED_POT_INSERT_FAIL;
+        double x = pos.getX() + 0.5, y = pos.getY(), z = pos.getZ() + 0.5;
+        level.playLocalSound(x, y + 0.5, z, sound, SoundSource.BLOCKS, 1, 1, false);
+        if (ownClaim) {
+            var player = Minecraft.getInstance().player;
+            if (player != null) {
+                Blocks.DECORATED_POT.spawnDestroyByEntityParticles(level, player, pos, pot.getBlockState());
+            }
+        } else {
+            for (int i = 0; i < 7; i++) {
+                level.addParticle(ParticleTypes.DUST_PLUME, x, y + (view.claimed ? 0.5 : 1.2), z, 0, 0, 0);
+            }
         }
     }
 

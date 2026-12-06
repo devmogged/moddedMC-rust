@@ -14,6 +14,7 @@ cmd setblock 3 149 0 lootr:shulker_box[facing=east]
 cmd data merge block 3 149 0 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7}]}
 cmd setblock -3 149 0 lootr:decorated_pot[facing=north,waterlogged=false,cracked=false]
 cmd data merge block -3 149 0 {LootTable:"lootr:tests/full_chest",sherds:["minecraft:angler_pottery_sherd","minecraft:archer_pottery_sherd","minecraft:arms_up_pottery_sherd","minecraft:blade_pottery_sherd"]}
+cmd setblock -3 149 1 minecraft:smooth_stone
 tick 10
 client join
 client wait_resource_pack
@@ -41,10 +42,14 @@ client close_screen
 client screenshot {"name":"shulker-after-close-request"}
 client-step 15 wait_ticks {"ticks":15}
 client screenshot {"name":"shulker-after-close"}
-client camera {"pos":[-2.5,149,-2.5],"yaw":0,"pitch":24.13}
+client camera {"pos":[-2.5,149,-2.5],"yaw":0,"pitch":17.75}
 client assert_result {"pointer":"/target/block_pos","equals":[-3,149,0]}
 client screenshot {"name":"pot-before-use"}
 client-step 3 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.decorated_pot.break","since_tick":0}
 client screenshot {"name":"pot-after-use"}
+client-step 12 wait_ticks {"ticks":12}
+client camera {"pos":[-2.5,149,-2.5],"yaw":0,"pitch":17.75}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,149,1]}
 client assert_no_render_errors
 stop

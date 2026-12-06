@@ -26,6 +26,23 @@ pub(super) fn wobble(
     publish_inner(runtime, world, pos, chest, Some(archive), clock(world));
 }
 
+pub(super) fn pot_break(runtime: Runtime, world: World<'_>, pos: Pos, actor: Entity<'_>) {
+    let Some(presentation) = runtime.api.presentation else {
+        return;
+    };
+    let actor = actor.id();
+    for id in runtime.api.entities.players(world) {
+        let snapshot = if id == actor {
+            r#"{"pot_break":true}"#
+        } else {
+            r#"{"pot_break":false}"#
+        };
+        runtime.api.entities.with_entity(world, id, |viewer| {
+            presentation.send(world, pos, viewer, snapshot);
+        });
+    }
+}
+
 fn publish_inner(
     runtime: Runtime,
     world: World<'_>,
@@ -83,6 +100,9 @@ fn publish_inner(
             .filter_map(admin::uuid)
             .collect()
     });
+    if kind.pot() {
+        pot::record_owners(world, pos, &audience);
+    }
     let schedule = archive.and_then(|archive| archive.schedule(&chest.id));
     let decay = schedule.is_some_and(|schedule| schedule.decay_at.is_some());
     let refresh = schedule.is_some_and(|schedule| schedule.refresh_at.is_some());

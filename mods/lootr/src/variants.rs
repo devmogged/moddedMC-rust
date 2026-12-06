@@ -354,9 +354,13 @@ pub(crate) fn register(
         // Java's default powerComparators=true yields strength one irrespective
         // of inventory contents. Trapped direct/weak power is a separate hook.
         for properties in &properties {
+            let selector = format!("{}[{properties}]", variant.id);
+            if variant.pot() {
+                super::pot::register_shape(content, registry, &selector)?;
+            }
             content.set_comparator_output(
                 registry,
-                &format!("{}[{properties}]", variant.id),
+                &selector,
                 u8::from(power_comparators && !variant.brushable()),
             )?;
         }

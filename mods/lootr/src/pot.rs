@@ -3,10 +3,103 @@ use super::*;
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
+    abi::{CollisionBox, CollisionContext},
     block_output::{ArchiveEdit, HeldEdit},
     interaction::{BlockAttackStart, Stack},
     mobs::ProjectileImpact,
 };
+
+const FULL_POT: CollisionBox = CollisionBox {
+    min: [1.0 / 16.0, 0.0, 1.0 / 16.0],
+    max: [15.0 / 16.0, 1.0, 15.0 / 16.0],
+};
+const BROKEN_POT: CollisionBox = CollisionBox {
+    max: [15.0 / 16.0, 0.5, 15.0 / 16.0],
+    ..FULL_POT
+};
+type PotOwners = HashMap<Pos, Vec<[u8; 16]>>;
+static OPEN_POTS: LazyLock<std::sync::RwLock<HashMap<usize, PotOwners>>> =
+    LazyLock::new(|| std::sync::RwLock::new(HashMap::new()));
+
+pub(super) fn register_shape(
+    content: content::Content,
+    registry: &mut Registry<'_>,
+    selector: &str,
+) -> Result<(), RegistrationError> {
+    content.set_state_shapes(
+        registry,
+        selector,
+        &[FULL_POT],
+        &[FULL_POT],
+        Some(collision),
+    )
+}
+
+pub(super) fn record_owners(world: World<'_>, pos: Pos, owners: &[[u8; 16]]) {
+    if let Ok(mut worlds) = OPEN_POTS.write() {
+        if owners.is_empty() {
+            if let Some(pots) = worlds.get_mut(&(world.as_raw() as usize)) {
+                pots.remove(&pos);
+            }
+        } else {
+            worlds
+                .entry(world.as_raw() as usize)
+                .or_default()
+                .insert(pos, owners.to_vec());
+        }
+    }
+}
+
+pub(super) fn forget_unloaded(world: World<'_>, events: &[content::ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
+    if let Ok(mut worlds) = OPEN_POTS.write()
+        && let Some(pots) = worlds.get_mut(&(world.as_raw() as usize))
+    {
+        for event in events {
+            if event.reason == content::UNLOADED {
+                pots.remove(&event.position);
+            }
+        }
+    }
+}
+
+unsafe extern "C" fn collision(
+    context: *const CollisionContext,
+    out: *mut CollisionBox,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the registered host callback lends this context and its output buffer.
+    let Some(context) = (unsafe { context.as_ref() }) else {
+        return usize::MAX;
+    };
+    if capacity == 0 || out.is_null() {
+        return usize::MAX;
+    }
+    // SAFETY: world and entity are live throughout this host callback.
+    let Some((world, entity)) = (unsafe { context.world_and_entity() }) else {
+        return usize::MAX;
+    };
+    let short = if context.is_player {
+        OPEN_POTS.read().is_ok_and(|worlds| {
+            worlds
+                .get(&(world.as_raw() as usize))
+                .and_then(|pots| pots.get(&context.position))
+                .is_some_and(|owners| {
+                    visual::viewer(entity, 0).is_some_and(|owner| owners.contains(&owner))
+                })
+        })
+    } else {
+        matches!(entity.type_id(), "item" | "minecraft:item")
+    };
+    if !short {
+        return usize::MAX;
+    }
+    // SAFETY: the host provided at least one writable slot.
+    unsafe { out.write(BROKEN_POT) };
+    1
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum ClaimSource {
@@ -313,7 +406,12 @@ pub(super) fn claim(
     }
     if let Some(award) = award {
         award.committed();
-        drop(guard);
+    }
+    drop(guard);
+    if kind.pot() {
+        visual::pot_break(runtime, world, pos, entity);
+    }
+    if let Some(award) = award {
         award.project(runtime, entity);
     }
     Some(if brush_start { has_loot } else { credit })

@@ -2,6 +2,7 @@ package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.Companion;
 import dev.moddedmc.companion.LogicalBlockShapes;
+import dev.moddedmc.companion.NativeContainerPresentation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
@@ -26,7 +27,8 @@ abstract class CarrierShapeMixin {
             at = @At("HEAD"), cancellable = true)
     private void moddedmc$contextShape(BlockGetter level, BlockPos pos, CollisionContext context,
             CallbackInfoReturnable<VoxelShape> result) {
-        var shape = moddedmc$logicalOrCarrier(level, pos, true);
+        var shape = NativeContainerPresentation.contextualShape(pos, (BlockState)(Object)this, context);
+        if (shape == null) shape = moddedmc$logicalOrCarrier(level, pos, true);
         if (shape != null) result.setReturnValue(shape);
     }
 
@@ -35,7 +37,8 @@ abstract class CarrierShapeMixin {
             at = @At("HEAD"), cancellable = true)
     private void moddedmc$contextOutline(BlockGetter level, BlockPos pos, CollisionContext context,
             CallbackInfoReturnable<VoxelShape> result) {
-        var shape = moddedmc$logicalOrCarrier(level, pos, false);
+        var shape = NativeContainerPresentation.contextualShape(pos, (BlockState)(Object)this, context);
+        if (shape == null) shape = moddedmc$logicalOrCarrier(level, pos, false);
         if (shape != null) result.setReturnValue(shape);
     }
 

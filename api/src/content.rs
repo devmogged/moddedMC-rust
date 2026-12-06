@@ -29,6 +29,19 @@ pub struct World<'a> {
     scope: PhantomData<&'a ()>,
 }
 
+impl abi::CollisionContext {
+    /// Access the world and moving entity lent to a registered collision callback.
+    ///
+    /// # Safety
+    /// This context must have been provided by the host and still be in its callback.
+    pub unsafe fn world_and_entity(&self) -> Option<(World<'_>, crate::entities::Entity<'_>)> {
+        Some((
+            World::borrowed(self.world)?,
+            crate::entities::Entity::borrowed(self.entity)?,
+        ))
+    }
+}
+
 #[cfg(test)]
 mod extension_tests {
     use super::*;
