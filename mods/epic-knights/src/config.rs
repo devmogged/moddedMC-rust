@@ -26,7 +26,7 @@ const DEFAULT_FILE: &str = concat!(
 pub struct General {
     pub equip_monsters: bool,
     pub hard_only: bool,
-    pub equip_chance: f64,
+    pub equip_chance: f32,
     pub override_equipment: bool,
     pub all_surcoats: bool,
     pub disable_reach: bool,
@@ -321,7 +321,7 @@ pub fn general() -> General {
 }
 
 impl General {
-    fn parse(text: &str) -> Self {
+    pub(super) fn parse(text: &str) -> Self {
         let mut result = DEFAULT;
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else {
@@ -330,7 +330,7 @@ impl General {
             let key = key.trim();
             let value = value.trim();
             if key == "equipChance" {
-                if let Ok(chance) = value.parse::<f64>()
+                if let Ok(chance) = value.parse::<f32>()
                     && (0.0..=1.0).contains(&chance)
                 {
                     result.equip_chance = chance;

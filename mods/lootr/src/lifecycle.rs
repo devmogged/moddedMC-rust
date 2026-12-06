@@ -62,6 +62,8 @@ pub(crate) struct Config {
     pub decay: Policy,
     pub replace_when_decayed: bool,
     pub disable_conversion: bool,
+    pub check_world_border: bool,
+    pub brushables_self_support: bool,
     pub power_comparators: bool,
     pub team_loot: bool,
     pub blast_resistance: ResistanceMode,
@@ -83,6 +85,8 @@ impl Default for Config {
             decay: Policy::default(),
             replace_when_decayed: false,
             disable_conversion: false,
+            check_world_border: true,
+            brushables_self_support: false,
             power_comparators: true,
             team_loot: false,
             blast_resistance: ResistanceMode::None,
@@ -207,12 +211,20 @@ impl Config {
                 config.disable_conversion = parse_bool(value)?;
                 continue;
             }
+            if key == "check_world_border" {
+                config.check_world_border = parse_bool(value)?;
+                continue;
+            }
             if key == "power_comparators" {
                 config.power_comparators = parse_bool(value)?;
                 continue;
             }
             if key == "team_loot" {
                 config.team_loot = parse_bool(value)?;
+                continue;
+            }
+            if key == "brushables_self_support" {
+                config.brushables_self_support = parse_bool(value)?;
                 continue;
             }
             if key == "blast_resistance" {
@@ -441,6 +453,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn brushables_fall_by_default_and_can_self_support() {
+        assert!(!Config::default().brushables_self_support);
+        assert!(
+            Config::parse("brushables_self_support=true")
+                .unwrap()
+                .brushables_self_support
+        );
+        assert!(Config::parse("brushables_self_support=yes").is_none());
+    }
+
+    #[test]
     fn break_modes_match_release_for_protected_and_ordinary_blocks() {
         assert_eq!(Config::default().break_mode, BreakMode::Default);
         for (name, mode, allowed) in [
@@ -518,6 +541,23 @@ mod tests {
         );
         assert!(Config::parse("power_comparators=0").is_none());
         assert!(Config::parse("power_comparators=true\npower_comparators=false").is_none());
+    }
+
+    #[test]
+    fn conversion_border_check_defaults_on_and_is_strict() {
+        assert!(Config::default().check_world_border);
+        assert!(
+            Config::parse("check_world_border=true")
+                .unwrap()
+                .check_world_border
+        );
+        assert!(
+            !Config::parse("check_world_border=false")
+                .unwrap()
+                .check_world_border
+        );
+        assert!(Config::parse("check_world_border=yes").is_none());
+        assert!(Config::parse("check_world_border=true\ncheck_world_border=false").is_none());
     }
 
     #[test]

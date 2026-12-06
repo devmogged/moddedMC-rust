@@ -477,12 +477,15 @@ The focused bed and arrow scenarios passed on the server built from
   worksite and noble-trade paths remain available.
 
 - The optional pillager spawner has its own timer and weighted group
-  composition. Spawn checks avoid nearby loaded villagers as a proxy for
-  village POIs and restrict spawning to the vanilla overworld. Native mobs
-  are persistent and receive an initial navigation request and leader name;
-  vanilla patrol metadata, repeated pathing and equipment/target goal
-  modifications are not exposed by the host. The raid horn and player
-  notification use the existing effects and message interfaces.
+  composition. Natural spawns require a candidate outside two sections of
+  occupied village POIs and are restricted to the vanilla overworld.
+  Natural and commanded groups use native patrol spawn initialization and
+  persist the target and raid eligibility on each member. The first pillager
+  gets the leader flag and name. The state call preserves each member's
+  spawn equipment, including loadouts supplied by the illager equipment hook.
+  A rejected member is discarded. A rejected leader stops the spawn before the
+  followers, horn, and player notification. Patrol movement and persistence
+  still need integrated gameplay verification.
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
@@ -734,7 +737,8 @@ The focused bed and arrow scenarios passed on the server built from
   Committed spare replacements now play the equipped item's sound when present
   (AbstractRecruitEntity.java:1763–1786), including native shield replacements.
   Equippable sound IDs may be strings or explicit sound-event compounds.
-  Native shield breakage also restores a compatible spare on the following tick.
+  Native shield breakage restores a compatible spare as soon as wear is reconciled.
+  The same recruit record publishes both the exact replacement and reserve withdrawal.
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
   native stack attributes and arbitrary spare inventory contents remain open.
@@ -810,8 +814,8 @@ The focused bed and arrow scenarios passed on the server built from
   point of wear for an accepted block, in addition to the pre-hurt wear.
   The recruit's class cooldown starts only on an actual native disable.
   Threat checks read the target's live bow use time and crossbow charge.
-  Forced orders and replacement from spare inventory remain recruit
-  inventory and orders work. Live verification is pending.
+  Forced orders use the recruit's saved command state. A broken shield draws
+  one compatible stack from the saved reserve. Live verification is pending.
 - `BowmanEntity.java:155-163,216-224` passes the selected projectile stack
   to vanilla, inherited by nomads (`NomadEntity.java:36`).
   `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
@@ -918,6 +922,7 @@ The focused bed and arrow scenarios passed on the server built from
   before the first outline hit. Bucket hits require membership independently
   of interaction flags. Creative players with operator level two bypass
   the pre-use checks, as on final player placement and breaking. See `claim_protection.rs`.
+  The final placement hook also covers non-player sources.
 - `ClaimEvents.java:119-356`: registered Overworld tick detects sieges every
   300 ticks and applies three health damage every 100 ticks. Counts include
   loaded hostile faction players and living units, with duplicate box hits
@@ -983,3 +988,6 @@ claimed here.
 5. Compare plain and enchanted weapon hits against ordinary and tagged
    targets. Change the archer's equipment after launch and verify that the
    impact still uses the original weapon.
+### Patrol route map
+
+Run `/recruits route map <name>` for an owned route. The companion plots its ordered X/Z path and lists full waypoint coordinates and waits. Add your location, remove the last point, click a waypoint to copy a three-point segment, paste a segment to append it, or enter a player name to copy the route to someone in the same world. The server accepts changes against the opened route revision and rejects ownership changes. Terrain rendering, full map editing and the army command GUI remain open.

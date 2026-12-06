@@ -3,6 +3,7 @@ package dev.moddedmc.companion.mixin;
 import dev.moddedmc.companion.BlockDisplayUse;
 import dev.moddedmc.companion.Companion;
 import dev.moddedmc.companion.PlayerActions;
+import dev.moddedmc.companion.MusketPresentation;
 import dev.moddedmc.companion.MultipartTargeting;
 import dev.moddedmc.companion.SlidingDoorShapes;
 import net.minecraft.client.Minecraft;
@@ -28,18 +29,20 @@ abstract class MountedInputMixin {
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void moddedmc$attack(CallbackInfoReturnable<Boolean> cir) {
         Minecraft client = (Minecraft) (Object) this;
-        if (PlayerActions.suppressAttack(client) || MultipartTargeting.attack(client)) cir.setReturnValue(false);
+        if (PlayerActions.suppressAttack(client) || PlayerActions.attackHeldItem(client)
+                || MusketPresentation.fire(client) || MultipartTargeting.attack(client)) cir.setReturnValue(false);
     }
 
     @ModifyVariable(method = "continueAttack", at = @At("HEAD"), argsOnly = true)
     private boolean moddedmc$continueAttack(boolean attacking) {
-        return attacking && !PlayerActions.suppressAttack((Minecraft) (Object) this);
+        var client = (Minecraft)(Object)this;
+        return attacking && !MusketPresentation.scoped(client.player) && !PlayerActions.suppressAttack(client);
     }
 
     @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
     private void moddedmc$use(CallbackInfo ci) {
         Minecraft client = (Minecraft) (Object) this;
-        if (PlayerActions.suppressUse(client)) {
+        if (PlayerActions.suppressUse(client) || MusketPresentation.scoped(client.player)) {
             ci.cancel();
         } else {
             PlayerActions.preUseGesture(client, true);

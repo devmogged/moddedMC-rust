@@ -1,0 +1,17 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "item": "quark:ancient_wood"
+    }
+  ],
+  "processing_time": 50,
+  "results": [
+    {
+      "id": "quark:stripped_ancient_wood"
+    },
+    {
+      "id": "farmersdelight:tree_bark"
+    }
+  ]
+}

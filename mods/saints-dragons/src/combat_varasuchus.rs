@@ -1093,7 +1093,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
             });
             if let Some(ai) = MOB_AI.get() {
                 ai.stop(mob);
-                ai.set_target(world, mob, None);
+                crate::senses::set_combat_target(ai, world, mob, None);
             }
             sound(
                 world,
@@ -1238,7 +1238,7 @@ fn lock_guard_motion(world: World<'_>, mob: Entity<'_>) {
     });
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
 }
 
@@ -1359,7 +1359,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     rider_breathing(rider);
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     let now = tick_count();
     let in_water = wet(world, mob, view.position);
@@ -2018,7 +2018,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if !eligible(mob) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         clear_baby_protection(mob);
         if mobs.passengers(mob).is_empty() {
             end_ride_if_changed(world, mob, None);
@@ -2032,7 +2032,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && !target_at(world, mob, id)
             .is_some_and(|(p, _, _)| retained(world, mob, id, view.position, p))
     {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         clear_baby_protection(mob);
     }
     let mut found = None;
@@ -2106,7 +2106,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             });
         }
     } else if protecting && crate::senses::ground_target_priority(mob) != ROOST_DEFENSE {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         clear_baby_protection(mob);
     } else if !defending_roost
         && !protecting

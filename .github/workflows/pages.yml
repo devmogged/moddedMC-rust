@@ -1,10 +1,15 @@
 name: Progress site
 
-# Builds the progress page (site/) from docs/BACKLOG.md, docs/perf.json, the test tree and the
-# GitHub API, and the README's port chart (site/progress.svg), then publishes it to GitHub Pages. Runs hourly and on demand.
+# Builds the progress page (site/) from docs/BACKLOG.md, docs/perf.json, the test tree, the GitHub API
+# and each port's measured content (site/coverage.js, plus the README's chart site/progress.svg), then publishes it to GitHub Pages. Runs after each main CI run, hourly and on demand.
 on:
   schedule:
     - cron: '23 * * * *'
+  # GitHub often skips the hourly schedule here, so a finished main CI run also rebuilds the page.
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +36,7 @@ jobs:
             scripts/site-data.mjs
             docs/BACKLOG.md
             docs/perf.json
+            docs/private-coverage.json
             tests
             mods/*/Cargo.toml
             mods/*/src
@@ -48,7 +54,7 @@ jobs:
         with:
           path: cache/port-jars
           key: port-jars-${{ hashFiles('scripts/port-progress.py') }}
-      - run: python3 scripts/port-progress.py site/progress.svg
+      - run: python3 scripts/port-progress.py site/progress.svg --js site/coverage.js
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

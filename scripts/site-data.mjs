@@ -42,9 +42,10 @@ function parseBacklog(text) {
 const plain = (cell = "") => cell.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").trim();
 function state(status) {
   const s = status.toLowerCase();
+  // Status cells are prose ("doing (#34)", "in progress"), as in scripts/port-progress.py.
   if (s.startsWith("done")) return "done";
-  if (s.startsWith("doing")) return "doing";
-  return "todo";
+  if (!s || s.startsWith("todo") || s.startsWith("not started")) return "todo";
+  return "doing";
 }
 const issueOf = (text) => Number(text.match(/#(\d+)/)?.[1]) || null;
 const whoOf = (status) => status.match(/^doing \(([^,)#]+)/i)?.[1]?.trim() ?? null;
@@ -145,8 +146,12 @@ try {
   }));
   if (info) github.openIssues = info.open_issues_count - github.openPrs.length;
   // The newest merges for the list; totals come from search, which counts without paging.
+  // A week of merges: the list shows the newest, the per-mod ledger counts them by commit scope.
   github.merged = (
-    await pages(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc`, { filter: (p) => p.merged_at }, 1)
+    await pages(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc`, {
+      filter: (p) => p.merged_at && Date.parse(p.merged_at) > now - 7 * DAY,
+      stop: (batch) => Date.parse(batch.at(-1).updated_at) < now - 7 * DAY,
+    })
   )
     .map((p) => ({ number: p.number, title: p.title, author: p.user?.login, merged: p.merged_at }))
     .sort((a, b) => Date.parse(b.merged) - Date.parse(a.merged));
@@ -206,6 +211,7 @@ const data = {
   areas,
   openPrs: github.openPrs,
   merged: github.merged.slice(0, 30),
+  mergedWeek: github.merged.map((p) => ({ title: p.title, merged: p.merged })),
   closedIssues: github.closedIssues.slice(0, 30),
   activity,
   perf: perf.benchmarks ?? [],

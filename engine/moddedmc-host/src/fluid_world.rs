@@ -471,10 +471,14 @@ fn commit_vanilla(
     }
 }
 
-pub static FLUID_WORLD: abi::FluidWorldV1Native = abi::FluidWorldV1Native {
-    base: FLUID_WORLD_GEOMETRY,
-    register: crate::content::register_native_fluid,
-    definition: crate::content::native_fluid_definition,
+pub static FLUID_WORLD: abi::FluidWorldV1Contact = abi::FluidWorldV1Contact {
+    base: abi::FluidWorldV1Native {
+        base: FLUID_WORLD_GEOMETRY,
+        register: crate::content::register_native_fluid,
+        definition: crate::content::native_fluid_definition,
+    },
+    source_outline: crate::content::source_outline,
+    volume,
 };
 
 const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometry {
@@ -483,7 +487,7 @@ const FLUID_WORLD_GEOMETRY: abi::FluidWorldV1Geometry = abi::FluidWorldV1Geometr
             base: abi::FluidWorldV1Flow {
                 base: abi::FluidWorldV1TickControl {
                     base: abi::FluidWorldV1 {
-                        size: size_of::<abi::FluidWorldV1Native>(),
+                        size: size_of::<abi::FluidWorldV1Contact>(),
                         inspect,
                         schedule_tick,
                         would_regenerate_source,
@@ -511,7 +515,7 @@ fn loaded_heights(world: &pumpkin_core::world::World, pos: Pos) -> Option<abi::F
     }
     let above = pos.up();
     // Match get_fluid_height without fetching unloaded terrain.
-    let same_above = if world.is_in_build_limit(above) {
+    let same_above = if world.is_in_height_limit(above.0.y) {
         fluid.matches_type(Fluid::of_block_state(
             world.get_block_state_id_if_loaded(&above)?,
         ))
@@ -522,6 +526,34 @@ fn loaded_heights(world: &pumpkin_core::world::World, pos: Pos) -> Option<abi::F
         own: state.height,
         height: if same_above { 1.0 } else { state.height },
     })
+}
+
+pub fn outline_hit(
+    world: &pumpkin_core::world::World,
+    pos: &BlockPos,
+    state: BlockStateId,
+    from: Vector3<f64>,
+    to: Vector3<f64>,
+) -> Option<pumpkin_world::clip::BlockHitResult> {
+    use pumpkin_world::clip::{BlockHitResult, intersects_aabb_with_hit};
+
+    if Fluid::fluid_state_of(state).1.is_empty {
+        return None;
+    }
+    let height = loaded_heights(world, crate::native::pos(*pos))?.height;
+    let min = pos.0.to_f64();
+    let max = min + Vector3::new(1.0, f64::from(height), 1.0);
+    let delta = to - from;
+    if delta.length_squared() < EPSILON {
+        return None;
+    }
+    let probe = from + delta * 0.001;
+    if BoundingBox::new(min, max).contains(probe) {
+        let face = pumpkin_data::BlockDirection::get_nearest(-delta.x, -delta.y, -delta.z);
+        return Some(BlockHitResult::hit(probe, face, *pos, true));
+    }
+    let (_, face, location, _) = intersects_aabb_with_hit(from, to, min, max)?;
+    Some(BlockHitResult::hit(location, face, *pos, false))
 }
 
 unsafe extern "C" fn heights(raw: WorldRef, pos: Pos, out: *mut abi::FluidHeights) -> bool {
@@ -579,6 +611,108 @@ unsafe extern "C" fn clip(
     };
     // SAFETY: the caller supplies a live, aligned output pointer.
     unsafe { out.write(hit) };
+    true
+}
+
+/// The caller has already validated the segment and observed the loaded state.
+pub fn clip_source(
+    world: &pumpkin_core::world::World,
+    pos: &BlockPos,
+    state: BlockStateId,
+    from: Vector3<f64>,
+    to: Vector3<f64>,
+) -> Option<pumpkin_world::clip::BlockHitResult> {
+    use pumpkin_world::clip::{BlockHitResult, intersects_aabb_with_hit};
+
+    let (_, fluid) = Fluid::fluid_state_of(state);
+    if !fluid.is_source || fluid.is_empty {
+        return None;
+    }
+    let height = loaded_heights(world, crate::native::pos(*pos))?.height;
+    let min = pos.0.to_f64();
+    let max = min.add_raw(1.0, f64::from(height), 1.0);
+    let delta = to - from;
+    let probe = from + delta * 0.001;
+    let bounds = BoundingBox::new(min, max);
+    if bounds.contains(probe) {
+        let face = BlockDirection::get_nearest(-delta.x, -delta.y, -delta.z);
+        return Some(BlockHitResult::hit(probe, face, *pos, true));
+    }
+    let (_, face, point, inside) = intersects_aabb_with_hit(from, to, min, max)?;
+    Some(BlockHitResult::hit(point, face, *pos, inside))
+}
+
+fn contact_cells(bounds: abi::CollisionBox) -> Option<([i32; 3], [i32; 3])> {
+    if !bounds
+        .min
+        .into_iter()
+        .zip(bounds.max)
+        .all(|(min, max)| min < max && min >= -30_000_000.0 && max <= 30_000_000.0)
+    {
+        return None;
+    }
+    let start = bounds.min.map(|min| min.floor() as i32);
+    let end = bounds.max.map(|max| max.ceil() as i32);
+    let count: i64 = start
+        .into_iter()
+        .zip(end)
+        .try_fold(1i64, |total, (start, end)| {
+            total.checked_mul(i64::from(end - start))
+        })?;
+    (count <= 4096).then_some((start, end))
+}
+
+fn fluid_volume(
+    world: &pumpkin_core::world::World,
+    fluid: &Fluid,
+    bounds: abi::CollisionBox,
+) -> Option<f64> {
+    let ([x0, y0, z0], [x1, y1, z1]) = contact_cells(bounds)?;
+    let mut volume = 0.0;
+    for y in (y0..y1).filter(|y| world.is_in_height_limit(*y)) {
+        for x in x0..x1 {
+            for z in z0..z1 {
+                let pos = Pos { x, y, z };
+                let id = world.get_block_state_id_if_loaded(&block_pos(pos))?;
+                let (candidate, state) = Fluid::fluid_state_of(id);
+                if !state.is_empty && candidate.matches_type(fluid) {
+                    let height = loaded_heights(world, pos)?.height;
+                    let from = [f64::from(x), f64::from(y), f64::from(z)];
+                    let extents = [1.0, f64::from(height), 1.0];
+                    volume += (0..3)
+                        .map(|axis| {
+                            (bounds.max[axis].min(from[axis] + extents[axis])
+                                - bounds.min[axis].max(from[axis]))
+                            .max(0.0)
+                        })
+                        .product::<f64>();
+                }
+            }
+        }
+    }
+    Some(volume)
+}
+
+unsafe extern "C" fn volume(
+    raw: WorldRef,
+    fluid: Str,
+    bounds: abi::CollisionBox,
+    out: *mut f64,
+) -> bool {
+    // SAFETY: the world, fluid id and output are borrowed for this call.
+    let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    if fluid.len == 0 || fluid.len > 1024 || fluid.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the caller lends the identifier for the call.
+    let Some(result) = registered_fluid(unsafe { fluid.str() })
+        .and_then(|fluid| fluid_volume(world, fluid, bounds))
+    else {
+        return false;
+    };
+    *out = result;
     true
 }
 
@@ -952,7 +1086,53 @@ mod handler_tests {
             )
             .ok_or_else(|| std::io::Error::other("expected surface hit"))?;
             assert!((hit.0[1] - (64.0 + f64::from(heights.height))).abs() < EPSILON);
+            if height != 9 {
+                let mut outline = abi::OutlineHit::default();
+                // SAFETY: the world and output remain live for the trace.
+                assert!(unsafe {
+                    (crate::content::WORLD.outline_with_fluids)(
+                        std::ptr::from_ref(world.as_ref()).cast(),
+                        abi::Vec3([x, 66.0, 8.5]),
+                        abi::Vec3([x, 63.0, 8.5]),
+                        &raw mut outline,
+                    )
+                });
+                assert!(outline.hit);
+                assert_eq!(outline.face, BlockDirection::Up as u8);
+                assert!(
+                    (outline.location.0[1] - (64.0 + f64::from(heights.height))).abs() < EPSILON
+                );
+            }
         }
+        let world_ref = std::ptr::from_ref(world.as_ref()).cast();
+        let mut hit = abi::OutlineHit::default();
+        for (x, expected) in [(8.5, true), (9.5, false)] {
+            // SAFETY: the world and output live for the call.
+            assert!(unsafe {
+                (FLUID_WORLD.source_outline)(
+                    world_ref,
+                    abi::Vec3([x, 64.95, 8.5]),
+                    abi::Vec3([x, 64.1, 8.5]),
+                    &raw mut hit,
+                )
+            });
+            assert_eq!(hit.hit, expected);
+            if expected {
+                assert_eq!(hit.face, BlockDirection::Up.to_index());
+                assert!((hit.location.0[1] - (64.0 + f64::from(8.0f32 / 9.0))).abs() < EPSILON);
+            }
+        }
+        let mut bounds = abi::CollisionBox {
+            min: [12.25, 64.25, 8.5],
+            max: [12.75, 64.75, 9.0],
+        };
+        let expected = (f64::from(4.0f32 / 9.0) - 0.25) * 0.25;
+        assert_eq!(fluid_volume(&world, &Fluid::WATER, bounds), Some(expected));
+        assert_eq!(fluid_volume(&world, &Fluid::LAVA, bounds), Some(0.0));
+        bounds.min[1] = 64.5;
+        assert_eq!(fluid_volume(&world, &Fluid::WATER, bounds), Some(0.0));
+        bounds.max[0] = 16.25;
+        assert_eq!(fluid_volume(&world, &Fluid::WATER, bounds), None);
         world.level.shutdown().await;
         drop(world);
         std::fs::remove_dir_all(folder)

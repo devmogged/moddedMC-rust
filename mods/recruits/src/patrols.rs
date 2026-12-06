@@ -11,6 +11,7 @@ use moddedmc_api::{
     content::{ContentEvent, World},
     entities::{ENTITY_ALIVE, Entity},
     mob_ai::goal_phase,
+    mobs::MobsExtension,
     tick_count,
 };
 
@@ -579,26 +580,24 @@ fn illager_composition(roll: u32) -> [usize; 3] {
     }
 }
 
-fn near_villagers(world: World<'_>, point: [i32; 3]) -> bool {
-    let Some(entities) = ENTITIES.get() else {
-        return true;
-    };
-    let position = center(point);
-    // The host has no village POI-distance query. Avoid loaded villagers as
-    // a conservative local proxy, including villages without a structure piece.
-    entities
-        .entities_in(
-            world,
-            position.map(|x| x - 32.),
-            position.map(|x| x + 32.),
-            -1,
-        )
-        .into_iter()
-        .any(|id| {
-            entities.with_entity(world, id, |e| {
-                e.type_id() == "minecraft:villager" && e.flags() & ENTITY_ALIVE != 0
-            }) == Some(true)
-        })
+fn outside_village(
+    [x, y, z]: [i32; 3],
+    close_to_village: impl FnOnce(Pos, u32) -> Option<bool>,
+) -> bool {
+    // An unavailable query cannot establish that the candidate is outside a village.
+    close_to_village(Pos { x, y, z }, 2) == Some(false)
+}
+
+fn admit_illager_patrol_member(
+    persistent: bool,
+    configure: impl FnOnce() -> bool,
+    discard: impl FnOnce(),
+) -> bool {
+    let admitted = persistent && configure();
+    if !admitted {
+        discard();
+    }
+    admitted
 }
 
 fn spawn_illagers(
@@ -609,12 +608,24 @@ fn spawn_illagers(
     seed: &mut u64,
     forced_roll: Option<u32>,
 ) -> bool {
-    let (Some(mobs), Some(entities), Some(ai)) = (MOBS.get(), ENTITIES.get(), MOB_AI.get()) else {
+    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
         return false;
+    };
+    if mobs
+        .require_extension(MobsExtension::RaiderPatrolState)
+        .is_err()
+    {
+        return false;
+    }
+    let [x, y, z] = target;
+    // Approximate getOnPos with the exposed player position and vanilla's ground offset.
+    let target = Pos {
+        x: x.floor() as i32,
+        y: (y - 1.0e-5).floor() as i32,
+        z: z.floor() as i32,
     };
     let mut position = center(point);
     position[1] += 2.;
-    let mut spawned = false;
     for (kind, count) in [
         "minecraft:pillager",
         "minecraft:witch",
@@ -625,40 +636,50 @@ fn spawn_illagers(
         forced_roll.unwrap_or_else(|| random(seed, 10)),
     )) {
         for index in 0..count {
-            let Some(id) = mobs.spawn(world, kind, position) else {
-                continue;
-            };
-            let _ = entities.with_entity(world, id, |mob| {
-                if !mobs.make_persistent(mob) {
-                    mob.discard();
-                    return;
-                }
-                if kind == "minecraft:pillager" && index == 0 {
-                    let _ = mob.set_custom_name(r#"{"text":"Pillager Leader"}"#);
-                }
-                // Vanilla goal registration is unavailable. Issue an initial
-                // navigation request, then leave native combat goals intact.
-                let _ = ai.walk_to(mob, target, 0.7);
-                spawned = true;
-            });
-        }
-    }
-    if spawned {
-        if let Some(effects) = crate::EFFECTS.get() {
-            let _ = effects.play_sound(
+            let leader = kind == "minecraft:pillager" && index == 0;
+            let id = mobs.spawn_with_reason(
                 world,
+                kind,
                 position,
-                "minecraft:event.raid.horn",
-                moddedmc_api::abi::SOUND_BLOCKS,
-                15.,
-                2.,
+                moddedmc_api::equipment::vanilla_spawn_reason::PATROL,
             );
+            let admitted = id.and_then(|id| {
+                entities.with_entity(world, id, |mob| {
+                    if !admit_illager_patrol_member(
+                        mobs.make_persistent(mob),
+                        // Java's PATROL finalization makes each raider eligible.
+                        || mobs.configure_raider_patrol_state(mob, target, leader, true),
+                        || {
+                            mob.discard();
+                        },
+                    ) {
+                        return false;
+                    }
+                    if leader {
+                        let _ = mob.set_custom_name(r#"{"text":"Pillager Leader"}"#);
+                    }
+                    true
+                })
+            });
+            if leader && admitted != Some(true) {
+                return false;
+            }
         }
-        let _ = entities.with_entity(world, player, |p| {
-            mobs.message(p, "A Pillager Patrol Spawned next to you!", false)
-        });
     }
-    spawned
+    if let Some(effects) = crate::EFFECTS.get() {
+        let _ = effects.play_sound(
+            world,
+            position,
+            "minecraft:event.raid.horn",
+            moddedmc_api::abi::SOUND_BLOCKS,
+            15.,
+            2.,
+        );
+    }
+    let _ = entities.with_entity(world, player, |p| {
+        mobs.message(p, "A Pillager Patrol Spawned next to you!", false)
+    });
+    true
 }
 
 pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
@@ -714,8 +735,12 @@ pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
         };
         let origin = position.map(|n| n.floor() as i32);
         if let Some(point) = (0..10).find_map(|_| {
-            surface(world, origin, 90, &mut seed)
-                .filter(|point| !illagers || !near_villagers(world, *point))
+            surface(world, origin, 90, &mut seed).filter(|point| {
+                !illagers
+                    || outside_village(*point, |pos, sections| {
+                        mobs.close_to_village(world, pos, sections)
+                    })
+            })
         }) && distance(center(point), position) > 200.
         {
             if illagers {
@@ -825,12 +850,59 @@ mod tests {
     use super::*;
 
     #[test]
+    fn illager_patrol_admits_only_persistent_configured_members() {
+        for (persistent, configured, expected) in [
+            (false, true, false),
+            (true, false, false),
+            (true, true, true),
+        ] {
+            let mut configure_called = false;
+            let mut discarded = false;
+            let admitted = admit_illager_patrol_member(
+                persistent,
+                || {
+                    configure_called = true;
+                    configured
+                },
+                || discarded = true,
+            );
+            assert_eq!(configure_called, persistent);
+            assert_eq!((admitted, discarded), (expected, !expected));
+        }
+    }
+
+    #[test]
+    fn illager_patrol_requires_confirmed_distance_from_village() {
+        for (proximity, allowed) in [(Some(true), false), (Some(false), true), (None, false)] {
+            let outside = outside_village([-17, 70, 33], |pos, sections| {
+                assert_eq!(
+                    pos,
+                    Pos {
+                        x: -17,
+                        y: 70,
+                        z: 33
+                    }
+                );
+                assert_eq!(sections, 2);
+                proximity
+            });
+            assert_eq!(outside, allowed);
+        }
+    }
+
+    #[test]
     fn patrol_commands_cover_source_sizes_with_unique_tags() {
         let mut nodes = Vec::new();
         register_commands(&mut nodes);
         let tags: std::collections::HashSet<_> = nodes.iter().filter_map(|node| node.tag).collect();
         assert_eq!(tags.len(), 10);
-        assert!(tags.iter().all(|&tag| handles(tag)));
+        for tag in tags {
+            assert!(handles(tag));
+            assert!(
+                !crate::upkeep::handles(tag),
+                "patrol and upkeep share command tag {tag}"
+            );
+        }
         assert!(!handles(SPAWN_TAG + 6));
         assert!(!handles(SPAWN_TAG + 14));
         assert_eq!(

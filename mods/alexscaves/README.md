@@ -12,3 +12,10 @@ Worn armor uses 26.3 equipment textures. Stage them from the same local JAR and 
 py -3 scripts/stage-alexscaves-equipment-assets.py $releaseJar cache/alexscaves-equipment.zip
 scripts/pack-mod.ps1 -Crate alexscaves -AssetPack cache/alexscaves-equipment.zip
 ```
+
+To include Pewen and Thornwood sign art and the connected fixture models, stage the 2.0.2 and Minecraft 26.3 client assets into a local ZIP. Pass the equipment ZIP as the base pack for a single package with both sets of assets.
+
+```powershell
+py -3 scripts/stage-alexscaves-fixture-assets.py $releaseJar $javaClientJar cache/alexscaves-fixtures.zip --base-pack cache/alexscaves-equipment.zip
+scripts/pack-mod.ps1 -Crate alexscaves -AssetPack cache/alexscaves-fixtures.zip
+```

@@ -637,6 +637,7 @@ pub fn with_mixed_content(
     operation: impl FnOnce(
         &Server,
         &str,
+        &tokio::sync::MutexGuard<'_, ()>,
         &mut [BlockCellCheckpoint<'_>],
         Vec<Edit>,
         &mut dyn Storage,
@@ -691,7 +692,7 @@ pub fn with_mixed_content(
             dimension: &dimension,
             cells: &cells,
         };
-        operation(&server, &dimension, native, edits, &mut storage)
+        operation(&server, &dimension, &gate, native, edits, &mut storage)
     });
     drop(gate);
     result.is_some_and(|(applied, changes)| {

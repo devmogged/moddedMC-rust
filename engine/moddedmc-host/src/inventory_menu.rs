@@ -26,6 +26,7 @@ use crate::{lock, native, saved_data::Transaction, stacks};
 
 pub mod managed;
 pub mod openers;
+pub mod presentation;
 
 #[derive(Clone, Copy)]
 struct Kind {
@@ -79,7 +80,7 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1Catalogue>(),
+                                                size: size_of::<abi::InventoryMenuV1ManagedView>(),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,
@@ -115,13 +116,16 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
     open_ghost,
 };
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Catalogue = abi::InventoryMenuV1Catalogue {
-    base: abi::InventoryMenuV1Openers {
-        base: GHOST_MENU,
-        open_tracked,
-        opener_count: openers::count,
+pub static INVENTORY_MENU: abi::InventoryMenuV1ManagedView = abi::InventoryMenuV1ManagedView {
+    base: abi::InventoryMenuV1Catalogue {
+        base: abi::InventoryMenuV1Openers {
+            base: GHOST_MENU,
+            open_tracked,
+            opener_count: openers::count,
+        },
+        open_catalogue,
     },
-    open_catalogue,
+    managed_view_open: managed::view_open,
 };
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
@@ -961,8 +965,10 @@ mod registration_tests {
             on_stopping: None,
             on_player_join: None,
             on_config_reload: None,
+            on_started: None,
             on_first_strike: None,
             villager_work: None,
+            world_lifecycle: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: crate::content::Hooks::default(),
@@ -989,6 +995,7 @@ mod registration_tests {
             item_destroyed: None,
             item_loss: None,
             item_void: None,
+            item_tick_below: None,
             item_explosion_immunity: None,
             item_pickup: None,
             block_pick: None,
@@ -1007,7 +1014,9 @@ mod registration_tests {
             loot_tables: None,
             loot_weighted_entries: Vec::new(),
             crafting_finishers: Vec::new(),
+            native_crafting: Vec::new(),
             custom_effects: Vec::new(),
+            brewing: crate::brewing::Registration::default(),
             trade_compost: crate::trade_compost::Registration::default(),
             enchantment_support: Vec::new(),
         };

@@ -484,6 +484,15 @@ pub enum EntitiesExtension {
     VerticalCollision,
     MotionTrace,
     RidingQueries,
+    AnimalClass,
+    EnemyClass,
+    CrouchingPose,
+    /// Draw from an entity's current world gameplay stream.
+    WorldRandom,
+    CombatRandom,
+    DominantArm,
+    EquineControl,
+    ArrowHitFeedback,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -529,6 +538,7 @@ type ItemExplosionImmunity = fn(World<'_>, &[u8]) -> bool;
 static ITEM_EXPLOSION_IMMUNITY: OnceLock<ItemExplosionImmunity> = OnceLock::new();
 type DamageAccepted = fn(World<'_>, Entity<'_>, &str, f32, f32, f32);
 static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
+static ANY_DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
 static DAMAGE_OBSERVED: OnceLock<DamageObserved> = OnceLock::new();
 type HurtCooldown = fn(World<'_>, Entity<'_>, &str) -> bool;
@@ -769,6 +779,54 @@ impl Entities {
                 abi::Str::new(kind.as_bytes()),
                 damage_accepted,
             )
+        })
+    }
+
+    /// Observe accepted health damage to living entities, including native mobs and players.
+    /// Requires a host that accepts the global "*" selector.
+    pub fn on_any_damage_accepted(
+        self,
+        reg: &mut Registry<'_>,
+        callback: DamageAccepted,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_accepted))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let first = ANY_DAMAGE_ACCEPTED.get_or_init(|| callback);
+        if !std::ptr::fn_addr_eq(*first, callback) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        unsafe extern "C" fn dispatch(
+            world: abi::WorldRef,
+            entity: abi::EntityRef,
+            damage: abi::Str,
+            amount: f32,
+            health_damage: f32,
+            absorbed_damage: f32,
+        ) {
+            guard("global damage accepted", (), || {
+                if let (Some(world), Some(entity), Some(callback)) = (
+                    World::borrowed(world),
+                    Entity::borrowed(entity),
+                    ANY_DAMAGE_ACCEPTED.get(),
+                ) {
+                    // SAFETY: the host borrows the damage ID for this call.
+                    let damage = unsafe { damage.str() };
+                    callback(
+                        world,
+                        entity,
+                        damage,
+                        amount,
+                        health_damage,
+                        absorbed_damage,
+                    );
+                }
+            });
+        }
+        // SAFETY: the registration is borrowed and the field's presence was checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_damage_accepted).read())(reg.reg, crate::s("*"), dispatch)
         })
     }
 
@@ -1024,6 +1082,14 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, on_item_loss),
                 "moddedmc:entities.on_item_loss",
             ),
+            EntitiesExtension::CombatRandom => (
+                std::mem::offset_of!(abi::EntitiesV1, combat_random_gaussian),
+                "moddedmc:entities.combat_random",
+            ),
+            EntitiesExtension::DominantArm => (
+                std::mem::offset_of!(abi::EntitiesV1, dominant_arm),
+                "moddedmc:entities.dominant_arm",
+            ),
             EntitiesExtension::PlayerActivity => (
                 std::mem::offset_of!(abi::EntitiesV1, player_activity),
                 "moddedmc:entities.player_activity",
@@ -1087,6 +1153,30 @@ impl Entities {
             EntitiesExtension::RidingQueries => (
                 std::mem::offset_of!(abi::EntitiesV1, controlling_passenger),
                 "moddedmc:entities.riding_queries",
+            ),
+            EntitiesExtension::AnimalClass => (
+                std::mem::offset_of!(abi::EntitiesV1, is_animal),
+                "moddedmc:entities.is_animal",
+            ),
+            EntitiesExtension::EnemyClass => (
+                std::mem::offset_of!(abi::EntitiesV1, is_enemy),
+                "moddedmc:entities.is_enemy",
+            ),
+            EntitiesExtension::CrouchingPose => (
+                std::mem::offset_of!(abi::EntitiesV1, is_crouching),
+                "moddedmc:entities.is_crouching",
+            ),
+            EntitiesExtension::WorldRandom => (
+                std::mem::offset_of!(abi::EntitiesV1, world_random_int),
+                "moddedmc:entities.world_random_int",
+            ),
+            EntitiesExtension::EquineControl => (
+                std::mem::offset_of!(abi::EntitiesV1, equine_control),
+                "moddedmc:entities.equine_control",
+            ),
+            EntitiesExtension::ArrowHitFeedback => (
+                std::mem::offset_of!(abi::EntitiesV1, notify_arrow_hit),
+                "moddedmc:entities.notify_arrow_hit",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1802,6 +1892,81 @@ impl Entity<'_> {
         }
     }
 
+    /// Native Animal class of the carrier. None on older hosts.
+    pub fn is_animal(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_animal))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_animal).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Native Enemy classification of the carrier. None on older hosts.
+    pub fn is_enemy(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_enemy))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_enemy).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// True when the loaded entity implements the native abstract horse class.
+    pub fn is_equine(self) -> bool {
+        self.api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_equine))
+            .is_some_and(|api| {
+                // SAFETY: the field was size checked and the entity is borrowed for the call.
+                unsafe { ((&raw const (*api).is_equine).read())(self.raw) }
+            })
+    }
+
+    /// Toggle native equine AI and optionally set the driven gait.
+    pub fn equine_control(self, disable_ai: bool, speed: Option<f32>) -> bool {
+        self.api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, equine_control))
+            .is_some_and(|api| {
+                // SAFETY: the field was size checked and the entity is borrowed for the call.
+                unsafe {
+                    ((&raw const (*api).equine_control).read())(
+                        self.raw,
+                        disable_ai,
+                        speed.unwrap_or(-1.0),
+                    )
+                }
+            })
+    }
+
+    /// Send the native arrow hit notification if both participants are different players.
+    pub fn notify_arrow_hit(self, target: Self) -> bool {
+        self.api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, notify_arrow_hit))
+            .is_some_and(|api| {
+                // SAFETY: the field is size checked and both entities are borrowed.
+                unsafe { ((&raw const (*api).notify_arrow_hit).read())(self.raw, target.raw) }
+            })
+    }
+
+    /// Actual crouching pose, independent of sneak input. None on older hosts.
+    pub fn is_crouching(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_crouching))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_crouching).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Native entity type membership in minecraft:arthropod.
     pub fn is_arthropod(self) -> Option<bool> {
         let api = self
@@ -2093,6 +2258,19 @@ impl crate::Player<'_> {
 }
 
 impl<'a> Entity<'a> {
+    /// Draw an integer in [0, bound) from this entity's current world gameplay stream.
+    pub fn world_random_int(self, bound: i32) -> Option<i32> {
+        if bound <= 0 {
+            return None;
+        }
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, world_random_int))?;
+        // SAFETY: the appended slot is size checked and the entity is callback-scoped.
+        let value = unsafe { ((&raw const (*api).world_random_int).read())(self.raw, bound) };
+        (0..bound).contains(&value).then_some(value)
+    }
+
     /// Damage from a loaded attacker. None means this host lacks the call.
     pub fn hurt_by(self, attacker: i32, damage_type: &str, amount: f32) -> Option<bool> {
         let api = self
@@ -2242,6 +2420,47 @@ impl<'a> Entity<'a> {
         // SAFETY: the appended field is size checked and the entity and output are borrowed.
         unsafe { ((&raw const (*api).perception_state).read())(self.raw, &mut state) }
             .then_some(state)
+    }
+
+    pub fn combat_random_int(self, bound: i32) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, combat_random_int))?;
+        // SAFETY: the entity is borrowed for the active callback.
+        let value = unsafe { ((&raw const (*api).combat_random_int).read())(self.raw, bound) };
+        (0..bound).contains(&value).then_some(value)
+    }
+
+    pub fn combat_random_float(self) -> Option<f32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, combat_random_float))?;
+        // SAFETY: the entity is borrowed for the active callback.
+        let value = unsafe { ((&raw const (*api).combat_random_float).read())(self.raw) };
+        (0.0..1.0).contains(&value).then_some(value)
+    }
+
+    pub fn combat_random_gaussian(self) -> Option<f64> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            combat_random_gaussian
+        ))?;
+        // SAFETY: the entity is borrowed for the active callback.
+        let value = unsafe { ((&raw const (*api).combat_random_gaussian).read())(self.raw) };
+        value.is_finite().then_some(value)
+    }
+
+    /// Whether the living entity's dominant arm is right. The other arm is left.
+    pub fn is_right_handed(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, dominant_arm))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).dominant_arm).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     pub fn projectile_owner(self) -> Option<i32> {
@@ -2751,6 +2970,43 @@ mod tests {
                 .is_err()
         );
         assert_eq!(entity.display_name(), None);
+    }
+
+    #[test]
+    fn world_random_int_checks_prefix_and_exclusive_bound() {
+        unsafe extern "C" fn roll(_: abi::EntityRef, bound: i32) -> i32 {
+            match bound {
+                18 => 17,
+                1 => 1,
+                _ => -1,
+            }
+        }
+        let mut table = std::mem::MaybeUninit::<abi::EntitiesV1>::uninit();
+        // SAFETY: the test initializes and reads only the appended function pointer.
+        unsafe { (&raw mut (*table.as_mut_ptr()).world_random_int).write(roll) };
+        let mut entity = Entity {
+            raw: std::ptr::null(),
+            api: InterfacePrefix {
+                ptr: table.as_ptr(),
+                size: std::mem::offset_of!(abi::EntitiesV1, world_random_int),
+            },
+            scope: PhantomData,
+        };
+        assert_eq!(entity.world_random_int(18), None);
+        assert!(
+            Entities(entity.api)
+                .require_extension(EntitiesExtension::WorldRandom)
+                .is_err()
+        );
+        entity.api.size = std::mem::size_of::<abi::EntitiesV1>();
+        assert!(
+            Entities(entity.api)
+                .require_extension(EntitiesExtension::WorldRandom)
+                .is_ok()
+        );
+        assert_eq!(entity.world_random_int(18), Some(17));
+        assert_eq!(entity.world_random_int(1), None);
+        assert_eq!(entity.world_random_int(0), None);
     }
 
     #[test]

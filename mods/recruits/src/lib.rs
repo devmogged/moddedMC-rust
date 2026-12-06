@@ -144,6 +144,7 @@ impl Mod for Recruits {
             mobs.require_extension(MobsExtension::PetsSeats)?;
         }
         mobs.require_extension(MobsExtension::BedSleep)?;
+        mobs.require_extension(MobsExtension::SpawnContext)?;
         let entities = entities::require()?;
         if config::arrow_cleaning() {
             entities.require_extension(EntitiesExtension::GroundedArrowCleanup)?;
@@ -196,7 +197,7 @@ impl Mod for Recruits {
         effects.require_pvp()?;
         let commands = commands::require()?;
         commands.require_selectors()?;
-        commands.require_branches()?;
+        commands.require_tree()?;
         units::initialize()?;
         inventory::initialize()?;
         unit_counts::initialize()?;
@@ -558,11 +559,12 @@ impl Mod for Recruits {
                 op_level: if index >= admin_start { 2 } else { 0 },
             })
             .collect();
-        commands.add_branches(
+        commands.add_tree(
             reg,
             "recruits",
             "Orders nearby owned Recruits through stock Java commands",
             0,
+            None,
             &branches,
         )?;
         Ok(())
@@ -574,6 +576,7 @@ impl Mod for Recruits {
         } else {
             factions::menu_click(&player, action);
         }
+        routes::map_click(&player, action);
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {

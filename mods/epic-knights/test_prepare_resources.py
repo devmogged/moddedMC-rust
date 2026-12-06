@@ -3,7 +3,9 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -18,6 +20,54 @@ spec.loader.exec_module(prepare)
 
 
 class PrepareResourcesTest(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("EPIC_KNIGHTS_RELEASE_JAR"), "requires the local release jar")
+    def test_exact_release_recipes_and_loot_are_imported(self):
+        jar = Path(os.environ["EPIC_KNIGHTS_RELEASE_JAR"])
+        with ZipFile(jar) as archive:
+            recipes = {path for path in archive.namelist()
+                       if path.startswith("data/magistuarmory/recipe/") and path.endswith(".json")}
+            loot = {path: json.loads(archive.read(path)) for path in archive.namelist()
+                    if path.startswith("data/magistuarmory/loot_table/") and path.endswith(".json")}
+        self.assertEqual(len(recipes), 453)
+        self.assertEqual(len(loot), 8)
+        # The three special recipes use native finishers under the .mmc module ID.
+        for name in ("armor_decoration_recipes", "decoration_remove_recipes", "heraldry_recipes"):
+            recipes.remove(f"data/magistuarmory/recipe/{name}.json")
+            recipes.add(f"data/epic-knights/recipe/{name}.json")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(prepare.ROOT / "src", root / "src")
+            with patch.object(prepare, "ROOT", root), patch.object(prepare, "pavise_assets"):
+                self.assertEqual(len(prepare.registered_ids()), 461)
+                prepare.main(jar)
+            resources = root / "resources"
+            actual = {path.relative_to(resources).as_posix()
+                      for path in resources.glob("data/*/recipe/**/*.json")}
+            self.assertEqual(actual, recipes)
+            for path, table in loot.items():
+                self.assertEqual(json.loads((resources / path).read_text(encoding="utf-8")), table)
+
+            assets = resources / "assets/magistuarmory"
+            definitions = assets / "moddedmc/item_definitions"
+            lance = json.loads((definitions / "iron_chivalrylance.json").read_text())["model"]
+            self.assertEqual(lance["on_true"]["model"], "magistuarmory:item/iron_chivalrylance_raised")
+            bow = json.loads((definitions / "longbow.json").read_text())["model"]
+            self.assertEqual(bow["on_true"]["scale"], 1 / 36)
+            crossbow = json.loads((definitions / "heavy_crossbow.json").read_text())["model"]
+            self.assertEqual({case["when"] for case in crossbow["cases"]}, {"arrow", "rocket"})
+            pack = json.loads((assets / "moddedmc/local_client_assets.json").read_text())
+            with ZipFile(jar) as archive:
+                for name in ("mob_effect/laceration", "entity/banner/lion1", "entity/shield/lion1"):
+                    texture = f"textures/{name}.png"
+                    self.assertIn(texture, pack["textures"])
+                    self.assertEqual((assets / texture).read_bytes(), archive.read(f"assets/magistuarmory/{texture}"))
+            self.assertIn("effect.magistuarmory.laceration", pack["translations"])
+            equipment = json.loads((assets / "moddedmc/local_equipment.json").read_text())
+            self.assertIn("barding", equipment)
+            self.assertIn("gambeson", equipment)
+            self.assertTrue((assets / "textures/entity/equipment/horse_body/barding.png").is_file())
+
     def test_pavise_assets_are_material_and_ordered_pattern_selectors(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

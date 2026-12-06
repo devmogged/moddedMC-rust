@@ -183,6 +183,54 @@ impl FluidGeometry {
 }
 
 #[derive(Clone, Copy)]
+pub struct FluidContact(&'static abi::FluidWorldV1Contact);
+
+pub fn require_contact() -> Result<FluidContact, InterfaceUnavailable> {
+    // SAFETY: this is the appended contact table for moddedmc:fluid_world v1.
+    unsafe { require_interface(abi::FLUID_WORLD, 1) }.map(FluidContact)
+}
+
+impl FluidContact {
+    /// First block-outline or source-fluid shape hit, with exact face and position.
+    /// A loaded miss returns the endpoint. An unavailable or invalid trace returns None.
+    pub fn source_outline(
+        self,
+        world: World<'_>,
+        from: [f64; 3],
+        to: [f64; 3],
+    ) -> Option<abi::OutlineHit> {
+        let mut hit = abi::OutlineHit::default();
+        // SAFETY: the world and writable output are borrowed for this call.
+        unsafe {
+            (self.0.source_outline)(world.raw(), abi::Vec3(from), abi::Vec3(to), &raw mut hit)
+        }
+        .then_some(hit)
+    }
+
+    /// Intersecting cubic blocks of the named fluid family, including flowing
+    /// cells and waterlogging. None indicates a bad query or an unavailable cell.
+    pub fn volume(
+        self,
+        world: World<'_>,
+        fluid: &str,
+        min: [f64; 3],
+        max: [f64; 3],
+    ) -> Option<f64> {
+        let mut volume = 0.0;
+        // SAFETY: the world, fluid name and output are borrowed for this call.
+        unsafe {
+            (self.0.volume)(
+                world.raw(),
+                fluid.into(),
+                abi::CollisionBox { min, max },
+                &raw mut volume,
+            )
+        }
+        .then_some(volume)
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct FluidRegistration(&'static abi::FluidWorldV1Registration);
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 pub const AIM: &str = "smallships:aim_cannon";
 pub const FIRE: &str = "smallships:fire_cannon";
 const POWDER: &str = "smallships:fine_grain_powder";
+pub(super) static PRESENTATION: std::sync::OnceLock<
+    moddedmc_api::client_presentation::Presentation,
+> = std::sync::OnceLock::new();
 
 #[derive(Clone, Copy)]
 struct Control {
@@ -91,11 +94,33 @@ pub fn act(api: &Interfaces, world: World<'_>, player: Entity<'_>, aim: bool, he
         }
         let (right, _, _) = ammo::broadside(hull.yaw.into(), view.yaw.into(), view.pitch.into());
         if aim {
+            let slots = ammo::firing_slots(right, control.manned, control.station, control.driver);
+            if let (Some(presentation), Some(viewer), Some(now)) =
+                (PRESENTATION.get(), player.as_player(), world.game_time())
+            {
+                let ready = data.ready_mounts(slots, now).count();
+                let side = if control.station.map_or(right, |slot| slot.is_multiple_of(2)) {
+                    "Starboard"
+                } else {
+                    "Port"
+                };
+                presentation.set_mount_hint(
+                    &viewer,
+                    vehicle,
+                    8,
+                    &format!("{side} cannons   {ready} ready"),
+                );
+            }
             let right = control.station.map_or(right, |slot| slot.is_multiple_of(2));
             let angles =
                 Aim::from_look(hull.yaw.into(), view.yaw.into(), view.pitch.into(), right)?;
-            if data.set_aim(right, control.station, angles)? {
-                actor.set_data(CANNON_DATA, &fastnbt::to_bytes(&data).ok()?);
+            if data.set_aim(right, control.station, angles)?
+                && !actor.set_data(CANNON_DATA, &fastnbt::to_bytes(&data).ok()?)
+            {
+                return None;
+            }
+            if let Some(pose) = aim_view(kind, control.station, right, angles) {
+                api.effects.mounted_view(player, AIM, pose);
             }
         } else if !held || control.driver {
             let slots = ammo::firing_slots(right, control.manned, control.station, control.driver);
@@ -177,6 +202,33 @@ pub(crate) fn npc_fire(
         Some(aim),
     )
     .is_some()
+}
+
+fn aim_view(
+    kind: usize,
+    station: Option<u8>,
+    right: bool,
+    aim: Aim,
+) -> Option<moddedmc_api::abi::MountedView> {
+    let (traverse, elevation) = aim.angles(right);
+    let broadside = if right { 90. } else { -90. };
+    // CameraMixin.java: crew use the barrel sightline; the helm looks over the deck.
+    let (offset, pitch) = if let Some(slot) = station {
+        let [x, y, z] = ship::cannon_anchor(kind, usize::from(slot))?;
+        (
+            [x as f32, (y - 0.414375) as f32, z as f32],
+            elevation as f32,
+        )
+    } else {
+        let height = *[3., 3.5, 3., 3., 0., 3., 4.5].get(kind)?;
+        ([0., height, 0.], 15.)
+    };
+    Some(moddedmc_api::abi::MountedView {
+        offset,
+        yaw: broadside + traverse as f32,
+        pitch,
+        forward: 0.75,
+    })
 }
 
 fn powder_count(stack: &supplies::Stack) -> Option<usize> {
@@ -376,6 +428,20 @@ mod tests {
     use super::*;
     use fastnbt::Value;
     use rand::SeedableRng;
+
+    #[test]
+    fn camera_distinguishes_helm_view_and_gunner_sightline() {
+        let aim = Aim::new(12., 3.).unwrap();
+        let helm = aim_view(1, None, true, aim).unwrap();
+        assert_eq!(
+            (helm.offset, helm.yaw, helm.pitch),
+            ([0., 3.5, 0.], 93., 15.)
+        );
+        let gun = aim_view(1, Some(1), false, aim).unwrap();
+        assert_eq!((gun.yaw, gun.pitch, gun.forward), (-93., -12., 0.75));
+        assert!(gun.offset[0] > 0.);
+        assert!(aim_view(4, Some(0), true, aim).is_none());
+    }
 
     #[test]
     fn powder_loads_once_per_round_in_hold_then_shooter_order() {

@@ -6,6 +6,7 @@ use std::{
 
 use fastnbt::IntArray;
 use moddedmc_api::{
+    abi::{NavigationQuery, Vec3},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     mob_ai::goal_phase,
@@ -13,7 +14,8 @@ use moddedmc_api::{
 };
 
 use crate::{
-    CINDERVANE, ENTITIES, MOB_AI, MOBS, appearance::Appearance, eggs, flight, pack_flight, taming,
+    CINDERVANE, CONTENT, ENTITIES, MOB_AI, MOBS, TAGS, appearance::Appearance, eggs, flight,
+    pack_flight, taming,
 };
 
 pub const SOCIAL: u64 = 40;
@@ -512,6 +514,7 @@ struct DrinkSite {
 struct DrinkState {
     next: u64,
     site: Option<DrinkSite>,
+    route_target: Option<[f64; 3]>,
     deadline: u64,
     align: Option<u64>,
     drinking: bool,
@@ -534,9 +537,21 @@ fn dry(world: World<'_>, at: [f64; 3]) -> bool {
         y: pos.y - 1,
         ..pos
     };
-    world.fluid_id(pos).as_deref() == Some("minecraft:empty")
-        && world.fluid_id(support).as_deref() == Some("minecraft:empty")
-        && world.face_sturdy(support, 1)
+    if world.fluid_id(pos).as_deref() != Some("minecraft:empty")
+        || world.fluid_id(support).as_deref() != Some("minecraft:empty")
+        || !world.face_sturdy(support, 1)
+    {
+        return false;
+    }
+    let (Some(content), Some(tags)) = (CONTENT.get(), TAGS.get()) else {
+        return false;
+    };
+    let mut state = [0];
+    world.read(&[support], &mut state)
+        && content.describe_state(state[0]).is_some_and(|state| {
+            let id = state.split('[').next().unwrap_or(&state);
+            !tags.contains("block", "minecraft:leaves", id)
+        })
 }
 
 fn source(world: World<'_>, pos: moddedmc_api::Pos) -> bool {
@@ -650,11 +665,24 @@ fn drink_sites(world: World<'_>, mob: Entity<'_>, reach: f64, radius: i32) -> Ve
 fn reachable_drink_site(
     sites: impl IntoIterator<Item = DrinkSite>,
     current: [f64; 3],
-    mut path_reaches: impl FnMut([f64; 3]) -> bool,
-) -> Option<DrinkSite> {
-    sites
-        .into_iter()
-        .find(|site| site.stance == current || path_reaches(site.stance))
+    mut route_endpoint: impl FnMut(DrinkSite) -> Option<[f64; 3]>,
+) -> Option<(DrinkSite, Option<[f64; 3]>)> {
+    sites.into_iter().find_map(|mut site| {
+        if site.stance == current {
+            return Some((site, None));
+        }
+        let target = site.stance;
+        site.stance = route_endpoint(site)?;
+        Some((site, Some(target)))
+    })
+}
+
+fn drink_path(target: [f64; 3]) -> NavigationQuery {
+    NavigationQuery {
+        target: Vec3(target),
+        max_nodes: 64,
+        avoid_water: true,
+    }
 }
 
 /// DragonDrinkBehaviour: approach at .65, align 15 ticks, play the 80-tick drinking clip,
@@ -695,11 +723,18 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && !eggs::water_at(world, flight::cell(view.position));
     let result = match phase {
         goal_phase::CAN_START if eligible && view.on_ground && now >= state.next => {
-            state.site = reachable_drink_site(
+            let selected = reachable_drink_site(
                 drink_sites(world, mob, reach, radius),
                 view.position,
-                |stance| ai.navigation_reaches(mob, stance, 0.) == Some(true),
+                |site| {
+                    let route = ai.navigation_route(mob, drink_path(site.stance))?;
+                    let endpoint = route.endpoint.0;
+                    (dry(world, endpoint) && in_reach(endpoint, water_surface(site.water), reach))
+                        .then_some(endpoint)
+                },
             );
+            state.site = selected.map(|(site, _)| site);
+            state.route_target = selected.and_then(|(_, target)| target);
             state.next = now + 100;
             state.site.is_some()
         }
@@ -712,10 +747,17 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             state.deadline = now + 240;
             state.align = None;
             ai.stop(mob);
+            if let (Some(site), Some(target)) = (state.site, state.route_target)
+                && (!dry(world, site.stance)
+                    || !source(world, site.water)
+                    || !ai.follow_navigation_route(mob, drink_path(target), site.stance, 0.65))
+            {
+                state.deadline = now;
+            }
             false
         }
         goal_phase::TICK => {
-            if let Some(site) = state.site {
+            if let Some(site) = state.site.filter(|_| now < state.deadline) {
                 let water = water_surface(site.water);
                 if view.on_ground
                     && dry(world, view.position)
@@ -747,7 +789,7 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 } else if state.align.is_some() {
                     state.deadline = now;
                     state.next = now + 100;
-                } else if !ai.navigating(mob) && !ai.walk_to(mob, site.stance, 0.65) {
+                } else if !ai.navigating(mob) {
                     state.deadline = now;
                 }
             }
@@ -790,15 +832,24 @@ mod tests {
         };
         let current = [0.5, 64., 0.5];
 
-        let selected = reachable_drink_site([near, far], current, |stance| stance == far.stance);
-        assert_eq!(selected.map(|site| site.stance), Some(far.stance));
+        let endpoint = [3.5, 64., 0.5];
+        let selected = reachable_drink_site([near, far], current, |site| {
+            (site.stance == far.stance).then_some(endpoint)
+        });
+        assert_eq!(
+            selected.map(|(site, target)| (site.stance, target)),
+            Some((endpoint, Some(far.stance)))
+        );
 
         let here = DrinkSite {
             water,
             stance: current,
         };
         let selected = reachable_drink_site([here], current, |_| panic!("already at the bank"));
-        assert_eq!(selected.map(|site| site.stance), Some(current));
+        assert_eq!(
+            selected.map(|(site, target)| (site.stance, target)),
+            Some((current, None))
+        );
     }
 
     fn m(id: u8, hp: f32, leader: Option<u8>) -> Member {

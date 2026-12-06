@@ -16,7 +16,11 @@ use serde::{Deserialize, Serialize};
 pub const ITEM: &str = "alexsmobs:echolocator";
 const CLICK: &str = "alexsmobs:cachalot_whale_click";
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Echo::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Echo {
     cachalot_echo_owner: [u8; 16],
     #[serde(default)]
@@ -42,7 +46,9 @@ fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 }
 
 fn spawn(world: World<'_>, at: [f64; 3], echo: &Echo) -> bool {
-    serde_json::to_vec(echo).is_ok_and(|data| super::gust::spawn_actor(world, at, 2., &data))
+    serde_json::to_vec(echo).is_ok_and(|data| {
+        super::gust::spawn_projectile(world, "alexsmobs:cachalot_echo", at, &data)
+    })
 }
 
 pub(super) fn whale_echo(world: World<'_>, owner: Entity<'_>, from: [f64; 3], at: [f64; 3]) {

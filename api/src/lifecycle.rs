@@ -24,6 +24,7 @@ pub fn require() -> Result<Lifecycle, InterfaceUnavailable> {
 }
 
 static STOP: OnceLock<fn()> = OnceLock::new();
+static STARTED: OnceLock<fn()> = OnceLock::new();
 static CONFIG_RELOAD: OnceLock<fn() -> bool> = OnceLock::new();
 
 unsafe extern "C" fn reloading_config() -> bool {
@@ -54,7 +55,31 @@ unsafe extern "C" fn stopping() {
     }
 }
 
+unsafe extern "C" fn started() {
+    if let Some(callback) = STARTED.get() {
+        guard("server started", (), callback);
+    }
+}
+
 impl Lifecycle {
+    pub fn on_started(
+        self,
+        registry: &mut Registry<'_>,
+        callback: fn(),
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::LifecycleV1, on_started))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        STARTED
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the field is present, registration is live and the mod stays loaded.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).on_started).read())(registry.reg, started)
+        })
+    }
+
     /// Require the configuration reload extension at startup.
     pub fn require_config_reload(self) -> Result<Self, InterfaceUnavailable> {
         self.0
@@ -157,5 +182,32 @@ impl Lifecycle {
         RegistrationError::from_code(unsafe {
             ((&raw const (*table).on_stopping).read())(registry.reg, stopping)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_reload_requires_complete_callback_field() {
+        let reload_size = std::mem::offset_of!(abi::LifecycleV1, on_started);
+        for size in [
+            std::mem::offset_of!(abi::LifecycleV1, on_config_reload),
+            reload_size - 1,
+        ] {
+            let lifecycle = Lifecycle(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(lifecycle.require_components().is_ok());
+            assert!(lifecycle.require_config_reload().is_err());
+        }
+        let lifecycle = Lifecycle(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: reload_size,
+        });
+        assert!(lifecycle.require_config_reload().is_ok());
+        assert!(lifecycle.0.upto(reload_size).is_none());
     }
 }

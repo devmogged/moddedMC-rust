@@ -77,6 +77,40 @@ impl PrivateContainers {
         unsafe { (self.0.inspect)(entity.raw(), abi::Str::from(owner), sink) }.then_some(())?;
         output
     }
+
+    /// Commit the exact archive preimage and drop outputs while the native
+    /// frame and its reserved source are fenced. Never spawn the outputs
+    /// separately. The source remains intact for other players.
+    pub fn claim_drops(
+        self,
+        entity: Entity<'_>,
+        owner: &str,
+        expected: &[u8],
+        stacks: &[&[u8]],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if expected.is_empty() || stacks.len() > abi::MAX_BLOCK_BREAK_DROPS {
+            return false;
+        }
+        let stacks: Vec<_> = stacks.iter().map(|bytes| abi::Str::new(bytes)).collect();
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the entity and all descriptors are borrowed for this call.
+        unsafe {
+            (self.0.claim_drops)(
+                entity.raw(),
+                abi::Str::from(owner),
+                abi::Str::new(expected),
+                stacks.as_ptr(),
+                stacks.len(),
+                &raw const archive,
+            )
+        }
+    }
 }
 
 unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, value: abi::Str) {

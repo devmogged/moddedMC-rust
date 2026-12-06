@@ -1,6 +1,7 @@
 //! Replacement of one checkpointed native mob root and an optional staged debit.
 use moddedmc_api::abi;
 use pumpkin_data::entity::EntityPose;
+use pumpkin_nbt::tag::NbtTag;
 use pumpkin_util::math::vector3::Vector3;
 
 use super::{
@@ -223,6 +224,7 @@ unsafe extern "C" fn restore(
     {
         return false;
     }
+    // SAFETY: the nonempty saved descriptor is borrowed through the call.
     let Some(mut saved) = crate::content::read_nbt(unsafe { saved.bytes() }) else {
         return false;
     };
@@ -231,6 +233,7 @@ unsafe extern "C" fn restore(
     let drops = if count == 0 {
         &[]
     } else {
+        // SAFETY: a nonzero count requires a live borrowed array of descriptors.
         unsafe { std::slice::from_raw_parts(drops, count) }
     };
     let Some(snapshot) = crate::content::read_nbt(expected) else {
@@ -252,7 +255,6 @@ unsafe extern "C" fn restore(
         return false;
     }
     let position = actor.pos.load();
-    use pumpkin_nbt::tag::NbtTag;
     saved.put_list(
         "Pos",
         [position.x, position.y, position.z]

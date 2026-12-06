@@ -477,6 +477,19 @@ impl DropPlan {
         {
             return false;
         }
+        if self.record.get_string("id") == Some("minecraft:falling_block") {
+            return expected.is_none()
+                && pumpkin_core::entity::falling::FallingEntity::is_journaled_content_record(
+                    &self.record,
+                )
+                && self
+                    .record
+                    .get_compound("TileEntityData")
+                    .is_some_and(|data| {
+                        Nbt::from(data.clone()).write_canonical().len()
+                            <= moddedmc_api::abi::MAX_BLOCK_ENTITY_BYTES
+                    });
+        }
         if self.record.get_string("id") == Some("minecraft:interaction") {
             let Some(actor) = self
                 .record
@@ -500,9 +513,11 @@ impl DropPlan {
                     .get_float("height")
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
+        if pumpkin_core::world::is_durable_controlled_projectile(&self.record) {
+            return expected.is_none();
+        }
         if self.record.get_string("id") != Some("minecraft:item") {
-            return expected.is_none()
-                && (self.is_registered_mob_record() || self.is_saved_villager_record());
+            return expected.is_none() && self.living_record();
         }
         let Some(item) = self.record.get_compound("Item") else {
             return false;
@@ -519,37 +534,16 @@ impl DropPlan {
             })
     }
 
-    fn is_saved_villager_record(&self) -> bool {
-        self.record.get_string("id") == Some("minecraft:villager")
-            && self.record.get_compound("VillagerData").is_some()
-            && self
-                .record
-                .get_compound("data")
-                .and_then(|data| data.get_compound("moddedmc"))
-                .is_none_or(|tag| tag.get("mob").is_none())
-    }
-
-    // Recovery validates the serialized contract without a loaded provider.
-    fn is_registered_mob_record(&self) -> bool {
-        let valid_carrier = self
-            .record
+    fn living_record(&self) -> bool {
+        use pumpkin_data::entity::EntityType;
+        self.record
             .get_string("id")
-            .and_then(|id| id.strip_prefix("minecraft:"))
-            .and_then(pumpkin_data::entity::EntityType::from_name)
-            .is_some();
-        valid_carrier
+            .and_then(|id| EntityType::from_name(id.strip_prefix("minecraft:")?))
+            .is_some_and(|ty| ty.saveable && ty != &EntityType::PLAYER && !ty.attributes.is_empty())
             && self
                 .record
-                .get_compound("data")
-                .and_then(|data| data.get_compound("moddedmc"))
-                .is_some_and(|tag| {
-                    tag.get_string("mob").is_some_and(|kind| {
-                        kind.split_once(':').is_some_and(|(namespace, name)| {
-                            !namespace.is_empty() && !name.is_empty()
-                        })
-                    }) && matches!(tag.get("state"), Some(NbtTag::ByteArray(bytes))
-                        if bytes.len() <= moddedmc_api::abi::MAX_ENTITY_DATA_BYTES)
-                })
+                .get_float("Health")
+                .is_some_and(|health| health.is_finite() && health > 0.0)
     }
 
     fn compound(&self) -> NbtCompound {
@@ -1452,6 +1446,32 @@ mod tests {
         let (mut journal, _, _) = fixture_drop_journal(player);
         journal.pending.drops.clear();
         assert!(Journal::decode(player, &journal.encode().unwrap()).is_none());
+    }
+
+    #[test]
+    fn living_publication_preserves_uuid_name_and_health() {
+        let id = Uuid::new_v4();
+        let mut record = NbtCompound::new();
+        record.put_uuid("UUID", id);
+        record.put_string("id", "minecraft:cow".into());
+        record.put_string("CustomName", "Mabel".into());
+        record.put_bool(DURABLE_ENTITY_MARKER, true);
+        record.put_float("Health", 7.0);
+        record.put_list(
+            "Pos",
+            [1.5, 64.0, 2.5].into_iter().map(NbtTag::Double).collect(),
+        );
+        let mut plan = DropPlan {
+            dimension: String::new(),
+            record,
+        };
+        let encoded = plan.encode().unwrap();
+        assert_eq!(DropPlan::decode(id, &encoded).unwrap().record, plan.record);
+        plan.record.put_float("Health", 0.0);
+        assert!(DropPlan::decode(id, &plan.encode().unwrap()).is_none());
+        plan.record.put_float("Health", 7.0);
+        plan.record.put_list("Passengers", Vec::new());
+        assert!(DropPlan::decode(id, &plan.encode().unwrap()).is_none());
     }
 
     #[test]

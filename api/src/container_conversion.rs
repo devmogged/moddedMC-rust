@@ -60,13 +60,46 @@ impl Conversion {
         registry: &mut Registry<'_>,
         propose: Propose,
     ) -> Result<(), RegistrationError> {
+        Self::register_with(
+            registry,
+            propose,
+            // SAFETY: register is present in the original checked prefix.
+            unsafe { (&raw const (*self.0.ptr).register).read() },
+        )
+    }
+
+    /// Register conversions independent of the world's border. Readiness still
+    /// requires all chunks in the 5-by-5 neighborhood to be loaded.
+    pub fn register_ignoring_world_border(
+        self,
+        registry: &mut Registry<'_>,
+        propose: Propose,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContainerConversionV1,
+                register_ignoring_world_border
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        Self::register_with(
+            registry,
+            propose,
+            // SAFETY: the size check covers this appended field.
+            unsafe { (&raw const (*api).register_ignoring_world_border).read() },
+        )
+    }
+
+    fn register_with(
+        registry: &mut Registry<'_>,
+        propose: Propose,
+        register: unsafe extern "C" fn(abi::Reg, abi::ContainerConversionFn) -> i32,
+    ) -> Result<(), RegistrationError> {
         PROPOSE
             .set(propose)
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: the registration handle is borrowed for this call.
-        RegistrationError::from_code(unsafe {
-            ((&raw const (*self.0.ptr).register).read())(registry.reg, proposal)
-        })
+        RegistrationError::from_code(unsafe { register(registry.reg, proposal) })
     }
 }
 

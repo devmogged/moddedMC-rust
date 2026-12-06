@@ -26,12 +26,33 @@ pub struct Record {
     pub container: String,
     #[serde(default)]
     pub site: Option<Site>,
+    /// A moving native container has no block site. Its immutable UUID is
+    /// part of the identity, independently of the menu's runtime entity id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<NativeSite>,
     owner: String,
     size: i32,
     items: Vec<Slot>,
     // Older records were claimed via an open. Keep their visual marker.
     #[serde(default = "opened_default")]
     visual_opened: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct NativeSite {
+    pub uuid: String,
+    pub family: String,
+}
+
+impl NativeSite {
+    pub fn container(&self) -> String {
+        // Separate native and block key domains while retaining the existing
+        // hexadecimal shard addressing format.
+        format!(
+            "{:x}",
+            md5::compute(format!("lootr:native:{}:{}", self.family, self.uuid))
+        )
+    }
 }
 
 /// Exact cause for refusing a native menu's pre-click image. This intentionally
@@ -219,6 +240,14 @@ impl Archive {
                     && valid_id(&r.container)
                     && valid_id(&r.owner)
                     && owners.insert((&r.container, &r.owner))
+                    && r.native.as_ref().is_none_or(|native| {
+                        r.site.is_none()
+                            && !self.bindings.contains_key(&r.container)
+                            && valid_id(&native.uuid)
+                            && matches!(native.family.as_str(), "cart" | "frame")
+                            && native.container() == r.container
+                            && r.size == if native.family == "cart" { 27 } else { 1 }
+                    })
                     && r.site.as_ref().is_none_or(|site| {
                         !site.dimension.is_empty()
                             && *sites.entry(&r.container).or_insert(site) == site
@@ -241,7 +270,9 @@ impl Archive {
                 .records
                 .iter()
                 .filter(|r| r.container == container)
-                .all(|r| r.site.as_ref().is_none_or(|existing| existing == site))
+                .all(|r| {
+                    r.native.is_none() && r.site.as_ref().is_none_or(|existing| existing == site)
+                })
     }
 
     pub(crate) fn bind_site(&mut self, container: &str, site: &Site) -> bool {
@@ -255,6 +286,29 @@ impl Archive {
             .entry(container.into())
             .or_insert_with(|| site.clone());
         true
+    }
+
+    /// Move exactly this container's position binding and all of its claims.
+    /// Legacy records may have no site. Explicit sites must match the source.
+    pub(crate) fn move_site(&mut self, container: &str, from: &Site, to: &Site) -> Option<bool> {
+        if !valid_id(container)
+            || from.dimension.is_empty()
+            || from.dimension != to.dimension
+            || !self.site_available(container, from)
+        {
+            return None;
+        }
+        let mut changed = self.bindings.get(container) != Some(to);
+        if changed {
+            self.bindings.insert(container.into(), to.clone());
+        }
+        for record in self.records.iter_mut().filter(|r| r.container == container) {
+            if record.site.as_ref() != Some(to) {
+                record.site = Some(to.clone());
+                changed = true;
+            }
+        }
+        Some(changed)
     }
 
     pub fn open(
@@ -301,6 +355,7 @@ impl Archive {
             id,
             container: container.into(),
             site: None,
+            native: None,
             owner,
             size: size as i32,
             items: Vec::new(),
@@ -309,6 +364,34 @@ impl Archive {
         record.replace(slots.iter().map(|s| s.as_deref()))?;
         self.next_id = id;
         self.records.push(record);
+        Some(id)
+    }
+
+    pub(crate) fn open_native(
+        &mut self,
+        native: &NativeSite,
+        owner: [u8; 16],
+        max_id: i64,
+        generate: impl FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    ) -> Option<i64> {
+        let container = native.container();
+        let size = match native.family.as_str() {
+            "cart" => 27,
+            "frame" => 1,
+            _ => return None,
+        };
+        if !valid_id(&native.uuid)
+            || self.bindings.contains_key(&container)
+            || self
+                .records
+                .iter()
+                .filter(|record| record.container == container)
+                .any(|record| record.native.as_ref() != Some(native))
+        {
+            return None;
+        }
+        let id = self.open_bounded(&container, owner, size, max_id, generate)?;
+        self.get_mut(id, owner)?.native = Some(native.clone());
         Some(id)
     }
 
@@ -649,6 +732,77 @@ impl Record {
 mod tests {
     use super::*;
     const CHEST: &str = "00000000000000000000000000000001";
+
+    #[test]
+    fn falling_site_move_preserves_spent_and_unspent_claims_after_reload() {
+        let from = Site {
+            dimension: "minecraft:overworld".into(),
+            position: [4, 72, 9],
+        };
+        let to = Site {
+            position: [4, 69, 9],
+            ..from.clone()
+        };
+        let mut archive = Archive::default();
+        assert!(archive.bind_site(CHEST, &from));
+
+        let spent = archive
+            .open(CHEST, [1; 16], 1, || Some(vec![None]))
+            .unwrap();
+        let stack = fastnbt::to_bytes(&HashMap::from([
+            ("id", fastnbt::Value::String("minecraft:emerald".into())),
+            ("count", fastnbt::Value::Int(1)),
+        ]))
+        .unwrap();
+        let unspent = archive
+            .open(CHEST, [2; 16], 1, || Some(vec![Some(stack.clone())]))
+            .unwrap();
+        archive.get_mut(unspent, [2; 16]).unwrap().site = Some(from.clone());
+        assert!(archive.mark_visual(CHEST, [2; 16], false));
+
+        assert_eq!(archive.move_site(CHEST, &from, &to), Some(true));
+        let saved = fastnbt::to_bytes(&archive).unwrap();
+        let mut reloaded: Archive = fastnbt::from_bytes(&saved).unwrap();
+        assert!(reloaded.validate());
+        assert!(!reloaded.bind_site(CHEST, &from));
+        assert_eq!(reloaded.move_site(CHEST, &from, &to), None);
+        assert_eq!(reloaded.move_site(CHEST, &to, &to), Some(false));
+        assert_eq!(reloaded.open(CHEST, [1; 16], 1, || None), Some(spent));
+        let spent = reloaded.get(spent, [1; 16]).unwrap();
+        assert!(spent.visual_opened);
+        assert_eq!(spent.slots(), [None]);
+        assert_eq!(spent.site.as_ref(), Some(&to));
+        let unspent = reloaded.get(unspent, [2; 16]).unwrap();
+        assert!(!unspent.visual_opened);
+        assert_eq!(unspent.slots(), [Some(stack)]);
+        assert_eq!(unspent.site.as_ref(), Some(&to));
+    }
+
+    #[test]
+    fn falling_site_move_rejects_mismatched_legacy_records_and_dimensions() {
+        let from = Site {
+            dimension: "minecraft:overworld".into(),
+            position: [4, 72, 9],
+        };
+        let to = Site {
+            position: [4, 69, 9],
+            ..from.clone()
+        };
+        let other_dimension = Site {
+            dimension: "minecraft:the_nether".into(),
+            ..to.clone()
+        };
+        let mut archive = Archive::default();
+        assert_eq!(archive.move_site(CHEST, &from, &other_dimension), None);
+        assert_eq!(archive.move_site("invalid", &from, &to), None);
+        let id = archive
+            .open(CHEST, [1; 16], 1, || Some(vec![None]))
+            .unwrap();
+        archive.get_mut(id, [1; 16]).unwrap().site = Some(to.clone());
+        assert_eq!(archive.move_site(CHEST, &from, &to), None);
+        assert!(archive.bindings.is_empty());
+        assert_eq!(archive.get(id, [1; 16]).unwrap().site.as_ref(), Some(&to));
+    }
 
     #[test]
     fn single_slot_claim_remains_consumed_after_serialization() {

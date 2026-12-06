@@ -2,7 +2,7 @@
 use std::sync::{Mutex, OnceLock};
 
 use moddedmc_api::{
-    Command, InterfaceUnavailable, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Menu, MenuButton, Player, RegistrationError, Registry,
     abi::{goal_phase, heightmap},
     commands::{Argument, Commands, Node},
     content::World,
@@ -22,6 +22,7 @@ const MAX_POINTS: usize = 512;
 const MAX_ROUTES: usize = 32;
 const MAX_ARMY_MEMBERS: usize = 512;
 const SHARE_POINTS: usize = 3;
+const MAP_ACTION: &str = "recruits:route_map/";
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static EDIT: Mutex<()> = Mutex::new(());
@@ -967,6 +968,7 @@ pub(crate) fn register(
         ("army-assign", &["recruit"][..]),
         ("army-clear", &["recruit"][..]),
         ("army-show", &["recruit"][..]),
+        ("map", &["name"][..]),
     ]
     .into_iter()
     .enumerate()
@@ -1011,7 +1013,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 16).contains(&tag)
+    (FIRST..=FIRST + 16).contains(&tag)
 }
 
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
@@ -1088,6 +1090,21 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         let [x, y, z] = point.position;
                         command.reply(&format!("{}: {x} {y} {z}, wait {}s", i + 1, point.wait));
                     }
+                    return Some(Ok(()));
+                }
+                16 => {
+                    let Some(id) = routes.ensure_id(owner, &name) else {
+                        return Some(Err("Unknown owned route"));
+                    };
+                    let bytes = serde_json::to_vec(&routes).ok()?;
+                    if !saved.write(&world, *key, &bytes) {
+                        return Some(Err("Could not save route identity"));
+                    }
+                    let route = routes
+                        .routes
+                        .iter()
+                        .find(|route| route.owner == owner && route.id == id)?;
+                    show_map(&player, route, "");
                     return Some(Ok(()));
                 }
                 5 => routes
@@ -1184,7 +1201,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     match result {
         Some(Ok(())) => {
             match tag - FIRST {
-                0 | 4 | 11 | 15 => {}
+                0 | 4 | 11 | 15 | 16 => {}
                 8 => command.reply("Patrol route assigned and started"),
                 9 => command.reply("Patrol route cleared"),
                 10 => command.reply("Route copied to recipient"),
@@ -1200,6 +1217,175 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         }
         None => 0,
     }
+}
+
+fn route_revision(route: &Route) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    let mut hash = DefaultHasher::new();
+    route.name.hash(&mut hash);
+    for point in &route.points {
+        point.position.hash(&mut hash);
+        point.wait.hash(&mut hash);
+    }
+    hash.finish()
+}
+
+fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
+    let revision = route_revision(route);
+    let mut actions = serde_json::Map::new();
+    let mut controls = Vec::new();
+    let mut buttons = Vec::new();
+    for (label, operation, enabled) in [
+        ("Add my position", "add", route.points.len() < MAX_POINTS),
+        ("Remove last waypoint", "remove", !route.points.is_empty()),
+        ("Refresh", "refresh", true),
+    ] {
+        if !enabled {
+            continue;
+        }
+        let action = format!("{MAP_ACTION}{}/{revision}/{operation}", route.id);
+        actions.insert(action.clone(), false.into());
+        controls.push(serde_json::json!({"label": label, "action": action}));
+        buttons.push(MenuButton {
+            label: label.into(),
+            action,
+            tooltip: String::new(),
+        });
+    }
+    let refresh = format!("{MAP_ACTION}{}/{revision}/refresh", route.id);
+    let import = format!("{MAP_ACTION}{}/{revision}/import", route.id);
+    let transfer = format!("{MAP_ACTION}{}/{revision}/transfer", route.id);
+    let mut free_text_actions = Vec::new();
+    if route.points.len() < MAX_POINTS {
+        actions.insert(import.clone(), true.into());
+        free_text_actions.push(import.clone());
+        controls.push(serde_json::json!({
+            "label": "Import pasted waypoints", "action": refresh, "typed": import, "free_text": true,
+        }));
+    }
+    if !route.points.is_empty() {
+        actions.insert(transfer.clone(), true.into());
+        controls.push(serde_json::json!({
+            "label": "Copy route to player in this world", "action": refresh, "typed": transfer,
+        }));
+    }
+    let mut points = Vec::with_capacity(route.points.len());
+    let mut rows = Vec::with_capacity(route.points.len());
+    for (i, point) in route.points.iter().enumerate() {
+        let [x, y, z] = point.position;
+        points.push([x, z]);
+        rows.push(serde_json::json!({
+            "label": format!("{}  {x} {y} {z}  ({}s)", i + 1, point.wait),
+            "copy": route.export(i),
+        }));
+    }
+    buttons.push(MenuButton {
+        label: String::new(),
+        action: "moddedmc:pack_screen".into(),
+        tooltip: serde_json::json!({
+            "id": "recruits:route_map",
+            "actions": actions,
+            "free_text_actions": free_text_actions,
+            "state": {
+                "name": route.name, "points": points, "waypoints": rows, "controls": controls,
+                "copy_help": "Click a waypoint to copy", "feedback": feedback
+            }
+        })
+        .to_string(),
+    });
+    player.show_menu(&Menu {
+        title: route.name.clone(),
+        body: format!(
+            "{} waypoints. Use /recruits route show to list coordinates.",
+            route.points.len()
+        ),
+        buttons,
+    });
+}
+
+pub(crate) fn map_click(player: &Player<'_>, action: &str) {
+    let Some(action) = action.strip_prefix(MAP_ACTION) else {
+        return;
+    };
+    let mut parts = action.splitn(4, '/');
+    let (Some(id), Some(revision), Some(operation), input) = (
+        parts.next().and_then(|value| value.parse::<u64>().ok()),
+        parts.next().and_then(|value| value.parse::<u64>().ok()),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return;
+    };
+    if id == 0 {
+        return;
+    }
+    let (Some(mobs), Some(saved), Some(&key)) = (MOBS.get(), SAVED.get(), KEY.get()) else {
+        return;
+    };
+    let _edit = EDIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _ = player.with_entity_context(|world, sender| {
+        let owner = mobs.uuid(sender)?;
+        let mut routes = load(world)?;
+        let index = routes
+            .routes
+            .iter()
+            .position(|route| route.owner == owner && route.id == id)?;
+        let route = &mut routes.routes[index];
+        let mut feedback = "Route changed. Review it and try again.";
+        if route_revision(route) == revision {
+            let changed = match operation {
+                "add" => {
+                    let position = sender
+                        .view()?
+                        .position
+                        .map(|coordinate| coordinate.floor() as i32);
+                    route.add(Waypoint { position, wait: 0 })
+                }
+                "remove" => route.points.pop().is_some(),
+                "import" => input.is_some_and(|token| route.import(route.points.len(), token)),
+                "transfer" => {
+                    let name = route.name.clone();
+                    let recipient = input.and_then(|name| route_recipient(world, name));
+                    recipient.is_some_and(|recipient| routes.transfer(owner, &name, recipient))
+                }
+                _ => false,
+            };
+            feedback = if changed {
+                if !saved.write(&world, key, &serde_json::to_vec(&routes).ok()?) {
+                    return None;
+                }
+                match operation {
+                    "transfer" => "Route copied.",
+                    "import" => "Waypoints imported.",
+                    _ => "",
+                }
+            } else {
+                match operation {
+                    "import" => "Invalid waypoint segment or route limit reached.",
+                    "transfer" => "Could not copy to that player.",
+                    _ => "",
+                }
+            };
+        }
+        show_map(player, &routes.routes[index], feedback);
+        Some(())
+    });
+}
+
+fn route_recipient(world: World<'_>, name: &str) -> Option<[u8; 16]> {
+    let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
+    entities.players(world).into_iter().find_map(|id| {
+        entities.with_entity(world, id, |entity| {
+            if entity.as_player()?.name().eq_ignore_ascii_case(name) {
+                mobs.uuid(entity)
+            } else {
+                None
+            }
+        })?
+    })
 }
 
 fn owned_leader_group(

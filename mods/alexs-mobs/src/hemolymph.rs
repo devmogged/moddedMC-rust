@@ -12,7 +12,15 @@ use serde::{Deserialize, Serialize};
 const SIZE: f32 = 0.5;
 const DAMAGE: f32 = 7.;
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload(blood: bool) -> Option<Vec<u8>> {
+    serde_json::to_vec(&Hemolymph {
+        blood,
+        ..Default::default()
+    })
+    .ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Hemolymph {
     hemolymph_owner: [u8; 16],
     left_owner: bool,
@@ -41,7 +49,8 @@ pub(super) fn spawn(world: World<'_>, owner: [u8; 16], at: [f64; 3], motion: [f6
         motion,
         blood: false,
     };
-    serde_json::to_vec(&shot).is_ok_and(|data| super::gust::spawn_actor(world, at, SIZE, &data))
+    serde_json::to_vec(&shot)
+        .is_ok_and(|data| super::gust::spawn_projectile(world, "alexsmobs:hemolymph", at, &data))
 }
 
 pub(super) fn spawn_blood(
@@ -56,7 +65,9 @@ pub(super) fn spawn_blood(
         motion,
         blood: true,
     };
-    serde_json::to_vec(&shot).is_ok_and(|data| super::gust::spawn_actor(world, at, SIZE, &data))
+    serde_json::to_vec(&shot).is_ok_and(|data| {
+        super::gust::spawn_projectile(world, "alexsmobs:mosquito_spit", at, &data)
+    })
 }
 
 fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -151,12 +162,14 @@ pub(super) fn mob_projectile_can_continue(
     size: f32,
     remove_in_water: bool,
 ) -> bool {
-    let wet = sized_cells(at, size).into_iter().any(|p| {
-        world
-            .fluid_id(p)
-            .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
-    });
-    if wet {
+    let (min, max) = sized_bounds(at, size);
+    let Some(volume) = moddedmc_api::fluid_world::require_contact()
+        .ok()
+        .and_then(|fluids| fluids.volume(world, "minecraft:water", min, max))
+    else {
+        return false;
+    };
+    if volume > 0.0 {
         return !remove_in_water;
     }
     // Native actors disable physics, so their in_wall() always returns false.
@@ -186,24 +199,25 @@ pub(super) fn can_continue_sized(world: World<'_>, at: [f64; 3], size: f32) -> b
     let Ok(content) = content::require() else {
         return false;
     };
+    let (min, max) = sized_bounds(at, size);
+    if moddedmc_api::fluid_world::require_contact()
+        .ok()
+        .and_then(|fluids| fluids.volume(world, "minecraft:water", min, max))
+        != Some(0.0)
+    {
+        return false;
+    }
     let cells = sized_cells(at, size);
     let mut states = vec![0; cells.len()];
     if !world.read(&cells, &mut states) {
         return false;
     }
     let mut has_air = false;
-    for (cell, state) in cells.into_iter().zip(states) {
+    for state in states {
         let Some(name) = content.describe_state(state) else {
             return false;
         };
         has_air |= air(name.split('[').next().unwrap_or(&name));
-        // shortcut: fluid-cell contact approximates the fluid height in the source box.
-        if world
-            .fluid_id(cell)
-            .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
-        {
-            return false;
-        }
     }
     has_air
 }
@@ -289,6 +303,22 @@ pub(super) fn impact_filtered(
     size: Option<f32>,
     eligible: impl Fn(Entity<'_>) -> bool,
 ) -> Option<(Option<i32>, bool)> {
+    impact_contact(world, actor, at, motion, left_owner, owner, size, eligible)
+        .map(|(target, block, _)| (target, block))
+}
+
+/// Also return the fraction along the step at the first eligible contact.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn impact_contact(
+    world: World<'_>,
+    actor: Entity<'_>,
+    at: [f64; 3],
+    motion: [f64; 3],
+    left_owner: &mut bool,
+    owner: Option<i32>,
+    size: Option<f32>,
+    eligible: impl Fn(Entity<'_>) -> bool,
+) -> Option<(Option<i32>, bool, f64)> {
     let (Ok(es), Ok(m)) = (entities::require(), mobs::require()) else {
         return None;
     };
@@ -342,9 +372,12 @@ pub(super) fn impact_filtered(
             let t = super::gust::entry(at, motion, b.min.map(|v| v - 0.3), b.max.map(|v| v + 0.3))?;
             (t <= cutoff).then_some((id, t))
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(id, _)| id);
-    Some((target, block.is_some() && target.is_none()))
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    Some(if let Some((id, fraction)) = target {
+        (Some(id), false, fraction)
+    } else {
+        (None, block.is_some(), cutoff)
+    })
 }
 
 fn particles(world: World<'_>, at: [f64; 3]) {

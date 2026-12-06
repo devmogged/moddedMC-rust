@@ -10,8 +10,8 @@ pub mod siege_table;
 mod vehicle_interactions;
 
 use std::{
-    collections::BTreeMap,
-    sync::{Mutex, OnceLock},
+    collections::{BTreeMap, BTreeSet},
+    sync::{Mutex, MutexGuard, OnceLock},
 };
 
 use moddedmc_api::{
@@ -22,8 +22,9 @@ use moddedmc_api::{
         PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, UNLOADED_STATE,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
+    block_output::{self, ActorDiscardDrop, ArchiveDiscard, PositionedBlockOutput},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
-    effects::{self, Effects},
+    effects::{self, Effects, ParticleOption},
     entities::{self, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidGeometry},
     interaction::{
@@ -34,7 +35,13 @@ use moddedmc_api::{
     items::{self, Item, Items},
     lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
-    native_entity::{self, ActorKind, Actors, Event, Phase, Spawn, Transactions},
+    native_entity::{
+        self, ActorKind, ActorPlayerTransaction, ActorPublication, Actors, Event, Phase, Spawn,
+        StagedActorDebit, Transactions,
+    },
+    player_actions::{self, PlayerActions},
+    player_transactions::{self, ArchiveTransfers},
+    projectile_world::{self, NamedProjectileCommands, ProjectileFactory, Summon},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -42,7 +49,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-use physics::{Ammunition, Cart, CartKind, Machine, Projectile, Shot, WeaponKind};
+use physics::{Ammunition, Cart, CartKind, Machine, PendingIgnition, Projectile, Shot, WeaponKind};
 
 const SIEGE_TABLE: &str = "siegeweapons:siege_table_block";
 const CATAPULT_ITEM: &str = "siegeweapons:catapult_item";
@@ -62,13 +69,18 @@ const MAX_PROJECTILE_AGE: u16 = 3200;
 
 static APIS: OnceLock<Apis> = OnceLock::new();
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-static MACHINE_CACHE: OnceLock<Mutex<BTreeMap<String, MachineRecord>>> = OnceLock::new();
+// The machine index is shared across dimensions. Hold this lock through
+// every archive write and through a launch's read, preflush and publication.
+static MACHINE_CACHE: Mutex<BTreeMap<String, MachineRecord>> = Mutex::new(BTreeMap::new());
 static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new();
+type PendingBoltDrops = BTreeMap<String, BTreeSet<[u8; 16]>>;
+static BOLT_DROPS: Mutex<PendingBoltDrops> = Mutex::new(BTreeMap::new());
 
 #[derive(Clone, Copy)]
 struct Apis {
     content: Content,
     effects: Effects,
+    player_actions: PlayerActions,
     fluid: FluidGeometry,
     tags: Tags,
     interaction: Interaction,
@@ -76,15 +88,22 @@ struct Apis {
     mobs: Mobs,
     entities: Entities,
     actors: Actors,
+    projectile_commands: NamedProjectileCommands,
     actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
+    actor_publication: ActorPublication,
+    held_actor_transaction: ActorPlayerTransaction,
+    staged_placement: StagedActorDebit,
     displays: BlockDisplays,
     saved: SavedData,
     stacks: ItemStacks,
-    archive_spawn: stacks::ArchiveSpawn,
+    archive_discard: ArchiveDiscard,
+    table_output: PositionedBlockOutput,
+    archives: ArchiveTransfers,
     cart_menus: Managed,
     table_transactions: moddedmc_api::player_transactions::Transactions,
     bolt_pickup: moddedmc_api::player_transactions::DurableGive,
+    bolt_drop: ActorDiscardDrop,
     lifecycle: Lifecycle,
     text: TextLocalization,
 }
@@ -125,6 +144,67 @@ struct VisualSet {
 
 struct SiegeWeapons;
 
+struct SiegeProjectileFactory;
+
+impl ProjectileFactory for SiegeProjectileFactory {
+    fn default_payload(kind: &str, position: [f64; 3]) -> Option<Vec<u8>> {
+        factory_payload(kind, position, config::get())
+    }
+
+    fn summon_payload(kind: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        let ammo = Ammunition::ALL
+            .into_iter()
+            .find(|ammo| ammo.projectile_id() == kind)?;
+        let mut projectile = Projectile::new_ownerless(ammo, summon.position(), config::get())?;
+        projectile.velocity = summon.motion();
+        projectile.owner = summon.uuid("Owner").unwrap_or_default();
+        projectile.left_owner = summon.number("LeftOwner").is_some_and(|n| n != 0.);
+        if ammo == Ammunition::BallistaBolt {
+            projectile.set_summoned_arrow_damage(summon.number("damage"));
+        }
+        if !projectile.validate() {
+            return None;
+        }
+        encode_actor(&ActorData::Projectile(projectile))
+    }
+}
+
+fn factory_payload(kind: &str, position: [f64; 3], config: config::Config) -> Option<Vec<u8>> {
+    let ammunition = Ammunition::ALL
+        .into_iter()
+        .find(|ammo| ammo.projectile_id() == kind)?;
+    encode_actor(&ActorData::Projectile(Projectile::new_ownerless(
+        ammunition, position, config,
+    )?))
+}
+
+#[test]
+fn named_projectiles_create_ownerless_release_defaults() {
+    let config: config::Config =
+        serde_json::from_str(r#"{"explosionPotDestruction":5.0}"#).unwrap();
+    let mut ids = std::collections::HashSet::new();
+    for ammo in Ammunition::ALL {
+        assert!(ids.insert(ammo.projectile_id()));
+        let data = factory_payload(ammo.projectile_id(), [1., 2., 3.], config).unwrap();
+        let ActorData::Projectile(projectile) = serde_json::from_slice(&data).unwrap() else {
+            panic!("wrong actor");
+        };
+        assert!(projectile.validate());
+        assert_eq!(projectile.ammunition, ammo);
+        assert_eq!(projectile.position, [1., 2., 3.]);
+        assert_eq!(projectile.velocity, [0.; 3]);
+        assert_eq!(projectile.owner, [0; 16]);
+        assert_eq!(projectile.team_owner, None);
+        assert_eq!(projectile.blast_power, config.factory_blast(ammo));
+        assert!(!projectile.allows_pickup());
+        if ammo == Ammunition::BallistaBolt {
+            assert_eq!(projectile.entity_hit_limit(), 1);
+            assert_eq!(projectile.impact_damage(1.), projectile.damage.ceil());
+        }
+    }
+    assert!(factory_payload("siegeweapons:unknown", [0.; 3], config).is_none());
+}
+
 impl Mod for SiegeWeapons {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
@@ -163,6 +243,8 @@ impl Mod for SiegeWeapons {
             EntitiesExtension::PlayerInventory,
             EntitiesExtension::EntityEvents,
             EntitiesExtension::RidingQueries,
+            EntitiesExtension::EquineControl,
+            EntitiesExtension::ArrowHitFeedback,
         ] {
             entities.require_extension(extension)?;
         }
@@ -170,16 +252,21 @@ impl Mod for SiegeWeapons {
         actors.require_journaled_spawn()?;
         actors.require_damage_details()?;
         actors.require_seat_policies()?;
+        actors.require_persistent_dismount()?;
         let displays = block_displays::require()?;
         let saved = saved_data::require()?;
         let effects = effects::require()?;
         effects.require_mob_explosion()?;
         effects.require_game_events()?;
+        effects.require_particle_options()?;
         effects.require_projectile_owner()?;
         effects.require_ignition()?;
+        let cart_menus = inventory_menu::require_managed()?;
+        cart_menus.require_open_view()?;
         let _ = APIS.set(Apis {
             content,
             effects,
+            player_actions: player_actions::require()?,
             fluid: fluid_world::require_geometry()?,
             tags: tags::require()?,
             interaction,
@@ -187,15 +274,22 @@ impl Mod for SiegeWeapons {
             mobs,
             entities,
             actors,
+            projectile_commands: projectile_world::require_named_commands()?,
             actor_controls: native_entity::require_controls()?,
             actor_transactions: native_entity::require_transactions()?,
+            actor_publication: native_entity::require_actor_publication()?,
+            held_actor_transaction: native_entity::require_actor_player_transaction()?,
+            staged_placement: native_entity::require_staged_actor_debit()?,
             displays,
             saved,
             stacks: stacks::require()?,
-            archive_spawn: stacks::require_archive_spawn()?,
-            cart_menus: inventory_menu::require_managed()?,
+            archive_discard: block_output::require_archive_discard()?,
+            table_output: block_output::require_positioned()?,
+            archives: player_transactions::require_archive_transfers()?,
+            cart_menus,
             table_transactions: moddedmc_api::player_transactions::require()?,
             bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
+            bolt_drop: block_output::require_actor_discard_drop()?,
             lifecycle: lifecycle::require()?.require_config_reload()?,
             text: text_localization::require()?,
         });
@@ -207,6 +301,15 @@ impl Mod for SiegeWeapons {
         let _ = config::get();
         apis.lifecycle.on_config_reload(registry, config::reload)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
+        for ammo in Ammunition::ALL {
+            apis.projectile_commands
+                .register::<SiegeProjectileFactory>(
+                    registry,
+                    ammo.projectile_id(),
+                    ammo.projectile_size(),
+                    ammo.projectile_size(),
+                )?;
+        }
         moddedmc_api::services::siege_operator::publish(registry, inspect_operator_machine)?;
         moddedmc_api::services::siege_operator::publish_supplies(
             registry,
@@ -332,11 +435,19 @@ impl Mod for SiegeWeapons {
         }
 
         apis.interaction.on_use_block(registry, siege_table::used)?;
-        apis.content.on_tick(registry, siege_table::tick)?;
+        apis.content.on_tick(registry, tick_content)?;
         apis.interaction.on_use_on_block(registry, place_weapon)?;
         apis.interaction.on_item_use(registry, use_siege_item)?;
         apis.interaction
             .on_block_item_placed(registry, siege_table::placed)?;
+        apis.player_actions.add(
+            registry,
+            "siegeweapons:aim_preview",
+            "key.siegeweapons.aim_preview",
+            "key.keyboard.r",
+            player_actions::ACTION_PRESSED | player_actions::ACTION_HELD,
+            aim_preview,
+        )?;
         let _ = RUNTIME.set(Runtime {
             apis,
             actor_kind,
@@ -345,6 +456,56 @@ impl Mod for SiegeWeapons {
             cart_menu,
         });
         Ok(())
+    }
+}
+
+fn tick_content(world: World<'_>, tick: u64, events: &[content::ContentEvent]) {
+    cart_inventory::discard_pending(world);
+    drop_pending_bolts(world);
+    siege_table::tick(world, tick, events);
+}
+
+fn queue_bolt_drop(world: World<'_>, uuid: [u8; 16]) {
+    if let (Some(dimension), Ok(mut queued)) = (world.dimension_id(), BOLT_DROPS.lock()) {
+        queued.entry(dimension.into()).or_default().insert(uuid);
+    }
+}
+
+fn drop_pending_bolts(world: World<'_>) {
+    let (Some(runtime), Some(dimension)) = (RUNTIME.get(), world.dimension_id()) else {
+        return;
+    };
+    let queued = BOLT_DROPS
+        .lock()
+        .ok()
+        .and_then(|mut queued| queued.remove(dimension));
+    let Some(queued) = queued else {
+        return;
+    };
+    let Some(stack) = bolt_stack() else {
+        return;
+    };
+    for uuid in queued {
+        let Some(id) = runtime.apis.mobs.by_uuid(world, &uuid) else {
+            continue;
+        };
+        runtime.apis.entities.with_entity(world, id, |actor| {
+            if runtime.apis.mobs.uuid(actor) != Some(uuid) {
+                return;
+            }
+            let Some(payload) = runtime.apis.actors.data(actor) else {
+                return;
+            };
+            if let Ok(ActorData::Projectile(projectile)) = serde_json::from_slice(&payload)
+                && projectile.validate()
+                && projectile.drop_pending
+            {
+                let _ = runtime
+                    .apis
+                    .bolt_drop
+                    .discard(world, actor, &payload, &stack);
+            }
+        });
     }
 }
 
@@ -384,8 +545,8 @@ fn on_actor(event: Event<'_>) -> bool {
                                 .unwrap_or(false);
                         if mounted {
                             player.action_bar(match machine.kind() {
-                                WeaponKind::Catapult => "Mounted. W/S moves; A/D turns; sprint + A/D adjusts range; hold jump to draw/fire; use ammo to load.",
-                                WeaponKind::Ballista => "Mounted. W/S moves; look to aim; hold jump to draw/fire; use ammo to load.",
+                                WeaponKind::Catapult => "Mounted. W/S moves; A/D turns; sprint + A/D adjusts range; hold jump to draw/fire; use ammo to load; hold your preview key to aim.",
+                                WeaponKind::Ballista => "Mounted. W/S moves; look to aim; hold jump to draw/fire; use ammo to load; hold your preview key to aim.",
                             });
                         }
                     }
@@ -429,26 +590,31 @@ fn on_actor(event: Event<'_>) -> bool {
                         .unwrap_or("minecraft:overworld")
                         .to_owned();
                     if event.phase == Phase::Loaded {
-                        let mut records = read_machines(runtime, event.world);
-                        if let Some(record) = records.get(&key)
-                            && record.machine.revision > machine.revision
                         {
-                            machine = record.machine.clone();
+                            let mut cache = machine_cache();
+                            let mut records = read_machines(runtime, event.world);
+                            if let Some(record) = records.get(&key)
+                                && record.machine.revision > machine.revision
+                            {
+                                machine = record.machine.clone();
+                            }
+                            machine.apply_health_config(config::get());
+                            machine.restore_level_catapult();
+                            records.insert(
+                                key.clone(),
+                                MachineRecord {
+                                    dimension,
+                                    position,
+                                    machine: machine.clone(),
+                                },
+                            );
+                            let _ = write_machines(runtime, event.world, &records);
+                            *cache = records;
                         }
-                        machine.apply_health_config(config::get());
-                        machine.restore_level_catapult();
                         vehicle_interactions::configure_machine_seat(event.actor, &machine);
                         if let Some(name) = &machine.custom_name {
                             let _ = event.actor.entity.set_custom_name(name);
                         }
-                        let record = MachineRecord {
-                            dimension,
-                            position,
-                            machine: machine.clone(),
-                        };
-                        records.insert(key.clone(), record.clone());
-                        cache_replace(records.clone());
-                        let _ = write_machines(runtime, event.world, &records);
                         if let Some(data) = encode_actor(&ActorData::Machine(machine)) {
                             let _ = event.actor.set_data(&data);
                         }
@@ -563,12 +729,11 @@ fn on_actor(event: Event<'_>) -> bool {
                             .map_or(position, |view| view.position);
                         let position_changed = position_changed || moved_position != position;
                         let position = moved_position;
-                        let launch_height = if machine.kind() == WeaponKind::Catapult {
-                            3.75
-                        } else {
-                            1.3
-                        };
-                        let origin = [position[0], position[1] + launch_height, position[2]];
+                        let origin = [
+                            position[0],
+                            position[1] + machine.launch_height(),
+                            position[2],
+                        ];
                         let was_ready = machine.ready_for_ammunition();
                         let before_weapon = machine.weapon.clone();
                         let before_cooldown = machine.cooldown;
@@ -593,20 +758,46 @@ fn on_actor(event: Event<'_>) -> bool {
                             }
                         );
                         let draw_finished = !was_ready && machine.ready_for_ammunition();
-                        let mut record = MachineRecord {
+                        let record = MachineRecord {
                             dimension,
                             position,
                             machine,
                         };
-                        cache_insert(key.clone(), record.clone());
-                        let index_saved = if record.machine.revision != previous_revision
-                            || position_changed
-                            || !shots.is_empty()
-                        {
-                            persist_cache(runtime, event.world)
-                        } else {
-                            true
-                        };
+                        if !shots.is_empty() {
+                            if publish_launch(
+                                runtime,
+                                event.world,
+                                event.actor,
+                                &bytes,
+                                &key,
+                                &record,
+                                &shots,
+                            ) && record.machine.kind() == WeaponKind::Ballista
+                            {
+                                let (sound, volume) = audio::shot(WeaponKind::Ballista);
+                                play_sound(runtime, event.world, position, sound, volume);
+                            }
+                            // Rejection leaves both source preimages intact.
+                            // Never fall back to individual spawns or write a
+                            // spent/restored state after an unsuccessful CAS.
+                            if let Some(record) = cache_get(&key) {
+                                draw_machine(
+                                    runtime,
+                                    event.world,
+                                    event.actor.uuid,
+                                    position,
+                                    &record.machine,
+                                );
+                            }
+                            return true;
+                        }
+                        let index_saved = cache_machine(
+                            runtime,
+                            event.world,
+                            key.clone(),
+                            record.clone(),
+                            record.machine.revision != previous_revision || position_changed,
+                        );
                         let actor_saved = encode_actor(&ActorData::Machine(record.machine.clone()))
                             .is_some_and(|data| event.actor.set_data(&data));
                         if let Some(sound) = draw_sound {
@@ -622,53 +813,6 @@ fn on_actor(event: Event<'_>) -> bool {
                             let (sound, volume) = audio::shot(WeaponKind::Catapult);
                             play_sound(runtime, event.world, position, sound, volume);
                         }
-                        if !shots.is_empty() {
-                            let count = shots.len();
-                            // Publish consumption before spawning anything. A
-                            // failed publication must not produce projectiles.
-                            let accepted = record.machine.emit_shots(
-                                shots,
-                                index_saved && actor_saved,
-                                |shot| {
-                                    spawn_projectile(runtime, event.world, shot, event.actor.uuid)
-                                },
-                            );
-                            if accepted == 0 {
-                                cache_insert(key.clone(), record.clone());
-                                let restored_index = persist_cache(runtime, event.world);
-                                let restored_actor =
-                                    encode_actor(&ActorData::Machine(record.machine.clone()))
-                                        .is_some_and(|data| event.actor.set_data(&data));
-                                if !restored_index || !restored_actor {
-                                    moddedmc_api::warn(
-                                        "siegeweapons: failed to publish restored loaded round",
-                                    );
-                                }
-                                if let Some(driver) = driver {
-                                    let _ = runtime.apis.entities.with_entity(
-                                        event.world,
-                                        driver,
-                                        |rider| {
-                                            runtime.apis.mobs.message(
-                                                rider,
-                                                "Shot rejected; ammunition remains loaded.",
-                                                true,
-                                            )
-                                        },
-                                    );
-                                }
-                            } else {
-                                if record.machine.kind() == WeaponKind::Ballista {
-                                    let (sound, volume) = audio::shot(WeaponKind::Ballista);
-                                    play_sound(runtime, event.world, position, sound, volume);
-                                }
-                                if accepted < count {
-                                    moddedmc_api::warn(
-                                        "siegeweapons: partial cluster launch; round spent",
-                                    );
-                                }
-                            }
-                        }
                         if draw_finished && let Some(driver) = driver {
                             let _ =
                                 runtime
@@ -683,6 +827,9 @@ fn on_actor(event: Event<'_>) -> bool {
                                     });
                         }
                         if let Some(record) = cache_get(&key) {
+                            if record.machine.health < record.machine.max_health() * 0.5 {
+                                smoke_if_due(runtime, &event, position);
+                            }
                             draw_machine(
                                 runtime,
                                 event.world,
@@ -699,6 +846,11 @@ fn on_actor(event: Event<'_>) -> bool {
                         event.actor.entity.discard();
                         return true;
                     }
+                    if projectile.drop_pending {
+                        queue_bolt_drop(event.world, event.actor.uuid);
+                        clear_visuals(runtime, event.world, event.actor.uuid);
+                        return true;
+                    }
                     if event.phase == Phase::Loaded {
                         if projectile.on_actor_loaded(config::get())
                             && let Some(data) =
@@ -706,11 +858,15 @@ fn on_actor(event: Event<'_>) -> bool {
                         {
                             let _ = event.actor.set_data(&data);
                         }
-                        draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
+                        if projectile.ignition.is_none() {
+                            draw_projectile(runtime, event.world, event.actor, &projectile);
+                        }
                         return true;
                     }
-                    if tick_projectile(runtime, event.world, event.actor, &mut projectile) {
-                        draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
+                    if tick_projectile(runtime, event.world, event.actor, &mut projectile)
+                        && projectile.ignition.is_none()
+                    {
+                        draw_projectile(runtime, event.world, event.actor, &projectile);
                     }
                     true
                 }
@@ -719,15 +875,15 @@ fn on_actor(event: Event<'_>) -> bool {
                         event.actor.entity.discard();
                         return true;
                     }
-                    if cart.health <= 0.0 {
-                        vehicle_interactions::destroy_cart(
-                            runtime,
-                            event.world,
-                            event.actor.entity,
-                            event.actor.uuid,
-                            cart.kind,
-                            true,
-                        );
+                    if cart.health == 0.0 {
+                        if cart.kind == CartKind::SmallHorse {
+                            if event.phase == Phase::Loaded {
+                                vehicle_interactions::configure_cart_seats(event.actor, &cart);
+                            }
+                            cart_inventory::queue_discard(event.world, event.actor.uuid, bytes);
+                        } else if event.phase == Phase::Tick {
+                            event.actor.entity.discard();
+                        }
                         return true;
                     }
                     if event.phase == Phase::Loaded {
@@ -754,7 +910,7 @@ fn on_actor(event: Event<'_>) -> bool {
                                 if rider.flags() & ENTITY_ALIVE == 0
                                     || (cart.kind == CartKind::SmallHorse
                                         && rider.as_player().is_none())
-                                    || is_horse_type(rider.type_id())
+                                    || rider.is_equine()
                                 {
                                     return None;
                                 }
@@ -768,7 +924,7 @@ fn on_actor(event: Event<'_>) -> bool {
                     let horse = if cart.kind == CartKind::SmallHorse {
                         let horse = event.actor.entity.seat_occupant(1).filter(|&id| {
                             runtime.apis.entities.with_entity(event.world, id, |horse| {
-                                horse.flags() & ENTITY_ALIVE != 0 && is_horse_type(horse.type_id())
+                                horse.flags() & ENTITY_ALIVE != 0 && horse.is_equine()
                             }) == Some(true)
                         });
                         let _ = cart.set_horse_attached(horse.is_some());
@@ -793,7 +949,12 @@ fn on_actor(event: Event<'_>) -> bool {
                                 .age()
                                 .is_some_and(|age| horse_gallop_due(cart.speed, age));
                         runtime.apis.entities.with_entity(event.world, id, |horse| {
-                            vehicle_interactions::orient_horse(horse, &cart);
+                            vehicle_interactions::drive_horse(
+                                horse,
+                                &cart,
+                                motion,
+                                driver.is_some(),
+                            );
                             if gallop && let Some(view) = horse.view() {
                                 let _ = runtime.apis.effects.play_sound(
                                     event.world,
@@ -814,6 +975,9 @@ fn on_actor(event: Event<'_>) -> bool {
                         .entity
                         .view()
                         .map_or([0.0; 3], |view| view.position);
+                    if cart.health < cart.max_health() * 0.5 {
+                        smoke_if_due(runtime, &event, position);
+                    }
                     draw_cart(runtime, event.world, event.actor.uuid, position, &cart);
                     true
                 }
@@ -827,18 +991,13 @@ fn on_actor(event: Event<'_>) -> bool {
         }
         Phase::Removed => {
             vehicle_interactions::cancel_pending(event.actor.uuid);
-            // Damage handles cart contents before removal. Other removal paths
+            // The cart's journal handles its contents. Other removal paths
             // must not silently erase an authoritative archive.
             cart_inventory::unloaded(event.world, event.actor.uuid);
             clear_visuals(runtime, event.world, event.actor.uuid);
-            let mut records = cache_snapshot();
-            if records.remove(&key).is_some() {
-                cache_replace(records.clone());
-                if !write_machines(runtime, event.world, &records) {
-                    moddedmc_api::warn(
-                        "siegeweapons: failed to persist removed weapon index cleanup",
-                    );
-                }
+            let mut records = machine_cache();
+            if records.remove(&key).is_some() && !write_machines(runtime, event.world, &records) {
+                moddedmc_api::warn("siegeweapons: failed to persist removed weapon index cleanup");
             }
             true
         }
@@ -870,19 +1029,25 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
         eye[1] += height;
         hit = nearest_fluid(runtime, ctx.world, eye, hit).unwrap_or(hit);
     }
-    if !place_vehicle(
-        runtime,
-        ctx.world,
-        player,
-        ctx.item,
-        &mut ctx.stack,
-        ctx.creative,
-        hit,
-    ) {
+    if !place_vehicle(runtime, ctx.world, player, ctx.item, &mut ctx.stack, hit) {
         return UseResult::Fail;
     }
     ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
     UseResult::Consume
+}
+
+/// The release uses the ray's actual block hit, offset one block upward,
+/// rather than the center of the clicked block or the selected face.
+fn placement_position(block: Pos, local: [f32; 3]) -> Option<([f64; 3], [f64; 3])> {
+    if !local.iter().all(|v| (0.0..=1.0).contains(v)) {
+        return None;
+    }
+    let hit = [
+        f64::from(block.x) + f64::from(local[0]),
+        f64::from(block.y) + f64::from(local[1]),
+        f64::from(block.z) + f64::from(local[2]),
+    ];
+    Some((hit, [hit[0], hit[1] + 1.0, hit[2]]))
 }
 
 fn nearest_fluid(
@@ -943,7 +1108,6 @@ fn place_vehicle(
     player: Entity<'_>,
     item: &str,
     stack: &mut Stack<'_>,
-    creative: bool,
     hit: [f64; 3],
 ) -> bool {
     let placement = match item {
@@ -985,29 +1149,10 @@ fn place_vehicle(
         return false;
     };
     let uuid = new_actor_uuid();
-    let key = uuid_key(&uuid);
-    let mut records = cache_snapshot();
-    if let ActorData::Machine(machine) = &actor_data {
-        records.extend(read_machines(runtime, world));
-        if records.len() >= MAX_MACHINES {
-            return false;
-        }
-        let dimension = world
-            .dimension_id()
-            .unwrap_or("minecraft:overworld")
-            .to_owned();
-        records.insert(
-            key.clone(),
-            MachineRecord {
-                dimension,
-                position,
-                machine: machine.clone(),
-            },
-        );
-        if !write_machines(runtime, world, &records) {
-            return false;
-        }
-        cache_replace(records.clone());
+    if matches!(actor_data, ActorData::Machine(_))
+        && read_machines(runtime, world).len() >= MAX_MACHINES
+    {
+        return false;
     }
     let spawn = Spawn {
         uuid,
@@ -1019,18 +1164,10 @@ fn place_vehicle(
     };
     if !runtime
         .apis
-        .actors
-        .spawn(&world, runtime.actor_kind, &spawn)
+        .staged_placement
+        .spawn(world, player, stack, runtime.actor_kind, &spawn)
     {
-        if matches!(actor_data, ActorData::Machine(_)) {
-            records.remove(&key);
-            let _ = write_machines(runtime, world, &records);
-            cache_replace(records);
-        }
         return false;
-    }
-    if !creative {
-        stack.shrink(1);
     }
     let _ = runtime.apis.effects.emit_game_event(
         world,
@@ -1039,20 +1176,6 @@ fn place_vehicle(
         Some(player.id()),
     );
     true
-}
-
-/// The release uses the ray's actual block hit, offset one block upward,
-/// rather than the center of the clicked block or the selected face.
-fn placement_position(block: Pos, local: [f32; 3]) -> Option<([f64; 3], [f64; 3])> {
-    if !local.iter().all(|v| (0.0..=1.0).contains(v)) {
-        return None;
-    }
-    let hit = [
-        f64::from(block.x) + f64::from(local[0]),
-        f64::from(block.y) + f64::from(local[1]),
-        f64::from(block.z) + f64::from(local[2]),
-    ];
-    Some((hit, [hit[0], hit[1] + 1.0, hit[2]]))
 }
 
 fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
@@ -1088,7 +1211,13 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
             return;
         }
         cart_inventory::loaded(event.world, event.actor.uuid);
-        if !cart_inventory::open(runtime, event.world, event.actor.uuid, &player) {
+        if !cart_inventory::open(
+            runtime,
+            event.world,
+            event.actor.uuid,
+            &player,
+            cart.custom_name.as_deref(),
+        ) {
             player.action_bar("Cart inventory is unavailable.");
         }
         return;
@@ -1115,7 +1244,7 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
                     .apis
                     .entities
                     .with_entity(event.world, id, |entity| {
-                        if !is_horse_type(entity.type_id())
+                        if !entity.is_equine()
                             || entity.flags() & ENTITY_ALIVE == 0
                             || entity.vehicle().is_some()
                             || !runtime.apis.mobs.passengers(entity).is_empty()
@@ -1136,7 +1265,11 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
                 .apis
                 .entities
                 .with_entity(event.world, horse_id, |horse| {
-                    event.actor.mount_seat(horse, 1, false)
+                    if !event.actor.mount_seat(horse, 1, false) {
+                        return false;
+                    }
+                    let _ = horse.equine_control(true, None);
+                    true
                 })
                 .unwrap_or(false);
             if attached {
@@ -1160,17 +1293,6 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
     }
 }
 
-fn is_horse_type(kind: &str) -> bool {
-    matches!(
-        kind,
-        "minecraft:horse"
-            | "minecraft:donkey"
-            | "minecraft:mule"
-            | "minecraft:skeleton_horse"
-            | "minecraft:zombie_horse"
-    )
-}
-
 fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     if ctx.phase != ItemUsePhase::Start {
         return ItemUseResult::Handled;
@@ -1183,18 +1305,10 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     }
     if matches!(
         ctx.item,
-        CATAPULT_ITEM | BALLISTA_ITEM | SMALL_HORSE_CART_ITEM
+        CATAPULT_ITEM | BALLISTA_ITEM | TRANSPORT_CART_ITEM | SMALL_HORSE_CART_ITEM
     ) && let Some(player) = ctx.player
         && let Some(hit) = item_placement_hit(runtime, ctx.world, player)
-        && place_vehicle(
-            runtime,
-            ctx.world,
-            player,
-            ctx.item,
-            &mut ctx.stack,
-            ctx.creative,
-            hit,
-        )
+        && place_vehicle(runtime, ctx.world, player, ctx.item, &mut ctx.stack, hit)
     {
         ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
         return ItemUseResult::Handled;
@@ -1206,9 +1320,83 @@ fn squared_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
+fn aim_preview(world: World<'_>, player: Entity<'_>, _: &str, _: u8) {
+    let (Some(&runtime), Some(vehicle_id)) = (RUNTIME.get(), player.vehicle()) else {
+        return;
+    };
+    let Some((machine, mut point)) = runtime
+        .apis
+        .entities
+        .with_entity(world, vehicle_id, |actor| {
+            if actor.seat_occupant(0) != Some(player.id()) {
+                return None;
+            }
+            let data = runtime.apis.actors.data(actor)?;
+            let ActorData::Machine(machine) = serde_json::from_slice(&data).ok()? else {
+                return None;
+            };
+            if !machine.validate() || machine.health <= 0.0 {
+                return None;
+            }
+            Some((machine, actor.view()?.position))
+        })
+        .flatten()
+    else {
+        return;
+    };
+    let (mut velocity, gravity) = machine.aim_preview();
+    point[1] += machine.launch_height();
+    for tick in 0..48 {
+        let next = std::array::from_fn(|axis| point[axis] + velocity[axis]);
+        let contact = block_hit(world, point, next);
+        if contact.is_some_and(|contact| !contact.loaded) {
+            break;
+        }
+        let endpoint = contact.map_or(next, |contact| {
+            std::array::from_fn(|axis| point[axis] + velocity[axis] * contact.fraction)
+        });
+        if tick % 2 == 0 || contact.is_some() {
+            let _ = runtime.apis.effects.particles_with_options(
+                world,
+                "minecraft:dust",
+                endpoint,
+                [0.0; 3],
+                0.0,
+                1,
+                ParticleOption::Dust {
+                    rgb: [235, 50, 35],
+                    scale: 0.75,
+                },
+                Some(player.id()),
+            );
+        }
+        if contact.is_some() {
+            break;
+        }
+        point = next;
+        velocity = velocity.map(|axis| axis * 0.99);
+        velocity[1] -= gravity;
+    }
+}
+
 fn horse_gallop_due(speed: f32, age: i32) -> bool {
     let speed = speed.abs();
     speed > 0.005 && (age as u32).is_multiple_of(((22.0 - speed * 80.0) as u32).max(8))
+}
+
+fn smoke_if_due(runtime: Runtime, event: &Event<'_>, mut position: [f64; 3]) {
+    if !event.actor.entity.age().is_some_and(|age| age % 4 == 0) {
+        return;
+    }
+    position[1] += 1.0;
+    let _ = runtime.apis.effects.particles(
+        event.world,
+        "minecraft:smoke",
+        position,
+        [0.25, 0.0, 0.25],
+        0.0,
+        4,
+    );
 }
 
 fn play_sound(runtime: Runtime, world: World<'_>, position: [f64; 3], sound: &str, volume: f32) {
@@ -1355,7 +1543,13 @@ fn draw_machine(
     );
 }
 
-fn draw_projectile(runtime: Runtime, world: World<'_>, uuid: [u8; 16], projectile: &Projectile) {
+fn draw_projectile(
+    runtime: Runtime,
+    world: World<'_>,
+    actor: native_entity::Actor<'_>,
+    projectile: &Projectile,
+) {
+    let uuid = actor.uuid;
     let fallback = runtime.apis.content.state("minecraft:stone");
     let Some(fallback) = fallback else { return };
     let state = ammunition_state(runtime, projectile.ammunition, fallback);
@@ -1382,6 +1576,21 @@ fn draw_projectile(runtime: Runtime, world: World<'_>, uuid: [u8; 16], projectil
             scale,
         }],
     );
+    let display = VISUALS.get().and_then(|visuals| {
+        let visuals = visuals
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        visuals
+            .get(&uuid)?
+            .ids
+            .first()
+            .copied()
+            .filter(|&id| id > 0)
+    });
+    runtime
+        .apis
+        .projectile_commands
+        .set_presentation(actor.entity, "", display);
 }
 
 fn draw_cart(runtime: Runtime, world: World<'_>, uuid: [u8; 16], position: [f64; 3], cart: &Cart) {
@@ -1561,6 +1770,41 @@ fn is_water_fluid(id: &str) -> bool {
     matches!(id, "minecraft:water" | "minecraft:flowing_water")
 }
 
+/// Match the fluid contact test against the slightly inset entity body, not
+/// the block containing its origin. A partially filled water cell only counts
+/// when its actual surface reaches the bottom of the body.
+fn projectile_water_contact(
+    position: [f64; 3],
+    size: f32,
+    mut water_height: impl FnMut(Pos) -> Option<f32>,
+) -> bool {
+    let half = f64::from(size) / 2.0;
+    let min = [
+        position[0] - half + 0.001,
+        position[1] + 0.001,
+        position[2] - half + 0.001,
+    ];
+    let max = [
+        position[0] + half - 0.001,
+        position[1] + f64::from(size) - 0.001,
+        position[2] + half - 0.001,
+    ];
+    let low = min.map(|v| v.floor() as i32);
+    let high = max.map(|v| v.ceil() as i32);
+    for x in low[0]..high[0] {
+        for y in low[1]..high[1] {
+            for z in low[2]..high[2] {
+                if water_height(Pos { x, y, z }).is_some_and(|height| {
+                    height > 0.0 && f64::from(y) + f64::from(height) >= min[1]
+                }) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 // A mounted target is checked through its controller; an unmounted target
 // is checked directly only when the causing entity is living.
 fn team_check_target(
@@ -1616,6 +1860,28 @@ fn tick_projectile(
     actor: native_entity::Actor<'_>,
     projectile: &mut Projectile,
 ) -> bool {
+    if let Some(job) = &mut projectile.ignition {
+        if tick_ignition(runtime, world, job, projectile.fire_radius) {
+            let origin = job.explosion;
+            let causing = runtime
+                .apis
+                .mobs
+                .by_uuid(world, &projectile.causing_owner());
+            let _ = runtime.apis.effects.mob_explosion(
+                world,
+                origin,
+                projectile.blast_power,
+                true,
+                causing,
+            );
+            actor.entity.discard();
+            return false;
+        }
+        if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
+            let _ = actor.set_data(&data);
+        }
+        return true;
+    }
     if projectile.age >= MAX_PROJECTILE_AGE {
         actor.entity.discard();
         return false;
@@ -1631,7 +1897,9 @@ fn tick_projectile(
             (0..3).all(|i| local[i] >= bounds.min[i] - 1e-7 && local[i] <= bounds.max[i] + 1e-7)
         });
         if !projectile.tick_embedded(supported)
-            || (supported && recover_bolt(runtime, world, actor, projectile))
+            || (supported
+                && projectile.allows_pickup()
+                && recover_bolt(runtime, world, actor, projectile))
         {
             actor.entity.discard();
             return false;
@@ -1669,12 +1937,16 @@ fn tick_projectile(
         .map(|v| v * v)
         .sum::<f64>()
         .sqrt();
-    let cell = Pos {
-        x: previous[0].floor() as i32,
-        y: previous[1].floor() as i32,
-        z: previous[2].floor() as i32,
-    };
-    let in_water = world.fluid_id(cell).as_deref().is_some_and(is_water_fluid);
+    let in_water =
+        projectile_water_contact(previous, projectile.ammunition.projectile_size(), |pos| {
+            world
+                .fluid_id(pos)
+                .as_deref()
+                .is_some_and(is_water_fluid)
+                .then(|| runtime.apis.fluid.heights(world, pos))
+                .flatten()
+                .map(|heights| heights.height)
+        });
     if !projectile.advance(in_water) {
         actor.entity.discard();
         return false;
@@ -1690,10 +1962,20 @@ fn tick_projectile(
         );
     }
     let end = projectile.position;
-    let block = block_hit(world, previous, end);
+    let mut block = block_hit(world, previous, end);
     let block_t = block.map_or(f64::INFINITY, |contact| contact.fraction);
-    let min = std::array::from_fn(|i| previous[i].min(end[i]) - 0.8);
-    let max = std::array::from_fn(|i| previous[i].max(end[i]) + 0.8);
+    let size = f64::from(projectile.ammunition.projectile_size());
+    let half = size / 2.0;
+    let min = [
+        previous[0].min(end[0]) - half - 1.0,
+        previous[1].min(end[1]) - 1.0,
+        previous[2].min(end[2]) - half - 1.0,
+    ];
+    let max = [
+        previous[0].max(end[0]) + half + 1.0,
+        previous[1].max(end[1]) + size + 1.0,
+        previous[2].max(end[2]) + half + 1.0,
+    ];
     let ids = runtime.apis.entities.entities_matching(
         world,
         min,
@@ -1735,8 +2017,7 @@ fn tick_projectile(
             hits.push((t, target_id, id));
         }
     }
-    // Collision order must depend on geometry, not the host's entity iteration order.
-    hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    order_projectile_contacts(projectile.ammunition, &mut hits, &mut block);
     for (fraction, target_id, target_entity) in hits {
         // Both release entity-hit overrides return early when their owner
         // cannot be resolved. This also applies to nonliving siege targets.
@@ -1746,6 +2027,7 @@ fn tick_projectile(
         } else {
             "minecraft:mob_projectile"
         };
+        let mut pierce_exhausted = false;
         let hurt = runtime
             .apis
             .entities
@@ -1757,6 +2039,12 @@ fn tick_projectile(
                         let allowed =
                             projectile_team_allows(runtime, world, shooter, target_entity);
                         projectile_contact_damage(projectile.ammunition, allowed, || {
+                            if projectile.bolt_pierces()
+                                && projectile.hit_count >= projectile.entity_hit_limit()
+                            {
+                                pierce_exhausted = true;
+                                return None;
+                            }
                             if projectile.ammunition != Ammunition::BallistaBolt
                                 && owner.view().is_some_and(|view| {
                                     view.kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0
@@ -1797,30 +2085,19 @@ fn tick_projectile(
                                     ..Default::default()
                                 });
                             }
+                            if accepted == Some(true)
+                                && projectile.ammunition == Ammunition::BallistaBolt
+                            {
+                                let _ = owner.notify_arrow_hit(target);
+                                bolt_hit_sound(runtime, world, previous);
+                            }
                             accepted
                         })
                     })
                     .flatten()
             })
             .flatten();
-        if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
-            if !projectile.bounce(previous, incoming, fraction) {
-                if let Some(stack) = bolt_stack() {
-                    let _ = runtime
-                        .apis
-                        .stacks
-                        .spawn(world, projectile.position, [0.0; 3], &stack);
-                }
-                actor.entity.discard();
-                return false;
-            }
-            actor.entity.set_position(projectile.position);
-            if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
-                let _ = actor.set_data(&data);
-            }
-            return true;
-        }
-        if hurt.is_some() {
+        if hurt.is_some() || pierce_exhausted {
             let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * fraction);
             let _ = runtime.apis.effects.emit_game_event(
                 world,
@@ -1829,12 +2106,36 @@ fn tick_projectile(
                 Some(actor.entity.id()),
             );
         }
+        if pierce_exhausted {
+            actor.entity.discard();
+            return false;
+        }
+        if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
+            if !projectile.bounce(previous, incoming, fraction) {
+                if projectile.allows_pickup() {
+                    projectile.drop_pending = true;
+                    if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone()))
+                        && actor.set_data(&data)
+                    {
+                        actor.entity.set_position(projectile.position);
+                        clear_visuals(runtime, world, actor.uuid);
+                        queue_bolt_drop(world, actor.uuid);
+                    }
+                } else {
+                    actor.entity.discard();
+                }
+                return false;
+            }
+            actor.entity.set_position(projectile.position);
+            if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
+                let _ = actor.set_data(&data);
+            }
+            return true;
+        }
         if !projectile.record_entity_contact(target_id, hurt) {
             continue;
         }
-        if projectile.hit_count >= 64
-            || (projectile.ammunition == Ammunition::BallistaBolt && projectile.hit_count >= 2)
-        {
+        if !projectile.bolt_pierces() && projectile.hit_count >= projectile.entity_hit_limit() {
             actor.entity.discard();
             return false;
         }
@@ -1863,10 +2164,41 @@ fn tick_projectile(
             Some(actor.entity.id()),
         );
         if projectile.ammunition == Ammunition::BallistaBolt {
+            let mut state = [UNLOADED_STATE];
+            if world.read(&[hit], &mut state) && state[0] != UNLOADED_STATE {
+                for segment in 0..8 {
+                    let mut position = impact;
+                    position[1] += f64::from(segment) * 0.3;
+                    let _ = runtime.apis.effects.particles_with_options(
+                        world,
+                        "minecraft:block",
+                        position,
+                        [0.45, 0.55, 0.45],
+                        0.05,
+                        25,
+                        ParticleOption::Block(state[0]),
+                        None,
+                    );
+                }
+            }
+            bolt_hit_sound(runtime, world, impact);
             projectile.embed([hit.x, hit.y, hit.z], impact, incoming);
             actor.entity.set_position(projectile.position);
             if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
                 let _ = actor.set_data(&data);
+            }
+            return true;
+        }
+        if !in_water && projectile.ammunition == Ammunition::FirePot && projectile.fire_radius > 8 {
+            projectile.ignition = Some(PendingIgnition {
+                block: [hit.x, hit.y, hit.z],
+                explosion: previous,
+                next_column: 0,
+            });
+            if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone()))
+                && actor.set_data(&data)
+            {
+                clear_visuals(runtime, world, actor.uuid);
             }
             return true;
         }
@@ -1908,6 +2240,17 @@ fn bolt_knockback(motion: [f64; 3], incoming: [f64; 3], resistance: f64) -> Opti
         motion[1] + 0.1,
         motion[2] + incoming[2] / horizontal * strength,
     ])
+}
+
+fn bolt_hit_sound(runtime: Runtime, world: World<'_>, position: [f64; 3]) {
+    let _ = runtime.apis.effects.play_sound(
+        world,
+        position,
+        "minecraft:entity.arrow.hit",
+        moddedmc_api::abi::SOUND_NEUTRAL,
+        1.0,
+        1.2 / rand::random::<f32>().mul_add(0.2, 0.9),
+    );
 }
 
 #[test]
@@ -2026,6 +2369,24 @@ struct BlockContact {
     loaded: bool,
 }
 
+fn order_projectile_contacts(
+    ammunition: Ammunition,
+    hits: &mut Vec<(f64, [u8; 16], i32)>,
+    block: &mut Option<BlockContact>,
+) {
+    // Collision order must depend on geometry, not host iteration order.
+    hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    // AbstractCatapultProjectile invokes ProjectileUtil once per tick. Only
+    // the nearest entity OR block receives that hit; arrow piercing has its
+    // own repeated entity-hit path. Preserve an unloaded boundary for safety.
+    if ammunition != Ammunition::BallistaBolt && !hits.is_empty() {
+        hits.truncate(1);
+        if block.is_some_and(|contact| contact.loaded) {
+            *block = None;
+        }
+    }
+}
+
 fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<BlockContact> {
     let low: [i32; 3] = std::array::from_fn(|i| from[i].min(to[i]).floor() as i32);
     let high: [i32; 3] = std::array::from_fn(|i| from[i].max(to[i]).floor() as i32);
@@ -2086,7 +2447,7 @@ fn projectile_impact(
         projectile,
         previous,
         in_water,
-        |radius| ignite_area(runtime, world, position, radius),
+        |radius| ignite_cells(runtime, world, ignition_cells(position, radius)),
         |center, power, fire, owner| {
             let causing = runtime.apis.mobs.by_uuid(world, &owner);
             let _ = runtime
@@ -2103,7 +2464,7 @@ fn block_impact_effects(
     projectile: &Projectile,
     previous: [f64; 3],
     in_water: bool,
-    ignite: impl FnOnce(u8),
+    ignite: impl FnOnce(u16),
     explode: impl FnOnce([f64; 3], f32, bool, [u8; 16]),
 ) {
     if in_water {
@@ -2113,9 +2474,7 @@ fn block_impact_effects(
     if fire {
         ignite(projectile.fire_radius);
     }
-    // shortcut: the native MOB operation rejects zero power, unlike the
-    // upstream explosion invocation; retain the no-blast behavior at zero.
-    if projectile.blast_power > 0.0 {
+    if projectile.ammunition != Ammunition::Cluster {
         explode(
             previous,
             projectile.blast_power,
@@ -2156,7 +2515,53 @@ fn floor_ignition_target(selector: &str, in_snow_tag: impl FnOnce(&str) -> bool)
     ) || in_snow_tag(block)
 }
 
-fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
+fn ignition_cells(center: Pos, radius: u16) -> impl Iterator<Item = Pos> {
+    let radius = i32::from(radius);
+    (-radius..=radius).flat_map(move |dx| {
+        (-radius..=radius).flat_map(move |dz| {
+            (-3..=3).map(move |dy| Pos {
+                x: center.x + dx,
+                y: center.y + dy,
+                z: center.z + dz,
+            })
+        })
+    })
+}
+
+fn tick_ignition(
+    runtime: Runtime,
+    world: World<'_>,
+    job: &mut PendingIgnition,
+    radius: u16,
+) -> bool {
+    const COLUMN_BUDGET: u32 = 96;
+    let [x, y, z] = job.block;
+    let radius = i32::from(radius);
+    let side = (radius as u32) * 2 + 1;
+    let columns = side * side;
+    let mut cells = Vec::with_capacity(COLUMN_BUDGET as usize * 7);
+    for _ in 0..COLUMN_BUDGET {
+        if job.next_column == columns {
+            break;
+        }
+        let column_z = job.next_column % side;
+        let x = x - radius + (job.next_column / side) as i32;
+        let z = z - radius + column_z as i32;
+        let pos = Pos { x, y, z };
+        let mut state = [UNLOADED_STATE];
+        if world.read(&[pos], &mut state) && state[0] != UNLOADED_STATE {
+            cells.extend((-3..=3).map(|dy| Pos { y: y + dy, ..pos }));
+            job.next_column += 1;
+            continue;
+        }
+        // Skip to the next loaded-chunk candidate in this row.
+        job.next_column += ((16 - z.rem_euclid(16)) as u32).min(side - column_z);
+    }
+    ignite_cells(runtime, world, cells);
+    job.next_column == columns
+}
+
+fn ignite_cells(runtime: Runtime, world: World<'_>, cells: impl IntoIterator<Item = Pos>) {
     let Some(fire) = runtime.apis.content.state("minecraft:fire") else {
         return;
     };
@@ -2164,90 +2569,80 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
         .into_iter()
         .filter_map(|name| runtime.apis.content.state(name))
         .collect::<Vec<_>>();
-    let radius = i32::from(radius);
-    for dx in -radius..=radius {
-        for dz in -radius..=radius {
-            for dy in -3..=3 {
-                let pos = Pos {
-                    x: center.x + dx,
-                    y: center.y + dy,
-                    z: center.z + dz,
-                };
-                let mut state = [UNLOADED_STATE];
-                if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
-                    continue;
-                }
-                let selector = runtime.apis.content.describe_state(state[0]);
-                if selector.as_deref().and_then(lit_fire_target).is_some() {
-                    let _ = runtime.apis.effects.ignite_at(world, pos, 1.0);
-                    continue;
-                }
-                // Match the release's ordered adjacent placement search. Use
-                // native survival and neighbor-shape checks, never collision
-                // emptiness alone as permission to overwrite a block.
-                for [x, y, z] in [
-                    [0, -1, 0],
-                    [0, 1, 0],
-                    [0, 0, -1],
-                    [0, 0, 1],
-                    [-1, 0, 0],
-                    [1, 0, 0],
-                ] {
-                    let adjacent = Pos {
-                        x: pos.x + x,
-                        y: pos.y + y,
-                        z: pos.z + z,
-                    };
-                    let mut adjacent_state = [UNLOADED_STATE];
-                    if !world.read(&[adjacent], &mut adjacent_state)
-                        || !air_states.contains(&adjacent_state[0])
-                    {
-                        continue;
-                    }
-                    if runtime.apis.effects.ignite_at(world, adjacent, 2.0) {
-                        break;
-                    }
-                }
-                let below = Pos {
-                    x: pos.x,
-                    y: pos.y - 1,
-                    z: pos.z,
-                };
-                if selector.as_deref().is_some_and(|selector| {
-                    floor_ignition_target(selector, |id| {
-                        runtime.apis.tags.contains("block", "minecraft:snow", id)
-                    })
-                }) && world
-                    .block_movement_properties(pos)
-                    .is_some_and(|properties| !properties.has_block_entity)
-                    && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
-                    && world.block_solid_render(below) == Some(true)
-                    && world.can_survive(pos, fire) == Some(true)
-                {
-                    // The separate floor branch writes default fire even
-                    // when a snow-tagged state is not material-replaceable.
-                    // Preserve a changed cell and publish the sound/event
-                    // only for a successful exact loaded-state transition.
-                    let point = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
-                    if world.compare_transition(
-                        moddedmc_api::abi::BlockUpdate {
-                            position: pos,
-                            state: fire,
-                            flags: moddedmc_api::abi::UPDATE_ALL,
-                        },
-                        state[0],
-                        Some(("minecraft:block_place", point, None)),
-                    ) {
-                        let _ = runtime.apis.effects.play_sound(
-                            world,
-                            point.map(|v| v + 0.5),
-                            "minecraft:item.flintandsteel.use",
-                            moddedmc_api::abi::SOUND_BLOCKS,
-                            1.0,
-                            rand::random_range(0.8..1.2),
-                        );
-                    }
-                }
+    for pos in cells {
+        let mut state = [UNLOADED_STATE];
+        if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
+            continue;
+        }
+        let selector = runtime.apis.content.describe_state(state[0]);
+        if selector.as_deref().and_then(lit_fire_target).is_some() {
+            let _ = runtime.apis.effects.ignite_at(world, pos, 1.0);
+            continue;
+        }
+        // Match the release's ordered adjacent placement search. Use
+        // native survival and neighbor-shape checks, never collision
+        // emptiness alone as permission to overwrite a block.
+        for [x, y, z] in [
+            [0, -1, 0],
+            [0, 1, 0],
+            [0, 0, -1],
+            [0, 0, 1],
+            [-1, 0, 0],
+            [1, 0, 0],
+        ] {
+            let adjacent = Pos {
+                x: pos.x + x,
+                y: pos.y + y,
+                z: pos.z + z,
+            };
+            let mut adjacent_state = [UNLOADED_STATE];
+            if !world.read(&[adjacent], &mut adjacent_state)
+                || !air_states.contains(&adjacent_state[0])
+            {
+                continue;
+            }
+            if runtime.apis.effects.ignite_at(world, adjacent, 2.0) {
+                break;
+            }
+        }
+        let below = Pos {
+            x: pos.x,
+            y: pos.y - 1,
+            z: pos.z,
+        };
+        if selector.as_deref().is_some_and(|selector| {
+            floor_ignition_target(selector, |id| {
+                runtime.apis.tags.contains("block", "minecraft:snow", id)
+            })
+        }) && world
+            .block_movement_properties(pos)
+            .is_some_and(|properties| !properties.has_block_entity)
+            && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
+            && world.block_solid_render(below) == Some(true)
+            && world.can_survive(pos, fire) == Some(true)
+        {
+            // The separate floor branch writes default fire even
+            // when a snow-tagged state is not material-replaceable.
+            // Preserve a changed cell and publish the sound/event
+            // only for a successful exact loaded-state transition.
+            let point = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+            if world.compare_transition(
+                moddedmc_api::abi::BlockUpdate {
+                    position: pos,
+                    state: fire,
+                    flags: moddedmc_api::abi::UPDATE_ALL,
+                },
+                state[0],
+                Some(("minecraft:block_place", point, None)),
+            ) {
+                let _ = runtime.apis.effects.play_sound(
+                    world,
+                    point.map(|v| v + 0.5),
+                    "minecraft:item.flintandsteel.use",
+                    moddedmc_api::abi::SOUND_BLOCKS,
+                    1.0,
+                    rand::random_range(0.8..1.2),
+                );
             }
         }
     }
@@ -2265,7 +2660,7 @@ fn target_hit(
     if projectile.is_launch_crew(uuid) || projectile.hit_entities.contains(&uuid) {
         return None;
     }
-    let t = segment_aabb_hit(from, to, body.min, body.max, 0.15)?;
+    let t = segment_aabb_hit(from, to, body.min, body.max, 0.3)?;
     // Legacy saved projectiles lack a launcher UUID; avoid hitting a vehicle
     // already surrounding the shot at the beginning of the sweep.
     (t < block_t && (!actor || t > 0.0 || projectile.source_machine.is_some())).then_some(t)
@@ -2301,27 +2696,161 @@ fn segment_aabb_hit(
     Some(enter)
 }
 
-fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16]) -> bool {
-    let Some(mut projectile) = Projectile::new_configured(shot, config::get()) else {
-        return false;
-    };
+struct PreparedProjectile {
+    shot: Shot,
+    uuid: [u8; 16],
+    data: Vec<u8>,
+}
+
+impl PreparedProjectile {
+    fn spawn(&self) -> Spawn<'_> {
+        Spawn {
+            uuid: self.uuid,
+            position: self.shot.origin,
+            width: self.shot.ammunition.projectile_size(),
+            height: self.shot.ammunition.projectile_size(),
+            physics: false,
+            data: &self.data,
+        }
+    }
+}
+
+fn prepare_projectile(
+    shot: Shot,
+    parent: [u8; 16],
+    config: config::Config,
+) -> Option<PreparedProjectile> {
+    let mut projectile = Projectile::new_configured(shot, config)?;
     projectile.source_machine = Some(parent);
-    let Some(data) = encode_actor(&ActorData::Projectile(projectile)) else {
+    Some(PreparedProjectile {
+        shot,
+        uuid: new_actor_uuid(),
+        data: encode_actor(&ActorData::Projectile(projectile))?,
+    })
+}
+
+/// Check the source payload and prepare every pellet before submitting the
+/// single host decision. A partial or malformed batch cannot consume ammo.
+fn prepare_launch(
+    expected: &[u8],
+    shots: &[Shot],
+    parent: [u8; 16],
+    config: config::Config,
+) -> Option<Vec<PreparedProjectile>> {
+    let ActorData::Machine(machine) = serde_json::from_slice(expected).ok()? else {
+        return None;
+    };
+    if !machine.validate() || machine.health <= 0.0 {
+        return None;
+    }
+    let ammunition = match machine.weapon {
+        physics::Weapon::Catapult { ammunition, .. }
+        | physics::Weapon::Ballista { ammunition, .. } => ammunition?,
+    };
+    if shots.len() != ammunition.pellets()
+        || shots.iter().enumerate().any(|(index, shot)| {
+            shot.ammunition != ammunition
+                || usize::from(shot.pellet_index) != index
+                || usize::from(shot.pellet_count) != shots.len()
+        })
+    {
+        return None;
+    }
+    shots
+        .iter()
+        .map(|&shot| prepare_projectile(shot, parent, config))
+        .collect()
+}
+
+fn publish_launch(
+    runtime: Runtime,
+    world: World<'_>,
+    actor: native_entity::Actor<'_>,
+    expected: &[u8],
+    key: &str,
+    record: &MachineRecord,
+    shots: &[Shot],
+) -> bool {
+    let Some(prepared) = prepare_launch(expected, shots, actor.uuid, config::get()) else {
         return false;
     };
-    let uuid = new_actor_uuid();
-    let spawn = Spawn {
-        uuid,
-        position: shot.origin,
-        width: shot.ammunition.projectile_size(),
-        height: shot.ammunition.projectile_size(),
-        physics: false,
-        data: &data,
+    let Some(replacement) = encode_actor(&ActorData::Machine(record.machine.clone())) else {
+        return false;
     };
-    runtime
-        .apis
-        .actors
-        .spawn(&world, runtime.actor_kind, &spawn)
+    let outputs: Vec<_> = prepared
+        .iter()
+        .map(|projectile| (runtime.actor_kind, projectile.spawn()))
+        .collect();
+    publish_machine_index(
+        key,
+        record,
+        || runtime.apis.archives.read(world, runtime.machine_index),
+        |before, after| {
+            // The journal needs the current index on disk before it can
+            // publish the spent round and every projectile together.
+            if before.is_some_and(|bytes| {
+                runtime
+                    .apis
+                    .saved
+                    .commit(&world, runtime.machine_index, bytes)
+                    != Some(true)
+            }) {
+                return false;
+            }
+            runtime.apis.actor_publication.compare_publish(
+                world,
+                actor.entity,
+                actor.uuid,
+                native_entity::PayloadEdit {
+                    expected,
+                    replacement: &replacement,
+                },
+                moddedmc_api::block_output::ArchiveEdit {
+                    key: runtime.machine_index,
+                    expected: before,
+                    replacement: after,
+                },
+                &outputs,
+            )
+        },
+    )
+}
+
+fn publish_machine_index(
+    key: &str,
+    record: &MachineRecord,
+    read: impl FnOnce() -> Option<Option<Vec<u8>>>,
+    publish: impl FnOnce(Option<&[u8]>, &[u8]) -> bool,
+) -> bool {
+    let mut cache = machine_cache();
+    let Some(archive_before) = read() else {
+        return false;
+    };
+    let mut records: BTreeMap<String, MachineRecord> = match archive_before.as_deref() {
+        Some(bytes) if bytes.len() <= 4 * 1024 * 1024 => {
+            let Ok(records) = serde_json::from_slice(bytes) else {
+                return false;
+            };
+            records
+        }
+        Some(_) => return false,
+        None => BTreeMap::new(),
+    };
+    if records
+        .get(key)
+        .is_some_and(|existing| existing.machine.revision >= record.machine.revision)
+    {
+        return false;
+    }
+    records.insert(key.to_owned(), record.clone());
+    let Some(archive_after) = encode_machine_index(&records) else {
+        return false;
+    };
+    if !publish(archive_before.as_deref(), &archive_after) {
+        return false;
+    }
+    cache.insert(key.to_owned(), record.clone());
+    true
 }
 
 fn read_machines(runtime: Runtime, world: World<'_>) -> BTreeMap<String, MachineRecord> {
@@ -2351,41 +2880,26 @@ fn read_machines(runtime: Runtime, world: World<'_>) -> BTreeMap<String, Machine
     records
 }
 
-fn cache_snapshot() -> BTreeMap<String, MachineRecord> {
+fn machine_cache() -> MutexGuard<'static, BTreeMap<String, MachineRecord>> {
     MACHINE_CACHE
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
 }
 
 fn cache_get(key: &str) -> Option<MachineRecord> {
-    MACHINE_CACHE
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .get(key)
-        .cloned()
+    machine_cache().get(key).cloned()
 }
 
-fn cache_insert(key: String, record: MachineRecord) {
-    MACHINE_CACHE
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(key, record);
-}
-
-fn cache_replace(records: BTreeMap<String, MachineRecord>) {
-    *MACHINE_CACHE
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = records;
-}
-
-fn persist_cache(runtime: Runtime, world: World<'_>) -> bool {
-    let records = cache_snapshot();
-    records.len() <= MAX_MACHINES && write_machines(runtime, world, &records)
+fn cache_machine(
+    runtime: Runtime,
+    world: World<'_>,
+    key: String,
+    record: MachineRecord,
+    persist: bool,
+) -> bool {
+    let mut records = machine_cache();
+    records.insert(key, record);
+    !persist || write_machines(runtime, world, &records)
 }
 
 fn write_machines(
@@ -2393,6 +2907,15 @@ fn write_machines(
     world: World<'_>,
     records: &BTreeMap<String, MachineRecord>,
 ) -> bool {
+    encode_machine_index(records).is_some_and(|bytes| {
+        runtime
+            .apis
+            .saved
+            .write(&world, runtime.machine_index, &bytes)
+    })
+}
+
+fn encode_machine_index(records: &BTreeMap<String, MachineRecord>) -> Option<Vec<u8>> {
     if records.len() > MAX_MACHINES
         || records.iter().any(|(key, record)| {
             key.len() != 32
@@ -2403,17 +2926,11 @@ fn write_machines(
                 || !record.machine.validate()
         })
     {
-        return false;
+        return None;
     }
     serde_json::to_vec(records)
         .ok()
         .filter(|bytes| bytes.len() <= 4 * 1024 * 1024)
-        .is_some_and(|bytes| {
-            runtime
-                .apis
-                .saved
-                .write(&world, runtime.machine_index, &bytes)
-        })
 }
 
 fn inspect_operator_machine(
@@ -2526,6 +3043,147 @@ mod tests {
     }
 
     #[test]
+    fn durable_launch_requires_a_complete_loaded_round() {
+        for (kind, ammo) in [
+            (WeaponKind::Catapult, Ammunition::Cluster),
+            (WeaponKind::Ballista, Ammunition::BallistaBolt),
+        ] {
+            let owner = [1; 16];
+            let parent = [2; 16];
+            let origin = [10.0, 64.0, -2.0];
+            let mut machine = Machine::new(kind, owner, 0.0).unwrap();
+            assert!(machine.load_ammunition(ammo));
+            let loaded = encode_actor(&ActorData::Machine(machine.clone())).unwrap();
+            let shots = (0..40)
+                .map(|_| machine.tick(true, origin, owner))
+                .find(|shots| !shots.is_empty())
+                .unwrap();
+            let config = config::Config::default();
+            let prepared = prepare_launch(&loaded, &shots, parent, config).unwrap();
+            assert_eq!(prepared.len(), ammo.pellets());
+            assert_eq!(
+                prepared
+                    .iter()
+                    .map(|p| p.uuid)
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len(),
+                shots.len()
+            );
+            for output in &prepared {
+                let ActorData::Projectile(projectile) =
+                    serde_json::from_slice(&output.data).unwrap()
+                else {
+                    panic!("expected projectile");
+                };
+                assert_eq!(projectile.source_machine, Some(parent));
+                assert_eq!(projectile.ammunition, ammo);
+                assert_eq!(projectile.position, origin);
+            }
+            assert!(prepare_launch(&loaded, &shots[..shots.len() - 1], parent, config).is_none());
+            let mut invalid = shots.clone();
+            invalid[0].pellet_count = 0;
+            assert!(prepare_launch(&loaded, &invalid, parent, config).is_none());
+            let spent = encode_actor(&ActorData::Machine(machine)).unwrap();
+            assert!(prepare_launch(&spent, &shots, parent, config).is_none());
+        }
+    }
+
+    #[test]
+    fn launches_in_two_dimensions_preserve_both_spent_rounds() {
+        use std::{sync::mpsc, thread};
+
+        let loaded: Vec<_> = ["minecraft:overworld", "minecraft:the_nether"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, dimension)| {
+                let owner = [1 + i as u8; 16];
+                let mut machine = Machine::new(WeaponKind::Ballista, owner, 0.0).unwrap();
+                assert!(machine.load_ammunition(Ammunition::BallistaBolt));
+                (
+                    uuid_key(&owner),
+                    MachineRecord {
+                        dimension: dimension.into(),
+                        position: [0.0, 64.0, 0.0],
+                        machine,
+                    },
+                )
+            })
+            .collect();
+        assert!(!publish_machine_index(
+            &loaded[0].0,
+            &loaded[0].1,
+            || None,
+            |_, _| panic!("unavailable index cannot publish a launch"),
+        ));
+        let archive = encode_machine_index(&loaded.iter().cloned().collect()).unwrap();
+        let durable = Mutex::new((archive, Vec::new()));
+        let mut launched = loaded.clone();
+        for (_, record) in &mut launched {
+            let shots = record
+                .machine
+                .tick(true, record.position, record.machine.owner);
+            assert_eq!(shots.len(), 1);
+            assert_eq!(shots[0].ammunition, Ammunition::BallistaBolt);
+        }
+
+        let read = || Some(Some(durable.lock().unwrap().0.clone()));
+        let publish = |key: &str, before: Option<&[u8]>, after: &[u8]| {
+            let mut durable = durable.lock().unwrap();
+            let (archive, outputs) = &mut *durable;
+            assert_eq!(before, Some(archive.as_slice()));
+            *archive = after.to_vec();
+            outputs.push(key.to_owned());
+            true
+        };
+        let (captured, wait_for_capture) = mpsc::channel();
+        let (contender, wait_for_contender) = mpsc::channel::<bool>();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                assert!(publish_machine_index(
+                    &launched[0].0,
+                    &launched[0].1,
+                    move || {
+                        let snapshot = read();
+                        captured.send(()).unwrap();
+                        // Hold the first writer just after its read, where a
+                        // second writer used to be able to capture the same bytes.
+                        assert!(wait_for_contender.recv().unwrap());
+                        snapshot
+                    },
+                    |before, after| publish(&launched[0].0, before, after),
+                ));
+            });
+            wait_for_capture.recv().unwrap();
+            let blocked = matches!(
+                MACHINE_CACHE.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            );
+            contender.send(blocked).unwrap();
+            assert!(publish_machine_index(
+                &launched[1].0,
+                &launched[1].1,
+                read,
+                |before, after| publish(&launched[1].0, before, after),
+            ));
+        });
+
+        let (archive, outputs) = durable.into_inner().unwrap();
+        assert_eq!(outputs, vec![launched[0].0.clone(), launched[1].0.clone()]);
+        let saved: BTreeMap<String, MachineRecord> = serde_json::from_slice(&archive).unwrap();
+        let mut cache = machine_cache();
+        for (key, record) in launched {
+            let spent = &saved[&key];
+            assert_eq!(spent.dimension, record.dimension);
+            assert_eq!(spent.machine.revision, record.machine.revision);
+            assert_eq!(spent.machine.weapon, record.machine.weapon);
+            assert_eq!(
+                cache.remove(&key).unwrap().machine.weapon,
+                spent.machine.weapon
+            );
+        }
+    }
+
+    #[test]
     fn horse_gallop_tracks_speed_and_tick_cadence() {
         assert!(!horse_gallop_due(0.005, 22));
         assert!(horse_gallop_due(0.01, 21));
@@ -2557,20 +3215,6 @@ mod tests {
     }
 
     #[test]
-    fn placement_uses_exact_hit_and_vertical_offset_for_any_face() {
-        let block = Pos { x: -2, y: 63, z: 7 };
-        assert_eq!(
-            placement_position(block, [0.25, 1.0, 0.75]),
-            Some(([-1.75, 64.0, 7.75], [-1.75, 65.0, 7.75]))
-        );
-        assert_eq!(
-            placement_position(block, [0.0, 0.5, 0.25]),
-            Some(([-2.0, 63.5, 7.25], [-2.0, 64.5, 7.25]))
-        );
-        assert_eq!(placement_position(block, [f32::NAN, 0.0, 0.0]), None);
-    }
-
-    #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn catapult_block_impact_dispatches_release_explosions() {
         // FirePotProjectile.java:15–36; ExplosionPotProjectile.java:16–37;
@@ -2584,6 +3228,7 @@ mod tests {
             (Ammunition::FirePot, 1.5, true),
             (Ammunition::ExplosivePot, 3.5, false),
             (Ammunition::Cobble, 2.5, false),
+            (Ammunition::Cobble, 0.0, false),
             (Ammunition::Cluster, 0.0, false),
         ] {
             let mut projectile = Projectile::new(Shot {
@@ -2597,6 +3242,7 @@ mod tests {
             })
             .unwrap();
             projectile.source_machine = Some(launcher);
+            projectile.blast_power = power;
             assert!(projectile.advance(false));
             assert_ne!(projectile.position, origin);
             for (wet, expected_power) in [(true, power), (false, power), (false, power / 2.0)] {
@@ -2620,7 +3266,7 @@ mod tests {
                 };
                 assert_eq!(
                     blast.get(),
-                    (!wet && expected_power > 0.0).then_some((
+                    (!wet && ammunition != Ammunition::Cluster).then_some((
                         origin,
                         expected_power,
                         fire,
@@ -2632,6 +3278,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn placement_uses_exact_hit_and_vertical_offset_for_any_face() {
+        let block = Pos { x: -2, y: 63, z: 7 };
+        assert_eq!(
+            placement_position(block, [0.25, 1.0, 0.75]),
+            Some(([-1.75, 64.0, 7.75], [-1.75, 65.0, 7.75]))
+        );
+        assert_eq!(
+            placement_position(block, [0.0, 0.5, 0.25]),
+            Some(([-2.0, 63.5, 7.25], [-2.0, 64.5, 7.25]))
+        );
+        assert_eq!(placement_position(block, [f32::NAN, 0.0, 0.0]), None);
     }
 
     #[test]
@@ -2677,6 +3337,58 @@ mod tests {
         assert!(!is_water_fluid("minecraft:empty"));
         assert!(!is_water_fluid("minecraft:lava"));
         assert!(!is_water_fluid("minecraft:flowing_lava"));
+    }
+
+    #[test]
+    fn water_contact_uses_fluid_height_and_the_projectile_body() {
+        let water_at = |x, y, z, height| {
+            move |pos: Pos| (pos.x == x && pos.y == y && pos.z == z).then_some(height)
+        };
+        let size = Ammunition::FirePot.projectile_size();
+        // A shot above the surface of flowing water is dry.
+        assert!(!projectile_water_contact(
+            [0.5, 0.5, 0.5],
+            size,
+            water_at(0, 0, 0, 0.25)
+        ));
+        assert!(projectile_water_contact(
+            [0.5, 0.2, 0.5],
+            size,
+            water_at(0, 0, 0, 0.25)
+        ));
+        // The origin may be in air while the body touches adjacent water.
+        assert!(projectile_water_contact(
+            [0.9, 0.2, 0.5],
+            size,
+            water_at(1, 0, 0, 1.0)
+        ));
+        // A smaller cluster pellet at the same origin can remain dry.
+        assert!(!projectile_water_contact(
+            [0.6, 0.2, 0.5],
+            Ammunition::Cluster.projectile_size(),
+            water_at(1, 0, 0, 1.0)
+        ));
+        assert!(projectile_water_contact(
+            [0.6, 0.2, 0.5],
+            size,
+            water_at(1, 0, 0, 1.0)
+        ));
+        // Merely touching the water cell face does not overlap its volume.
+        assert!(!projectile_water_contact(
+            [0.75, 0.2, 0.5],
+            Ammunition::Cluster.projectile_size(),
+            water_at(1, 0, 0, 1.0)
+        ));
+        assert!(projectile_water_contact(
+            [-0.1, 0.8, -0.1],
+            size,
+            water_at(-1, 1, -1, 0.125)
+        ));
+        assert!(!projectile_water_contact(
+            [0.5, 1.0, 0.5],
+            size,
+            water_at(0, 0, 0, 1.0)
+        ));
     }
 
     #[test]
@@ -2854,6 +3566,36 @@ mod tests {
             segment_aabb_hit(to, from, [0.9, -0.5, -0.5], [1.0, 0.5, 0.5], 0.0),
             Some(0.5)
         );
+    }
+
+    #[test]
+    fn catapult_resolves_one_contact_per_tick_but_arrows_can_pierce() {
+        let wall = BlockContact {
+            position: Pos { x: 3, y: 0, z: 0 },
+            fraction: 0.9,
+            loaded: true,
+        };
+        let contacts = vec![(0.7, [2; 16], 2), (0.3, [1; 16], 1)];
+        let mut hits = contacts.clone();
+        let mut block = Some(wall);
+        order_projectile_contacts(Ammunition::Cobble, &mut hits, &mut block);
+        assert_eq!(hits, [(0.3, [1; 16], 1)]);
+        assert!(block.is_none());
+
+        let mut hits = contacts.clone();
+        let mut block = Some(wall);
+        order_projectile_contacts(Ammunition::BallistaBolt, &mut hits, &mut block);
+        assert_eq!(hits, [(0.3, [1; 16], 1), (0.7, [2; 16], 2)]);
+        assert!(block.is_some());
+
+        let mut hits = contacts;
+        let mut block = Some(BlockContact {
+            loaded: false,
+            ..wall
+        });
+        order_projectile_contacts(Ammunition::FirePot, &mut hits, &mut block);
+        assert_eq!(hits.len(), 1);
+        assert!(block.is_some_and(|contact| !contact.loaded));
     }
 
     #[test]
