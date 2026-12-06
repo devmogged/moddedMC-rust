@@ -357,6 +357,7 @@ enum CandidateMode {
     CarriedPrimary,
     Active,
     ActivePrimary,
+    Magnet,
 }
 
 fn candidates(
@@ -367,7 +368,19 @@ fn candidates(
     mode: CandidateMode,
 ) -> Option<Vec<u64>> {
     let active = ACTIVE.try_lock().ok()?;
-    let roots: Vec<_> = active.keys().copied().collect();
+    let owner = matches!(mode, CandidateMode::Magnet)
+        .then(|| Owner::capture(player))
+        .flatten();
+    let roots: Vec<_> = active
+        .iter()
+        .filter_map(|(&id, view)| {
+            let context = view.context;
+            let own_view = owner.is_some_and(|owner| {
+                context.owner == owner && context.placed.is_none() && store.valid_context(context)
+            });
+            (!own_view).then_some(id)
+        })
+        .collect();
     candidate_ids(store, snapshot, mode, &roots, |id| {
         no_foreign_carrier(world, Some(player.id()), id)
     })
@@ -706,7 +719,9 @@ fn pickup_inner(
     let _lock = STORE_LOCK.try_lock().ok()?;
     let host = HOST.get()?;
     if remote.is_some()
-        && (host.ground.pickup_delay(entity)? == i32::from(i16::MAX) || !remote_allowed(entity))
+        && (entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+            || host.ground.pickup_delay(entity)? == i32::from(i16::MAX)
+            || !remote_allowed(entity))
     {
         return Some(false);
     }
@@ -724,7 +739,12 @@ fn pickup_inner(
         contact_snapshot = host.transfers.snapshot(player)?;
         &contact_snapshot
     };
-    let ids = candidates(world, player, &store, snapshot, CandidateMode::Active)?;
+    let mode = if remote.is_some() {
+        CandidateMode::Magnet
+    } else {
+        CandidateMode::Active
+    };
+    let ids = candidates(world, player, &store, snapshot, mode)?;
     let info = host.stacks.info(raw)?;
     let count = amount(raw)?;
     let mut remaining = count;
@@ -1318,7 +1338,7 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
     let _lock = STORE_LOCK.try_lock().ok()?;
     let store = read(world)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot, CandidateMode::Active)?;
+    let ids = candidates(world, player, &store, &snapshot, CandidateMode::Magnet)?;
     let mut jobs = Vec::new();
     for id in ids {
         if !inception::upgrades_enabled() && store.nested(id) {
@@ -1334,7 +1354,7 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
     Some(jobs)
 }
 
-pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
+pub(super) fn tick_magnets(world: World<'_>, host: &Host, now: u64) {
     for id in host.entities.players(world) {
         host.entities.with_entity(world, id, |player| {
             if player.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
@@ -1344,29 +1364,104 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
             }
             let jobs = magnet_jobs(world, host, player)?;
             let position = player.view()?.position;
+            let mut changed = false;
             for job in jobs {
                 let (min, max) = magnet_bounds(position, job.range);
                 let target = (job.bag, job.slot);
                 if job.items {
                     for id in host.ground.query(world, min, max, false) {
-                        host.entities.with_entity(world, id, |entity| {
-                            if let Some(raw) = host.stacks.entity_stack(entity) {
-                                pickup_inner(world, player, entity, &raw, Some(target));
-                            }
-                        });
+                        changed |= host
+                            .entities
+                            .with_entity(world, id, |entity| {
+                                host.stacks.entity_stack(entity).is_some_and(|raw| {
+                                    pickup_inner(world, player, entity, &raw, Some(target))
+                                        == Some(true)
+                                })
+                            })
+                            .unwrap_or(false);
                     }
                 }
                 if job.xp {
                     for id in host.ground.query(world, min, max, true) {
-                        host.entities.with_entity(world, id, |entity| {
-                            magnet_xp_take(world, host, entity, Some(player), None, target);
-                        });
+                        changed |= host
+                            .entities
+                            .with_entity(world, id, |entity| {
+                                magnet_xp_take(world, host, entity, Some(player), None, target)
+                                    == Some(true)
+                            })
+                            .unwrap_or(false);
                     }
                 }
+            }
+            if changed {
+                refresh_magnet_view(world, host, Some(player.id()), None, now);
             }
             Some(())
         });
     }
+}
+
+// Managed clicks compare exact archive preimages. Refresh the same page after
+// a durable ground transfer if its displayed storage or tank changed.
+fn refresh_magnet_view(
+    world: World<'_>,
+    host: &Host,
+    owner: Option<i32>,
+    placed: Option<u64>,
+    now: u64,
+) {
+    let Some(store) = read(world) else { return };
+    let context = ACTIVE.try_lock().ok().and_then(|views| {
+        views.values().find_map(|view| {
+            let ctx = view.context;
+            let belongs = match placed {
+                Some(root) => ctx.placed.is_some() && ctx.root().0 == root,
+                None => ctx.placed.is_none() && Some(ctx.owner.entity) == owner,
+            };
+            if !belongs || !store.valid_context(ctx) {
+                return None;
+            }
+            let before = view.bag.as_ref()?;
+            let after = store.bags.get(&store.canonical(ctx.bag))?;
+            let changed = if let Some(index) = tank::index(ctx.page) {
+                !same_stack(before.upgrades.get(index)?, after.upgrades.get(index)?)
+            } else {
+                let page = ctx
+                    .settings_page()
+                    .map(|(_, page)| page)
+                    .or_else(|| ctx.selector_page())
+                    .unwrap_or_else(|| ctx.storage_page());
+                match (before.page(page), after.page(page)) {
+                    (Some(before), Some(after)) => {
+                        before.iter().zip(after).any(|(a, b)| !same_stack(a, b))
+                    }
+                    _ => false,
+                }
+            };
+            changed.then_some(ctx)
+        })
+    });
+    let (Some(ctx), Some(&kind)) = (context, KIND.get()) else {
+        return;
+    };
+    host.entities
+        .with_entity(world, ctx.owner.entity, |entity| {
+            if let Some(player) = entity.as_player()
+                && ctx.owner.matches(entity)
+                && host.cursor.get(&player, kind, ctx.menu).is_some()
+            {
+                open(
+                    world,
+                    entity,
+                    ctx.owner,
+                    OpenRequest::From {
+                        context: ctx,
+                        destination: Destination::Page(ctx.page),
+                    },
+                    now,
+                );
+            }
+        });
 }
 
 fn placed_magnet_members(
@@ -1383,9 +1478,11 @@ fn placed_magnet_members(
     }
     let mut members = inception::members(store, root);
     let views = ACTIVE.lock().ok()?;
-    if views.keys().any(|id| store.canonical(*id) == root)
-        || members.iter().any(|id| views.contains_key(id))
-    {
+    if views.iter().any(|(&id, view)| {
+        let ctx = view.context;
+        (store.canonical(id) == root || members.contains(&id))
+            && (id != root || ctx.placed.is_none() || !store.valid_context(ctx))
+    }) {
         return None;
     }
     drop(views);
@@ -1444,6 +1541,9 @@ fn magnet_xp_take(
     target: (u64, usize),
 ) -> Option<bool> {
     let (id, slot) = target;
+    if entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 {
+        return Some(false);
+    }
     let _lock = STORE_LOCK.try_lock().ok()?;
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
@@ -1458,7 +1558,7 @@ fn magnet_xp_take(
             player,
             &store,
             &custody.inventory,
-            CandidateMode::Active,
+            CandidateMode::Magnet,
         )?;
         (members, player.view()?.position, Some(custody), None)
     } else {
@@ -1609,6 +1709,7 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
         let Some((members, _, _)) = placed_magnet_members(world, &store, root) else {
             continue;
         };
+        let mut changed = false;
         for id in inception::upgrade_bags(&members) {
             let Some(bag) = store.bags.get(&id) else {
                 continue;
@@ -1639,6 +1740,7 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
                             })
                             .unwrap_or(false);
                     }
+                    changed |= collected;
                     cooldown = magnet::item_cooldown(true, empty, collected);
                 }
                 let can_fill = job.xp
@@ -1651,15 +1753,21 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
                         blocked = host
                             .entities
                             .with_entity(world, entity, |entity| {
-                                machine_remote_allowed(entity)
-                                    && magnet_xp_take(
-                                        world,
-                                        host,
-                                        entity,
-                                        None,
-                                        Some(root),
-                                        (id, slot),
-                                    ) != Some(true)
+                                if !machine_remote_allowed(entity)
+                                    || entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
+                                {
+                                    return false;
+                                }
+                                let collected = magnet_xp_take(
+                                    world,
+                                    host,
+                                    entity,
+                                    None,
+                                    Some(root),
+                                    (id, slot),
+                                ) == Some(true);
+                                changed |= collected;
+                                !collected
                             })
                             .unwrap_or(false);
                         if blocked {
@@ -1672,6 +1780,9 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
                     c.insert(key, now.saturating_add(cooldown));
                 }
             }
+        }
+        if changed {
+            refresh_magnet_view(world, host, None, Some(root), now);
         }
     }
 }
