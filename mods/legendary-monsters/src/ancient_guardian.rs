@@ -1,6 +1,6 @@
 //! Ancient Guardian lifecycle and goals from Legendary Monsters 2.2.4.
 
-mod combat;
+pub(crate) mod combat;
 
 use std::{
     collections::HashMap,
@@ -96,7 +96,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::effects::require()?.require_effect_veto()
 }
 
-fn sleeping(mob: Entity<'_>) -> bool {
+pub(crate) fn sleeping(mob: Entity<'_>) -> bool {
     MOBS.get().and_then(|mobs| mobs.state(mob)).as_deref() == Some(SLEEPING)
 }
 
@@ -148,10 +148,6 @@ pub fn damage_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f
         }
     }
     bypass || amount <= DAMAGE_CAP || mob.set_incoming_damage(DAMAGE_CAP) == Some(true)
-}
-
-fn effect_allowed(_: World<'_>, mob: Entity<'_>, _: &str, _: i32, _: u8) -> bool {
-    !sleeping(mob)
 }
 
 fn closest_target(
@@ -567,5 +563,5 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     EFFECTS
         .get()
         .ok_or(missing)?
-        .on_effect(registry, ID, effect_allowed)
+        .on_effect(registry, ID, crate::encounters::effect_allowed)
 }
