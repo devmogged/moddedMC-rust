@@ -220,22 +220,35 @@ pub(super) fn register(
                                 style: kind,
                                 connection,
                             };
-                            variants.push((boiler.properties(), model, shape(axis, raised)));
+                            variants.push((
+                                boiler.properties(),
+                                model,
+                                shape(axis, raised),
+                                connection,
+                            ));
                         }
                     }
                 }
             }
             let states = variants
                 .iter()
-                .map(|(props, model, _)| State {
-                    properties: props,
-                    physical: "minecraft:gold_block",
-                    model,
-                    rotating_model: "",
-                    x: 0,
-                    y: 0,
-                    orientation: [0.0, 0.0, 0.0, 1.0],
-                    shape: &[],
+                .map(|(props, model, _, connection)| {
+                    // The item display renderer turns baked models by half a turn.
+                    let (model, rotating_model, orientation) = if *connection == Connection::None {
+                        (model.as_str(), "", [0.0, 0.0, 0.0, 1.0])
+                    } else {
+                        ("", model.as_str(), [0.0, 1.0, 0.0, 0.0])
+                    };
+                    State {
+                        properties: props,
+                        physical: "minecraft:gold_block",
+                        model,
+                        rotating_model,
+                        x: 0,
+                        y: 0,
+                        orientation,
+                        shape: &[],
+                    }
                 })
                 .collect::<Vec<_>>();
             content
@@ -267,7 +280,7 @@ pub(super) fn register(
                     moddedmc_api::warn(&format!("Could not set {id} material: {error:?}"))
                 })?;
             physics.set(registry, &id, 3.0, 6.0, true, "minecraft:netherite_block")?;
-            for (properties, _, shape) in &variants {
+            for (properties, _, shape, _) in &variants {
                 let selector = format!("{id}[{properties}]");
                 content
                     .set_state_shapes(registry, &selector, shape, shape, None)

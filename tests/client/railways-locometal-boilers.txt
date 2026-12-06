@@ -36,7 +36,13 @@ tick 12
 cmd execute if block 8 152 7 railways:red_brass_wrapped_locometal_boiler[connected=positive] if block 8 152 8 railways:red_brass_wrapped_locometal_boiler[connected=both] if block 8 152 9 railways:red_brass_wrapped_locometal_boiler[connected=negative]
 expect ^Test passed$
 client camera {"pos":[12.5,151,13.5],"yaw":139,"pitch":-5}
-client screenshot {"name":"locometal-boilers-joined","hide_hud":true}
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[8,152,7],"model":"railways:moddedmc/display/red_brass_wrapped_locometal_boiler/31","count":1}
+client assert_item_displays {"pos":[8,152,8],"model":"railways:moddedmc/display/red_brass_wrapped_locometal_boiler/44","count":1}
+client assert_item_displays {"pos":[8,152,9],"model":"railways:moddedmc/display/red_brass_wrapped_locometal_boiler/18","count":1}
+client screenshot {"name":"locometal-boilers-joined-south","hide_hud":true}
+client camera {"pos":[12.5,151,3.5],"yaw":44,"pitch":-5}
+client screenshot {"name":"locometal-boilers-joined-north","hide_hud":true}
 cmd setblock 8 152 8 minecraft:air
 tick 12
 cmd execute unless block 8 152 7 railways:red_brass_wrapped_locometal_boiler[connected=positive] unless block 8 152 9 railways:red_brass_wrapped_locometal_boiler[connected=negative]
