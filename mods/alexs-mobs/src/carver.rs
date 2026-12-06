@@ -36,6 +36,8 @@ struct Hold {
     main_hand: bool,
     shattered: bool,
     expires: i64,
+    origin: Option<ChunkTicket>,
+    charged_view: Option<EntityView>,
     lease: Option<ExitLease>,
 }
 
@@ -54,7 +56,11 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     chunks::require_tickets(OWNER)?;
     native_entity::require_staged_actor_pair()?;
     fluid_world::require_geometry()?;
-    content::require()?.require_extension(WorldExtension::Outline)
+    effects::require()?.require_game_events()?;
+    moddedmc_api::equipment::require()?.require_living_actions()?;
+    let content = content::require()?;
+    content.require_extension(WorldExtension::Outline)?;
+    content.require_extension(WorldExtension::Surface)
 }
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -192,19 +198,10 @@ fn destination(
         position.y = position.y.checked_add(2)?;
         (respawn.dimension, position, 1200)
     } else {
-        // Use the released origin-column rule where its heightmap is loaded.
-        // shortcut: use shared spawn when the source origin column is unloaded.
-        let mut position = world
-            .surface_height(0, 0, heightmap::MOTION_BLOCKING)
-            .map_or_else(
-                || {
-                    lookup
-                        .destination(OVERWORLD)
-                        .map(|target| target.shared_spawn)
-                },
-                |y| Some(Pos { x: 0, y, z: 0 }),
-            )?;
-        position.y = position.y.checked_add(2)?;
+        let y = world
+            .surface_height(0, 0, heightmap::MOTION_BLOCKING)?
+            .checked_add(2)?;
+        let position = Pos { x: 0, y, z: 0 };
         (OVERWORLD.to_owned(), position, 1200)
     };
     let bounds = lookup.destination(&dimension)?;
@@ -265,15 +262,34 @@ fn begin(
     eye[1] += player.eye_height()?;
     let end = std::array::from_fn(|i| eye[i] + direction[i] * 1.5);
     let hit = entrance_hit(ctx.world, eye, end)?;
+    let dimension = ctx.world.dimension_id()?;
+    let shattered = ctx.item == SHATTERED;
+    // Coordinate zero in the current dimension supplies the fallback height in Java.
+    let origin = if !shattered
+        && entities::require_dimension_destinations()
+            .ok()?
+            .personal_respawn(player.as_player()?)
+            .is_none()
+    {
+        Some(
+            chunks::require_tickets(OWNER)
+                .ok()?
+                .acquire(dimension, 0, 0, 0, false)?,
+        )
+    } else {
+        None
+    };
     Some(Hold {
         entrance: std::array::from_fn(|i| hit[i] - f64::from(normal[i]) * 0.1),
-        dimension: ctx.world.dimension_id()?,
+        dimension,
         main_hand: ctx.main_hand,
-        shattered: ctx.item == SHATTERED,
+        shattered,
         expires: ctx
             .world
             .game_time()?
             .saturating_add(i64::from(CHARGE + LOAD_GRACE)),
+        origin,
+        charged_view: None,
         lease: None,
     })
 }
@@ -322,15 +338,28 @@ pub(super) fn use_control(
         return ItemUseControl::Stop;
     }
     if elapsed >= CHARGE {
+        let charge_view = *hold.charged_view.get_or_insert(view);
+        let waiting_for_origin = hold.origin.is_some()
+            && ctx
+                .world
+                .surface_height(0, 0, heightmap::MOTION_BLOCKING)
+                .is_none();
+        if waiting_for_origin {
+            HELD.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(id, hold);
+            return ItemUseControl::Handled;
+        }
         // Freeze the destination at charge completion. Looking around while
         // the chunk loads must not start new remote generation requests.
         let Some(exit_lease) = hold.lease.take().or_else(|| {
-            let exit = destination(ctx.world, player, view, hold.shattered)?;
+            let exit = destination(ctx.world, player, charge_view, hold.shattered)?;
             let ticket = lease(&destination_chunk(&exit.dimension, exit.position))?;
             Some(ExitLease { exit, ticket })
         }) else {
             return ItemUseControl::Stop;
         };
+        hold.origin = None;
         if exit_loaded(&exit_lease.exit) {
             return finish(
                 ctx,
@@ -342,17 +371,24 @@ pub(super) fn use_control(
         }
         hold.lease = Some(exit_lease);
     }
-    if elapsed.is_multiple_of(5)
-        && let Ok(fx) = effects::require()
-    {
-        fx.play_sound(
-            ctx.world,
-            hold.entrance,
-            "minecraft:block.netherite_block.hit",
-            effects::SOUND_PLAYERS,
-            1.0,
-            1.0,
-        );
+    if elapsed < CHARGE {
+        if let Ok(equipment) = moddedmc_api::equipment::require() {
+            equipment.swing_living_arm(player, ctx.main_hand);
+        }
+        if elapsed.is_multiple_of(5)
+            && let Ok(fx) = effects::require()
+        {
+            ctx.world
+                .emit_game_event("minecraft:item_interact_start", view.position, Some(id));
+            fx.play_sound(
+                ctx.world,
+                view.position,
+                "minecraft:block.netherite_block.hit",
+                effects::SOUND_PLAYERS,
+                1.0,
+                0.5 + super::random(1024) as f32 / 1024.,
+            );
+        }
     }
     HELD.lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -412,10 +448,13 @@ fn finish(
             .entry(id)
             .or_insert([source_ticket, destination_ticket]);
         player.player_item_ready(ctx.item, CHARGE);
+        let position = player.view().map_or(entrance, |v| v.position);
+        ctx.world
+            .emit_game_event("minecraft:item_interact_start", position, Some(player.id()));
         if let Ok(fx) = effects::require() {
             fx.play_sound(
                 ctx.world,
-                entrance,
+                position,
                 "minecraft:block.glass.break",
                 effects::SOUND_PLAYERS,
                 1.0,
