@@ -878,7 +878,12 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
         assert_eq!(offset_of!(BlockPhysicsV1, set_mining_experience), 64);
         assert_eq!(offset_of!(BlockPhysicsV1, set_landing_bounce), 72);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 80);
+        assert_eq!(
+            offset_of!(BlockPhysicsV1, on_piston_block_entity_policy),
+            80
+        );
+        assert_eq!(offset_of!(BlockPhysicsV1, on_piston_connection_policy), 88);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 96);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -5490,7 +5495,17 @@ pub struct BlockPhysicsV1 {
     pub set_mining_experience: unsafe extern "C" fn(Reg, Str, u16, u16) -> i32,
     /// Set landing restitution for living and nonliving entities.
     pub set_landing_bounce: unsafe extern "C" fn(Reg, Str, f64, f64) -> i32,
+    /// Register an opt-in policy for piston movement of otherwise movable block entities.
+    pub on_piston_block_entity_policy: unsafe extern "C" fn(Reg, PistonBlockEntityPolicyFn) -> i32,
+    /// Override adhesion between adjacent states during piston movement.
+    pub on_piston_connection_policy: unsafe extern "C" fn(Reg, PistonConnectionPolicyFn) -> i32,
 }
+
+/// Return true to let pistons move this exact runtime state with its block entity.
+pub type PistonBlockEntityPolicyFn = unsafe extern "C" fn(u32) -> bool;
+
+/// Logical from/to states and a vanilla face, returning 0 (native), 1 (connect), or 2 (deny).
+pub type PistonConnectionPolicyFn = unsafe extern "C" fn(u32, u32, u8) -> u8;
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
 pub type ItemInputFn = unsafe extern "C" fn(
