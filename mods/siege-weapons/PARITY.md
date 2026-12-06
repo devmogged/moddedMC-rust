@@ -11,7 +11,7 @@ All identifiers below are in the siegeweapons namespace.
 
 | Release registration | Native implementation and residual gap |
 | --- | --- |
-| siege_table_block (block and item) | Registered with a custom block entity and a native inventory menu with six recipe controls, paid jobs, progress and world output. Original client layout, custom name and geometry remain open. |
+| siege_table_block (block and item) | Registered with a custom block entity and a native inventory menu with six recipe controls, paid jobs, progress and world output. Named placement items set a persistent menu title. Original client layout and geometry remain open. |
 | catapult_item, ballista_item | Registered, stack limit one; deploy already drawn at the nearest block or fluid hit plus one vertical block, with release yaw offset and entity-place event. The air-use trace uses the host outline and fluid shapes; exact context, custom-item use statistics and crash-durable held-stack debit remain open. |
 | fire_pot_item, explosion_pot_item | Registered with one-item carriers; separate vanilla display models. |
 | cobble_cluster_item, ballista_projectile_item | Registered, 64-stack carriers; ammunition and pickup logic present. |

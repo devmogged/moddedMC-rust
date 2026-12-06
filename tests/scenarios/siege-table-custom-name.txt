@@ -1,0 +1,32 @@
+# Place the last named table in the selected slot and verify its name after restart.
+mods target\mods\siege-weapons.mmc
+start
+await 15 moddedmc: loaded siege-weapons
+botstart tester
+await 15 \[bot\] joined as tester
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1029 299 1029
+cmd fill 1027 299 1027 1032 299 1032 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1027 300 1027 1032 303 1032 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd tp tester 1029.5 300 1027.5 0 40
+await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1027\.5
+cmd gamemode survival tester
+await 15 Set tester's game mode to Survival Mode
+cmd item replace entity tester hotbar.0 with siegeweapons:siege_table_block[minecraft:custom_name="East Workshop"]
+await-cmd 15 Found 1 matching item && clear tester siegeweapons:siege_table_block 0
+bot hotbar 0
+bot place 1029 299 1029 up
+await-cmd 15 ^Test passed$ && execute if block 1029 300 1029 siegeweapons:siege_table_block if data block 1029 300 1029 {"siegeweapons:table_name":"East Workshop"}
+await-cmd 15 No items were found && clear tester siegeweapons:siege_table_block 0
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded siege-weapons
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1029 300 1029
+await-cmd 15 ^Test passed$ && execute if block 1029 300 1029 siegeweapons:siege_table_block if data block 1029 300 1029 {"siegeweapons:table_name":"East Workshop"}
+reject panicked
+stop
