@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:detectors",
+    "#c:dyes/magenta"
+  ],
+  "result": {
+    "id": "refinedstorage:magenta_detector",
+    "count": 1
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:security_managers",
+    "#c:dyes/gray"
+  ],
+  "result": {
+    "id": "refinedstorage:gray_security_manager",
+    "count": 1
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "minecraft:block/pink_concrete",
+    "side": "minecraft:block/pink_concrete",
+    "front": "minecraft:block/lapis_block"
+  }
+}
