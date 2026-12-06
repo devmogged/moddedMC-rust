@@ -57,12 +57,12 @@ fn emit_machine_results(
             return 0;
         };
         let key = u64::from(count) * 3;
-        // SAFETY: all three buffers are borrowed for synchronous sink calls.
-        unsafe {
-            (out.put)(out.ctx, key, Str::new(&result));
-            (out.put)(out.ctx, key + 1, Str::from(id.as_str()));
-            (out.put)(out.ctx, key + 2, Str::from(serializer))
-        };
+        // SAFETY: the bytes are borrowed for this synchronous sink call.
+        unsafe { (out.put)(out.ctx, key, Str::new(&result)) };
+        // SAFETY: the ID remains live until the sink returns.
+        unsafe { (out.put)(out.ctx, key + 1, Str::from(id.as_str())) };
+        // SAFETY: the serializer is a static string.
+        unsafe { (out.put)(out.ctx, key + 2, Str::from(serializer)) };
         count += 1;
     }
     count | 0x4000
