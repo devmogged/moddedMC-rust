@@ -2128,7 +2128,8 @@ impl Pack {
         for (target, source) in texture_aliases {
             let key = format!("assets/{namespace}/{source}");
             if let Some(bytes) = self.read_asset(namespace, &key) {
-                self.files.insert(format!("assets/{namespace}/{target}"), bytes);
+                self.files
+                    .insert(format!("assets/{namespace}/{target}"), bytes);
             }
         }
         self.translations(
@@ -4443,7 +4444,10 @@ mod sound_volume_tests {
         pack.jars.clear();
         fs::remove_dir_all(root)?;
         assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
-        assert_eq!(pack.files[&format!("{prefix}/textures/block/tile.png")], super::TRANSPARENT_PNG);
+        assert_eq!(
+            pack.files[&format!("{prefix}/textures/block/tile.png")],
+            super::TRANSPARENT_PNG
+        );
         let actual: serde_json::Value = serde_json::from_slice(&pack.files[&language])?;
         assert_eq!(actual, super::json!({biome: "Example Cave"}));
         Ok(())

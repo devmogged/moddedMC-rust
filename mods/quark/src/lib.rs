@@ -18,6 +18,7 @@ mod chains_connect_blocks;
 mod compressed_properties;
 mod corundum;
 mod crab_items;
+mod cut_vine;
 mod double_doors;
 mod endermosh;
 mod fence_gates;
@@ -35,6 +36,7 @@ mod paper_decor;
 mod pistons_move_tile_entities;
 mod potted_plants;
 mod rainbow_lamps;
+mod redstone_randomizer;
 mod renewable_spore_blossoms;
 mod simple_harvest;
 mod stone_palette;
@@ -411,6 +413,8 @@ impl Mod for Quark {
         wooden_posts::require(content)?;
         foliage::require(content)?;
         wood_signs::require(content)?;
+        cut_vine::require(content)?;
+        redstone_randomizer::require(content)?;
         Ok(())
     }
 
@@ -463,11 +467,15 @@ impl Mod for Quark {
         wood_controls::register(content, physics, registry)?;
         wood_hinges::register(content, physics, registry)?;
         wood_signs::register(content, physics, registry)?;
+        cut_vine::register(content, physics, registry)?;
+        redstone_randomizer::register(content, physics, registry)?;
         world_vegetation::register(content, physics, registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;
         content.on_neighbor_shape(registry, |args| {
-            wooden_posts::neighbor_shape(&args).or_else(|| hedges::neighbor_shape(&args))
+            wooden_posts::neighbor_shape(&args)
+                .or_else(|| hedges::neighbor_shape(&args))
+                .or_else(|| cut_vine::neighbor_shape(&args))
         })?;
         ladders::register(content, physics, registry)?;
         leaf_carpets::register(content, physics, registry)?;
@@ -489,6 +497,7 @@ impl Mod for Quark {
         content.on_tick(registry, |world, tick, events| {
             bamboo_mats::check_support(world, tick, events);
             wood_signs::tick(world, events);
+            redstone_randomizer::on_tick(world, events);
         })?;
         framed_glass::register(content, physics, registry)?;
         gold_bars::register(content, physics, registry)?;
@@ -519,6 +528,7 @@ fn can_survive(world: content::World<'_>, pos: moddedmc_api::Pos, state: u32) ->
     leaf_carpets::can_survive(world, pos, state)
         && corundum::can_survive(world, pos, state)
         && world_vegetation::can_survive(world, pos, state)
+        && redstone_randomizer::can_survive(world, pos, state)
 }
 
 fn vanilla_use_on_block(
@@ -526,7 +536,7 @@ fn vanilla_use_on_block(
 ) -> moddedmc_api::interaction::UseResult {
     match args.item {
         "filled_map" | "minecraft:filled_map" => map_washing::wash(args),
-        _ => moddedmc_api::interaction::UseResult::Pass,
+        _ => cut_vine::shear(args),
     }
 }
 
@@ -735,6 +745,7 @@ fn place_block(placement: Placement<'_>) -> Option<u32> {
         .or_else(|| wood_controls::place(&placement))
         .or_else(|| world_vegetation::place_ring(&placement))
         .or_else(|| iron_rod::place(&placement))
+        .or_else(|| redstone_randomizer::place(&placement))
     {
         return Some(state);
     }
