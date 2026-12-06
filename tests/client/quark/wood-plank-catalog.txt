@@ -1,0 +1,73 @@
+# The original wood-family models render in a fresh world and after restart.
+seed 12345
+area -4 146 -10 12 158 14
+gamerules deterministic
+properties gamemode=survival
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd fill -4 150 -10 12 158 14 minecraft:air
+cmd fill -4 149 -10 12 149 14 minecraft:smooth_stone
+cmd setblock 0 150 3 quark:ancient_planks
+cmd setblock 1 150 3 quark:vertical_ancient_planks
+cmd setblock 2 150 3 quark:ancient_planks_slab[type=bottom,waterlogged=false]
+cmd setblock 3 150 3 quark:ancient_planks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 4 150 3 quark:ancient_planks_vertical_slab[type=south,waterlogged=false]
+cmd setblock 0 150 6 quark:azalea_planks
+cmd setblock 1 150 6 quark:vertical_azalea_planks
+cmd setblock 2 150 6 quark:azalea_planks_slab[type=bottom,waterlogged=false]
+cmd setblock 3 150 6 quark:azalea_planks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 4 150 6 quark:azalea_planks_vertical_slab[type=south,waterlogged=false]
+cmd setblock 0 150 9 quark:blossom_planks
+cmd setblock 1 150 9 quark:vertical_blossom_planks
+cmd setblock 2 150 9 quark:blossom_planks_slab[type=bottom,waterlogged=false]
+cmd setblock 3 150 9 quark:blossom_planks_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 4 150 9 quark:blossom_planks_vertical_slab[type=south,waterlogged=false]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+tick 5
+client camera {"pos":[2.5,150,-4.5],"yaw":0,"pitch":8}
+client wait_chunks
+client assert_model {"pos":[0,150,3],"expected":"quark:block/ancient_planks"}
+client assert_model {"pos":[1,150,3],"expected":"quark:block/vertical_ancient_planks"}
+client assert_model {"pos":[2,150,3],"expected":"quark:block/ancient_planks_slab"}
+client assert_model {"pos":[3,150,3],"expected":"quark:block/ancient_planks_stairs"}
+client assert_model {"pos":[4,150,3],"expected":"quark:block/ancient_planks_vertical_slab"}
+client assert_model {"pos":[0,150,6],"expected":"quark:block/azalea_planks"}
+client assert_model {"pos":[1,150,6],"expected":"quark:block/vertical_azalea_planks"}
+client assert_model {"pos":[2,150,6],"expected":"quark:block/azalea_planks_slab"}
+client assert_model {"pos":[3,150,6],"expected":"quark:block/azalea_planks_stairs"}
+client assert_model {"pos":[4,150,6],"expected":"quark:block/azalea_planks_vertical_slab"}
+client assert_model {"pos":[0,150,9],"expected":"quark:block/blossom_planks"}
+client assert_model {"pos":[1,150,9],"expected":"quark:block/vertical_blossom_planks"}
+client assert_item_displays {"pos":[2,150,9],"model":"quark:moddedmc/display/blossom_planks_slab/0","count":1}
+client assert_item_displays {"pos":[3,150,9],"model":"quark:moddedmc/display/blossom_planks_stairs/0","count":1}
+client assert_model {"pos":[4,150,9],"expected":"quark:block/blossom_planks_vertical_slab"}
+client screenshot {"name":"wood-planks-before-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+tick 5
+client camera {"pos":[2.5,150,-4.5],"yaw":0,"pitch":8}
+client wait_chunks
+client assert_model {"pos":[0,150,3],"expected":"quark:block/ancient_planks"}
+client assert_model {"pos":[1,150,3],"expected":"quark:block/vertical_ancient_planks"}
+client assert_model {"pos":[2,150,3],"expected":"quark:block/ancient_planks_slab"}
+client assert_model {"pos":[3,150,3],"expected":"quark:block/ancient_planks_stairs"}
+client assert_model {"pos":[4,150,3],"expected":"quark:block/ancient_planks_vertical_slab"}
+client assert_model {"pos":[0,150,6],"expected":"quark:block/azalea_planks"}
+client assert_model {"pos":[1,150,6],"expected":"quark:block/vertical_azalea_planks"}
+client assert_model {"pos":[2,150,6],"expected":"quark:block/azalea_planks_slab"}
+client assert_model {"pos":[3,150,6],"expected":"quark:block/azalea_planks_stairs"}
+client assert_model {"pos":[4,150,6],"expected":"quark:block/azalea_planks_vertical_slab"}
+client assert_model {"pos":[0,150,9],"expected":"quark:block/blossom_planks"}
+client assert_model {"pos":[1,150,9],"expected":"quark:block/vertical_blossom_planks"}
+client assert_item_displays {"pos":[2,150,9],"model":"quark:moddedmc/display/blossom_planks_slab/0","count":1}
+client assert_item_displays {"pos":[3,150,9],"model":"quark:moddedmc/display/blossom_planks_stairs/0","count":1}
+client assert_model {"pos":[4,150,9],"expected":"quark:block/blossom_planks_vertical_slab"}
+client screenshot {"name":"wood-planks-after-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

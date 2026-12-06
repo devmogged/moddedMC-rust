@@ -7,7 +7,7 @@ use moddedmc_api::{
     items,
 };
 
-use crate::IDENTITY;
+use crate::{IDENTITY, module_enabled};
 
 // Zeta 1.1-41's VanillaWoods.NON_OAK in registration order.
 const WOODS: [(&str, &str); 10] = [
@@ -66,33 +66,16 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let unavailable = |_| RegistrationError::InvalidDefinition;
-    let fire = block_fire::require().map_err(unavailable)?;
-    let item_defaults = items::require_block_defaults().map_err(unavailable)?;
-    let wood_fuel = fastnbt::to_bytes(&fastnbt::nbt!({
-        "id": "minecraft:paper",
-        "count": 1i32,
-        "components": {"minecraft:cooking_fuel": {"burn_time": 300i32}}
-    }))
-    .map_err(|_| RegistrationError::InvalidDefinition)?;
-
-    for (wood, display_name) in WOODS {
-        register_block(content, registry, wood, display_name)?;
-        let id = format!("quark:{wood}_ladder");
-        physics.set(
-            registry,
-            &id,
-            0.4,
-            0.4,
-            false,
-            &format!("minecraft:{wood}_planks"),
-        )?;
-        if !matches!(wood, "crimson" | "warped") {
-            item_defaults.set(registry, &id, &wood_fuel)?;
-            // Zeta's 5/20 fire checks use exactly SoundType.WOOD.
-            if !matches!(wood, "bamboo" | "cherry") {
-                fire.set(registry, &id, 5, 20, false, false)?;
-            }
+    if module_enabled("variant-ladders.json") {
+        for (wood, display_name) in WOODS {
+            register_wood(
+                content,
+                physics,
+                registry,
+                wood,
+                display_name,
+                &format!("minecraft:{wood}_planks"),
+            )?;
         }
     }
 
@@ -112,4 +95,36 @@ pub(crate) fn register(
             pitch: 1.0,
         },
     )
+}
+
+pub(crate) fn register_wood(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    wood: &str,
+    display_name: &str,
+    sound: &str,
+) -> Result<(), RegistrationError> {
+    register_block(content, registry, wood, display_name)?;
+    let id = format!("quark:{wood}_ladder");
+    physics.set(registry, &id, 0.4, 0.4, false, sound)?;
+    if !matches!(wood, "crimson" | "warped") {
+        let unavailable = |_| RegistrationError::InvalidDefinition;
+        let fuel = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:paper",
+            "count": 1i32,
+            "components": {"minecraft:cooking_fuel": {"burn_time": 300i32}}
+        }))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        items::require_block_defaults()
+            .map_err(unavailable)?
+            .set(registry, &id, &fuel)?;
+        // Zeta's 5/20 fire checks use exactly SoundType.WOOD.
+        if !matches!(wood, "bamboo" | "cherry") {
+            block_fire::require()
+                .map_err(unavailable)?
+                .set(registry, &id, 5, 20, false, false)?;
+        }
+    }
+    Ok(())
 }

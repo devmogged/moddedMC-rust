@@ -1778,3 +1778,40 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 ## Create Additions servo wrench orientation
 
 - **[review]** In Survival, use a wrench on each of the six servo face orientations. Confirm the facing advances according to the clicked face and the roll value cycles through four positions; restart and confirm each saved orientation remains. [Scenario](../tests/client/createaddition-servo-wrench.txt)
+
+## Quark stone, crystal and wood catalog (issue #2092)
+
+- **[auto]** The [Myalite and Corundum survival scenario](../tests/scenarios/quark-stone-crystal-catalog.txt)
+  checked placement, pickaxe loot, cluster support and saved states. The [Java 26.3 scenario](../tests/client/quark/stone-crystal-catalog.txt)
+  passed 64/64 steps. Both captures show the tinted Myalite stair and wall, Corundum sheets and the wall-mounted cluster.
+  The archive SHA-256 was `0FEDD6E05BA7FCF92335294A9B679E5836FE7BE1882B3B03154124688ECA69E8`.
+  The report SHA-256 was `F7F5D4F68335324A8779C8F024121235E3F931D89125CD2BD562FC6733F6040F`.
+- **[auto]** The [wood survival scenario](../tests/scenarios/quark-wood-plank-catalog.txt)
+  checked recipe availability, placement and persistence for all 21 Ashen, Azalea and Trumpet blocks.
+  Representative axe drops, the saved waterlogged ladder and support loss passed. The
+  [opt-out scenario](../tests/scenarios/quark-wood-catalog-disabled.txt) verified that removing the
+  woodset and variant modules leaves independent content available. Archive SHA-256
+  `B31B05912F31999D6B5433A7B5D5E803B77B99A5B0AF7CE59B435A380C4140BA`.
+- **[auto]** The [Java 26.3 wood plank scenario](../tests/client/quark/wood-plank-catalog.txt)
+  passed 67/67 steps. It checked the original baked models and bounded displays for the planks, slabs and
+  stairs before and after restart. The report SHA-256 was
+  `C279045757D7375F82EA1A477CE0D95CCC0D4D7A42B7F5DC97B05FE44D7AFFC5`.
+- **[auto]** The [Java 26.3 wood decor scenario](../tests/client/quark/woodset-decor.txt)
+  passed 53/53 steps before and after restart, including a survival client climbing the Ashen ladder.
+  The inspected captures show the white Ashen, green Azalea and reddish-brown Trumpet ladders and bookshelves.
+  The report SHA-256 was `2FBB136BDBA5E063DB18A58270397F98CD941451916E8265C40BC905F546CFA1`.
+- Both used server SHA-256 `1AEDCBE86A9CA68260EAE45A38B496BA5F5ABEE12C5D634C6038356171B80BA9`.
+  Report files are in `cache/sol-quark-reference/verified-logs` in the Sol Quark worktree.
+
+## Quark crab items (issue #2092)
+
+- **[auto]** The [survival scenario](../tests/scenarios/quark-crab-items.txt) cooked legs in a furnace,
+  smoker and campfire. The outputs survived restart, and eating raw and cooked legs raised the player's
+  food level from 6 to 7 to 15.
+- **[auto]** The [Java 26.3 scenario](../tests/client/quark/crab-items.txt) passed 52/52 steps.
+  It verified the raw leg and shell tooltips, cooked the leg and reopened the furnace after restart.
+  The captures show the release's red raw leg, shell and brown cooked leg in the corresponding slots.
+  The server SHA-256 was `1AEDCBE86A9CA68260EAE45A38B496BA5F5ABEE12C5D634C6038356171B80BA9`,
+  the archive SHA-256 was `169664A26C98EC907838E0E489291EFC1276817B1BDC4A0B010C1DB8F422577F` and
+  the report SHA-256 was `69C28F21D4D5B95BAE5A4323A090E4F19C55122592139A21911FC7C788E21A1C`.
+  Evidence is under `cache/sol-quark-static-client-crab-items-02` in the Sol Quark worktree.
