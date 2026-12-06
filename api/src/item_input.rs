@@ -21,6 +21,7 @@ pub struct Offer<'a> {
 
 pub struct HopperTransfer<'a> {
     pub world: World<'a>,
+    /// Native hopper, or native dropper for a push into the content block.
     pub hopper: Pos,
     pub hopper_state: u32,
     pub hopper_slot: u32,

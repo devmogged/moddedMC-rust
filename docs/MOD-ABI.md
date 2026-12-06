@@ -3428,12 +3428,12 @@ Require `InteractionExtension::RestoreHeldMob`.
 ### Journaled hopper transfers
 
 `ItemInput::register_hopper_transfer` opts a registered block into a paired
-native hopper transaction. The callback receives the loaded native state,
-physical slot, exact slot preimage and one item, plus the content position
-and direction. An output slot identifies a pull into the hopper. Use
-`MixedItemTransfer::compare_at` with the matching content snapshot and new
-NBT. False leaves both endpoints intact. Legacy callbacks still handle
-simulation and hopper minecart and dropper operations.
+native block transaction with a hopper or feeding dropper. The callback
+receives the loaded native state, physical slot, exact slot preimage and one
+item, plus the content position and direction. An output slot identifies a
+pull into the hopper. Use `MixedItemTransfer::compare_at` with the matching
+content snapshot and new NBT. False leaves both endpoints intact. Legacy
+callbacks still handle simulation and hopper minecart operations.
 
 ### Transactional merchant screen (`moddedmc:merchant_screen` v1)
 

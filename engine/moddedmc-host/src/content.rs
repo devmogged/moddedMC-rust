@@ -6167,7 +6167,10 @@ impl BlockBehaviour for Behaviour {
         else {
             return false;
         };
-        if hopper_state.to_block() != &Block::HOPPER
+        let native = hopper_state.to_block();
+        let supported = native == &Block::HOPPER
+            || native == &Block::DROPPER && args.output_slot.is_none();
+        if !supported
             || args.world.get_block_state_id_if_loaded(&args.position) != Some(args.state)
         {
             return false;
