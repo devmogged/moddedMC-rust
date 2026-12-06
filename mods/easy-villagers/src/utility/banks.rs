@@ -15,6 +15,7 @@ const INPUT: std::ops::Range<usize> = 0..4;
 const OUTPUT: std::ops::Range<usize> = 9..13;
 const PREVIOUS: u8 = 13;
 const NEXT: u8 = 17;
+const SCREEN_STATE: usize = 8;
 const QUOTE: std::ops::Range<usize> = 14..17;
 
 type Slots = [Option<Vec<u8>>; SLOTS];
@@ -91,7 +92,17 @@ impl StationKind {
 
     fn title(self) -> &'static str {
         match self {
+            Self::AutoTrader if cfg!(feature = "original-screen-art") => {
+                "moddedmc:screen/easy_villagers:auto_trader"
+            }
             Self::AutoTrader => "Auto Trader",
+            Self::Utility(kind) if cfg!(feature = "original-screen-art") => match kind {
+                Kind::Breeder => "moddedmc:screen/easy_villagers:breeder",
+                Kind::Converter => "moddedmc:screen/easy_villagers:converter",
+                Kind::Incubator => "moddedmc:screen/easy_villagers:incubator",
+                Kind::Farmer | Kind::IronFarm => "moddedmc:screen/easy_villagers:output",
+                _ => kind.title(),
+            },
             Self::Utility(kind) => kind.title(),
         }
     }
@@ -140,10 +151,13 @@ impl Station {
         slots[INPUT].clone_from_slice(input);
         slots[OUTPUT].clone_from_slice(output);
         if let Self::AutoTrader(station) = self {
-            if let Some(quote) =
+            if let Some((quote, exhausted)) =
                 trading::automatic_preview(&station.machine.villager, station.machine.selected)
             {
                 slots[QUOTE].clone_from_slice(&quote);
+                if cfg!(feature = "original-screen-art") && exhausted {
+                    slots[SCREEN_STATE] = screen_state("exhausted");
+                }
             }
             slots[usize::from(PREVIOUS)] = button("Previous offer");
             slots[usize::from(NEXT)] = button("Next offer");
@@ -169,6 +183,25 @@ impl Station {
             }
         }
     }
+}
+
+fn screen_state(flag: &str) -> Option<Vec<u8>> {
+    let data = super::Compound::from([(
+        "moddedmc:screen_state".into(),
+        Value::Compound(super::Compound::from([(flag.into(), Value::Int(1))])),
+    )]);
+    fastnbt::to_bytes(&super::Compound::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        ("count".into(), Value::Int(1)),
+        (
+            "components".into(),
+            Value::Compound(super::Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(data),
+            )])),
+        ),
+    ]))
+    .ok()
 }
 
 fn button(label: &str) -> Option<Vec<u8>> {

@@ -169,8 +169,10 @@ Each catalog entry is keyed by the screen path and declares:
 - `buttons` (same rectangles, plus `hoverV`, `pressedV`, `slot`, `label` and
   optional `enabledWhen`). Each is backed by a reserved native menu control slot.
   Left-click goes through the existing pickup action; the server remains authoritative.
+  A button may name an additional `atlas` declared in the layout's `atlases` map.
+  Each atlas declares a namespace-relative PNG `texture` and its `width` and `height`.
 - `labels` (literal `text`, `x`, `y`, ARGB integer `color`). All coordinates
-  are relative to the panel.
+  are relative to the panel. Set `centered` to center the text around `x`.
 
 State is an NBT compound named `moddedmc:screen_state` in the
 reserved stack's `minecraft:custom_data`. Missing keys read as zero. A managed
