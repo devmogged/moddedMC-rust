@@ -85,7 +85,7 @@ pub(crate) fn dye_sail(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) ->
             };
             bytes
         };
-        ctx.compare_hand_entity(&before_hand, &after_hand, &before_ship, &after_ship)
+        crate::compare_actor_hand(ctx, &before_hand, &after_hand, &before_ship, &after_ship)
     };
     if !saved {
         return UseResult::Fail;

@@ -1171,6 +1171,17 @@ unsafe extern "C" fn set_living_equipment(
         stack
     };
     let _mutation = base.get_entity().checkpoint_mutation();
+    apply_living_equipment(living, slot, stack, suppress_drop);
+    true
+}
+
+/// The caller holds the entity's mutation or checkpoint guard.
+pub(crate) fn apply_living_equipment(
+    living: &LivingEntity,
+    slot: &EquipmentSlot,
+    stack: ItemStack,
+    suppress_drop: bool,
+) {
     let selected = match active_hand(living) {
         Some(Hand::Right) => *slot == EquipmentSlot::MAIN_HAND,
         Some(Hand::Left) => *slot == EquipmentSlot::OFF_HAND,
@@ -1196,7 +1207,6 @@ unsafe extern "C" fn set_living_equipment(
     if previous.item_count != stack.item_count || !previous.are_items_and_components_equal(&stack) {
         living.send_equipment_changes(&[(slot.clone(), stack)]);
     }
-    true
 }
 
 unsafe extern "C" fn start_living_use(raw: abi::EntityRef, main_hand: bool, ticks: i32) -> bool {

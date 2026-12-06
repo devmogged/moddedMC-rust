@@ -175,6 +175,19 @@ pub fn act(
                 }
             });
             let right = session.right;
+            let slots = ammo::firing_slots(right, control.manned, control.station, control.driver);
+            if let (Some(presentation), Some(viewer), Some(tick)) =
+                (PRESENTATION.get(), player.as_player(), world.game_time())
+            {
+                let ready = data.ready_mounts(slots, tick).count();
+                let side = if right { "Starboard" } else { "Port" };
+                presentation.set_mount_hint(
+                    &viewer,
+                    vehicle,
+                    8,
+                    &format!("{side} cannons   {ready} ready"),
+                );
+            }
             let stored = data.stored_aim(right, control.station);
             let angles = if let Some(pointer) = pointer {
                 existing?;

@@ -1429,14 +1429,86 @@ impl Interaction {
 }
 
 #[derive(Clone, Copy)]
-pub struct MobHandTransaction(&'static abi::MobHandTransactionV1);
+pub struct MobHandTransaction(InterfacePrefix<abi::MobHandTransactionV1>);
+
+/// Exact native equipment to settle with a clicked mob's saved state.
+pub struct MobHandEquipmentEdit<'a> {
+    pub main_hand: bool,
+    pub suppress_drop: bool,
+    pub stack: crate::player_transactions::StackEdit<'a>,
+}
 
 pub fn require_mob_hand_transaction() -> Result<MobHandTransaction, InterfaceUnavailable> {
-    // SAFETY: this is the complete published v1 table.
-    unsafe { crate::require_interface(abi::MOB_HAND_TRANSACTION, 1) }.map(MobHandTransaction)
+    // SAFETY: the original v1 table ends immediately before compare_entity.
+    unsafe {
+        InterfacePrefix::require(
+            abi::MOB_HAND_TRANSACTION,
+            1,
+            std::mem::offset_of!(abi::MobHandTransactionV1, compare_entity),
+        )
+    }
+    .map(MobHandTransaction)
 }
 
 impl MobHandTransaction {
+    /// Require the appended actor and native equipment operation at startup.
+    pub fn require_entity_edits(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::MobHandTransactionV1,
+                compare_entity
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::MOB_HAND_TRANSACTION,
+                version: 1,
+            })
+    }
+
+    /// Checkpoint the physical player hand and target payload. For registered
+    /// mobs, optionally change native equipment and return one stack to the
+    /// player. For native actors, both the hand and payload must change.
+    pub fn compare_entity(
+        self,
+        ctx: &UseMob<'_>,
+        hand: crate::player_transactions::StackEdit<'_>,
+        payload: crate::native_entity::PayloadEdit<'_>,
+        credit: Option<&[u8]>,
+        equipment: Option<MobHandEquipmentEdit<'_>>,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobHandTransactionV1,
+            compare_entity
+        )) else {
+            return false;
+        };
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        let equipment = equipment.map(|edit| abi::MobHandEquipmentEdit {
+            hand: u8::from(!edit.main_hand),
+            suppress_drop: edit.suppress_drop,
+            expected: abi::Str::new(edit.stack.expected),
+            replacement: abi::Str::new(edit.stack.replacement),
+        });
+        // SAFETY: the field is size checked and all inputs are callback scoped.
+        unsafe {
+            ((&raw const (*api).compare_entity).read())(
+                ctx.raw_player,
+                ctx.stack.raw,
+                ctx.raw_mob,
+                abi::Str::new(hand.expected),
+                abi::Str::new(hand.replacement),
+                &raw const payload,
+                abi::Str::new(credit.unwrap_or_default()),
+                equipment
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+
     /// Commit the clicked mob's exact state and held stack. Return an optional
     /// saved stack to the player's inventory, dropping any overflow durably.
     /// The hand may be an unchanged guard. The caller accounts for all items.
@@ -1461,7 +1533,7 @@ impl MobHandTransaction {
         };
         // SAFETY: all handles, descriptors and bytes are borrowed for the callback.
         unsafe {
-            (self.0.compare)(
+            ((&raw const (*self.0.ptr).compare).read())(
                 ctx.raw_player,
                 ctx.stack.raw,
                 ctx.raw_mob,
@@ -3461,6 +3533,21 @@ mod tests {
             Err(RegistrationError::InvalidDefinition)
         );
         assert!(USE_ACTOR.get().is_none());
+    }
+
+    #[test]
+    fn original_mob_hand_table_has_no_entity_edit() {
+        let transaction = MobHandTransaction(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::MobHandTransactionV1, compare_entity),
+        });
+        assert_eq!(
+            transaction.require_entity_edits(),
+            Err(InterfaceUnavailable {
+                name: abi::MOB_HAND_TRANSACTION,
+                version: 1,
+            }),
+        );
     }
 
     #[test]

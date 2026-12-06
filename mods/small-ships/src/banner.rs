@@ -100,7 +100,7 @@ pub(crate) fn fit(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> UseR
             };
             bytes
         };
-        ctx.compare_hand_entity(&before_hand, &after_hand, &before_ship, &after_ship)
+        crate::compare_actor_hand(ctx, &before_hand, &after_hand, &before_ship, &after_ship)
     };
     if !saved {
         return UseResult::Fail;

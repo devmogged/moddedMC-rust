@@ -1928,10 +1928,6 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, workstation_profession),
                 "moddedmc:mobs.workstation_profession",
             ),
-            MobsExtension::SpawnContext => (
-                std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
-                "moddedmc:mobs.spawn_context",
-            ),
             MobsExtension::RaiderPatrol => (
                 std::mem::offset_of!(abi::MobsV1, raid_wave_leader),
                 "moddedmc:mobs.raider_patrol",

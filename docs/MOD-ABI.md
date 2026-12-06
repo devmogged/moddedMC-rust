@@ -201,7 +201,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped` |
-| [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare` |
+| [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items` |
@@ -3457,7 +3457,7 @@ The setter changes the two timers independently, rejects negative durations,
 and leaves the weather-cycle gamerule unchanged. Require
 `WorldExtension::WeatherState` to use both fields; SDK calls are size-checked.
 
-`moddedmc:block_world` v1 appends `raining_at(world, pos)` at byte offset 744
+`moddedmc:block_world` v1 appends `raining_at(world, pos)` at byte offset 768
 on 64-bit hosts. It returns 1 for native rain exposure, 0 for a dry cell and
 -1 for unavailable terrain. The query uses the native sky, motion-blocking
 heightmap and biome rain checks without loading a chunk. The SDK exposes it
@@ -6993,16 +6993,32 @@ radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
 ### Mob and hand transactions (`moddedmc:mob_hand_transaction` v1)
 
-`interaction::require_mob_hand_transaction` requires the entity-use checkpoint.
-During a registered mob's use callback, compare its opaque state and the exact
-physical hand, including stack components. The hand may be an unchanged guard.
-A supplemental debit can draw matching items from the remaining inventory
-after the held stack is consumed.
-An optional returned stack goes into inventory, with overflow published as a
-durable drop. An optional registered archive edit participates in the same
-journal decision. The transaction owns all writes and suppresses ordinary hand
-writeback after committing. Passenger trees and stale or mismatching
-preimages are rejected.
+`interaction::require_mob_hand_transaction` accepts the original two-word
+table. Call `MobHandTransaction::require_entity_edits` during startup to
+require the appended `compare_entity` field at byte 16 (table size 24 on
+64-bit hosts).
+
+`compare` settles a registered mob's exact opaque state and the physical
+player hand in its entity-use callback. The hand may be an unchanged guard.
+If the held stack is consumed, a supplemental debit can draw the same item
+from the remaining inventory. An optional returned stack fits into inventory
+first and publishes any overflow as a durable drop. An optional registered
+archive edit participates in the same journal decision.
+
+`compare_entity` uses the same callback and journal. A registered mob may
+also update one of its native hands (0 main hand, 1 offhand). Both the live
+equipment and the saved entity record must match the expected stack,
+including count and components. Empty bytes represent an empty hand. The
+equipment, opaque state and player edit share one journal decision. Set
+`suppress_drop` for a presentation copy whose authoritative inventory is
+in the mod payload. It persists a native drop chance of zero for that slot.
+Omitting equipment leaves both native hands alone.
+
+For a native actor, `compare_entity` requires changed player and actor
+images and accepts no equipment or returned stack. Both operations require
+the original clicked target and borrowed hand. A successful commit mirrors
+the result to the callback, suppressing normal hand writeback. Stale
+preimages, mounted targets and invalid or ambiguous saved roots fail closed.
 
 ### Journaled mob replacement (`moddedmc:mob_replacement` v1)
 

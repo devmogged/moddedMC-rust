@@ -371,9 +371,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   `run/m-ships-2-dockyard-crash-r2/scenario.log`.
 - Recruits `fa638e256` built with its branch's SDK and the same owner-scoped
   Small Ships service names. Both captain steering and broadside-selection
-  tests passed. The two-mod boot probe loaded Small Ships. Recruits refused
-  startup on the Small Ships host because
-  `moddedmc:mob_hand_transaction` v1 is missing.
+  tests passed. That two-mod boot probe used the earlier Small Ships host.
+  Both ports now require the shared `moddedmc:mob_hand_transaction` v1 table
+  with the appended entity-use operation. Small Ships uses it for hull repair,
+  banners, name tags and ground cannon supplies.
 - The Java cannon fixture passed all 28 steps on Small Ships `1fd2ea132`
   and engine `c389221da`. Use admitted the private trajectory mesh and
   releasing Use removed it. Jump spent exactly one round. The framebuffer

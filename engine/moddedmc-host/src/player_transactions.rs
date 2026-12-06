@@ -5004,11 +5004,14 @@ fn durable_actor_compare(
             after: None,
         });
     } else {
-        let after_record = if let Some((id, current, next)) = &rider_state {
+        let mut after_record = if let Some((id, current, next)) = &rider_state {
             mounted_record_after(&record, (&saved, &replacement), (*id, current, next))?
         } else {
             actor_record_after(&record, &saved, &replacement)?
         };
+        if let PayloadKind::ManagedMob(guard) = kind {
+            guard.update_hands(&mut after_record)?;
+        }
         // A changed managed inventory needs a changed backing record.
         if record != after_record {
             transfer
@@ -5068,6 +5071,10 @@ fn durable_actor_compare(
                 .store(true, std::sync::atomic::Ordering::Release);
         } else {
             *saved = replacement;
+        }
+        drop(saved);
+        if let PayloadKind::ManagedMob(guard) = kind {
+            guard.publish_hands();
         }
         if let Some((_, mut current, next)) = rider_state {
             *current = next;
@@ -5715,6 +5722,7 @@ pub fn compare_mob_hand(
     additional_debit: u32,
     archive: Option<TransferEdit>,
     staged: crate::interaction::TransactionHand,
+    equipment: Option<&abi::MobHandEquipmentEdit>,
 ) -> bool {
     let (
         Some(kind),
@@ -5738,7 +5746,15 @@ pub fn compare_mob_hand(
     else {
         return false;
     };
-    if before == after
+    let equipment = match equipment.map(managed_mob::HandEdit::parse) {
+        Some(Some(edit)) if target.get_mob().is_some() => Some(edit),
+        Some(_) => return false,
+        None => None,
+    };
+    if (before == after
+        && !equipment
+            .as_ref()
+            .is_some_and(managed_mob::HandEdit::changes_stack))
         || (additional_debit != 0 && !credit.is_empty())
         || replacement.item_count > replacement.get_max_stack_size()
         || credit.item_count > credit.get_max_stack_size()
@@ -5747,7 +5763,8 @@ pub fn compare_mob_hand(
         return false;
     }
     let actor = target.get_entity();
-    let guard = managed_mob::Admission::new(kind, living, actor.pos.load());
+    let guard =
+        managed_mob::Admission::new(kind, living, actor.pos.load()).with_hand(equipment.as_ref());
     let result = server
         .player_data_storage
         .with_transfer_save(player, |save| {

@@ -7418,12 +7418,35 @@ pub struct MobHandTransactionV1 {
         additional_debit: u32,
         archive: *const OutputArchiveEdit,
     ) -> bool,
+    /// Compare a clicked actor's payload or include one native hand of a registered mob.
+    pub compare_entity: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        entity: EntityRef,
+        expected: Str,
+        replacement: Str,
+        payload: *const ActorPayloadEdit,
+        credit: Str,
+        equipment: *const MobHandEquipmentEdit,
+    ) -> bool,
 }
 
 const _: () = {
     assert!(std::mem::offset_of!(MobHandTransactionV1, compare) == 8);
-    assert!(size_of::<MobHandTransactionV1>() == 16);
+    assert!(std::mem::offset_of!(MobHandTransactionV1, compare_entity) == 16);
+    assert!(size_of::<MobHandTransactionV1>() == 24);
 };
+
+/// An exact edit to a registered mob's native equipment. Empty bytes are air.
+#[repr(C)]
+pub struct MobHandEquipmentEdit {
+    /// 0 is main hand, 1 is offhand.
+    pub hand: u8,
+    /// Give a presentation copy a native drop chance of zero.
+    pub suppress_drop: bool,
+    pub expected: Str,
+    pub replacement: Str,
+}
 
 /// Controlled native arrows that can become recoverable on landing.
 #[repr(C)]
