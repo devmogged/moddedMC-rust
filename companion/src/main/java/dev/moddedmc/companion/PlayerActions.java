@@ -57,6 +57,8 @@ public final class PlayerActions {
     private static final String INVENTORY = "moddedmc:mounted_inventory";
     private static final String[] DIRECTIONS = {"forward", "back", "left", "right"};
     private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
+    private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
+    private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
     private static final String BUILTIN_KEY = "moddedmc:mounted";
     private static final MountedInput mountedInput = new MountedInput();
@@ -205,6 +207,33 @@ public final class PlayerActions {
         }
     }
 
+    private record ItemScroll(Identifier model, boolean forward) {
+        static ItemScroll parse(Definition action) {
+            if (action.targeted || action.phases != PRESSED) return null;
+            String binding = action.key.substring(ITEM_SCROLL.length());
+            int suffix = binding.lastIndexOf('/');
+            if (suffix <= 0 || suffix != binding.length() - 2) return null;
+            char direction = binding.charAt(suffix + 1);
+            if (direction != '+' && direction != '-') return null;
+            var model = Identifier.tryParse(binding.substring(0, suffix));
+            return model == null ? null : new ItemScroll(model, direction == '+');
+        }
+    }
+
+    public static boolean scrollHeldItem(double vertical) {
+        if (!enabled || vertical == 0 || !Double.isFinite(vertical) || itemScroll.isEmpty()) return false;
+        var client = Minecraft.getInstance();
+        var player = client.player;
+        if (client.gui.screen() != null || client.getConnection() == null || player == null
+                || !player.isAlive() || !player.isShiftKeyDown()) return false;
+        var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
+        if (model == null) return false;
+        var action = itemScroll.get(new ItemScroll(model, vertical > 0));
+        if (action == null) return false;
+        send(client, action, PRESSED);
+        return true;
+    }
+
     private record SneakAction(Entity vehicle, int tick, String id) {}
 
     private static List<Definition> decode(byte[] bytes) {
@@ -240,6 +269,11 @@ public final class PlayerActions {
         resetMounted();
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         for (var action : definitions) {
+            if (action.key.startsWith(ITEM_SCROLL)) {
+                var binding = ItemScroll.parse(action);
+                if (binding != null) itemScroll.putIfAbsent(binding, action);
+                continue;
+            }
             if (action.key.startsWith(INVENTORY_BUTTON)) {
                 var button = InventoryButton.parse(action);
                 if (button != null) inventoryButtons.add(button);
@@ -276,6 +310,7 @@ public final class PlayerActions {
         BackKey.bind(null);
         active.clear();
         inventoryButtons.clear();
+        itemScroll.clear();
         if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         keys.clear(mappings, KeyMappingAccessor.moddedmc$getAll(), KeyCategoryAccessor.moddedmc$getSortOrder());

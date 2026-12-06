@@ -1,0 +1,55 @@
+# Lock a controller's storage. A limited drawer remembers its item after becoming empty.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
+cmd setblock 1026 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:limited_barrel_2[facing=north,vertical_facing=no]
+cmd data merge block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:1}]}
+cmd data merge block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:1}]}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 6 ^Test passed$ && execute if data block 1026 100 1025 {locked:1b} if data block 1027 100 1025 {locked:1b,lockedSlots:{"0":"minecraft:diamond"}}
+cmd data remove block 1027 100 1025 Items[0]
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {locked:1b,lockedSlots:{"0":"minecraft:diamond"}}
+cmd setblock 1026 101 1025 minecraft:hopper[facing=down]
+cmd setblock 1027 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1026 101 1025 container.0 with minecraft:iron_ingot
+cmd item replace block 1027 101 1025 container.0 with minecraft:diamond
+cmd item replace block 1027 101 1025 container.1 with minecraft:iron_ingot
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:1}]}
+wait 2
+await-cmd 5 ^Test passed$ && execute if data block 1026 101 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:1}]} if data block 1027 101 1025 {Items:[{Slot:1b,id:"minecraft:iron_ingot",count:1}]}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1026 100 1025 {locked:0b,Items:[{Slot:1b,id:"minecraft:iron_ingot",count:1}]} if data block 1027 100 1025 {locked:0b,Items:[{Slot:1b,id:"minecraft:iron_ingot",count:1}]}
+cmd item replace entity alice weapon.offhand with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:limited_barrel_2
+bot look 0 25
+bot place 1024 99 1025 up
+await-cmd 6 ^Test passed$ && execute if block 1024 100 1025 sophisticatedstorage:limited_barrel_2 if data block 1024 100 1025 {locked:1b}
+reject \[bot\] error:|panicked
+bot quit
+stop
