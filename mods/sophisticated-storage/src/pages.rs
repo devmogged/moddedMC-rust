@@ -151,7 +151,7 @@ impl Page {
             stacks[slot - 1] = Some(control_stack(item, label)?);
         }
         if let Some(slot) = self.filter_slot() {
-            stacks[slot] = Some(control_stack("minecraft:redstone", "Filter Settings")?);
+            stacks[slot] = Some(control_stack("minecraft:redstone", "Upgrade Settings")?);
         }
         Some(stacks)
     }
@@ -383,6 +383,12 @@ fn apply_sort_action(
     Some(())
 }
 
+pub(crate) fn schedule_refresh(world: World<'_>, position: Pos) {
+    if let Ok(mut queue) = REFRESHES.lock() {
+        queue.entry(world.id()).or_default().insert(position);
+    }
+}
+
 fn refresh(world: World<'_>, position: Pos) {
     let Some(container) = Container::load(world, position) else {
         return;
@@ -398,9 +404,7 @@ fn refresh(world: World<'_>, position: Pos) {
         if automation::refresh_page(world, view, page, &stacks, || container.unchanged(world))
             == Some(false)
         {
-            if let Ok(mut queue) = REFRESHES.lock() {
-                queue.entry(world.id()).or_default().insert(position);
-            }
+            schedule_refresh(world, position);
             return;
         }
     }

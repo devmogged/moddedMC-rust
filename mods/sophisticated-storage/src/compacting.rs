@@ -1,0 +1,389 @@
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::{LazyLock, Mutex},
+};
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos,
+    content::World,
+    crafting::{self, Crafting},
+};
+
+use crate::{
+    API,
+    blocks::Storage,
+    double_chests::Container,
+    filters,
+    inventory::{Compound, Inventory, decode_stack, stack_limit},
+    limited, pages, shulkers, stack_upgrades,
+};
+
+pub(crate) const BASIC: &str = "sophisticatedstorage:compacting_upgrade";
+pub(crate) const ADVANCED: &str = "sophisticatedstorage:advanced_compacting_upgrade";
+pub(crate) const WORK_IN_GUI: &str = "should_work_in_gui";
+pub(crate) const COMPACT_NON_UNCRAFTABLE: &str = "compact_non_uncraftable";
+const MAX_FOLLOW_UP_COMPACTING_RECIPES: usize = 30;
+static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
+static PENDING: LazyLock<Mutex<HashMap<usize, HashSet<Retry>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Eq, Hash, PartialEq)]
+pub(crate) struct Retry {
+    position: Pos,
+    incarnation: u64,
+    slot: u32,
+    input: Vec<u8>,
+}
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    crafting::require()?.require_match_placement()
+}
+
+pub(crate) fn label(id: &str) -> Option<&'static str> {
+    match id {
+        BASIC => Some("Compacting Upgrade"),
+        ADVANCED => Some("Advanced Compacting Upgrade"),
+        _ => None,
+    }
+}
+
+fn upgrades(inventory: &Inventory, gui: bool) -> Vec<(bool, &Compound)> {
+    stack_upgrades::installed(inventory.entity_data())
+        .iter()
+        .filter_map(|upgrade| {
+            let Value::Compound(stack) = upgrade else {
+                return None;
+            };
+            let id = filters::item_id(stack)?;
+            label(id)?;
+            let settings = filters::settings(stack).unwrap_or(&DEFAULTS);
+            if settings.get("enabled") == Some(&Value::Byte(0))
+                || gui && !filters::flag(settings, WORK_IN_GUI)
+            {
+                return None;
+            }
+            Some((id == ADVANCED, settings))
+        })
+        .collect()
+}
+
+pub(crate) fn on_insert(
+    world: World<'_>,
+    storage: &Storage,
+    inventory: &mut Inventory,
+    inserted: &[u8],
+    gui: bool,
+) -> bool {
+    let upgrades: Vec<_> = upgrades(inventory, gui)
+        .into_iter()
+        .map(|(advanced, settings)| (advanced, settings.clone()))
+        .collect();
+    if upgrades.is_empty() {
+        return false;
+    }
+    let Some(template) = decode_stack(inserted).map(one) else {
+        return false;
+    };
+    let Some(crafting) = crafting::require().ok() else {
+        return false;
+    };
+    let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
+    let mut changed = false;
+    for (advanced, settings) in upgrades {
+        let mut current = template.clone();
+        for _ in 0..MAX_FOLLOW_UP_COMPACTING_RECIPES {
+            let Some(id) = filters::item_id(&current) else {
+                break;
+            };
+            if !filters::matches_filter(
+                if advanced { 16 } else { 9 },
+                &settings,
+                inventory,
+                &current,
+                id,
+            ) {
+                break;
+            }
+            let Some(recipe) = definition(crafting, world, &current, advanced, &settings) else {
+                break;
+            };
+            let Some(result) = decode_stack(&recipe.product).map(one) else {
+                break;
+            };
+            if !apply(storage, inventory, &current, &recipe, base_limit) {
+                break;
+            }
+            current = result;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// A full input that could not fit its output can try again after that output is extracted.
+pub(crate) fn retries(
+    world: World<'_>,
+    container: &Container,
+    inventory: &Inventory,
+    removed: impl IntoIterator<Item = String>,
+) -> Vec<Retry> {
+    let upgrades = upgrades(inventory, false);
+    if upgrades.is_empty() {
+        return Vec::new();
+    }
+    let removed: HashSet<_> = removed.into_iter().collect();
+    if removed.is_empty() {
+        return Vec::new();
+    }
+    let (Some(api), Ok(crafting)) = (API.get(), crafting::require()) else {
+        return Vec::new();
+    };
+    let storage = container.storage;
+    let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
+    let mut blocked = HashMap::new();
+    for slot in inventory.occupied() {
+        let Some((count, bytes)) = inventory.preview(slot as usize) else {
+            continue;
+        };
+        let (Some(info), Some(input)) = (api.stacks.info(&bytes), decode_stack(&bytes).map(one))
+        else {
+            continue;
+        };
+        if count < stack_limit(base_limit, &bytes, info.max_count) {
+            continue;
+        }
+        let Some(id) = filters::item_id(&input) else {
+            continue;
+        };
+        for &(advanced, settings) in &upgrades {
+            if !filters::matches_filter(
+                if advanced { 16 } else { 9 },
+                settings,
+                inventory,
+                &input,
+                id,
+            ) {
+                continue;
+            }
+            let Some(recipe) = definition(crafting, world, &input, advanced, settings) else {
+                continue;
+            };
+            let Some(output) = decode_stack(&recipe.product) else {
+                continue;
+            };
+            let Some(id) = filters::item_id(&output).filter(|id| removed.contains(*id)) else {
+                continue;
+            };
+            if !apply(storage, &mut inventory.clone(), &input, &recipe, base_limit) {
+                blocked.insert(
+                    id.to_owned(),
+                    Retry {
+                        position: container.position,
+                        incarnation: container.snapshot.incarnation,
+                        slot,
+                        input: bytes.clone(),
+                    },
+                );
+            }
+        }
+    }
+    blocked.into_values().collect()
+}
+
+pub(crate) fn extracted_id(old: &[u8], new: Option<&[u8]>) -> Option<String> {
+    let old = decode_stack(old)?;
+    if let Some(new) = new.and_then(decode_stack) {
+        let old_count = old.get("count");
+        let new_count = new.get("count");
+        if matches!((old_count, new_count), (Some(Value::Int(old)), Some(Value::Int(new))) if new >= old)
+            && old
+                .iter()
+                .all(|(key, value)| key == "count" || new.get(key) == Some(value))
+            && old.len() == new.len()
+        {
+            return None;
+        }
+    }
+    filters::item_id(&old).map(str::to_owned)
+}
+
+pub(crate) fn schedule(world: World<'_>, retries: Vec<Retry>) {
+    if !retries.is_empty()
+        && let Ok(mut pending) = PENDING.lock()
+    {
+        pending.entry(world.id()).or_default().extend(retries);
+    }
+}
+
+pub(crate) fn tick(world: World<'_>) {
+    let pending = PENDING
+        .lock()
+        .ok()
+        .and_then(|mut queue| queue.remove(&world.id()));
+    for retry in pending.into_iter().flatten() {
+        let Some(container) = Container::load(world, retry.position) else {
+            continue;
+        };
+        if container.snapshot.incarnation != retry.incarnation {
+            continue;
+        }
+        let Some(mut inventory) = container.inventory() else {
+            continue;
+        };
+        let Some((_, current)) = inventory.preview(retry.slot as usize) else {
+            continue;
+        };
+        if !decode_stack(&current)
+            .zip(decode_stack(&retry.input))
+            .is_some_and(|(current, expected)| one(current) == one(expected))
+        {
+            continue;
+        }
+        if on_insert(world, container.storage, &mut inventory, &current, false)
+            && container.commit(world, inventory)
+        {
+            container.update_comparators(world);
+            if container.storage.is_limited() {
+                crate::limited_visual::changed(world, container.position);
+            }
+            pages::schedule_refresh(world, container.position);
+        }
+    }
+}
+
+struct Definition {
+    count: u32,
+    product: Vec<u8>,
+    remaining: Vec<Vec<u8>>,
+}
+
+fn definition(
+    crafting: Crafting,
+    world: World<'_>,
+    input: &Compound,
+    advanced: bool,
+    settings: &Compound,
+) -> Option<Definition> {
+    let bytes = fastnbt::to_bytes(input).ok()?;
+    let sizes: &[(u8, bool)] = if advanced {
+        &[(3, false), (2, false), (3, true)]
+    } else {
+        &[(2, false)]
+    };
+    sizes.iter().find_map(|&(size, hollow)| {
+        let input_count = u32::from(size).pow(2) - u32::from(hollow);
+        let mut grid = vec![bytes.clone(); usize::from(size).pow(2)];
+        if hollow {
+            grid[4].clear();
+        }
+        let recipe = crafting.match_placement(world, size, size, &grid)?;
+        let product = decode_stack(&recipe.recipe.result).map(one)?;
+        if product == *input || has_loop(crafting, world, input, product.clone()) {
+            return None;
+        }
+        if hollow || !filters::flag(settings, COMPACT_NON_UNCRAFTABLE) {
+            let serialized = fastnbt::to_bytes(&product).ok()?;
+            let reverse = crafting.match_recipe(world, 1, 1, &[serialized])?;
+            let reverse = decode_stack(&reverse.result)?;
+            if reverse.get("count") != Some(&Value::Int(input_count as i32))
+                || one(reverse) != *input
+            {
+                return None;
+            }
+        }
+        Some(Definition {
+            count: input_count,
+            product: recipe.recipe.result,
+            remaining: recipe
+                .cells
+                .into_iter()
+                .filter_map(|cell| cell.remainder)
+                .collect(),
+        })
+    })
+}
+
+fn has_loop(crafting: Crafting, world: World<'_>, input: &Compound, product: Compound) -> bool {
+    let mut queue = VecDeque::from([product]);
+    let mut seen = Vec::new();
+    while let Some(current) = queue.pop_front() {
+        if seen.len() >= MAX_FOLLOW_UP_COMPACTING_RECIPES {
+            return true;
+        }
+        let Ok(bytes) = fastnbt::to_bytes(&current) else {
+            return true;
+        };
+        for size in [2u8, 3] {
+            let grid = vec![bytes.clone(); usize::from(size).pow(2)];
+            let Some(next) = crafting
+                .match_recipe(world, size, size, &grid)
+                .and_then(|candidate| decode_stack(&candidate.result))
+                .map(one)
+            else {
+                continue;
+            };
+            if next == *input {
+                return true;
+            }
+            if seen.contains(&next) {
+                return false;
+            }
+            queue.push_back(next);
+        }
+        seen.push(current);
+    }
+    false
+}
+
+fn one(mut stack: Compound) -> Compound {
+    stack.insert("count".into(), Value::Int(1));
+    stack
+}
+
+fn apply(
+    storage: &Storage,
+    inventory: &mut Inventory,
+    input: &Compound,
+    definition: &Definition,
+    base_limit: u32,
+) -> bool {
+    let Some(api) = API.get() else { return false };
+    let outputs = std::iter::once(&definition.product)
+        .chain(&definition.remaining)
+        .map(|stack| {
+            shulkers::accepts(storage, stack).then_some(())?;
+            let info = api.stacks.info(stack)?;
+            let limit = stack_limit(base_limit, stack, info.max_count).min(i32::MAX as u32);
+            (info.count > 0 && info.count <= limit).then_some((stack, info.count, limit))
+        })
+        .collect::<Option<Vec<_>>>();
+    let Some(outputs) = outputs else { return false };
+    let Some(maximum) = outputs.iter().map(|&(_, count, limit)| limit / count).min() else {
+        return false;
+    };
+    let mut crafts = inventory.count_matching(input) / u64::from(definition.count);
+    let mut changed = false;
+    while crafts != 0 {
+        let mut batch = crafts.min(u64::from(maximum)) as u32;
+        while batch != 0 {
+            let mut trial = inventory.clone();
+            if trial.debit_matching(input, u64::from(batch) * u64::from(definition.count))
+                && outputs.iter().all(|&(stack, count, limit)| {
+                    limited::remainder(stack, (count * batch) as i32)
+                        .is_some_and(|bytes| trial.insert(&bytes, limit).is_some())
+                })
+            {
+                *inventory = trial;
+                changed = true;
+                break;
+            }
+            batch /= 2;
+        }
+        if batch == 0 {
+            break;
+        }
+        crafts -= u64::from(batch);
+    }
+    changed
+}

@@ -6,7 +6,7 @@ use moddedmc_api::{
 };
 
 // The first color uses unprefixed block IDs and the netherite model directory.
-const COLORS: &[(&str, &str, &str)] = &[
+pub(super) const COLORS: &[(&str, &str, &str)] = &[
     ("netherite", "", "color_black"),
     ("brown", "Brown", "color_brown"),
     ("maroon", "Maroon", "color_red"),
@@ -278,10 +278,13 @@ pub fn register(
     Ok(())
 }
 
-fn place(args: Placement<'_>) -> Option<u32> {
+pub(super) fn place(args: Placement<'_>) -> Option<u32> {
     let content = content::require().ok()?;
     let current = content.describe_state(args.state)?;
     let (block, state) = current.split_once('[')?;
+    if block.ends_with("_ladder") {
+        return super::ladders::assisted_state(args.position);
+    }
     let face = usize::from(args.face);
     let properties = if state.starts_with("axis=") {
         AXES[*[1, 1, 2, 2, 0, 0].get(face)?]
