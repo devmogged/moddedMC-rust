@@ -26,5 +26,6 @@ abstract class BlockTooltipHudMixin {
         MeasurementTools.drawHud(graphics);
         HeldItemHud.draw(graphics);
         PlacementPresentations.drawHud(graphics, delta);
+        dev.moddedmc.companion.CustomEffects.drawHud(graphics);
     }
 }

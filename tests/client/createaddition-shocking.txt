@@ -1,4 +1,5 @@
 # Actual client: Shocking effect, chainmail immunity, amulet charge, expiry and persisted item.
+config-file ../fixtures/createaddition-shocking-client/createaddition-common.toml createaddition/createaddition-common.toml
 seed 12345
 area -8 96 -8 9 112 8
 properties gamemode=survival
@@ -45,10 +46,14 @@ cmd data get entity @e[tag=shock_protected,limit=1] active_effects[0].id
 expect Found no elements matching active_effects
 client assert_sound {"id":"createaddition:loud_zap","since_tick":0}
 client screenshot {"name":"shocking-player","hide_hud":false}
+client open_screen {"screen":"inventory"}
+client screen_move {"dx":-100,"dy":-67}
+client screenshot {"name":"shocking-inventory","hide_hud":false}
+client close_screen
 cmd setblock 1 100 1 minecraft:air
 cmd setblock -1 100 1 minecraft:air
 cmd setblock 0 100 1 minecraft:air
-client-step 40 wait_ticks {"ticks":40}
+client-step 140 wait_ticks {"ticks":140}
 cmd data get entity TestClient active_effects[0].id
 expect Found no elements matching active_effects
 cmd attribute TestClient minecraft:movement_speed get
