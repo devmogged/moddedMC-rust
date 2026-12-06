@@ -552,28 +552,44 @@ pub(super) fn load_mounted_bolt(ctx: &mut ItemUse<'_>, runtime: Runtime) -> Item
     let Some(player) = ctx.player.filter(|_| ctx.main_hand) else {
         return ItemUseResult::Pass;
     };
+    let Some(expected) = ctx.stack.read() else {
+        return ItemUseResult::Pass;
+    };
+    if queue_mounted_bolt(runtime, ctx.world, player, Some(&expected)) {
+        ItemUseResult::Handled
+    } else {
+        ItemUseResult::Pass
+    }
+}
+
+pub(super) fn queue_mounted_bolt(
+    runtime: Runtime,
+    world: World<'_>,
+    player: Entity<'_>,
+    expected_hand: Option<&[u8]>,
+) -> bool {
     let (Some(vehicle), Some(slot), Some(player_uuid)) = (
         player.vehicle(),
         player.player_selected_slot().filter(|slot| *slot < 9),
         runtime.apis.mobs.uuid(player),
     ) else {
-        return ItemUseResult::Pass;
+        return false;
     };
     let Some(held) = player.player_inventory_stack(slot) else {
-        return ItemUseResult::Pass;
+        return false;
     };
     if player.player_inventory_item(slot).as_deref() != Some(BALLISTA_BOLT)
-        || ctx.stack.read().as_deref() != Some(held.as_slice())
+        || expected_hand.is_some_and(|expected| expected != held)
     {
-        return ItemUseResult::Pass;
+        return false;
     }
     let Some(after) = debit_one(&held) else {
-        return ItemUseResult::Pass;
+        return false;
     };
-    let queued = runtime
+    runtime
         .apis
         .entities
-        .with_entity(ctx.world, vehicle, |actor| {
+        .with_entity(world, vehicle, |actor| {
             if runtime.apis.actors.passenger_seat(actor, player.id()) != Some(0) {
                 return false;
             }
@@ -617,12 +633,7 @@ pub(super) fn load_mounted_bolt(ctx: &mut ItemUse<'_>, runtime: Runtime) -> Item
             );
             true
         })
-        .unwrap_or(false);
-    if queued {
-        ItemUseResult::Handled
-    } else {
-        ItemUseResult::Pass
-    }
+        .unwrap_or(false)
 }
 
 fn name_component(value: &Value, depth: u8) -> Option<serde_json::Value> {

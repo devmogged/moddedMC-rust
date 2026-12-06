@@ -29,7 +29,7 @@ Every named interface the server offers mods today, with the calls in each. [doc
 <summary>Show all interfaces</summary>
 
 <!-- interface-index:start -->
-118 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+119 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -37,6 +37,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | [moddedmc:actor_hopper](docs/MOD-ABI.md#actor-hopper-automation-moddedmcactor_hopper-v1) | v1 | `register`, `transfer` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
+| [moddedmc:actor_projectile_contact](docs/MOD-ABI.md#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](docs/MOD-ABI.md#moddedmcarchive_drops) | v1, v2 | `discard` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5 | `compare_placement` |

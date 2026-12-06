@@ -429,6 +429,19 @@ fn menu_stacks(selection: Product, job: Option<Job>) -> Vec<Option<Vec<u8>>> {
         },
     );
     slots[7] = display_stack("minecraft:clock", 1, &status);
+    let progress = job.map_or(0, |job| job.progress() * 180 / recipe.ticks);
+    slots[8] = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "count": 1i32,
+        "components": {
+            "minecraft:custom_name": "Build progress",
+            "minecraft:custom_data": {
+                "progress": progress as i32,
+                "idle": i32::from(job.is_none()),
+            },
+        },
+    }))
+    .ok();
     if job.is_none() {
         for (i, &(id, count)) in recipe.materials.iter().enumerate() {
             slots[9 + i] = display_stack(id, count, "");
@@ -557,11 +570,15 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         .get(NAME_KEY)
         .and_then(|name| serde_json::to_string(name).ok())
         .and_then(|json| runtime.apis.text.resolve(&json));
+    let title = moddedmc_api::inventory_menu::layout_title(
+        "siegeweapons:workshop",
+        title.as_deref().unwrap_or("Siege Table"),
+    );
     let opened = runtime.apis.cart_menus.open(
         &player,
         runtime.cart_menu,
         inventory,
-        title.as_deref().unwrap_or("Siege Table"),
+        &title,
         ManagedSlots {
             world: ctx.world,
             access: &ACCESS,

@@ -635,3 +635,14 @@ starts with that byte and contains a UTF-8 JSON object mapping resource IDs
 to nonnegative counts, up to 256 KiB including the version. The companion
 adds the counters to General and uses `stat.<namespace>.<path>` translations
 with the resource IDs as fallbacks. Vanilla statistics use their own packet.
+
+Managed stock menus may publish a pack screen with a plain title through
+`inventory_menu::layout_title`. A missing layout falls back to the stock
+screen. A layout without a hidden state slot uses `stateSlot: -1`.
+
+A server can advertise scoped actions with the `moddedmc:mount_control`
+binding. An item display identifies the mount by entity ID and UUID and
+routes the controlling passenger's use key and optional scroll actions.
+The companion stops routing when the rider dismounts, changes worlds or
+opens another screen. The server validates the controlling seat for
+every action.

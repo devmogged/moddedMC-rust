@@ -709,6 +709,20 @@ const unsafe fn register_damage(reg: Reg, callback: DamageCallback) -> i32 {
     code::OK
 }
 
+pub fn projectile_carrier(entity: &dyn EntityBase) -> Option<&InteractionEntity> {
+    let carrier = entity.cast_any().downcast_ref::<InteractionEntity>()?;
+    if !carrier.entity.no_physics.load(Ordering::Relaxed)
+        || !carrier.entity.is_alive()
+        || !matches!(
+            carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+            Some(NbtTag::String(_))
+        )
+    {
+        return None;
+    }
+    Some(carrier)
+}
+
 pub fn damageable(entity: &dyn EntityBase) -> bool {
     entity.cast_any().is::<InteractionEntity>() && entity.can_be_hit_by_projectile()
 }

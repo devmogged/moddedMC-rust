@@ -3,9 +3,8 @@ use std::{ffi::c_void, sync::Arc};
 
 use super::{
     HashMap, IN_CALLBACK, InventoryId, InventoryPlayer, ItemStack, KINDS, Kind, LazyLock, Mutex,
-    Nbt, Ordering, Player, Str, TextComponent, Transaction, ValidateMenu, Weak, abi, decode_access,
-    encode, initialize_descriptors, initialize_stacks, invoke_callback, lock, menu_actions, ptr,
-    stacks,
+    Nbt, Ordering, Player, Str, Transaction, ValidateMenu, Weak, abi, decode_access, encode,
+    initialize_descriptors, initialize_stacks, invoke_callback, lock, menu_actions, ptr, stacks,
 };
 
 pub mod replacement;
@@ -372,7 +371,7 @@ fn open_impl(
         return false;
     };
     // SAFETY: title is borrowed through the open request.
-    let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
+    let title = super::menu_title(unsafe { request.title.str() });
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
 }

@@ -528,6 +528,9 @@ impl Effects {
             })
     }
 
+    /// Native mob blast at a loaded center. Powers above 64 through 1453
+    /// queue for bounded processing on current hosts. A full queue rejects
+    /// the request. Zero power still dispatches the explosion event.
     pub fn mob_explosion(
         self,
         world: World<'_>,

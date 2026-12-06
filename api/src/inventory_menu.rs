@@ -429,6 +429,16 @@ impl Cursor {
     }
 }
 
+/// Attach an optional companion layout to a stock managed menu title.
+/// Clients without the layout still show the user-facing title.
+pub fn layout_title(layout: &str, title: &str) -> String {
+    let prefix = format!("moddedmc:screen/{layout}|");
+    if prefix.len() + title.len() > 256 {
+        return title.to_owned();
+    }
+    prefix + title
+}
+
 impl Managed {
     pub fn require_open_view(self) -> Result<(), InterfaceUnavailable> {
         self.0

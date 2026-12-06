@@ -22,6 +22,73 @@ pub trait ProjectileFactory {
     fn default_payload(kind: &str, position: [f64; 3]) -> Option<Vec<u8>>;
 }
 
+#[derive(Clone, Copy)]
+pub struct ActorProjectileContact(&'static abi::ActorProjectileContactV1);
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum EntityImpact {
+    Rejected,
+    Accepted,
+    Continue,
+}
+
+pub fn require_actor_contact() -> Result<ActorProjectileContact, InterfaceUnavailable> {
+    // SAFETY: this is the published actor projectile contact table.
+    unsafe { require_interface(abi::ACTOR_PROJECTILE_CONTACT, 1) }.map(ActorProjectileContact)
+}
+
+impl ActorProjectileContact {
+    pub fn block(
+        self,
+        projectile: Entity<'_>,
+        owner: Option<i32>,
+        arrow: bool,
+        block: Pos,
+        point: [f64; 3],
+    ) -> bool {
+        // SAFETY: projectile is borrowed for the call.
+        unsafe {
+            (self.0.block)(
+                projectile.raw(),
+                owner.unwrap_or(-1),
+                arrow,
+                block,
+                abi::Vec3(point),
+            )
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn entity(
+        self,
+        projectile: Entity<'_>,
+        owner: Entity<'_>,
+        target: Entity<'_>,
+        point: [f64; 3],
+        damage: f32,
+        arrow: bool,
+        piercing: bool,
+    ) -> Option<EntityImpact> {
+        // SAFETY: all entity handles are borrowed for the call.
+        match unsafe {
+            (self.0.entity)(
+                projectile.raw(),
+                owner.raw(),
+                target.raw(),
+                abi::Vec3(point),
+                damage,
+                arrow,
+                piercing,
+            )
+        } {
+            0 => Some(EntityImpact::Rejected),
+            1 => Some(EntityImpact::Accepted),
+            2 => Some(EntityImpact::Continue),
+            _ => None,
+        }
+    }
+}
+
 pub fn require_named() -> Result<NamedProjectiles, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: this is the published named-projectile table.

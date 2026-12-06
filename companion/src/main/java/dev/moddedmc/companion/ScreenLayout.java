@@ -39,7 +39,7 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                 || textureHeight < height || textureHeight > 4096
                 || texture == null || !texture.matches("textures/([a-z0-9_.-]+/)*[a-z0-9_.-]+[.]png")
                 || texture.contains("..") || containerSlots < 9 || containerSlots > 54
-                || containerSlots % 9 != 0 || stateSlot < 0 || stateSlot >= containerSlots
+                || containerSlots % 9 != 0 || stateSlot < -1 || stateSlot >= containerSlots
                 || slots == null || inventory == null || layers == null || buttons == null || labels == null
                 || slots.size() > 54 || layers.size() > 64 || buttons.size() > 54 || labels.size() > 64) return false;
         Set<Integer> used = new HashSet<>();

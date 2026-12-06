@@ -1,0 +1,52 @@
+# A native block hopper pushes into the horse cart while its shared view is open.
+# A second hopper pulls the exact item from the same persisted cart archive.
+mods target/mods/siege-weapons.mmc
+start
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1028 300 1028
+cmd fill 1024 299 1024 1032 299 1032 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 300 1024 1032 305 1032 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd setblock 1028 300 1028 minecraft:stone
+await 15 Changed the block
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 301 1031.5 180 35
+await 15 \[bot\] teleported to .*1028\.5.*301\.0.*1031\.5
+cmd item replace entity tester hotbar.0 with siegeweapons:small_horse_cart_item 1
+await 15 Replaced a slot on tester with \[Small Horse Cart\]
+bot hotbar 0
+bot use 1028 300 1028 up
+await 15 Siege vehicle placed
+cmd setblock 1027 301 1028 minecraft:hopper[facing=east]
+await 15 Changed the block
+bot input sneak
+bot use-entity interaction 1028.5 301 1028.5 main
+bot expect slot 0 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 0 air 0
+cmd item replace block 1027 301 1028 container.0 with minecraft:diamond[minecraft:custom_data={HopperProof:59}] 1
+await 15 Replaced a slot
+bot expect slot 0 minecraft:diamond 1
+await 15 \[bot\] expect inventory ok slot 0 diamond 1
+bot inventory-close
+bot input none
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1028 300 1028
+cmd setblock 1028 300 1028 minecraft:hopper[facing=down]
+await 15 Changed the block
+await-cmd 25 following block data: 59$ && data get block 1028 300 1028 Items[0].components."minecraft:custom_data".HopperProof
+await-cmd 15 following block data: 1$ && data get block 1028 300 1028 Items[0].count
+botstart tester
+await 15 \[bot\] joined as tester
+bot input sneak
+bot use-entity interaction 1028.5 301 1028.5 main
+bot expect slot 0 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 0 air 0
+bot quit
+stop

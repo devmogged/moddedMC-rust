@@ -2,6 +2,7 @@ package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.CameraImpulse;
 import dev.moddedmc.companion.ScreenShake;
+import dev.moddedmc.companion.PlayerActions;
 import dev.moddedmc.companion.rig.RiderSeats;
 import dev.moddedmc.companion.rig.DragonCamera;
 import dev.moddedmc.companion.rig.ShipCamera;
@@ -67,6 +68,12 @@ abstract class CameraImpulseMixin {
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void moddedmc$dragonOffsets(float partial, CallbackInfo ci) {
+        var aim = PlayerActions.aimCamera(entity(), partial);
+        if (aim != null) {
+            setPosition(aim.position());
+            setRotation(aim.yaw(), aim.pitch());
+            return;
+        }
         var frame = moddedmc$cameraFrame;
         if (frame.forward() != 0 || frame.height() != 0 || frame.lateral() != 0)
             move(frame.forward(), frame.height(), frame.lateral());

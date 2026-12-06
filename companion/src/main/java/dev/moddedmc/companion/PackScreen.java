@@ -41,6 +41,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     public static final String PREFIX = "moddedmc:screen/";
     private final ScreenLayout layout;
     private final Identifier texture;
+    private final Component namedTitle;
     private DisplayRigs.Preview preview;
 
     public static ScreenLayout load(Minecraft client, Identifier id) {
@@ -58,8 +59,9 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         }
     }
 
-    public PackScreen(ChestMenu menu, Inventory inventory, Identifier id, ScreenLayout layout) {
-        super(menu, inventory, Component.literal(layout.title()), layout.width(), layout.height());
+    public PackScreen(ChestMenu menu, Inventory inventory, Identifier id, ScreenLayout layout, Component namedTitle) {
+        super(menu, inventory, namedTitle == null ? Component.literal(layout.title()) : namedTitle, layout.width(), layout.height());
+        this.namedTitle = namedTitle;
         this.layout = layout;
         this.texture = Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture());
         var positions = new HashMap<Integer, ScreenLayout.Position>();
@@ -91,6 +93,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     private CompoundTag state() {
+        if (layout.stateSlot() < 0) return new CompoundTag();
         var data = menu.slots.get(layout.stateSlot()).getItem().get(DataComponents.CUSTOM_DATA);
         return data == null ? new CompoundTag() : data.copyTag().getCompoundOrEmpty("moddedmc:screen_state");
     }
@@ -218,6 +221,10 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
+        if (namedTitle != null) {
+            graphics.text(font, Component.literal(font.plainSubstrByWidth(namedTitle.getString(), layout.width() - 24)),
+                    12, 8, 0xfff2e6c9, false);
+        }
         for (var label : layout.labels()) graphics.text(font, Component.literal(label.text()),
                 label.x(), label.y(), label.color(), false);
     }

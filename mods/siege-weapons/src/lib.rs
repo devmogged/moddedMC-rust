@@ -49,7 +49,10 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-use physics::{Ammunition, Cart, CartKind, Machine, PendingIgnition, Projectile, Shot, WeaponKind};
+use physics::{
+    Ammunition, Cart, CartKind, Machine, PendingBlast, PendingIgnition, Projectile, Shot,
+    WeaponKind,
+};
 
 const SIEGE_TABLE: &str = "siegeweapons:siege_table_block";
 const CATAPULT_ITEM: &str = "siegeweapons:catapult_item";
@@ -65,13 +68,18 @@ const SMALL_HORSE_CART_ITEM: &str = "siegeweapons:small_horse_cart_item";
 const MACHINE_INDEX_KEY: &str = "machines";
 const MAX_MACHINES: usize = 4096;
 const MAX_ACTIVE_VISUALS: usize = 512;
-const MAX_PROJECTILE_AGE: u16 = 3200;
 
 static APIS: OnceLock<Apis> = OnceLock::new();
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 // The machine index is shared across dimensions. Hold this lock through
 // every archive write and through a launch's read, preflush and publication.
 static MACHINE_CACHE: Mutex<BTreeMap<String, MachineRecord>> = Mutex::new(BTreeMap::new());
+type RangeInputs = BTreeMap<[u8; 16], (i32, i16)>;
+static RANGE_INPUTS: Mutex<RangeInputs> = Mutex::new(BTreeMap::new());
+const AIM_USE: &str = "siegeweapons:aim_use";
+const RANGE_UP: &str = "siegeweapons:range_up";
+const RANGE_DOWN: &str = "siegeweapons:range_down";
+
 static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new();
 type PendingBoltDrops = BTreeMap<String, BTreeSet<[u8; 16]>>;
 static BOLT_DROPS: Mutex<PendingBoltDrops> = Mutex::new(BTreeMap::new());
@@ -83,20 +91,22 @@ struct Apis {
     player_actions: PlayerActions,
     fluid: FluidGeometry,
     tags: Tags,
+    hoppers: moddedmc_api::containers::ActorHopper,
+    containers: moddedmc_api::containers::Containers,
     interaction: Interaction,
     items: Items,
     mobs: Mobs,
     entities: Entities,
     actors: Actors,
     projectiles: NamedProjectiles,
+    projectile_contact: projectile_world::ActorProjectileContact,
     actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
     actor_publication: ActorPublication,
-    hoppers: moddedmc_api::containers::ActorHopper,
-    containers: moddedmc_api::containers::Containers,
     held_actor_transaction: ActorPlayerTransaction,
     staged_placement: StagedActorDebit,
     displays: BlockDisplays,
+    item_displays: stacks::Displays,
     saved: SavedData,
     stacks: ItemStacks,
     archive_discard: ArchiveDiscard,
@@ -142,6 +152,15 @@ struct VisualSet {
     yaw: f32,
     pitch: f32,
     angle: f32,
+    controls: Option<ControlDisplay>,
+    wheel_angle: f32,
+}
+
+#[derive(Clone, Copy)]
+struct ControlDisplay {
+    id: i32,
+    position: [f64; 3],
+    loading: bool,
 }
 
 struct SiegeWeapons;
@@ -255,18 +274,22 @@ impl Mod for SiegeWeapons {
             player_actions: player_actions::require()?,
             fluid: fluid_world::require_geometry()?,
             tags: tags::require()?,
+            hoppers: moddedmc_api::containers::require_actor_hopper()?,
+            containers: moddedmc_api::containers::require()?,
             interaction,
             items: items::require()?,
             mobs,
             entities,
             actors,
             projectiles: projectile_world::require_named()?,
+            projectile_contact: projectile_world::require_actor_contact()?,
             actor_controls: native_entity::require_controls()?,
             actor_transactions: native_entity::require_transactions()?,
             actor_publication: native_entity::require_actor_publication()?,
             held_actor_transaction: native_entity::require_actor_player_transaction()?,
             staged_placement: native_entity::require_staged_actor_debit()?,
             displays,
+            item_displays: stacks::require_displays()?,
             saved,
             stacks: stacks::require()?,
             archive_discard: block_output::require_archive_discard()?,
@@ -274,8 +297,6 @@ impl Mod for SiegeWeapons {
             archives: player_transactions::require_archive_transfers()?,
             cart_menus,
             table_transactions: moddedmc_api::player_transactions::require()?,
-            hoppers: moddedmc_api::containers::require_actor_hopper()?,
-            containers: moddedmc_api::containers::require()?,
             bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
             bolt_drop: block_output::require_actor_discard_drop()?,
             lifecycle: lifecycle::require()?.require_config_reload()?,
@@ -429,8 +450,25 @@ impl Mod for SiegeWeapons {
             "key.siegeweapons.aim_preview",
             "key.keyboard.r",
             player_actions::ACTION_PRESSED | player_actions::ACTION_HELD,
-            aim_preview,
+            mounted_action,
         )?;
+        for (action, phases) in [
+            (
+                AIM_USE,
+                player_actions::ACTION_PRESSED | player_actions::ACTION_HELD,
+            ),
+            (RANGE_UP, player_actions::ACTION_PRESSED),
+            (RANGE_DOWN, player_actions::ACTION_PRESSED),
+        ] {
+            apis.player_actions.add(
+                registry,
+                action,
+                action,
+                "moddedmc:mount_control",
+                phases,
+                mounted_action,
+            )?;
+        }
         let _ = RUNTIME.set(Runtime {
             apis,
             actor_kind,
@@ -528,8 +566,8 @@ fn on_actor(event: Event<'_>) -> bool {
                                 .unwrap_or(false);
                         if mounted {
                             player.action_bar(match machine.kind() {
-                                WeaponKind::Catapult => "Mounted. W/S moves; A/D turns; sprint + A/D adjusts range; hold jump to draw/fire; use ammo to load; hold your preview key to aim.",
-                                WeaponKind::Ballista => "Mounted. W/S moves; look to aim; hold jump to draw/fire; use ammo to load; hold your preview key to aim.",
+                                WeaponKind::Catapult => "Mounted. W/S moves, A/D turns, and jump draws or fires. Hold use to aim and scroll for range.",
+                                WeaponKind::Ballista => "Mounted. Look to aim and use a held bolt to load. Jump draws or fires. Hold use to sight.",
                             });
                         }
                     }
@@ -602,13 +640,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             let _ = event.actor.set_data(&data);
                         }
                         if let Some(machine) = cache_get(&key).map(|record| record.machine) {
-                            draw_machine(
-                                runtime,
-                                event.world,
-                                event.actor.uuid,
-                                position,
-                                &machine,
-                            );
+                            draw_machine(runtime, event.world, event.actor, position, &machine);
                         }
                         return true;
                     }
@@ -666,6 +698,15 @@ fn on_actor(event: Event<'_>) -> bool {
                             control.map_or(0, |(_, _, flags, _, _)| flags),
                             control.is_some(),
                         );
+                        let scroll = RANGE_INPUTS
+                            .lock()
+                            .ok()
+                            .and_then(|mut inputs| inputs.remove(&event.actor.uuid))
+                            .filter(|(player, _)| Some(*player) == driver)
+                            .map(|(_, change)| f32::from(change));
+                        if let Some(delta) = scroll {
+                            let _ = machine.adjust_range(delta);
+                        }
                         let (trigger, shooter) = if let Some((_, _, flags, shooter, _)) = control {
                             if flags & PLAYER_INPUT_SNEAK == 0
                                 && let Some(range) = machine.adjust_range_from_input(flags)
@@ -767,7 +808,7 @@ fn on_actor(event: Event<'_>) -> bool {
                                 draw_machine(
                                     runtime,
                                     event.world,
-                                    event.actor.uuid,
+                                    event.actor,
                                     position,
                                     &record.machine,
                                 );
@@ -816,7 +857,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             draw_machine(
                                 runtime,
                                 event.world,
-                                event.actor.uuid,
+                                event.actor,
                                 position,
                                 &record.machine,
                             );
@@ -841,13 +882,14 @@ fn on_actor(event: Event<'_>) -> bool {
                         {
                             let _ = event.actor.set_data(&data);
                         }
-                        if projectile.ignition.is_none() {
+                        if projectile.ignition.is_none() && projectile.pending_blast.is_none() {
                             draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
                         }
                         return true;
                     }
                     if tick_projectile(runtime, event.world, event.actor, &mut projectile)
                         && projectile.ignition.is_none()
+                        && projectile.pending_blast.is_none()
                     {
                         draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
                     }
@@ -1303,11 +1345,11 @@ fn squared_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
-fn aim_preview(world: World<'_>, player: Entity<'_>, _: &str, _: u8) {
+fn mounted_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
     let (Some(&runtime), Some(vehicle_id)) = (RUNTIME.get(), player.vehicle()) else {
         return;
     };
-    let Some((machine, mut point)) = runtime
+    let Some((machine, mut point, uuid)) = runtime
         .apis
         .entities
         .with_entity(world, vehicle_id, |actor| {
@@ -1321,12 +1363,35 @@ fn aim_preview(world: World<'_>, player: Entity<'_>, _: &str, _: u8) {
             if !machine.validate() || machine.health <= 0.0 {
                 return None;
             }
-            Some((machine, actor.view()?.position))
+            Some((
+                machine,
+                actor.view()?.position,
+                runtime.apis.mobs.uuid(actor)?,
+            ))
         })
         .flatten()
     else {
         return;
     };
+    if matches!(action, RANGE_UP | RANGE_DOWN) {
+        if machine.kind() == WeaponKind::Catapult
+            && let Ok(mut inputs) = RANGE_INPUTS.lock()
+        {
+            let entry = inputs.entry(uuid).or_insert((player.id(), 0));
+            if entry.0 != player.id() {
+                *entry = (player.id(), 0);
+            }
+            let delta = if action == RANGE_UP { 2 } else { -2 };
+            entry.1 = (entry.1 + delta).clamp(-100, 100);
+        }
+        return;
+    }
+    if action == AIM_USE
+        && phase == player_actions::ACTION_PRESSED
+        && vehicle_interactions::queue_mounted_bolt(runtime, world, player, None)
+    {
+        return;
+    }
     let (mut velocity, gravity) = machine.aim_preview();
     point[1] += machine.launch_height();
     for tick in 0..48 {
@@ -1412,7 +1477,7 @@ struct VisualPart {
 fn draw_machine(
     runtime: Runtime,
     world: World<'_>,
-    uuid: [u8; 16],
+    actor: native_entity::Actor<'_>,
     position: [f64; 3],
     machine: &Machine,
 ) {
@@ -1516,14 +1581,102 @@ fn draw_machine(
             });
         }
     }
+    let roll = wheel_angle(actor.uuid, position, machine.speed);
+    let spacing = if machine.kind() == WeaponKind::Catapult {
+        0.96
+    } else {
+        0.66
+    };
+    draw_wheels(&mut parts, log, machine.yaw, roll, spacing);
     update_visuals(
         runtime,
         world,
-        uuid,
+        actor.uuid,
         position,
         (machine.yaw, machine.pitch, angle),
         parts,
     );
+    draw_controls(runtime, world, actor, position, machine);
+}
+
+fn draw_controls(
+    runtime: Runtime,
+    world: World<'_>,
+    actor: native_entity::Actor<'_>,
+    position: [f64; 3],
+    machine: &Machine,
+) {
+    let Some(visuals) = VISUALS.get() else { return };
+    let Ok(mut visuals) = visuals.lock() else {
+        return;
+    };
+    let Some(visual) = visuals.get_mut(&actor.uuid) else {
+        return;
+    };
+    if actor.entity.seat_occupant(0).is_none() {
+        if let Some(control) = visual.controls.take() {
+            runtime.apis.item_displays.remove(world, control.id);
+        }
+        return;
+    }
+    let catapult = machine.kind() == WeaponKind::Catapult;
+    let loading = !catapult && machine.ready_for_ammunition();
+    let display = stacks::ItemDisplay {
+        position,
+        rotation: [0.0, 0.0, 0.0, 1.0],
+        scale: 0.0,
+        context: 0,
+        interpolation: 2,
+    };
+    let stack = || {
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:stick",
+            "count": 1i32,
+            "components": {"minecraft:custom_data": {
+                "moddedmc:control_mount": actor.entity.id(),
+                "moddedmc:control_uuid": uuid_key(&actor.uuid),
+                "moddedmc:mount_use": AIM_USE,
+                "moddedmc:mount_scroll_up": if catapult { RANGE_UP } else { "" },
+                "moddedmc:mount_scroll_down": if catapult { RANGE_DOWN } else { "" },
+                "moddedmc:mount_camera": if catapult { "chase" } else { "aim" },
+                "moddedmc:mount_load_item": if loading { BALLISTA_BOLT } else { "" },
+            }}
+        }))
+        .ok()
+    };
+    if let Some(control) = &mut visual.controls {
+        if control.position != position {
+            if !runtime
+                .apis
+                .item_displays
+                .update(world, control.id, &display)
+            {
+                visual.controls = None;
+                return;
+            }
+            control.position = position;
+        }
+        if control.loading != loading
+            && let Some(stack) = stack()
+            && runtime
+                .apis
+                .item_displays
+                .set_item(world, control.id, &stack)
+        {
+            control.loading = loading;
+        }
+    } else if let Some(id) = stack().and_then(|stack| {
+        runtime
+            .apis
+            .item_displays
+            .spawn_item(world, &stack, &display)
+    }) {
+        visual.controls = Some(ControlDisplay {
+            id,
+            position,
+            loading,
+        });
+    }
 }
 
 fn draw_projectile(runtime: Runtime, world: World<'_>, uuid: [u8; 16], projectile: &Projectile) {
@@ -1612,6 +1765,8 @@ fn draw_cart(runtime: Runtime, world: World<'_>, uuid: [u8; 16], position: [f64;
             scale: [0.16, 0.16, 1.1],
         });
     }
+    let roll = wheel_angle(uuid, position, cart.speed);
+    draw_wheels(&mut parts, log, cart.yaw, roll, 0.74);
     update_visuals(
         runtime,
         world,
@@ -1620,6 +1775,38 @@ fn draw_cart(runtime: Runtime, world: World<'_>, uuid: [u8; 16], position: [f64;
         (cart.yaw, 0.0, cart.steering),
         parts,
     );
+}
+
+fn wheel_angle(uuid: [u8; 16], position: [f64; 3], speed: f32) -> f32 {
+    let Some(visuals) = VISUALS.get() else {
+        return 0.0;
+    };
+    let Ok(mut visuals) = visuals.lock() else {
+        return 0.0;
+    };
+    let Some(visual) = visuals.get_mut(&uuid) else {
+        return 0.0;
+    };
+    let distance = (position[0] - visual.position[0]).hypot(position[2] - visual.position[2]);
+    if distance <= 2.0 && speed.abs() > 0.005 {
+        let degrees = (distance / 0.30).to_degrees() as f32;
+        visual.wheel_angle = (visual.wheel_angle + degrees.copysign(speed)).rem_euclid(360.0);
+    }
+    visual.wheel_angle
+}
+
+fn draw_wheels(parts: &mut Vec<VisualPart>, state: u32, yaw: f32, roll: f32, spacing: f32) {
+    let (sin, cos) = yaw.to_radians().sin_cos();
+    for side in [-spacing, spacing] {
+        for axle in [-0.55, 0.65] {
+            parts.push(VisualPart {
+                state,
+                translation: [cos * side + sin * axle, -0.39, cos * axle - sin * side],
+                rotation: yaw_pitch_quaternion(yaw, roll),
+                scale: [0.20, 0.56, 0.51],
+            });
+        }
+    }
 }
 
 fn ammunition_state(runtime: Runtime, ammunition: Ammunition, fallback: u32) -> u32 {
@@ -1668,6 +1855,8 @@ fn update_visuals(
         yaw: f32::NAN,
         pitch: f32::NAN,
         angle: f32::NAN,
+        controls: None,
+        wheel_angle: 0.0,
     });
     if visual.ids.len() != parts.len() {
         visual.ids.resize(parts.len(), 0);
@@ -1722,6 +1911,9 @@ fn clear_visuals(runtime: Runtime, world: World<'_>, uuid: [u8; 16]) {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .remove(&uuid);
     if let Some(visual) = visual {
+        if let Some(control) = visual.controls {
+            runtime.apis.item_displays.remove(world, control.id);
+        }
         for id in visual.ids.into_iter().filter(|id| *id != 0) {
             runtime.apis.displays.remove(world, id);
         }
@@ -1822,6 +2014,21 @@ fn tick_projectile(
     actor: native_entity::Actor<'_>,
     projectile: &mut Projectile,
 ) -> bool {
+    if let Some(blast) = projectile.pending_blast {
+        let causing = runtime
+            .apis
+            .mobs
+            .by_uuid(world, &projectile.causing_owner());
+        if runtime
+            .apis
+            .effects
+            .mob_explosion(world, blast.center, blast.power, false, causing)
+        {
+            actor.entity.discard();
+            return false;
+        }
+        return true;
+    }
     if let Some(job) = &mut projectile.ignition {
         if tick_ignition(runtime, world, job, projectile.fire_radius) {
             let origin = job.explosion;
@@ -1844,7 +2051,11 @@ fn tick_projectile(
         }
         return true;
     }
-    if projectile.age >= MAX_PROJECTILE_AGE {
+    if projectile.flight_expired()
+        || world
+            .min_y()
+            .is_some_and(|min_y| projectile.position[1] < f64::from(min_y) - 64.0)
+    {
         actor.entity.discard();
         return false;
     }
@@ -1984,12 +2195,10 @@ fn tick_projectile(
         // Both release entity-hit overrides return early when their owner
         // cannot be resolved. This also applies to nonliving siege targets.
         let Some(shooter) = causing else { break };
-        let damage_type = if projectile.ammunition == Ammunition::BallistaBolt {
-            "minecraft:arrow"
-        } else {
-            "minecraft:mob_projectile"
-        };
+        let arrow = projectile.ammunition == Ammunition::BallistaBolt;
+        let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * fraction);
         let mut pierce_exhausted = false;
+        let mut ignore_deflection = false;
         let hurt = runtime
             .apis
             .entities
@@ -2022,13 +2231,19 @@ fn tick_projectile(
                                     rand::random_range(0.8..1.2),
                                 );
                             }
-                            let accepted = runtime.apis.mobs.hurt_from(
-                                target,
+                            let result = runtime.apis.projectile_contact.entity(
                                 actor.entity,
                                 owner,
-                                damage_type,
+                                target,
+                                impact,
                                 projectile.impact_damage(speed),
+                                arrow,
+                                projectile.bolt_pierces(),
                             );
+                            ignore_deflection =
+                                result == Some(projectile_world::EntityImpact::Continue);
+                            let accepted = result
+                                .map(|result| result == projectile_world::EntityImpact::Accepted);
                             if accepted == Some(true)
                                 && projectile.ammunition == Ammunition::BallistaBolt
                                 && let Some(view) = target.view()
@@ -2060,7 +2275,6 @@ fn tick_projectile(
             })
             .flatten();
         if hurt.is_some() || pierce_exhausted {
-            let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * fraction);
             let _ = runtime.apis.effects.emit_game_event(
                 world,
                 "minecraft:projectile_land",
@@ -2072,7 +2286,13 @@ fn tick_projectile(
             actor.entity.discard();
             return false;
         }
-        if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
+        if ignore_deflection {
+            if projectile.bolt_pierces() {
+                projectile.record_entity_contact(target_id, Some(true));
+            }
+            continue;
+        }
+        if hurt == Some(false) && arrow {
             if !projectile.bounce(previous, incoming, fraction) {
                 if projectile.allows_pickup() {
                     projectile.drop_pending = true;
@@ -2119,13 +2339,20 @@ fn tick_projectile(
         let hit = contact.position;
         let t = contact.fraction;
         let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * t);
-        let _ = runtime.apis.effects.emit_game_event(
-            world,
-            "minecraft:projectile_land",
-            impact,
-            Some(actor.entity.id()),
-        );
-        if projectile.ammunition == Ammunition::BallistaBolt {
+        let arrow = projectile.ammunition == Ammunition::BallistaBolt;
+        if !runtime
+            .apis
+            .projectile_contact
+            .block(actor.entity, causing, arrow, hit, impact)
+        {
+            let _ = runtime.apis.effects.emit_game_event(
+                world,
+                "minecraft:projectile_land",
+                impact,
+                Some(actor.entity.id()),
+            );
+        }
+        if arrow {
             let mut state = [UNLOADED_STATE];
             if world.read(&[hit], &mut state) && state[0] != UNLOADED_STATE {
                 for segment in 0..8 {
@@ -2164,7 +2391,6 @@ fn tick_projectile(
             }
             return true;
         }
-        projectile_impact(runtime, world, hit, previous, projectile, in_water);
         if let Some(sound) = catapult_impact_sound(projectile.ammunition) {
             let _ = runtime.apis.effects.play_sound(
                 world,
@@ -2175,6 +2401,19 @@ fn tick_projectile(
                 1.0 / rand::random_range(0.8..1.2),
             );
         }
+        if !in_water && projectile.blast_power > 64.0 {
+            projectile.pending_blast = Some(PendingBlast {
+                center: previous,
+                power: projectile.blast_power,
+            });
+            if let Some(payload) = encode_actor(&ActorData::Projectile(projectile.clone()))
+                && actor.set_data(&payload)
+            {
+                clear_visuals(runtime, world, actor.uuid);
+            }
+            return true;
+        }
+        projectile_impact(runtime, world, hit, previous, projectile, in_water);
         actor.entity.discard();
         return false;
     }
@@ -2353,10 +2592,11 @@ fn block_hit(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> Option<BlockCont
     let low: [i32; 3] = std::array::from_fn(|i| from[i].min(to[i]).floor() as i32);
     let high: [i32; 3] = std::array::from_fn(|i| from[i].max(to[i]).floor() as i32);
     let mut nearest: Option<BlockContact> = None;
+    let min_y = world.min_y().unwrap_or(i32::MIN);
     // Check only cells intersected by the segment; the bounding volume is bounded
     // by the validated projectile velocity. Test each actual shape analytically.
     for x in low[0]..=high[0] {
-        for y in low[1]..=high[1] {
+        for y in low[1].max(min_y)..=high[1] {
             for z in low[2]..=high[2] {
                 let pos = Pos { x, y, z };
                 let base = [f64::from(x), f64::from(y), f64::from(z)];

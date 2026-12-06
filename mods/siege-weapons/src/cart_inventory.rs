@@ -336,11 +336,15 @@ pub fn open(
         return false;
     }
     let title = name.and_then(|json| runtime.apis.text.resolve(json));
+    let title = moddedmc_api::inventory_menu::layout_title(
+        "siegeweapons:cart",
+        title.as_deref().unwrap_or("Small Horse Cart"),
+    );
     runtime.apis.cart_menus.open(
         player,
         runtime.cart_menu,
         inventory,
-        title.as_deref().unwrap_or("Small Horse Cart"),
+        &title,
         ManagedSlots {
             world,
             access: &ACCESS,

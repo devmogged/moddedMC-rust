@@ -26,6 +26,130 @@ pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 = abi::ProjectileWorldV2 {
     block_impact,
 };
 
+pub static ACTOR_CONTACT: abi::ActorProjectileContactV1 = abi::ActorProjectileContactV1 {
+    size: size_of::<abi::ActorProjectileContactV1>(),
+    block: actor_block_contact,
+    entity: actor_entity_contact,
+};
+
+fn actor_contact_point(
+    projectile: &pumpkin_core::entity::Entity,
+    point: abi::Vec3,
+) -> Option<pumpkin_util::math::vector3::Vector3<f64>> {
+    use pumpkin_util::math::vector3::Vector3;
+    let [x, y, z] = point.0;
+    let pos = projectile.pos.load();
+    ([x, y, z].iter().all(|axis| axis.is_finite())
+        && (x - pos.x).abs() <= 9.0
+        && (y - pos.y).abs() <= 9.0
+        && (z - pos.z).abs() <= 9.0)
+        .then_some(Vector3::new(x, y, z))
+}
+
+unsafe extern "C" fn actor_block_contact(
+    raw: abi::EntityRef,
+    owner: i32,
+    arrow: bool,
+    block: abi::Pos,
+    point: abi::Vec3,
+) -> bool {
+    // SAFETY: the projectile handle is borrowed for this call.
+    let Some(carrier) =
+        (unsafe { crate::content::entity(raw) }).and_then(crate::native_entity::projectile_carrier)
+    else {
+        return false;
+    };
+    let Some(point) = actor_contact_point(&carrier.entity, point) else {
+        return false;
+    };
+    let block = crate::content::block_pos(block);
+    if (f64::from(block.0.x) - point.x).abs() > 1.000_001
+        || (f64::from(block.0.y) - point.y).abs() > 1.000_001
+        || (f64::from(block.0.z) - point.z).abs() > 1.000_001
+    {
+        return false;
+    }
+    let world = carrier.entity.world.load();
+    let owner = world
+        .get_entity_by_id(owner)
+        .map(|entity| entity.get_entity().entity_uuid);
+    carrier.set_projectile_context(owner, arrow);
+    pumpkin_core::entity::projectile::controlled_block_impact_at(carrier, &block, &point)
+}
+
+unsafe extern "C" fn actor_entity_contact(
+    raw: abi::EntityRef,
+    owner: abi::EntityRef,
+    target: abi::EntityRef,
+    point: abi::Vec3,
+    damage: f32,
+    arrow: bool,
+    piercing: bool,
+) -> i32 {
+    use pumpkin_data::damage::DamageType;
+    use std::sync::atomic::Ordering;
+
+    // SAFETY: all entity handles are borrowed for this call.
+    let (Some(carrier), Some(owner), Some(target)) = (
+        (unsafe { crate::content::entity(raw) }).and_then(crate::native_entity::projectile_carrier),
+        unsafe { crate::content::entity(owner) },
+        unsafe { crate::content::entity(target) },
+    ) else {
+        return -1;
+    };
+    let Some(point) = actor_contact_point(&carrier.entity, point) else {
+        return -1;
+    };
+    let world = carrier.entity.world.load();
+    if !damage.is_finite()
+        || damage < 0.0
+        || !Arc::ptr_eq(&world, &owner.get_entity().world.load())
+        || !Arc::ptr_eq(&world, &target.get_entity().world.load())
+        || !target.get_entity().is_alive()
+    {
+        return -1;
+    }
+    let owner_entity = owner.get_entity();
+    carrier.set_projectile_context(Some(owner_entity.entity_uuid), arrow);
+
+    let target_entity = target.get_entity();
+    let fire = arrow
+        && carrier.entity.is_on_fire()
+        && target_entity.entity_type != &pumpkin_data::entity::EntityType::ENDERMAN;
+    let fire_ticks = target_entity.fire_ticks.load(Ordering::Relaxed);
+    if fire {
+        target_entity.set_on_fire_for(5.0);
+    }
+    let damage_type = if arrow {
+        DamageType::ARROW
+    } else {
+        DamageType::MOB_PROJECTILE
+    };
+    let accepted = target.damage_with_context(
+        target,
+        damage,
+        damage_type,
+        Some(point),
+        Some(carrier),
+        Some(owner),
+    );
+    if accepted {
+        if arrow
+            && !piercing
+            && let Some(living) = target.get_living_entity()
+        {
+            living.set_arrow_count(living.get_arrow_count().saturating_add(1));
+        }
+        return 1;
+    }
+    if fire {
+        target_entity
+            .fire_ticks
+            .store(fire_ticks, Ordering::Relaxed);
+    }
+    i32::from(arrow && !target.projectile_receives_side_effects_on_hit(false)) * 2
+}
+
 unsafe extern "C" fn block_impact(raw: abi::EntityRef, block: abi::Pos, point: abi::Vec3) -> bool {
     use pumpkin_core::entity::projectile::controlled_block_impact_at;
     use pumpkin_util::math::vector3::Vector3;
