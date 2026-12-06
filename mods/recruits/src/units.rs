@@ -58,7 +58,15 @@ pub(crate) fn admin_teleport(command: moddedmc_api::Command<'_>, commands: Comma
                     if mob.flags() & ENTITY_ALIVE == 0 {
                         return false;
                     }
-                    mob.set_position(destination);
+                    // Teleport the recruit itself. An attached mount stays behind.
+                    if mob.vehicle().is_some() && (!mob.stop_riding() || mob.vehicle().is_some()) {
+                        return false;
+                    }
+                    if mobs.passengers(mob).is_empty() {
+                        mob.set_position(destination);
+                    } else if !mob.teleport_with_passengers(destination, 0, |_| {}) {
+                        return false;
+                    }
                     if let Some(ai) = MOB_AI.get() {
                         ai.stop(mob);
                     }
@@ -1380,7 +1388,7 @@ pub(crate) fn convert_villager(
     let Some(location) = location else {
         return false;
     };
-    let mut state = Recruit::new(class, location);
+    let mut state = Recruit::new_in_world(class, location, world);
     state.original_villager = Some(source);
     if !state.hire(owner, location) {
         return false;
@@ -1524,7 +1532,7 @@ pub(crate) fn spawn_noble_hire(
     location: [f64; 3],
     group: NobleGroup,
 ) -> bool {
-    let mut state = Recruit::new(class, location);
+    let mut state = Recruit::new_in_world(class, location, world);
     if !state.hire(owner, location) {
         return false;
     }

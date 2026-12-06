@@ -27,7 +27,7 @@ fn control(
     data: &CannonData,
 ) -> Option<Control> {
     let passengers = api.mobs.passengers(hull);
-    let (_, driver) = current_seats(api, world, hull, &passengers)?;
+    let (_, driver) = current_seats(api, world, hull)?;
     if !passengers.contains(&player.id()) || player.vehicle() != Some(hull.id()) {
         return None;
     }

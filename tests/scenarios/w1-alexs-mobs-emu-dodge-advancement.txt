@@ -1,0 +1,39 @@
+# ServerEvents.java:258-278 awards the dodge criterion to the projectile's player owner.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1024.5 105 1023.5
+cmd forceload add 1024 1024
+cmd fill 1024 104 1024 1036 104 1032 minecraft:stone
+await-cmd 15 Test passed && execute if block 1029 104 1025 minecraft:stone
+cmd tick freeze
+cmd alexsmobs emu 1029 105 1025
+await 10 Emu spawned:
+cmd alexsmobs emu 1029 105 1030
+await 10 Emu spawned:
+cmd data merge entity @e[type=minecraft:chicken,x=1029.5,y=105,z=1025.5,distance=..1,limit=1] {Age:0,NoAI:1b,Tags:["emu_dodge_probe"]}
+cmd data merge entity @e[type=minecraft:chicken,x=1029.5,y=105,z=1030.5,distance=..1,limit=1] {Age:0,NoAI:1b,Tags:["emu_dodge_owned_probe"]}
+cmd summon minecraft:arrow 1027.5 105.4 1025.5 {Motion:[3.0d,0.0d,0.0d],NoGravity:1b,damage:2.0d,Tags:["ownerless_emu_arrow"]}
+cmd tick step 1
+wait 0.5
+await-cmd 10 following entity data: [0-9]+L$ && data get entity @e[tag=emu_dodge_probe,limit=1] data."alexsmobs:emu_dodge".Start
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/emu_dodge=false}]
+
+cmd summon minecraft:arrow 1027.5 105.4 1030.5 {Motion:[3.0d,0.0d,0.0d],NoGravity:1b,damage:2.0d,Tags:["player_emu_arrow"]}
+cmd data modify entity @e[tag=player_emu_arrow,limit=1] Owner set from entity tester UUID
+await-cmd 10 following entity data: \[I; && data get entity @e[tag=player_emu_arrow,limit=1] Owner
+cmd tick step 1
+wait 0.5
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/emu_dodge=true}]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/emu_dodge=true}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

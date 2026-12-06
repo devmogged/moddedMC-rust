@@ -1,0 +1,57 @@
+# Carry and place the same magnet. Finite-delay items transfer once, and
+# the never-pickup item stays on the ground through both transfers and restart.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1028.5 180 35
+wait 3
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 106 1031 minecraft:air
+cmd tp tester 1025.5 100 1028.5 180 35
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:advanced_magnet_upgrade
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-close
+wait 0.5
+cmd summon minecraft:item 1027.5 100.25 1025.5 {Item:{id:"minecraft:diamond",count:3},PickupDelay:2000s,NoGravity:1b}
+cmd summon minecraft:item 1026.5 100.25 1025.5 {Item:{id:"minecraft:emerald",count:4},PickupDelay:32767s,NoGravity:1b}
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:4}}]
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 3
+await 5 expect inventory ok slot 0 diamond 3
+bot inventory-close
+wait 0.5
+bot input sneak
+bot place 1025 99 1026 up
+bot input none
+wait 1
+await-cmd 5 ^Test passed && execute if block 1025 100 1026 sophisticatedbackpacks:netherite_backpack_block
+cmd summon minecraft:item 1027.5 100.25 1025.5 {Item:{id:"minecraft:diamond",count:2},PickupDelay:2000s,NoGravity:1b}
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:4}}]
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1028.5 180 35
+wait 3
+bot use 1025 100 1026 south
+wait 1
+bot expect slot 0 minecraft:diamond 5
+await 5 expect inventory ok slot 0 diamond 5
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:4}}]
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
