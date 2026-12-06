@@ -397,27 +397,51 @@ impl RecipeOutput<'_> {
                 insert_matching(std::slice::from_mut(self.cursor), result, matches, max)
             }
             OutputTarget::Inventory => insert_matching(self.inventory, result, matches, max),
-            OutputTarget::Shift { storage_first } => {
-                let mut into_storage = || {
-                    let mut trial = items.to_vec();
-                    storage.insert(&mut trial, result, matches, &max)?;
-                    items.clone_from_slice(&trial);
-                    Some(())
-                };
-                let mut into_inventory = || {
-                    let mut trial = self.inventory.to_vec();
-                    insert_matching(&mut trial, result, matches, max)?;
-                    self.inventory.clone_from_slice(&trial);
-                    Some(())
-                };
-                if storage_first {
-                    into_storage().or_else(into_inventory)
-                } else {
-                    into_inventory().or_else(into_storage)
-                }
-            }
+            OutputTarget::Shift { storage_first } => split_shift_result(
+                storage,
+                items,
+                self.inventory,
+                result,
+                storage_first,
+                matches,
+                max,
+            ),
         }
     }
+}
+
+fn split_shift_result(
+    storage: RecipeStorage,
+    items: &mut [Stack],
+    inventory: &mut [Stack],
+    result: &[u8],
+    storage_first: bool,
+    matches: impl Fn(&[u8], &[u8]) -> bool,
+    max: impl Fn(&[u8]) -> Option<u32>,
+) -> Option<()> {
+    let mut bag = items.to_vec();
+    let mut player = inventory.to_vec();
+    let mut into_bag = |raw: &[u8]| storage.insert_remaining(&mut bag, raw, &matches, &max);
+    let mut into_player = |raw: &[u8]| insert_matching_remaining(&mut player, raw, &matches, &max);
+    let remaining = if storage_first {
+        into_bag(result)?
+    } else {
+        into_player(result)?
+    };
+    if remaining != 0 {
+        let remainder = with_amount(result, remaining)?;
+        let remaining = if storage_first {
+            into_player(&remainder)?
+        } else {
+            into_bag(&remainder)?
+        };
+        if remaining != 0 {
+            return None;
+        }
+    }
+    items.clone_from_slice(&bag);
+    inventory.clone_from_slice(&player);
+    Some(())
 }
 
 impl From<u32> for RecipeStorage {
@@ -446,12 +470,22 @@ impl RecipeStorage {
         matches: impl Fn(&[u8], &[u8]) -> bool,
         max: &impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<()> {
+        (self.insert_remaining(items, raw, matches, max)? == 0).then_some(())
+    }
+
+    fn insert_remaining(
+        self,
+        items: &mut [Stack],
+        raw: &[u8],
+        matches: impl Fn(&[u8], &[u8]) -> bool,
+        max: &impl Fn(&[u8]) -> Option<u32>,
+    ) -> Option<u32> {
         if (self.infinity == 2 && !self.admin) || !storage_allows(raw) {
-            return None;
+            return amount(raw);
         }
         // Occupied infinity slots are immutable seeds. Only an authorized
         // player taking a recipe result may populate a previously empty slot.
-        insert_matching(
+        insert_matching_remaining(
             items,
             raw,
             |a, b| self.infinity == 0 && matches(a, b),
@@ -2434,6 +2468,15 @@ fn insert_matching(
     matches: impl Fn(&[u8], &[u8]) -> bool,
     max: impl Fn(&[u8]) -> Option<u32>,
 ) -> Option<()> {
+    (insert_matching_remaining(slots, raw, matches, max)? == 0).then_some(())
+}
+
+fn insert_matching_remaining(
+    slots: &mut [Stack],
+    raw: &[u8],
+    matches: impl Fn(&[u8], &[u8]) -> bool,
+    max: impl Fn(&[u8]) -> Option<u32>,
+) -> Option<u32> {
     if !safe_stack(raw) {
         return None;
     }
@@ -2455,7 +2498,7 @@ fn insert_matching(
             remaining -= moved;
         }
         if remaining == 0 {
-            return Some(());
+            return Some(0);
         }
     }
     for slot in slots.iter_mut().filter(|slot| slot.is_none()) {
@@ -2463,10 +2506,10 @@ fn insert_matching(
         *slot = Some(with_amount(raw, moved)?);
         remaining -= moved;
         if remaining == 0 {
-            return Some(());
+            return Some(0);
         }
     }
-    None
+    Some(remaining)
 }
 
 /// Exact debit plan plus outputs; apply to a clone, then publish only if every
@@ -3244,6 +3287,44 @@ mod tests {
     fn stack(id: &str, count: u32) -> Vec<u8> {
         with_amount(marker(id).as_deref().unwrap(), count).unwrap()
     }
+    #[test]
+    fn shift_result_spans_both_destinations_or_changes_neither() {
+        let result = stack("minecraft:diamond", 3);
+        let mut bag = [Some(stack("minecraft:diamond", 63))];
+        let mut player = [Some(stack("minecraft:diamond", 62))];
+        let original_bag = bag.clone();
+        let original_player = player.clone();
+        let cannot_fit = stack("minecraft:diamond", 4);
+        assert!(
+            split_shift_result(
+                64.into(),
+                &mut bag,
+                &mut player,
+                &cannot_fit,
+                true,
+                same_item,
+                |_| Some(64)
+            )
+            .is_none()
+        );
+        assert_eq!(bag, original_bag);
+        assert_eq!(player, original_player);
+        assert_eq!(
+            split_shift_result(
+                64.into(),
+                &mut bag,
+                &mut player,
+                &result,
+                false,
+                same_item,
+                |_| Some(64)
+            ),
+            Some(())
+        );
+        assert_eq!(amount(bag[0].as_deref().unwrap()), Some(64));
+        assert_eq!(amount(player[0].as_deref().unwrap()), Some(64));
+    }
+
     #[test]
     fn crafting_grid_persists_and_consumes_only_one_per_slot() {
         let raw = stack("sophisticatedbackpacks:crafting_upgrade", 1);

@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-134 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+135 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -131,6 +131,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
+| [moddedmc:archived_cell_transition](#archived-plain-cell-transition-moddedmcarchived_cell_transition-v1) | v1 | `compare` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
@@ -6921,3 +6922,10 @@ open companion presentation. The server admits valid UTF-8 input against the
 same viewer, opaque presentation token and increasing input sequence as the
 view's slot controls. The submission receives the server's original view
 context and runs outside the native menu lock.
+
+### Archived plain cell transition (`moddedmc:archived_cell_transition` v1)
+
+`multi_entity_cas::compare_archived_cell` commits one exact plain-cell
+transition and archive while fencing an unchanged content block entity.
+It admits a same-state plain cell as a guard. The caller chooses the
+states and owns the resource and gameplay checks.

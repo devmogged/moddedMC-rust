@@ -5402,6 +5402,22 @@ pub struct ContentEntityEdit {
     pub replacement: Str,
 }
 
+pub const ARCHIVED_CELL_TRANSITION: &str = "moddedmc:archived_cell_transition";
+
+#[repr(C)]
+pub struct ArchivedCellTransitionV1 {
+    pub size: usize,
+    /// Compare an unchanged content cell, a plain cell and the caller's saved archive.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellGuard,
+        Pos,
+        u32,
+        u32,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 pub const MULTI_ENTITY_CAS: &str = "moddedmc:multi_entity_cas";
 pub const MAX_MULTI_ENTITY_CAS_PARTICIPANTS: usize = 8;
 

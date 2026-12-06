@@ -67,11 +67,10 @@ pub unsafe extern "C" fn describe(stack: Str, ticks: *mut u32, out: abi::Sink) -
     let remainder = remainder
         .to_nbt()
         .map_or_default(|saved| Nbt::from(saved).write_canonical());
-    // SAFETY: the writable duration and synchronous sink are borrowed for this call.
-    unsafe {
-        ticks.write(duration);
-        (out.put)(out.ctx, 0, Str::new(&remainder))
-    };
+    // SAFETY: the duration is writable during this synchronous call.
+    unsafe { ticks.write(duration) };
+    // SAFETY: the remainder and sink remain valid through the call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&remainder)) };
     true
 }
 

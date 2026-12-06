@@ -1279,20 +1279,27 @@ impl<'a> PlayerPump<'a> {
             return None;
         }
         *store = trial;
-        if let Some(fluid) = edit.schedule
+        edit.publish(self.world);
+        Some(edit.cooldown)
+    }
+}
+
+impl WorldEdit {
+    fn publish(&self, world: World<'_>) {
+        if let Some(fluid) = &self.schedule
             && let Ok(fluids) = fluid_world::require()
         {
-            fluids.schedule_default_tick(self.world, edit.pos, &fluid);
+            fluids.schedule_default_tick(world, self.pos, fluid);
         }
-        if edit.evaporates
+        if self.evaporates
             && let Some(host) = HOST.get()
         {
             host.effects.play_sound(
-                self.world,
+                world,
                 [
-                    f64::from(edit.pos.x),
-                    f64::from(edit.pos.y),
-                    f64::from(edit.pos.z),
+                    f64::from(self.pos.x),
+                    f64::from(self.pos.y),
+                    f64::from(self.pos.z),
                 ],
                 "minecraft:block.fire.extinguish",
                 moddedmc_api::effects::SOUND_BLOCKS,
@@ -1300,8 +1307,40 @@ impl<'a> PlayerPump<'a> {
                 2.6,
             );
         }
-        Some(edit.cooldown)
     }
+}
+
+fn placed_world(
+    world: World<'_>,
+    store: &mut Store,
+    root: u64,
+    routes: &[u64],
+    position: [i32; 3],
+    pump: &Pump,
+) -> Option<u64> {
+    let placement = store.placed.get(&root)?;
+    let (_, tier) = single_bag(&placement.stack)?;
+    let source =
+        placed_transfer::live_carrier_snapshot(world, store, root, tier, placement.position)?;
+    let [x, y, z] = placement.position;
+    let (trial, edit) = world_plan(world, store, routes, position, pump)?;
+    let key = *KEY.get()?;
+    let before = HOST.get()?.transfers.read(world, key)??;
+    if !moddedmc_api::multi_entity_cas::compare_archived_cell(
+        world,
+        (Pos { x, y, z }, &source),
+        (edit.pos, edit.expected, edit.replacement),
+        moddedmc_api::block_output::ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &trial.encode()?,
+        },
+    ) {
+        return None;
+    }
+    *store = trial;
+    edit.publish(world);
+    Some(edit.cooldown)
 }
 
 fn nearby(entity: Entity<'_>, pos: [i32; 3]) -> bool {
@@ -1372,15 +1411,13 @@ fn advanced_tick(
             changed = true;
             HAND_COOLDOWN
         } else {
-            // A placed pump needs an archive/cell transaction with no real
-            // player participant. The current host requires a player.
-            let world_move = if pump.world {
-                carried.and_then(|(entity, tier)| {
-                    PlayerPump::new(world, entity, Some((root, tier)))?
-                        .world(store, &routes, pos, &pump)
-                })
-            } else {
+            let world_move = if !pump.world {
                 None
+            } else if let Some((entity, tier)) = carried {
+                PlayerPump::new(world, entity, Some((root, tier)))
+                    .and_then(|player| player.world(store, &routes, pos, &pump))
+            } else {
+                placed_world(world, store, root, &routes, pos, &pump)
             };
             if let Some(cooldown) = world_move {
                 changed = true;
