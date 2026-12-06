@@ -1,0 +1,46 @@
+# Place an oak track next to Create andesite track and inspect the models on 26.3.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+properties save-player-data=true
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 8 151 7 create:track[shape=zo,turn=false,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[8.5,151,12.5],"yaw":180,"pitch":32}
+cmd item replace entity TestClient hotbar.0 with railways:track_oak
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":8}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Oak Train Track"}
+client close_screen
+client look_at {"pos":[8.5,151,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,9]}
+client-step 5 use {"timeout_ms":30000}
+cmd execute if block 8 151 9 railways:track_oak[shape=zo]
+expect ^Test passed
+cmd setblock 8 151 8 railways:track_oak[shape=zo,turn=false,waterlogged=false]
+tick 20
+client assert_item_displays {"pos":[8,151,7],"model":"create:moddedmc/display/track/0","count":1}
+client assert_item_displays {"pos":[8,151,8],"model":"railways:moddedmc/display/track_oak/0","count":1}
+client assert_item_displays {"pos":[8,151,9],"model":"railways:moddedmc/display/track_oak/0","count":1}
+client screenshot {"name":"oak-and-andesite-rail","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 30 wait_ticks {"ticks":25}
+client camera {"pos":[8.5,151,12.5],"yaw":180,"pitch":30}
+cmd execute if block 8 151 9 railways:track_oak[shape=zo] if block 8 151 7 create:track[shape=zo]
+expect ^Test passed
+client assert_item_displays {"pos":[8,151,9],"model":"railways:moddedmc/display/track_oak/0","count":1}
+client screenshot {"name":"oak-track-reloaded","hide_hud":true}
+client assert_no_render_errors
+stop

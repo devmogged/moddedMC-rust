@@ -2345,6 +2345,21 @@ unsafe extern "C" fn pre_use_on_block(
     unsafe { dispatch_use(PRE_USE.get(), world, player, stack, context) }
 }
 
+/// Dispatch an unchanged interaction borrowed from another mod's synchronous callback.
+///
+/// # Safety
+/// All handles and the context must come from the current host item use callback.
+pub unsafe fn dispatch_borrowed_use(
+    callback: Use,
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    context: *const abi::UseOnBlock,
+) -> i32 {
+    // SAFETY: the caller supplies live host handles and a borrowed context.
+    unsafe { dispatch_use(Some(&callback), world, player, stack, context) }
+}
+
 unsafe fn dispatch_use(
     callback: Option<&Use>,
     world: abi::WorldRef,
@@ -2390,6 +2405,32 @@ unsafe fn dispatch_use(
 }
 
 impl UseOnBlock<'_> {
+    pub(crate) fn forward(&mut self, callback: abi::UseOnBlockFn) -> UseResult {
+        let context = abi::UseOnBlock {
+            item: self.item.into(),
+            position: self.position,
+            face: self.face,
+            hit: self.hit,
+            sneaking: self.sneaking,
+            creative: self.creative,
+        };
+        // SAFETY: the service borrows this live context and its handles for the call.
+        match unsafe {
+            callback(
+                self.world.as_raw(),
+                self.raw_player,
+                self.stack.raw(),
+                &raw const context,
+            )
+        } {
+            abi::USE_PASS => UseResult::Pass,
+            abi::USE_SUCCESS => UseResult::Success,
+            abi::USE_CONSUME => UseResult::Consume,
+            abi::USE_SKIP_BLOCK_USE => UseResult::SkipBlockUse,
+            _ => UseResult::Fail,
+        }
+    }
+
     /// Show a status message to this player. Older hosts omit the message.
     pub fn action_bar(&self, text: &str) {
         action_bar(self.api, self.raw_player, text);

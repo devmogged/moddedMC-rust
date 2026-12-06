@@ -3370,3 +3370,13 @@ Invalid state IDs fall through. Empty dimension and biome filters match all.
 The first valid rule in ascending registration-ID order wins. Surface rules
 apply to fresh generation and use the engine's native block placement and
 block-entity initialization.
+
+
+### Create standard tracks (`create:tracks` v1)
+
+The Create add-on service registers one standard-gauge track's block, item and
+track states in the caller's registrar. The material ID identifies track
+segments in the saved graph. The provider owns placement, graph reconciliation
+and persisted curves. The caller forwards its content events from the world
+tick and the held track's use callback. All registrar, world, event and item-use
+borrows end at the return of the synchronous call.
