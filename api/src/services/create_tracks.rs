@@ -45,6 +45,9 @@ pub struct Table {
     /// The current graph aspect at a loaded signal block. Zero means invalid or absent.
     pub signal_aspect: unsafe extern "C" fn(abi::WorldRef, crate::Pos) -> u8,
     pub declare_liquid_fuel: unsafe extern "C" fn(abi::Str, u32, bool, FuelTicks) -> bool,
+    /// Return schedules held by the operator. A null recipient drops them at the operator.
+    pub return_operator_schedules:
+        unsafe extern "C" fn(abi::WorldRef, abi::EntityRef, *const [u8; 16]) -> bool,
 }
 
 /// Returns the running time of one measure of the borrowed fluid ID.
@@ -101,6 +104,46 @@ pub enum Gauge {
 }
 
 impl Tracks {
+    /// Queue delivery after the empty-hand interaction releases the player's borrowed hand.
+    pub fn collect_operator_schedules(
+        self,
+        world: World<'_>,
+        operator: crate::entities::Entity<'_>,
+        recipient: [u8; 16],
+    ) -> bool {
+        self.return_operator_schedules(world, operator, Some(&recipient))
+    }
+
+    pub fn drop_operator_schedules(
+        self,
+        world: World<'_>,
+        operator: crate::entities::Entity<'_>,
+    ) -> bool {
+        self.return_operator_schedules(world, operator, None)
+    }
+
+    fn return_operator_schedules(
+        self,
+        world: World<'_>,
+        operator: crate::entities::Entity<'_>,
+        recipient: Option<&[u8; 16]>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(Table, return_operator_schedules))
+        else {
+            return false;
+        };
+        // SAFETY: the checked member borrows the world, operator and optional UUID for the call.
+        unsafe {
+            ((&raw const (*api).return_operator_schedules).read())(
+                world.raw(),
+                operator.raw(),
+                recipient.map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+
     pub fn require_bogey_sizes(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(Table, add_bogey_sizes))

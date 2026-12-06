@@ -60,6 +60,12 @@ pub(super) struct Stations {
     last_train_id: i32,
     #[serde(rename = "Mail", default, skip_serializing_if = "Vec::is_empty")]
     mail: Vec<crate::logistics_port::OfflineMail>,
+    #[serde(
+        rename = "OperatorSchedules",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub(super) operator_schedules: Vec<super::operator_schedules::HeldSchedule>,
 }
 
 impl Stations {
@@ -377,6 +383,10 @@ fn transfer_offline_mail(world: World<'_>, train: &mut Train, station: Pos) {
     }
 }
 
+pub(super) fn schedule_save() -> Option<(SavedData, Key)> {
+    SAVE.get().copied()
+}
+
 fn write(world: World<'_>, stations: &Stations) -> bool {
     let (Some(&(save, key)), Ok(bytes)) = (SAVE.get(), fastnbt::to_bytes(stations)) else {
         return false;
@@ -656,13 +666,17 @@ pub(super) fn dispatch_train(
                 && train.operator == Some(request.operator.map(u8::cast_signed))
                 && train.station.dimension == dimension
         })?;
-        if train
+        let held = match train
             .schedule
             .as_ref()
-            .is_some_and(|schedule| !schedule.automatic)
+            .filter(|schedule| !schedule.automatic)
         {
-            return None;
-        }
+            Some(schedule) => Some(super::operator_schedules::HeldSchedule::new(
+                request.operator,
+                schedule.item_stack()?,
+            )),
+            None => None,
+        };
         let origin = train.dock().unwrap_or(&train.station).clone();
         let flag = flag_site.map(|(position, _)| schedule::WhistleFlag {
             position: coords(position),
@@ -674,7 +688,13 @@ pub(super) fn dispatch_train(
             schedule::replace_flag(world, position, air, request.flag_state).then_some(())?;
         }
         let mut previous = train.schedule.replace(next);
-        if !write(world, &data) {
+        let saved = if let Some(held) = held {
+            data.operator_schedules.push(held);
+            super::operator_schedules::save_dispatch(world, &data)
+        } else {
+            write(world, &data)
+        };
+        if !saved {
             if let Some((position, air)) = flag_site {
                 schedule::replace_flag(world, position, request.flag_state, air);
             }
@@ -685,6 +705,21 @@ pub(super) fn dispatch_train(
         }
         kinetics.train_runtime.refresh(world);
         Some(())
+    })
+}
+
+pub(super) fn return_operator_schedules(
+    world: World<'_>,
+    operator: moddedmc_api::entities::Entity<'_>,
+    recipient: Option<[u8; 16]>,
+) -> bool {
+    crate::with_world(world, |kinetics| {
+        super::operator_schedules::return_held(
+            world,
+            operator,
+            recipient,
+            &mut kinetics.train_runtime.schedule_claims,
+        )
     })
 }
 
@@ -822,16 +857,9 @@ fn use_assembly(
         if let Some(schedule) = data.trains[index].schedule.take()
             && !schedule.automatic
         {
-            let bytes = schedule
-                .item_data()
+            let stack = schedule
+                .item_stack()
                 .ok_or("Could not encode the Train Schedule")?;
-            let stack = fastnbt::nbt!({
-                "id": schedule::ID,
-                "count": 1i32,
-                "components": { "minecraft:custom_data": { "moddedmc:data": fastnbt::ByteArray::new(bytes.into_iter().map(|byte| byte as i8).collect()) } }
-            });
-            let stack =
-                fastnbt::to_bytes(&stack).map_err(|_| "Could not encode the Train Schedule")?;
             if !write(world, &data) {
                 return Err("Could not save the train");
             }
@@ -1063,6 +1091,7 @@ pub(crate) fn tick(
     time: u64,
     trains: &mut TrainRuntime,
 ) -> bool {
+    super::operator_schedules::tick(world, &mut trains.schedule_claims);
     sync_mail(world, events, time);
     let moved = trains.tick(world, content, time, events);
     let pending = &mut trains.pending_station_removals;

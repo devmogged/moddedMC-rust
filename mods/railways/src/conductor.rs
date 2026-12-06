@@ -88,6 +88,9 @@ pub(super) fn register(
         "minecraft:block.netherite_block.break",
         "",
     )?;
+    mobs::require()
+        .map_err(missing)?
+        .on_death(registry, KIND, drop_schedules)?;
     interaction.on_use_mob(registry, KIND, use_mob)
 }
 
@@ -196,8 +199,11 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
 }
 
 fn use_mob(context: &mut UseMob<'_>) -> UseResult {
-    let (Some(mob), Some(raw_item)) = (context.mob, context.stack.read()) else {
+    let Some(mob) = context.mob else {
         return UseResult::Pass;
+    };
+    let Some(raw_item) = context.stack.read() else {
+        return collect_schedules(context, mob);
     };
     let Ok(item) = fastnbt::from_bytes::<ItemId>(&raw_item) else {
         return UseResult::Pass;
@@ -227,4 +233,23 @@ fn use_mob(context: &mut UseMob<'_>) -> UseResult {
         context.stack.shrink(1);
     }
     UseResult::Success
+}
+
+fn collect_schedules(context: &UseMob<'_>, conductor: Entity<'_>) -> UseResult {
+    let recipient = context
+        .player
+        .and_then(|player| mobs::require().ok()?.uuid(player));
+    if let (Some(tracks), Some(recipient)) = (super::TRACKS.get(), recipient)
+        && tracks.collect_operator_schedules(context.world, conductor, recipient)
+    {
+        UseResult::Success
+    } else {
+        UseResult::Pass
+    }
+}
+
+fn drop_schedules(world: World<'_>, conductor: Entity<'_>) {
+    if let Some(tracks) = super::TRACKS.get() {
+        tracks.drop_operator_schedules(world, conductor);
+    }
 }

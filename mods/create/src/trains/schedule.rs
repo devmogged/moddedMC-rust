@@ -297,7 +297,18 @@ impl Schedule {
             .flatten()
     }
 
-    pub(super) fn item_data(&self) -> Option<Vec<u8>> {
+    pub(super) fn item_stack(&self) -> Option<Vec<u8>> {
+        let data =
+            fastnbt::ByteArray::new(self.item_data()?.into_iter().map(u8::cast_signed).collect());
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": ID,
+            "count": 1i32,
+            "components": { "minecraft:custom_data": { "moddedmc:data": data } }
+        }))
+        .ok()
+    }
+
+    fn item_data(&self) -> Option<Vec<u8>> {
         if let Some(condition) = &self.condition {
             return ItemData::for_condition(
                 self.mail.as_ref().map(|mail| mail.program.clone()),
