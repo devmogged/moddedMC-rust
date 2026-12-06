@@ -1,0 +1,84 @@
+# A valid duplicate capsule cannot restore a villager whose UUID is saved in
+# an unloaded chunk after a clean restart. Use the stock client and real mod.
+mods target\mods\easy-villagers.mmc
+start
+await 15 moddedmc: loaded easy-villagers
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 4096 4096
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute in minecraft:overworld if loaded 4101 300 4101 if loaded 1029 300 1029
+cmd fill 4096 299 4096 4108 299 4108 minecraft:stone
+cmd fill 4096 300 4096 4108 304 4108 minecraft:air
+cmd fill 1024 299 1024 1034 299 1034 minecraft:stone
+cmd fill 1024 300 1024 1034 304 1034 minecraft:air
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 4099.5 300 4100.5
+wait 2
+
+# First release the exact legacy capsule from capture-uuid-passenger-safety
+# successfully. This proves the bytes and the interaction are valid.
+cmd item replace entity alice hotbar.0 with easy_villagers:villager[minecraft:custom_data={easy_villagers:{version:1,mob:[B;10b,0b,0b,8b,0b,2b,105b,100b,0b,18b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,118b,105b,108b,108b,97b,103b,101b,114b,11b,0b,4b,85b,85b,73b,68b,0b,0b,0b,4b,0b,0b,0b,81b,0b,0b,0b,82b,0b,0b,0b,83b,0b,0b,0b,84b,1b,0b,4b,78b,111b,65b,73b,1b,3b,0b,3b,65b,103b,101b,0b,0b,0b,0b,3b,0b,2b,88b,112b,0b,0b,0b,-112b,10b,0b,12b,86b,105b,108b,108b,97b,103b,101b,114b,68b,97b,116b,97b,8b,0b,4b,116b,121b,112b,101b,0b,16b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,108b,97b,105b,110b,115b,8b,0b,10b,112b,114b,111b,102b,101b,115b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,108b,105b,98b,114b,97b,114b,105b,97b,110b,3b,0b,5b,108b,101b,118b,101b,108b,0b,0b,0b,4b,0b,0b]}},minecraft:max_stack_size=1]
+await 10 Replaced a slot on alice
+bot hotbar 0
+bot use 4101 299 4101 up
+await-cmd 10 following entity data: \[I; 81, 82, 83, 84\]$ && execute positioned 4101.5 300 4101.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] UUID
+await-cmd 10 No items were found on player alice && clear alice easy_villagers:villager 0
+# Mark the original independently of the capsule, which has no such tag.
+cmd tag @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,nbt={UUID:[I;81,82,83,84]},limit=1] add ev_dormant_original
+await-cmd 10 following entity data: 144$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] Xp
+await-cmd 10 following entity data: 4$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] VillagerData.level
+await-cmd 10 following entity data: "minecraft:librarian"$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] VillagerData.profession
+await-cmd 10 following entity data: "minecraft:plains"$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] VillagerData.type
+await-cmd 10 following entity data: 1b$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] NoAI
+cmd save-all flush
+await 30 Saved the game
+cmd tp alice 1027.5 300 1028.5
+wait 2
+cmd forceload remove 4096 4096
+await-cmd 60 ^Test passed$ && execute in minecraft:overworld if loaded 1029 300 1029 unless loaded 4101 300 4101
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+# Only the release area has a player or a force-load after the cold start.
+start
+await 15 moddedmc: loaded easy-villagers
+cmd forceload add 1024 1024
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1027.5 300 1028.5
+wait 2
+await-cmd 60 ^Test passed$ && execute in minecraft:overworld if loaded 1029 300 1029 if block 1029 299 1029 minecraft:stone if block 1029 300 1029 minecraft:air unless loaded 4101 300 4101 unless entity @e[type=minecraft:villager,nbt={UUID:[I;81,82,83,84]}]
+
+# Inject the byte-identical duplicate and require the dormant-specific
+# action-bar reply, not a damaged capsule, a live collision or generic failure.
+cmd item replace entity alice hotbar.0 with easy_villagers:villager[minecraft:custom_data={easy_villagers:{version:1,mob:[B;10b,0b,0b,8b,0b,2b,105b,100b,0b,18b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,118b,105b,108b,108b,97b,103b,101b,114b,11b,0b,4b,85b,85b,73b,68b,0b,0b,0b,4b,0b,0b,0b,81b,0b,0b,0b,82b,0b,0b,0b,83b,0b,0b,0b,84b,1b,0b,4b,78b,111b,65b,73b,1b,3b,0b,3b,65b,103b,101b,0b,0b,0b,0b,3b,0b,2b,88b,112b,0b,0b,0b,-112b,10b,0b,12b,86b,105b,108b,108b,97b,103b,101b,114b,68b,97b,116b,97b,8b,0b,4b,116b,121b,112b,101b,0b,16b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,108b,97b,105b,110b,115b,8b,0b,10b,112b,114b,111b,102b,101b,115b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,108b,105b,98b,114b,97b,114b,105b,97b,110b,3b,0b,5b,108b,101b,118b,101b,108b,0b,0b,0b,4b,0b,0b]}},minecraft:max_stack_size=1]
+await 10 Replaced a slot on alice
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+bot hotbar 0
+bot use 1029 299 1029 up
+await 10 ^\[bot\] chat: .*A villager with this UUID is saved in an unloaded chunk
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+await-cmd 10 following entity data: "easy_villagers:villager"$ && data get entity alice Inventory[{Slot:0b}].id
+await-cmd 10 following entity data: 1$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data".easy_villagers.version
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=alice,nbt={Inventory:[{Slot:0b,components:{"minecraft:custom_data":{easy_villagers:{mob:[B;10b,0b,0b,8b,0b,2b,105b,100b,0b,18b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,118b,105b,108b,108b,97b,103b,101b,114b,11b,0b,4b,85b,85b,73b,68b,0b,0b,0b,4b,0b,0b,0b,81b,0b,0b,0b,82b,0b,0b,0b,83b,0b,0b,0b,84b,1b,0b,4b,78b,111b,65b,73b,1b,3b,0b,3b,65b,103b,101b,0b,0b,0b,0b,3b,0b,2b,88b,112b,0b,0b,0b,-112b,10b,0b,12b,86b,105b,108b,108b,97b,103b,101b,114b,68b,97b,116b,97b,8b,0b,4b,116b,121b,112b,101b,0b,16b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,108b,97b,105b,110b,115b,8b,0b,10b,112b,114b,111b,102b,101b,115b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,108b,105b,98b,114b,97b,114b,105b,97b,110b,3b,0b,5b,108b,101b,118b,101b,108b,0b,0b,0b,4b,0b,0b]}}}}]}]
+await-cmd 10 following entity data: 1$ && data get entity alice Inventory[{Slot:0b}].count
+await-cmd 10 ^Test passed$ && execute in minecraft:overworld if loaded 1029 300 1029 unless loaded 4101 300 4101 unless entity @e[type=minecraft:villager,x=1029.5,y=300,z=1029.5,distance=..1]
+
+# Reload the original chunk explicitly. Require one UUID and the marked
+# original at its saved position with its librarian data still intact.
+cmd forceload add 4096 4096
+await-cmd 60 following entity data: \[I; 81, 82, 83, 84\]$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] UUID
+await-cmd 10 following entity data: 144$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] Xp
+await-cmd 10 following entity data: 4$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] VillagerData.level
+await-cmd 10 following entity data: "minecraft:librarian"$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] VillagerData.profession
+await-cmd 10 following entity data: "minecraft:plains"$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] VillagerData.type
+await-cmd 10 following entity data: 1b$ && data get entity @e[type=minecraft:villager,x=4101.5,y=300,z=4101.5,distance=..1,tag=ev_dormant_original,nbt={UUID:[I;81,82,83,84]},limit=1] NoAI
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={UUID:[I;81,82,83,84]}]
+bot quit
+reject (?i)panic|panicked|\[bot\] error:
+stop
