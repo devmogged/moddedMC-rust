@@ -563,6 +563,8 @@ On `7d4b7a5d2` with engine `eb6fb39d3` and package SHA-256 `1db533f4d73a34c1a742
 
 With engine `eb6fb39d3` and package SHA-256 `535cd8a95c48c4ea81983147288fb94b99b400af5203392d2c5981a6af49cc4e`, the wild crow switched to native no-gravity flight above a pool and later landed. The native loom applied a red Bear layer, returned the reusable pattern and preserved the custom banner through restart.
 
+On `069aafd77` with engine `fe2477ec2` and package SHA-256 `5a6a8ade98a4dcf5d36924f8b15de971a4aa2e6b7a9f02100399d96679dce2b9`, the rattlesnake played a stone step while approaching a native rabbit. All eleven tagged Bone Serpent segments crossed to the Nether after their head. An aquatic Mimic Octopus saved a scored escape destination for the zombie that attacked it.
+
 ### Managed animal inventories
 
 The Kangaroo Pouch and Elephant Chest now advertise their managed slot layouts to the companion. The host commits ordinary container clicks through the existing animal inventory callbacks. Client acceptance should cover opening each inventory, shift-moving a stack in each direction and reopening after the animal leaves tracking range. The Transmutation Table's three native-backed choices and level and item settlement passed the restart scenario. The original inventory screen remains open.

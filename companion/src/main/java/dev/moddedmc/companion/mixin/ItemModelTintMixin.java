@@ -20,7 +20,7 @@ abstract class ItemModelTintMixin {
             "Lnet/minecraft/client/color/item/ItemTintSource;calculate(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/client/multiplayer/ClientLevel;Lnet/minecraft/world/entity/LivingEntity;)I"))
     private int moddedmc$itemTint(ItemTintSource source, ItemStack stack, ClientLevel level,
             LivingEntity wearer, Operation<Integer> original, @Local IntList tintLayers) {
-        Integer color = Companion.itemModelTint(stack, tintLayers.size());
+        Integer color = Companion.itemModelTint(stack, tintLayers.size(), level);
         return color == null ? original.call(source, stack, level, wearer) : color;
     }
 }

@@ -32,13 +32,20 @@ pub const CARRIER: &Block = &Block::WAXED_OXIDIZED_COPPER_TRAPDOOR;
 const STOCK_CARRIER: &Block = &Block::OXIDIZED_COPPER_TRAPDOOR;
 
 pub fn has_trapdoor_shape(states: &[RegisteredState]) -> bool {
+    let Some(first) = states.first() else {
+        return false;
+    };
+    let template = first.physical.id.to_block();
+    if template != &Block::IRON_TRAPDOOR && template != &Block::OAK_TRAPDOOR {
+        return false;
+    }
     let windowed = states
         .first()
         .is_some_and(|state| state.properties.contains_key("windowed"));
-    states.len() == Block::IRON_TRAPDOOR.states.len() * if windowed { 2 } else { 1 }
+    states.len() == template.states.len() * if windowed { 2 } else { 1 }
         && states.iter().all(|state| {
             let physical = state.physical.id;
-            physical.to_block() == &Block::IRON_TRAPDOOR
+            physical.to_block() == template
                 && state.shape.is_empty()
                 && state.properties.len() == if windowed { 6 } else { 5 }
                 && (!windowed
@@ -211,10 +218,13 @@ fn schedule_water(world: &World, pos: &BlockPos) {
 }
 
 fn play_toggle(world: &World, pos: &BlockPos, open: bool, source_entity: Option<&dyn EntityBase>) {
-    let (sound, event) = if open {
-        (Sound::BlockIronTrapdoorOpen, GameEvent::BlockOpen)
-    } else {
-        (Sound::BlockIronTrapdoorClose, GameEvent::BlockClose)
+    let wooden = content::state(world.get_block_state_id(pos).as_u32())
+        .is_some_and(|entry| entry.physical_state.to_block() == &Block::OAK_TRAPDOOR);
+    let (sound, event) = match (wooden, open) {
+        (true, true) => (Sound::BlockWoodenTrapdoorOpen, GameEvent::BlockOpen),
+        (true, false) => (Sound::BlockWoodenTrapdoorClose, GameEvent::BlockClose),
+        (false, true) => (Sound::BlockIronTrapdoorOpen, GameEvent::BlockOpen),
+        (false, false) => (Sound::BlockIronTrapdoorClose, GameEvent::BlockClose),
     };
     let pitch = Xoroshiro::from_seed(get_seed()).next_f32() * 0.1 + 0.9;
     let center = pos.to_centered_f64();

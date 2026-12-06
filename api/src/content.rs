@@ -1958,6 +1958,33 @@ impl Content {
         })
     }
 
+    /// Require resource-pack multipart models.
+    pub fn require_multipart_model(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_multipart_model))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_multipart_model",
+                version: 1,
+            })
+    }
+
+    /// Draw the resource pack's multipart blockstate on one native display per cell.
+    pub fn set_multipart_model(
+        self,
+        reg: &mut Registry<'_>,
+        block: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_multipart_model))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table length covers this operation and the registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_multipart_model).read())(reg.reg, s(block))
+        })
+    }
+
     /// Require native axe stripping bindings.
     pub fn require_axe_stripping(self) -> Result<(), InterfaceUnavailable> {
         self.0

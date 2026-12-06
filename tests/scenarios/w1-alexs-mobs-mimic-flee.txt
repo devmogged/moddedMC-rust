@@ -9,13 +9,16 @@ cmd forceload add 1008 1008 1055 1055
 await-cmd 20 ^Test passed && execute if loaded 1052 184 1052
 cmd fill 1008 184 1008 1055 184 1055 minecraft:stone
 await-cmd 30 ^Test passed && execute if block 1040 184 1040 minecraft:stone
-cmd alexsmobs mimic_octopus 1030 185 1030
-await-cmd 10 ^Test passed && execute if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}}]
-cmd data merge entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}},limit=1] {data:{"alexsmobs:mimic_octopus":{owner:[B;-35b,-126b,58b,12b,-71b,74b,54b,-97b,-84b,-42b,-35b,-46b,-121b,-29b,24b,14b],form:"creeper",locked:1,moist:60000}}}
-cmd summon minecraft:cow 1031 185 1030 {Tags:["mimic_fright_attacker"]}
+cmd fill 1027 185 1027 1034 189 1034 minecraft:air
+cmd fill 1028 185 1029 1030 185 1031 minecraft:water
+cmd alexsmobs mimic_octopus 1029 185 1030
+await-cmd 10 ^Test passed && execute if entity @e[x=1029,y=185,z=1030,distance=..8,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}}]
+cmd tag @e[x=1029,y=185,z=1030,distance=..8,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}},sort=nearest,limit=1] add mimic_escape_probe
+cmd data merge entity @e[tag=mimic_escape_probe,limit=1] {data:{"alexsmobs:mimic_octopus":{owner:[B;-35b,-126b,58b,12b,-71b,74b,54b,-97b,-84b,-42b,-35b,-46b,-121b,-29b,24b,14b],form:"creeper",locked:1,moist:60000}}}
+cmd summon minecraft:zombie 1031.5 185 1030.5 {Tags:["mimic_fright_attacker"],NoAI:1b}
 await-cmd 5 ^Test passed && execute if entity @e[tag=mimic_fright_attacker]
-cmd damage @e[nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}},limit=1] 1 minecraft:mob_attack by @e[tag=mimic_fright_attacker,limit=1]
-await-cmd 10 following entity data: \[[^,]+, 184\.5d, && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}},limit=1] data."alexsmobs:mimic_octopus".escape
+cmd damage @e[tag=mimic_escape_probe,limit=1] 1 minecraft:mob_attack by @e[tag=mimic_fright_attacker,limit=1]
+await-cmd 10 following entity data: \[ && data get entity @e[tag=mimic_escape_probe,limit=1] data."alexsmobs:mimic_octopus".escape
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

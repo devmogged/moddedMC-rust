@@ -25,18 +25,37 @@ await-cmd 10 No items were found && clear tester minecraft:oak_planks 0
 cmd item replace entity tester hotbar.0 with minecraft:red_dye
 bot use 1025 100 1025 north
 await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Color:14} if data entity tester Inventory[{Slot:0b,id:"minecraft:red_dye",count:1}]
-cmd item replace entity tester hotbar.0 with minecraft:oak_slab
+cmd item replace entity tester hotbar.0 with minecraft:oak_slab 2
 bot use 1027 100 1025 north
 await-cmd 10 following block data: "minecraft:oak_slab"$ && data get block 1027 100 1025 RailwaysCasing
 await-cmd 10 ^Test passed$ && execute if block 1027 100 1024 railways:casing_collision
 await-cmd 10 ^Test passed$ && execute if block 1027 100 1026 railways:casing_collision[waterlogged=true]
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 {RailwaysAlternateCasing:1b} if data entity tester Inventory[{Slot:0b,id:"minecraft:oak_slab",count:1}]
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1024 minecraft:air if block 1027 100 1026 minecraft:water
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1026 railways:casing_collision[waterlogged=true]
+cmd item replace entity tester hotbar.0 with minecraft:stone_slab 2
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 {RailwaysCasing:"minecraft:stone_slab"} if data entity tester Inventory[{Slot:0b,id:"minecraft:stone_slab",count:1},{id:"minecraft:oak_slab",count:1}]
 bot quit
 stop
 
 start
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
 await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Material:{Name:"minecraft:oak_planks"},Color:14} if block 1027 100 1026 railways:casing_collision[waterlogged=true]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot hotbar 0
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute unless data block 1027 100 1025 RailwaysCasing if data entity tester Inventory[{id:"minecraft:stone_slab",count:1}]
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1024 minecraft:air if block 1027 100 1026 minecraft:water
+cmd item replace entity tester hotbar.0 with minecraft:oak_slab
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1026 railways:casing_collision[waterlogged=true]
 cmd setblock 1027 100 1025 minecraft:air
 await-cmd 10 ^Test passed$ && execute if block 1027 100 1024 minecraft:air if block 1027 100 1026 minecraft:water
 reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
 stop

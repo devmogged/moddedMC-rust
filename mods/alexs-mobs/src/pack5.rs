@@ -1887,6 +1887,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
         Some(super::jerboa::JERBOA) => super::jerboa::tick(world, mob),
         Some(ANACONDA) => {
+            super::worm_parts::ensure_anaconda(world, mob);
             let passive = counter(mob, PASSIVE);
             if passive > 0 {
                 set_counter(mob, PASSIVE, passive - 1);
@@ -1957,7 +1958,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::pack6a::ENDERGRADE) => super::pack6a::endergrade_tick(world, mob),
         Some(super::flying_fish::KIND) => super::flying_fish::tick(world, mob),
         Some(super::void_worm::KIND) => super::void_worm::tick(world, mob),
-        Some(super::worm_parts::VOID | super::worm_parts::BONE) => {
+        Some(super::worm_parts::VOID | super::worm_parts::BONE | super::worm_parts::ANACONDA) => {
             super::worm_parts::tick(world, mob)
         }
         Some(SERPENT) => super::bone_serpent::tick(world, mob),
@@ -2031,7 +2032,9 @@ pub(super) fn lifecycle_travel(
         super::farseer::KIND => super::farseer::travel(mob),
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
         super::maned_wolf::KIND => super::maned_wolf::travel(mob),
-        super::worm_parts::VOID | super::worm_parts::BONE => Some([0.; 3]),
+        super::worm_parts::VOID | super::worm_parts::BONE | super::worm_parts::ANACONDA => {
+            Some([0.; 3])
+        }
         ANACONDA
             if mobs
                 .state(mob)

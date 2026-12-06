@@ -1176,7 +1176,9 @@ fn hurt_veto(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bo
         Some(flying_fish::KIND) => damage != "minecraft:fall",
         Some(flutter::KIND) => flutter::hurt_allowed(damage),
         Some(void_worm::KIND) => void_worm::hurt_allowed(damage),
-        Some(worm_parts::VOID | worm_parts::BONE) => worm_parts::hurt(world, mob, damage, amount),
+        Some(worm_parts::VOID | worm_parts::BONE | worm_parts::ANACONDA) => {
+            worm_parts::hurt(world, mob, damage, amount)
+        }
         Some(stradpole::KIND) => stradpole::hurt_allowed(damage),
         Some(straddler::KIND) => straddler::hurt_allowed(world, mob, damage),
         Some(laviathan::KIND) => laviathan::hurt_allowed(damage),

@@ -432,12 +432,33 @@
     "quark:raw_copper_bricks_wall",
     "quark:raw_gold_bricks_wall",
     "quark:raw_iron_bricks_wall",
-    { "id": "quark:crafter", "required": false },
-    { "id": "quark:lootr_nether_brick_chest", "required": false },
-    { "id": "quark:lootr_purpur_chest", "required": false },
-    { "id": "quark:lootr_prismarine_chest", "required": false },
-    { "id": "quark:trapped_lootr_nether_brick_chest", "required": false },
-    { "id": "quark:trapped_lootr_purpur_chest", "required": false },
-    { "id": "quark:trapped_lootr_prismarine_chest", "required": false }
+    {
+      "id": "quark:crafter",
+      "required": false
+    },
+    {
+      "id": "quark:lootr_nether_brick_chest",
+      "required": false
+    },
+    {
+      "id": "quark:lootr_purpur_chest",
+      "required": false
+    },
+    {
+      "id": "quark:lootr_prismarine_chest",
+      "required": false
+    },
+    {
+      "id": "quark:trapped_lootr_nether_brick_chest",
+      "required": false
+    },
+    {
+      "id": "quark:trapped_lootr_purpur_chest",
+      "required": false
+    },
+    {
+      "id": "quark:trapped_lootr_prismarine_chest",
+      "required": false
+    }
   ]
 }

@@ -635,7 +635,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             mob.hurt("minecraft:dry_out", 1.);
         }
     }
-    if mob.age().is_some_and(|age| age % 40 == 0) {
+    if mob.age().is_some_and(|age| age > 0 && age % 40 == 0) {
         mobs.heal(mob, 2.);
     }
     if !no_ai && s.camo == 0 && random(300) == 0 {
