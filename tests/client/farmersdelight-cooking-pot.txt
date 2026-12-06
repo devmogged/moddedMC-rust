@@ -23,9 +23,16 @@ cmd item replace entity TestClient hotbar.2 with minecraft:bowl
 client-step 10 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Cooking Pot"}
-client-step 4 slot_click {"slot":37,"button":0,"mode":"quick_move"}
-client-step 4 slot_click {"slot":38,"button":0,"mode":"quick_move"}
-client-step 140 wait_ticks {"ticks":120}
+client screenshot {"name":"cooking-pot-empty-bowl-slot"}
+client-step 4 slot_click {"slot":46,"button":0,"mode":"quick_move"}
+client-step 4 slot_click {"slot":47,"button":0,"mode":"quick_move"}
+client-step 32 wait_ticks {"ticks":30}
+client screenshot {"name":"cooking-pot-heated-progress"}
+cmd setblock 0 100 0 minecraft:smooth_stone
+client-step 8 wait_ticks {"ticks":6}
+client screenshot {"name":"cooking-pot-unheated"}
+cmd setblock 0 100 0 minecraft:magma_block
+client-step 140 wait_ticks {"ticks":120,"timeout_ms":45000}
 client read_screen
 client assert_result {"pointer":"/slots/8/count","equals":1}
 cmd data get block 0 101 0 Inventory.Items[{Slot:8L}].id

@@ -3,6 +3,7 @@ use super::{
     curve,
     graph::TrackNodeLocation,
     reconcile::{ReconcileError, graph_touches_change, rebuild, reconcile},
+    runtime,
     save::RailwayData,
     visual,
     world_graph::{RailCell, RailWorld},
@@ -113,11 +114,15 @@ fn rail_cell(world: World<'_>, content: Content, pos: Pos) -> RailCell {
     let Some((shape, turn)) = super::runtime::track_state(content, state[0]) else {
         return RailCell::Other;
     };
+    let Some(track) = runtime::state_track(content, state[0]) else {
+        return RailCell::Other;
+    };
+    let material = runtime::material(content, track);
     if !turn {
-        return RailCell::Rail(shape, Vec::new());
+        return RailCell::Rail(shape, material, Vec::new());
     }
     match checked_curves(world, content, pos) {
-        Some((_, curves, false)) => RailCell::Rail(shape, curves),
+        Some((_, curves, false)) => RailCell::Rail(shape, material, curves),
         Some((_, _, true)) => RailCell::Unloaded,
         None => RailCell::Unsupported,
     }
@@ -210,6 +215,28 @@ impl RailUpdates {
             });
     }
 
+    pub(super) fn observe(&mut self, world: World<'_>, content: Content, events: &[ContentEvent]) {
+        for event in events {
+            match event.reason {
+                content::UNLOADED => self.clear_display(world, event.position),
+                content::LOADED if runtime::state_track(content, event.state).is_some() => {
+                    self.enqueue(event.position, true);
+                    self.retry_at = 0;
+                }
+                content::STATE_CHANGED | content::MOVED_STATE_CHANGED => {
+                    let signature = |state| {
+                        runtime::track_state(content, state)
+                            .zip(runtime::state_track(content, state))
+                    };
+                    if signature(event.previous) != signature(event.state) {
+                        self.connection_changed(event.position);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     pub(crate) fn tick(
         &mut self,
         world: World<'_>,
@@ -219,25 +246,8 @@ impl RailUpdates {
     ) -> bool {
         const MAX_UPDATES_PER_TICK: usize = 8;
         const RETRY_TICKS: u64 = 20;
-        let mut changed = false;
-        for event in events {
-            match event.reason {
-                content::UNLOADED => self.clear_display(world, event.position),
-                content::LOADED if super::runtime::track_state(content, event.state).is_some() => {
-                    self.enqueue(event.position, true);
-                    changed = true;
-                }
-                content::STATE_CHANGED | content::MOVED_STATE_CHANGED
-                    if super::runtime::track_state(content, event.previous)
-                        != super::runtime::track_state(content, event.state) =>
-                {
-                    self.enqueue(event.position, false);
-                    changed = true;
-                }
-                _ => {}
-            }
-        }
-        if self.order.is_empty() || (!changed && time < self.retry_at) {
+        self.observe(world, content, events);
+        if self.order.is_empty() || time < self.retry_at {
             return false;
         }
         let Some(dimension) = world.dimension_id() else {
@@ -270,7 +280,9 @@ impl RailUpdates {
                 self.show_curves(world, content, pos, verified);
                 if retained.is_empty() {
                     let wet = super::runtime::track_waterlogged(content, state[0]);
-                    if let Some(state) = super::runtime::rail_state(content, shape, wet) {
+                    if let Some(track) = runtime::state_track(content, state[0])
+                        && let Some(state) = runtime::rail_state(content, track, shape, wet, false)
+                    {
                         world.write(&[content::BlockUpdate {
                             position: pos,
                             state,

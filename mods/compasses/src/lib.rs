@@ -20,6 +20,7 @@ use moddedmc_api::{
         UseResult,
     },
     items::{self, Item, ItemDefaults, ItemWearGauge},
+    lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
     tags::{self, Tags},
     worldgen_lookup::{self, Lookup, RegistryLookup, StructureGroups, Structures, WorldgenLookup},
@@ -44,6 +45,7 @@ struct Host {
     tags: Tags,
     modes: Option<Mobs>,
     travel: Option<ChunkTickets>,
+    lifecycle: Option<Lifecycle>,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 static CONFIG: OnceLock<(config::Options, config::Options)> = OnceLock::new();
@@ -1204,6 +1206,10 @@ impl Mod for Compasses {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         let interaction = interaction::require()?;
+        interaction::require_stack_data_capacity(
+            moddedmc_api::abi::MAX_STACK_DATA,
+            moddedmc_api::abi::MAX_STACK_BYTES,
+        )?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction.require_extension(InteractionExtension::HeldTracker)?;
         let _ = HOST.set(Host {
@@ -1225,6 +1231,7 @@ impl Mod for Compasses {
             modes: mobs::require()
                 .ok()
                 .filter(|m| m.require_extension(MobsExtension::Taming).is_ok()),
+            lifecycle: lifecycle::require().ok(),
         });
         Ok(())
     }

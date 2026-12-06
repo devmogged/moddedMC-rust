@@ -42,10 +42,12 @@ pub struct Feature<'a> {
 
 pub type Sources = fn(Source) -> Vec<Pos>;
 pub type Generate = fn(&mut Region<'_>, Placement);
+pub type PoolPlacement = fn(Pos, u64) -> bool;
 
 static TABLE: OnceLock<&'static abi::WorldgenFeaturesV1> = OnceLock::new();
 static SOURCES: OnceLock<Sources> = OnceLock::new();
 static GENERATE: OnceLock<Generate> = OnceLock::new();
+static POOL_PLACEMENT: OnceLock<PoolPlacement> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 pub struct Features(&'static abi::WorldgenFeaturesV1);
@@ -83,6 +85,49 @@ impl Features {
         })
     }
 
+    /// Require template placement callbacks in addition to the original pool operations.
+    pub fn require_pool_placement(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: this is a size-gated extension of the published version-one table.
+        unsafe {
+            require_interface::<abi::WorldgenFeaturesV1FilteredPools>(abi::WORLDGEN_FEATURES, 1)
+        }
+        .map(|_| ())
+    }
+
+    /// Append a template whose placement may be rejected by a generation-thread callback.
+    /// Use one callback per mod and a tag to distinguish registrations.
+    pub fn add_filtered_pool_template(
+        self,
+        registry: &mut Registry<'_>,
+        pool: &str,
+        template: &str,
+        weight: u32,
+        prefer_once: bool,
+        placement: (u64, PoolPlacement),
+    ) -> Result<(), RegistrationError> {
+        let (tag, filter) = placement;
+        if !std::ptr::fn_addr_eq(*POOL_PLACEMENT.get_or_init(|| filter), filter) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: this is a size-gated extension of the published version-one table.
+        let api = unsafe {
+            require_interface::<abi::WorldgenFeaturesV1FilteredPools>(abi::WORLDGEN_FEATURES, 1)
+        }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the registration and identifiers are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (api.add_filtered_pool_template)(
+                registry.reg,
+                s(pool),
+                s(template),
+                weight,
+                prefer_once,
+                tag,
+                pool_placement_callback,
+            )
+        })
+    }
+
     /// Register a feature and its callback pair. One pair per mod; dispatch on tag.
     /// The radius is a horizontal maximum extent in blocks (0..=128).
     /// Empty dimension/biome lists match all. Call require in Mod::start.
@@ -117,6 +162,12 @@ impl Features {
         // SAFETY: definition and its borrowed strings live for this call.
         RegistrationError::from_code(unsafe { (self.0.register)(reg.reg, &raw const definition) })
     }
+}
+
+unsafe extern "C" fn pool_placement_callback(origin: Pos, tag: u64) -> bool {
+    guard("jigsaw placement", false, || {
+        POOL_PLACEMENT.get().is_some_and(|place| place(origin, tag))
+    })
 }
 
 unsafe extern "C" fn source_callback(source: Source, out: *mut Pos, capacity: usize) -> usize {

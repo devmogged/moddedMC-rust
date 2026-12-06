@@ -670,8 +670,8 @@ pub enum WorldExtension {
     JournaledBlockItemPlacement,
     JournaledBlockItemPlacementPlan,
     DimensionMinimumY,
-    Random,
     LoadedSafeLandingNear,
+    Random,
 }
 
 /// The result of checking an already loaded column for a nearby landing.

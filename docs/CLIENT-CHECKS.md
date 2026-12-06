@@ -1437,6 +1437,13 @@ immobilized briefly, while full chainmail prevents the effect. Hold an amulet
 opposite a partially charged capacitor and check the longer immobilization on
 charging. Compare particles, effect icon and input feedback against the release;
 native speed and expiry have passed the bot scenario.
+  The [real-client scenario](../tests/client/createaddition-shocking.txt)
+  passed 101/101 steps, including player and mob immobilization, chainmail
+  immunity, expiry and movement restoration, actual zap sounds, capacitor
+  charging, tooltip/bar and charge/marker persistence across restart. Five
+  screenshots were inspected. Tesla/status-icon visual parity and player
+  input feedback remain under review; native effect icon projection is tracked
+  by #2082.
 
 **[review]** Stationary wrench: rotate a motor and alternator around each clicked axis,
 reverse a wet and dry electric pump, and verify the correct shaft/pipe model,
@@ -1606,10 +1613,10 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[auto]** Refined Storage Controller item charge: mine an ordinary Controller with 731 FE in survival, collect the actual block item, place it elsewhere and verify the menu and native state retain exactly 731 FE, including after restart. Check a fresh Controller starts empty. The native scenario and the 60/60-step actual-client scenario passed with engine feb69a5cb; both inventory and restored-menu screenshots were inspected. Original item artwork remains part of the Controller presentation review above. [Server scenario](../tests/scenarios/refinedstorage-controller-charge-item.txt), [client scenario](../tests/client/refinedstorage/controller-charge-item.txt).
 - **[review]** Refined Storage Storage Monitor: configure an exact tagged iron ingot with the ghost slot, enable fuzzy display, and verify the cursor remains intact. Deposit matching ingots by using the block, reject a different component variant, and withdraw one or a stack via slots 46/45. Disable both directions with the high-redstone mode, restart and provide a signal to resume. Use slot 47 to select the fluid alternative, verify a water bucket ghost changes from an item to a fluid key, and test whole-bucket transfer and restart. Repeat a successful deposit with an empty hand within 500 ms: only matching component variants should leave the other inventory slots, and only matching filled buckets should be drained. After 500 ms or restart, empty-hand use opens the stock settings menu without depositing. All three protocol scenarios passed fresh and through restart on engine c2093b1b8cd1, including offhand and exact-component conservation, redstone and fluid quantities. For an empty craftable item, withdraw one to open the crafting request at amount one; disable redstone before Start, verify refusal, restore signal, start crafting and withdraw the crafted result after restart. Protocol acceptance passed on engine eb9e79095841. Front-face attack passed the native regression (side unchanged; 64 then one exact tagged ingot, pickup sound) on engine 3d5cfacd4. The 74/74-step real-client attack scenario verifies item withdrawal and restart, missing-bucket refusal, exact 1000 mB fluid withdrawal and pickup sound. The 75/75-step real-client crafting attack scenario verifies the settings ghost, real pattern encoding and installation, the amount-one request and successful withdrawal of four crafted planks. All six screenshots were inspected. Block-face rendering and released menu artwork remain unverified. [Crafting attack scenario](../tests/client/refinedstorage/storage-monitor-attack-crafting.txt). [Attack scenario](../tests/client/refinedstorage/storage-monitor-attack.txt), [Native attack scenario](../tests/scenarios/refinedstorage-storage-monitor-attack.txt). [Autocrafting scenario](../tests/scenarios/refinedstorage-storage-monitor-autocrafting.txt), [Item scenario](../tests/scenarios/refinedstorage-storage-monitor.txt), [fluid scenario](../tests/scenarios/refinedstorage-storage-monitor-fluid.txt), [repeat scenario](../tests/scenarios/refinedstorage-storage-monitor-repeat.txt).
 
-## Nature's Compass 26.3-3.3.1 and Explorer's Compass 26.3-3.3.2 (#34; pending graphical client)
+## Nature's Compass 26.3-3.3.1 and Explorer's Compass 26.3-3.3.2 (#34)
 
 - **[review]** With a stock Java 26.3 client, compare the idle/reset compass needle to a vanilla compass, select a biome or structure, and check that the found compass points to its actual location. Restart and change dimensions; the tracker retains the original dimension and the dialog must not advertise a same-coordinate target in the new world. Verify the resource pack models and needle animation, dialog pagination, group navigation, and result messages. Protocol scenarios validate target, component presence/absence, menu tokens and restart.
-- **[auto]** Set Nature's per-biome cost to three levels and Explorer's group and member costs to two and one/three levels. Verify the displayed cost, insufficient-funds refusal, XP debit once per accepted search, creative exemption, wear only on success, and a fresh stack after repair. The paid-search bot fixtures passed across restart. Graphical durability remains unimplemented; permission-checked teleport remains outstanding.
+- **[auto]** Set Nature's per-biome cost to three levels and Explorer's group and member costs to two and one/three levels. Verify the displayed cost, insufficient-funds refusal, XP debit once per accepted search, creative exemption, wear only on success, and a fresh stack after repair. The paid-search bot fixtures passed across restart. The [Java 26.3 tracking scenario](../tests/client/compasses-client-tracking.txt) passed 134/134 steps for crafting, selection, tracking, reconnect and restart. The inspected inventory capture showed 7- and 9-pixel wear bars, and the client asserted both widths again after restart. The [teleport scenario](../tests/scenarios/compasses-teleport.txt) verified both items, hand changes, deop, refusal of an unsafe landing and restart. In the sea-level tie Nature's Compass chose Y 65, and Explorer's Compass reached the desert pyramid at Y 63. Search parity for saved and imported structure starts remains open.
 - **[auto]** Inspect the global catalog tooltips in both dimensions, including an unplaced structure and a structure with no generating dimension from the catalog-only datapack. Wrong-dimension/unplaced selections must refuse before spending XP or altering the existing tracker. The protocol scenarios check global visibility, dimension switching, the tooltip metadata and rejection; the real graphical dialog remains unchecked.
 
 ## Create More Recipes (issue #69; pending manual execution)
@@ -1749,3 +1756,14 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
   and report `A0F3D60D2EB45DD3C8F6FC7954DA296F5A5F06C25C8DF39A46D47842B25D27AB`.
   The report and captures are under `cache/sol-quark-double-doors-client-05`
   in the Sol Quark worktree.
+
+## Quark Back key (issue #2092)
+
+- **[auto]** [Java 26.3 Back key](../tests/client/quark/back-key.txt) passed 26/26 steps.
+  Mouse button 5 closed the survival inventory. After rebinding to F9, the key
+  closed the pause screen and still closed the inventory after a server restart
+  and reconnect. The scenario checked the actual screen class after every press.
+- Tested Quark MMC SHA-256
+  `0142AE7C6B421D1BE6B706C3CA2EC8AF310C3EBC0141108464A822918236D97A`
+  and report `4761FB2698F0B4DCBAFD1176431B7A7D62BD33536DFB37151A58CCA07827D713`.
+  The report is under `cache/sol-quark-back-key-client-01` in the Sol Quark worktree.

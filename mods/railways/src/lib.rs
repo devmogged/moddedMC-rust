@@ -1,0 +1,87 @@
+//! Standard track materials from Steam 'n' Rails 1.7.3.
+use std::sync::OnceLock;
+
+use moddedmc_api::{
+    InterfaceUnavailable, Mod, RegistrationError, Registry, block_physics,
+    content::{self, BlockMaterial, ContentEvent, World},
+    interaction::{self, UseOnBlock, UseResult},
+    items::{self, Item},
+    services::create_tracks::{self, StandardTrack, Tracks},
+};
+
+mod materials;
+
+static TRACKS: OnceLock<Tracks> = OnceLock::new();
+
+struct Railways;
+
+impl Mod for Railways {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        content::require()?.require_block_material()?;
+        block_physics::require()?;
+        interaction::require()?;
+        items::require()?;
+        let _ = TRACKS.set(create_tracks::require()?);
+        Ok(())
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let tracks = TRACKS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let unavailable = |_| RegistrationError::InvalidDefinition;
+        interaction::require()
+            .map_err(unavailable)?
+            .on_use_on_block(registry, use_on_block)?;
+        let content = content::require().map_err(unavailable)?;
+        content.on_tick(registry, tick)?;
+        let items = items::require().map_err(unavailable)?;
+        let physics = block_physics::require().map_err(unavailable)?;
+        for material in materials::STANDARD {
+            let id = format!("railways:track_{}", material.key);
+            let intermediate = format!("track_incomplete_{}", material.key);
+            items.add_item(
+                registry,
+                &Item {
+                    id: &format!("railways:{intermediate}"),
+                    display_name: material.incomplete,
+                    carrier: "minecraft:paper",
+                    model: &format!("railways:item/{intermediate}"),
+                },
+            )?;
+            tracks.register(
+                registry,
+                &StandardTrack {
+                    id: &id,
+                    name: material.track,
+                    material: &format!("railways:{}", material.key),
+                    model_prefix: &format!("railways:block/track/{}/", material.key),
+                    item_model: &format!("railways:item/track_{}", material.key),
+                },
+            )?;
+            content.set_block_material(
+                registry,
+                &id,
+                &BlockMaterial {
+                    template: "minecraft:stone",
+                    hardness: Some(0.8),
+                    map_color: Some("metal"),
+                },
+            )?;
+            physics.set(registry, &id, 0.8, 0.8, true, "minecraft:iron_block")?;
+        }
+        Ok(())
+    }
+}
+
+fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if let Some(tracks) = TRACKS.get() {
+        tracks.events(world, time, events);
+    }
+}
+
+fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    TRACKS
+        .get()
+        .map_or(UseResult::Fail, |tracks| tracks.use_item(context))
+}
+
+moddedmc_api::export_mod!(Railways);
