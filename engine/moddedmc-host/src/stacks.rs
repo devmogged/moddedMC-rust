@@ -205,12 +205,66 @@ fn item_void(world: &Arc<World>, item: &ItemEntity) -> bool {
     })
 }
 
+pub(crate) struct ItemTick {
+    hook: pumpkin_core::entity::item::ItemTickHook,
+    key: String,
+    callback: abi::GroundItemTickFn,
+}
+
+impl ItemTick {
+    pub(crate) const fn new(
+        item_id: u16,
+        key: String,
+        max_y_exclusive: f64,
+        callback: abi::GroundItemTickFn,
+    ) -> Self {
+        Self {
+            hook: pumpkin_core::entity::item::ItemTickHook {
+                item_id,
+                max_y_exclusive,
+                run: dispatch_item_tick,
+            },
+            key,
+            callback,
+        }
+    }
+}
+
+pub(crate) fn item_tick_hook(
+    item_id: u16,
+) -> Option<&'static pumpkin_core::entity::item::ItemTickHook> {
+    Some(&crate::content::item_tick(item_id)?.hook)
+}
+
+fn dispatch_item_tick(item_id: u16, item: &ItemEntity) {
+    let Some(tick) = crate::content::item_tick(item_id) else {
+        return;
+    };
+    let entity: &dyn EntityBase = item;
+    let world = item.get_entity().world.load();
+    let pos = item.get_entity().pos.load();
+    let thrower = item.get_thrower().map(|uuid| *uuid.as_bytes());
+    // SAFETY: all callback inputs are borrowed for this call.
+    unsafe {
+        (tick.callback)(
+            Arc::as_ptr(&world).cast(),
+            (&raw const entity).cast(),
+            Str::new(tick.key.as_bytes()),
+            abi::Vec3([pos.x, pos.y, pos.z]),
+            thrower
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+        )
+    };
+}
+
 pub static GROUND_ENTITIES: abi::GroundEntitiesV1 = abi::GroundEntitiesV1 {
     size: size_of::<abi::GroundEntitiesV1>(),
     query: query_ground,
     pickup_delay,
     take_items,
     on_void: on_item_void,
+    on_item_tick: crate::content::on_item_tick,
 };
 
 pub unsafe extern "C" fn entity_stack(raw: EntityRef, out: Sink) -> bool {

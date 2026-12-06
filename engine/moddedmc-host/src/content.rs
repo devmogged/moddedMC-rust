@@ -1909,6 +1909,7 @@ pub struct ItemRegistration {
     crafting_remainder: Option<String>,
     ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
     dispense: Option<abi::DispenseItemFn>,
+    item_tick: Option<(f64, abi::GroundItemTickFn)>,
     gauge: Option<content_pack::ItemGauge>,
 }
 
@@ -2006,6 +2007,7 @@ struct Runtime {
     /// Owning mod of each content item, block items included.
     item_owners: HashMap<u16, usize>,
     dispenser_actions: HashMap<u16, abi::DispenseItemFn>,
+    item_ticks: HashMap<u16, crate::stacks::ItemTick>,
 }
 
 /// Callbacks one mod stages during registration.
@@ -3589,6 +3591,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         crafting_remainder: None,
         ranged: None,
         dispense: None,
+        item_tick: None,
         gauge: None,
     });
     code::OK
@@ -3653,6 +3656,35 @@ pub unsafe extern "C" fn register_dispense(
     }
     definition.dispense = Some(callback);
     code::OK
+}
+
+pub(crate) unsafe extern "C" fn on_item_tick(
+    reg: Reg,
+    item: Str,
+    max_y_exclusive: f64,
+    callback: abi::GroundItemTickFn,
+) -> i32 {
+    if RUNTIME.get().is_some() || max_y_exclusive.is_nan() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and ID are borrowed for this registration.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    let Some(definition) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == item)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.item_tick.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    definition.item_tick = Some((max_y_exclusive, callback));
+    code::OK
+}
+
+pub(crate) fn item_tick(item: u16) -> Option<&'static crate::stacks::ItemTick> {
+    RUNTIME.get()?.item_ticks.get(&item)
 }
 
 pub fn dispenser_callback(item: u16) -> Option<abi::DispenseItemFn> {
@@ -5340,6 +5372,10 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter()
         .filter_map(|(_, item)| item.dispense.map(|callback| (item.id.clone(), callback)))
         .collect();
+    let item_ticks: Vec<_> = items
+        .iter_mut()
+        .filter_map(|(_, item)| item.item_tick.take().map(|hook| (item.id.clone(), hook)))
+        .collect();
     let (item_definitions, item_assets) = split_items(items);
     let fluids: Vec<_> = fluid_identities
         .iter()
@@ -5396,6 +5432,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         redstone,
         item_owners: HashMap::new(),
         dispenser_actions: HashMap::new(),
+        item_ticks: HashMap::new(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
     for (owner, block) in blocks {
@@ -5480,6 +5517,15 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .into_iter()
         .filter_map(|(id, callback)| Some((Item::from_registry_key(&id)?.id, callback)))
         .collect();
+    for (key, (max_y_exclusive, callback)) in item_ticks {
+        let item_id = Item::from_registry_key(&key)
+            .ok_or_else(|| io::Error::other("ticking item missing after registration"))?
+            .id;
+        runtime.item_ticks.insert(
+            item_id,
+            crate::stacks::ItemTick::new(item_id, key, max_y_exclusive, callback),
+        );
+    }
     runtime.overlays = content_pack::configure(
         &config.networking.java.address,
         &mut config.resource_pack.java,
@@ -5502,12 +5548,15 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
 }
 
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
+    let has_item_ticks = !runtime.item_ticks.is_empty();
     let has_conversion = !runtime.conversion.is_empty();
     let has_native_block_loot = !runtime.native_block_loot.is_empty();
     let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
     if RUNTIME.set(runtime).is_err()
         || !install_content_behaviour(Arc::new(Behaviour))
         || !install_native_upper_placement(select_upper_placement)
+        || (has_item_ticks
+            && !pumpkin_core::entity::item::install_item_tick_hooks(crate::stacks::item_tick_hook))
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
         || !crate::private_container::install()
