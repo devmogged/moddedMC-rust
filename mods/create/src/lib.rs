@@ -275,6 +275,7 @@ impl Mod for Create {
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
         water_wheel::require()?;
+        press::require()?;
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::BestNeighborSignal)?;
