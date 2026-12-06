@@ -101,7 +101,9 @@ fn named_factories_emit_the_saved_projectile_payloads() {
         let data = Factory::default_payload(id, [1., 2., 3.]).unwrap();
         let payload: serde_json::Value = serde_json::from_slice(&data).unwrap();
         assert!(payload.get(marker).is_some(), "{id}");
-        if marker.ends_with("_owner") {
+        if marker == "tossed_item_owner" {
+            assert!(payload[marker].is_null(), "{id}");
+        } else if marker.ends_with("_owner") {
             assert_eq!(payload[marker], serde_json::json!([0_u8; 16].to_vec()));
         }
         if marker == "hemolymph_owner" {

@@ -7978,7 +7978,7 @@ mod tests {
             let storage = death_player_storage(&root);
             let mut disk = StagedSpawnDisk {
                 player: PlayerStorage(&storage),
-                root: &root,
+                actors: staged_spawn_disks(&root, &transfer),
             };
             for _ in 0..2 {
                 saves().remove(&path);
