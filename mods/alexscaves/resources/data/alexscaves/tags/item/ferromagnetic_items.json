@@ -1,12 +1,30 @@
 {
   "replace": false,
   "values": [
-    {"id": "alexscaves:metal_swarf", "required": false},
-    {"id": "alexscaves:scrap_metal", "required": false},
-    {"id": "alexscaves:metal_scaffolding", "required": false},
-    {"id": "alexscaves:metal_barrel", "required": false},
-    {"id": "alexscaves:waste_drum", "required": false},
-    {"id": "alexscaves:flood_basalt", "required": false},
+    {
+      "id": "alexscaves:metal_swarf",
+      "required": false
+    },
+    {
+      "id": "alexscaves:scrap_metal",
+      "required": false
+    },
+    {
+      "id": "alexscaves:metal_scaffolding",
+      "required": false
+    },
+    {
+      "id": "alexscaves:metal_barrel",
+      "required": false
+    },
+    {
+      "id": "alexscaves:waste_drum",
+      "required": false
+    },
+    {
+      "id": "alexscaves:flood_basalt",
+      "required": false
+    },
     "minecraft:iron_boots",
     "minecraft:netherite_boots",
     "minecraft:chainmail_boots",
@@ -21,15 +39,42 @@
     "minecraft:chainmail_helmet",
     "minecraft:stonecutter",
     "minecraft:spawner",
-    {"id": "#c:ingots/iron", "required": false},
-    {"id": "#c:ingots/netherite", "required": false},
-    {"id": "#c:nuggets/iron", "required": false},
-    {"id": "#c:ores/iron", "required": false},
-    {"id": "#c:ores/netherite_scrap", "required": false},
-    {"id": "#c:raw_materials/iron", "required": false},
-    {"id": "#c:storage_blocks/iron", "required": false},
-    {"id": "#c:storage_blocks/raw_iron", "required": false},
-    {"id": "#c:storage_blocks/netherite", "required": false},
+    {
+      "id": "#c:ingots/iron",
+      "required": false
+    },
+    {
+      "id": "#c:ingots/netherite",
+      "required": false
+    },
+    {
+      "id": "#c:nuggets/iron",
+      "required": false
+    },
+    {
+      "id": "#c:ores/iron",
+      "required": false
+    },
+    {
+      "id": "#c:ores/netherite_scrap",
+      "required": false
+    },
+    {
+      "id": "#c:raw_materials/iron",
+      "required": false
+    },
+    {
+      "id": "#c:storage_blocks/iron",
+      "required": false
+    },
+    {
+      "id": "#c:storage_blocks/raw_iron",
+      "required": false
+    },
+    {
+      "id": "#c:storage_blocks/netherite",
+      "required": false
+    },
     "minecraft:iron_sword",
     "minecraft:iron_pickaxe",
     "minecraft:iron_axe",
@@ -72,6 +117,7 @@
     "minecraft:basalt",
     "minecraft:smooth_basalt",
     "minecraft:polished_basalt",
-    "alexscaves:flood_basalt"
+    "alexscaves:flood_basalt",
+    "alexscaves:waste_drum"
   ]
 }

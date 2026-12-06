@@ -1,0 +1,67 @@
+# Place eggs over soul sand and stone in Survival. The former advances
+# three times at 4,000–4,029 ticks, the latter at 8,000–8,029 ticks.
+mods target\mods\legendary-monsters.mmc
+start
+expect registered content block legendary_monsters:skeletosaurus_egg \(3 states\)
+botstart hunter
+await 10 \[bot\] joined as hunter
+cmd forceload add 1025 1025
+cmd tp hunter 1025.5 105 1025.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
+cmd fill 1022 105 1022 1030 109 1030 minecraft:air
+cmd setblock 1024 104 1027 minecraft:soul_sand
+cmd setblock 1026 104 1027 minecraft:soul_sand
+cmd gamemode survival hunter
+cmd item replace entity hunter hotbar.0 with legendary_monsters:skeletosaurus_egg 3
+bot hotbar 0
+bot use 1024 104 1027 up
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1027 legendary_monsters:skeletosaurus_egg[hatch=0]
+bot use 1025 104 1027 up
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1027 legendary_monsters:skeletosaurus_egg[hatch=0]
+bot use 1026 104 1027 up
+await-cmd 5 ^Test passed$ && execute if block 1026 105 1027 legendary_monsters:skeletosaurus_egg[hatch=0]
+await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:skeletosaurus_egg 0
+cmd tick freeze
+cmd setblock 1026 105 1027 minecraft:glass
+cmd tick sprint 2000t
+await 120 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1027 legendary_monsters:skeletosaurus_egg[hatch=0]
+bot quit
+stop
+start
+botstart hunter
+await 10 \[bot\] joined as hunter
+cmd tick freeze
+wait 2
+cmd tick sprint 2040t
+await 120 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1027 legendary_monsters:skeletosaurus_egg[hatch=1]
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1027 legendary_monsters:skeletosaurus_egg[hatch=0]
+await-cmd 5 ^Test passed$ && execute if block 1026 105 1027 minecraft:glass
+cmd tick sprint 4080t
+await 120 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1027 legendary_monsters:skeletosaurus_egg[hatch=2]
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1027 legendary_monsters:skeletosaurus_egg[hatch=1]
+cmd tick sprint 4080t
+await 120 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1027 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1027 legendary_monsters:skeletosaurus_egg[hatch=1]
+await-cmd 5 ^Test passed$ && execute if block 1026 105 1027 minecraft:glass
+await-cmd 5 ^Test passed[.] Count: 1$ && execute positioned 1024.5 105 1027.5 if entity @e[type=minecraft:wolf,distance=..16,nbt={data:{moddedmc:{mob:"legendary_monsters:skeloraptor"}}}]
+await-cmd 5 following entity data: -[0-9]+$ && execute positioned 1024.5 105 1027.5 run data get entity @e[type=minecraft:wolf,distance=..16,sort=nearest,limit=1] Age
+cmd tag @e[type=minecraft:wolf,x=1024,y=105,z=1027,distance=..16,sort=nearest,limit=1] add hatchling
+bot quit
+stop
+start
+botstart hunter
+await 10 \[bot\] joined as hunter
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:wolf,tag=hatchling,nbt={data:{moddedmc:{mob:"legendary_monsters:skeloraptor"}}}]
+await-cmd 5 following entity data: -[0-9]+$ && data get entity @e[tag=hatchling,limit=1] Age
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1027 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1027 legendary_monsters:skeletosaurus_egg[hatch=1]
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

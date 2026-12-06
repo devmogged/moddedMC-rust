@@ -219,7 +219,7 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
     Ok(())
 }
 
-fn consume_effect(id: &str, duration: i32, probability: f32) -> Value {
+pub(crate) fn consume_effect(id: &str, duration: i32, probability: f32) -> Value {
     nbt!({
         "type": "apply_effects",
         "probability": probability,
