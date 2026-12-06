@@ -8426,6 +8426,7 @@ pub struct VanillaAvoidDefinition {
     pub fast_speed: f64,
 }
 
+/// A native nearest-target goal for a vanilla mob carrier.
 #[repr(C)]
 pub struct VanillaTargetDefinition {
     pub kind: Str,
