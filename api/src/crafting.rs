@@ -407,6 +407,13 @@ fn collect_choices(
 }
 
 impl Crafting {
+    pub fn menu_context(self, player: Player<'_>) -> Option<u64> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, menu_context))?;
+        // SAFETY: the appended field is present and the player is borrowed for the call.
+        let token = unsafe { ((&raw const (*table).menu_context).read())(player.raw) };
+        (token != 0).then_some(token)
+    }
+
     /// Query the native anvil without consuming inputs or experience.
     pub fn anvil_result(
         self,

@@ -1,0 +1,71 @@
+mods target/mods/polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
+start
+expect moddedmc: loaded polymorph
+cmd datapack enable "file/conflicts" last
+await 5 Loaded datapack 'conflicts'
+stop
+start
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1023.5
+wait 2
+cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1030 minecraft:air
+cmd setblock 1024 100 1025 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:cobblestone",count:1}]}
+cmd setblock 1025 100 1025 minecraft:blast_furnace{Items:[{Slot:0b,id:"minecraft:raw_iron",count:1}]}
+cmd setblock 1026 100 1025 minecraft:smoker{Items:[{Slot:0b,id:"minecraft:beef",count:1}]}
+bot use 1024 100 1025 north
+wait 1
+bot cmd polymorph recipes
+wait 1
+bot click-label minecraft:emerald
+wait 1
+bot inventory-close
+bot use 1025 100 1025 north
+wait 1
+bot cmd polymorph recipes
+wait 1
+bot click-label minecraft:emerald
+wait 1
+bot inventory-close
+bot use 1026 100 1025 north
+wait 1
+bot cmd polymorph recipes
+wait 1
+bot click-label minecraft:emerald
+wait 1
+bot inventory-close
+bot quit
+stop
+
+start
+botstart alice
+wait 4
+cmd give alice minecraft:coal 3
+bot use 1024 100 1025 north
+wait 1
+bot inventory-click 30 left
+bot inventory-click 1 right
+bot inventory-click 30 left
+wait 3
+bot expect slot 2 minecraft:emerald 1
+bot inventory-close
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 30 left
+bot inventory-click 1 right
+bot inventory-click 30 left
+wait 3
+bot expect slot 2 minecraft:emerald 1
+bot inventory-close
+bot use 1026 100 1025 north
+wait 1
+bot inventory-click 30 left
+bot inventory-click 1 left
+wait 3
+bot expect slot 2 minecraft:emerald 1
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

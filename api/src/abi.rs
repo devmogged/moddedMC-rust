@@ -4361,6 +4361,8 @@ pub struct CraftingV1 {
     /// repeated UTF-8 item IDs. An empty value marks an unoccupied cell.
     /// A recipe with zero cells is special and has no fixed ingredient layout.
     pub recipe_catalog: unsafe extern "C" fn(Sink) -> bool,
+    /// Ephemeral token for the player's active menu and recipe catalog revision. Zero if unavailable.
+    pub menu_context: unsafe extern "C" fn(PlayerRef) -> u64,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.

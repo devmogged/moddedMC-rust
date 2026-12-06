@@ -48,6 +48,14 @@ blasting, smoking, and smithing, and writes the groups to
 `logs/polymorph-conflicts.log`. The scan compares ingredient alternatives
 and shaped layouts and lists special recipes separately.
 
+The companion adds a recipe button above the result slot in the supported
+menus. The button opens the same chooser as `/polymorph recipes`, which also
+works from a stock client. The server scopes each choice to the open menu and
+its live catalog and validates the choice again when the dialog is clicked.
+The dialog applies the selected recipe through the same engine path used by
+`/polymorph choose`. The chooser and cooking-restart scenarios exercise the
+dialog protocol, alternate outputs, and machine-local persistence.
+
 ## Deterministic regression evidence
 
 The synthetic **test datapack**, in `tests/scenarios/polymorph-fixtures/conflicts`,
@@ -89,8 +97,14 @@ source mod's original graphical button/arrow model in a graphical client.
 - Integrations with other mods` recipe handlers are separate from the vanilla
   Crafter path. Stonecutting and merchant selection are outside the checked
   1.1.0 release handlers.
-- Original graphical controls and additional full-inventory,
-  remainder-overflow, and forced-crash scenarios remain open.
+- Additional full-inventory, remainder-overflow, and forced-crash scenarios
+  remain open.
+- Real-client check: in player crafting, a table, Crafter, smithing table and
+  each furnace type, open a conflict and use the recipe button. Verify that
+  the chooser returns to the original menu with the selected result or starts
+  the selected cook without changing the input. Verify that the button stays
+  above the result when the recipe book opens, and that Escape dismisses the
+  chooser without selecting a recipe.
 
 `polymorph-player-choice-restart.txt` exercises selecting in the 2x2 grid,
 reopening a 3x3 menu, a process restart, and fallback after the selected
