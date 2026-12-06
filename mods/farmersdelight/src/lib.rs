@@ -18,7 +18,9 @@ mod prepared_foods;
 mod skillet;
 mod soil;
 mod stove;
+mod tatami;
 mod trades;
+mod wild;
 
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -45,13 +47,18 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
         crops::ropes::ID => crops::ropes::place(context),
         decor::RICE => decor::place_rice(context),
         decor::STRAW => decor::place_straw(context),
+        wild::RICE => wild::place_rice(context),
         id if cabinet::IDS.contains(&id) => cabinet::place(context),
+        id if tatami::IDS.contains(&id) => tatami::place(context),
         _ => soil::place(context),
     }
 }
 
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
-    soil::can_survive(world, pos, state).unwrap_or_else(|| board::can_survive(world, pos, state))
+    soil::can_survive(world, pos, state)
+        .or_else(|| tatami::can_survive(world, pos, state))
+        .or_else(|| wild::can_survive(world, pos, state))
+        .unwrap_or_else(|| board::can_survive(world, pos, state))
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
@@ -263,8 +270,10 @@ impl Mod for FarmersDelight {
         pot::start()?;
         skillet::start()?;
         soil::start(content)?;
+        wild::start(content)?;
         stove::start(content)?;
         decor::start()?;
+        tatami::start()?;
         drinks::start()?;
         baking::start()?;
         trades::start()?;
@@ -386,6 +395,7 @@ impl Mod for FarmersDelight {
         pot::register(*content, registry)?;
         skillet::register(*content, registry)?;
         soil::register(*content, registry)?;
+        wild::register(*content, registry)?;
         stove::register(*content, registry)?;
         content.on_replaced(registry, replaced)?;
         content.on_can_survive(registry, can_survive)?;
@@ -403,6 +413,7 @@ impl Mod for FarmersDelight {
         automation.register_outputs(registry, outputs, extract)?;
         crops::register(*content, registry)?;
         decor::register(*content, registry)?;
+        tatami::register(*content, registry)?;
         trades::register(registry)
     }
 }

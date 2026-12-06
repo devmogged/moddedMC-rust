@@ -109,15 +109,19 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             "sophisticatedstorage:iron_barrel_from_copper_barrel",
             "sophisticatedstorage:iron_chest_from_copper_chest",
             "sophisticatedstorage:iron_shulker_box_from_copper_shulker_box",
+            "sophisticatedstorage:iron_tank_from_copper_tank",
         ])
         .collect::<Vec<_>>();
     let limited_iron_conversions = [1, 2, 3, 4].map(|size| {
         format!("sophisticatedstorage:limited_iron_barrel_{size}_from_limited_copper_barrel_{size}")
     });
-    let recipes = recipes
+    let mut recipes = recipes
         .into_iter()
         .chain(limited_iron_conversions.iter().map(String::as_str))
         .collect::<Vec<_>>();
+    for id in crate::tanks::ids().filter(|id| !id.ends_with(":tank")) {
+        recipes.push(id);
+    }
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .finish_packaged_recipes(reg, &recipes, finish_conversion)
@@ -280,16 +284,23 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
     let Value::String(id) = result.get("id")? else {
         return None;
     };
-    let destination = STORAGE.iter().find(|storage| storage.id == id)?;
+    let tank = crate::tanks::is_id(id);
+    let destination = STORAGE.iter().find(|storage| storage.id == id);
+    if !tank && destination.is_none() {
+        return None;
+    }
+    let shulker = destination.is_some_and(|storage| storage.family == Family::Shulker);
     let mut source = recipe.grid.iter().find_map(|stack| {
         let stack: Compound = fastnbt::from_bytes(stack).ok()?;
         let Value::String(id) = stack.get("id")? else {
             return None;
         };
-        STORAGE
-            .iter()
-            .any(|storage| storage.id == id)
-            .then_some(stack)
+        let accepts = if tank {
+            crate::tanks::is_id(id)
+        } else {
+            STORAGE.iter().any(|storage| storage.id == id)
+        };
+        accepts.then_some(stack)
     })?;
     if let Some(Value::Compound(mut components)) = source.remove("components") {
         if let Some(Value::Compound(data)) = components.get_mut("minecraft:custom_data")
@@ -299,14 +310,14 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
                 return None;
             }
             entity.insert("id".into(), Value::String(id.clone()));
-            if destination.family == Family::Shulker
+            if shulker
                 && components.get("minecraft:item_model")
                     == Some(&Value::String(PACKED_MODEL.into()))
             {
                 components.remove("minecraft:item_model");
             }
         }
-        if destination.family == Family::Shulker {
+        if shulker {
             crate::wood::remove_from_item(&mut components);
         }
         result.insert("components".into(), Value::Compound(components));

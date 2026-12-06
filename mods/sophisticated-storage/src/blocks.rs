@@ -475,7 +475,7 @@ pub(crate) fn horizontal_facing(yaw: f32) -> usize {
 
 pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
     let Some(storage) = storage(p.state) else {
-        return crate::links::placement(p);
+        return crate::tanks::placement(&p).or_else(|| crate::links::placement(p));
     };
     if !p.pitch.is_finite() || !p.yaw.is_finite() {
         return None;

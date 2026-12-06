@@ -16,6 +16,7 @@ param(
         'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'shulker-combat', 'end-city', 'journey'),
     [switch]$Client,
+    [string]$ClientRunRoot = 'run/cl',
     [ValidateRange(1024, 65534)] [int]$ClientPort = 27460,
     [ValidateRange(1024, 65534)] [int]$RestartPort = 27462,
     [switch]$KeepWorlds
@@ -148,10 +149,9 @@ try {
     }
     if ($Client) {
         foreach ($name in $Stage | Where-Object { $clientScenarios.ContainsKey($_) }) {
-            $run = Join-Path $runRoot "client-$name"
             $scenario = Join-Path 'tests/client' $clientScenarios[$name]
             $argsForClient = @('client', $scenario, '--subject', $subjectPath,
-                '--port', $ClientPort, '--run-root', $run, '--json')
+                '--port', $ClientPort, '--run-root', $ClientRunRoot, '--json')
             $report = & $harnessPath @argsForClient @modArgs
             $code = $LASTEXITCODE
             $report | Set-Content -LiteralPath (Join-Path $runRoot "client-$name.json") -Encoding UTF8
