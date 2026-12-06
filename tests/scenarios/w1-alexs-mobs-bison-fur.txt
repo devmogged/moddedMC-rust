@@ -18,10 +18,13 @@ cmd item replace entity tester armor.feet with minecraft:iron_boots
 cmd gamemode survival tester
 cmd tp tester 1026.5 205.15 1026.5
 await-cmd 10 following entity data: 205\.05d$ && data get entity tester Pos[1]
+await-cmd 6 following entity data: [1-9][0-9]*$ && data get entity tester TicksFrozen
 cmd item replace entity tester armor.feet with minecraft:iron_boots[minecraft:custom_data={BisonFur:1b}]
 await 5 Replaced a slot on tester with
 cmd tp tester 1026.5 205.15 1026.5
 await-cmd 10 following entity data: 206(?:\.0)?d$ && data get entity tester Pos[1]
+wait 1
+await-cmd 6 following entity data: 0$|Found no elements matching TicksFrozen && data get entity tester TicksFrozen
 reject \[bot\] error:|panicked
 bot quit
 stop

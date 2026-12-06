@@ -533,15 +533,22 @@ impl MobLoot {
 }
 
 #[derive(Clone, Copy)]
-pub struct StructureMobs(&'static abi::StructureMobsV1);
+pub struct StructureMobs(InterfacePrefix<abi::StructureMobsV1>);
 
 pub type StructureMobInit = fn(Entity<'_>, &[u8]);
 
 static STRUCTURE_MOB_INIT: OnceLock<StructureMobInit> = OnceLock::new();
 
 pub fn require_structure_mobs() -> Result<StructureMobs, InterfaceUnavailable> {
-    // SAFETY: this is the complete published structure_mobs v1 table.
-    unsafe { crate::require_interface(abi::STRUCTURE_MOBS, 1) }.map(StructureMobs)
+    // SAFETY: the original published table ends before add_spawn.
+    unsafe {
+        InterfacePrefix::require(
+            abi::STRUCTURE_MOBS,
+            1,
+            std::mem::offset_of!(abi::StructureMobsV1, add_spawn),
+        )
+    }
+    .map(StructureMobs)
 }
 
 unsafe extern "C" fn structure_mob_init(raw: abi::EntityRef, nbt: abi::Str) {
@@ -554,6 +561,40 @@ unsafe extern "C" fn structure_mob_init(raw: abi::EntityRef, nbt: abi::Str) {
 }
 
 impl StructureMobs {
+    pub fn require_natural_spawns(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::StructureMobsV1, add_spawn))
+            .map(drop)
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:structure_mobs.add_spawn",
+                version: 1,
+            })
+    }
+
+    /// Add a weighted entry to a natural spawn override for the pieces of matching
+    /// structures. `structures` accepts IDs or tags separated by `|` (alternatives)
+    /// and `&` (intersection), with optional `!` for exclusions.
+    pub fn add_spawn(
+        self,
+        reg: &mut Registry<'_>,
+        spawn: &Spawn<'_>,
+        structures: &str,
+        rule: SpawnRule,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::StructureMobsV1, add_spawn))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        let _ = SPAWN_RULE.set(rule);
+        let def = spawn_definition(spawn, structures);
+        // SAFETY: the field is size checked and the registration inputs are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_spawn).read())(reg.reg, &raw const def, spawn_rule)
+        })
+    }
+
     /// Register initialization for a staged mob type. The callback receives named-root NBT,
     /// up to 64 KiB, from the structure template. The mob has not yet joined the world.
     pub fn on_load(
@@ -568,7 +609,7 @@ impl StructureMobs {
         }
         // SAFETY: registration and kind are borrowed for the call. The trampoline is static.
         RegistrationError::from_code(unsafe {
-            (self.0.on_load)(reg.reg, s(kind), structure_mob_init)
+            ((&raw const (*self.0.ptr).on_load).read())(reg.reg, s(kind), structure_mob_init)
         })
     }
 }
@@ -1357,6 +1398,22 @@ mod combat_history_tests {
     use super::*;
 
     #[test]
+    fn structure_spawns_preserve_template_loader_prefix() {
+        for size in [16, 24] {
+            let mobs = StructureMobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(
+                mobs.0
+                    .upto(std::mem::offset_of!(abi::StructureMobsV1, on_load))
+                    .is_some()
+            );
+            assert_eq!(mobs.require_natural_spawns().is_ok(), size == 24);
+        }
+    }
+
+    #[test]
     fn mob_health_preserves_previous_prefixes() {
         for size in [16, 24, 32] {
             let health = MobHealth(InterfacePrefix {
@@ -1869,6 +1926,24 @@ pub fn require() -> Result<Mobs, InterfaceUnavailable> {
     unsafe { InterfacePrefix::require(abi::MOBS, 1, abi::MOBS_V1_BASE_SIZE) }.map(Mobs)
 }
 
+fn spawn_definition(spawn: &Spawn<'_>, scope: &str) -> abi::SpawnDefinition {
+    abi::SpawnDefinition {
+        kind: s(spawn.kind),
+        biomes: s(scope),
+        category: s(spawn.category.name()),
+        weight: spawn.weight,
+        min_count: spawn.min_count,
+        max_count: spawn.max_count,
+        location: match spawn.location {
+            SpawnLocation::Unrestricted => abi::spawn_location::UNRESTRICTED,
+            SpawnLocation::OnGround => abi::spawn_location::ON_GROUND,
+            SpawnLocation::InWater => abi::spawn_location::IN_WATER,
+            SpawnLocation::InLava => abi::spawn_location::IN_LAVA,
+        },
+        carrier_rules: spawn.carrier_rules,
+    }
+}
+
 unsafe extern "C" fn death(world: abi::WorldRef, mob: abi::EntityRef) {
     guard("mob death", (), || {
         let (Some(world), Some(mob)) = (World::borrowed(world), Entity::borrowed(mob)) else {
@@ -2155,22 +2230,7 @@ impl Mobs {
             return Err(RegistrationError::InvalidDefinition);
         }
         let _ = SPAWN_RULE.set(rule);
-        let def = abi::SpawnDefinition {
-            kind: s(spawn.kind),
-            biomes: s(spawn.biomes),
-            category: s(spawn.category.name()),
-            weight: spawn.weight,
-            min_count: spawn.min_count,
-            max_count: spawn.max_count,
-            location: match spawn.location {
-                SpawnLocation::Unrestricted => abi::spawn_location::UNRESTRICTED,
-                SpawnLocation::OnGround => abi::spawn_location::ON_GROUND,
-                SpawnLocation::OnGroundDefaultMob => abi::spawn_location::ON_GROUND_DEFAULT_MOB,
-                SpawnLocation::InWater => abi::spawn_location::IN_WATER,
-                SpawnLocation::InLava => abi::spawn_location::IN_LAVA,
-            },
-            carrier_rules: spawn.carrier_rules,
-        };
+        let def = spawn_definition(spawn, spawn.biomes);
         // SAFETY: the size is checked; registration and the definition are live for the call.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).add_spawn).read())(reg.reg, &raw const def, spawn_rule)

@@ -128,6 +128,13 @@ fn write_part(mob: Entity<'_>, part: &Part) -> bool {
     }
 }
 
+fn bone_transfer_pending(uuid: &Uuid) -> bool {
+    BONE_TRANSFERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(uuid)
+}
+
 fn follow_bone_parent(
     world: World<'_>,
     mob: Entity<'_>,
@@ -176,6 +183,32 @@ fn follow_bone_parent(
         clear(false);
     }
     true
+}
+
+fn bone_parent_pose(
+    current: [f64; 3],
+    yaw: f32,
+    previous: [f64; 3],
+    previous_yaw: f32,
+) -> ([f64; 3], f32) {
+    // A moved entity can still expose its old-world position before its first destination tick.
+    if (0..3).any(|axis| (current[axis] - previous[axis]).abs() > 16.) {
+        (current, yaw)
+    } else {
+        (previous, previous_yaw)
+    }
+}
+
+#[test]
+fn bone_parts_skip_the_previous_pose_across_teleports() {
+    assert_eq!(
+        bone_parent_pose([4., 32., 0.], 20., [3., 32., 0.], 10.),
+        ([3., 32., 0.], 10.)
+    );
+    assert_eq!(
+        bone_parent_pose([4., 32., 0.], 20., [72., 32., 0.], 10.),
+        ([4., 32., 0.], 20.)
+    );
 }
 
 fn refresh_void_dimensions(mob: Entity<'_>, part: &Part) {
@@ -388,6 +421,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     let kind = m.kind(mob).unwrap_or(BONE);
     let void = kind == VOID;
+    let bone = kind == BONE;
     m.set_no_gravity(mob, true);
     if part.emergence_ticks > 0 {
         part.emergence_ticks -= 1;
@@ -417,18 +451,26 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 return None;
             }
             let view = parent.view()?;
-            let previous = parent.previous_position()?;
-            let previous_yaw = if kind == BONE {
-                parent.previous_yaw().unwrap_or(view.yaw)
+            let previous = parent.previous_position().unwrap_or(view.position);
+            let (position, yaw) = if bone {
+                bone_parent_pose(
+                    view.position,
+                    view.yaw,
+                    previous,
+                    parent.previous_yaw().unwrap_or(view.yaw),
+                )
             } else {
-                view.yaw
+                (previous, view.yaw)
             };
-            Some((view, previous, previous_yaw))
+            Some((view, position, yaw))
         })
         .flatten()
     });
     let Some((parent, previous, previous_yaw)) = parent else {
-        if kind == BONE && follow_bone_parent(world, mob, part.parent, m, es) {
+        if bone
+            && (bone_transfer_pending(&part.parent)
+                || follow_bone_parent(world, mob, part.parent, m, es))
+        {
             return;
         }
         part.missing_ticks = part.missing_ticks.saturating_add(1);
@@ -491,7 +533,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         previous_yaw
     };
-    let body_yaw = if kind == BONE {
+    let body_yaw = if bone {
         mob.previous_yaw().unwrap_or(view.yaw)
     } else {
         yaw

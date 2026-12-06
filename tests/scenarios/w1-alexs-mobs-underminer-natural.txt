@@ -1,0 +1,15 @@
+# Run with -Seed 292122024. The player stays within spawning distance of two mineshafts.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester -489.5 45 239.5
+cmd forceload add -560 208 -496 272
+await-cmd 30 ^Test passed && execute if loaded -528 15 240
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 60 ^Test passed && execute if entity @e[type=minecraft:husk,nbt={data:{moddedmc:{mob:"alexsmobs:underminer"}}},limit=1]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
