@@ -323,8 +323,9 @@ The focused bed and arrow scenarios passed on the server built from
    payment, recruit publication and population. Natural noble conversion uses
    the same root replacement. Run the forced-crash scenario before accepting
    runtime durability.
-2. Extend ballistic combat with native item-use animation, native charged-crossbow
-   state, and full vanilla enchantment and tipped/spectral arrow effects.
+2. The crossbow charge goal updates a native main-hand mirror during loading,
+   aiming and firing. Full vanilla enchantment damage still needs native
+   weapon and impact context.
    BowmanEntity.java:185-190 and CrossbowWeapon.java:154-157 allow pickup
    only when ammunition is consumed. Recruits now hand a swept terrain hit
    to the native in-ground lifecycle with the exact consumed ammunition.
@@ -357,8 +358,11 @@ The focused bed and arrow scenarios passed on the server built from
 5. Main-hand gear and native bow/crossbow draw poses follow the recruit AI.
    The six equipped slots persist in mob state and the owner can edit them
    through a journaled stock inventory menu. Direct held-item exchanges,
-   reserve supplies and prepaid wages use the same journal. Armor rendering,
-   and charged crossbow visuals remain open.
+   reserve supplies and prepaid wages use the same journal. The guarded
+   equipment sync sends all four armor slots and shows a charged projectile on
+   the main-hand mirror while the crossbow aims. Only the persisted recruit
+   inventory supplies drops and ammunition. Villager-carrier armor layers and
+   both visuals still need verification with the companion installed.
 6. The save-global UUID ledger enforces the configured player and faction
    population caps across unloaded chunks. Hires, recruit transfers and
    dismissals commit ownership with the ledger. Saved group membership supports

@@ -41,12 +41,54 @@ fn shields() -> std::sync::MutexGuard<'static, HashMap<i32, ActiveShield>> {
 
 /// The saved recruit stack owns drops and wear. The carrier holds a mirror
 /// for vanilla rendering, attribute effects and item-use poses.
-pub(crate) fn sync_main_hand(mob: Entity<'_>, state: &Recruit) {
-    if let Some(equipment) = EQUIPMENT.get() {
-        let saved = state.equipment[0].as_deref();
-        if equipment.living_held_stack(mob, true).as_deref() != saved {
-            let _ = equipment.set_living_equipment(mob, Slot::MainHand, saved, true);
-        }
+pub(crate) fn sync_main_hand(mob: Entity<'_>, state: &Recruit, charged: bool) {
+    let Some(equipment) = EQUIPMENT.get() else {
+        return;
+    };
+    let saved = state.equipment[0].as_deref();
+    let rendered = if charged {
+        saved.and_then(loaded_crossbow)
+    } else {
+        None
+    };
+    let rendered = rendered.as_deref().or(saved);
+    if equipment.living_held_stack(mob, true).as_deref() != rendered {
+        let _ = equipment.set_living_equipment(mob, Slot::MainHand, rendered, true);
+    }
+}
+
+fn loaded_crossbow(stack: &[u8]) -> Option<Vec<u8>> {
+    use fastnbt::Value;
+    let Value::Compound(mut root) = fastnbt::from_bytes(stack).ok()? else {
+        return None;
+    };
+    if !matches!(root.get("id"), Some(Value::String(id)) if id == "minecraft:crossbow") {
+        return None;
+    }
+    let Value::Compound(components) = root
+        .entry("components".to_owned())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    // The source fires a plain arrow even when the reserve contains typed ammunition.
+    let arrow = fastnbt::from_bytes(&crate::model::stack("minecraft:arrow")?).ok()?;
+    components.insert(
+        "minecraft:charged_projectiles".into(),
+        Value::List(vec![arrow]),
+    );
+    fastnbt::to_bytes(&Value::Compound(root)).ok()
+}
+
+pub(crate) fn sync_armor(mob: Entity<'_>, state: &Recruit) {
+    let Some(equipment) = EQUIPMENT.get() else {
+        return;
+    };
+    for (slot, stack) in [Slot::Feet, Slot::Legs, Slot::Chest, Slot::Head]
+        .into_iter()
+        .zip(&state.equipment[2..])
+    {
+        let _ = equipment.set_living_equipment(mob, slot, stack.as_deref(), true);
     }
 }
 
@@ -487,6 +529,17 @@ mod tests {
             reach_squared: 5.,
             mounted_horseman: false,
         }
+    }
+
+    #[test]
+    fn crossbow_render_copy_preserves_item_state_and_uses_plain_projectile() {
+        let stack = crate::model::stack("minecraft:crossbow").unwrap();
+        let mirror = loaded_crossbow(&stack).unwrap();
+        assert!(!charged_crossbow(&stack));
+        assert!(charged_crossbow(&mirror));
+        assert_eq!(item_id(&mirror).as_deref(), Some("minecraft:crossbow"));
+        let bow = crate::model::stack("minecraft:bow").unwrap();
+        assert!(loaded_crossbow(&bow).is_none());
     }
 
     #[test]

@@ -1017,7 +1017,7 @@ fn equip(
         return UseResult::Fail;
     }
     let _ = sync_equipment_attributes(mob, &state);
-    crate::shield::sync_main_hand(mob, &state);
+    crate::shield::sync_main_hand(mob, &state, false);
     play_equipment_sound(ctx.world, mob, &bytes);
     notify(Some(player), &format!("Equipped {id}"));
     UseResult::Success

@@ -1597,7 +1597,7 @@ impl BowDraw {
 // 171-231. Visibility accumulates during reload as well as aiming.
 const CROSSBOW_LOAD_TICKS: u64 = 40;
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 enum CrossbowStage {
     #[default]
     Idle,
@@ -1667,41 +1667,74 @@ fn bow_tick(mob: Entity<'_>, target: i32, now: u64, interval: u64, has_ammo: boo
     ready
 }
 
-fn crossbow_tick(world: World<'_>, mob: Entity<'_>, target: i32, now: u64, has_ammo: bool) -> bool {
-    let (ready, loaded, drawing) = {
+fn crossbow_tick(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    target: i32,
+    now: u64,
+    has_ammo: bool,
+) -> bool {
+    let (ready, was_charged, charged, drawing) = {
         let mut charges = CROSSBOW_CHARGE
             .get_or_init(Default::default)
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let charge = charges.entry(mob.id()).or_default();
-        let reloading = matches!(charge.stage, CrossbowStage::Reload(Some(_)));
+        let was_charged = stage_charged(charge.stage);
         let ready = charge.tick(target, now, has_ammo);
         (
             ready,
-            reloading && matches!(charge.stage, CrossbowStage::Aiming),
+            was_charged,
+            stage_charged(charge.stage),
             matches!(charge.stage, CrossbowStage::Reload(Some(_))),
         )
     };
     crate::shield::ranged_use(mob, drawing);
-    if loaded {
-        crate::ranged::play_crossbow_load(world, mob);
+    if charged != was_charged {
+        crate::shield::sync_main_hand(mob, state, charged);
+        if charged {
+            crate::ranged::play_crossbow_load(world, mob);
+        }
     }
     ready
 }
 
-fn clear_ranged_charge(id: i32) {
+fn stage_charged(stage: CrossbowStage) -> bool {
+    matches!(stage, CrossbowStage::Aiming | CrossbowStage::Shoot)
+}
+
+fn crossbow_charged(id: i32) -> bool {
+    CROSSBOW_CHARGE.get().is_some_and(|charges| {
+        charges
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .is_some_and(|charge| stage_charged(charge.stage))
+    })
+}
+
+fn stop_ranged_use(mob: Entity<'_>, state: &Recruit) {
+    crate::shield::ranged_use(mob, false);
+    if clear_ranged_charge(mob.id()) {
+        crate::shield::sync_main_hand(mob, state, false);
+    }
+}
+
+fn clear_ranged_charge(id: i32) -> bool {
     if let Some(draws) = BOW_DRAW.get() {
         draws
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
     }
-    if let Some(charges) = CROSSBOW_CHARGE.get() {
+    CROSSBOW_CHARGE.get().is_some_and(|charges| {
         charges
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
-    }
+            .remove(&id)
+            .is_some_and(|charge| stage_charged(charge.stage))
+    })
 }
 
 fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -1709,8 +1742,7 @@ fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit
         return false;
     };
     if phase == goal_phase::STOP {
-        crate::shield::ranged_use(mob, false);
-        clear_ranged_charge(mob.id());
+        stop_ranged_use(mob, state);
         return false;
     }
     let Some(crate::orders::TargetOrder::Fire(target)) = state.target_order else {
@@ -1727,7 +1759,7 @@ fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit
         goal_phase::CAN_START | goal_phase::CONTINUE => true,
         goal_phase::START | goal_phase::TICK => {
             if phase == goal_phase::START {
-                clear_ranged_charge(mob.id());
+                stop_ranged_use(mob, state);
             }
             let Some(view) = mob.view() else {
                 return false;
@@ -1736,7 +1768,7 @@ fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit
             let distance = (to[0] - view.position[0]).hypot(to[2] - view.position[2]);
             ai.look_at(mob, [to[0], to[1] + 16., to[2]]);
             let ready = if state.class == Class::Crossbowman {
-                crossbow_tick(world, mob, i32::MIN, tick_count(), true)
+                crossbow_tick(world, mob, state, i32::MIN, tick_count(), true)
             } else {
                 bow_tick(
                     mob,
@@ -2053,9 +2085,8 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     };
     if phase == goal_phase::STOP {
-        crate::shield::ranged_use(mob, false);
+        stop_ranged_use(mob, state);
         clear_cavalry_charge(mob.id());
-        clear_ranged_charge(mob.id());
         clear_melee_pathing(mob.id());
         clear_follow_retry(mob.id());
         ai.stop(mob);
@@ -2208,7 +2239,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 let now = tick_count();
                 let has_ammo = crate::ammo::available(state, crate::config::require_arrows());
                 let ready = if state.class == Class::Crossbowman {
-                    crossbow_tick(world, mob, target, now, has_ammo)
+                    crossbow_tick(world, mob, state, target, now, has_ammo)
                 } else {
                     bow_tick(
                         mob,
@@ -2226,8 +2257,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     move_to(phase, world, mob, &next);
                 }
             } else if !within_melee_reach(squared) {
-                crate::shield::ranged_use(mob, false);
-                clear_ranged_charge(mob.id());
+                stop_ranged_use(mob, state);
                 if charge_position.is_some() && stalled.is_none() && now.is_multiple_of(2) {
                     cavalry_impact(world, mob, state, target);
                 }
@@ -2256,7 +2286,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     );
                 }
             } else {
-                clear_ranged_charge(mob.id());
+                stop_ranged_use(mob, state);
                 if let Some(position) = charge_position {
                     if stalled.is_none() && now.is_multiple_of(2) {
                         cavalry_impact(world, mob, state, target);
@@ -2636,16 +2666,21 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     {
         return false;
     }
-    if tick_count().is_multiple_of(20) {
+    if key == GUARD_TARGET
+        && phase == goal_phase::TICK
+        && tick_count()
+            .wrapping_add(mob.id() as u64)
+            .is_multiple_of(20)
+    {
+        if crate::groups::needs_reconcile(world, mob, &state) {
+            crate::maintenance::enqueue_groups(world, mob, &state);
+        }
         let _ = crate::units::sync_equipment_attributes(mob, &state);
-        if key == GUARD_TARGET && phase == goal_phase::TICK {
-            if crate::groups::needs_reconcile(world, mob, &state) {
-                crate::maintenance::enqueue_groups(world, mob, &state);
-            }
-            crate::shield::sync_main_hand(mob, &state);
-            if state.owner.is_some() {
-                sync_level_attributes(mob, &state);
-            }
+        crate::shield::sync_armor(mob, &state);
+        let charged = state.class == Class::Crossbowman && crossbow_charged(mob.id());
+        crate::shield::sync_main_hand(mob, &state, charged);
+        if state.owner.is_some() {
+            sync_level_attributes(mob, &state);
         }
     }
     match key {
