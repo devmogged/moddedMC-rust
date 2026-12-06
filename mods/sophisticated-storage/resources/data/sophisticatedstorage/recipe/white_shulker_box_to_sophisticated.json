@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:white_shulker_box",
+    "minecraft:lever"
+  ],
+  "result": {
+    "id": "sophisticatedstorage:shulker_box",
+    "count": 1
+  }
+}

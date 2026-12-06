@@ -103,35 +103,40 @@ impl Inventory {
         fastnbt::to_bytes(&self.entity).ok()
     }
 
-    pub(crate) fn insert_one(&mut self, bytes: &[u8], limit: u32) -> Option<usize> {
-        if limit == 0 {
-            return None;
-        }
+    /// Insert one legal stack, returning the last slot used if the whole stack fits.
+    pub(crate) fn insert(&mut self, bytes: &[u8], limit: u32) -> Option<usize> {
+        let limit = i32::try_from(limit).ok()?;
         let mut offered = decode_stack(bytes)?;
-        if offered.get("count") != Some(&Value::Int(1)) {
+        let Value::Int(mut remaining) = *offered.get("count")? else {
+            return None;
+        };
+        if !(1..=limit).contains(&remaining) {
             return None;
         }
-        if let Some((index, stack, count)) =
-            self.slots.iter_mut().enumerate().find_map(|(index, slot)| {
-                let stack = slot.as_mut()?;
-                let Value::Int(count) = *stack.get("count")? else {
-                    return None;
-                };
-                if count < 1 || count as u32 >= limit {
-                    return None;
-                }
-                offered.insert("count".into(), Value::Int(count));
-                (*stack == offered).then_some((index, stack, count))
-            })
-        {
-            stack.insert("count".into(), Value::Int(count + 1));
-            Some(index)
-        } else {
-            offered.insert("count".into(), Value::Int(1));
-            let index = self.slots.iter().position(Option::is_none)?;
-            self.slots[index] = Some(offered);
-            Some(index)
+        for (index, stack) in self.slots.iter_mut().enumerate() {
+            let Some(stack) = stack else { continue };
+            let Some(Value::Int(count)) = stack.get("count") else {
+                continue;
+            };
+            let count = *count;
+            if !(1..limit).contains(&count) {
+                continue;
+            }
+            offered.insert("count".into(), Value::Int(count));
+            if *stack != offered {
+                continue;
+            }
+            let transfer = remaining.min(limit - count);
+            stack.insert("count".into(), Value::Int(count + transfer));
+            remaining -= transfer;
+            if remaining == 0 {
+                return Some(index);
+            }
         }
+        let index = self.slots.iter().position(Option::is_none)?;
+        offered.insert("count".into(), Value::Int(remaining));
+        self.slots[index] = Some(offered);
+        Some(index)
     }
 
     pub(crate) fn take_one(&mut self, index: usize, expected: Option<&[u8]>) -> Option<Vec<u8>> {
