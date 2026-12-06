@@ -623,7 +623,12 @@ fn spawn_illagers(
         forced_roll.unwrap_or_else(|| random(seed, 10)),
     )) {
         for index in 0..count {
-            let Some(id) = mobs.spawn(world, kind, position) else {
+            let Some(id) = mobs.spawn_with_reason(
+                world,
+                kind,
+                position,
+                moddedmc_api::equipment::vanilla_spawn_reason::PATROL,
+            ) else {
                 continue;
             };
             let _ = entities.with_entity(world, id, |mob| {
@@ -634,8 +639,8 @@ fn spawn_illagers(
                 if kind == "minecraft:pillager" && index == 0 {
                     let _ = mob.set_custom_name(r#"{"text":"Pillager Leader"}"#);
                 }
-                // Vanilla goal registration is unavailable. Issue an initial
-                // navigation request, then leave native combat goals intact.
+                // The engine lacks a patrol-target setter; move toward the
+                // rally point once and let native combat goals take over.
                 let _ = ai.walk_to(mob, target, 0.7);
                 spawned = true;
             });

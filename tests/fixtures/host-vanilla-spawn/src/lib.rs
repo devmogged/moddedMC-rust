@@ -6,10 +6,13 @@ use moddedmc_api::{
     entities::{self, Entity},
     equipment::{self, Slot, SpawnRandom, vanilla_spawn_reason},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
+    mobs::{self, Mob, MobsExtension},
 };
 
 static SPAWNS: AtomicUsize = AtomicUsize::new(0);
 static GOAL_TICKS: AtomicUsize = AtomicUsize::new(0);
+static LOGICAL_SPAWNS: AtomicUsize = AtomicUsize::new(0);
+const LOGICAL: &str = "host-vanilla-spawn-fixture:mob";
 
 const GOAL: Goal<'static> = Goal {
     kind: "minecraft:zombie",
@@ -29,6 +32,7 @@ impl Mod for Fixture {
         equipment.require_living_hands()?;
         mob_ai::require()?.require_spawn_goal()?;
         mob_ai::require_goal_control()?;
+        mobs::require()?.require_extension(MobsExtension::SpawnContext)?;
         Ok(())
     }
 
@@ -37,15 +41,34 @@ impl Mod for Fixture {
         let ai = mob_ai::require().map_err(|_| RegistrationError::InvalidDefinition)?;
         ai.on_goal(goal)?;
         equipment.on_vanilla_spawn(reg, "minecraft:zombie", spawned)?;
-        reg.add_command("abi_vanilla_spawn", "Verify scoped spawn callbacks", 0)
+        let mobs = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        mobs.add_mob(
+            reg,
+            &Mob {
+                id: LOGICAL,
+                carrier: "minecraft:zombie",
+                attributes: &[],
+            },
+        )?;
+        mobs.on_spawn_context(reg, LOGICAL, logical_spawned)?;
+        reg.add_command("abi_vanilla_spawn", "Verify scoped spawn callbacks", 0)?;
+        reg.add_command(
+            "abi_patrol_spawn",
+            "Spawn a native and a logical patrol member",
+            1,
+        )
     }
 
-    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+    fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag == 1 {
+            return i32::from(spawn_patrol(&command).unwrap_or(false));
+        }
         let result = check(&command).unwrap_or(false);
         moddedmc_api::info(&format!(
-            "abi vanilla spawn count={} ticked={} equipped={result}",
+            "abi vanilla spawn count={} ticked={} equipped={result} logical={}",
             SPAWNS.load(Relaxed),
             GOAL_TICKS.load(Relaxed) > 0,
+            LOGICAL_SPAWNS.load(Relaxed),
         ));
         i32::from(result)
     }
@@ -55,8 +78,10 @@ fn spawned(_: World<'_>, entity: Entity<'_>, reason: u32, mut random: SpawnRando
     SPAWNS.fetch_add(1, Relaxed);
     let first = random.next_f32();
     let second = random.next_f32();
-    let passed = reason == vanilla_spawn_reason::COMMAND
-        && entity.type_id().trim_start_matches("minecraft:") == "zombie"
+    let passed = matches!(
+        reason,
+        vanilla_spawn_reason::COMMAND | vanilla_spawn_reason::PATROL
+    ) && entity.type_id().trim_start_matches("minecraft:") == "zombie"
         && (0.0..1.0).contains(&first)
         && (0.0..1.0).contains(&second)
         && equipment::require().is_ok_and(|equipment| {
@@ -68,6 +93,32 @@ fn spawned(_: World<'_>, entity: Entity<'_>, reason: u32, mut random: SpawnRando
     moddedmc_api::info(&format!(
         "abi vanilla spawn reason={reason} passed={passed}"
     ));
+}
+
+fn logical_spawned(_: World<'_>, entity: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
+    LOGICAL_SPAWNS.fetch_add(1, Relaxed);
+    let passed = reason == vanilla_spawn_reason::PATROL
+        && random.below(10).is_some_and(|value| value < 10)
+        && mobs::require().ok().and_then(|m| m.kind(entity)) == Some(LOGICAL)
+        && mob_ai::require().is_ok_and(|ai| !ai.add_spawn_goal(entity, &GOAL));
+    moddedmc_api::info(&format!(
+        "abi logical spawn reason={reason} passed={passed}"
+    ));
+}
+
+fn spawn_patrol(command: &Command<'_>) -> Option<bool> {
+    use vanilla_spawn_reason as spawn;
+    let world = content::require().ok()?.command_world(command)?;
+    let mobs = mobs::require().ok()?;
+    let pos = [3013.5, 300., 3005.5];
+    let rejected = mobs
+        .spawn_with_reason(world, LOGICAL, pos, spawn::LOAD)
+        .is_none();
+    let vanilla = mobs.spawn_with_reason(world, "minecraft:zombie", pos, spawn::PATROL);
+    let logical = mobs.spawn_with_reason(world, LOGICAL, [3015.5, 300., 3005.5], spawn::PATROL);
+    let passed = rejected && vanilla.is_some() && logical.is_some();
+    moddedmc_api::info(&format!("abi patrol spawn passed={passed}"));
+    Some(passed)
 }
 
 fn goal(phase: u32, _: u64, _: World<'_>, _: Entity<'_>) -> bool {
