@@ -44,6 +44,7 @@ pub(crate) fn register(
     let saved = *TABLE.get().ok_or(RegistrationError::InvalidDefinition)?;
     let key = saved.register(registry, "create_tracks")?;
     KEY.set(key).map_err(|_| RegistrationError::DuplicateId)?;
+    super::buffer::register(saved, registry)?;
     super::station::register(content, registry, saved)?;
     super::signal::register(content, registry, saved)?;
     super::observer::register(content, registry, saved)?;
