@@ -28,7 +28,9 @@
    slots enforce machine input predicates and take-only output. Changes use
    exact bank preimages and the host's managed block checkpoint. Open
    inventories refresh after successful automation and station updates.
-   Source screen selection, progress and resident UI remain open.
+   The Auto Trader menu displays the selected offer's two payment slots
+   and result, with previous and next controls. Original screen art and
+   precise resident UI remain open.
 5. **Companion controls and presentation.** The rebindable V pickup action
    uses the same journal as sneak-click and validates the target on the server.
    The companion renders up to two resident appearances per station from

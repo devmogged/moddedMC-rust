@@ -618,6 +618,19 @@ pub(crate) fn offer_feedback(
     })
 }
 
+pub(crate) fn automatic_preview(saved: &[u8], selected: usize) -> Option<[Option<Vec<u8>>; 3]> {
+    let stacks = crate::RUNTIME.get()?.stacks?;
+    let villager = fastnbt::from_bytes(saved).ok()?;
+    let (offer, _) = priced_offer(&villager, selected, false, None, None, &|saved| {
+        stacks.info(saved).map(|info| info.max_count)
+    })?;
+    Some([
+        Some(write_stack(&offer.a)?),
+        offer.b.as_ref().and_then(write_stack),
+        Some(write_stack(&offer.result)?),
+    ])
+}
+
 fn subtract(input: &mut [Option<Stack>], needed: &Stack) -> bool {
     let mut count = needed.count;
     for slot in input.iter_mut().flatten() {
@@ -669,6 +682,25 @@ fn insert(output: &mut [Option<Stack>; SLOTS], incoming: &Stack, maximum: i32) -
 }
 
 impl Machine {
+    pub(crate) fn select_offer(&mut self, forward: bool) -> bool {
+        let Ok(villager) = fastnbt::from_bytes(&self.villager) else {
+            return false;
+        };
+        let Some(count) = get_recipes(&villager)
+            .map(<[Value]>::len)
+            .filter(|&n| n > 0)
+        else {
+            return false;
+        };
+        let selected = self.selected % count;
+        self.selected = if forward {
+            (selected + 1) % count
+        } else {
+            (selected + count - 1) % count
+        };
+        true
+    }
+
     pub fn profession(&self) -> Option<String> {
         let villager: Compound = fastnbt::from_bytes(&self.villager).ok()?;
         crate::capsule::validate_mob(&self.villager).ok()?;

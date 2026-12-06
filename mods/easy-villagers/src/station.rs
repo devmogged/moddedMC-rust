@@ -428,23 +428,10 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         && let Some(bytes) = ctx.stack.read()
         && stack_id(&bytes).as_deref() == Some("minecraft:clock")
     {
-        let count = fastnbt::from_bytes::<Compound>(&station.machine.villager)
-            .ok()
-            .and_then(|villager| {
-                let Value::Compound(offers) = villager.get("Offers")? else {
-                    return None;
-                };
-                let Value::List(recipes) = offers.get("Recipes")? else {
-                    return None;
-                };
-                Some(recipes.len())
-            })
-            .unwrap_or(0);
-        if count == 0 {
+        if !station.machine.select_offer(true) {
             ctx.action_bar("Auto Trader has no available offers");
             return BlockUseResult::Success;
         }
-        station.machine.selected = (station.machine.selected + 1) % count;
         let Some(bytes) = station.write(ctx.position) else {
             return BlockUseResult::Fail;
         };

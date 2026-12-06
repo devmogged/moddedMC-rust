@@ -1,5 +1,8 @@
 //! Managed views of the machine input and output banks.
-use moddedmc_api::inventory_menu::{Access, ManagedChange, ManagedSlots, Validity};
+use fastnbt::Value;
+use moddedmc_api::inventory_menu::{
+    Access, Action, Control, ManagedChange, ManagedSlots, Validity,
+};
 
 use super::{
     Bank, BlockUseResult, EntitySnapshot, Kind, Machine, Pos, RUNTIME, UseBlock, VIEWER_MENU,
@@ -10,6 +13,9 @@ use crate::{station, trading};
 const SLOTS: usize = 18;
 const INPUT: std::ops::Range<usize> = 0..4;
 const OUTPUT: std::ops::Range<usize> = 9..13;
+const PREVIOUS: u8 = 13;
+const NEXT: u8 = 17;
+const QUOTE: std::ops::Range<usize> = 14..17;
 
 type Slots = [Option<Vec<u8>>; SLOTS];
 
@@ -133,6 +139,15 @@ impl Station {
         let mut slots = std::array::from_fn(|_| None);
         slots[INPUT].clone_from_slice(input);
         slots[OUTPUT].clone_from_slice(output);
+        if let Self::AutoTrader(station) = self {
+            if let Some(quote) =
+                trading::automatic_preview(&station.machine.villager, station.machine.selected)
+            {
+                slots[QUOTE].clone_from_slice(&quote);
+            }
+            slots[usize::from(PREVIOUS)] = button("Previous offer");
+            slots[usize::from(NEXT)] = button("Next offer");
+        }
         slots
     }
 
@@ -153,6 +168,70 @@ impl Station {
                 Some(saved)
             }
         }
+    }
+}
+
+fn button(label: &str) -> Option<Vec<u8>> {
+    let mut fields = super::Compound::from([
+        ("id".into(), Value::String("minecraft:arrow".into())),
+        ("count".into(), Value::Int(1)),
+    ]);
+    fields.insert(
+        "components".into(),
+        Value::Compound(super::Compound::from([(
+            "minecraft:custom_name".into(),
+            Value::String(label.into()),
+        )])),
+    );
+    fastnbt::to_bytes(&fields).ok()
+}
+
+fn pack(pos: Pos) -> u64 {
+    // Java block-position encoding uses signed 26/12/26-bit coordinates.
+    (u64::from(pos.x as u32) & 0x3ff_ffff) << 38
+        | (u64::from(pos.z as u32) & 0x3ff_ffff) << 12
+        | (u64::from(pos.y as u32) & 0xfff)
+}
+
+fn unpack(value: u64) -> Pos {
+    Pos {
+        x: ((value as i64) >> 38) as i32,
+        y: ((value << 52) as i64 >> 52) as i32,
+        z: ((value << 26) as i64 >> 38) as i32,
+    }
+}
+
+pub(super) fn select_offer(event: Action<'_>) {
+    let Some(runtime) = RUNTIME.get() else {
+        return;
+    };
+    let Some(state) = runtime.content.state(station::BLOCK) else {
+        return;
+    };
+    // The exact loaded incarnation identifies which coordinate encodes this button.
+    let Some((position, snapshot, forward)) = [(event.tag, true), (!event.tag, false)]
+        .into_iter()
+        .find_map(|(tag, forward)| {
+            let position = unpack(tag);
+            let snapshot = View {
+                position,
+                state,
+                incarnation: event.inventory,
+            }
+            .snapshot(event.world)?;
+            reachable(&event.player, position).then_some((position, snapshot, forward))
+        })
+    else {
+        return;
+    };
+    let Some(mut station) = station::Station::read(&snapshot.nbt) else {
+        return;
+    };
+    if station.machine.select_offer(forward)
+        && let Some(saved) = station.write(position)
+        && event.world.compare_entity(position, &snapshot, &saved)
+    {
+        refresh(event.world, position, state, snapshot.incarnation);
     }
 }
 
@@ -178,6 +257,14 @@ pub(super) fn open(ctx: &UseBlock<'_>, snapshot: &EntitySnapshot) -> Option<Bloc
     {
         return Some(BlockUseResult::Fail);
     }
+    let tag = pack(view.position);
+    let controls = [
+        Control {
+            slot: PREVIOUS,
+            tag: !tag,
+        },
+        Control { slot: NEXT, tag },
+    ];
     let opened = runtime.menus.open(
         &player,
         menu,
@@ -186,7 +273,11 @@ pub(super) fn open(ctx: &UseBlock<'_>, snapshot: &EntitySnapshot) -> Option<Bloc
         ManagedSlots {
             world: ctx.world,
             access: &access,
-            controls: &[],
+            controls: if matches!(kind, StationKind::AutoTrader) {
+                &controls
+            } else {
+                &[]
+            },
             context: &view.encode(),
         },
         || Some(Vec::from(slots)),
@@ -235,11 +326,17 @@ pub(super) fn valid(event: Validity<'_>) -> bool {
     let Some(view) = View::decode(event.context) else {
         return false;
     };
-    let pos = event.player.position();
-    let distance = (pos.x - f64::from(view.position.x) - 0.5).powi(2)
-        + (pos.y - f64::from(view.position.y) - 0.5).powi(2)
-        + (pos.z - f64::from(view.position.z) - 0.5).powi(2);
-    distance <= 64.0 && event.inventory == view.incarnation && view.snapshot(event.world).is_some()
+    event.inventory == view.incarnation
+        && reachable(&event.player, view.position)
+        && view.snapshot(event.world).is_some()
+}
+
+fn reachable(player: &moddedmc_api::Player<'_>, position: Pos) -> bool {
+    let eye = player.position();
+    (eye.x - f64::from(position.x) - 0.5).powi(2)
+        + (eye.y - f64::from(position.y) - 0.5).powi(2)
+        + (eye.z - f64::from(position.z) - 0.5).powi(2)
+        <= 64.0
 }
 
 pub(super) fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
@@ -281,11 +378,11 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         }
         std::array::from_fn(|_| proposed.next().flatten().map(<[u8]>::to_vec))
     };
-    if !next
-        .iter()
-        .enumerate()
-        .all(|(i, stack)| INPUT.contains(&i) || OUTPUT.contains(&i) || stack.is_none())
-    {
+    if !next.iter().enumerate().all(|(i, stack)| {
+        INPUT.contains(&i)
+            || OUTPUT.contains(&i)
+            || same_viewer_stack(stack.as_deref(), current[i].as_deref())
+    }) {
         return;
     }
     let input = std::array::from_fn(|i| next[INPUT.start + i].take());

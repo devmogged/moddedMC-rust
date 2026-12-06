@@ -135,7 +135,7 @@ pub fn register_viewer_menu(
                 viewer_changed(event);
             }
         },
-        |_| {},
+        banks::select_offer,
         |event| {
             if banks::is_context(event.context) {
                 banks::valid(event)
