@@ -70,7 +70,148 @@ impl Recipe {
     }
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AddonDefinition {
+    base_hull: String,
+    fallback_recipe: Recipe,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HullChoice {
+    pub kind: usize,
+    pub addon_id: Option<String>,
+}
+
+impl HullChoice {
+    pub fn name(&self) -> &str {
+        self.addon_id.as_deref().unwrap_or(TYPES[self.kind])
+    }
+}
+
+#[derive(Clone, Debug)]
+struct AddonHull {
+    hull: HullChoice,
+    recipe: Recipe,
+}
+
+const ADDON_HULLS: &str = "smallships_hulls";
+static ADDON_CACHE: Mutex<Option<(u64, Vec<AddonHull>)>> = Mutex::new(None);
 static API: OnceLock<(Resources, Tags, ItemStacks)> = OnceLock::new();
+
+pub(crate) fn addon_id_valid(id: &str) -> bool {
+    id.len() <= 80
+        && id.split_once(':').is_some_and(|(namespace, path)| {
+            !namespace.is_empty()
+                && namespace != "minecraft"
+                && namespace != "smallships"
+                && namespace.bytes().all(|c| {
+                    c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-' | b'.')
+                })
+                && !path.is_empty()
+                && path.split('/').all(|section| {
+                    !matches!(section, "" | "." | "..")
+                        && section.bytes().all(|c| {
+                            c.is_ascii_lowercase()
+                                || c.is_ascii_digit()
+                                || matches!(c, b'_' | b'-' | b'.')
+                        })
+                })
+        })
+}
+
+fn parse_addon(path: &str, bytes: &[u8], known_item: impl Fn(&str) -> bool) -> Option<AddonHull> {
+    let (namespace, path) = path.split_once(':')?;
+    let path = path
+        .strip_prefix("smallships_hulls/")?
+        .strip_suffix(".json")?;
+    let id = format!("{namespace}:{path}");
+    if !addon_id_valid(&id) {
+        return None;
+    }
+    let definition: AddonDefinition = serde_json::from_slice(bytes).ok()?;
+    let base = definition
+        .base_hull
+        .strip_prefix("smallships:")
+        .unwrap_or(&definition.base_hull);
+    let kind = TYPES.iter().position(|name| *name == base)?;
+    definition
+        .fallback_recipe
+        .valid(known_item)
+        .then_some(AddonHull {
+            hull: HullChoice {
+                kind,
+                addon_id: Some(id),
+            },
+            recipe: definition.fallback_recipe,
+        })
+}
+
+fn addons() -> Option<Vec<AddonHull>> {
+    let Some((resources, _, stacks)) = API.get() else {
+        return Some(Vec::new());
+    };
+    let generation = resources.generation();
+    if generation == 0 {
+        return Some(Vec::new());
+    }
+    let mut cache = ADDON_CACHE.lock().unwrap();
+    if let Some((old, hulls)) = cache.as_ref()
+        && *old == generation
+    {
+        return Some(hulls.clone());
+    }
+    let known_item = |id: &str| id != "minecraft:air" && stacks.registry_id(id).is_some();
+    let mut hulls = Vec::new();
+    for path in resources.list(ADDON_HULLS).unwrap_or_default() {
+        if !path.ends_with(".json") {
+            continue;
+        }
+        let Some(mut addon) = resources
+            .read(&path)
+            .and_then(|bytes| parse_addon(&path, &bytes, known_item))
+        else {
+            moddedmc_api::warn(&format!("Small Ships: invalid add-on hull {path}"));
+            continue;
+        };
+        let (namespace, name) = addon.hull.name().split_once(':')?;
+        let override_path = format!("{namespace}:dockyard_recipes/{name}.json");
+        if let Some(bytes) = resources.read(&override_path) {
+            if let Ok(next) = serde_json::from_slice::<Recipe>(&bytes)
+                && next.valid(known_item)
+            {
+                let build_time = next.build_time.or(addon.recipe.build_time);
+                addon.recipe = Recipe { build_time, ..next };
+            } else {
+                moddedmc_api::warn(&format!(
+                    "Small Ships: invalid {override_path}; using add-on fallback recipe"
+                ));
+            }
+        }
+        hulls.push(addon);
+    }
+    if resources.generation() != generation {
+        return None;
+    }
+    *cache = Some((generation, hulls.clone()));
+    Some(hulls)
+}
+
+pub(crate) fn addon_choice(id: &str) -> Option<HullChoice> {
+    addons()?
+        .into_iter()
+        .find(|addon| addon.hull.addon_id.as_deref() == Some(id))
+        .map(|addon| addon.hull)
+}
+
+pub(crate) fn buildable(hull: &HullChoice) -> bool {
+    let config = crate::config::get();
+    if let Some(id) = hull.addon_id.as_ref() {
+        config.dockyard_buildable_ships.is_empty() || config.dockyard_buildable_ships.contains(id)
+    } else {
+        config.buildable(hull.kind)
+    }
+}
 type Recipes = [Option<Recipe>; TYPES.len()];
 static CACHE: Mutex<Option<(u64, Recipes)>> = Mutex::new(None);
 
@@ -307,13 +448,22 @@ fn resolve(
 
 pub(crate) fn recipe(
     wood: usize,
-    kind: usize,
+    hull: &HullChoice,
     stock: &Stock,
     creative: bool,
 ) -> Option<(Vec<Cost>, u32)> {
     let generation = API.get().map(|(resources, _, _)| resources.generation());
-    let recipes = overrides()?;
-    let resolved = resolve(wood, kind, stock, creative, recipes.get(kind)?.as_ref())?;
+    let recipe = if hull.addon_id.is_some() {
+        Some(
+            addons()?
+                .into_iter()
+                .find(|addon| addon.hull == *hull)?
+                .recipe,
+        )
+    } else {
+        overrides()?.get(hull.kind)?.clone()
+    };
+    let resolved = resolve(wood, hull.kind, stock, creative, recipe.as_ref())?;
     (generation == API.get().map(|(resources, _, _)| resources.generation())).then_some(resolved)
 }
 
@@ -384,46 +534,69 @@ fn ingredient_value(ingredient: &Ingredient, tags: impl Fn(&str, &str) -> bool) 
     u64::from(ingredient.count) * unit
 }
 
-fn ordered_kinds(recipes: &Recipes, tags: impl Fn(&str, &str) -> bool) -> [usize; TYPES.len()] {
-    let mut kinds = std::array::from_fn(|i| i);
-    kinds.sort_by_key(|&i| {
-        recipes[i].as_ref().map_or_else(
-            || u64::from(RECIPES[i][0] + RECIPES[i][3] + 9 * RECIPES[i][4]),
-            |recipe| {
-                recipe
-                    .ingredients
-                    .iter()
-                    .map(|ingredient| ingredient_value(ingredient, &tags))
-                    .sum()
-            },
-        )
-    });
-    kinds
+fn build_value(kind: usize, recipe: Option<&Recipe>, tags: impl Fn(&str, &str) -> bool) -> u64 {
+    recipe.map_or_else(
+        || u64::from(RECIPES[kind][0] + RECIPES[kind][3] + 9 * RECIPES[kind][4]),
+        |recipe| {
+            recipe
+                .ingredients
+                .iter()
+                .map(|row| ingredient_value(row, &tags))
+                .sum()
+        },
+    )
 }
 
-pub fn quote(wood: usize, creative: bool, stock: &Stock) -> Option<(String, [usize; TYPES.len()])> {
+fn ordered_hulls(
+    recipes: Recipes,
+    addon_hulls: Vec<AddonHull>,
+    tags: impl Fn(&str, &str) -> bool,
+) -> Vec<(HullChoice, Option<Recipe>)> {
+    let mut hulls: Vec<_> = recipes
+        .into_iter()
+        .enumerate()
+        .map(|(kind, recipe)| {
+            (
+                HullChoice {
+                    kind,
+                    addon_id: None,
+                },
+                recipe,
+            )
+        })
+        .chain(
+            addon_hulls
+                .into_iter()
+                .map(|addon| (addon.hull, Some(addon.recipe))),
+        )
+        .collect();
+    hulls.sort_by_key(|(hull, recipe)| build_value(hull.kind, recipe.as_ref(), &tags));
+    hulls
+}
+
+pub fn quote(wood: usize, creative: bool, stock: &Stock) -> Option<(String, Vec<HullChoice>)> {
     if !selectable(wood, creative, stock) {
         return None;
     }
     let available = materials(wood, stock)?;
     let generation = API.get().map(|(resources, _, _)| resources.generation());
-    let recipes = overrides()?;
     let name = WOODS[wood];
     let mut body = format!(
         "Construction quotes: {name}. Main inventory: {} planks, {} white wool, {} string, {} iron nuggets, {} iron ingots.",
         available[0], available[1], available[2], available[3], available[4]
     );
-    // Release sorts by plank-equivalent wood plus nugget-equivalent iron.
-    let kinds = ordered_kinds(&recipes, |tag, id| {
+    // Release sorts all registered hulls by plank-equivalent wood plus nugget-equivalent iron.
+    let hulls = ordered_hulls(overrides()?, addons()?, |tag, id| {
         API.get()
             .is_some_and(|(_, tags, _)| tags.contains("item", tag, id))
     });
-    let config = crate::config::get();
-    for kind in kinds {
-        if !config.buildable(kind) {
+    let mut choices = Vec::new();
+    for (hull, recipe) in hulls {
+        if !buildable(&hull) {
             continue;
         }
-        if let Some(recipe) = &recipes[kind] {
+        let kind = hull.kind;
+        let (ingredients, ticks, has_materials) = if let Some(recipe) = &recipe {
             let ticks = recipe.build_time.unwrap_or(RECIPES[kind][5]);
             let ingredients = recipe
                 .ingredients
@@ -440,45 +613,45 @@ pub fn quote(wood: usize, creative: bool, stock: &Stock) -> Option<(String, [usi
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
-            let eligibility = if creative {
-                "creative: no materials, 0 ticks"
-            } else if resolve(wood, kind, stock, false, Some(recipe)).is_some() {
-                "materials available"
-            } else {
-                "materials missing"
-            };
-            body.push_str(&format!(
-                "\n{}: {ingredients}; {ticks} ticks ({eligibility}).",
-                TYPES[kind]
-            ));
-            continue;
-        }
-        let recipe = &RECIPES[kind];
-        let [planks, wool, string, nuggets, ingots, ticks] = *recipe;
-        let iron = if nuggets > 0 {
-            format!(", {nuggets} iron nuggets")
-        } else if ingots > 0 {
-            format!(", {ingots} iron ingots")
+            (
+                ingredients,
+                ticks,
+                resolve(wood, kind, stock, creative, Some(recipe)).is_some(),
+            )
         } else {
-            String::new()
+            let recipe = &RECIPES[kind];
+            let [planks, wool, string, nuggets, ingots, ticks] = *recipe;
+            let iron = if nuggets > 0 {
+                format!(", {nuggets} iron nuggets")
+            } else if ingots > 0 {
+                format!(", {ingots} iron ingots")
+            } else {
+                String::new()
+            };
+            (
+                format!("{planks} {name} planks, {wool} white wool, {string} string{iron}"),
+                ticks,
+                affordable(recipe, available, creative),
+            )
         };
         let eligibility = if creative {
             "creative: no materials, 0 ticks"
-        } else if affordable(recipe, available, false) {
+        } else if has_materials {
             "materials available"
         } else {
             "materials missing"
         };
         body.push_str(&format!(
-            "\n{}: {planks} {name} planks, {wool} white wool, {string} string{iron}; {ticks} ticks ({eligibility}).",
-            TYPES[kind]
+            "\n{}: {ingredients}; {ticks} ticks ({eligibility}).",
+            hull.name()
         ));
+        choices.push(hull);
     }
     body.push_str(
         "\nChoose a hull to start construction; the yard checks the water site and inventory again.",
     );
     (generation == API.get().map(|(resources, _, _)| resources.generation()))
-        .then_some((body, kinds))
+        .then_some((body, choices))
 }
 
 #[cfg(test)]
@@ -531,12 +704,33 @@ mod tests {
     }
 
     #[test]
+    fn add_on_hull_uses_its_stable_id_and_own_recipe_in_price_order() {
+        let bytes = br#"{"base_hull":"smallships:galley","fallback_recipe":{"build_time":40,"ingredients":[{"item":"addon:canvas","count":2}]}}"#;
+        let known = |id: &str| id == "addon:canvas";
+        let addon = parse_addon("addon:smallships_hulls/longship.json", bytes, known).unwrap();
+        assert_eq!(addon.hull.kind, 2);
+        assert_eq!(addon.hull.name(), "addon:longship");
+        let stock = Stock::from([("addon:canvas".into(), 2)]);
+        assert_eq!(
+            resolve(0, 2, &stock, false, Some(&addon.recipe)),
+            Some((vec![("addon:canvas".into(), 2)], 40))
+        );
+        let hulls = ordered_hulls(std::array::from_fn(|_| None), vec![addon], |_, _| false);
+        assert_eq!(hulls[0].0.name(), "addon:longship");
+        assert!(parse_addon("smallships:smallships_hulls/galley.json", bytes, known).is_none());
+        assert!(!addon_id_valid("addon:../longship"));
+        assert!(parse_addon("addon:smallships_hulls/longship.json", bytes, |_| false).is_none());
+    }
+
+    #[test]
     fn live_recipe_values_sort_hulls_using_wood_and_iron_only() {
         let mut recipes: Recipes = std::array::from_fn(|_| None);
         recipes[0] = Some(serde_json::from_str(r#"{"ingredients":[{"tag":"minecraft:logs","count":2},{"item":"minecraft:iron_block"},{"item":"other:plank","count":2},{"item":"minecraft:string","count":1000}]}"#).unwrap());
         recipes[6] = Some(serde_json::from_str(r#"{"ingredients":[]}"#).unwrap());
         let tags = |tag: &str, id: &str| tag == "minecraft:planks" && id == "other:plank";
-        assert_eq!(ordered_kinds(&recipes, tags), [6, 0, 3, 2, 4, 5, 1]);
+        let hulls = ordered_hulls(recipes, Vec::new(), tags);
+        let kinds: Vec<_> = hulls.into_iter().map(|(hull, _)| hull.kind).collect();
+        assert_eq!(kinds, [6, 0, 3, 2, 4, 5, 1]);
     }
 
     #[test]
