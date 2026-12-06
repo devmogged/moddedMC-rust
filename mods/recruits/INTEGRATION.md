@@ -424,14 +424,15 @@ Do not report any tests run until their actual output is inspected.
   worksite and noble-trade paths remain available.
 
 - The optional pillager spawner has its own timer and weighted group
-  composition. Spawn checks avoid nearby loaded villagers as a proxy for
-  village POIs and restrict spawning to the vanilla overworld. Native mobs
-  are persistent and receive an initial navigation request and leader name;
-  native patrol metadata and repeated patrol pathing remain pending. The raid horn and player
-  notification use the existing effects and message interfaces.
-  Scripted patrol members now run native spawn initialization with the patrol
-  reason. The scoped illager equipment hook runs on that route, and the
-  type-wide targeting goals apply after reload.
+  composition. Natural spawns require a candidate outside two sections of
+  occupied village POIs and are restricted to the vanilla overworld.
+  Natural and commanded groups use native patrol spawn initialization and
+  persist the target and raid eligibility on each member. The first pillager
+  gets the leader flag and name. The state call preserves each member's
+  spawn equipment, including loadouts supplied by the illager equipment hook.
+  A rejected member is discarded. A rejected leader stops the spawn before the
+  followers, horn, and player notification. Patrol movement and persistence
+  still need integrated gameplay verification.
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
