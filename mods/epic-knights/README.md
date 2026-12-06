@@ -276,8 +276,8 @@ recipes or additional equipment.
   Use full vanilla mob IDs, `*` for all dimensions or the default chance,
   and space-separated item IDs in each slot. Unqualified items refer to
   Epic Knights. Duplicate entries increase weight; empty slots are allowed.
-  Disabled items are removed from the weighted pools before sampling, as in
-  the release's registry lookup. Disabled items are also omitted from new
+  Disabled and unregistered items are removed from the weighted pools before
+  sampling, as in the release's registry lookup. Disabled items are omitted from new
   shepherd and wandering trader offers.
   One matching pool is selected uniformly per spawn. Restart to apply edits.
   Live verification remains pending.
