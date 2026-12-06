@@ -1413,6 +1413,16 @@ limited to Alex's Caves and Railways. The latest Saints Dragons gate passed stri
 Clippy and the same 903 mod and 157 SDK tests. The live Ivy recovery cue passed on
 Pumpkin `33a16b989` and pack `c55f1a88cbcaa12f79b626f4a50e51fb4732efc269c7e93245a433b18c39b469`
 in client run `run-000001a24cd98a6c-190916d5d0084378b6969411336d70be`.
+The three focused Pumpkin tests passed on `33a16b989`. They cover neutral terrain rules,
+waterlogged cells, and live breeding distance tests in both parent orders.
+
+Main `0509b30ddc94434c06d86aef04e5867ca09dde6c` advanced the branch to Pumpkin
+`9ec38eeef1c4d4f2026edf0e8a2026f5f6fb3821`. The branch keeps the train's two new
+`ContentV1` fields at offsets 216 and 224 and appends `trigger_bred_entities` at 232.
+The ABI index and companion rig sound tests passed after the merge. The server scenario
+records below identify their tested engine and package. Both feature build slots stayed
+occupied during the post-merge Rust checks, so the latest engine pin and SDK layout still
+need the merge train's build and runtime checks.
 
 | Scenarios | Pack SHA-256 | Run directories under `run/` |
 | --- | --- | --- |
