@@ -31,6 +31,7 @@ mod painting;
 mod palettes;
 mod release_hardware;
 mod release_items;
+mod smokestacks;
 mod special_tracks;
 mod track_hardware;
 mod trapdoors;
@@ -53,6 +54,7 @@ impl Mod for Railways {
         moddedmc_api::block_displays::require()?;
         moddedmc_api::player_transactions::require()?;
         moddedmc_api::block_output::require_positioned()?;
+        content.require_neighbor_shape()?;
         content.require_sneak_use()?;
         for ext in [
             content::WorldExtension::DescribeState,
@@ -84,6 +86,7 @@ impl Mod for Railways {
         resources.require_packaged_mod_presence()?;
         release_items::start()?;
         painting::start()?;
+        moddedmc_api::multi_entity_cas::require_player()?;
         carts::start()?;
         casing::require()?;
         conductor::start()?;
@@ -109,6 +112,7 @@ impl Mod for Railways {
         let content = content::require().map_err(unavailable)?;
         content.on_tick(registry, tick)?;
         content.on_replaced(registry, crossing::replaced)?;
+        content.on_neighbor_shape(registry, smokestacks::neighbor_shape)?;
         let items = items::require().map_err(unavailable)?;
         caps::register(
             items,
@@ -208,6 +212,7 @@ fn set_track_properties(
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     boilers::tick(world, events);
+    smokestacks::events(world, events);
     if let Some(doors) = animated_doors::SERVICE.get() {
         doors.events(world, time, events);
     }
@@ -246,6 +251,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(result) = casing::use_block(context).or_else(|| copycat::use_block(context)) {
+        return result;
+    }
+    if let Some(result) = smokestacks::use_block(context) {
         return result;
     }
     match track_hardware::wrench(context) {

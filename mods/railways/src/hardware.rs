@@ -74,8 +74,8 @@ impl Variant {
         }
     }
 
-    fn physical(&self) -> &'static str {
-        if self.properties.contains("waterlogged=true") {
+    fn physical(properties: &str) -> &'static str {
+        if properties.contains("waterlogged=true") {
             "minecraft:cut_copper_slab[type=bottom,waterlogged=true]"
         } else {
             "minecraft:cut_copper_slab[type=bottom,waterlogged=false]"
@@ -132,12 +132,20 @@ pub(super) fn register(
             .id
             .strip_prefix("railways:")
             .ok_or(RegistrationError::InvalidDefinition)?;
-        let states = block
+        let variants = block
             .states
             .iter()
-            .map(|variant| State {
-                properties: variant.properties,
-                physical: variant.physical(),
+            .flat_map(|variant| {
+                super::smokestacks::properties(block.id, variant.properties)
+                    .into_iter()
+                    .map(move |properties| (properties, variant))
+            })
+            .collect::<Vec<_>>();
+        let states = variants
+            .iter()
+            .map(|(properties, variant)| State {
+                properties,
+                physical: Variant::physical(properties),
                 model: variant.model,
                 rotating_model: "",
                 x: variant.x,
@@ -162,7 +170,7 @@ pub(super) fn register(
                     entity: if block.id == super::copycat::ID || block.kind == Kind::Bogey {
                         block.id
                     } else {
-                        ""
+                        super::smokestacks::entity_type(block.id)
                     },
                     item_model: &item_model,
                     states: &states,
@@ -213,8 +221,11 @@ pub(super) fn register(
             Kind::Handcar => (2.0, 3.0, false, "minecraft:oak_planks"),
         };
         physics.set(registry, block.id, hardness, resistance, needs_tool, sound)?;
-        for variant in block.states {
-            let name = selector(block.id, variant.properties);
+        if super::smokestacks::is_stack(block.id) {
+            content.allow_sneak_use(registry, block.id)?;
+        }
+        for (properties, variant) in &variants {
+            let name = selector(block.id, properties);
             let (collision, outline) = variant.shapes(block);
             content
                 .set_state_shapes(registry, &name, &collision, &outline, None)
@@ -265,7 +276,7 @@ fn selector(id: &str, properties: &str) -> String {
     }
 }
 
-fn property<'a>(properties: &'a str, key: &str) -> Option<&'a str> {
+pub(super) fn property<'a>(properties: &'a str, key: &str) -> Option<&'a str> {
     properties.split(',').find_map(|pair| {
         let (name, value) = pair.split_once('=')?;
         (name == key).then_some(value)
@@ -375,7 +386,26 @@ pub(super) fn place(args: &Placement<'_>, content: Content, id: &str) -> Option<
             && property(props, "waterlogged").is_none_or(|value| value == wet)
             && property(props, "conductor_visible").is_none_or(|value| value == "true")
     })?;
-    content.state(&selector(block.id, state.properties))
+    placement_state(
+        content,
+        args.world,
+        args.position,
+        block.id,
+        state.properties,
+    )
+}
+
+fn placement_state(
+    content: Content,
+    world: World<'_>,
+    position: Pos,
+    id: &str,
+    properties: &str,
+) -> Option<u32> {
+    content.state(&selector(
+        id,
+        &super::smokestacks::placement_properties(world, position, id, properties),
+    ))
 }
 
 fn waterlogged(world: World<'_>, position: Pos) -> &'static str {
@@ -386,7 +416,7 @@ fn waterlogged(world: World<'_>, position: Pos) -> &'static str {
     }
 }
 
-fn state_at(world: World<'_>, position: Pos) -> Option<u32> {
+pub(super) fn state_at(world: World<'_>, position: Pos) -> Option<u32> {
     let mut states = [0];
     world.read(&[position], &mut states).then_some(states[0])
 }
@@ -471,7 +501,13 @@ fn install(
     previous: u32,
 ) -> Option<UseResult> {
     let player = context.player?;
-    let state = content.state(&selector(block.id, variant.properties))?;
+    let state = placement_state(
+        content,
+        context.world,
+        position,
+        block.id,
+        variant.properties,
+    )?;
     let (collision, _) = variant.shapes(block);
     let anchor = [position.x, position.y, position.z].map(f64::from);
     if collision
