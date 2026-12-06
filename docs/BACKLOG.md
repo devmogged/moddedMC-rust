@@ -85,7 +85,7 @@ the issue, that pin governs.
 
 | Mod | Roster owner | Status / issue | Result / what remains |
 | --- | --- | --- | --- |
-| Alex's Caves | Noel-Alex | in progress | [#2093](https://github.com/devmogged/moddedMC-rust/issues/2093) tracks the 2.0.2 port. Galena crafting, cooking, construction, iron ore and Energized Galena are available. Natural cave generation and discovery remain in progress. |
+| Alex's Caves | Noel-Alex | in progress | [#2093](https://github.com/devmogged/moddedMC-rust/issues/2093) tracks the 2.0.2 port. Galena crafting, cooking, construction, iron ore, Energized Galena and Neodymium Ingots are available. Natural cave generation and discovery remain in progress. |
 | Alex's Mobs | sting-raider | doing (sting-raider, #207) | Crow, raccoon, mimic octopus merged (4d0b5bc0/f1927f79/794f5c22); remaining species, AI, models and client parity. |
 | Chunky | W9 | done (#160) | 1.5.66 #163 merged, 9 tests and 4,225 chunks with restart; see W5 above for limitations. |
 | Corpse | Noel-Alex | doing (#31) | Durable forced-expiry drops and moderator history. Remaining release checks include the face-down pose and graphical despawn effects. |
@@ -117,7 +117,7 @@ the issue, that pin governs.
 | Sophisticated Backpacks | sting-raider | doing (sting-raider, #204) | Linked storage, six portable cooking variants, anvil, void/compacting/infinity, loot and dye; d56f096a remaining portable/upgrade and client parity. |
 | Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Normal barrels, single chests and portable shulker boxes in all six tiers, recipes, comparator output and hopper transfers. Remaining variants, full shulker behavior, upgrades, network controls and screens are open. |
 | Steam 'n' Rails | unclaimed | todo | After Create train acceptance; pin 1.7.3, port tracks/rolling stock/schedules. |
-| Waystones | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #16) | Wayshrine demo is not Waystones; no main waystones crate; honor existing claim, full variants/teleport/costs/menus remain. |
+| Waystones | Noel-Alex | doing (#16) | Generic placement and travel interfaces are separate from the private 26.3.0.3 release port. Public distribution awaits the decision in #16. |
 
 
 Saints Dragons (outside the 33 BUJA rows): sting-raider, doing (#188-#201, #145, #246/#247); native species/riders/combat/rigs/screens merged, movement, perception, breath, projectiles, abilities, family/config and visual parity remain.

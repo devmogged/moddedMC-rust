@@ -38,6 +38,7 @@ use moddedmc_api::{
     projectile_world::{self, NamedProjectiles, ProjectileFactory},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
+    tags::{self, Tags},
 };
 use serde::{Deserialize, Serialize};
 
@@ -69,6 +70,7 @@ struct Apis {
     content: Content,
     effects: Effects,
     fluid: FluidGeometry,
+    tags: Tags,
     interaction: Interaction,
     items: Items,
     mobs: Mobs,
@@ -182,6 +184,7 @@ impl Mod for SiegeWeapons {
             WorldExtension::MovementProperties,
             WorldExtension::Outline,
             WorldExtension::Survival,
+            WorldExtension::CompareTransition,
         ] {
             content.require_extension(extension)?;
         }
@@ -220,6 +223,7 @@ impl Mod for SiegeWeapons {
             content,
             effects,
             fluid: fluid_world::require_geometry()?,
+            tags: tags::require()?,
             interaction,
             items: items::require()?,
             mobs,
@@ -2236,6 +2240,16 @@ fn lit_fire_target(selector: &str) -> Option<String> {
     Some(selector.replace("lit=false", "lit=true"))
 }
 
+/// The release's floor branch is isAir() || BlockTags.SNOW, not the
+/// generic material-replaceable property. Membership includes datapack tags.
+fn floor_ignition_target(selector: &str, in_snow_tag: impl FnOnce(&str) -> bool) -> bool {
+    let block = selector.split('[').next().unwrap_or(selector);
+    matches!(
+        block,
+        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+    ) || in_snow_tag(block)
+}
+
 fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
     let Some(fire) = runtime.apis.content.state("minecraft:fire") else {
         return;
@@ -2257,13 +2271,8 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
                 if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
                     continue;
                 }
-                if runtime
-                    .apis
-                    .content
-                    .describe_state(state[0])
-                    .and_then(|selector| lit_fire_target(&selector))
-                    .is_some()
-                {
+                let selector = runtime.apis.content.describe_state(state[0]);
+                if selector.as_deref().and_then(lit_fire_target).is_some() {
                     let _ = runtime.apis.effects.ignite_at(world, pos, 1.0);
                     continue;
                 }
@@ -2298,16 +2307,40 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
                     y: pos.y - 1,
                     z: pos.z,
                 };
-                if world
-                    .block_movement_properties(pos)
-                    .is_some_and(|properties| {
-                        properties.replaceable && !properties.has_block_entity
+                if selector.as_deref().is_some_and(|selector| {
+                    floor_ignition_target(selector, |id| {
+                        runtime.apis.tags.contains("block", "minecraft:snow", id)
                     })
+                }) && world
+                    .block_movement_properties(pos)
+                    .is_some_and(|properties| !properties.has_block_entity)
                     && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
                     && world.block_solid_render(below) == Some(true)
                     && world.can_survive(pos, fire) == Some(true)
                 {
-                    let _ = runtime.apis.effects.ignite_at(world, pos, 1.0);
+                    // The separate floor branch writes default fire even
+                    // when a snow-tagged state is not material-replaceable.
+                    // Preserve a changed cell and publish the sound/event
+                    // only for a successful exact loaded-state transition.
+                    let point = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+                    if world.compare_transition(
+                        moddedmc_api::abi::BlockUpdate {
+                            position: pos,
+                            state: fire,
+                            flags: moddedmc_api::abi::UPDATE_ALL,
+                        },
+                        state[0],
+                        Some(("minecraft:block_place", point, None)),
+                    ) {
+                        let _ = runtime.apis.effects.play_sound(
+                            world,
+                            point.map(|v| v + 0.5),
+                            "minecraft:item.flintandsteel.use",
+                            moddedmc_api::abi::SOUND_BLOCKS,
+                            1.0,
+                            rand::random_range(0.8..1.2),
+                        );
+                    }
                 }
             }
         }
@@ -2506,6 +2539,35 @@ moddedmc_api::export_mod!(SiegeWeapons);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn floor_ignition_uses_release_snow_tag_not_generic_replaceability() {
+        let tagged = |id: &str| {
+            matches!(
+                id,
+                "minecraft:snow" | "minecraft:snow_block" | "test:tagged_floor"
+            )
+        };
+        for selector in [
+            "minecraft:air",
+            "minecraft:cave_air",
+            "minecraft:void_air",
+            "minecraft:snow[layers=8]",
+            "minecraft:snow_block",
+            "test:tagged_floor[age=2]",
+        ] {
+            assert!(floor_ignition_target(selector, tagged), "{selector}");
+        }
+        for selector in [
+            "minecraft:short_grass",
+            "minecraft:tall_grass[half=lower]",
+            "minecraft:water[level=0]",
+            "minecraft:fire[age=0]",
+        ] {
+            assert!(!floor_ignition_target(selector, tagged), "{selector}");
+        }
+        assert!(!floor_ignition_target("minecraft:snow_block", |_| false));
+    }
 
     #[test]
     fn horse_gallop_tracks_speed_and_tick_cadence() {
