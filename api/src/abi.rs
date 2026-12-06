@@ -864,7 +864,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_potted_plant), 184);
         assert_eq!(offset_of!(ContentV1, set_state_map_color), 192);
         assert_eq!(offset_of!(ContentV1, set_axe_stripped), 200);
-        assert_eq!(size_of::<ContentV1>(), 208);
+        assert_eq!(offset_of!(ContentV1, set_sign_pair), 208);
+        assert_eq!(size_of::<ContentV1>(), 216);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -876,7 +877,8 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
         assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
         assert_eq!(offset_of!(BlockPhysicsV1, set_mining_experience), 64);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 72);
+        assert_eq!(offset_of!(BlockPhysicsV1, set_landing_bounce), 72);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 80);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -1723,6 +1725,8 @@ pub struct ContentV1 {
     pub set_state_map_color: unsafe extern "C" fn(reg: Reg, state: Str, color: Str) -> i32,
     /// Bind a native axe stripping target to a staged block.
     pub set_axe_stripped: unsafe extern "C" fn(reg: Reg, source: Str, stripped: Str) -> i32,
+    /// Connect a staged vanilla-backed sign to its registered wall form.
+    pub set_sign_pair: unsafe extern "C" fn(reg: Reg, sign: Str, wall: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -4627,6 +4631,14 @@ pub struct GroundContainerInsertV1 {
     pub custom: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, u32) -> bool,
 }
 
+/// Atomic ground item debit and credit to one owned block entity.
+#[repr(C)]
+pub struct GroundContainerInsertV1BlockEntity {
+    pub base: GroundContainerInsertV1,
+    pub block_entity:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, u32, *const ContentEntityEdit) -> bool,
+}
+
 /// Durable insertion of an exact offered stack from a registered archive.
 #[repr(C)]
 pub struct ContainerArchiveInsertV1 {
@@ -5445,6 +5457,8 @@ pub struct BlockPhysicsV1 {
     pub on_step: unsafe extern "C" fn(Reg, Str, BlockStepFn) -> i32,
     /// Set the inclusive native mining experience range for a staged block.
     pub set_mining_experience: unsafe extern "C" fn(Reg, Str, u16, u16) -> i32,
+    /// Set landing restitution for living and nonliving entities.
+    pub set_landing_bounce: unsafe extern "C" fn(Reg, Str, f64, f64) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.

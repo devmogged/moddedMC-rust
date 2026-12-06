@@ -226,6 +226,45 @@ impl BlockPhysics {
         })
     }
 
+    pub fn require_landing_bounce(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_landing_bounce
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:block_physics.set_landing_bounce",
+                version: 1,
+            })
+    }
+
+    /// Override vertical rebound for the staged block. Sneaking suppresses rebound.
+    pub fn set_landing_bounce(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+        living: f64,
+        nonliving: f64,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_landing_bounce
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the prefix exists and the registry and block name are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_landing_bounce).read())(
+                registry.reg,
+                s(block),
+                living,
+                nonliving,
+            )
+        })
+    }
+
     pub fn require_landing_damage_multiplier(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(

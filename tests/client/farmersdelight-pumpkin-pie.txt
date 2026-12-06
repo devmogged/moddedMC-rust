@@ -1,0 +1,24 @@
+# Place the vanilla item and take a slice in first person.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":29}
+client wait_chunks
+client look_at {"pos":[0.5,100,0.5]}
+cmd item replace entity TestClient hotbar.0 with minecraft:pumpkin_pie
+client-step 10 use {"ticks":1}
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/pumpkin_pie"}
+client look_at {"pos":[0.5,100.16,0.5]}
+cmd item replace entity TestClient hotbar.0 with farmersdelight:iron_knife
+client-step 10 use {"ticks":1}
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/pumpkin_pie_slice1"}
+client screenshot {"name":"pumpkin-pie-sliced","hide_hud":true}
+client assert_no_render_errors
+stop
