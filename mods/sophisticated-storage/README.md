@@ -13,3 +13,5 @@ Limited Barrels I through IV have one through four large slots in each of the si
 Release parity still requires packed double-chest items, shulker lid animation and linked item behavior, fluid tanks, general upgrades, the controller and links, configured automation, sorting, locking, decoration, and the original screen behavior.
 
 A Storage Controller deposits items into connected storage that already holds that item type. Use once to deposit the held stack, or use again within ten ticks to deposit matching items from the main inventory. The controller follows adjacent storage within 15 blocks on each axis, including both halves of a double chest.
+
+Use a Storage Tool on the controller and then on a Storage Link or container to include it in the controller's network. A Storage Link connects the blocks behind its mounted face. Use a tool with no selected controller to unlink, or sneak-use the tool in air to clear its selection. Links persist across restart.

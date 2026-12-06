@@ -5,6 +5,7 @@ mod double_chests;
 mod inventory;
 mod limited;
 mod limited_visual;
+mod links;
 mod names;
 mod packing;
 mod pages;
@@ -80,6 +81,7 @@ impl Mod for SophisticatedStorage {
         limited_visual::require()?;
         pages::require()?;
         controller::require(content)?;
+        links::require(interaction)?;
         let _ = API.set(Interfaces {
             content,
             interaction,
@@ -93,6 +95,7 @@ impl Mod for SophisticatedStorage {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(api.content, registry)?;
         controller::register(api.content, registry)?;
+        links::register(api.content, api.interaction, registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
         packing::register(registry)?;
         tiers::register(registry)?;

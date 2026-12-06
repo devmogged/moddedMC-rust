@@ -18,7 +18,7 @@ use crate::{
     API, automation,
     double_chests::Container,
     inventory::{Compound, stack_limit},
-    shulkers,
+    links, shulkers,
 };
 
 const ID: &str = "sophisticatedstorage:controller";
@@ -76,52 +76,72 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
     )
 }
 
-fn network(world: World<'_>, origin: Pos) -> Vec<Container> {
-    // shortcut: resolves one connected controller per network until saved memberships and links are implemented.
+pub(crate) fn is_controller(state: u32) -> bool {
+    API.get().and_then(|api| {
+        api.content
+            .state("sophisticatedstorage:controller[opaque=true]")
+    }) == Some(state)
+}
+
+pub(crate) fn relative(center: Pos, direction: usize) -> Pos {
+    let (dx, dy, dz) = DIRECTIONS[direction];
+    Pos {
+        x: center.x + dx,
+        y: center.y + dy,
+        z: center.z + dz,
+    }
+}
+
+pub(crate) fn in_range(origin: Pos, pos: Pos) -> bool {
+    pos.x.abs_diff(origin.x) <= RANGE
+        && pos.y.abs_diff(origin.y) <= RANGE
+        && pos.z.abs_diff(origin.z) <= RANGE
+}
+
+fn neighbors(center: Pos) -> impl Iterator<Item = (Pos, bool)> {
+    (0..DIRECTIONS.len()).map(move |direction| (relative(center, direction), true))
+}
+
+fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
+    // shortcut: adjacent storage has one controller per network until automatic ownership is persisted.
     let mut seen = HashSet::from([origin]);
-    let mut queue = VecDeque::from([origin]);
+    let mut queue = neighbors(origin).collect::<VecDeque<_>>();
+    queue.extend(links::seeds(world, origin, saved));
     let mut stores = Vec::new();
-    while let Some(center) = queue.pop_front() {
-        for (dx, dy, dz) in DIRECTIONS {
-            let pos = Pos {
-                x: center.x + dx,
-                y: center.y + dy,
-                z: center.z + dz,
-            };
-            if pos.x.abs_diff(origin.x) > RANGE
-                || pos.y.abs_diff(origin.y) > RANGE
-                || pos.z.abs_diff(origin.z) > RANGE
-                || !seen.insert(pos)
-            {
-                continue;
-            }
-            let Some(container) = Container::load(world, pos) else {
-                continue;
-            };
-            queue.push_back(pos);
-            let other = if pos != container.position {
-                Some(container.position)
-            } else {
-                container.other.as_ref().map(|(other, _)| *other)
-            };
-            if let Some(other) = other
-                && seen.insert(other)
-            {
-                queue.push_back(other);
-            }
-            stores.push(container);
+    while let Some((pos, walk)) = queue.pop_front() {
+        if !in_range(origin, pos) || !seen.insert(pos) {
+            continue;
         }
+        let Some(container) = Container::load(world, pos) else {
+            continue;
+        };
+        let current_link = links::controller_of(&container.snapshot.nbt);
+        if current_link.is_some_and(|root| root != origin) {
+            continue;
+        }
+        let other = if pos != container.position {
+            Some(container.position)
+        } else {
+            container.other.as_ref().map(|(other, _)| *other)
+        };
+        let traverse = walk && current_link.is_none();
+        if traverse {
+            queue.extend(neighbors(pos));
+        }
+        if let Some(other) = other
+            && seen.insert(other)
+            && traverse
+        {
+            queue.extend(neighbors(other));
+        }
+        stores.push(container.position);
     }
     stores
 }
 
 pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
     let result = || {
-        let api = API.get()?;
-        let state = api
-            .content
-            .state("sophisticatedstorage:controller[opaque=true]")?;
-        if state != event.state {
+        if !is_controller(event.state) {
             return None;
         }
         let player = event.player?;
@@ -142,7 +162,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
         } else {
             OFF_HAND_SLOT
         };
-        let network = network(event.world, event.position);
+        let network = network(event.world, event.position, &snapshot.nbt);
         if double {
             for slot in 0..36 {
                 deposit(event.world, player, slot, &network);
@@ -163,7 +183,7 @@ fn deposit(
     world: World<'_>,
     player: moddedmc_api::entities::Entity<'_>,
     slot: u32,
-    network: &[Container],
+    network: &[Pos],
 ) -> Option<()> {
     let mut stack = player.player_inventory_stack(slot)?;
     let offered: Compound = fastnbt::from_bytes(&stack).ok()?;
@@ -173,9 +193,9 @@ fn deposit(
     let stacks = API.get()?.stacks;
     let tx = multi_entity_cas::require_player().ok()?;
     for existing_only in [true, false] {
-        for entry in network {
+        for &position in network {
             while let Some((container, inventory, target, replacement)) =
-                plan(world, entry.position, stacks, item, &stack, existing_only)
+                plan(world, position, stacks, item, &stack, existing_only)
             {
                 let edit = SlotEdit {
                     slot,
