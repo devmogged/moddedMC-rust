@@ -8,22 +8,33 @@ use moddedmc_api::{
     content::World,
     services::{
         create_arm::{self, ArmDeposits, Deposit},
+        create_heat::{self, BoilerHeatSources},
         farmersdelight_board::{self, Boards},
+        farmersdelight_heat::{self, Heat},
     },
 };
 
 const BOARD: &str = "farmersdelight:cutting_board";
 static HOST: OnceLock<(ArmDeposits, Boards)> = OnceLock::new();
+static HEAT: OnceLock<(BoilerHeatSources, Heat)> = OnceLock::new();
 
 struct CentralKitchen;
 
 impl Mod for CentralKitchen {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let _ = HOST.set((create_arm::require()?, farmersdelight_board::require()?));
+        let _ = HEAT.set((
+            create_heat::require_boiler_heat()?,
+            farmersdelight_heat::require()?,
+        ));
         Ok(())
     }
 
     fn register(&self, _: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        let (_, heat) = HEAT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        if !heat.register_source(burner_heat) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
         let (arm, _) = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         for facing in ["north", "east", "south", "west"] {
             for waterlogged in [false, true] {
@@ -46,6 +57,12 @@ fn deposit(world: World<'_>, position: Pos, stack: &[u8], simulate: bool) -> Opt
         consumed,
         replacement: None,
     })
+}
+
+extern "C" fn burner_heat(state: u32) -> i8 {
+    HEAT.get()
+        .and_then(|(create, _)| create.heat_for_state(state))
+        .map_or(-1, |heat| i8::from(heat >= 0))
 }
 
 moddedmc_api::export_mod!(CentralKitchen);

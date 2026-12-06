@@ -38,6 +38,7 @@ pub(crate) struct Trader {
     stock: [u32; TRADE_CLASSES],
     maximum: [u32; TRADE_CLASSES],
     restock: u16,
+    sleep_cooldown: u16,
 }
 
 fn index(class: Class) -> usize {
@@ -69,12 +70,16 @@ fn price(class: Class) -> u16 {
 
 impl Trader {
     const LEGACY_SIZE: usize = 5 + 2 * TRADE_CLASSES;
-    const SIZE: usize = 5 + 8 * TRADE_CLASSES;
+    const STOCK_SIZE: usize = 5 + 8 * TRADE_CLASSES;
+    const TIMED_SIZE: usize = Self::STOCK_SIZE + 2;
+    const SLEEP_COOLDOWN: u8 = 0x40;
     const EXTENDED: u8 = 0x80;
 
     pub(crate) fn encoded_size(first: u8) -> usize {
-        if first & Self::EXTENDED != 0 {
-            Self::SIZE
+        if first & Self::SLEEP_COOLDOWN != 0 {
+            Self::TIMED_SIZE
+        } else if first & Self::EXTENDED != 0 {
+            Self::STOCK_SIZE
         } else {
             Self::LEGACY_SIZE
         }
@@ -88,6 +93,7 @@ impl Trader {
             stock: [0; TRADE_CLASSES],
             maximum: [0; TRADE_CLASSES],
             restock: 600,
+            sleep_cooldown: 0,
         };
         value.unlock();
         value
@@ -136,31 +142,39 @@ impl Trader {
 
     fn advance(&mut self) {
         self.restock = self.restock.saturating_sub(1);
+        self.sleep_cooldown = self.sleep_cooldown.saturating_sub(1);
         if self.restock == 0 {
             self.restock = 600;
+            self.sleep_cooldown = 60;
             for (n, max) in self.stock.iter_mut().zip(self.maximum) {
                 *n = n.saturating_add(1).min(max);
             }
         }
     }
 
-    fn sleep_restock(&mut self, seed: u64) {
-        if self.restock > 540 {
+    fn sleep_restock(&mut self, mut roll: impl FnMut() -> u32) {
+        if self.sleep_cooldown != 0 {
             return;
         }
-        self.restock = 600;
-        for (i, (stock, max)) in self.stock.iter_mut().zip(self.maximum).enumerate() {
-            let count = 1 + (seed.wrapping_add(i as u64) % 3) as u32;
-            *stock = stock.saturating_add(count).min(max);
+        self.sleep_cooldown = 60;
+        for (stock, max) in self.stock.iter_mut().zip(self.maximum) {
+            if max != 0 {
+                *stock = stock.saturating_add(roll()).min(max);
+            }
         }
     }
 
     pub(crate) fn encode(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(&[self.kind | Self::EXTENDED, self.level, self.progress]);
+        out.extend_from_slice(&[
+            self.kind | Self::EXTENDED | Self::SLEEP_COOLDOWN,
+            self.level,
+            self.progress,
+        ]);
         out.extend_from_slice(&self.restock.to_le_bytes());
         for count in self.stock.iter().chain(&self.maximum) {
             out.extend_from_slice(&count.to_le_bytes());
         }
+        out.extend_from_slice(&self.sleep_cooldown.to_le_bytes());
     }
 
     pub(crate) fn decode(raw: &[u8]) -> Option<Self> {
@@ -171,20 +185,32 @@ impl Trader {
             return None;
         }
         let extended = kind & Self::EXTENDED != 0;
-        let kind = kind & !Self::EXTENDED;
+        let timed = kind & Self::SLEEP_COOLDOWN != 0;
+        let kind = kind & !(Self::EXTENDED | Self::SLEEP_COOLDOWN);
         let restock = u16::from_le_bytes(raw[3..5].try_into().ok()?);
+        let sleep_cooldown = if timed {
+            u16::from_le_bytes(raw[Self::STOCK_SIZE..].try_into().ok()?)
+        } else {
+            // Older records inferred the sleep cooldown from the same timer.
+            restock.saturating_sub(540)
+        };
         if kind >= 4
+            || (timed && !extended)
             || !(1..=5).contains(level)
             || *progress > 100
             || (*level < 5 && *progress == 100)
             || restock == 0
             || restock > 600
+            || sleep_cooldown > 60
         {
             return None;
         }
         let mut counts = [0u32; 2 * TRADE_CLASSES];
         if extended {
-            for (count, bytes) in counts.iter_mut().zip(raw[5..].as_chunks::<4>().0) {
+            for (count, bytes) in counts
+                .iter_mut()
+                .zip(raw[5..Self::STOCK_SIZE].as_chunks::<4>().0)
+            {
                 *count = u32::from_le_bytes(*bytes);
             }
         } else {
@@ -209,6 +235,7 @@ impl Trader {
             stock,
             maximum,
             restock,
+            sleep_cooldown,
         })
     }
 
@@ -419,7 +446,9 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
     if let Some(trader) = state.noble.as_mut() {
         trader.advance();
         if try_sleep(world, mob) == Some(true) {
-            trader.sleep_restock(tick_count());
+            trader.sleep_restock(|| {
+                1 + world.random_int(3).unwrap_or((tick_count() % 3) as i32) as u32
+            });
         }
     }
     if let Some(mobs) = MOBS.get() {
@@ -650,11 +679,18 @@ mod tests {
 
     #[test]
     fn old_noble_stock_records_are_still_readable() {
-        let trader = Trader::new(0);
+        let mut trader = Trader::new(0);
         let mut old = vec![trader.kind, trader.level, trader.progress];
         old.extend_from_slice(&trader.restock.to_le_bytes());
         old.extend(trader.stock.iter().chain(&trader.maximum).map(|n| *n as u8));
-        assert_eq!(Trader::decode(&old), Some(trader));
+        trader.sleep_cooldown = 60;
+        assert_eq!(Trader::decode(&old), Some(trader.clone()));
+
+        let mut extended = Vec::new();
+        trader.encode(&mut extended);
+        extended[0] &= !Trader::SLEEP_COOLDOWN;
+        extended.truncate(Trader::STOCK_SIZE);
+        assert_eq!(Trader::decode(&extended), Some(trader));
     }
 
     #[test]
@@ -693,14 +729,30 @@ mod tests {
         let mut trader = Trader::new(0);
         let slot = index(Class::Recruit);
         trader.stock[slot] = 0;
-        trader.sleep_restock(1);
-        assert_eq!(trader.stock[slot], 0);
-        trader.restock = 540;
-        trader.sleep_restock(1);
+        trader.restock = 5;
+        trader.sleep_restock(|| 2);
         let restored = trader.stock[slot];
-        assert!((1..=3).contains(&restored));
+        assert_eq!(restored, 2);
         assert!(restored <= trader.maximum[slot]);
-        trader.sleep_restock(2);
+        assert_eq!(trader.restock, 5);
+
+        let mut saved = Vec::new();
+        trader.encode(&mut saved);
+        let mut trader = Trader::decode(&saved).unwrap();
+        trader.sleep_restock(|| panic!("sleep cooldown survives reload"));
         assert_eq!(trader.stock[slot], restored);
+        for _ in 0..5 {
+            trader.advance();
+        }
+        assert_eq!(trader.stock[slot], (restored + 1).min(trader.maximum[slot]));
+        assert_eq!(trader.restock, 600);
+        assert_eq!(trader.sleep_cooldown, 60);
+        for _ in 0..60 {
+            trader.advance();
+        }
+        trader.stock[slot] = 0;
+        trader.sleep_restock(|| 1);
+        assert_eq!(trader.stock[slot], 1);
+        assert_eq!(trader.restock, 540);
     }
 }

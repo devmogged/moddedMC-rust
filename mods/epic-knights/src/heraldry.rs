@@ -32,6 +32,7 @@ pub const PATTERN_ITEMS: &[&str] = &[
 ];
 const CUSTOM_DATA: &str = "minecraft:custom_data";
 const DECORATIONS: &str = "magistuarmory:armor_decoration";
+const EQUIPPABLE: &str = "minecraft:equippable";
 const PATTERNS: &str = "minecraft:banner_patterns";
 const BASE: &str = "minecraft:base_color";
 const COLORS: &[&str] = &[
@@ -576,6 +577,22 @@ fn decoration_color(path: &str, stack: &Tag) -> Option<(bool, i32)> {
     Some((true, color | 0xff000000u32 as i32))
 }
 
+fn stack_is_armor(stack: &Tag, item: &str) -> Option<bool> {
+    let data = components(stack)?;
+    Some(match data.and_then(|tag| tag.get(EQUIPPABLE)) {
+        Some(Value::Compound(equipment)) => matches!(
+            equipment.get("slot"),
+            Some(Value::String(slot))
+                if matches!(slot.as_str(), "head" | "chest" | "legs" | "feet" | "body")
+        ),
+        Some(_) => false,
+        None => {
+            armor_slot(item).is_some()
+                && !data.is_some_and(|tag| tag.contains_key("!minecraft:equippable"))
+        }
+    })
+}
+
 fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
     let mut armor = None;
     let mut decoration = None;
@@ -584,11 +601,14 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
         let stack: Tag = fastnbt::from_bytes(bytes).ok()?;
         let item = id(&stack)?;
         let path = item.strip_prefix("magistuarmory:").unwrap_or("");
-        let target = if wearable_decoration(path) {
+        // ArmorDecorationRecipe checks the effective stack component. The
+        // decoration's slot compatibility still uses the item's default slot.
+        let is_armor = stack_is_armor(&stack, item)?;
+        let target = if wearable_decoration(path) && is_armor {
             &mut wearable
         } else if decoration_slot(path).is_some() {
             &mut decoration
-        } else if armor_slot(item).is_some() {
+        } else if is_armor {
             &mut armor
         } else {
             return None;
@@ -607,7 +627,8 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
     let mut armor = armor?;
     let decoration = decoration?;
     let path = id(&decoration)?.strip_prefix("magistuarmory:")?;
-    if armor_slot(id(&armor)?) != decoration_slot(path) {
+    let armor_id = id(&armor)?;
+    if armor_id == id(&decoration)? || armor_slot(armor_id) != decoration_slot(path) {
         return None;
     }
     let name = format!("magistuarmory:{}", path.strip_suffix("_decoration")?);
@@ -1019,6 +1040,29 @@ mod tests {
                 ("extra", Value::List(vec![original])),
             ])
         );
+    }
+
+    #[test]
+    fn decoration_matching_honors_stack_equippable_overrides() {
+        let duck = stack("magistuarmory:duck_decoration", Tag::new());
+        let hood = stack("magistuarmory:hood_decoration", Tag::new());
+        let unequippable =
+            Tag::from([("!minecraft:equippable".into(), Value::Compound(Tag::new()))]);
+        let crown = stack("magistuarmory:crown_decoration", unequippable.clone());
+        let helmet = stack("minecraft:iron_helmet", Tag::new());
+        let wearable_crown = stack("magistuarmory:crown_decoration", Tag::new());
+        let stripped_helmet = stack("minecraft:iron_helmet", unequippable);
+        assert!(apply_decoration(&[&stripped_helmet, &duck]).is_none());
+        assert!(apply_decoration(&[&helmet, &crown]).is_some());
+        assert!(apply_decoration(&[&wearable_crown, &crown]).is_none());
+        for (slot, applicable) in [("mainhand", false), ("chest", true)] {
+            let helmet = stack(
+                "minecraft:iron_helmet",
+                Tag::from([(EQUIPPABLE.into(), crate::map([("slot", crate::text(slot))]))]),
+            );
+            assert_eq!(apply_decoration(&[&helmet, &duck]).is_some(), applicable);
+            assert!(apply_decoration(&[&helmet, &hood]).is_none());
+        }
     }
 
     #[test]

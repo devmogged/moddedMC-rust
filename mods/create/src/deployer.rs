@@ -95,6 +95,11 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             "Incomplete Precision Mechanism",
             "create:item/incomplete_precision_mechanism",
         ),
+        (
+            "create:incomplete_track",
+            "Incomplete Track",
+            "create:item/incomplete_track",
+        ),
     ] {
         items.add_item(
             registry,

@@ -1377,14 +1377,31 @@ unsafe extern "C" fn use_block(
     stack: abi::StackRef,
     context: *const abi::UseBlock,
 ) -> i32 {
+    let Some(&callback) = USE_BLOCK.get() else {
+        return abi::USE_PASS;
+    };
+    // SAFETY: the host supplies live handles and a live context for this callback.
+    unsafe { dispatch_block_use(world, player, stack, context, callback) }
+}
+
+/// Dispatch a borrowed block use through the normal SDK callback.
+///
+/// # Safety
+/// The handles and context must come from the same live block use.
+pub unsafe fn dispatch_block_use(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    context: *const abi::UseBlock,
+    callback: UseBlockCallback,
+) -> i32 {
     guard("use_block", abi::USE_PASS, || {
         // SAFETY: the host passes a context that is live for this call.
-        let (Some(&api), Some(callback), Some(world), Some(context)) = (
-            TABLE.get(),
-            USE_BLOCK.get(),
-            World::borrowed(world),
-            unsafe { context.as_ref() },
-        ) else {
+        let (Some(&api), Some(world), Some(context)) =
+            (TABLE.get(), World::borrowed(world), unsafe {
+                context.as_ref()
+            })
+        else {
             return abi::USE_PASS;
         };
         let mut use_block = UseBlock {
@@ -1432,6 +1449,32 @@ impl UseBlock<'_> {
             ((&raw const (*self.api.ptr).start_held_block_use).read())(
                 self.raw_player,
                 self.stack.raw,
+            )
+        }
+    }
+
+    /// Forward the current block use to a compatible service synchronously.
+    ///
+    /// # Safety
+    /// The callback must honor the borrowed block-use ABI.
+    pub(crate) unsafe fn forward(&mut self, callback: abi::UseBlockFn) -> i32 {
+        let context = abi::UseBlock {
+            position: self.position,
+            state: self.state,
+            face: self.face,
+            hit: self.hit,
+            sneaking: self.sneaking,
+            creative: self.creative,
+            main_hand: self.main_hand,
+            with_item: self.with_item,
+        };
+        // SAFETY: the same live host handles and a copy of the original context are passed through.
+        unsafe {
+            callback(
+                self.world.raw(),
+                self.raw_player,
+                self.stack.raw(),
+                &raw const context,
             )
         }
     }

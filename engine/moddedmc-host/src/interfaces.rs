@@ -1,6 +1,7 @@
 //! Named versioned tables exposed to drop-in mods.
 
 use std::{
+    collections::HashSet,
     ffi::c_void,
     ptr,
     sync::{
@@ -25,11 +26,11 @@ use pumpkin_core::{
     },
     entity::EntityBase,
     server::Server,
-    world::ChunkLoadTicket,
+    world::{ChunkLoadTicket, World},
 };
 use pumpkin_util::{
     PermissionLvl,
-    math::vector2::Vector2,
+    math::{boundingbox::BoundingBox, vector2::Vector2, vector3::Vector3},
     permission::{Permission, PermissionDefault},
     text::TextComponent,
 };
@@ -70,6 +71,10 @@ static DIMENSION_TRAVEL: abi::DimensionTravelV5 = abi::DimensionTravelV5 {
         guarded_dimension: guarded_dimension_teleport,
     },
     journaled_dimension: journaled_dimension_teleport,
+};
+static PORTAL_TRAVEL: abi::PortalTravelV1 = abi::PortalTravelV1 {
+    size: size_of::<abi::PortalTravelV1>(),
+    enter: portal_enter,
 };
 
 struct OwnedTicket {
@@ -293,6 +298,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::player_transactions::STAGED_ACTOR_SPAWN).cast()
         }
+        (abi::STAGED_ACTOR_SPAWN, 2) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::STAGED_ACTOR_PAIR).cast()
+        }
         (abi::SERVICES, 1) => ptr::from_ref(&crate::services::SERVICES).cast(),
         (abi::PLAYER_ACTIONS, 1) => {
             native::request_pre_world();
@@ -395,11 +404,15 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CHUNKS, 1) => ptr::from_ref(&CHUNKS).cast(),
         (abi::CHUNK_TICKETS, 1) => ptr::from_ref(&CHUNK_TICKETS).cast(),
         (abi::DIMENSION_TRAVEL, 1) => ptr::from_ref(&DIMENSION_TRAVEL).cast(),
+        (abi::PORTAL_TRAVEL, 1) => ptr::from_ref(&PORTAL_TRAVEL).cast(),
         (abi::SAVED_CHUNK_SNAPSHOTS, 1) => {
             ptr::from_ref(&crate::saved_chunk_snapshots::TABLE).cast()
         }
         (abi::COMMANDS, 1) => ptr::from_ref(&COMMANDS).cast(),
         (abi::LIFECYCLE, 1) => ptr::from_ref(&LIFECYCLE).cast(),
+        (abi::DIMENSION_DESTINATIONS, 1) => {
+            ptr::from_ref(&crate::dimension_destinations::TABLE).cast()
+        }
         (name, version) => crate::services::lookup(name, version),
     }
 }
@@ -763,7 +776,7 @@ unsafe fn guarded_dimension_teleport_impl(
 unsafe extern "C" fn dimension_teleport(
     raw: abi::EntityRef,
     dimension: Str,
-    abi::Vec3([x, y, z]): abi::Vec3,
+    position: abi::Vec3,
     yaw: f32,
     pitch: f32,
     ctx: *mut c_void,
@@ -775,6 +788,115 @@ unsafe extern "C" fn dimension_teleport(
     }) else {
         return false;
     };
+    submit_dimension_teleport(
+        entity,
+        dimension,
+        position,
+        (yaw, pitch),
+        (ctx, completed),
+        None,
+    )
+}
+
+unsafe extern "C" fn portal_enter(
+    raw: abi::EntityRef,
+    contact: *const abi::PortalContact,
+    ctx: *mut c_void,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the caller borrows both handles and the descriptor for this call.
+    let (Some(entity), Some(contact)) = (unsafe { crate::content::entity(raw) }, unsafe {
+        contact.as_ref()
+    }) else {
+        return false;
+    };
+    // SAFETY: source world and dimension string are fields of the borrowed descriptor.
+    let (Some(world), dimension) = (unsafe { crate::content::world(contact.world) }, unsafe {
+        contact.dimension.str()
+    }) else {
+        return false;
+    };
+    let Some(bounds) = contact_bounds(contact.min.0, contact.max.0) else {
+        return false;
+    };
+    let base = entity.get_entity();
+    if !entity.can_interact_with_level() || !base.bounding_box.load().intersects(&bounds) {
+        return false;
+    }
+    submit_dimension_teleport(
+        entity,
+        dimension,
+        contact.position,
+        (base.yaw.load(), base.pitch.load()),
+        (ctx, completed),
+        Some(world),
+    )
+}
+
+fn contact_bounds(min: [f64; 3], max: [f64; 3]) -> Option<BoundingBox> {
+    min.into_iter()
+        .zip(max)
+        .all(|(min, max)| min.is_finite() && max.is_finite() && min < max)
+        .then(|| BoundingBox::new_array(min, max))
+}
+
+static PORTAL_TRANSFERS: std::sync::LazyLock<Mutex<HashSet<i32>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashSet::new()));
+
+struct PortalTransfer(i32);
+
+impl PortalTransfer {
+    fn begin(id: i32, cooldown: &std::sync::atomic::AtomicU32) -> Option<Self> {
+        let mut pending = lock(&PORTAL_TRANSFERS);
+        if cooldown.load(Ordering::Relaxed) != 0 || !pending.insert(id) {
+            return None;
+        }
+        Some(Self(id))
+    }
+}
+
+impl Drop for PortalTransfer {
+    fn drop(&mut self) {
+        lock(&PORTAL_TRANSFERS).remove(&self.0);
+    }
+}
+
+#[cfg(test)]
+mod portal_tests {
+    use super::*;
+    use std::sync::atomic::AtomicU32;
+
+    #[test]
+    fn invalid_contact_bounds_fail_closed() {
+        assert!(contact_bounds([-1.0; 3], [1.0; 3]).is_some());
+        assert!(contact_bounds([0.0; 3], [0.0, 1.0, 1.0]).is_none());
+        assert!(contact_bounds([f64::NEG_INFINITY; 3], [1.0; 3]).is_none());
+        assert!(contact_bounds([0.0; 3], [1.0, f64::NAN, 1.0]).is_none());
+    }
+
+    #[test]
+    fn pending_and_cooling_entities_cannot_enter_again() {
+        let cooldown = AtomicU32::new(0);
+        let transfer = PortalTransfer::begin(1, &cooldown);
+        assert!(transfer.is_some());
+        assert!(PortalTransfer::begin(1, &cooldown).is_none());
+        assert!(PortalTransfer::begin(2, &cooldown).is_some());
+        drop(transfer);
+        cooldown.store(10, Ordering::Relaxed);
+        assert!(PortalTransfer::begin(1, &cooldown).is_none());
+        cooldown.store(0, Ordering::Relaxed);
+        assert!(PortalTransfer::begin(1, &cooldown).is_some());
+    }
+}
+
+fn submit_dimension_teleport(
+    entity: &dyn EntityBase,
+    dimension: &str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    (yaw, pitch): (f32, f32),
+    (ctx, completed): (*mut c_void, ChunkCompletion),
+    portal_world: Option<&World>,
+) -> bool {
     if ![x, y, z]
         .iter()
         .all(|coordinate| coordinate.is_finite() && coordinate.abs() < 30_000_000.0)
@@ -805,6 +927,17 @@ unsafe extern "C" fn dimension_teleport(
         return false;
     }
     let source = base.world.load_full();
+    let portal = if let Some(world) = portal_world {
+        if !ptr::eq(Arc::as_ptr(&source), world) {
+            return false;
+        }
+        let Some(transfer) = PortalTransfer::begin(base.entity_id, &base.portal_cooldown) else {
+            return false;
+        };
+        Some(transfer)
+    } else {
+        None
+    };
     let mut completion = PendingCompletion {
         ctx,
         completed,
@@ -814,9 +947,10 @@ unsafe extern "C" fn dimension_teleport(
         source,
         base.entity_id,
         destination.clone(),
-        pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        Vector3::new(x, y, z),
         (yaw, pitch),
         move |transferred| {
+            drop(portal);
             completion.generated = transferred;
             drop(completion);
         },

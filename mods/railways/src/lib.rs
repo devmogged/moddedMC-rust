@@ -4,15 +4,20 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry, block_physics,
     content::{self, BlockMaterial, ContentEvent, World},
-    interaction::{self, UseOnBlock, UseResult},
+    interaction::{self, BlockUseResult, UseBlock, UseOnBlock, UseResult},
     items::{self, Item},
-    services::create_tracks::{self, StandardTrack, Tracks},
+    services::{
+        create_ladders,
+        create_tracks::{self, Gauge, StandardTrack, Tracks},
+    },
 };
 
 mod caps;
 mod crossing;
+mod ladders;
 mod materials;
 mod palettes;
+mod trapdoors;
 
 static TRACKS: OnceLock<Tracks> = OnceLock::new();
 
@@ -46,7 +51,9 @@ impl Mod for Railways {
         let tracks = create_tracks::require()?;
         tracks.require_without_collision()?;
         tracks.require_mixed_crossing()?;
+        tracks.require_gauges()?;
         let _ = TRACKS.set(tracks);
+        let _ = ladders::SERVICE.set(create_ladders::require()?);
         Ok(())
     }
 
@@ -55,7 +62,7 @@ impl Mod for Railways {
         let unavailable = |_| RegistrationError::InvalidDefinition;
         let interaction = interaction::require().map_err(unavailable)?;
         interaction.on_use_on_block(registry, use_on_block)?;
-        interaction.on_use_block(registry, crossing::use_block)?;
+        interaction.on_use_block(registry, use_block)?;
         interaction.on_player_will_destroy(registry, crossing::player_will_destroy)?;
         let content = content::require().map_err(unavailable)?;
         content.on_tick(registry, tick)?;
@@ -68,6 +75,8 @@ impl Mod for Railways {
         )?;
         let physics = block_physics::require().map_err(unavailable)?;
         palettes::register(content, physics, registry)?;
+        ladders::register(content, physics, registry)?;
+        trapdoors::register(content, physics, registry)?;
         tracks.register_mixed_crossing(
             registry,
             crossing::ID,
@@ -77,31 +86,43 @@ impl Mod for Railways {
         )?;
         content.allow_sneak_use(registry, crossing::ID)?;
         set_track_properties(content, physics, registry, crossing::ID)?;
-        for material in materials::STANDARD {
-            let id = format!("railways:track_{}", material.key);
-            let intermediate = format!("track_incomplete_{}", material.key);
-            items.add_item(
-                registry,
-                &Item {
-                    id: &format!("railways:{intermediate}"),
-                    display_name: material.incomplete,
-                    carrier: "minecraft:paper",
-                    model: &format!("railways:item/{intermediate}"),
-                },
-            )?;
-            let track = StandardTrack {
-                id: &id,
-                name: material.track,
-                material: &format!("railways:{}", material.key),
-                model_prefix: &format!("railways:block/track/{}/", material.key),
-                item_model: &format!("railways:item/track_{}", material.key),
-            };
-            if material.key == "tieless" {
-                tracks.register_without_collision(registry, &track)?;
-            } else {
-                tracks.register(registry, &track)?;
+        for &(key, name) in materials::TRACKS {
+            for (gauge, prefix, suffix) in [
+                (Gauge::Standard, "", ""),
+                (Gauge::Narrow, "Narrow ", "_narrow"),
+                (Gauge::Wide, "Wide ", "_wide"),
+            ] {
+                if gauge == Gauge::Standard && key == "create_andesite" {
+                    continue;
+                }
+                let material = format!("{key}{suffix}");
+                let id = format!("railways:track_{material}");
+                let intermediate = format!("track_incomplete_{material}");
+                items.add_item(
+                    registry,
+                    &Item {
+                        id: &format!("railways:{intermediate}"),
+                        display_name: &format!("Incomplete {prefix}{name} Track"),
+                        carrier: "minecraft:paper",
+                        model: &format!("railways:item/{intermediate}"),
+                    },
+                )?;
+                let track = StandardTrack {
+                    id: &id,
+                    name: &format!("{prefix}{name} Train Track"),
+                    material: &format!("railways:{material}"),
+                    model_prefix: &format!("railways:block/track/{material}/"),
+                    item_model: &format!("railways:item/track_{material}"),
+                };
+                match (gauge, key) {
+                    (Gauge::Standard, "tieless") => {
+                        tracks.register_without_collision(registry, &track)?;
+                    }
+                    (Gauge::Standard, _) => tracks.register(registry, &track)?,
+                    _ => tracks.register_gauged(registry, &track, gauge, key != "tieless")?,
+                }
+                set_track_properties(content, physics, registry, &id)?;
             }
-            set_track_properties(content, physics, registry, &id)?;
         }
         Ok(())
     }
@@ -135,6 +156,19 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     TRACKS
         .get()
         .map_or(UseResult::Fail, |tracks| tracks.use_item(context))
+}
+
+fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(ladders) = ladders::SERVICE.get() {
+        match ladders.use_block(context) {
+            BlockUseResult::Pass => {}
+            result => return result,
+        }
+    }
+    match trapdoors::wrench(context) {
+        BlockUseResult::Pass => crossing::use_block(context),
+        result => result,
+    }
 }
 
 moddedmc_api::export_mod!(Railways);

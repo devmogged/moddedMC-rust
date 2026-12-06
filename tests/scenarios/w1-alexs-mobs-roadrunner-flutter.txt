@@ -1,0 +1,24 @@
+# Roadrunners keep 80 percent of descending motion. Vanilla chickens keep 60 percent.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 250 1025.5
+cmd forceload add 1025 1025
+cmd tick freeze
+cmd alexsmobs roadrunner 1027 250 1025
+await 10 Roadrunner spawned:
+cmd tag @e[type=minecraft:chicken,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add flutter_roadrunner
+cmd data merge entity @e[tag=flutter_roadrunner,limit=1] {NoGravity:1b,Motion:[0.0d,-1.0d,0.0d]}
+cmd summon minecraft:chicken 1029.5 250 1025.5 {Tags:["flutter_chicken"],NoGravity:1b,Motion:[0.0d,-1.0d,0.0d]}
+await-cmd 10 following entity data: -1(?:\.0+)?d$ && data get entity @e[tag=flutter_roadrunner,limit=1] Motion[1]
+await-cmd 10 following entity data: -1(?:\.0+)?d$ && data get entity @e[tag=flutter_chicken,limit=1] Motion[1]
+cmd tick step 1
+wait 0.5
+await-cmd 10 following entity data: -0\.7[89][0-9]*d$ && data get entity @e[tag=flutter_roadrunner,limit=1] Motion[1]
+await-cmd 10 following entity data: -0\.5[89][0-9]*d$ && data get entity @e[tag=flutter_chicken,limit=1] Motion[1]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
