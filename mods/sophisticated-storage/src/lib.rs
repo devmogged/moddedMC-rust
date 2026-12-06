@@ -1,5 +1,6 @@
 mod automation;
 mod blocks;
+mod controller;
 mod double_chests;
 mod inventory;
 mod limited;
@@ -78,6 +79,7 @@ impl Mod for SophisticatedStorage {
         limited::require(content, interaction)?;
         limited_visual::require()?;
         pages::require()?;
+        controller::require(content)?;
         let _ = API.set(Interfaces {
             content,
             interaction,
@@ -90,6 +92,7 @@ impl Mod for SophisticatedStorage {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(api.content, registry)?;
+        controller::register(api.content, registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
         packing::register(registry)?;
         tiers::register(registry)?;
@@ -192,7 +195,7 @@ impl View {
 
 fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(storage) = storage(event.state) else {
-        return BlockUseResult::Pass;
+        return controller::use_block(event);
     };
     if !event.main_hand && !storage.is_limited() {
         return BlockUseResult::Pass;
