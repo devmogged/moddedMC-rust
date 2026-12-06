@@ -1,5 +1,6 @@
 {
   "stack_puff/small/default": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -19,6 +20,7 @@
     }
   },
   "stack_puff/small/soul": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -38,6 +40,7 @@
     }
   },
   "stack_puff/small/white": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -57,6 +60,7 @@
     }
   },
   "stack_puff/small/orange": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -76,6 +80,7 @@
     }
   },
   "stack_puff/small/magenta": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -95,6 +100,7 @@
     }
   },
   "stack_puff/small/light_blue": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -114,6 +120,7 @@
     }
   },
   "stack_puff/small/yellow": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -133,6 +140,7 @@
     }
   },
   "stack_puff/small/lime": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -152,6 +160,7 @@
     }
   },
   "stack_puff/small/pink": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -171,6 +180,7 @@
     }
   },
   "stack_puff/small/gray": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -190,6 +200,7 @@
     }
   },
   "stack_puff/small/light_gray": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -209,6 +220,7 @@
     }
   },
   "stack_puff/small/cyan": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -228,6 +240,7 @@
     }
   },
   "stack_puff/small/purple": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -247,6 +260,7 @@
     }
   },
   "stack_puff/small/blue": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -266,6 +280,7 @@
     }
   },
   "stack_puff/small/brown": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -285,6 +300,7 @@
     }
   },
   "stack_puff/small/green": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -304,6 +320,7 @@
     }
   },
   "stack_puff/small/red": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -323,6 +340,7 @@
     }
   },
   "stack_puff/small/black": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.2,
     "end_size": 0.24,
@@ -342,6 +360,7 @@
     }
   },
   "stack_puff/medium/default": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -361,6 +380,7 @@
     }
   },
   "stack_puff/medium/soul": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -380,6 +400,7 @@
     }
   },
   "stack_puff/medium/white": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -399,6 +420,7 @@
     }
   },
   "stack_puff/medium/orange": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -418,6 +440,7 @@
     }
   },
   "stack_puff/medium/magenta": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -437,6 +460,7 @@
     }
   },
   "stack_puff/medium/light_blue": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -456,6 +480,7 @@
     }
   },
   "stack_puff/medium/yellow": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -475,6 +500,7 @@
     }
   },
   "stack_puff/medium/lime": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -494,6 +520,7 @@
     }
   },
   "stack_puff/medium/pink": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -513,6 +540,7 @@
     }
   },
   "stack_puff/medium/gray": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -532,6 +560,7 @@
     }
   },
   "stack_puff/medium/light_gray": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -551,6 +580,7 @@
     }
   },
   "stack_puff/medium/cyan": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -570,6 +600,7 @@
     }
   },
   "stack_puff/medium/purple": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -589,6 +620,7 @@
     }
   },
   "stack_puff/medium/blue": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -608,6 +640,7 @@
     }
   },
   "stack_puff/medium/brown": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -627,6 +660,7 @@
     }
   },
   "stack_puff/medium/green": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -646,6 +680,7 @@
     }
   },
   "stack_puff/medium/red": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
@@ -665,6 +700,7 @@
     }
   },
   "stack_puff/medium/black": {
+    "vertical_strip": true,
     "lifetime": 125,
     "start_size": 0.32,
     "end_size": 0.384,
