@@ -438,7 +438,6 @@ impl Mod for RefinedStorage {
         blocks::register(early.content, early.block_item_defaults, reg)?;
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
-        portable_grid::register()?;
         wireless_energy::publish(reg)?;
         early.crafting.finish_recipes(
             reg,
