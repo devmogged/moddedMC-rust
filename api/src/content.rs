@@ -3765,6 +3765,28 @@ impl World<'_> {
         u32::try_from(rgb).ok().filter(|rgb| *rgb <= 0xff_ffff)
     }
 
+    /// Sample loaded columns in input order without loading or generating chunks.
+    /// Each color is packed 0xRRGGBB. Unavailable and transparent columns are -1.
+    pub fn surface_map_colors(self, columns: &[[i32; 2]]) -> Option<Vec<i32>> {
+        if columns.len() > abi::MAX_SURFACE_MAP_COLORS {
+            return None;
+        }
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, surface_map_colors))?;
+        let mut colors = vec![-1; columns.len()];
+        // SAFETY: the field is size-checked and both buffers cover the given count.
+        unsafe {
+            ((&raw const (*api).surface_map_colors).read())(
+                self.raw,
+                columns.as_ptr(),
+                colors.as_mut_ptr(),
+                columns.len(),
+            )
+        }
+        .then_some(colors)
+    }
+
     /// Vanilla `Level.getHeight` for an [`abi::heightmap`] type; `None` when unloaded.
     pub fn surface_height(self, x: i32, z: i32, heightmap: u8) -> Option<i32> {
         if !WorldExtension::Surface.available(self.api) {

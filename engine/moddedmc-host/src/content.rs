@@ -293,6 +293,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     random_gaussian,
     outline_with_fluids,
     raining_at,
+    surface_map_colors,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1583,6 +1584,49 @@ unsafe extern "C" fn surface_height(raw: WorldRef, x: i32, z: i32, heightmap: u8
     }
     // Pumpkin keeps the top block's y; vanilla answers the free y above it.
     world.get_heightmap_height(kind, x, z) + 1
+}
+
+unsafe extern "C" fn surface_map_colors(
+    raw: WorldRef,
+    columns: *const [i32; 2],
+    colors: *mut i32,
+    count: usize,
+) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    if count > abi::MAX_SURFACE_MAP_COLORS || columns.is_null() || colors.is_null() {
+        return false;
+    }
+    // SAFETY: the ABI caller supplies disjoint buffers covering count elements.
+    let (columns, colors) = unsafe {
+        (
+            std::slice::from_raw_parts(columns, count),
+            std::slice::from_raw_parts_mut(colors, count),
+        )
+    };
+    for (&[x, z], color) in columns.iter().zip(colors) {
+        *color = -1;
+        if !(-30_000_000..30_000_000).contains(&x)
+            || !(-30_000_000..30_000_000).contains(&z)
+            || !world
+                .level
+                .loaded_chunks
+                .contains_key(&BlockPos::new(x, 0, z).chunk_position())
+        {
+            continue;
+        }
+        let y = world.get_top_block(Vector2::new(x, z));
+        if let Some(state) = world.get_block_state_id_if_loaded(&BlockPos::new(x, y, z)) {
+            let id = pumpkin_data::content::state_map_color(state)
+                .unwrap_or_else(|| state.to_block().map_color);
+            if let Some(map_color) = MapColor::from_id(id).filter(|color| color.id != 0) {
+                *color = map_color.col as i32;
+            }
+        }
+    }
+    true
 }
 
 // At most one outstanding locator chunk fetch across the host. A timed-out

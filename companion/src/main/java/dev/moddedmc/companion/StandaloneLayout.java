@@ -17,7 +17,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                         int backgroundHeight, boolean bottomAligned, Dialogue dialogue,
                         int backgroundU, int backgroundWidth, Form form, boolean rangeBoard, String rangeSound,
                         Plot plot) {
-    record Plot(String field, int x, int y, int width, int height) {}
+    record Plot(String field, int x, int y, int width, int height, String terrain) {}
     record Dialogue(String field, int delayMs, int intervalMs, int slideMs, String voice,
                     int voiceIntervalMs, String speakerField, int cameraMs, Arrow arrow) {}
     record Arrow(int x, int y, int u, int v, int width, int height, int delayMs, int fadeMs,
@@ -108,7 +108,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                 || !atlases.keySet().containsAll(List.of("outer", "bar_bg", "bar", "milestone", "label",
                     "frame_tl", "frame_tr", "frame_bl", "frame_br", "frame_left", "frame_right",
                     "frame_top", "frame_bottom", "cursor_left", "cursor", "cursor_right")))) return false;
-        if (plot != null && (!key(plot.field) || !fits(plot.x, plot.y, plot.width, plot.height)
+        if (plot != null && (!key(plot.field) || !optionalKey(plot.terrain) || !fits(plot.x, plot.y, plot.width, plot.height)
                 || plot.width < 16 || plot.height < 16)) return false;
         var keys = new java.util.HashSet<String>();
         for (var tab : tabs) if (!key(tab.key) || !keys.add(tab.key) || !atlases.containsKey(tab.active) || !atlases.containsKey(tab.inactive)

@@ -43,6 +43,7 @@ final class StandalonePackScreen extends Screen {
     private String token, tab, selected = "";
     private JsonObject state;
     private List<PlotPoint> plotPoints = List.of();
+    private PlotTerrain plotTerrain;
     private int left, top, page, ticks;
     private boolean waiting;
     private EditBox input;
@@ -77,7 +78,9 @@ final class StandalonePackScreen extends Screen {
         this.token = token;
         this.state = state;
         if (layout.plot() != null) {
-            plotPoints = projectPlot(state.get(layout.plot().field()), layout.plot());
+            var plot = layout.plot();
+            plotTerrain = plot.terrain() == null ? null : PlotTerrain.parse(state.get(plot.terrain()));
+            plotPoints = projectPlot(state.get(plot.field()), plot, plotTerrain);
         }
         waiting = false;
         ticks = 0;
@@ -571,14 +574,52 @@ final class StandalonePackScreen extends Screen {
 
     record PlotPoint(int x, int y) {}
 
+    record PlotTerrain(int x, int z, int step, int width, int height, int[] colors) {
+        static PlotTerrain parse(JsonElement value) {
+            if (!(value instanceof JsonObject terrain) || !(terrain.get("colors") instanceof JsonArray colors)) return null;
+            Integer x = plotInteger(terrain.get("x"), -120_000_000, 120_000_000);
+            Integer z = plotInteger(terrain.get("z"), -120_000_000, 120_000_000);
+            Integer step = plotInteger(terrain.get("step"), 1, 60_000_000);
+            Integer width = plotInteger(terrain.get("width"), 1, 32);
+            Integer height = plotInteger(terrain.get("height"), 1, 32);
+            if (x == null || z == null || step == null || width == null || height == null
+                    || width * height > 512 || colors.size() != width * height) return null;
+            var decoded = new int[colors.size()];
+            for (int i = 0; i < decoded.length; i++) {
+                Integer color = plotInteger(colors.get(i), -1, 0xffffff);
+                if (color == null) return null;
+                decoded[i] = color;
+            }
+            return new PlotTerrain(x, z, step, width, height, decoded);
+        }
+
+        int endX() { return x + step * width; }
+        int endZ() { return z + step * height; }
+    }
+
+    record PlotProjection(StandaloneLayout.Plot plot, double scale, double centerX, double centerZ) {
+        static PlotProjection fit(StandaloneLayout.Plot plot, int minX, int minZ, int maxX, int maxZ) {
+            double scale = Math.min((plot.width() - 12.0) / Math.max(1.0, (double) maxX - minX),
+                    (plot.height() - 12.0) / Math.max(1.0, (double) maxZ - minZ));
+            return new PlotProjection(plot, scale, ((double) minX + maxX) * 0.5, ((double) minZ + maxZ) * 0.5);
+        }
+        int x(int worldX) { return plot.width() / 2 + (int) Math.round((worldX - centerX) * scale); }
+        int y(int worldZ) { return plot.height() / 2 + (int) Math.round((worldZ - centerZ) * scale); }
+    }
+
     static List<PlotPoint> projectPlot(JsonElement value, StandaloneLayout.Plot plot) {
+        return projectPlot(value, plot, null);
+    }
+
+    static List<PlotPoint> projectPlot(JsonElement value, StandaloneLayout.Plot plot, PlotTerrain terrain) {
         if (!(value instanceof JsonArray points) || points.isEmpty() || points.size() > 512) return List.of();
         var source = new ArrayList<PlotPoint>(points.size());
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
         int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
         for (var element : points) {
             if (!(element instanceof JsonArray pair) || pair.size() != 2) return List.of();
-            Integer x = plotCoordinate(pair.get(0)), y = plotCoordinate(pair.get(1));
+            Integer x = plotInteger(pair.get(0), -29_999_999, 29_999_999);
+            Integer y = plotInteger(pair.get(1), -29_999_999, 29_999_999);
             if (x == null || y == null) return List.of();
             source.add(new PlotPoint(x, y));
             minX = Math.min(minX, x);
@@ -586,22 +627,21 @@ final class StandalonePackScreen extends Screen {
             minY = Math.min(minY, y);
             maxY = Math.max(maxY, y);
         }
-        double scale = Math.min((plot.width() - 12.0) / Math.max(1, maxX - minX),
-                (plot.height() - 12.0) / Math.max(1, maxY - minY));
-        double centerX = (minX + maxX) * 0.5, centerY = (minY + maxY) * 0.5;
+        var projection = terrain != null
+                ? PlotProjection.fit(plot, terrain.x(), terrain.z(), terrain.endX(), terrain.endZ())
+                : PlotProjection.fit(plot, minX, minY, maxX, maxY);
         var projected = new ArrayList<PlotPoint>(source.size());
         for (var point : source) {
-            projected.add(new PlotPoint(plot.width() / 2 + (int) Math.round((point.x() - centerX) * scale),
-                    plot.height() / 2 + (int) Math.round((point.y() - centerY) * scale)));
+            projected.add(new PlotPoint(projection.x(point.x()), projection.y(point.y())));
         }
         return projected;
     }
 
-    private static Integer plotCoordinate(JsonElement value) {
-        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return null;
+    private static Integer plotInteger(JsonElement value, int min, int max) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return null;
         try {
             double coordinate = value.getAsDouble();
-            if (!Double.isFinite(coordinate) || Math.abs(coordinate) >= 30_000_000
+            if (!Double.isFinite(coordinate) || coordinate < min || coordinate > max
                     || coordinate != Math.rint(coordinate)) return null;
             return (int) coordinate;
         } catch (NumberFormatException ignored) {
@@ -618,6 +658,22 @@ final class StandalonePackScreen extends Screen {
         for (int grid = 16; grid < plot.height(); grid += 16) {
             graphics.fill(x, y + grid, x + plot.width(), y + grid + 1, 0xff374744);
         }
+        if (plotTerrain != null) {
+            var terrain = plotTerrain;
+            var projection = PlotProjection.fit(plot, terrain.x(), terrain.z(), terrain.endX(), terrain.endZ());
+            for (int row = 0; row < terrain.height(); row++) {
+                for (int col = 0; col < terrain.width(); col++) {
+                    int color = terrain.colors()[row * terrain.width() + col];
+                    if (color < 0) continue;
+                    int wx = terrain.x() + col * terrain.step();
+                    int wz = terrain.z() + row * terrain.step();
+                    graphics.fill(x + projection.x(wx), y + projection.y(wz),
+                            x + projection.x(wx + terrain.step()), y + projection.y(wz + terrain.step()),
+                            0xff000000 | color);
+                }
+            }
+        }
+        graphics.enableScissor(x, y, x + plot.width(), y + plot.height());
         var pose = graphics.pose();
         for (int i = 1; i < plotPoints.size(); i++) {
             var a = plotPoints.get(i - 1);
@@ -637,6 +693,7 @@ final class StandalonePackScreen extends Screen {
             graphics.fill(x + point.x() - size, y + point.y() - size,
                     x + point.x() + size, y + point.y() + size, color);
         }
+        graphics.disableScissor();
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mx, int my, float tick) {

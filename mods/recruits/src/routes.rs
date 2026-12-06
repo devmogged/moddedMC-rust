@@ -1104,7 +1104,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         .routes
                         .iter()
                         .find(|route| route.owner == owner && route.id == id)?;
-                    show_map(&player, route, "");
+                    show_map(world, &player, route, "");
                     return Some(Ok(()));
                 }
                 5 => routes
@@ -1231,7 +1231,42 @@ fn route_revision(route: &Route) -> u64 {
     hash.finish()
 }
 
-fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
+fn map_terrain(world: World<'_>, points: &[[i32; 2]]) -> Option<serde_json::Value> {
+    const WIDTH: i32 = 24;
+    const HEIGHT: i32 = 18;
+    let [mut min_x, mut min_z] = *points.first()?;
+    let (mut max_x, mut max_z) = (min_x, min_z);
+    for &[x, z] in points {
+        min_x = min_x.min(x);
+        min_z = min_z.min(z);
+        max_x = max_x.max(x);
+        max_z = max_z.max(z);
+    }
+    let x_span = i64::from(max_x) - i64::from(min_x);
+    let z_span = i64::from(max_z) - i64::from(min_z);
+    let step =
+        ((x_span + 1).div_ceil(i64::from(WIDTH))).max((z_span + 1).div_ceil(i64::from(HEIGHT)));
+    let x = i64::from(min_x) - (step * i64::from(WIDTH) - x_span) / 2;
+    let z = i64::from(min_z) - (step * i64::from(HEIGHT) - z_span) / 2;
+    let columns: Vec<_> = (0..HEIGHT)
+        .flat_map(|row| {
+            (0..WIDTH).map(move |col| {
+                let sx = x + step * i64::from(col) + step / 2;
+                let sz = z + step * i64::from(row) + step / 2;
+                [
+                    i32::try_from(sx).unwrap_or(i32::MAX),
+                    i32::try_from(sz).unwrap_or(i32::MAX),
+                ]
+            })
+        })
+        .collect();
+    let colors = world.surface_map_colors(&columns)?;
+    Some(serde_json::json!({
+        "x": x, "z": z, "step": step, "width": WIDTH, "height": HEIGHT, "colors": colors,
+    }))
+}
+
+fn show_map(world: World<'_>, player: &Player<'_>, route: &Route, feedback: &str) {
     let revision = route_revision(route);
     let mut actions = serde_json::Map::new();
     let mut controls = Vec::new();
@@ -1289,6 +1324,7 @@ fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
             "free_text_actions": free_text_actions,
             "state": {
                 "name": route.name, "points": points, "waypoints": rows, "controls": controls,
+                "terrain": map_terrain(world, &points),
                 "copy_help": "Click a waypoint to copy", "feedback": feedback
             }
         })
@@ -1370,7 +1406,7 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
                 }
             };
         }
-        show_map(player, &routes.routes[index], feedback);
+        show_map(world, player, &routes.routes[index], feedback);
         Some(())
     });
 }

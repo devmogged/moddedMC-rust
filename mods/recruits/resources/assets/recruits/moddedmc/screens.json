@@ -58,6 +58,7 @@
     "controls": [],
     "plot": {
       "field": "points",
+      "terrain": "terrain",
       "x": 8,
       "y": 25,
       "width": 139,

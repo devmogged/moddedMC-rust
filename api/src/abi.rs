@@ -2419,7 +2419,12 @@ pub struct BlockWorldV1 {
     pub outline_with_fluids: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
     /// Native rain exposure at a loaded cell. -1 unavailable, 0 dry, 1 rain.
     pub raining_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Sample unshaded map RGB at loaded surface columns. -1 means unavailable.
+    pub surface_map_colors:
+        unsafe extern "C" fn(WorldRef, *const [i32; 2], *mut i32, usize) -> bool,
 }
+
+pub const MAX_SURFACE_MAP_COLORS: usize = 512;
 
 /// Maximum opaque metadata value, excluding its namespace and key.
 pub const MAX_BLOCK_ENTITY_METADATA_BYTES: usize = 16 * 1024;
