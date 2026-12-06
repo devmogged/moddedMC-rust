@@ -53,6 +53,8 @@ survival crafting recipe upstream.
 | Loot and entity backpacks | All nine release chest injections use native exclusive weighted rolls, including empty outcomes, and fresh carriers without copied identities. `config/sophisticated-backpacks/loot.json` supports `{"chestLootEnabled":false}` (default true; reread after datapack reload). Eligible vanilla mobs can spawn with a weighted tier selected using local difficulty, source colors, armor, health and effects. Native drops use the configured player-kill and Looting rule. The physical carrier keeps its rolled loot until its first guarded bind, including nested and placed initialization. Mobs can play native entity-attached records and drop their jukebox upgrade and selected discs with the backpack loot. Spawned armor uses the release tier and local-difficulty enchantment rolls and the native tagged selector. Native one-to-one conversions that retain the spawned backpack inherit its health modifier and health fraction, and retire the old audio source. Live verification remains. | Deterministic configured loot fixture, tagged entity drop with contents, no duplicate identity; coordinator live verification pending. |
 | Dyeing and presentation | Native variable-grid dye recipes for all six tiers use the registered finisher to preserve the carrier and blend independent body/trim colors. The portable custom-data component uses Sophisticated Core's color keys; legacy Backpacks keys migrate on recoloring. Worn/placed model colors and client display controls remain. | Dye with multiple inputs, preserve identity/components, verify two colors survive upgrades and restart. |
 
+Component-backed item-fluid providers can fill and drain tank cursor and upgrade slots and interact with an advanced pump's held-container rule. Pump and void filters compare the fluid ID and component patch. Saved tanks keep the patch alongside the amount and legacy saves use empty patches. Adjacent backpacks sharing an archive transfer exact variants. Carried batteries expose inspection and guarded exchanges with portable items or opted-in block energy providers through the existing player, archive and cell journal (ModItems.java:510-519; Core PumpUpgradeWrapper.java:264-311). Live interoperability and persistence scenarios are pending.
+
 XP pump exchange considers later installed pumps when an earlier pump is off,
 already at its target or unable to transfer. Manual controls still address the
 selected upgrade slot (Core XpPumpUpgradeWrapper.java:48–67,132–146,180–196).
@@ -288,7 +290,7 @@ guarded archive update and reopen path; other specialized pages retain local
 processing. Live verification and journaled player-XP custody remain
 outstanding.
 
-Item display settings: carried and placed settings menus persist a single selected storage slot, 45-degree rotation, depth (-16 to 16), and selection color across reloads (Core ItemDisplaySettingsCategory.java:191-263; Backpacks BackpackSettingsHandler.java:24-29). Placed carriers project the selected item with native item displays, following facing, rotation and depth; the barrel fallback uses its outer face rather than the source model's recessed pouch. Name/mod sorting resolves effective custom/item name components through host localization, with registry-name fallback. Worn rendering and real-client verification remain outstanding.
+Item display settings: carried and placed settings menus persist a single selected storage slot, 45-degree rotation, depth (-16 to 16), and selection color across reloads (Core ItemDisplaySettingsCategory.java:191-263; Backpacks BackpackSettingsHandler.java:24-29). Placed carriers project the selected item with native item displays, following facing, rotation and depth; the barrel fallback uses its outer face rather than the source model's recessed pouch. Name/mod sorting resolves effective custom/item name components through host localization, with registry-name fallback. The generic chest equipment catalog already draws all six worn tiers with fallback geometry and saved body/trim colors. The selected archived item still needs a worn projection. The [worn backpack client fixture](../../tests/client/sophisticated-backpacks-worn.txt) is ready for graphical verification.
 
 Tier completion: actual Java recipe result takes invoke the archive/inventory comparison after the native screen unlocks, including results on the cursor. The carried reconciliation remains a fallback for unavailable transactions or other acquisition paths. The current recipe hook also rejects secondary linked inputs and reconciles taken results dropped directly from the crafting screen. Placement admits native replaceable cells without block entities, checks collision clearance on both admission and deferred execution, and plays its sound only after the journal succeeds. Creative placement retains the held stack and clones ordinary and admitted Inception storage identities; linked carriers create another endpoint. Creative clones give captured mob snapshots fresh UUIDs, including storable native kinds.
 
@@ -317,9 +319,11 @@ Placed Inception children now use their parent cell and exact child slot for adm
 
 ## Verification for this branch
 
-The parent branch recorded passing API and Backpack unit tests and a host
-test-target compile. That evidence applies to the parent commit and its
-engine pin. This branch adds or extends the recovery, magnet custody,
-anvil settlement and crafting result scenarios. The build-slot requests
-timed out before Cargo started. Integrated builds, scenarios, forced
-recovery and real-client checks on this branch are pending.
+The integration merge retains main's PlayerFood v4, archive placement and
+managed-view interfaces. Backpack consumables negotiate PlayerFood v5, and
+archive XP edits negotiate archive item transfer v6. First binding accepts
+both saved mob loot encodings and clears the consumed payload from the
+physical carrier in the same archive transition. The regression test
+covers both encodings.
+
+Integrated gameplay, forced recovery and real-client checks are pending.

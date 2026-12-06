@@ -209,6 +209,9 @@ fn plan(bag: &mut Bag, requested: i32, automatic: bool) -> i32 {
         let Some(mut state) = tank::Tank::decode(raw) else {
             continue;
         };
+        if !state.components.is_empty() {
+            continue;
+        }
         let available = if requested < 0 {
             if state.fluid.as_deref().is_some_and(|id| id != FLUID) {
                 continue;
@@ -257,7 +260,8 @@ pub(super) fn can_fill_orb(bag: &Bag) -> bool {
         .flatten()
         .filter_map(|raw| tank::Tank::decode(raw))
         .any(|state| {
-            state.fluid.as_deref().is_none_or(|id| id == FLUID)
+            state.components.is_empty()
+                && state.fluid.as_deref().is_none_or(|id| id == FLUID)
                 && cap.saturating_sub(state.amount) >= RATIO
         })
 }
@@ -659,7 +663,7 @@ fn mend_amount(bag: &mut Bag, damage: u32, max_points: u32) -> u32 {
         let Some(mut tank) = tank::Tank::decode(raw) else {
             continue;
         };
-        if tank.fluid.as_deref() != Some(FLUID) {
+        if tank.fluid.as_deref() != Some(FLUID) || !tank.components.is_empty() {
             continue;
         }
         let count = remaining.min(limit).min(tank.amount / (RATIO / 2));

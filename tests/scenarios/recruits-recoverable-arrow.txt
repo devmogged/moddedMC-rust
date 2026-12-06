@@ -1,0 +1,50 @@
+# Seed the run directory with config/recruits/server.json containing
+# {"RangedRecruitsNeedArrowsToShoot":true} before running. Use a new run
+# directory and omit -Fresh so the runner retains this configuration.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1047 1035
+wait 2
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1020 101 1020 1047 109 1035 minecraft:air
+cmd fill 1020 100 1020 1047 100 1035 minecraft:stone
+cmd fill 1020 106 1020 1047 106 1035 minecraft:stone
+cmd setblock 1027 101 1025 recruits:bowman_block
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 6
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 15 Recruited a recruits:bowman for 6 minecraft:emerald
+cmd setblock 1027 101 1025 minecraft:air
+cmd item replace entity alice hotbar.0 with minecraft:spectral_arrow[minecraft:custom_data={recruits_fixture:1b}]
+wait 1
+bot use-entity villager 1025.5 101 1025.5 main
+await 15 Equipped minecraft:spectral_arrow
+bot expect slot 36 minecraft:air 0
+cmd setblock 1033 102 1025 minecraft:stone
+cmd tp alice 1024.5 101 1025.5 -90 0
+wait 1
+bot cmd recruits strategic-fire
+await 15 Updated 1 owned recruits
+await-cmd 20 Test passed && execute if entity @e[type=minecraft:spectral_arrow,nbt={inGround:1b,pickup:1b,item:{components:{"minecraft:custom_data":{recruits_fixture:1b}}}}]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1047 1035
+await-cmd 20 Test passed && execute if entity @e[type=minecraft:spectral_arrow,nbt={inGround:1b,pickup:1b,item:{components:{"minecraft:custom_data":{recruits_fixture:1b}}}}]
+botstart alice
+wait 2
+cmd execute at @e[type=minecraft:spectral_arrow,nbt={inGround:1b},limit=1] run tp alice ~ ~ ~
+await-cmd 10 Test passed && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:spectral_arrow",count:1,components:{"minecraft:custom_data":{recruits_fixture:1b}}}]}] unless entity @e[type=minecraft:spectral_arrow,nbt={inGround:1b}]
+bot quit
+reject (?i)panic|panicked
+stop

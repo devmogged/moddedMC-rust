@@ -277,7 +277,7 @@ fn tick_audio_loops(time: u64) {
             }
             let duration = u32::try_from(audio.until - time).unwrap_or(u32::MAX);
             let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-                "entity": audio.entity, "uuid": uuid.to_string(), "key": key,
+                "version": 1, "entity": audio.entity, "uuid": uuid.to_string(), "key": key,
                 "source": audio.source, "volume": audio.volume, "pitch": audio.pitch,
                 "duration": duration, "loop": audio.looping, "playback": audio.playback.to_string(),
             })) else {
@@ -648,6 +648,35 @@ unsafe extern "C" fn play_sound(
     true
 }
 
+unsafe extern "C" fn play_block_break_sound(
+    raw: WorldRef,
+    position: abi::Vec3,
+    state: u32,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+) -> bool {
+    // SAFETY: the world is borrowed for the active callback.
+    let (Some(world), Some(position), Some(state), Some(&category)) = (
+        unsafe { world(raw) },
+        finite(position),
+        BlockStateId::from_runtime_id(state),
+        SOURCES.get(usize::from(source)),
+    ) else {
+        return false;
+    };
+    if !volume.is_finite() || !pitch.is_finite() {
+        return false;
+    }
+    let state = state.to_state();
+    let sound = state.custom_sound_profile().map_or_else(
+        || state.get_sound_type().break_sound,
+        |profile| profile.break_sound,
+    );
+    world.play_sound_fine(sound, category, &position, volume, pitch);
+    true
+}
+
 unsafe extern "C" fn play_entity_sound(
     raw: WorldRef,
     entity: i32,
@@ -736,14 +765,7 @@ unsafe extern "C" fn start_entity_audio(
     let Some(&category) = SOURCES.get(usize::from(source)) else {
         return false;
     };
-    if !valid_key(key)
-        || !volume.is_finite()
-        || volume < 0.0
-        || !pitch.is_finite()
-        || pitch <= 0.0
-        || duration == 0
-        || duration > i32::MAX as u32
-    {
+    if !valid_key(key) || !valid_audio_parameters(volume, pitch, duration) {
         return false;
     }
     let Some(entity) = world.get_entity_by_id(entity) else {
@@ -752,7 +774,7 @@ unsafe extern "C" fn start_entity_audio(
     let emitter = entity.get_entity();
     let playback = Uuid::new_v4();
     let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
+        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
         "key": key, "source": source, "volume": volume, "pitch": pitch,
         "duration": duration, "loop": looping, "playback": playback.to_string(),
     })) else {
@@ -811,6 +833,59 @@ unsafe extern "C" fn start_entity_audio(
     true
 }
 
+fn valid_audio_parameters(volume: f32, pitch: f32, duration: u32) -> bool {
+    volume.is_finite()
+        && volume >= 0.0
+        && pitch.is_finite()
+        && pitch > 0.0
+        && (1..=i32::MAX as u32).contains(&duration)
+}
+
+pub unsafe extern "C" fn update_entity_audio(
+    raw: WorldRef,
+    entity: i32,
+    key: Str,
+    volume: f32,
+    pitch: f32,
+    duration: u32,
+) -> bool {
+    // SAFETY: the world and key are borrowed for this call.
+    let (Some(world), key) = (unsafe { world(raw) }, unsafe { key.str() }) else {
+        return false;
+    };
+    if !valid_key(key) || !valid_audio_parameters(volume, pitch, duration) {
+        return false;
+    }
+    let Some(entity) = world.get_entity_by_id(entity) else {
+        return false;
+    };
+    let emitter = entity.get_entity();
+    let audio_key = (world.uuid, emitter.entity_uuid, key.to_owned());
+    let time = now();
+    let mut loops = crate::lock(&AUDIO_LOOPS);
+    let Some(audio) = loops
+        .get_mut(&audio_key)
+        .filter(|audio| audio.entity == emitter.entity_id && audio.until > time)
+    else {
+        return false;
+    };
+    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
+        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
+        "key": key, "volume": volume, "pitch": pitch, "duration": duration,
+        "update": true, "playback": audio.playback.to_string(),
+    })) else {
+        return false;
+    };
+    audio.volume = volume;
+    audio.pitch = pitch;
+    audio.until = time.saturating_add(u64::from(duration));
+    world.send_to_tracking_players_and_self(
+        emitter,
+        &CCustomPayload::new("moddedmc:entity_audio", &payload),
+    );
+    true
+}
+
 unsafe extern "C" fn stop_entity_audio(raw: WorldRef, entity: i32, key: Str) -> bool {
     // SAFETY: the world and key are borrowed for this call.
     let (Some(world), key) = (unsafe { world(raw) }, unsafe { key.str() }) else {
@@ -825,7 +900,7 @@ unsafe extern "C" fn stop_entity_audio(raw: WorldRef, entity: i32, key: Str) -> 
     let emitter = entity.get_entity();
     crate::lock(&AUDIO_LOOPS).remove(&(world.uuid, emitter.entity_uuid, key.to_owned()));
     let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
+        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
         "key": key, "stop": true,
     })) else {
         return false;
@@ -1178,6 +1253,138 @@ unsafe extern "C" fn entity_chatter(
         &CCustomPayload::new("moddedmc:entity_chatter", &metadata),
     );
     true
+}
+
+fn boat_acceleration_payload(mount: i32, uuid: Uuid, factor: f32) -> Option<[u8; 25]> {
+    if !(0.05..=1.0).contains(&factor) {
+        return None;
+    }
+    let mut data = [1; 25];
+    data[1..5].copy_from_slice(&mount.to_be_bytes());
+    data[5..21].copy_from_slice(uuid.as_bytes());
+    data[21..25].copy_from_slice(&factor.to_be_bytes());
+    Some(data)
+}
+
+unsafe extern "C" fn boat_acceleration(raw: abi::EntityRef, factor: f32) -> bool {
+    // SAFETY: the caller borrows the entity handle for this call.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    let Some(mount) = player.get_entity().get_vehicle() else {
+        return false;
+    };
+    let entity = mount.get_entity();
+    if entity.entity_type.boat.is_none()
+        || crate::mobs::registered_kind(mount.as_ref()).is_some()
+        || mount
+            .get_controlling_passenger()
+            .is_none_or(|driver| driver.get_entity().entity_id != player.entity_id())
+    {
+        return false;
+    }
+    let Some(payload) = boat_acceleration_payload(entity.entity_id, entity.entity_uuid, factor)
+    else {
+        return false;
+    };
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:boat_acceleration", &payload));
+    true
+}
+
+#[test]
+fn boat_acceleration_encodes_a_bounded_versioned_lease() -> Result<(), &'static str> {
+    let uuid = Uuid::from_bytes([0x12; 16]);
+    let data = boat_acceleration_payload(42, uuid, 0.25).ok_or("valid boat lease rejected")?;
+    assert_eq!(&data[..5], &[1, 0, 0, 0, 42]);
+    assert_eq!(&data[5..21], uuid.as_bytes());
+    assert_eq!(&data[21..], &[0x3e, 0x80, 0, 0]);
+    assert!(boat_acceleration_payload(42, uuid, f32::NAN).is_none());
+    assert!(boat_acceleration_payload(42, uuid, 0.04).is_none());
+    Ok(())
+}
+
+fn mounted_view_payload(
+    mount: i32,
+    uuid: Uuid,
+    action: &str,
+    pose: abi::MountedView,
+) -> Option<Vec<u8>> {
+    if action.is_empty()
+        || action.len() > 128
+        || !crate::content_pack::valid_model(action)
+        || !pose
+            .offset
+            .into_iter()
+            .all(|value| (-32.0..=32.0).contains(&value))
+        || !(-180.0..=180.0).contains(&pose.yaw)
+        || !(-90.0..=90.0).contains(&pose.pitch)
+        || !(-8.0..=8.0).contains(&pose.forward)
+    {
+        return None;
+    }
+    let mut data = Vec::with_capacity(46 + action.len());
+    data.push(1);
+    data.extend_from_slice(&mount.to_be_bytes());
+    data.extend_from_slice(uuid.as_bytes());
+    for value in pose
+        .offset
+        .into_iter()
+        .chain([pose.yaw, pose.pitch, pose.forward])
+    {
+        data.extend_from_slice(&value.to_be_bytes());
+    }
+    data.push(action.len() as u8);
+    data.extend_from_slice(action.as_bytes());
+    Some(data)
+}
+
+unsafe extern "C" fn mounted_view(
+    raw: abi::EntityRef,
+    action: Str,
+    pose: *const abi::MountedView,
+) -> bool {
+    // SAFETY: all arguments are borrowed for the synchronous call.
+    let (Some(player), action, Some(&pose)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            action.str(),
+            pose.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let Some(mount) = player.get_entity().get_vehicle() else {
+        return false;
+    };
+    let entity = mount.get_entity();
+    let Some(payload) = mounted_view_payload(entity.entity_id, entity.entity_uuid, action, pose)
+    else {
+        return false;
+    };
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:mounted_view", &payload));
+    true
+}
+
+#[test]
+fn mounted_view_rejects_unbounded_or_invalid_values() -> Result<(), &'static str> {
+    let id = Uuid::from_bytes([0x12; 16]);
+    let mut pose = abi::MountedView {
+        offset: [1., 2., 3.],
+        yaw: 90.,
+        pitch: 15.,
+        forward: 0.75,
+    };
+    let payload =
+        mounted_view_payload(42, id, "test:aim", pose).ok_or("valid mounted view rejected")?;
+    assert_eq!(&payload[..5], &[1, 0, 0, 0, 42]);
+    assert_eq!(&payload[5..21], id.as_bytes());
+    assert_eq!(&payload[45..], b"\x08test:aim");
+    assert!(mounted_view_payload(42, id, "", pose).is_none());
+    assert!(mounted_view_payload(42, id, "test:bad key", pose).is_none());
+    pose.pitch = 91.;
+    assert!(mounted_view_payload(42, id, "test:aim", pose).is_none());
+    Ok(())
 }
 
 unsafe extern "C" fn camera_impulse(
@@ -1628,7 +1835,7 @@ unsafe extern "C" fn mob_explosion(
     source: i32,
 ) -> bool {
     use pumpkin_core::world::explosion::ExplosionInteraction;
-    if !valid_explosion_power(power) {
+    if power != 0.0 && !valid_explosion_power(power) {
         return false;
     }
     // SAFETY: the world is borrowed for this call.
@@ -1909,6 +2116,12 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     can_harm_player,
     item_stack_particles,
     block_explosion,
+    enable_full_hunger_food_use: crate::custom_effects::allow_full_hunger_food,
+    natural_regeneration: crate::custom_effects::natural_regeneration,
+    set_food_exhaustion: crate::custom_effects::set_food_exhaustion,
+    boat_acceleration,
+    mounted_view,
+    play_block_break_sound,
     status_effect_in_tag,
 };
 
@@ -2061,6 +2274,15 @@ pub fn first_strike(world: &World, pos: Vector3<f64>, marker: Option<u64>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_audio_lease_requires_finite_values_and_positive_duration() {
+        assert!(valid_audio_parameters(0.0, 1.0, 20));
+        assert!(!valid_audio_parameters(f32::INFINITY, 1.0, 20));
+        assert!(!valid_audio_parameters(1.0, 0.0, 20));
+        assert!(!valid_audio_parameters(1.0, 1.0, 0));
+        assert!(!valid_audio_parameters(1.0, 1.0, u32::MAX));
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn player_harm_respects_live_pvp_and_friendly_fire()

@@ -51,8 +51,8 @@ pub static ARCHIVE_STACKED_INSERT: abi::ContainerArchiveStackedInsertV1 =
         insert_stacked,
     };
 
-// Only inventories with a stable, complete Items image and no independently
-// ticking saved fields are supported. Never call loot-generating handlers.
+// Inventory edits require a stable, complete Items image. Hopper cooldown
+// remains native and is copied unchanged into each persisted inventory decision.
 pub(super) fn supported(tag: &NbtCompound) -> bool {
     matches!(
         tag.get_string("id"),
@@ -63,6 +63,7 @@ pub(super) fn supported(tag: &NbtCompound) -> bool {
                 | "minecraft:shulker_box"
                 | "minecraft:dispenser"
                 | "minecraft:dropper"
+                | "minecraft:hopper"
         )
     ) && tag.get("LootTable").is_none()
         && tag.get("PumpkinCustomData").is_none()
@@ -92,29 +93,46 @@ pub(super) fn insert_trial(
 ) -> Option<NbtCompound> {
     if !supported(before)
         || before.get_list("Items") != Some(items(current).as_slice())
-        || !current
-            .get(slot)
-            .is_some_and(|stack| same_stack(stack, expected))
+        || !insert_delta(handler, slot, expected, offered, current, trial, true)
+    {
+        return None;
+    }
+    let mut after = before.clone();
+    after.put("Items", NbtTag::List(items(trial)));
+    Some(after)
+}
+
+pub(super) fn insert_delta(
+    handler: &Handler,
+    slot: usize,
+    expected: &ItemStack,
+    offered: &ItemStack,
+    current: &[ItemStack],
+    trial: &mut [ItemStack],
+    check_face_hook: bool,
+) -> bool {
+    if !current
+        .get(slot)
+        .is_some_and(|stack| same_stack(stack, expected))
         || !handler
             .container
             .is_valid_slot_for_inventory(slot, offered, current)
-        || (handler.container.is_sided()
+        || (check_face_hook
+            && handler.container.is_sided()
             && !handler
                 .container
                 .can_place_item_through_face(slot, offered, handler.side))
         || offered.is_empty()
         || handler.room(slot, &current[slot], offered) != offered.item_count
     {
-        return None;
+        return false;
     }
     if trial[slot].is_empty() {
         trial[slot] = offered.clone();
     } else {
         trial[slot].increment(offered.item_count);
     }
-    let mut after = before.clone();
-    after.put("Items", NbtTag::List(items(trial)));
-    Some(after)
+    true
 }
 
 fn stacked_trial(
@@ -182,7 +200,24 @@ pub(super) fn extract_trial(
 ) -> Option<NbtCompound> {
     if !supported(before)
         || before.get_list("Items") != Some(items(current).as_slice())
-        || expected.is_empty()
+        || !extract_delta(handler, slot, expected, amount, current, trial)
+    {
+        return None;
+    }
+    let mut after = before.clone();
+    after.put("Items", NbtTag::List(items(trial)));
+    Some(after)
+}
+
+pub(super) fn extract_delta(
+    handler: &Handler,
+    slot: usize,
+    expected: &ItemStack,
+    amount: u8,
+    current: &[ItemStack],
+    trial: &mut [ItemStack],
+) -> bool {
+    if expected.is_empty()
         || amount == 0
         || amount > expected.item_count
         || !current
@@ -194,12 +229,10 @@ pub(super) fn extract_trial(
                 .can_take_item_through_face(slot, expected, side)
         })
     {
-        return None;
+        return false;
     }
     trial[slot].decrement(amount);
-    let mut after = before.clone();
-    after.put("Items", NbtTag::List(items(trial)));
-    Some(after)
+    true
 }
 
 // The inventory lock protects the real slot while the world checkpoint

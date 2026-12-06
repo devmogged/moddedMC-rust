@@ -7,8 +7,8 @@ pub const DEFAULT_ACCENT: u32 = 0xff622e1a;
 // The Java components belong to Sophisticated Core, not Backpacks. Keep
 // their names inside the portable custom-data component and migrate colors
 // written by older builds without touching the carrier's storage identity.
-const MAIN: &str = "sophisticatedcore:main_color";
-const ACCENT: &str = "sophisticatedcore:accent_color";
+pub(super) const MAIN: &str = "sophisticatedcore:main_color";
+pub(super) const ACCENT: &str = "sophisticatedcore:accent_color";
 const LEGACY_MAIN: &str = "sophisticatedbackpacks:main_color";
 const LEGACY_ACCENT: &str = "sophisticatedbackpacks:accent_color";
 pub(super) const RECIPE_PREFIX: &str = "sophisticated-backpacks:dye_";

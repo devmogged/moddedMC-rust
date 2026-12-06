@@ -3,7 +3,7 @@ use super::*;
 use moddedmc_api::{
     Pos,
     fluid_world::{self, FluidCell},
-    services::fluid_handlers,
+    services::{fluid_handlers, item_fluid::Fluid},
 };
 use std::collections::{HashSet, VecDeque};
 
@@ -99,26 +99,23 @@ fn transfer(source: &mut Bag, target: &mut Bag, max: u32, pump: &Pump) -> bool {
         let Some(mut supply) = tank::Tank::decode(raw) else {
             continue;
         };
-        let Some(fluid) = supply.fluid.clone() else {
+        let Some(fluid) = supply.resource() else {
             continue;
         };
-        if !pump.matches(&fluid)
-            || (!supply.components.is_empty() && pump.filters.iter().any(Option::is_some))
-        {
+        if !pump.matches_resource(&fluid.id, &fluid.components) {
             continue;
         }
         let mut demand = target.clone();
-        let components = supply.components.clone();
         let Some(moved) = tank::transfer_resource(
             &mut demand,
-            &fluid,
-            &components,
+            &fluid.id,
+            &fluid.components,
             supply.amount.min(max),
             true,
         ) else {
             return false;
         };
-        if moved == 0 || supply.extract_resource(&fluid, &components, moved) != moved {
+        if moved == 0 || supply.extract_resource(&fluid.id, &fluid.components, moved) != moved {
             continue;
         }
         let Some(a) = supply.encode(raw) else {
@@ -565,6 +562,8 @@ pub(super) struct Pump {
     pub world: bool,
     pub handlers: bool,
     pub filters: Vec<Option<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    filter_components: Vec<Vec<u8>>,
 }
 
 pub(super) fn index(page: u8) -> Option<usize> {
@@ -592,6 +591,7 @@ impl Pump {
                 world: false,
                 handlers: true,
                 filters: Default::default(),
+                filter_components: Vec::new(),
             },
             Some(Value::ByteArray(bytes)) => {
                 serde_json::from_slice::<Self>(&bytes.iter().map(|&v| v as u8).collect::<Vec<_>>())
@@ -605,11 +605,19 @@ impl Pump {
             state.world = false;
             state.handlers = true;
             state.filters.clear();
+            state.filter_components.clear();
         } else {
-            if state.filters.len() > MAX_FILTER_SLOTS {
+            if state.filters.len() > MAX_FILTER_SLOTS
+                || state.filter_components.len() > MAX_FILTER_SLOTS
+                || state
+                    .filter_components
+                    .iter()
+                    .any(|bytes| bytes.len() > moddedmc_api::abi::MAX_STACK_BYTES)
+            {
                 return None;
             }
             state.filters.resize(filter_slots, None);
+            state.filter_components.truncate(filter_slots);
         }
         state
             .filters
@@ -629,8 +637,19 @@ impl Pump {
         )
     }
     fn matches(&self, fluid: &str) -> bool {
+        self.matches_resource(fluid, &[])
+    }
+
+    fn matches_resource(&self, fluid: &str, components: &[u8]) -> bool {
         self.filters.iter().all(Option::is_none)
-            || self.filters.iter().flatten().any(|id| id == fluid)
+            || self.filters.iter().enumerate().any(|(index, filter)| {
+                filter.as_deref() == Some(fluid)
+                    && self
+                        .filter_components
+                        .get(index)
+                        .map_or(&[][..], Vec::as_slice)
+                        == components
+            })
     }
     pub fn controls(&self, advanced: bool) -> Vec<(u8, u64, &'static str, String)> {
         let mut controls = vec![(
@@ -672,7 +691,7 @@ impl Pump {
                 FILTER + i as u64,
                 icon,
                 format!(
-                    "Fluid filter {}: {} (click with bucket; empty cursor clears)",
+                    "Fluid filter {}: {} (click with a filled container; empty cursor clears)",
                     i + 1,
                     fluid.as_deref().unwrap_or("Any")
                 ),
@@ -689,17 +708,22 @@ impl Pump {
             HANDLERS if advanced => self.handlers = !self.handlers,
             n if advanced && (FILTER..FILTER + self.filters.len() as u64).contains(&n) => {
                 let Some(cursor) = cursor else { return false };
-                self.filters[(n - FILTER) as usize] = if cursor.is_empty() {
+                let index = (n - FILTER) as usize;
+                let fluid = if cursor.is_empty() {
                     None
                 } else {
-                    let Some((id, _)) = tank::bucket_stack(cursor) else {
+                    let Some(fluid) = tank::filter_resource(cursor) else {
                         return false;
                     };
-                    let Some(fluid) = tank::fluid_for_bucket(&id) else {
-                        return false;
-                    };
-                    Some(fluid.to_owned())
+                    Some(fluid)
                 };
+                self.filter_components
+                    .resize_with(self.filters.len(), Vec::new);
+                let (id, components) = fluid.map_or((None, Vec::new()), |fluid| {
+                    (Some(fluid.id), fluid.components)
+                });
+                self.filters[index] = id;
+                self.filter_components[index] = components;
             }
             _ => return false,
         }
@@ -723,6 +747,49 @@ fn hand_exchange(bag: &mut Bag, pump: &Pump, raw: &[u8]) -> Stack {
     if !pump.hand {
         return None;
     }
+    if let Some(provider) = tank::provider(raw) {
+        let sources: Vec<(Fluid, u32)> = if pump.input {
+            provider
+                .tanks(raw)?
+                .into_iter()
+                .filter_map(|tank| Some((tank.fluid?, tank.amount)))
+                .collect()
+        } else {
+            bag.upgrades
+                .iter()
+                .flatten()
+                .filter_map(|raw| tank::Tank::decode(raw))
+                .filter_map(|tank| Some((tank.resource()?, tank.amount)))
+                .collect()
+        };
+        let max = max_transfer(bag, CONFIG.get().copied().unwrap_or_default());
+        for (fluid, supply) in sources {
+            if !pump.matches_resource(&fluid.id, &fluid.components) {
+                continue;
+            }
+            let mut trial = bag.clone();
+            let quote = tank::transfer_resource(
+                &mut trial,
+                &fluid.id,
+                &fluid.components,
+                supply.min(max),
+                pump.input,
+            )?;
+            let Some((moved, replacement)) =
+                tank::plan_item(provider, raw, &fluid, quote, !pump.input)
+            else {
+                continue;
+            };
+            trial = bag.clone();
+            if tank::transfer_resource(&mut trial, &fluid.id, &fluid.components, moved, pump.input)?
+                == moved
+            {
+                *bag = trial;
+                return Some(replacement);
+            }
+        }
+        return None;
+    }
     let (id, count) = tank::bucket_stack(raw)?;
     if count != 1 {
         return None;
@@ -739,7 +806,7 @@ fn hand_exchange(bag: &mut Bag, pump: &Pump, raw: &[u8]) -> Stack {
             .iter()
             .flatten()
             .filter_map(|raw| tank::Tank::decode(raw))
-            .filter(|state| state.amount >= tank::BUCKET)
+            .filter(|state| state.amount >= tank::BUCKET && state.components.is_empty())
             .filter_map(|state| {
                 let fluid = state.fluid?;
                 let bucket = tank::bucket_for_fluid(&fluid)?;
@@ -1297,6 +1364,20 @@ pub(super) fn tick(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fluid_template_persists_exact_components_and_keeps_legacy_entries() {
+        let raw = marker(ADVANCED).unwrap();
+        let mut pump = Pump::decode(&raw).unwrap();
+        pump.filters[0] = Some("test:oil".into());
+        pump.filters[1] = Some("minecraft:water".into());
+        pump.filter_components.push(b"warm".to_vec());
+        let saved = Pump::decode(&pump.encode(&raw).unwrap()).unwrap();
+        assert!(saved.matches_resource("test:oil", b"warm"));
+        assert!(!saved.matches_resource("test:oil", b"cold"));
+        assert!(!saved.matches("test:oil"));
+        assert!(saved.matches("minecraft:water"));
+    }
+
     #[test]
     fn external_pump_accounts_for_partial_acceptance_and_refunds() {
         let mut store = Store::default();

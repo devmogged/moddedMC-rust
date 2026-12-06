@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " VS",
+    "P S",
+    " VS"
+  ],
+  "key": {
+    "P": "alexscaves:pure_darkness",
+    "V": "alexscaves:vesper_wing",
+    "S": "alexscaves:shadow_silk"
+  },
+  "result": {
+    "id": "alexscaves:dreadbow"
+  }
+}

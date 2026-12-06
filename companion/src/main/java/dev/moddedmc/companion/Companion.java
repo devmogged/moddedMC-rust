@@ -29,6 +29,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -71,6 +72,7 @@ public final class Companion implements ClientModInitializer {
         BlockDisplayUse.register();
         PackScreens.register();
         NamedStatistics.register();
+        NativeScreens.register();
         LoopMusic.register();
         EntityAudio.register();
         CarrierDimensions.register();
@@ -84,8 +86,14 @@ public final class Companion implements ClientModInitializer {
         }
         EntityChatter.register();
         CameraImpulse.register();
+        BoatAcceleration.register();
+        dev.moddedmc.companion.rig.MountedView.register();
+        LocalFov.register();
+        MountHint.register();
         EntityTeleport.register();
         CustomParticles.register();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
+                .register(MusketPresentation::tick);
         ScreenShake.register();
         DragonDebug.register();
         PlayerAfterimages.register();
@@ -95,7 +103,7 @@ public final class Companion implements ClientModInitializer {
         BlockTooltips.register();
         NativeMapCanvas.register();
         dev.moddedmc.companion.rig.DragonCamera.register();
-        dev.moddedmc.companion.rig.ShipCamera.register();
+        dev.moddedmc.companion.rig.MountedCamera.register();
         ArmorCatalog.register();
         SoundVolumes.register();
         GlidingIndicator.register();
@@ -164,6 +172,12 @@ public final class Companion implements ClientModInitializer {
     public static VoxelShape slidingDoorShape(BlockState state) {
         var current = session;
         return current == null || !(state.getBlock() instanceof DoorBlock) ? null : current.slidingDoors.shapes().get(state);
+    }
+
+    public static VoxelShape slidingDoorShape(BlockState state, BlockGetter world, BlockPos pos) {
+        if (!(state.getBlock() instanceof DoorBlock)) return null;
+        var shape = LogicalBlockShapes.lookup(state, world, pos, true);
+        return shape == null ? slidingDoorShape(state) : shape;
     }
 
     public static VoxelShape carrierShape(BlockState state) {

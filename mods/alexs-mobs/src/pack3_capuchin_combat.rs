@@ -410,9 +410,13 @@ fn allowed(world: World<'_>, shooter: Entity<'_>, target: Entity<'_>) -> bool {
     !mobs.allied(shooter, target)
 }
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Shot::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Shot {
-    tossed_item_owner: [u8; 16],
+    tossed_item_owner: Option<[u8; 16]>,
     velocity: [f64; 3],
     dart: bool,
     left_owner: bool,
@@ -459,13 +463,13 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, uuid: [u8; 16], dart: bo
         return;
     };
     let shot = Shot {
-        tossed_item_owner: shooter_uuid,
+        tossed_item_owner: Some(shooter_uuid),
         velocity: spread(velocity, ranged_stats(dart).0),
         dart,
         left_owner: false,
     };
     if let Ok(data) = serde_json::to_vec(&shot) {
-        super::gust::spawn_actor(world, from, 0.5, &data);
+        super::gust::spawn_projectile(world, "alexsmobs:tossed_item", from, &data);
         if let Ok(fx) = effects::require() {
             fx.play_sound(
                 world,
@@ -485,7 +489,18 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, uuid: [u8; 16], dart: bo
     }
 }
 
-fn flight_motion(motion: [f64; 3], wet: bool) -> [f64; 3] {
+pub(super) fn dispense_dart(world: World<'_>, at: [f64; 3], velocity: [f64; 3]) -> bool {
+    let shot = Shot {
+        tossed_item_owner: None,
+        velocity,
+        dart: true,
+        left_owner: true,
+    };
+    serde_json::to_vec(&shot)
+        .is_ok_and(|data| super::gust::spawn_projectile(world, "alexsmobs:tossed_item", at, &data))
+}
+
+pub(super) fn flight_motion(motion: [f64; 3], wet: bool) -> [f64; 3] {
     let mut next = motion.map(|v| v * f64::from(if wet { 0.8_f32 } else { 0.99_f32 }));
     next[1] -= f64::from(0.03_f32);
     next
@@ -495,7 +510,9 @@ fn tick_shot(world: World<'_>, actor: Entity<'_>, shot: &mut Shot) -> bool {
     let (Ok(m), Ok(es), Some(view)) = (mobs::require(), entities::require(), actor.view()) else {
         return false;
     };
-    let owner = m.by_uuid(world, &shot.tossed_item_owner);
+    let owner = shot
+        .tossed_item_owner
+        .and_then(|uuid| m.by_uuid(world, &uuid));
     let Some((target, block)) = super::hemolymph::impact_sized(
         world,
         actor,
@@ -509,7 +526,7 @@ fn tick_shot(world: World<'_>, actor: Entity<'_>, shot: &mut Shot) -> bool {
     };
     if let (Some(id), Some(owner)) = (target, owner) {
         es.with_entity(world, owner, |shooter| {
-            if m.kind(shooter) == Some(KIND) && m.uuid(shooter) == Some(shot.tossed_item_owner) {
+            if m.kind(shooter) == Some(KIND) && m.uuid(shooter) == shot.tossed_item_owner {
                 es.with_entity(world, id, |target| {
                     if allowed(world, shooter, target) {
                         m.hurt_from(
@@ -794,13 +811,24 @@ mod tests {
     #[test]
     fn tossed_item_saves_dart_and_uses_water_drag() {
         let shot = Shot {
-            tossed_item_owner: [4; 16],
+            tossed_item_owner: Some([4; 16]),
             velocity: flight_motion([1., 0., 0.], true),
             dart: true,
             left_owner: true,
         };
         let restored: Shot = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
-        assert_eq!(restored.tossed_item_owner, [4; 16]);
+        assert_eq!(restored.tossed_item_owner, Some([4; 16]));
+        let dispensed = Shot {
+            tossed_item_owner: None,
+            ..shot
+        };
+        let saved = serde_json::to_vec(&dispensed).unwrap();
+        assert!(
+            serde_json::from_slice::<Shot>(&saved)
+                .unwrap()
+                .tossed_item_owner
+                .is_none()
+        );
         assert!(restored.dart && restored.left_owner);
         assert!((restored.velocity[0] - 0.8).abs() < 1e-7);
         assert!((restored.velocity[1] + 0.03).abs() < 1e-7);

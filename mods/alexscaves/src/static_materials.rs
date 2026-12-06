@@ -22,6 +22,10 @@ const MATERIALS: &[(&str, &str)] = &[
     ("dark_tatters", "Dark Tatters"),
     ("corrodent_teeth", "Corrodent Teeth"),
     ("shadow_silk", "Shadow Silk"),
+    ("marine_snow", "Marine Snow"),
+    ("moth_dust", "Moth Dust"),
+    ("fertilizer", "Fertilizer"),
+    ("occult_gem", "Occult Gem"),
 ];
 
 struct Food {

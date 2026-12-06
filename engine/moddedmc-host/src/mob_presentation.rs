@@ -16,9 +16,12 @@ const REFRESH_TICKS: u64 = 20;
 #[derive(Default)]
 struct Presentation {
     entity: i32,
-    kind: &'static str,
+    kind: String,
+    projectile: bool,
+    fallback: Option<(i32, Uuid)>,
     pose: String,
     variant: String,
+    overlay: String,
     since: Option<u64>,
     viewers: HashSet<Uuid>,
 }
@@ -39,16 +42,29 @@ fn valid_name(name: &str) -> bool {
 }
 
 impl Presentation {
-    fn update(&mut self, id: i32, kind: &'static str, pose: &str, variant: &str) {
+    fn update(&mut self, id: i32, kind: &str, pose: &str, variant: &str) {
         if self.entity == id && self.kind == kind && self.pose == pose && self.variant == variant {
             return;
         }
+        if self.entity != id || self.kind != kind {
+            self.overlay.clear();
+        }
         self.entity = id;
-        self.kind = kind;
+        kind.clone_into(&mut self.kind);
         pose.clone_into(&mut self.pose);
         variant.clone_into(&mut self.variant);
         self.since = None;
         self.viewers.clear();
+    }
+
+    fn overlay(&mut self, id: i32, kind: &'static str, overlay: &str) {
+        if self.entity != id || self.kind != kind {
+            self.update(id, kind, "", "");
+        }
+        if self.overlay != overlay {
+            overlay.clone_into(&mut self.overlay);
+            self.viewers.clear();
+        }
     }
 
     fn payload(&self, uuid: Uuid, age: u64) -> Option<Vec<u8>> {
@@ -59,7 +75,9 @@ impl Presentation {
             "kind": self.kind,
             "pose": self.pose,
             "variant": self.variant,
+            "overlay": self.overlay,
             "age": age.min(u64::from(u32::MAX)),
+            "fallback": self.fallback.map(|(id, uuid)| (id, uuid.to_string())),
         }))
         .ok()
     }
@@ -77,12 +95,39 @@ unsafe extern "C" fn set(raw: WorldRef, mob: EntityRef, pose: Str, variant: Str)
     }) else {
         return false;
     };
-    let Some(kind) = crate::mobs::registered_kind(mob) else {
-        return false;
-    };
     if !valid_name(pose) || !valid_name(variant) {
         return false;
     }
+    with_presentation(world, mob, |state, id, kind| {
+        state.update(id, kind, pose, variant);
+    })
+}
+
+pub unsafe extern "C" fn set_overlay(raw: WorldRef, mob: EntityRef, overlay: Str) -> bool {
+    // SAFETY: the world, mob and name are borrowed for this call.
+    let (Some(world), Some(mob), overlay) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(mob),
+            overlay.str(),
+        )
+    }) else {
+        return false;
+    };
+    valid_name(overlay)
+        && with_presentation(world, mob, |state, id, kind| {
+            state.overlay(id, kind, overlay);
+        })
+}
+
+fn with_presentation(
+    world: &pumpkin_core::world::World,
+    mob: &dyn pumpkin_core::entity::EntityBase,
+    apply: impl FnOnce(&mut Presentation, i32, &'static str),
+) -> bool {
+    let Some(kind) = crate::mobs::registered_kind(mob) else {
+        return false;
+    };
     let entity = mob.get_entity();
     let id = entity.entity_id;
     let uuid = entity.entity_uuid;
@@ -92,10 +137,8 @@ unsafe extern "C" fn set(raw: WorldRef, mob: EntityRef, pose: Str, variant: Str)
     {
         return false;
     }
-    crate::lock(&ACTIVE)
-        .entry((world.uuid, uuid))
-        .or_default()
-        .update(id, kind, pose, variant);
+    let mut active = crate::lock(&ACTIVE);
+    apply(active.entry((world.uuid, uuid)).or_default(), id, kind);
     true
 }
 
@@ -107,6 +150,62 @@ pub fn set_actor_visual(world: &World, visual: &dyn EntityBase, pose: &str) {
         .entry((world.uuid, entity.entity_uuid))
         .or_default()
         .update(entity.entity_id, ACTOR_VISUAL, pose, "");
+}
+
+pub fn publish_projectile(projectile: &dyn EntityBase) {
+    record_projectile(projectile, "", None);
+}
+
+pub unsafe extern "C" fn set_projectile_presentation(
+    projectile: EntityRef,
+    variant: Str,
+    fallback: i32,
+) -> bool {
+    if variant.len > 64 || (variant.len != 0 && variant.ptr.is_null()) {
+        return false;
+    }
+    // SAFETY: the projectile and variant are borrowed for the call.
+    let (Some(projectile), variant) =
+        (unsafe { (crate::content::entity(projectile), variant.str()) })
+    else {
+        return false;
+    };
+    let entity = projectile.get_entity();
+    if !valid_name(variant) || entity.is_removed() || projectile.named_entity_type().is_none() {
+        return false;
+    }
+    let fallback = if fallback < 0 {
+        None
+    } else {
+        let Some(display) = entity.world.load().get_entity_by_id(fallback) else {
+            return false;
+        };
+        let display = display.get_entity();
+        if display.entity_type != &pumpkin_data::entity::EntityType::BLOCK_DISPLAY
+            || display.is_removed()
+        {
+            return false;
+        }
+        Some((fallback, display.entity_uuid))
+    };
+    record_projectile(projectile, variant, fallback);
+    true
+}
+
+fn record_projectile(projectile: &dyn EntityBase, variant: &str, fallback: Option<(i32, Uuid)>) {
+    let Some(kind) = projectile.named_entity_type() else {
+        return;
+    };
+    let entity = projectile.get_entity();
+    let world = entity.world.load();
+    let mut active = crate::lock(&ACTIVE);
+    let entry = active.entry((world.uuid, entity.entity_uuid)).or_default();
+    entry.update(entity.entity_id, kind, "flight", variant);
+    entry.projectile = true;
+    if entry.fallback != fallback {
+        entry.fallback = fallback;
+        entry.viewers.clear();
+    }
 }
 
 pub fn tick(server: &Server, time: u64) {
@@ -122,10 +221,12 @@ pub fn tick(server: &Server, time: u64) {
         let Some(entity) = world.get_entity_by_id(entry.entity) else {
             return false;
         };
-        let matches_kind = if entry.kind == ACTOR_VISUAL {
+        let matches_kind = if entry.projectile {
+            entity.named_entity_type() == Some(entry.kind.as_str())
+        } else if entry.kind == ACTOR_VISUAL {
             crate::actor_visual::horizontal_pose(entity.as_ref()) == Some(entry.pose.as_str())
         } else {
-            crate::mobs::registered_kind(entity.as_ref()) == Some(entry.kind)
+            crate::mobs::registered_kind(entity.as_ref()) == Some(entry.kind.as_str())
         };
         if entity.get_entity().entity_uuid != *uuid || !matches_kind {
             return false;
@@ -190,5 +291,22 @@ mod tests {
         assert!(valid_name("run.fast"));
         assert!(!valid_name("a/b"));
         assert!(!valid_name("a".repeat(65).as_str()));
+    }
+
+    #[test]
+    fn overlay_refreshes_viewers_without_restarting_the_pose() {
+        let mut entry = Presentation::default();
+        entry.update(42, "example:animal", "walk", "adult");
+        entry.since = Some(10);
+        entry.viewers.insert(Uuid::new_v4());
+        entry.overlay(42, "example:animal", "markings");
+        assert_eq!(entry.since, Some(10));
+        assert_eq!(entry.pose, "walk");
+        assert_eq!(entry.overlay, "markings");
+        assert!(entry.viewers.is_empty());
+        entry.update(42, "example:animal", "bite", "adult");
+        assert_eq!(entry.overlay, "markings");
+        entry.overlay(42, "example:animal", "");
+        assert!(entry.overlay.is_empty());
     }
 }

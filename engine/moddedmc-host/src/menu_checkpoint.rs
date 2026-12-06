@@ -477,6 +477,19 @@ impl DropPlan {
         {
             return false;
         }
+        if self.record.get_string("id") == Some("minecraft:falling_block") {
+            return expected.is_none()
+                && pumpkin_core::entity::falling::FallingEntity::is_journaled_content_record(
+                    &self.record,
+                )
+                && self
+                    .record
+                    .get_compound("TileEntityData")
+                    .is_some_and(|data| {
+                        Nbt::from(data.clone()).write_canonical().len()
+                            <= moddedmc_api::abi::MAX_BLOCK_ENTITY_BYTES
+                    });
+        }
         if self.record.get_string("id") == Some("minecraft:interaction") {
             if pumpkin_core::entity::interaction::InteractionEntity::is_queued_consumption_record(
                 &self.record,
@@ -504,6 +517,9 @@ impl DropPlan {
                     .record
                     .get_float("height")
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
+        }
+        if pumpkin_core::world::is_durable_controlled_projectile(&self.record) {
+            return expected.is_none();
         }
         if self.record.get_string("id") == Some("minecraft:splash_potion") {
             return expected.is_none()

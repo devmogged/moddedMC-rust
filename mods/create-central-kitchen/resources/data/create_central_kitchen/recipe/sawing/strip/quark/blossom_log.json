@@ -1,0 +1,17 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "item": "quark:blossom_log"
+    }
+  ],
+  "processing_time": 50,
+  "results": [
+    {
+      "id": "quark:stripped_blossom_log"
+    },
+    {
+      "id": "farmersdelight:tree_bark"
+    }
+  ]
+}

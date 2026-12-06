@@ -123,7 +123,7 @@ impl Held {
         target: u64,
         raw: &[u8],
         insertion: bool,
-        native: &stacks::ItemStacks,
+        native: &moddedmc_api::stacks::ItemStacks,
     ) -> bool {
         filters::processing_allowed(&self.store.bags[&self.root], true, raw, insertion, native)
             && filters::processing_allowed(

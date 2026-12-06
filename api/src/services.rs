@@ -6,6 +6,7 @@ use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, require_interface,
 };
 
+pub mod carried_energy;
 pub mod carried_storage;
 pub mod corpse;
 pub mod create_arm;
@@ -14,13 +15,16 @@ pub mod create_assembly;
 pub mod create_bearings;
 pub mod create_contraption;
 pub mod create_display_sources;
+pub mod create_doors;
 pub mod create_fan;
 pub mod create_fluid_pumps;
 pub mod create_fluid_tanks;
+pub mod create_flywheels;
 pub mod create_heat;
 pub mod create_kinetics;
 pub mod create_ladders;
 pub mod create_mounted_energy;
+pub mod create_package_unpack;
 pub mod create_polishing;
 pub mod create_recipe_conversion;
 pub mod create_schedule_conditions;
@@ -29,12 +33,34 @@ pub mod create_tracks;
 pub mod create_transport;
 pub mod create_value_settings;
 pub mod create_wrench;
+pub mod energy_world;
 pub mod farmersdelight_board;
 pub mod farmersdelight_cookware;
 pub mod farmersdelight_heat;
+pub mod farmersdelight_pot_unpack;
 pub mod fluid_handlers;
 pub mod item_energy;
+pub mod item_fluid;
+pub mod ship_operator;
+pub mod siege_operator;
 pub mod stationary_energy;
+
+fn item_provider_name(id: &str, service: &str) -> Option<String> {
+    let (owner, path) = id.split_once(':')?;
+    if owner.is_empty()
+        || path.is_empty()
+        || owner == "minecraft"
+        || !owner.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.')
+        })
+        || !path.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.' | b'/')
+        })
+    {
+        return None;
+    }
+    Some(format!("{owner}:{service}"))
+}
 
 /// Reborrow a host world passed across a synchronous cross-mod service.
 ///

@@ -1382,6 +1382,16 @@ pub struct Smelting {
 }
 
 impl Smelting {
+    pub(super) fn screen_status(&self) -> String {
+        if self.progress != 0 {
+            format!("Cooking ({} s elapsed)", self.progress.div_ceil(20))
+        } else if self.burn != 0 {
+            "Fuel burning".to_owned()
+        } else {
+            String::new()
+        }
+    }
+
     pub fn decode(raw: &[u8]) -> Option<Self> {
         slot_cooking_kind(raw)?;
         let mut state = match tank::field(raw, SMELTING_DATA)? {

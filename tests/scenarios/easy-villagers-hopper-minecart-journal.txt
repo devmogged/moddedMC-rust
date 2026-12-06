@@ -1,0 +1,40 @@
+# Consume one marked Auto Trader output with a hopper minecart across both decision boundaries.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1025
+cmd fill 1023 101 1023 1029 104 1028 minecraft:air
+cmd fill 1023 100 1023 1029 100 1028 minecraft:stone
+cmd setblock 1026 101 1025 minecraft:rail
+cmd setblock 1026 102 1025 easy_villagers:auto_trader
+# Include an exact native stack image with a custom-data marker.
+cmd data merge block 1026 102 1025 {EasyVillagers:{Version:1,Villager:[B;],Trade:0,Input:[[B;],[B;],[B;],[B;]],Output:[[B;10b,0b,0b,8b,0b,2b,105b,100b,0b,15b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,98b,114b,101b,97b,100b,3b,0b,5b,99b,111b,117b,110b,116b,0b,0b,0b,1b,10b,0b,10b,99b,111b,109b,112b,111b,110b,101b,110b,116b,115b,10b,0b,21b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,99b,117b,115b,116b,111b,109b,95b,100b,97b,116b,97b,3b,0b,11b,67b,97b,114b,116b,74b,111b,117b,114b,110b,97b,108b,0b,0b,0b,17b,0b,0b,0b],[B;],[B;],[B;]]}}
+await 10 Modified block data
+cmd summon minecraft:hopper_minecart 1026.5 101.0625 1025.5 {Tags:["ev_journal_cart"],NoGravity:1b,Enabled:0b}
+await-cmd 10 following entity data: 0b$ && data get entity @e[type=minecraft:hopper_minecart,tag=ev_journal_cart,limit=1] Enabled
+cmd save-all flush
+await 60 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1025
+cmd data merge entity @e[type=minecraft:hopper_minecart,tag=ev_journal_cart,limit=1] {Enabled:1b}
+await-crash
+expect injected process termination at host_before_transfer_commit
+
+# The first attempt saved the live enabled cart preimage. It resumes suction on load.
+start-crash host_after_transfer_commit
+cmd forceload add 1020 1020 1033 1033
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+start
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1025
+await-cmd 10 following block data: \[B;\s*\]$ && data get block 1026 102 1025 EasyVillagers.Output[0]
+await-cmd 10 following entity data: 1$ && data get entity @e[type=minecraft:hopper_minecart,tag=ev_journal_cart,limit=1] Items[0].count
+await-cmd 10 following entity data: 17$ && data get entity @e[type=minecraft:hopper_minecart,tag=ev_journal_cart,limit=1] Items[0].components."minecraft:custom_data".CartJournal
+await-cmd 10 ^Found no elements matching Items\[1\]$ && data get entity @e[type=minecraft:hopper_minecart,tag=ev_journal_cart,limit=1] Items[1]
+stop

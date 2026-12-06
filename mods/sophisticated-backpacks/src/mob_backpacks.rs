@@ -9,6 +9,9 @@ use moddedmc_api::{
 
 const SPAWNED: &str = "sophisticatedbackpacks:spawned_with_backpack";
 const CONTENTS: &str = "sophisticatedbackpacks:spawn_contents";
+const MAIN_SPAWNED: &str = "sophisticatedbackpacks:mob_spawned";
+const MAIN_CONTENTS: &str = "sophisticatedbackpacks:mob_contents";
+const MAX_CONTENT_BYTES: usize = moddedmc_api::abi::MAX_STACK_BYTES - 1024;
 const MUSIC: &str = "sophisticatedbackpacks:mob_jukebox";
 const MAIN: &str = "sophisticatedcore:main_color";
 const ACCENT: &str = "sophisticatedcore:accent_color";
@@ -106,7 +109,15 @@ impl Default for Config {
 static CONFIG: OnceLock<Config> = OnceLock::new();
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let config = std::fs::read(moddedmc_api::data_dir().join("mob-backpacks.json"))
+    let dir = moddedmc_api::data_dir();
+    let config = std::fs::read(dir.join("entity-backpacks.json"))
+        .or_else(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                std::fs::read(dir.join("mob-backpacks.json"))
+            } else {
+                Err(error)
+            }
+        })
         .ok()
         .and_then(|data| serde_json::from_slice(&data).ok())
         .unwrap_or_default();
@@ -124,7 +135,7 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 }
 
 fn converted(world: World<'_>, source: Entity<'_>, target: Entity<'_>, stack: &[u8]) {
-    if tank::field(stack, SPAWNED) != Some(Some(Value::Byte(1))) {
+    if spawned_contents_key(stack).flatten().is_none() {
         return;
     }
     if let Ok(equipment) = equipment::require() {
@@ -143,9 +154,7 @@ fn converted(world: World<'_>, source: Entity<'_>, target: Entity<'_>, stack: &[
 }
 
 fn equipment_drop(raw: &[u8], player_kill: bool, looting: u32) -> Option<f32> {
-    if tank::field(raw, SPAWNED)? != Some(Value::Byte(1)) {
-        return None;
-    }
+    spawned_contents_key(raw)??;
     if !player_kill {
         return Some(0.0);
     }
@@ -238,7 +247,7 @@ fn spawn_backpack(
         return None;
     }
     let (_, loot, main, accent) = MOBS.iter().find(|(id, ..)| *id == kind)?;
-    let regional_difficulty = equipment.regional_difficulty(world, mob)?;
+    let regional_difficulty = equipment.regional_difficulty(mob)?;
     let (first, weights) = tier_weights(config, regional_difficulty);
     let tier = roll_index(&weights[first..], random)? + first;
     let difficulty = TIER_DIFFICULTY[tier];
@@ -594,23 +603,45 @@ fn add_armor(
     }
 }
 
-/// Take the bounded loot image from an uninitialized carrier. The replacement
-/// and the archive are committed together by the caller.
-pub(super) fn bind(raw: &[u8], bag: &mut Bag) -> Option<Vec<u8>> {
-    let Some(spawned) = tank::field(raw, SPAWNED)? else {
-        return Some(raw.to_vec());
-    };
-    if spawned != Value::Byte(1) {
-        return None;
+fn spawned_contents_key(raw: &[u8]) -> Option<Option<&'static str>> {
+    let marker = tank::field(raw, SPAWNED)?;
+    let main_marker = tank::field(raw, MAIN_SPAWNED)?;
+    match (marker, main_marker) {
+        (Some(Value::Byte(1)), None) => Some(Some(CONTENTS)),
+        (None, Some(Value::Byte(1))) => Some(Some(MAIN_CONTENTS)),
+        (None, None) => Some(None),
+        _ => None,
     }
-    if let Some(Value::List(items)) = tank::field(raw, CONTENTS)? {
+}
+
+pub(super) fn clear_spawn_metadata(data: &mut HashMap<String, Value>) {
+    for key in [SPAWNED, CONTENTS, MAIN_SPAWNED, MAIN_CONTENTS, MUSIC] {
+        data.remove(key);
+    }
+}
+
+/// Move the loot image into the trial archive on first binding.
+pub(super) fn bind(raw: &[u8], bag: &mut Bag) -> Option<()> {
+    let Some(key) = spawned_contents_key(raw)? else {
+        return Some(());
+    };
+    let contents = tank::field(raw, key)?;
+    if let Some(contents) = contents {
+        let Value::List(items) = contents else {
+            return None;
+        };
         if items.len() > bag.items.len() {
             return None;
         }
+        let mut size = 0;
         for (slot, item) in bag.items.iter_mut().zip(items) {
             let Value::ByteArray(bytes) = item else {
                 return None;
             };
+            size += bytes.len();
+            if size > MAX_CONTENT_BYTES {
+                return None;
+            }
             let stack: Vec<u8> = bytes.into_inner().into_iter().map(|b| b as u8).collect();
             let music_upgrade = single_item_id(&stack).is_some_and(|id| {
                 matches!(
@@ -627,16 +658,7 @@ pub(super) fn bind(raw: &[u8], bag: &mut Bag) -> Option<Vec<u8>> {
             *slot = Some(stack);
         }
     }
-    let mut fields = stack_fields(raw)?;
-    let Value::Compound(components) = fields.get_mut("components")? else {
-        return None;
-    };
-    let Value::Compound(custom) = components.get_mut("minecraft:custom_data")? else {
-        return None;
-    };
-    custom.remove(SPAWNED);
-    custom.remove(CONTENTS);
-    fastnbt::to_bytes(&fields).ok()
+    Some(())
 }
 
 #[cfg(test)]
@@ -645,24 +667,26 @@ mod tests {
 
     #[test]
     fn spawned_contents_bind_once_and_leave_no_pending_drop_state() {
-        let raw = marker("sophisticatedbackpacks:backpack").unwrap();
-        let raw = tank::set_field(&raw, SPAWNED, Value::Byte(1)).unwrap();
-        let loot = marker("minecraft:diamond").unwrap();
-        let stored = Value::List(vec![Value::ByteArray(fastnbt::ByteArray::new(
-            loot.into_iter().map(|byte| byte as i8).collect(),
-        ))]);
-        let raw = tank::set_field(&raw, CONTENTS, stored).unwrap();
-        assert_eq!(equipment_drop(&raw, false, 0), Some(0.0));
-        assert_eq!(equipment_drop(&raw, true, 0), Some(0.5));
-        let mut store = Store::default();
-        let (id, live) = store.bind_fresh(&raw, 0).unwrap();
-        assert_eq!(single_bag(&live), Some((id, 0)));
-        assert_eq!(tank::field(&live, CONTENTS), Some(None));
-        assert_eq!(equipment_drop(&live, false, 0), None);
-        assert!(store.bind_fresh(&live, 0).is_none());
-        assert_eq!(
-            item_id(store.bags[&id].items[0].as_deref().unwrap()).as_deref(),
-            Some("minecraft:diamond")
-        );
+        for (spawned, contents) in [(SPAWNED, CONTENTS), (MAIN_SPAWNED, MAIN_CONTENTS)] {
+            let raw = marker("sophisticatedbackpacks:backpack").unwrap();
+            let raw = tank::set_field(&raw, spawned, Value::Byte(1)).unwrap();
+            let loot = marker("minecraft:diamond").unwrap();
+            let stored = Value::List(vec![Value::ByteArray(fastnbt::ByteArray::new(
+                loot.into_iter().map(|byte| byte as i8).collect(),
+            ))]);
+            let raw = tank::set_field(&raw, contents, stored).unwrap();
+            assert_eq!(equipment_drop(&raw, false, 0), Some(0.0));
+            assert_eq!(equipment_drop(&raw, true, 0), Some(0.5));
+            let mut store = Store::default();
+            let (id, live) = store.bind_fresh(&raw, 0).unwrap();
+            assert_eq!(single_bag(&live), Some((id, 0)));
+            assert_eq!(tank::field(&live, contents), Some(None));
+            assert_eq!(equipment_drop(&live, false, 0), None);
+            assert!(store.bind_fresh(&live, 0).is_none());
+            assert_eq!(
+                item_id(store.bags[&id].items[0].as_deref().unwrap()).as_deref(),
+                Some("minecraft:diamond")
+            );
+        }
     }
 }

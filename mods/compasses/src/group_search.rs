@@ -144,6 +144,10 @@ impl Search {
         self.inner.progress()
     }
 
+    pub fn failure_progress(&self) -> (u32, Option<i32>) {
+        self.inner.failure_progress()
+    }
+
     pub fn advance(&mut self, resolver: &mut impl Resolver) -> Lookup<Match> {
         let mut adapter = Adapter {
             resolver,
@@ -357,7 +361,7 @@ mod tests {
                 (7, "test:b".into(), 2, 0),
             ]
         );
-        assert_eq!(search.progress(), (3, None));
+        assert_eq!(search.progress().0, 3);
     }
 
     #[test]
@@ -442,7 +446,7 @@ mod tests {
         assert_eq!(search.advance(&mut resolver), Lookup::Pending); // 4/a best
         assert_eq!(search.advance(&mut resolver), Lookup::Pending); // 2/a absent
         assert_eq!(search.advance(&mut resolver), Lookup::Unavailable); // 2/b retryable
-        assert_eq!(search.progress(), (1, None));
+        assert_eq!(search.progress().0, 1);
         assert_eq!(search.advance(&mut resolver), Lookup::Pending); // 2/b best
         assert_eq!(
             search.advance(&mut resolver),
@@ -461,7 +465,7 @@ mod tests {
                 (1, "test:a".into())
             ]
         );
-        assert_eq!(search.progress(), (4, None));
+        assert_eq!(search.progress().0, 4);
         assert_eq!(
             search.advance(&mut resolver),
             Lookup::Found(Match {

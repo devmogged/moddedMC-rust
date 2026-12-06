@@ -1,5 +1,6 @@
 //! Fluid contents and the four container slots travel with the installed upgrade.
 use super::*;
+use moddedmc_api::services::item_fluid::{self, Fluid};
 
 pub(super) const FIRST_PAGE: u8 = 44;
 pub(super) const ID: &str = "sophisticatedbackpacks:tank_upgrade";
@@ -140,11 +141,12 @@ impl Tank {
                 || state.fluid.as_deref().is_some_and(|id| id != xp::FLUID))
             && state.amount <= i32::MAX as u32
             && state.fluid.as_deref().is_none_or(|id| !id.is_empty())
-            && state
-                .slots
-                .iter()
-                .flatten()
-                .all(|s| container_stack(s).is_some()))
+            && (state.fluid.is_some() || state.components.is_empty())
+            && state.components.len() <= moddedmc_api::abi::MAX_STACK_BYTES
+            && state.slots.iter().flatten().all(|raw| {
+                container_stack(raw).is_some()
+                    || single_item_id(raw).is_some_and(|id| !id.starts_with("minecraft:"))
+            }))
         .then_some(state)
     }
 
@@ -159,39 +161,48 @@ impl Tank {
         )
     }
 
+    pub fn resource(&self) -> Option<Fluid> {
+        Some(Fluid {
+            id: self.fluid.clone()?,
+            components: self.components.clone(),
+        })
+    }
+
+    fn matches(&self, fluid: &str, components: &[u8]) -> bool {
+        self.fluid.as_deref() == Some(fluid) && self.components == components
+    }
+
     pub fn insert(&mut self, fluid: &str, amount: u32, capacity: u32) -> u32 {
         self.insert_resource(fluid, &[], amount, capacity)
     }
 
-    pub fn extract(&mut self, fluid: &str, amount: u32) -> u32 {
-        self.extract_resource(fluid, &[], amount)
-    }
-
-    fn matches_resource(&self, id: &str, components: &[u8]) -> bool {
-        self.fluid.as_deref() == Some(id) && self.components.as_slice() == components
-    }
-
-    fn insert_resource(
+    pub fn insert_resource(
         &mut self,
         fluid: &str,
         components: &[u8],
         amount: u32,
         capacity: u32,
     ) -> u32 {
-        if fluid.is_empty() || (self.fluid.is_some() && !self.matches_resource(fluid, components)) {
+        if fluid.is_empty() || (self.fluid.is_some() && !self.matches(fluid, components)) {
             return 0;
         }
         let moved = amount.min(capacity.saturating_sub(self.amount));
         if moved != 0 {
-            self.fluid = Some(fluid.to_owned());
-            self.components = components.to_vec();
+            if self.fluid.is_none() {
+                self.fluid = Some(fluid.to_owned());
+                self.components = components.to_vec();
+            }
             self.amount += moved;
         }
         moved
     }
 
-    pub(super) fn extract_resource(&mut self, fluid: &str, components: &[u8], amount: u32) -> u32 {
-        if !self.matches_resource(fluid, components) {
+    pub fn extract(&mut self, fluid: &str, amount: u32) -> u32 {
+        self.extract_resource(fluid, &[], amount)
+    }
+
+    pub fn extract_resource(&mut self, fluid: &str, components: &[u8], amount: u32) -> u32 {
+        if !self.matches(fluid, components) {
             return 0;
         }
         let moved = self.amount.min(amount);
@@ -206,6 +217,28 @@ impl Tank {
     /// Exchange one indivisible container against the tank. The clone ensures
     /// a failed fill/drain never changes either participant.
     fn exchange(&mut self, raw: &[u8], capacity: u32, fill: bool) -> Stack {
+        if let Some(provider) = provider(raw) {
+            let (fluid, amount) = if fill {
+                (self.resource()?, self.amount)
+            } else {
+                let tank = provider.tanks(raw)?.into_iter().find(|tank| {
+                    tank.fluid.as_ref().is_some_and(|fluid| {
+                        self.fluid.is_none() || self.matches(&fluid.id, &fluid.components)
+                    })
+                })?;
+                (
+                    tank.fluid?,
+                    tank.amount.min(capacity.saturating_sub(self.amount)),
+                )
+            };
+            let (moved, replacement) = plan_item(provider, raw, &fluid, amount, fill)?;
+            let accepted = if fill {
+                self.extract_resource(&fluid.id, &fluid.components, moved)
+            } else {
+                self.insert_resource(&fluid.id, &fluid.components, moved, capacity)
+            };
+            return (accepted == moved).then_some(replacement);
+        }
         let (container, count) = container_stack(raw)?;
         if count != 1 {
             return None;
@@ -239,7 +272,23 @@ impl Tank {
 
     pub(super) fn accepts_change(&self, slot: usize, raw: &[u8], old: Option<&[u8]>) -> bool {
         let Some((kind, count)) = container_stack(raw) else {
-            return false;
+            return provider(raw)
+                .and_then(|provider| provider.tanks(raw))
+                .is_some_and(|tanks| match slot {
+                    0 => tanks.iter().any(|tank| {
+                        tank.fluid.as_ref().is_some_and(|fluid| {
+                            self.fluid.is_none() || self.matches(&fluid.id, &fluid.components)
+                        })
+                    }),
+                    1 => tanks.iter().any(|tank| {
+                        tank.amount < tank.capacity
+                            && tank
+                                .fluid
+                                .as_ref()
+                                .is_none_or(|fluid| self.matches(&fluid.id, &fluid.components))
+                    }),
+                    _ => false,
+                });
         };
         if old
             .and_then(container_stack)
@@ -248,10 +297,9 @@ impl Tank {
             return true;
         }
         match slot {
-            0 => kind.contents().is_some_and(|(fluid, _, _)| {
-                self.components.is_empty()
-                    && self.fluid.as_deref().is_none_or(|current| current == fluid)
-            }),
+            0 => kind
+                .contents()
+                .is_some_and(|(fluid, _, _)| self.fluid.is_none() || self.matches(fluid, &[])),
             // Core TankContainerHandler.java:66–79 accepts empty containers
             // regardless of the stored fluid; exchange still requires compatibility.
             1 => kind.contents().is_none(),
@@ -273,11 +321,21 @@ impl Tank {
     pub fn process(&mut self, capacity: u32) -> bool {
         let before = self.clone();
         for input in 0..2 {
-            let Some((container, count)) = self.slots[input].as_deref().and_then(container_stack)
-            else {
+            let output = input + 2;
+            let Some(raw) = self.slots[input].as_deref() else {
                 continue;
             };
-            let output = input + 2;
+            let Some((container, count)) = container_stack(raw) else {
+                if self.slots[output].is_none() && provider(raw).is_some() {
+                    let mut trial = self.clone();
+                    if let Some(result) = trial.exchange(raw, capacity, input == 1) {
+                        trial.slots[input] = None;
+                        trial.slots[output] = Some(result);
+                        *self = trial;
+                    }
+                }
+                continue;
+            };
             // A single completed exchange can remain in its input when the
             // result slot is blocked. Recover it without exchanging fluid again.
             if container.contents().is_some() == (input == 1) {
@@ -335,9 +393,34 @@ impl Tank {
     }
 }
 
-// shortcut: needs host item-fluid capability lookup for other mods' arbitrary
-// fluid containers (including partially filled and component-bearing tanks).
-// The sided block handler service only exchanges fluid IDs, not item stacks.
+pub(super) fn provider(raw: &[u8]) -> Option<item_fluid::ItemFluid> {
+    item_fluid::for_item(&single_item_id(raw)?)
+}
+
+pub(super) fn plan_item(
+    provider: item_fluid::ItemFluid,
+    raw: &[u8],
+    fluid: &Fluid,
+    amount: u32,
+    insert: bool,
+) -> Option<(u32, Vec<u8>)> {
+    let (moved, after) = provider.plan(raw, fluid, amount, insert)?;
+    single_item_id(&after)?;
+    HOST.get()?.stacks.info(&after)?;
+    Some((moved, after))
+}
+
+pub(super) fn filter_resource(raw: &[u8]) -> Option<Fluid> {
+    if let Some(provider) = provider(raw) {
+        return provider.tanks(raw)?.into_iter().find_map(|tank| tank.fluid);
+    }
+    let (id, _) = bucket_stack(raw)?;
+    Some(Fluid {
+        id: fluid_for_bucket(&id)?.to_owned(),
+        components: Vec::new(),
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Container {
     Bucket,
@@ -571,8 +654,8 @@ pub(super) fn transfer_resource(
     if tanks.is_empty() {
         return Some(0);
     }
-    let mode = (input && components.is_empty())
-        .then(|| fluid_void_mode(&bag.upgrades, fluid))
+    let mode = input
+        .then(|| fluid_void_mode(&bag.upgrades, fluid, components))
         .flatten();
     if mode == Some(filters::VoidMode::Always) {
         return Some(amount);
@@ -582,7 +665,7 @@ pub(super) fn transfer_resource(
         // Otherwise use the first empty tank, and discard the remainder.
         let index = tanks
             .iter()
-            .position(|(_, tank)| tank.matches_resource(fluid, components))
+            .position(|(_, tank)| tank.matches(fluid, components))
             .or_else(|| tanks.iter().position(|(_, tank)| tank.fluid.is_none()));
         if let Some(index) = index {
             let (raw, tank) = &mut tanks[index];
@@ -616,10 +699,26 @@ pub(super) fn transfer_resource(
     })
 }
 
-// Legacy item templates describe canonical buckets and cannot describe opaque components.
-fn fluid_void_mode(upgrades: &[Stack], fluid: &str) -> Option<filters::VoidMode> {
+// Never infer an exclusion from a template whose provider is unavailable.
+fn fluid_void_mode(
+    upgrades: &[Stack],
+    fluid: &str,
+    components: &[u8],
+) -> Option<filters::VoidMode> {
     use filters::{Kind, VoidMode};
-    bucket_for_fluid(fluid)?;
+    if components.is_empty() && bucket_for_fluid(fluid).is_none() {
+        // A custom resource requires a provider-backed template.
+        let known = upgrades
+            .iter()
+            .flatten()
+            .filter_map(|raw| filters::Filter::read(raw))
+            .flat_map(|filter| filter.templates.into_iter().flatten())
+            .filter_map(|raw| filter_resource(&raw))
+            .any(|resource| resource.id == fluid);
+        if !known {
+            return None;
+        }
+    }
     let modes = upgrades.iter().flatten().filter_map(|raw| {
         if filters::kind(raw)?.0 != Kind::Void {
             return None;
@@ -631,8 +730,8 @@ fn fluid_void_mode(upgrades: &[Stack], fluid: &str) -> Option<filters::VoidMode>
         let mut matched = false;
         let mut unknown = false;
         for template in filter.templates.iter().flatten() {
-            if let Some((id, _)) = bucket_stack(template) {
-                matched |= fluid_for_bucket(&id) == Some(fluid);
+            if let Some(resource) = filter_resource(template) {
+                matched |= resource.id == fluid && resource.components == components;
             } else {
                 unknown = true;
             }
@@ -984,13 +1083,26 @@ mod tests {
         filter.void_mode = VoidMode::Always;
         assert!(filter.set_template(1, marker("example:opaque_tank").as_deref()));
         bag.upgrades[2] = filter.write(&void_raw);
-        assert_eq!(fluid_void_mode(&bag.upgrades, "minecraft:lava"), None);
-        assert_eq!(fluid_void_mode(&bag.upgrades, "example:oil"), None);
+        assert_eq!(fluid_void_mode(&bag.upgrades, "minecraft:lava", &[]), None);
+        assert_eq!(fluid_void_mode(&bag.upgrades, "example:oil", &[]), None);
         assert_eq!(
             transfer_bag(&mut bag, "minecraft:lava", 1000, true),
             Some(1000)
         );
         assert_eq!(amount(&bag, 0), 1000);
+    }
+
+    #[test]
+    fn component_variants_do_not_mix_or_convert_to_plain_fluid() {
+        let raw = marker(ID).unwrap();
+        let mut tank = Tank::default();
+        assert_eq!(tank.insert_resource("test:oil", b"warm", 80, 100), 80);
+        assert_eq!(tank.insert_resource("test:oil", b"cold", 20, 100), 0);
+        assert_eq!(tank.extract("test:oil", 80), 0);
+        let mut tank = Tank::decode(&tank.encode(&raw).unwrap()).unwrap();
+        assert_eq!(tank.extract_resource("test:oil", b"warm", 100), 80);
+        assert!(tank.components.is_empty());
+        assert_eq!(tank.insert("test:oil", 50, 100), 50);
     }
 
     #[test]

@@ -607,6 +607,9 @@ fn controller_drop(context: NativeBlockDrop<'_>) -> NativeBlockLootResult {
     let Some(api) = RUNTIME.get().copied() else {
         return NativeBlockLootResult::Keep;
     };
+    if let Some(portable) = crate::portable_grid::drop_item(api, &context) {
+        return portable;
+    }
     if !ordinary_state(api, context.state) {
         return NativeBlockLootResult::Keep;
     }
@@ -624,6 +627,7 @@ fn controller_placed(context: &mut BlockItemPlaced<'_>) {
         return;
     };
     if !ordinary_state(api, context.state) {
+        let _ = crate::portable_grid::placed(api, context);
         return;
     }
     let Some(charge) =

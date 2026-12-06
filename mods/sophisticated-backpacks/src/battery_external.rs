@@ -1,12 +1,17 @@
-//! Stationary FE capability for a live placed backpack. The archive is the
+//! FE capabilities for placed and carried backpacks. The archive is the
 //! only owner of battery balances, including batteries inside Inception.
 use super::*;
 use moddedmc_api::{
-    Pos,
-    services::stationary_energy::{self, BOTH, Sink, StoreQuote},
+    Pos, abi,
+    player_transactions::InventorySnapshot,
+    services::{
+        self, carried_energy, energy_world,
+        item_energy::{self, Energy},
+        stationary_energy::{self, BOTH, Sink, StoreQuote},
+    },
 };
 
-pub(super) fn register() -> Result<(), RegistrationError> {
+pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     // Create provides the optional stationary capability registry.
     if let Ok(service) = stationary_energy::require() {
         for (name, _, _, _) in TIERS {
@@ -18,7 +23,263 @@ pub(super) fn register() -> Result<(), RegistrationError> {
             }
         }
     }
-    Ok(())
+    let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: this immutable process-lifetime table implements carried energy v1.
+    unsafe {
+        services.publish(
+            reg,
+            "sophisticated-backpacks:carried_energy",
+            carried_energy::VERSION,
+            (&raw const CARRIED).cast(),
+        )
+    }
+}
+
+static CARRIED: carried_energy::Table = carried_energy::Table {
+    size: size_of::<carried_energy::Table>(),
+    inspect: inspect_carried,
+    exchange_item,
+    exchange_block,
+};
+
+struct Carried {
+    key: Key,
+    before: Vec<u8>,
+    store: Store,
+    snapshot: InventorySnapshot,
+    root: u64,
+}
+
+impl Carried {
+    fn observed(world: World<'_>, player: Entity<'_>, slot: carried_energy::Slot) -> Option<Self> {
+        let host = HOST.get()?;
+        let key = *KEY.get()?;
+        let snapshot = host.transfers.snapshot(player)?;
+        let expected = exact_slot(&snapshot, slot)?;
+        let (id, tier) = single_bag(expected)?;
+        let before = host.transfers.read(world, key)??;
+        let store = Store::decode(&before)?;
+        let root = store.canonical(id);
+        if !unique_carrier(
+            snapshot
+                .slots
+                .iter()
+                .filter(|slot| !slot.is_empty())
+                .cloned(),
+            id,
+            tier,
+        ) || store.placed.contains_key(&id)
+            || store.nested(id)
+            || !no_foreign_carrier(world, Some(player.id()), id)
+            || ACTIVE.lock().ok()?.contains_key(&root)
+        {
+            return None;
+        }
+        Some(Self {
+            key,
+            before,
+            store,
+            snapshot,
+            root,
+        })
+    }
+}
+
+fn exact_slot(snapshot: &InventorySnapshot, slot: carried_energy::Slot) -> Option<&[u8]> {
+    let observed = snapshot.slots.get(slot.index as usize)?;
+    if slot.expected.len == 0
+        || slot.expected.len > abi::MAX_STACK_BYTES
+        || slot.expected.ptr.is_null()
+    {
+        return None;
+    }
+    // SAFETY: the provider invocation lends the exact snapshot bytes for this call.
+    (observed.as_slice() == unsafe { slot.expected.bytes() }).then_some(observed)
+}
+
+unsafe fn with_carried<T>(
+    raw: abi::WorldRef,
+    player_id: i32,
+    slot: carried_energy::Slot,
+    call: impl FnOnce(World<'_>, Entity<'_>, Carried) -> Option<T>,
+) -> Option<T> {
+    // SAFETY: the ABI caller lends a live world and both borrowed slot images.
+    unsafe {
+        services::with_borrowed_world(raw, |world| {
+            let _guard = STORE_LOCK.try_lock().ok()?;
+            HOST.get()?
+                .entities
+                .with_entity(world, player_id, |player| {
+                    let carried = Carried::observed(world, player, slot)?;
+                    call(world, player, carried)
+                })?
+        })
+    }?
+}
+
+unsafe extern "C" fn inspect_carried(
+    raw: abi::WorldRef,
+    player: i32,
+    slot: carried_energy::Slot,
+    out: *mut Energy,
+) -> bool {
+    // SAFETY: the caller lends a writable output pointer for the call.
+    let Some(out) = (unsafe { out.as_mut() }) else {
+        return false;
+    };
+    // SAFETY: forwarding the borrowed world and exact carrier image.
+    let inspection = unsafe {
+        with_carried(raw, player, slot, |_, _, carried| {
+            let batteries = batteries(&carried.store, carried.root);
+            if batteries.is_empty() {
+                return None;
+            }
+            let (capacity, stored) =
+                batteries
+                    .iter()
+                    .fold((0_i32, 0_i32), |(cap, stored), (_, _, battery)| {
+                        (
+                            cap.saturating_add(battery.cap as i32),
+                            stored.saturating_add(battery.state.stored as i32),
+                        )
+                    });
+            Some(Energy {
+                capacity,
+                stored,
+                can_receive: batteries
+                    .iter()
+                    .any(|(_, _, b)| b.rate > 0 && b.available(true) > 0),
+                can_extract: batteries
+                    .iter()
+                    .any(|(_, _, b)| b.rate > 0 && b.available(false) > 0),
+            })
+        })
+    };
+    let Some(inspection) = inspection else {
+        return false;
+    };
+    *out = inspection;
+    true
+}
+
+unsafe extern "C" fn exchange_item(
+    raw: abi::WorldRef,
+    player: i32,
+    carrier: carried_energy::Slot,
+    other: carried_energy::Slot,
+    amount: i64,
+    receive: bool,
+) -> i64 {
+    if amount <= 0 || carrier.index == other.index {
+        return 0;
+    }
+    // SAFETY: the world and both exact item preimages live through this call.
+    unsafe {
+        with_carried(raw, player, carrier, |world, player, mut carried| {
+            let item = exact_slot(&carried.snapshot, other)?;
+            let id = single_item_id(item)?;
+            let provider = item_energy::for_item(&id)?;
+            let quote = total(&plan(&carried.store, carried.root, amount, receive)?);
+            let (moved, replacement) =
+                provider.transfer(item, i32::try_from(quote).ok()?, !receive, false)?;
+            let replacement = replacement?;
+            if moved <= 0 || single_item_id(&replacement).as_deref() != Some(&id) {
+                return None;
+            }
+            let moved = i64::from(moved);
+            let edits = plan(&carried.store, carried.root, moved, receive)?;
+            if total(&edits) != moved || !apply(&mut carried.store, &edits) {
+                return None;
+            }
+            let mut slots = carried.snapshot.slots.clone();
+            slots[other.index as usize] = replacement;
+            transfers::commit(
+                world,
+                player,
+                HOST.get()?,
+                carried.key,
+                Some(&carried.before),
+                &carried.store,
+                &carried.snapshot,
+                &slots,
+                None,
+                None,
+            )?
+            .then_some(moved)
+        })
+    }
+    .unwrap_or(0)
+}
+
+unsafe extern "C" fn exchange_block(
+    raw: abi::WorldRef,
+    player: i32,
+    carrier: carried_energy::Slot,
+    block: carried_energy::Cell,
+    amount: i64,
+    receive: bool,
+) -> i64 {
+    if amount <= 0
+        || block.face >= 6
+        || block.entity.len == 0
+        || block.entity.len > abi::MAX_BLOCK_ENTITY_BYTES
+        || block.entity.ptr.is_null()
+    {
+        return 0;
+    }
+    // SAFETY: the world, carrier and block preimages live through this call.
+    unsafe {
+        with_carried(raw, player, carrier, |world, player, mut carried| {
+            let edits = plan(&carried.store, carried.root, amount, receive)?;
+            if total(&edits) != amount || !apply(&mut carried.store, &edits) {
+                return None;
+            }
+            let expected = content::EntitySnapshot {
+                state: block.state,
+                incarnation: block.incarnation,
+                nbt: block.entity.bytes().to_vec(),
+            };
+            let endpoint = energy_world::Endpoint {
+                position: block.position,
+                face: block.face,
+                expected: &expected,
+            };
+            let replacement = energy_world::require()
+                .ok()?
+                .plan(world, endpoint, amount, !receive)?;
+            let archive = carried.store.encode()?;
+            let slots: Vec<_> = carried
+                .snapshot
+                .slots
+                .iter()
+                .enumerate()
+                .map(|(i, raw)| SlotEdit {
+                    slot: i as u32,
+                    expected: raw,
+                    replacement: raw,
+                })
+                .collect();
+            moddedmc_api::multi_entity_cas::require_player()
+                .ok()?
+                .compare_player(
+                    world,
+                    player,
+                    &slots,
+                    &[moddedmc_api::multi_entity_cas::Participant {
+                        position: block.position,
+                        expected: &expected,
+                        replacement: &replacement,
+                    }],
+                    Some(moddedmc_api::block_output::ArchiveEdit {
+                        key: carried.key,
+                        expected: Some(&carried.before),
+                        replacement: &archive,
+                    }),
+                )
+                .then_some(amount)
+        })
+    }
+    .unwrap_or(0)
 }
 
 fn endpoint(world: World<'_>, store: &Store, pos: Pos) -> Option<(u64, placed_transfer::Session)> {

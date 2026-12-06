@@ -11,19 +11,12 @@ After checking the failed vanilla search, the bot teleports to the known
 seed-42 valid pyramid chunk and selects the custom structure by label. This
 exercises both custom structure registration and a non-vanilla placement.
 
-From the repository root, stage into a **new** dedicated run directory:
+Use a **new** dedicated run directory. The scenario installs the fixture
+and disables it before the baseline search.
 
 ```powershell
-$run = 'run/worker3-compass-absent'
-$dest = Join-Path $run 'world/datapacks'
-New-Item -ItemType Directory -Force $dest | Out-Null
-Copy-Item -Recurse tests/scenarios/compasses-fixtures/zero-frequency $dest
-powershell -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/compasses-absent.txt -RunDir $run -Keep -Port 26180 -Seed 42
+powershell -NoProfile -File scripts/scenario.ps1 -Scenario tests/scenarios/compasses-absent.txt -RunDir run/worker3-compass-absent -Keep -Port 26180 -Seed 42
 ```
-
-Do not use `-Fresh` after staging: it would delete the fixture. Use a new
-run directory for each run to ensure that the initial state is vanilla and the
-pack is disabled. Coordinate with the build owner before running.
 
 For the custom concentric-ring regression, stage the other fixture:
 
@@ -107,7 +100,7 @@ directory. The runner checks existence, not freshness, of build artifacts.
 Use a fresh directory for each non-fixture scenario, seed 42, and one
 server/bot scenario at a time. The following checks use the rebuilt bot with
 the `expect tracker <slot> <dimension> <x> <z>` command; `expect tracker
-<slot> none` checks that no lodestone target remains. Slots 36–44 are the
+<slot> none` checks that no lodestone target remains. Slots 36â€“44 are the
 hotbar, and slot 45 is the offhand.
 The coordinated 26.3 bot adds `expect tracker <slot> absent`, which
 requires the tracker component itself to be absent. A present-empty
@@ -245,7 +238,7 @@ configuration and any required datapack automatically.
 | group-navigation | Old group-entry and return-page tokens cannot reopen a dialog. Replacing the original stack with another of the same item ID invalidates its group action. A fresh menu works, and replay of the successful pick is inert. |
 | repair | With explicit zero XP cost, locate a biome, craft the found Nature compass plus a vanilla compass in the 2x2 player grid, obtain exactly one fresh mod compass, consume both ingredients, reject the pre-repair menu, persist absent tracker across restart, and locate the same biome again. |
 | explorer-repair | Find both weighted members, exhaust the group, check unchanged XP, locate the first member again, repair via stock crafting, reject the stale action, and recover the first member after restart. |
-| invalid-xp | Positive XP levels outside the original 0–3 range fail registration even when atomic debit is supported. |
+| invalid-xp | Positive XP levels outside the original 0â€“3 range fail registration even when atomic debit is supported. |
 | invalid-durability | Out-of-range durability (>10000) rejects registration. |
 | durability | Positive Nature wear, separate same-ID stacks, sneak-reset, broken stack/restart, real repair and creative exemption. |
 | explorer-durability | Positive Explorer wear on weighted-member successes, no wear on exhaustion, broken stack retained with exact tracker over restart. |

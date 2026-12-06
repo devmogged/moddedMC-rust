@@ -19,6 +19,7 @@ use pumpkin_core::{
                 float::FloatArgumentType, integer::IntegerArgumentType, string::StringArgumentType,
             },
             entity::EntityArgumentType,
+            identifier::IdentifierArgumentType,
             uuid::UuidArgumentType,
         },
         context::{CommandContext, command_source::CommandSource},
@@ -44,11 +45,17 @@ static WORLD: abi::WorldV1 = abi::WorldV1 {
     size: size_of::<abi::WorldV1>(),
     dimension: native::dimension,
     command_dimension,
+    selection_bounds,
+    has_online_players,
 };
 static CHUNKS: abi::ChunksV1 = abi::ChunksV1 {
     size: size_of::<abi::ChunksV1>(),
     is_generated,
     ensure_generated,
+    saved_regions,
+    region_status,
+    generate_full,
+    trim_saved,
 };
 static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
     size: size_of::<abi::ChunkTicketsV1>(),
@@ -105,6 +112,7 @@ static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     on_player_join,
     send_component,
     on_config_reload,
+    on_started,
 };
 
 #[allow(clippy::too_many_lines)] // One flat nameÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢table match; splitting hides the registry.
@@ -160,6 +168,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MIXED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
         }
+        (abi::MIXED_ITEM_TRANSFER, 2) => {
+            ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V2).cast()
+        }
         (abi::MIXED_FLUID_TRANSFER, 1) => {
             ptr::from_ref(&crate::fluid_world::MIXED_FLUID_TRANSFER).cast()
         }
@@ -179,15 +190,51 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_FIRE).cast()
         }
+        (abi::BREWING, 1) => ptr::from_ref(&crate::brewing::BREWING).cast(),
+        (abi::JOURNALED_PROJECTILE_LAUNCH, 1) => {
+            ptr::from_ref(&crate::journaled_projectiles::JOURNALED_LAUNCH).cast()
+        }
+        (abi::PROJECTILE_STATE, 1) => ptr::from_ref(&crate::projectile_world::STATE).cast(),
+        (abi::MOB_REPLACEMENT, 1) => {
+            ptr::from_ref(&crate::player_transactions::mob_replacement::TABLE).cast()
+        }
+        (abi::ACTOR_RIDER_TRANSACTION, 1) => {
+            ptr::from_ref(&crate::player_transactions::ACTOR_RIDER_TRANSACTION).cast()
+        }
+        (abi::MOB_HAND_TRANSACTION, 1) => {
+            ptr::from_ref(&crate::interaction::MOB_HAND_TRANSACTION).cast()
+        }
+        (abi::ARROW_RECOVERY, 1) => ptr::from_ref(&crate::entities::ARROW_RECOVERY).cast(),
+        (abi::MERCHANT_SCREEN, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::merchant_screen::MERCHANT_SCREEN).cast()
+        }
+        (abi::DISPENSE_MOBS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::projectile_world::DISPENSE_MOBS).cast()
+        }
         (abi::PROJECTILE_WORLD, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::PROJECTILE_WORLD).cast()
+        }
+        (abi::PROJECTILE_WORLD, 2) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::projectile_world::PROJECTILE_CONTEXT).cast()
+        }
+        (abi::NAMED_PROJECTILES, 2) => {
+            ptr::from_ref(&crate::native_entity::NAMED_PROJECTILE_COMMANDS).cast()
+        }
+        (abi::NAMED_PROJECTILES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::native_entity::NAMED_PROJECTILES).cast()
         }
         (abi::BLOCK_PLACEMENT, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_PLACEMENT).cast()
         }
+        (abi::ENERGY_WORLD, 1) => ptr::from_ref(&crate::energy_world::ENERGY_WORLD).cast(),
         (abi::FLUID_WORLD, 1) => ptr::from_ref(&crate::fluid_world::FLUID_WORLD).cast(),
+        (abi::BOAT_PHYSICS, 1) => ptr::from_ref(&crate::boat_physics::BOAT_PHYSICS).cast(),
         (moddedmc_api::services::fluid_handlers::NAME, 1) => {
             ptr::from_ref(&crate::fluid_world::FLUID_HANDLERS).cast()
         }
@@ -221,6 +268,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_ITEM_TRANSFER, 4) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V4).cast()
         }
+        (abi::ARCHIVE_ITEM_TRANSFER, 6) => {
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V6).cast()
+        }
         (abi::ARCHIVE_ITEM_TRANSFER, 5) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V5).cast()
         }
@@ -250,6 +300,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOB_LIFECYCLE, 1) => ptr::from_ref(&crate::mobs::MOB_LIFECYCLE).cast(),
 
         (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
+        (abi::CLIENT_PRESENTATION, 1) => ptr::from_ref(&crate::client_presentation::TABLE).cast(),
+        (abi::NATIVE_SCREEN, 1) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::TABLE).cast()
+        }
         (abi::BLOCK_ENTITY_PRESENTATION, 1) => {
             ptr::from_ref(&crate::block_entity_presentation::TABLE).cast()
         }
@@ -368,14 +422,16 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&STACK_DATA_CAPACITY).cast()
         }
         (abi::PLAYER_STACK_DATA, 1) => ptr::from_ref(&crate::interaction::PLAYER_STACK_DATA).cast(),
-        (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
-        (abi::PLAYER_FOOD, 3) => ptr::from_ref(&crate::interaction::PLAYER_FOOD_V3).cast(),
-        (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD_V4).cast(),
+        (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
+        (abi::PLAYER_FOOD, 3) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
+        (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
+        (abi::PLAYER_FOOD, 5) => ptr::from_ref(&crate::interaction::PLAYER_FOOD_V5).cast(),
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
         (abi::PLAYER_EXPERIENCE, 1) => ptr::from_ref(&crate::interaction::PLAYER_EXPERIENCE).cast(),
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),
         (abi::SCOREBOARD, 1) => ptr::from_ref(&crate::scoreboard::TABLE).cast(),
         (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
+        (abi::WORLD_LIFECYCLE, 1) => ptr::from_ref(&crate::world_lifecycle::LIFECYCLE).cast(),
         (abi::WORLD_POINTS, 1) => ptr::from_ref(&crate::world_points::API).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),
         (abi::WORLDGEN_BIOMES, 1) => {
@@ -427,6 +483,42 @@ unsafe extern "C" fn command_dimension(source: *const c_void) -> Str {
         })
 }
 
+unsafe extern "C" fn selection_bounds(dimension: Str, out: *mut abi::DimensionBounds) -> bool {
+    // SAFETY: the caller borrows the identifier and output for the synchronous call.
+    let (name, Some(out)) = (unsafe { dimension.str() }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+    else {
+        return false;
+    };
+    let (spawn, _, _) = world.get_spawn_location();
+    let border = lock(&world.worldborder);
+    *out = abi::DimensionBounds {
+        spawn: abi::Pos {
+            x: spawn.0.x,
+            y: spawn.0.y,
+            z: spawn.0.z,
+        },
+        border_center_x: border.center_x,
+        border_center_z: border.center_z,
+        border_diameter: border.new_diameter,
+    };
+    true
+}
+
+unsafe extern "C" fn has_online_players(count: usize) -> bool {
+    SERVER
+        .get()
+        .is_some_and(|server| server.has_n_players(count))
+}
+
 unsafe extern "C" fn is_generated(
     dimension: Str,
     x: i32,
@@ -435,7 +527,14 @@ unsafe extern "C" fn is_generated(
     completed: ChunkCompletion,
 ) -> bool {
     // SAFETY: the world name is borrowed for the call.
-    submit(unsafe { dimension.str() }, x, z, ctx, completed, false)
+    submit(
+        unsafe { dimension.str() },
+        x,
+        z,
+        ctx,
+        completed,
+        ChunkAction::Check,
+    )
 }
 
 unsafe extern "C" fn ensure_generated(
@@ -446,7 +545,219 @@ unsafe extern "C" fn ensure_generated(
     completed: ChunkCompletion,
 ) -> bool {
     // SAFETY: the world name is borrowed for the call.
-    submit(unsafe { dimension.str() }, x, z, ctx, completed, true)
+    submit(
+        unsafe { dimension.str() },
+        x,
+        z,
+        ctx,
+        completed,
+        ChunkAction::Ensure,
+    )
+}
+
+unsafe extern "C" fn generate_full(
+    dimension: Str,
+    x: i32,
+    z: i32,
+    ctx: *mut c_void,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the dimension is borrowed for this call.
+    submit(
+        unsafe { dimension.str() },
+        x,
+        z,
+        ctx,
+        completed,
+        ChunkAction::GenerateFull,
+    )
+}
+
+unsafe extern "C" fn trim_saved(
+    dimension: Str,
+    x: i32,
+    z: i32,
+    bounds: abi::ChunkTrim,
+    ctx: *mut c_void,
+    completed: ChunkCompletion,
+) -> bool {
+    const LIMIT: u32 = 30_000_000 / 16;
+    if x.unsigned_abs() > LIMIT
+        || z.unsigned_abs() > LIMIT
+        || bounds.min_inhabited_ticks > bounds.max_inhabited_ticks
+    {
+        return false;
+    }
+    // SAFETY: the caller borrows the name for the synchronous admission check.
+    let name = unsafe { dimension.str() };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+    else {
+        return false;
+    };
+    if !world.players.load().is_empty() {
+        return false;
+    }
+    let world = world.clone();
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    let mut completion = PendingCompletion {
+        ctx,
+        completed,
+        generated: false,
+    };
+    server.spawn_task(async move {
+        let pos = Vector2::new(x, z);
+        completion.generated = trim_inactive_chunk(&world, pos, bounds).await;
+        if completion.generated {
+            crate::worldgen_lookup::invalidate_saved_starts(world.uuid, x, z);
+        }
+        drop(completion);
+    });
+    drop(gate);
+    true
+}
+
+async fn trim_inactive_chunk(
+    world: &pumpkin_core::world::World,
+    pos: Vector2<i32>,
+    bounds: abi::ChunkTrim,
+) -> bool {
+    let level = &world.level;
+    if level.cancel_token.is_cancelled()
+        || level.is_chunk_retained(&pos)
+        || level.is_chunk_loaded(&pos)
+    {
+        return false;
+    }
+    if bounds.modified_at_or_before != 0
+        && level
+            .saved_chunk_timestamp(pos)
+            .await
+            .is_none_or(|time| time > bounds.modified_at_or_before)
+    {
+        return false;
+    }
+    if (bounds.min_inhabited_ticks != 0 || bounds.max_inhabited_ticks != u64::MAX)
+        && !matches!(
+            level
+                .read_chunk_snapshot(pos, |chunk, live| {
+                    !live
+                        && (bounds.min_inhabited_ticks..=bounds.max_inhabited_ticks)
+                            .contains(&chunk.inhabited_time.load(Ordering::Relaxed))
+                })
+                .await,
+            Ok(Some(true))
+        )
+    {
+        return false;
+    }
+    world.players.load().is_empty()
+        && !level.is_chunk_retained(&pos)
+        && !level.cancel_token.is_cancelled()
+        && level.delete_chunk(pos).await
+}
+
+unsafe extern "C" fn saved_regions(dimension: Str, out: abi::Sink) -> bool {
+    // SAFETY: the dimension and sink are live for the synchronous call.
+    let name = unsafe { dimension.str() };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+    else {
+        return false;
+    };
+    let Ok(regions) = world.level.saved_regions() else {
+        return false;
+    };
+    for (index, pos) in regions.into_iter().enumerate() {
+        let mut data = [0; 8];
+        data[..4].copy_from_slice(&pos.x.to_le_bytes());
+        data[4..].copy_from_slice(&pos.y.to_le_bytes());
+        // SAFETY: the sink consumes the borrowed bytes synchronously.
+        unsafe { (out.put)(out.ctx, index as u64, Str::new(&data)) };
+    }
+    true
+}
+
+unsafe extern "C" fn region_status(
+    dimension: Str,
+    x: i32,
+    z: i32,
+    ctx: *mut c_void,
+    completed: unsafe extern "C" fn(*mut c_void, Str),
+) -> bool {
+    const LIMIT: u32 = (i32::MAX as u32 >> 9) - 2;
+    if x.unsigned_abs() > LIMIT || z.unsigned_abs() > LIMIT {
+        return false;
+    }
+    // SAFETY: dimension is borrowed for this call.
+    let name = unsafe { dimension.str() };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+    else {
+        return false;
+    };
+    let level = world.level.clone();
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    let mut completion = PendingRegion {
+        ctx,
+        completed,
+        status: None,
+    };
+    server.spawn_task(async move {
+        use pumpkin_data::chunk::ChunkStatus;
+        completion.status = Some(level.region_chunk_statuses(Vector2::new(x, z)).await.map(
+            |status| match status {
+                Some(Some(ChunkStatus::Full)) => abi::REGION_STATUS_FULL,
+                Some(None | Some(ChunkStatus::Empty)) => abi::REGION_STATUS_EMPTY,
+                Some(Some(_)) => abi::REGION_STATUS_PARTIAL,
+                None => abi::REGION_STATUS_UNKNOWN,
+            },
+        ));
+        drop(completion);
+    });
+    drop(gate);
+    true
+}
+
+struct PendingRegion {
+    ctx: *mut c_void,
+    completed: unsafe extern "C" fn(*mut c_void, Str),
+    status: Option<[u8; 1024]>,
+}
+
+// SAFETY: the accepted request moves its callback context to the server task.
+unsafe impl Send for PendingRegion {}
+
+impl Drop for PendingRegion {
+    fn drop(&mut self) {
+        let bytes = self
+            .status
+            .as_ref()
+            .map_or(Str::EMPTY, |status| Str::new(status));
+        // SAFETY: acceptance keeps the context live for this single completion.
+        unsafe { (self.completed)(self.ctx, bytes) };
+    }
 }
 
 // Closing the admission gate and submitting a tracked task must be ordered at shutdown.
@@ -1034,13 +1345,19 @@ unsafe extern "C" fn ticket_count(owner: Str) -> usize {
         .count()
 }
 
+enum ChunkAction {
+    Check,
+    Ensure,
+    GenerateFull,
+}
+
 fn submit(
     dimension: &str,
     x: i32,
     z: i32,
     ctx: *mut c_void,
     completed: ChunkCompletion,
-    generate: bool,
+    action: ChunkAction,
 ) -> bool {
     // Leave room for neighboring chunk coordinates to be converted to blocks.
     const LIMIT: u32 = (i32::MAX as u32 >> 4) - 32;
@@ -1069,11 +1386,17 @@ fn submit(
     };
     let pos = Vector2::new(x, z);
     server.spawn_task(async move {
-        let exists = level.is_chunk_generated(pos).await;
-        if generate && !exists {
-            level.get_or_fetch_chunk(pos, |_| ()).await;
-        }
-        completion.generated = exists || generate;
+        completion.generated = match action {
+            ChunkAction::Check => level.is_chunk_generated(pos).await,
+            ChunkAction::Ensure if level.is_chunk_generated(pos).await => true,
+            ChunkAction::Ensure | ChunkAction::GenerateFull => {
+                level
+                    .get_or_fetch_chunk(pos, |chunk| {
+                        chunk.status == pumpkin_data::chunk::ChunkStatus::Full
+                    })
+                    .await
+            }
+        };
         drop(completion);
     });
     drop(gate);
@@ -1104,6 +1427,30 @@ unsafe extern "C" fn on_stopping(reg: Reg, callback: StopCallback) -> i32 {
     }
     *slot = Some(callback);
     code::OK
+}
+
+static START_CALLBACKS: Mutex<Vec<StopCallback>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_started(reg: Reg, callback: StopCallback) -> i32 {
+    // SAFETY: live staging for this registration.
+    let slot = &mut unsafe { staging(reg) }.on_started;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_started(callback: StopCallback) {
+    lock(&START_CALLBACKS).push(callback);
+}
+
+pub fn server_started() {
+    let callbacks = std::mem::take(&mut *lock(&START_CALLBACKS));
+    for callback in callbacks {
+        // SAFETY: successfully registered modules remain loaded.
+        unsafe { callback() };
+    }
 }
 
 static CONFIG_RELOAD_CALLBACKS: Mutex<Vec<(&'static str, abi::ConfigReloadCallback)>> =
@@ -1282,7 +1629,11 @@ unsafe extern "C" fn add_command(
     if nodes.iter().any(|node| {
         matches!(
             node.kind,
-            abi::COMMAND_FLOAT | abi::COMMAND_WORD | abi::COMMAND_UUID
+            abi::COMMAND_FLOAT
+                | abi::COMMAND_WORD
+                | abi::COMMAND_UUID
+                | abi::COMMAND_IDENTIFIER
+                | abi::COMMAND_GREEDY
         )
     }) {
         return code::INVALID_DEFINITION;
@@ -1316,7 +1667,15 @@ unsafe extern "C" fn add_branches(
     // SAFETY: definitions are borrowed for the call, with validated count and non-null pointer.
     if unsafe { std::slice::from_raw_parts(nodes, count) }
         .iter()
-        .any(|branch| matches!(branch.node.kind, abi::COMMAND_WORD | abi::COMMAND_UUID))
+        .any(|branch| {
+            matches!(
+                branch.node.kind,
+                abi::COMMAND_WORD
+                    | abi::COMMAND_UUID
+                    | abi::COMMAND_IDENTIFIER
+                    | abi::COMMAND_GREEDY
+            )
+        })
     {
         return code::INVALID_DEFINITION;
     }
@@ -1388,6 +1747,8 @@ fn command_tree<'a>(
             | abi::COMMAND_STRING
             | abi::COMMAND_WORD
             | abi::COMMAND_UUID
+            | abi::COMMAND_IDENTIFIER
+            | abi::COMMAND_GREEDY
             | abi::COMMAND_ENTITY
             | abi::COMMAND_ENTITIES
             | abi::COMMAND_PLAYER
@@ -1482,6 +1843,8 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
             }
             abi::COMMAND_STRING => build!(argument(node.name, StringArgumentType::QuotablePhrase)),
             abi::COMMAND_WORD => build!(argument(node.name, StringArgumentType::SingleWord)),
+            abi::COMMAND_IDENTIFIER => build!(argument(node.name, IdentifierArgumentType)),
+            abi::COMMAND_GREEDY => build!(argument(node.name, StringArgumentType::GreedyPhrase)),
             abi::COMMAND_UUID => build!(argument(node.name, UuidArgumentType)),
             abi::COMMAND_ENTITY => build!(argument(node.name, EntityArgumentType::Entity)),
             abi::COMMAND_ENTITIES => build!(argument(node.name, EntityArgumentType::Entities)),
@@ -1559,10 +1922,17 @@ unsafe extern "C" fn feedback(source: *const c_void, message: Str) {
 unsafe extern "C" fn string(source: *const c_void, name: Str, out: abi::Sink) -> bool {
     // SAFETY: context, name and sink are borrowed throughout the call.
     unsafe {
-        if let Some(context) = source.cast::<CommandContext<'_>>().as_ref()
-            && let Ok(value) = StringArgumentType::get(context, name.str())
-        {
+        let Some(context) = source.cast::<CommandContext<'_>>().as_ref() else {
+            return false;
+        };
+        let name = name.str();
+        if let Ok(value) = StringArgumentType::get(context, name) {
             (out.put)(out.ctx, 0, Str::from(value));
+            return true;
+        }
+        if let Ok(value) = IdentifierArgumentType::get(context, name) {
+            let text = value.to_string();
+            (out.put)(out.ctx, 0, Str::from(text.as_str()));
             return true;
         }
     }

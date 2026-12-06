@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 use std::io::Cursor;
 
-use moddedmc_api::abi::{MAX_BLOCK_BREAK_DROPS, MAX_SAVED_DATA_BYTES};
+use moddedmc_api::abi::{MAX_PROJECTILE_BATCH, MAX_SAVED_DATA_BYTES};
 use pumpkin_nbt::{
     BYTE_ARRAY_ID, COMPOUND_ID, END_ID, Error, INT_ARRAY_ID, INT_ID, LIST_ID, Nbt, STRING_ID,
     compound::NbtCompound,
@@ -19,13 +19,14 @@ use super::{digest, put_bytes};
 
 pub mod block;
 pub mod entity;
+pub mod passenger;
 mod recovery;
 
 pub use recovery::recover_startup;
 pub mod player;
 
 const MAX_SOURCE_PARTICIPANTS: usize = 16;
-const MAX_PARTICIPANTS: usize = MAX_SOURCE_PARTICIPANTS + MAX_BLOCK_BREAK_DROPS;
+const MAX_PARTICIPANTS: usize = MAX_SOURCE_PARTICIPANTS + MAX_PROJECTILE_BATCH;
 const VERSION: i32 = 1;
 // One archive may contribute two full SavedData images, in addition to the original record budget.
 pub const MAX_TRANSFER_BYTES: usize = 3 * MAX_SAVED_DATA_BYTES;
@@ -55,6 +56,7 @@ pub enum Target {
     PlayerExperience(Uuid),
     PlayerArrival(Uuid),
     PlayerLiving(Uuid),
+    PlayerFood(Uuid),
     PlayerConsumption(Uuid),
     Block {
         dimension: String,
@@ -66,6 +68,7 @@ pub enum Target {
         pos: [i32; 3],
     },
     Entity(Uuid),
+    PassengerDismount(passenger::DismountTarget),
     /// A new entity whose publication is deferred until source retirement.
     Publication(Uuid),
     Archive(String),
@@ -100,14 +103,23 @@ impl Target {
                 Self::Player(a)
                 | Self::PlayerExperience(a)
                 | Self::PlayerArrival(a)
-                | Self::PlayerLiving(a)
-                | Self::PlayerConsumption(a),
+                | Self::PlayerFood(a)
+                | Self::PlayerConsumption(a)
+                | Self::PlayerLiving(a),
                 Self::Player(b)
                 | Self::PlayerExperience(b)
                 | Self::PlayerArrival(b)
-                | Self::PlayerLiving(b)
-                | Self::PlayerConsumption(b),
+                | Self::PlayerFood(b)
+                | Self::PlayerConsumption(b)
+                | Self::PlayerLiving(b),
             ) => a == b,
+            (Self::PassengerDismount(a), Self::PassengerDismount(b)) => {
+                a.ids().iter().any(|id| b.ids().contains(id))
+            }
+            (Self::PassengerDismount(dismount), Self::Entity(id) | Self::Publication(id))
+            | (Self::Entity(id) | Self::Publication(id), Self::PassengerDismount(dismount)) => {
+                dismount.ids().contains(id)
+            }
             _ => self == other,
         }
     }
@@ -119,6 +131,7 @@ impl Target {
             | Self::PlayerExperience(id)
             | Self::PlayerArrival(id)
             | Self::PlayerLiving(id)
+            | Self::PlayerFood(id)
             | Self::PlayerConsumption(id)
             | Self::Entity(id)
             | Self::Publication(id) => {
@@ -129,6 +142,7 @@ impl Target {
                         Self::PlayerExperience(_) => "player_experience",
                         Self::PlayerArrival(_) => "player_arrival",
                         Self::PlayerLiving(_) => "player_living",
+                        Self::PlayerFood(_) => "player_food",
                         Self::PlayerConsumption(_) => "player_consumption",
                         Self::Publication(_) => "publication",
                         _ => "entity",
@@ -155,6 +169,7 @@ impl Target {
                     tag.put_int(axis, *value);
                 }
             }
+            Self::PassengerDismount(dismount) => return dismount.encode(),
             Self::Archive(key) => {
                 if !crate::saved_data::valid_checkpoint_participant(key) {
                     return None;
@@ -176,6 +191,7 @@ impl Target {
                 Self::PlayerArrival(tag.get_uuid("id")?)
             }
             "player_living" if tag.child_tags.len() == 2 => Self::PlayerLiving(tag.get_uuid("id")?),
+            "player_food" if tag.child_tags.len() == 2 => Self::PlayerFood(tag.get_uuid("id")?),
             "player_consumption" if tag.child_tags.len() == 2 => {
                 Self::PlayerConsumption(tag.get_uuid("id")?)
             }
@@ -189,6 +205,9 @@ impl Target {
                 dimension: tag.get_string("dimension")?.to_owned(),
                 pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
             },
+            "passenger_dismount" | "passenger_dismount_v2" => {
+                Self::PassengerDismount(passenger::DismountTarget::decode(tag)?)
+            }
             "archive" if tag.child_tags.len() == 2 => {
                 Self::Archive(tag.get_string("key")?.to_owned())
             }
@@ -211,8 +230,13 @@ impl Target {
             let value = match kind {
                 STRING_ID => NbtTag::String(reader.get_string().ok()?.into_owned().into()),
                 INT_ID => NbtTag::Int(reader.get_i32().ok()?),
-                INT_ARRAY_ID if reader.get_i32().ok()? == 4 => {
-                    NbtTag::IntArray(reader.get_i32_array(4).ok()?)
+                INT_ARRAY_ID => {
+                    let count = match (name.as_ref(), reader.get_i32().ok()?) {
+                        (_, 4) => 4,
+                        ("chunks", 6) => 6,
+                        _ => return None,
+                    };
+                    NbtTag::IntArray(reader.get_i32_array(count).ok()?)
                 }
                 _ => return None,
             };
@@ -304,7 +328,7 @@ impl Transfer {
             }
             if let Target::Publication(id) = &edit.target {
                 publications += 1;
-                if publications > MAX_BLOCK_BREAK_DROPS
+                if publications > MAX_PROJECTILE_BATCH
                     || edit.before.is_some()
                     || edit
                         .after
@@ -320,6 +344,8 @@ impl Transfer {
                 .any(|target: &&Target| target.overlaps(&edit.target))
                 || !seen.insert(&edit.target)
                 || edit.before == edit.after
+                || (matches!(edit.target, Target::PassengerDismount(_))
+                    && (self.edits.len() != 1 || !passenger::valid_edit(edit)))
                 || (matches!(edit.target, Target::Cell { .. })
                     && (edit.before.is_none() || edit.after.is_none()))
             {
@@ -420,7 +446,7 @@ impl Transfer {
             if image == edit.after {
                 continue;
             }
-            if image != edit.before {
+            if image != edit.before && !passenger::partial_apply(edit, image.as_deref()) {
                 return Err(ReplayError::Stale);
             }
             pending.push(edit);

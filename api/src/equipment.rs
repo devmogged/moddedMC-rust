@@ -79,22 +79,59 @@ unsafe extern "C" fn blocking_hit(hit: *const abi::BlockingHit, out: *mut abi::B
         ) else {
             return;
         };
-        let Some(defender) = Entity::borrowed(hit.defender) else {
+        if let Some(hit) = borrow_blocking_hit(hit) {
+            *out = handler(&hit);
+        }
+    });
+}
+
+fn borrow_blocking_hit(hit: &abi::BlockingHit) -> Option<BlockingHit<'_>> {
+    Some(BlockingHit {
+        defender: Entity::borrowed(hit.defender)?,
+        attacker: Entity::borrowed(hit.attacker),
+        direct: Entity::borrowed(hit.direct),
+        // SAFETY: both strings live for the synchronous callback.
+        item: unsafe { hit.item.str() },
+        // SAFETY: same lifetime as the blocking hit.
+        damage_type: unsafe { hit.damage_type.str() },
+        incoming: hit.incoming,
+        blocked: hit.blocked,
+        wear: hit.wear,
+        disable_ticks: hit.disable_ticks,
+        main_hand: hit.main_hand,
+    })
+}
+
+pub struct BlockingDamage {
+    pub block: abi::BlockingResolution,
+    pub secondary: Option<(&'static str, f32)>,
+}
+
+pub type BlockingDamageFn = fn(&BlockingHit<'_>) -> BlockingDamage;
+static BLOCKING_DAMAGE: OnceLock<BlockingDamageFn> = OnceLock::new();
+
+unsafe extern "C" fn blocking_damage(
+    hit: *const abi::BlockingHit,
+    out: *mut abi::BlockingResolutionWithDamage,
+) {
+    guard("equipment blocking damage", (), || {
+        // SAFETY: context and writable result are borrowed by the host.
+        let (Some(hit), Some(out), Some(handler)) = (
+            unsafe { hit.as_ref() },
+            unsafe { out.as_mut() },
+            BLOCKING_DAMAGE.get(),
+        ) else {
             return;
         };
-        *out = handler(&BlockingHit {
-            defender,
-            attacker: Entity::borrowed(hit.attacker),
-            direct: Entity::borrowed(hit.direct),
-            // SAFETY: both strings live for the synchronous callback.
-            item: unsafe { hit.item.str() },
-            damage_type: unsafe { hit.damage_type.str() },
-            incoming: hit.incoming,
-            blocked: hit.blocked,
-            wear: hit.wear,
-            disable_ticks: hit.disable_ticks,
-            main_hand: hit.main_hand,
-        });
+        if let Some(hit) = borrow_blocking_hit(hit) {
+            let result = handler(&hit);
+            let (key, amount) = result.secondary.unwrap_or(("", 0.0));
+            *out = abi::BlockingResolutionWithDamage {
+                block: result.block,
+                secondary_type: s(key),
+                secondary_amount: amount,
+            };
+        }
     });
 }
 
@@ -716,6 +753,45 @@ impl Equipment {
         })
     }
 
+    pub fn require_blocking_hit_with_damage(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                on_blocking_hit_with_damage
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_blocking_hit_with_damage",
+                version: 1,
+            })
+    }
+
+    /// Register an owned item's block policy with an optional source-less hit.
+    pub fn on_blocking_hit_with_damage(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: BlockingDamageFn,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            on_blocking_hit_with_damage
+        )) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !same(&BLOCKING_DAMAGE, handler, std::ptr::fn_addr_eq) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the checked table, registration context and item live for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_blocking_hit_with_damage).read())(
+                reg.reg,
+                s(item),
+                blocking_damage,
+            )
+        })
+    }
+
     pub fn require_attack_strength(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EquipmentV1, attack_strength))
@@ -778,6 +854,45 @@ impl Equipment {
             })
     }
 
+    pub fn require_spawn_drop_rules(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, regional_difficulty))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.spawn_drop_rules",
+                version: 1,
+            })
+    }
+
+    /// Install a pure equipment drop decision for one of this mod's registered items.
+    pub fn on_death_drop(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: EquipmentDropHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_death_drop))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*EQUIPMENT_DROP.get_or_init(|| handler), handler) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the table is size checked and registration borrows the item identifier.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_death_drop).read())(reg.reg, s(item), equipment_drop)
+        })
+    }
+
+    pub fn regional_difficulty(self, mob: Entity<'_>) -> Option<f32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, regional_difficulty))?;
+        // SAFETY: the table is size checked and the mob handle is borrowed for this call.
+        let difficulty = unsafe { ((&raw const (*api).regional_difficulty).read())(mob.raw()) };
+        (difficulty >= 0.0).then_some(difficulty)
+    }
+
     /// Observe fresh publication of one vanilla mob type, after its equipment and goals.
     pub fn on_vanilla_spawn(
         self,
@@ -805,7 +920,7 @@ impl Equipment {
         self,
         reg: &mut Registry<'_>,
         item: &str,
-        handler: EquipmentDropHandler,
+        handler: EquipmentDropChanceHandler,
     ) -> Result<(), RegistrationError> {
         let Some(api) = self
             .0
@@ -813,12 +928,12 @@ impl Equipment {
         else {
             return Err(RegistrationError::InvalidDefinition);
         };
-        if !std::ptr::fn_addr_eq(*EQUIPMENT_DROP.get_or_init(|| handler), handler) {
+        if !std::ptr::fn_addr_eq(*EQUIPMENT_DROP_CHANCE.get_or_init(|| handler), handler) {
             return Err(RegistrationError::DuplicateId);
         }
         // SAFETY: registration and item are borrowed and the trampoline is static.
         RegistrationError::from_code(unsafe {
-            ((*api).on_equipment_drop)(reg.reg, s(item), equipment_drop)
+            ((*api).on_equipment_drop)(reg.reg, s(item), equipment_drop_chance)
         })
     }
 
@@ -863,15 +978,6 @@ impl Equipment {
                     )
                 }
             })
-    }
-
-    pub fn regional_difficulty(self, world: World<'_>, mob: Entity<'_>) -> Option<f32> {
-        let api = self
-            .0
-            .upto(std::mem::offset_of!(abi::EquipmentV1, regional_difficulty))?;
-        // SAFETY: both handles are borrowed and the appended field is size checked.
-        let difficulty = unsafe { ((*api).regional_difficulty)(world.raw(), mob.raw()) };
-        difficulty.is_finite().then_some(difficulty)
     }
 
     /// Observe spawn equipment for a vanilla mob type. The roll is in [0, 1).
@@ -929,13 +1035,17 @@ impl Equipment {
 pub type SpawnEquipmentHandler = fn(World<'_>, Entity<'_>, f32);
 pub use abi::vanilla_spawn_reason;
 
-pub type EquipmentDropHandler = fn(&[u8], bool, u32) -> Option<f32>;
-static EQUIPMENT_DROP: OnceLock<EquipmentDropHandler> = OnceLock::new();
+pub type EquipmentDropChanceHandler = fn(&[u8], bool, u32) -> Option<f32>;
+static EQUIPMENT_DROP_CHANCE: OnceLock<EquipmentDropChanceHandler> = OnceLock::new();
 
-unsafe extern "C" fn equipment_drop(stack: abi::Str, player_kill: bool, looting: u32) -> f32 {
+unsafe extern "C" fn equipment_drop_chance(
+    stack: abi::Str,
+    player_kill: bool,
+    looting: u32,
+) -> f32 {
     guard("equipment drop", f32::NAN, || {
         // SAFETY: the mod borrows the canonical stack only during this callback.
-        EQUIPMENT_DROP
+        EQUIPMENT_DROP_CHANCE
             .get()
             .and_then(|handle| handle(unsafe { stack.bytes() }, player_kill, looting))
             .unwrap_or(f32::NAN)
@@ -943,7 +1053,7 @@ unsafe extern "C" fn equipment_drop(stack: abi::Str, player_kill: bool, looting:
 }
 
 /// Draw values from the spawning mob's native RNG, only during its callback.
-pub struct SpawnRandom<'a>(&'a mut abi::SpawnRandom);
+pub struct SpawnRandom<'a>(pub(crate) &'a mut abi::SpawnRandom);
 
 impl SpawnRandom<'_> {
     pub fn next_u64(&mut self) -> u64 {
@@ -951,9 +1061,57 @@ impl SpawnRandom<'_> {
         unsafe { (self.0.next_u64)(self.0.ctx) }
     }
 
+    /// Draw a uniform integer in 0..bound. A zero bound returns None without drawing.
+    pub fn below(&mut self, bound: u32) -> Option<u32> {
+        let bound = u64::from(bound);
+        if bound == 0 {
+            return None;
+        }
+        let threshold = bound.wrapping_neg() % bound;
+        loop {
+            let value = self.next_u64();
+            if value >= threshold {
+                return Some((value % bound) as u32);
+            }
+        }
+    }
+
     pub fn next_f32(&mut self) -> f32 {
         (self.next_u64() >> 40) as f32 * (1.0 / 16_777_216.0)
     }
+}
+
+#[repr(i32)]
+#[derive(Clone, Copy)]
+pub enum DropDecision {
+    Vanilla = -1,
+    Suppress = 0,
+    DropIntact = 1,
+}
+
+pub type EquipmentDropHandler = fn(&[u8], Slot, bool, u32, SpawnRandom<'_>) -> DropDecision;
+static EQUIPMENT_DROP: OnceLock<EquipmentDropHandler> = OnceLock::new();
+
+unsafe extern "C" fn equipment_drop(
+    stack: abi::Str,
+    slot: i32,
+    caused_by_player: bool,
+    looting: u32,
+    mut random: abi::SpawnRandom,
+) -> i32 {
+    guard("equipment drop", DropDecision::Suppress as i32, || {
+        let (Some(handler), Some(slot)) = (EQUIPMENT_DROP.get(), Slot::from_index(slot)) else {
+            return DropDecision::Vanilla as i32;
+        };
+        // SAFETY: the saved stack bytes are borrowed for this synchronous call.
+        handler(
+            unsafe { stack.bytes() },
+            slot,
+            caused_by_player,
+            looting,
+            SpawnRandom(&mut random),
+        ) as i32
+    })
 }
 
 pub type VanillaSpawnHandler = fn(World<'_>, Entity<'_>, u32, SpawnRandom<'_>);
@@ -1288,6 +1446,43 @@ mod tests {
             size: size_of::<abi::EquipmentV1>(),
         });
         assert!(current.require_player_attack_strength().is_ok());
+    }
+
+    #[test]
+    fn spawn_drop_rules_require_the_full_suffix() {
+        for size in [
+            std::mem::offset_of!(abi::EquipmentV1, on_death_drop),
+            std::mem::offset_of!(abi::EquipmentV1, regional_difficulty),
+            size_of::<abi::EquipmentV1>(),
+        ] {
+            let equipment = Equipment(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                equipment.require_spawn_drop_rules().is_ok(),
+                size == size_of::<abi::EquipmentV1>()
+            );
+        }
+    }
+
+    #[test]
+    fn bounded_draw_rejects_values_that_would_bias_the_result() {
+        unsafe extern "C" fn next(ctx: *mut std::ffi::c_void) -> u64 {
+            // SAFETY: the test lends its iterator for the duration of the draw.
+            unsafe { &mut *ctx.cast::<std::array::IntoIter<u64, 2>>() }
+                .next()
+                .unwrap()
+        }
+        let mut draws = [5u64, 18].into_iter();
+        let mut raw = abi::SpawnRandom {
+            ctx: std::ptr::from_mut(&mut draws).cast(),
+            next_u64: next,
+        };
+        let mut random = SpawnRandom(&mut raw);
+        assert_eq!(random.below(0), None);
+        assert_eq!(random.below(10), Some(8));
+        assert_eq!(draws.len(), 0);
     }
 
     #[test]

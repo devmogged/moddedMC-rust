@@ -131,6 +131,9 @@ static TAGS: OnceLock<Tags> = OnceLock::new();
 static FLUID_GEOMETRY: OnceLock<moddedmc_api::fluid_world::FluidGeometry> = OnceLock::new();
 
 struct SaintsDragons;
+
+static CLIENT_PRESENTATION: OnceLock<moddedmc_api::client_presentation::Presentation> =
+    OnceLock::new();
 mod effect_actors;
 mod raevyx_weather;
 mod rider_actions;
@@ -139,6 +142,7 @@ mod rider_flight;
 impl Mod for SaintsDragons {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        let _ = CLIENT_PRESENTATION.set(moddedmc_api::client_presentation::require()?);
         moddedmc_api::lifecycle::require()?.require_config_reload()?;
         let containers = moddedmc_api::containers::require()?;
         containers.require_furnace_heat()?;
@@ -206,6 +210,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::EntityEvents)?;
         entities.require_extension(EntitiesExtension::Senses)?;
         entities.require_extension(EntitiesExtension::PerceptionState)?;
+        entities.require_extension(EntitiesExtension::CrouchingPose)?;
         entities.require_extension(EntitiesExtension::WaterContact)?;
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
@@ -232,7 +237,7 @@ impl Mod for SaintsDragons {
             let _ = STRUCTURE_MOBS.set(mobs::require_structure_mobs()?);
         }
         let health = mobs::require_health()?;
-        mobs::require_loot()?.require_select_default()?;
+        mobs::require_loot()?.require_append_death()?;
         health.require_attributes()?;
         health.require_death_animation()?;
         let _ = MOB_HEALTH.set(health);
@@ -241,6 +246,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::CombatHistory)?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
+        mobs.require_extension(MobsExtension::SpawnPoolWeight)?;
         mobs.require_extension(MobsExtension::Trading)?;
         mobs.require_extension(MobsExtension::MerchantClose)?;
         mobs.require_extension(MobsExtension::PetsSeats)?;
@@ -268,12 +274,15 @@ impl Mod for SaintsDragons {
         ai.require_extension(MobAiExtension::Heal)?;
         ai.require_extension(MobAiExtension::ArmorWear)?;
         ai.require_extension(MobAiExtension::NavigationGoals)?;
+        ai.require_extension(MobAiExtension::BoundedRoutes)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
+        ai.require_extension(MobAiExtension::RandomGroundPosition)?;
         ai.require_extension(MobAiExtension::RandomSwimming)?;
         let _ = MOB_AI.set(ai);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::MobUse)?;
         interaction.require_extension(InteractionExtension::MeleeDamage)?;
+        interaction.require_extension(InteractionExtension::PreActions)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
@@ -361,6 +370,7 @@ impl Mod for SaintsDragons {
             eggs::placed(world, player, pos, state);
         })?;
         interaction.on_brewed_potion(registry, advancements::brewed_potion)?;
+        interaction.on_pre_attack(registry, advancements::attack_baby)?;
         worldroot::register(defaults, registry)?;
         interaction.on_melee_damage(registry, worldroot::melee_damage)?;
         armor::register(defaults, registry)?;

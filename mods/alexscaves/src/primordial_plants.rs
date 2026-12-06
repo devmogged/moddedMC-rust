@@ -5,7 +5,7 @@ use moddedmc_api::{
     abi::{CollisionBox, UNLOADED_STATE},
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Content, NeighborShape, World},
-    tags,
+    items, tags,
 };
 
 use crate::{
@@ -36,7 +36,16 @@ struct Plant {
     ground: Ground,
 }
 
-const PLANTS: [Plant; 5] = [
+const PLANTS: [Plant; 6] = [
+    Plant {
+        path: "licoroot_sprout",
+        label: "Licoroot Sprout",
+        physical: "minecraft:oak_sapling",
+        map_color: "color_black",
+        sound: "minecraft:grass_block",
+        shape: [2, 12, 14],
+        ground: Ground::CaveSapling,
+    },
     Plant {
         path: "pewen_pines",
         label: "Pewen Pines",
@@ -141,7 +150,18 @@ pub(crate) fn register(
             )?;
         }
 
-        register_pot(content, physics, registry, plant.path, plant.label)?;
+        if plant.path == "licoroot_sprout" {
+            let defaults = items::require_block_defaults()
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+            let effect = crate::static_materials::consume_effect("minecraft:nausea", 200, 0.1);
+            defaults.set(
+                registry,
+                &id,
+                &crate::catalog::Food(1, 0.1).defaults_with_effects(vec![effect])?,
+            )?;
+        } else {
+            register_pot(content, physics, registry, plant.path, plant.label)?;
+        }
     }
     Ok(())
 }

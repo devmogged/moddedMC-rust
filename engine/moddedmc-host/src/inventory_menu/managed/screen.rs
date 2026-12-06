@@ -5,7 +5,7 @@ use std::{
     any::Any,
     sync::{
         Arc, Mutex, TryLockError,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -28,6 +28,7 @@ use pumpkin_inventory::{
 };
 use pumpkin_protocol::java::server::play::SlotActionType;
 
+use crate::inventory_menu::presentation::{Layout, Presentation, Status};
 use crate::lock;
 
 mod wide;
@@ -81,6 +82,7 @@ struct MenuSlot {
     policies: Arc<Mutex<Vec<u8>>>,
     seeded: Arc<Mutex<Vec<bool>>>,
     admin: Arc<AtomicBool>,
+    results: Arc<AtomicU64>,
     accepts: Arc<Rule>,
     limit: u8,
 }
@@ -102,6 +104,7 @@ impl Slot for MenuSlot {
         let index = usize::from(self.index);
         let policy = lock(&self.policies)[index];
         lock(&self.access)[index].insert
+            && self.results.load(Ordering::Relaxed) & (1 << index) == 0
             && (policy == 0
                 || (!lock(&self.seeded)[index]
                     && (policy != MENU_INFINITE_ADMIN || self.admin.load(Ordering::Relaxed))))
@@ -120,7 +123,8 @@ impl Slot for MenuSlot {
     }
     fn allow_modification(&self, _: &dyn InventoryPlayer) -> bool {
         let access = lock(&self.access)[usize::from(self.index)];
-        access.take || access.insert
+        (access.take || access.insert)
+            && self.results.load(Ordering::Relaxed) & (1 << self.index) == 0
     }
 }
 
@@ -293,7 +297,7 @@ fn restore_seeds(state: &State, proposed: &mut [ItemStack], admin: bool) -> bool
     true
 }
 
-pub(super) struct ManagedScreen {
+pub(in crate::inventory_menu) struct ManagedScreen {
     inner: TrialScreen,
     view: View,
     access: Arc<Mutex<Vec<SlotAccess>>>,
@@ -308,6 +312,9 @@ pub(super) struct ManagedScreen {
     cursor_actions: u64,
     result_actions: u64,
     pending_action: Option<MenuAction>,
+    results: Arc<AtomicU64>,
+    pub(in crate::inventory_menu) presentation: Option<Presentation>,
+    pub(in crate::inventory_menu) context: Arc<[u8]>,
     persist: Arc<PersistManaged>,
     seen_wide: Mutex<Option<WideState>>,
     send_counts: Arc<SendCounts>,
@@ -328,6 +335,65 @@ pub(super) type PersistManaged = dyn Fn(
     + Sync;
 
 impl ManagedScreen {
+    pub(in crate::inventory_menu) fn install_presentation(
+        &mut self,
+        layout: &Layout,
+        status: Status,
+    ) -> Option<&Presentation> {
+        if self.presentation.is_some() {
+            return None;
+        }
+        let state = lock(&self.view);
+        let state = state.as_ref()?;
+        let presentation = Presentation::new(layout, status, &state.access, state.controls)?;
+        self.results.store(presentation.result, Ordering::Relaxed);
+        Some(self.presentation.insert(presentation))
+    }
+
+    pub(in crate::inventory_menu) fn claim_presentation_input(
+        &mut self,
+        player: &dyn InventoryPlayer,
+        token: u64,
+        sequence: u32,
+        slot: u8,
+    ) -> bool {
+        !player.is_spectator()
+            && self.can_use(player)
+            && self
+                .presentation
+                .as_mut()
+                .is_some_and(|presentation| presentation.claim_input(token, sequence, slot))
+            && self.control_action(usize::from(slot), false).is_some()
+    }
+
+    pub(in crate::inventory_menu) fn presentation_action(
+        &self,
+        player: &dyn InventoryPlayer,
+        slot: u8,
+    ) -> Option<MenuAction> {
+        if player.is_spectator() || !self.can_use(player) {
+            return None;
+        }
+        self.control_action(usize::from(slot), false)
+    }
+
+    fn control_action(&self, index: usize, quick_move: bool) -> Option<MenuAction> {
+        let (_, callback) = self.actions.iter().find(|(slot, _)| *slot == index)?;
+        let empty = lock(&self.inner.behaviour.cursor_stack).is_empty();
+        let result = self.result_actions & (1 << index) != 0;
+        let allowed = result
+            || !quick_move
+                && self.presentation.as_ref().map_or_else(
+                    || empty || self.cursor_actions & (1 << index) != 0,
+                    |presentation| presentation.permits_control(index, empty),
+                );
+        allowed.then(|| {
+            let callback = Arc::clone(callback);
+            let action: MenuAction = Arc::new(move |player| callback(player, quick_move));
+            action
+        })
+    }
+
     pub(super) fn is_view_of(&self, view: &View) -> bool {
         Arc::ptr_eq(&self.view, view)
     }
@@ -366,6 +432,7 @@ impl ManagedScreen {
         let policies = Arc::new(Mutex::new(lock(&view).as_ref()?.policies.clone()));
         let seeded = Arc::new(Mutex::new(vec![false; count]));
         let admin = Arc::new(AtomicBool::new(false));
+        let results = Arc::new(AtomicU64::new(0));
         let mut inner = TrialScreen {
             behaviour: ScreenHandlerBehaviour::new(sync_id, Some(window)),
             count,
@@ -381,6 +448,7 @@ impl ManagedScreen {
                 policies: Arc::clone(&policies),
                 seeded: Arc::clone(&seeded),
                 admin: Arc::clone(&admin),
+                results: Arc::clone(&results),
                 accepts: Arc::clone(accepts),
                 limit: *limits.get(index)?,
             }));
@@ -402,6 +470,9 @@ impl ManagedScreen {
             cursor_actions: 0,
             result_actions: 0,
             pending_action: None,
+            results,
+            presentation: None,
+            context: Arc::from([]),
             persist,
             seen_wide: Mutex::new(None),
             send_counts,
@@ -592,21 +663,22 @@ impl ScreenHandler for ManagedScreen {
         if player.is_spectator() || !self.can_use(player) {
             return;
         }
-        if let Ok(index) = usize::try_from(slot)
-            && let Some((_, callback)) = self.actions.iter().find(|(slot, _)| *slot == index)
-        {
-            let quick_move = matches!(action, SlotActionType::QuickMove);
-            let result = self.result_actions & (1 << index) != 0;
-            if button == 0
-                && (matches!(action, SlotActionType::Pickup) || result && quick_move)
-                && (result
-                    || self.cursor_actions & (1 << index) != 0
-                    || lock(&self.inner.behaviour.cursor_stack).is_empty())
-            {
-                let callback = Arc::clone(callback);
-                self.pending_action = Some(Arc::new(move |player| callback(player, quick_move)));
+        if let Ok(index) = usize::try_from(slot) {
+            if self.actions.iter().any(|(slot, _)| *slot == index) {
+                if button == 0
+                    && matches!(action, SlotActionType::Pickup | SlotActionType::QuickMove)
+                {
+                    self.pending_action =
+                        self.control_action(index, action == SlotActionType::QuickMove);
+                }
+                return;
             }
-            return;
+            if index < self.inner.count
+                && self.results.load(Ordering::Relaxed) & (1 << index) != 0
+                && !matches!(action, SlotActionType::Pickup | SlotActionType::QuickMove)
+            {
+                return;
+            }
         }
         let mut view = lock(&self.view);
         let Some(state) = view.as_mut() else {
