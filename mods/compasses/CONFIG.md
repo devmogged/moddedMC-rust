@@ -107,6 +107,9 @@ position's rounded radius on the
 stack. The next use and the held-item display can report the radius after a
 restart. Nature's Compass also displays the sample count, as in the release.
 An interrupted or unavailable search has no completed-search statistics.
+The Nature exhaustion fixture uses a zero sample cap to exercise the origin
+column and check the failed search's one sample after restart. The Explorer
+absence fixture checks the persisted radius and absence of a tracker.
 
 The companion draws tracking over the world. Set per-mod preferences in
 `config/moddedmc-held-item-hud.properties` in the client instance, using
