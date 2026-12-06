@@ -6199,6 +6199,8 @@ pub struct BlockTicksV1 {
     pub register:
         unsafe extern "C" fn(Reg, Str, ScheduledBlockTick, Option<ScheduledBlockTick>) -> i32,
     pub schedule: unsafe extern "C" fn(WorldRef, Pos, u32) -> bool,
+    /// Install a synchronous neighbor-change callback for an already registered tick block.
+    pub register_neighbor: unsafe extern "C" fn(Reg, Str, ScheduledBlockTick) -> i32,
 }
 
 /// An entity resting on a native block. The world and entity are borrowed for the call.
