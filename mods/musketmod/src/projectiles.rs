@@ -15,7 +15,7 @@ use moddedmc_api::{
     fluid_world::{self, FluidGeometry},
     interaction::Stack,
     mobs::{self, Mobs, MobsExtension, ProjectileContact, ProjectileStep},
-    projectile_world::{self, DispenseBehaviour, ProjectileWorld},
+    projectile_world::{self, DispenseBehaviour, ProjectileContext, ProjectileWorld},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
@@ -34,6 +34,7 @@ struct Host {
     tags: Tags,
     fluid: FluidGeometry,
     projectile_world: ProjectileWorld,
+    projectile_context: ProjectileContext,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -133,6 +134,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         tags: tags::require()?,
         fluid: fluid_world::require_geometry()?,
         projectile_world: projectile_world::require()?,
+        projectile_context: projectile_world::require_context()?,
     });
     Ok(())
 }
@@ -644,12 +646,8 @@ fn step(
             host.effects
                 .particles(world, "minecraft:smoke", position, [0.05; 3], 0.02, 3);
             if let Some(block) = block {
-                let _ = host.effects.emit_game_event(
-                    world,
-                    "minecraft:projectile_land",
-                    position,
-                    Some(carrier.id()),
-                );
+                host.projectile_context
+                    .block_impact(carrier, block, position);
                 impact_block(host, world, b, segment, block);
             }
             false

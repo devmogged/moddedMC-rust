@@ -255,6 +255,31 @@ pub fn read_initialized(store: &impl Store, index: usize) -> Option<Shard> {
     manifest.read_shard(store, index)
 }
 
+/// Native claims only exist in published shards. An absent uninitialized shard
+/// is unclaimed; a corrupt directory or orphan must fail closed for viewers.
+pub(crate) fn native_claimed(
+    store: &impl Store,
+    index: usize,
+    container: &str,
+    owner: [u8; 16],
+) -> Option<bool> {
+    if index >= COUNT || shard_for(container) != Some(index) {
+        return None;
+    }
+    if let Some(bytes) = store.manifest() {
+        let manifest = Manifest::decode(&bytes)?;
+        if manifest.contains(index) {
+            return Some(
+                manifest
+                    .read_shard(store, index)?
+                    .archive
+                    .has_owner_claim(container, owner),
+            );
+        }
+    }
+    store.read(index).is_none().then_some(false)
+}
+
 /// Existing initialized shards are authoritative, even when empty. A missing
 /// shard is initialized from a valid legacy archive only before compaction.
 /// Persist initialization before returning anything that could roll loot.
@@ -439,6 +464,53 @@ mod tests {
 
     const A: &str = "00000000000000000000000000000001";
     const B: &str = "fc000000000000000000000000000001";
+
+    #[test]
+    fn native_frame_claim_visibility_survives_reload_and_missing_shards_fail_closed() {
+        let mut store = Memory::default();
+        let native = crate::state::NativeSite {
+            uuid: A.into(),
+            family: "frame".into(),
+        };
+        let container = native.container();
+        let index = shard_for(&container).unwrap();
+        assert_eq!(
+            native_claimed(&store, index, &container, [1; 16]),
+            Some(false)
+        );
+        let mut shard = load_or_init(&mut store, index).unwrap();
+        let stack = fastnbt::to_bytes(&std::collections::HashMap::from([
+            ("id", fastnbt::Value::String("minecraft:diamond".into())),
+            ("count", fastnbt::Value::Int(1)),
+        ]))
+        .unwrap();
+        let id = shard
+            .archive
+            .open_native(&native, [1; 16], MAX_ID, || Some(vec![Some(stack.clone())]))
+            .unwrap();
+        let record = shard.archive.get_mut(id, [1; 16]).unwrap();
+        assert!(
+            record
+                .replace_if_matches([Some(&[9][..])].into_iter(), [None].into_iter())
+                .is_none()
+        );
+        record
+            .replace_if_matches([Some(stack.as_slice())].into_iter(), [None].into_iter())
+            .unwrap();
+        assert!(store.write(index, &shard.encode().unwrap()));
+        assert_eq!(
+            native_claimed(&store, index, &container, [1; 16]),
+            Some(true)
+        );
+        assert_eq!(
+            native_claimed(&store, index, &container, [2; 16]),
+            Some(false)
+        );
+        let reloaded = read_initialized(&store, index).unwrap();
+        assert_eq!(reloaded.archive.get(id, [1; 16]).unwrap().slots(), [None]);
+        store.shards.remove(&index);
+        assert_eq!(native_claimed(&store, index, &container, [1; 16]), None);
+    }
 
     fn fixture() -> (Memory, i64, i64, i64) {
         let mut legacy = Archive::default();

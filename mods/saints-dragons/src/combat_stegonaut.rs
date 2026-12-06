@@ -342,7 +342,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut state = State::load(mob);
     let old = state;
     if !can_fight(mob) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         if state != old {
             state.save(mob);
         }
@@ -353,7 +353,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         if let Some(id) = threat {
             crate::senses::choose_ground_target(world, mob, id, 0, true, state.attack != 0);
         } else if ai.target(mob).is_some() {
-            ai.set_target(world, mob, None);
+            crate::senses::set_combat_target(ai, world, mob, None);
         }
         if state != old {
             state.save(mob);
@@ -363,7 +363,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if let Some(id) = ai.target(mob)
         && !usable(world, mob, id, retention_range(mob))
     {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     let valid = |id| usable(world, mob, id, f64::INFINITY);
     let self_hurt = ai.last_hurt_by(mob);
@@ -1109,7 +1109,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     mob.reset_fall_distance();
     rider.reset_fall_distance();
     if let Some(ai) = MOB_AI.get() {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     if s != old {
         s.save(mob);
