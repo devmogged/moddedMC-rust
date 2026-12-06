@@ -555,14 +555,17 @@ Do not report any tests run until their actual output is inspected.
   when no attack goal is active (`AbstractRecruitEntity.java:136–142,248–258`).
   The schedule uses server ticks instead of entity age. The collision check remains a conservative
   cell-based approximation to the source's ray, and targeting range and
-  deterministic closest-target selection differ from the source's area scan.
+  search geometry differs from the source's area scan.
   Idle target searches run every 20 server ticks, staggered by entity ID
   (AbstractRecruitEntity.java:134–139,234–235,267–273). Recruits with a
   retained valid target rescan every 60 ticks, staggered by entity ID,
   keeping the current target if no candidate is found
   (upstream d9df864d, AbstractRecruitEntity.java:234–235,267–295).
-  Candidate selection still uses the port's deterministic priority and
-  range rather than the source's random choice among the ten nearest.
+  After retaliation and village defense checks, area scans pick randomly
+  among the ten closest eligible enemies using the host's gameplay RNG
+  (`AbstractRecruitEntity.searchForTargetsSync`). Older hosts without that
+  stream pick the closest enemy. The port still uses its existing range
+  and visibility filters.
   Dead, removed or otherwise ineligible retained targets are cleared every
   guard tick independently of the area scan schedule
   (AbstractRecruitEntity.java:238-239, upstream d9df864d). Target acquisition

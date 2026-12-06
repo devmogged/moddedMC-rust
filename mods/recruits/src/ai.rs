@@ -978,7 +978,7 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     };
     let min = search_center.map(|pos| pos - radius);
     let max = search_center.map(|pos| pos + radius);
-    entities
+    let candidates = entities
         .entities_in(world, min, max, mob.id())
         .into_iter()
         .filter(|id| target_allowed(state, world, mob, *id, false, &factions))
@@ -989,16 +989,28 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
         })
         .filter(|(_, pos)| near(search_center, *pos, radius))
         .filter(|(id, _)| visible_target(world, mob, state, *id))
-        .min_by(|(_, a), (_, b)| {
-            let d = |pos: &[f64; 3]| {
-                pos.iter()
-                    .zip(center)
-                    .map(|(x, y)| (x - y).powi(2))
-                    .sum::<f64>()
-            };
-            d(a).total_cmp(&d(b))
-        })
-        .map(|(id, _)| id)
+        .map(|(id, pos)| (id, distance_squared(center, pos)));
+    choose_nearby_target(candidates, |bound| world.random_int(bound).unwrap_or(0))
+}
+
+// AbstractRecruitEntity.searchForTargetsSync draws from the ten nearest
+// eligible enemies. Keep that pool bounded even during large battles.
+fn choose_nearby_target(
+    candidates: impl IntoIterator<Item = (i32, f64)>,
+    draw: impl FnOnce(i32) -> i32,
+) -> Option<i32> {
+    let mut nearest = [(0, 0.); 10];
+    let mut len = 0;
+    for candidate in candidates {
+        let index = nearest[..len].partition_point(|&(_, distance)| distance <= candidate.1);
+        if index == nearest.len() {
+            continue;
+        }
+        len = (len + 1).min(nearest.len());
+        nearest.copy_within(index..len - 1, index + 1);
+        nearest[index] = candidate;
+    }
+    (len > 0).then(|| nearest[draw(len as i32) as usize].0)
 }
 
 // AbstractRecruitEntity.java:136–142,248–258: release occluded targets even
@@ -2834,6 +2846,28 @@ mod tests {
         assert!(engaged_target_scan_due(59, 1));
         assert!(!engaged_target_scan_due(19, 1));
         assert!(idle_target_scan_due(19, 1));
+    }
+
+    #[test]
+    fn area_target_scan_draws_only_from_the_ten_closest_eligible_enemies() {
+        assert_eq!(choose_nearby_target([], |_| panic!("empty draw")), None);
+        assert_eq!(
+            choose_nearby_target([(1, 100.), (2, 1.)], |bound| {
+                assert_eq!(bound, 2);
+                1
+            }),
+            Some(1)
+        );
+        for index in 0..10 {
+            let candidates = (1..=15).rev().map(|id| (id, f64::from(id)));
+            assert_eq!(
+                choose_nearby_target(candidates, |bound| {
+                    assert_eq!(bound, 10);
+                    index
+                }),
+                Some(index + 1)
+            );
+        }
     }
 
     #[test]
