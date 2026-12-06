@@ -159,6 +159,7 @@ fn has_viewer(world: World<'_>, position: Pos, incarnation: u64, storage: &Stora
                     Page::new(storage.slots, page).map(|_| View {
                         position,
                         incarnation,
+                        partner: 0,
                         page,
                         reject_shulkers: false,
                         multiplier: storage.multiplier,

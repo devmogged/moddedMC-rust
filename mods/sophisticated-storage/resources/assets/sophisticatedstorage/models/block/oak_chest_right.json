@@ -1,0 +1,8 @@
+{
+  "parent": "sophisticatedstorage:block/chest_right",
+  "textures": {
+    "wood": "minecraft:block/oak_planks",
+    "particle": "minecraft:block/oak_planks",
+    "trim": "minecraft:block/stripped_oak_log"
+  }
+}

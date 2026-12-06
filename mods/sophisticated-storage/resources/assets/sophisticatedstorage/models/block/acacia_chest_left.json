@@ -1,0 +1,8 @@
+{
+  "parent": "sophisticatedstorage:block/chest_left",
+  "textures": {
+    "wood": "minecraft:block/acacia_planks",
+    "particle": "minecraft:block/acacia_planks",
+    "trim": "minecraft:block/stripped_acacia_log"
+  }
+}
