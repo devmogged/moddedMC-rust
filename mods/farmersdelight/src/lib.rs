@@ -279,6 +279,7 @@ impl Mod for FarmersDelight {
             ("fried_egg", "Fried Egg", "FRIED_EGG"),
             ("egg_sandwich", "Egg Sandwich", "EGG_SANDWICH"),
             ("honey_cookie", "Honey Cookie", "COOKIES"),
+            ("melon_popsicle", "Melon Popsicle", "POPSICLE"),
             ("sweet_berry_cookie", "Sweet Berry Cookie", "COOKIES"),
             ("pie_crust", "Pie Crust", "PIE_CRUST"),
             ("pumpkin_slice", "Pumpkin Slice", "PUMPKIN_SLICE"),

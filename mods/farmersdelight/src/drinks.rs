@@ -147,6 +147,11 @@ fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
                 mobs.heal(player, 2.0);
             }
         }
+        "farmersdelight:melon_popsicle" => {
+            if let Some(mobs) = MOBS.get() {
+                mobs.set_on_fire(player, 0);
+            }
+        }
         MILK_BOTTLE | HOT_COCOA => {
             // Effects supported by the host are curable by its vanilla milk bucket.
             if let Some(active) = EFFECTS
