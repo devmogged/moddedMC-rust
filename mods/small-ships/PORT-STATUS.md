@@ -250,6 +250,22 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.
 
+## December 6 verification
+
+- Small Ships implementation `e36cd5d66` passed strict Clippy and 184 unit
+  tests using the cached dependencies. The SDK passed strict Clippy and 158
+  unit tests. The host suite passed 304 tests with 19 ignored, including the
+  actor record check with a preserved pig passenger and the native vehicle
+  launch check. Pumpkin is pinned at `b03dd02ad`.
+- The companion compiled and `MountedViewTest` passed. The Java client fixture
+  `tests/client/small-ships-cannon-view.txt` checks that the viewer-only arc
+  appears while aiming, expires on release and precedes a single ammunition
+  debit. Source compilation and the companion unit test do not establish
+  real-client appearance.
+- The Windows `.mmc` from `e36cd5d66` has SHA-256
+  `1AB4DD23E39ACA416F353BF14038A831377223FCFDC011A2BD307F146E4A7C2B`.
+  Its embedded DLL matches the optimized Cargo artifact.
+
 Hand repairs follow `Ship.java:1263-1335` and `SailDamage.java:143-183`.
 Hull repair stops at 66% health and sail patching stops at 33% canvas.
 A repaired wreck stays a wreck. The actor's next tick commits the two
