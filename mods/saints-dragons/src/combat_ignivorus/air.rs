@@ -4,7 +4,7 @@ use crate::{
     ENTITIES, MOB_AI, MOBS,
     ai::random,
     combat::air as shared,
-    flight::{cell, clear_body},
+    flight::{FlightSpace, cell, clear_body},
     flight_route,
 };
 use moddedmc_api::{
@@ -108,6 +108,7 @@ struct Flight {
     maneuver_until: i64,
     landing: bool,
     last_visible: Option<Point>,
+    space: FlightSpace,
 }
 
 static FLIGHTS: Mutex<Option<HashMap<i32, Flight>>> = Mutex::new(None);
@@ -872,7 +873,7 @@ fn tick_flight(
                         f.egress(world, mob, view, focus);
                     }
                 } else if visible || f.route.is_none() {
-                    let dest = f.fit(
+                    let mut dest = f.fit(
                         world,
                         mob,
                         view,
@@ -882,10 +883,27 @@ fn tick_flight(
                     );
                     let dive = visible
                         && f.target_air
-                        && dest.is_some_and(|dest| {
-                            crate::combat_volitans::water::anchor(world, f.target).is_some_and(
-                                |target| dive_chase_range(view.position, target.center, dest),
-                            )
+                        && dest.as_mut().is_some_and(|dest| {
+                            let Some(target) =
+                                crate::combat_volitans::water::anchor(world, f.target)
+                            else {
+                                return false;
+                            };
+                            if !dive_chase_range(view.position, target.center, *dest) {
+                                return false;
+                            }
+                            // IgnivorusAirCombatBehaviour.tickChase adds six blocks of clearance
+                            // above a known floor, then rechecks that the request still descends.
+                            if let Some(floor) = f.space.floor_at(
+                                world,
+                                *dest,
+                                body,
+                                view.position,
+                                moddedmc_api::tick_count(),
+                            ) {
+                                dest[1] = dest[1].max(floor + 6.0);
+                            }
+                            dest[1] < view.position[1] - 2.0
                         });
                     f.issue(dest, if dive { 7.0 } else { 6.25 });
                     f.route_leg = if dive {

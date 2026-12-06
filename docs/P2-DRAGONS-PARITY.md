@@ -1302,8 +1302,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    The port has a procedural head position fallback, oriented sonic rings, concurrent Volitans animation layers,
    released burrow dust and controller locks, and UUID-based projectile observations.
    Ignivorus now checks the takeoff corridor and measures dive range horizontally from the target
-   or its mount, using the current body center for the height advantage. Remaining work includes
-   the floor clearance of descending intercepts, animated melee targeting, exact Raevyx beam alignment,
+   or its mount, using the current body center for the height advantage. Descending intercepts
+   keep six blocks of clearance above a known floor. Remaining work includes animated melee targeting,
+   exact Raevyx beam alignment,
    Volitans animation/movement arbitration, exact terrain destruction context, and projectile recognition.
    Mounted Raevyx now samples visual pitch from the flight controller, including key-pitch mode,
    vertical-input smoothing, and landing. Verify the resulting pose on a client.
