@@ -26,6 +26,7 @@ pub mod block_fire;
 pub mod block_light;
 pub mod block_output;
 pub mod block_physics;
+pub mod block_ticks;
 pub mod block_tooltips;
 pub mod brewing;
 pub mod chunks;

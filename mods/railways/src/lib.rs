@@ -18,6 +18,7 @@ mod carts;
 mod compat_tracks;
 mod conductor;
 mod crossing;
+mod hardware;
 mod hinged_doors;
 mod ladders;
 mod materials;
@@ -45,6 +46,8 @@ impl Mod for Railways {
             content::WorldExtension::GameTime,
             content::WorldExtension::Destroy,
             content::WorldExtension::NeighborShapes,
+            content::WorldExtension::FluidId,
+            content::WorldExtension::CompareTransition,
         ] {
             content.require_extension(ext)?;
         }
@@ -53,7 +56,8 @@ impl Mod for Railways {
         interaction.require_extension(interaction::InteractionExtension::BlockUse)?;
         interaction.require_extension(interaction::InteractionExtension::PlaceHeldBlock)?;
         interaction.require_extension(interaction::InteractionExtension::PlayerWillDestroy)?;
-        moddedmc_api::entities::require()?;
+        moddedmc_api::entities::require()?
+            .require_extension(moddedmc_api::entities::EntitiesExtension::CollisionBox)?;
         moddedmc_api::stacks::require()?;
         moddedmc_api::effects::require()?;
         items::require()?;
@@ -101,6 +105,7 @@ impl Mod for Railways {
         special_tracks::register(registry, content, physics, items, *tracks)?;
         track_hardware::register(registry, content, physics)?;
         palettes::register(content, physics, registry)?;
+        hardware::register(content, physics, items, registry)?;
         ladders::register(content, physics, registry)?;
         trapdoors::register(content, physics, registry)?;
         hinged_doors::register(content, physics, registry)?;
@@ -182,6 +187,10 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    match hardware::use_on_block(context) {
+        UseResult::Pass => {}
+        result => return result,
+    }
     if let Some(result) = conductor::use_cap(context).or_else(|| carts::place(context)) {
         return result;
     }
@@ -206,6 +215,10 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         result => return result,
     }
     match hinged_doors::use_block(context) {
+        BlockUseResult::Pass => {}
+        result => return result,
+    }
+    match hardware::wrench(context) {
         BlockUseResult::Pass => {}
         result => return result,
     }
