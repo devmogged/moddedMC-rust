@@ -532,7 +532,7 @@ impl MobAi {
         })
     }
 
-    /// Stage a native panic or random-stroll goal on every mob of a registered mod type.
+    /// Stage a native movement or door-interaction goal on every mob of a registered mod type.
     pub fn add_navigation_goal(
         self,
         reg: &mut Registry<'_>,

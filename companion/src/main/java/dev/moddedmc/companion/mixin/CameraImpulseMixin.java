@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.CameraImpulse;
+import dev.moddedmc.companion.LocalFov;
 import dev.moddedmc.companion.ScreenShake;
 import dev.moddedmc.companion.rig.RiderSeats;
 import dev.moddedmc.companion.rig.DragonCamera;
@@ -22,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Camera.class)
 abstract class CameraImpulseMixin {
@@ -87,5 +89,12 @@ abstract class CameraImpulseMixin {
         float partial = getCameraEntityPartialTicks(tracker);
         var offset = ScreenShake.sample(partial).add(CameraImpulse.sample(partial));
         if (offset.lengthSqr() > 0) move((float)offset.x, (float)offset.y, (float)offset.z);
+    }
+
+    @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
+    private void moddedmc$localFov(float partial, CallbackInfoReturnable<Float> result) {
+        float vanilla = result.getReturnValueF();
+        float fov = LocalFov.apply(entity(), isDetached(), vanilla);
+        if (fov != vanilla) result.setReturnValue(fov);
     }
 }

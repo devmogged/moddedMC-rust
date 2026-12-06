@@ -277,7 +277,7 @@ fn tick_audio_loops(time: u64) {
             }
             let duration = u32::try_from(audio.until - time).unwrap_or(u32::MAX);
             let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-                "entity": audio.entity, "uuid": uuid.to_string(), "key": key,
+                "version": 1, "entity": audio.entity, "uuid": uuid.to_string(), "key": key,
                 "source": audio.source, "volume": audio.volume, "pitch": audio.pitch,
                 "duration": duration, "loop": audio.looping, "playback": audio.playback.to_string(),
             })) else {
@@ -736,14 +736,7 @@ unsafe extern "C" fn start_entity_audio(
     let Some(&category) = SOURCES.get(usize::from(source)) else {
         return false;
     };
-    if !valid_key(key)
-        || !volume.is_finite()
-        || volume < 0.0
-        || !pitch.is_finite()
-        || pitch <= 0.0
-        || duration == 0
-        || duration > i32::MAX as u32
-    {
+    if !valid_key(key) || !valid_audio_parameters(volume, pitch, duration) {
         return false;
     }
     let Some(entity) = world.get_entity_by_id(entity) else {
@@ -752,7 +745,7 @@ unsafe extern "C" fn start_entity_audio(
     let emitter = entity.get_entity();
     let playback = Uuid::new_v4();
     let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
+        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
         "key": key, "source": source, "volume": volume, "pitch": pitch,
         "duration": duration, "loop": looping, "playback": playback.to_string(),
     })) else {
@@ -811,6 +804,59 @@ unsafe extern "C" fn start_entity_audio(
     true
 }
 
+fn valid_audio_parameters(volume: f32, pitch: f32, duration: u32) -> bool {
+    volume.is_finite()
+        && volume >= 0.0
+        && pitch.is_finite()
+        && pitch > 0.0
+        && (1..=i32::MAX as u32).contains(&duration)
+}
+
+pub unsafe extern "C" fn update_entity_audio(
+    raw: WorldRef,
+    entity: i32,
+    key: Str,
+    volume: f32,
+    pitch: f32,
+    duration: u32,
+) -> bool {
+    // SAFETY: the world and key are borrowed for this call.
+    let (Some(world), key) = (unsafe { world(raw) }, unsafe { key.str() }) else {
+        return false;
+    };
+    if !valid_key(key) || !valid_audio_parameters(volume, pitch, duration) {
+        return false;
+    }
+    let Some(entity) = world.get_entity_by_id(entity) else {
+        return false;
+    };
+    let emitter = entity.get_entity();
+    let audio_key = (world.uuid, emitter.entity_uuid, key.to_owned());
+    let time = now();
+    let mut loops = crate::lock(&AUDIO_LOOPS);
+    let Some(audio) = loops
+        .get_mut(&audio_key)
+        .filter(|audio| audio.entity == emitter.entity_id && audio.until > time)
+    else {
+        return false;
+    };
+    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
+        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
+        "key": key, "volume": volume, "pitch": pitch, "duration": duration,
+        "update": true, "playback": audio.playback.to_string(),
+    })) else {
+        return false;
+    };
+    audio.volume = volume;
+    audio.pitch = pitch;
+    audio.until = time.saturating_add(u64::from(duration));
+    world.send_to_tracking_players_and_self(
+        emitter,
+        &CCustomPayload::new("moddedmc:entity_audio", &payload),
+    );
+    true
+}
+
 unsafe extern "C" fn stop_entity_audio(raw: WorldRef, entity: i32, key: Str) -> bool {
     // SAFETY: the world and key are borrowed for this call.
     let (Some(world), key) = (unsafe { world(raw) }, unsafe { key.str() }) else {
@@ -825,7 +871,7 @@ unsafe extern "C" fn stop_entity_audio(raw: WorldRef, entity: i32, key: Str) -> 
     let emitter = entity.get_entity();
     crate::lock(&AUDIO_LOOPS).remove(&(world.uuid, emitter.entity_uuid, key.to_owned()));
     let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
+        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
         "key": key, "stop": true,
     })) else {
         return false;
@@ -2036,6 +2082,15 @@ pub fn first_strike(world: &World, pos: Vector3<f64>, marker: Option<u64>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_audio_lease_requires_finite_values_and_positive_duration() {
+        assert!(valid_audio_parameters(0.0, 1.0, 20));
+        assert!(!valid_audio_parameters(f32::INFINITY, 1.0, 20));
+        assert!(!valid_audio_parameters(1.0, 0.0, 20));
+        assert!(!valid_audio_parameters(1.0, 1.0, 0));
+        assert!(!valid_audio_parameters(1.0, 1.0, u32::MAX));
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn player_harm_respects_live_pvp_and_friendly_fire()

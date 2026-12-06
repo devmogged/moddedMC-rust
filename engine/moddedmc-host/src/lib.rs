@@ -14,6 +14,7 @@ mod block_displays;
 mod block_entity_presentation;
 mod block_output;
 mod block_tooltips;
+mod client_presentation;
 mod companion;
 mod console;
 mod container_loot;
@@ -349,6 +350,7 @@ pub fn attach(server: &Arc<Server>) {
     );
     let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
+    inventory_menu::presentation::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
     pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
