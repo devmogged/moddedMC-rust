@@ -3171,6 +3171,14 @@ Format receives a scalar value and emits plain UTF-8 text at sink key zero
 and uses it in the threshold interaction readout. Providers must not retain
 the context, world, or sink, and must not unwind across the ABI.
 
+### Farmer's Delight heat providers
+
+`farmersdelight:heat` v1 accepts a read-only state resolver during registration.
+The resolver returns `-1` for an unrecognized state, `0` for a cold source or
+`1` for a hot source. Farmer's Delight consults the resolver only for blocks
+in its heat-source tag, either directly below cookware or below a conductor.
+The registered callback is borrowed for the lifetime of the process.
+
 ### Farmer's Delight cutting board service
 
 `farmersdelight:board` v1 accepts synchronous offers of complete saved item
