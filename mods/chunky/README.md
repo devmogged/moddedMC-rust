@@ -52,7 +52,10 @@ Use `/chunky pattern <pattern>` to select `ring` (the default), `loop`,
 follows the release's Hilbert order for full regions and column order for
 clipped regions. The `world` pattern scans the selected dimension's saved
 regions and visits full chunks plus partial chunks enclosed by generated
-terrain. It skips partial chunks connected to the ungenerated exterior.
+terrain. It skips partial chunks connected to the ungenerated exterior and
+exports its selection to a CSV in `config/port-chunky/data/`. Vanilla
+dimensions use names such as `overworld.csv`. Datapack dimension IDs are
+hex-encoded so names remain distinct and safe as filenames.
 
 `/chunky pattern csv <name>` reads `config/port-chunky/data/<name>.csv`, falling
 back to `config/port-chunky/<name>.csv`. Use one chunk X,Z pair per line.

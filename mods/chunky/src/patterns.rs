@@ -38,24 +38,39 @@ impl Snapshot {
             id: snapshot_id(positions),
             total: positions.len() as u64,
         };
-        let file = snapshot.path(world);
-        let temp = file.with_extension("csv.tmp");
-        if let Some(dir) = file.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        let mut out = BufWriter::new(File::create(&temp)?);
-        for &ChunkPos(x, z) in positions {
-            writeln!(out, "{x},{z}")?;
-        }
-        out.flush()?;
-        out.get_ref().sync_all()?;
-        drop(out);
-        fs::rename(temp, file)?;
+        write_csv(&snapshot.path(world), positions)?;
         Ok(snapshot)
     }
 
     pub fn remove(self, world: &str) {
         let _ = fs::remove_file(self.path(world));
+    }
+}
+
+fn write_csv(file: &std::path::Path, positions: &[ChunkPos]) -> io::Result<()> {
+    let temp = file.with_extension("csv.tmp");
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let mut out = BufWriter::new(File::create(&temp)?);
+    for &ChunkPos(x, z) in positions {
+        writeln!(out, "{x},{z}")?;
+    }
+    out.flush()?;
+    out.get_ref().sync_all()?;
+    drop(out);
+    fs::rename(temp, file)
+}
+
+fn world_csv_name(world: &str) -> String {
+    let name = world.strip_prefix("minecraft:").unwrap_or(world);
+    if valid_csv_name(name) {
+        format!("{name}.csv")
+    } else {
+        // The entire dimension ID keeps datapack paths and namespaces distinct.
+        let mut file = super::task_file_name(world);
+        file.truncate(file.len() - ".properties".len());
+        format!("{file}.csv")
     }
 }
 
@@ -132,6 +147,12 @@ pub(super) fn prepare(
     };
     if stopped() {
         return Err(io::ErrorKind::Interrupted.into());
+    }
+    if task.selection.pattern == Pattern::World {
+        let export = moddedmc_api::data_dir()
+            .join("data")
+            .join(world_csv_name(&task.world));
+        write_csv(&export, &positions)?;
     }
     let snapshot = Snapshot::write(&task.world, &positions)?;
     Ok((positions, snapshot))
@@ -278,6 +299,11 @@ mod tests {
         assert!(!valid_csv_name("../other"));
         assert!(!valid_csv_name("C:\\other"));
         assert!(valid_csv_name("world-2"));
+        assert_eq!(world_csv_name("minecraft:overworld"), "overworld.csv");
+        assert_ne!(
+            world_csv_name("pack_a:moon/caves"),
+            world_csv_name("pack_b:moon/caves")
+        );
     }
 
     #[test]
