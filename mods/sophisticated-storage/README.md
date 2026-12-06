@@ -12,8 +12,10 @@ Limited Barrels I through IV have one through four large slots in each of the si
 
 Barrels, Limited Barrels and shulker boxes accept Stack Upgrades and Stack Downgrades on their front face or through the upgrade slots. The menu refuses to remove upgrades when a slot would exceed its reduced capacity. Shulker boxes retain their installed upgrades even when their inventory is empty.
 
-Release parity still requires packed double-chest items, shulker lid animation and linked item behavior, fluid tanks, general upgrades, the controller and links, configured automation, sorting, locking, decoration, and the original screen behavior.
+Release parity still requires packed double-chest items, shulker lid animation and linked item behavior, tank columns, general upgrades, configured automation, sorting, decoration, and the original screen behavior.
 
 A Storage Controller deposits items into connected storage that already holds that item type. Use once to deposit the held stack, or use again within ten ticks to deposit matching items from the main inventory. The controller follows adjacent storage within 15 blocks on each axis, including both halves of a double chest.
 
 Use a Storage Tool on the controller and then on a Storage Link or container to include it in the controller's network. A Storage Link connects the blocks behind its mounted face. Use a tool with no selected controller to unlink, or sneak-use the tool in air to clear its selection. Links persist across restart.
+
+All six standalone tank tiers support manual buckets, fluid automation, a comparator signal, and portable contents. Controllers can reach adjacent or tool-linked tanks through wooden Storage Connectors. Storage Input accepts fluid, Storage Output supplies it, and Storage I/O does both. Insertion fills tanks already holding the same fluid before using empty ones. Use the Storage Tool to lock tanks directly or through the controller. A locked tank accepts only the fluid already present, and players and automation can still drain it. Lock Display mode hides the icon independently of the lock.
