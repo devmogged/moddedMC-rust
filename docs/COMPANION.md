@@ -50,6 +50,20 @@ The host publishes each `equipment/<path>.json` with its referenced
 `textures/entity/equipment/<layer>/<texture>.png` files. Equipped stacks
 select a definition through `minecraft:equippable.asset_id`.
 
+A local manifest can set `equipment_overlays` to include
+`assets/<namespace>/moddedmc/equipment_overlays.json` and list that catalog's
+textures in the same manifest. The companion uses the equipped stack's item
+model to select worn geometry. A catalog can also read saved attachments from
+its named custom-data compound and use the native base color and banner
+pattern components to draw heraldry in layer order.
+
+Standalone item definitions may use `minecraft:special` with a
+`moddedmc:layered_shield` renderer. Its base is an ordinary item model that
+supplies the hand and GUI transforms. The renderer uses the supplied model
+parts for the handle and plate and reads banner components from the stack at
+render time. Use a vanilla `using_item` condition to supply separate
+resting and blocking definitions.
+
 ## Native item gauges
 
 The host emits `assets/moddedmc/moddedmc/item_gauges.json` for items registered

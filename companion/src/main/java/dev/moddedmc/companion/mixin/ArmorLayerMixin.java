@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.moddedmc.companion.ArmorCatalog;
 import dev.moddedmc.companion.ArmorRigs;
+import dev.moddedmc.companion.EquipmentOverlays;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -29,6 +30,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArgs;
+import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(HumanoidArmorLayer.class)
@@ -38,6 +41,16 @@ public abstract class ArmorLayerMixin {
     }
 
     @Unique private HumanoidModel<HumanoidRenderState> moddedmc$innerChest;
+
+    @ModifyArgs(method = "renderArmorPiece", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/client/renderer/entity/layers/EquipmentLayerRenderer;renderLayers("
+            + "Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;"
+            + "Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;"
+            + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;II)V"))
+    private void moddedmc$wornGeometry(Args args) {
+        args.set(2, EquipmentOverlays.armorModel(args.get(4), args.get(2)));
+    }
+
 
     @Inject(method = "renderArmorPiece", at = @At("HEAD"), cancellable = true)
     private void moddedmc$armor(PoseStack pose, SubmitNodeCollector collector, ItemStack stack,

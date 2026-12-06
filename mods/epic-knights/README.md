@@ -15,10 +15,12 @@ recipes, loot tables and tags from the exact NeoForge 26.3 10.18 jar:
 python mods/epic-knights/prepare-resources.py "X:\T3 Projects\mcmod-rust\cache\epic-knights-10.18\epic-knights-26.3-neoforge-10.18.jar"
 ```
 
-The script validates SHA-1 and prepares the local models, armor textures,
-banner sprites and effect icon for the client pack. It selects supported JSON formats, rejects
-unregistered item references, and adds vanilla equivalents for common material
-tags. Output is ignored by Git. Pack only for authorized local use. The
+The script validates the release SHA-1 and uses Java 25 and an installed
+Minecraft 26.3 client to export the release model layers. Set `JAVA_HOME` to
+a Java 25 JDK and use `--minecraft-home` if the vanilla client is installed
+outside the launcher default. The export prepares models, armor textures,
+banner sprites and the effect icon for the companion resource pack. Recipes
+and tags are checked against the registered items. Output is ignored by Git. Pack only for authorized local use. The
 coordinator owns packaging and live scenario execution.
 
 ## Release inventory audit
@@ -123,7 +125,7 @@ recipes or additional equipment.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs, one-item stack limits and blue italic
   attachment-slot hints (ArmorDecorationItem.java:99-104; en_us.json:425-426),
-  with standard crafting recipes imported when available. Decoration rendering is pending.
+  with standard crafting recipes imported when available.
   Dyeable armor retains its release default color component. The eleven
   ordinary dyeable humanoid armor pieces display the blue italic dyeability
   hint; jousting armor retains only its movement warning
@@ -131,9 +133,8 @@ recipes or additional equipment.
   The wearable crown and flower crown display the dyeability hint followed by
   the helmet attachment hint (DyeableWearableArmorDecorationItem.java:61-65;
   ModItems.java:260-261; en_us.json:424-425).
-  Standalone decorations have their original IDs and one-item stack limits,
-  with standard crafting recipes imported when available. Decoration rendering
-  is pending.
+  The companion follows the wearer's pose for attached decorations and
+  draws the saved tint with the release's undyed overlay.
   Two-handed weapon penalties update the saved attribute component on player
   inventory weapon stacks when offhand occupancy changes. Guarded slot edits
   preserve unrelated stack components and reject a concurrent offhand swap.
@@ -259,8 +260,8 @@ recipes or additional equipment.
   The display carrier is separate from the saved shield. Original textures
   and generated models are local-only; run preparation before packaging.
   Baked UV orientation, transparency and depth ordering need live visual
-  verification against the release renderer. Custom armor, handheld shield
-  and decoration rendering remain pending.
+  verification against the release renderer. Handheld shields have a separate
+  companion renderer for the released resting and blocking models.
   Pick-block on either half resolves the saved shield, including its components,
   before native inventory selection; a missing lower block entity yields no item.
   Live verification remains pending.
@@ -320,7 +321,8 @@ recipes or additional equipment.
   Armor fields: `toughness`, `knockbackResistance`, `enchantmentValue`,
   and slot-specific durability/defense (e.g. `chestplateDefense`).
   Ranged fields: `durability`, `pullTime`, `projectileSpeed` affect native
-  gameplay. Unspecified or invalid values preserve
+  gameplay. The companion uses the synchronized draw time for model stages
+  and crossbow charging prediction, including Quick Charge. Unspecified or invalid values preserve
   defaults. Item profiles also accept `enabled=false` to omit
   registration after a restart: `pike.enabled=false` disables every material
   variant, and `iron_pike.enabled=true` overrides that family for one item.
@@ -355,11 +357,17 @@ recipes or additional equipment.
    vanilla chest loot, check the new shepherd and wandering trader offers,
    then sample custom mob equipment on Hard. Restart and check that saved
    offers and gear survive.
-5. Placed pavises. Verify both pick-block halves return the exact heraldic stack.
+5. Client rendering. Run [the shield and equipment presentation scenario](../../tests/client/epic-knights-equipment-presentation.txt).
+   Compare a heraldic shield in both hands at rest and while blocking, followed
+   by a parrying weapon, an armed armor stand or mob, a decorated helmet and
+   chestpiece, and a horse with mixed banner patterns. Check against 10.18 in
+   first and third person.
+6. Placed pavises. Verify both pick-block halves return the exact heraldic stack.
    Reload the chunk and compare the display, then break either half and count
    one recovery stack. Check support removal and the rotation of each half.
 
-The client pack supplies released item models, textures, banner sprites and
-the laceration icon. Exact handheld shield geometry, attached-decorations and
-surcoat or caparison overlays still require renderer support. The local pack
-uses vanilla equipment geometry for the worn armor textures.
+The local client pack supplies all 100 handheld shield definitions, 70
+humanoid armor models, 29 decoration definitions, surcoat and caparison
+overlays, and the laceration icon. The companion reads the synchronized
+equipment's saved banner colors, ordered patterns and decoration tags. Full
+server scenarios and real-client visual comparison remain pending.

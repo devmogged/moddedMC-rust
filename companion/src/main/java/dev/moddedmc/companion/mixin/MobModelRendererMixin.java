@@ -2,11 +2,17 @@ package dev.moddedmc.companion.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import dev.moddedmc.companion.EquipmentOverlays;
 import dev.moddedmc.companion.MobModels;
 import dev.moddedmc.companion.MobPresentation;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.Model;
+import net.minecraft.client.model.animal.equine.HorseModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.state.HorseRenderState;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -25,6 +31,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MobModelRendererMixin {
     private static final String SUBMIT = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V";
 
+    @Shadow protected EntityModel<?> model;
     @Shadow protected abstract void scale(LivingEntityRenderState state, PoseStack pose);
     @Shadow protected abstract boolean shouldRenderLayers(LivingEntityRenderState state);
 
@@ -69,6 +76,18 @@ abstract class MobModelRendererMixin {
     @Redirect(method = SUBMIT, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;shouldRenderLayers(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;)Z"))
     private boolean moddedmc$carrierLayers(LivingEntityRenderer<?, ?, ?> renderer, LivingEntityRenderState state) {
         return ((MobModels.Holder) state).moddedmc$mobFrame() == null && shouldRenderLayers(state);
+    }
+
+    @Inject(method = SUBMIT,
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V"))
+    private void moddedmc$equipmentOverlays(LivingEntityRenderState state, PoseStack pose,
+                                            SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
+        if (((MobModels.Holder) state).moddedmc$mobFrame() != null || !shouldRenderLayers(state)) return;
+        if (state instanceof HumanoidRenderState humanoid && model instanceof HumanoidModel<?> armorModel) {
+            EquipmentOverlays.humanoid(armorModel, humanoid, pose, collector);
+        } else if (state instanceof HorseRenderState horse && model instanceof HorseModel horseModel) {
+            EquipmentOverlays.horse(horseModel, horse, pose, collector);
+        }
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
