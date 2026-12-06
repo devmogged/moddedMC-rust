@@ -108,28 +108,13 @@ pub(crate) fn register(
     let light = block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for plant in &PLANTS {
         let id = format!("quark:potted_{}", plant.path);
-        content.add_block(
+        register_pot(
+            content,
             registry,
-            &Block {
-                id: &id,
-                display_name: plant.label,
-                entity: "",
-                item_model: "",
-                states: &[State {
-                    properties: "",
-                    physical: "minecraft:potted_poppy",
-                    model: &format!("quark:block/potted_{}", plant.path),
-                    rotating_model: "",
-                    x: 0,
-                    y: 0,
-                    orientation: IDENTITY,
-                    shape: &[],
-                }],
-            },
-            None,
+            plant.path,
+            plant.label,
+            &format!("minecraft:{}", plant.item),
         )?;
-        content.set_potted_plant(registry, &id, &format!("minecraft:{}", plant.item))?;
-        content.set_state_shapes(registry, &id, &SHAPE, &SHAPE, None)?;
         if plant.light != 0 {
             light.set_emission(registry, &id, plant.light)?;
         }
@@ -138,4 +123,36 @@ pub(crate) fn register(
         }
     }
     Ok(())
+}
+
+pub(crate) fn register_pot(
+    content: Content,
+    registry: &mut Registry<'_>,
+    path: &str,
+    display_name: &str,
+    plant: &str,
+) -> Result<(), RegistrationError> {
+    let id = format!("quark:potted_{path}");
+    content.add_block(
+        registry,
+        &Block {
+            id: &id,
+            display_name,
+            entity: "",
+            item_model: "",
+            states: &[State {
+                properties: "",
+                physical: "minecraft:potted_poppy",
+                model: &format!("quark:block/potted_{path}"),
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: IDENTITY,
+                shape: &[],
+            }],
+        },
+        None,
+    )?;
+    content.set_potted_plant(registry, &id, plant)?;
+    content.set_state_shapes(registry, &id, &SHAPE, &SHAPE, None)
 }

@@ -1,4 +1,4 @@
-//! LeafCarpetModule carpets made from vanilla leaves.
+//! LeafCarpetModule carpets made from vanilla and Quark leaves.
 
 use std::sync::OnceLock;
 
@@ -11,15 +11,15 @@ use moddedmc_api::{
     items,
 };
 
-use crate::{CONTENT, IDENTITY};
+use crate::{CONTENT, IDENTITY, foliage, module_enabled};
 
 const FIXED: u8 = 0;
 const FOLIAGE: u8 = 2;
 const DEFAULT_FOLIAGE: u32 = 0x48_B5_18;
-type Tint = (u8, u32);
+pub(crate) type Tint = (u8, u32);
 
 // World and item colors come from the 1.21.1 BlockColors and ItemColors registrations.
-const CARPETS: [(&str, &str, Option<Tint>); 10] = [
+pub(crate) const VANILLA_CARPETS: [(&str, &str, Option<Tint>); 10] = [
     ("oak", "Oak", Some((FOLIAGE, DEFAULT_FOLIAGE))),
     ("spruce", "Spruce", Some((FIXED, 0x61_99_61))),
     ("birch", "Birch", Some((FIXED, 0x80_A7_55))),
@@ -39,7 +39,7 @@ const OUTLINE: [CollisionBox; 1] = [CollisionBox {
 }];
 
 struct States {
-    carpets: [Option<u32>; CARPETS.len()],
+    carpets: Vec<u32>,
     air: [Option<u32>; AIR.len()],
 }
 
@@ -57,10 +57,18 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    if !module_enabled("leaf-carpets.json") {
+        return Ok(());
+    }
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let compost =
         items::require_compostability().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for (wood, display, tint) in CARPETS {
+    let vanilla = VANILLA_CARPETS
+        .into_iter()
+        .map(|(wood, display, tint)| (wood, display, tint, None));
+    let quark =
+        foliage::enabled().map(|tree| (tree.path, tree.display, None, Some(tree.map_color)));
+    for (wood, display, tint, map_color) in vanilla.chain(quark) {
         let id = format!("quark:{wood}_leaf_carpet");
         content.add_block(
             registry,
@@ -86,9 +94,12 @@ pub(crate) fn register(
             registry,
             &id,
             &BlockMaterial {
-                template: &format!("minecraft:{wood}_leaves"),
+                template: &format!(
+                    "minecraft:{}_leaves",
+                    if map_color.is_some() { "oak" } else { wood }
+                ),
                 hardness: Some(0.0),
-                map_color: None,
+                map_color,
             },
         )?;
         content.set_state_shapes(registry, &id, &[], &OUTLINE, None)?;
@@ -115,10 +126,15 @@ pub(crate) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
         return true;
     };
     let states = STATES.get_or_init(|| States {
-        carpets: CARPETS.map(|(wood, _, _)| content.state(&format!("quark:{wood}_leaf_carpet"))),
+        carpets: VANILLA_CARPETS
+            .into_iter()
+            .map(|(wood, _, _)| wood)
+            .chain(foliage::TREES.iter().map(|tree| tree.path))
+            .filter_map(|wood| content.state(&format!("quark:{wood}_leaf_carpet")))
+            .collect(),
         air: AIR.map(|id| content.state(id)),
     });
-    if !states.carpets.contains(&Some(state)) {
+    if !states.carpets.contains(&state) {
         return true;
     }
     let mut below = [UNLOADED_STATE];

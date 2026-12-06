@@ -1,0 +1,36 @@
+# Smelting, soul support updates, and restart across both furnace variants.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 135 minecraft:stone
+cmd fill 128 150 128 137 154 135 minecraft:air
+cmd setblock 134 149 132 minecraft:soul_soil
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 133 150 130.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:deepslate_furnace
+bot place 132 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:deepslate_furnace[facing=north,lit=false]
+cmd item replace entity tester hotbar.0 with quark:blackstone_furnace
+bot place 134 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 134 150 132 quark:blackstone_furnace[facing=north,lit=false,soul=true]
+cmd item replace block 132 150 132 container.0 with minecraft:raw_iron 2
+cmd item replace block 132 150 132 container.1 with minecraft:coal
+cmd item replace block 134 150 132 container.0 with minecraft:raw_copper 2
+cmd item replace block 134 150 132 container.1 with minecraft:coal
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:deepslate_furnace[lit=true] if block 134 150 132 quark:blackstone_furnace[lit=true,soul=true]
+cmd setblock 134 149 132 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 134 150 132 quark:blackstone_furnace[lit=true,soul=false]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+await-cmd 30 "minecraft:iron_ingot" && data get block 132 150 132 Items[{Slot:2b}].id
+await-cmd 30 "minecraft:copper_ingot" && data get block 134 150 132 Items[{Slot:2b}].id
+await-cmd 8 ^Test passed$ && execute if block 134 150 132 quark:blackstone_furnace[soul=false]
+stop

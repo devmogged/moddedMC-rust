@@ -12,18 +12,24 @@ mod auto_walk;
 mod back_key;
 mod bamboo_mats;
 mod bookshelves;
+mod catalog_items;
 mod celebratory_lamps;
 mod chains_connect_blocks;
+mod chute;
 mod compressed_properties;
 mod corundum;
 mod crab_items;
+mod cut_vine;
 mod double_doors;
 mod endermosh;
 mod fence_gates;
+mod foliage;
 mod framed_glass;
 mod furniture;
 mod glass_shards;
 mod gold_bars;
+mod hedges;
+mod iron_rod;
 mod ladders;
 mod leaf_carpets;
 mod map_washing;
@@ -31,14 +37,23 @@ mod paper_decor;
 mod pistons_move_tile_entities;
 mod potted_plants;
 mod rainbow_lamps;
+mod redstone_randomizer;
 mod renewable_spore_blossoms;
 mod simple_harvest;
 mod stone_palette;
 mod thatch_landing;
 mod utility_items;
+mod variant_chests;
+mod variant_furnaces;
 mod vertical_planks;
 mod vertical_slabs;
+mod wood_controls;
+mod wood_fences;
+mod wood_hinges;
 mod wood_logs;
+mod wood_signs;
+mod wooden_posts;
+mod world_vegetation;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -397,6 +412,13 @@ impl Mod for Quark {
         rainbow_lamps::require(content, physics)?;
         potted_plants::require(content)?;
         wood_logs::require(content)?;
+        wooden_posts::require(content)?;
+        foliage::require(content)?;
+        wood_signs::require(content)?;
+        cut_vine::require(content)?;
+        redstone_randomizer::require(content)?;
+        chute::require(content)?;
+        variant_furnaces::require()?;
         Ok(())
     }
 
@@ -441,6 +463,27 @@ impl Mod for Quark {
         }
         stone_palette::register(content, physics, registry)?;
         wood_logs::register(content, physics, registry)?;
+        foliage::register(content, physics, registry)?;
+        variant_chests::register(content, physics, registry)?;
+        variant_furnaces::register(content, physics, registry)?;
+        catalog_items::register(registry)?;
+        wooden_posts::register(content, physics, registry)?;
+        wood_fences::register(content, physics, registry)?;
+        wood_controls::register(content, physics, registry)?;
+        wood_hinges::register(content, physics, registry)?;
+        wood_signs::register(content, physics, registry)?;
+        cut_vine::register(content, physics, registry)?;
+        redstone_randomizer::register(content, physics, registry)?;
+        chute::register(content, physics, registry)?;
+        world_vegetation::register(content, physics, registry)?;
+        iron_rod::register(content, physics, registry)?;
+        hedges::register(content, physics, registry)?;
+        content.on_neighbor_shape(registry, |args| {
+            wooden_posts::neighbor_shape(&args)
+                .or_else(|| hedges::neighbor_shape(&args))
+                .or_else(|| cut_vine::neighbor_shape(&args))
+                .or_else(|| variant_furnaces::neighbor_shape(&args))
+        })?;
         ladders::register(content, physics, registry)?;
         leaf_carpets::register(content, physics, registry)?;
         corundum::register(content, physics, registry)?;
@@ -458,6 +501,12 @@ impl Mod for Quark {
         celebratory_lamps::register(registry)?;
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
+        content.on_tick(registry, |world, tick, events| {
+            bamboo_mats::check_support(world, tick, events);
+            wood_signs::tick(world, events);
+            redstone_randomizer::on_tick(world, events);
+            chute::on_tick(world, events);
+        })?;
         framed_glass::register(content, physics, registry)?;
         gold_bars::register(content, physics, registry)?;
         glass_shards::register(
@@ -484,7 +533,10 @@ impl Mod for Quark {
 }
 
 fn can_survive(world: content::World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
-    leaf_carpets::can_survive(world, pos, state) && corundum::can_survive(world, pos, state)
+    leaf_carpets::can_survive(world, pos, state)
+        && corundum::can_survive(world, pos, state)
+        && world_vegetation::can_survive(world, pos, state)
+        && redstone_randomizer::can_survive(world, pos, state)
 }
 
 fn vanilla_use_on_block(
@@ -492,7 +544,7 @@ fn vanilla_use_on_block(
 ) -> moddedmc_api::interaction::UseResult {
     match args.item {
         "filled_map" | "minecraft:filled_map" => map_washing::wash(args),
-        _ => moddedmc_api::interaction::UseResult::Pass,
+        _ => cut_vine::shear(args),
     }
 }
 
@@ -697,7 +749,13 @@ fn configure_block(
 
 fn place_block(placement: Placement<'_>) -> Option<u32> {
     let content = *CONTENT.get()?;
-    if let Some(state) = bamboo_mats::place(&placement) {
+    if let Some(state) = bamboo_mats::place(&placement)
+        .or_else(|| wood_controls::place(&placement))
+        .or_else(|| world_vegetation::place_ring(&placement))
+        .or_else(|| iron_rod::place(&placement))
+        .or_else(|| redstone_randomizer::place(&placement))
+        .or_else(|| variant_furnaces::place(&placement))
+    {
         return Some(state);
     }
     if content.state("quark:mud_brick_lattice[waterlogged=false]") == Some(placement.state) {
