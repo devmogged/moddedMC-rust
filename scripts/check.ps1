@@ -1,7 +1,7 @@
 # rustfmt, strict Clippy and the unit tests for the root workspace. CI runs the full check on every PR;
 # locally, check only what you changed (-Changed), so worktrees don't each build all the mods.
-#   .wt\build.ps1 powershell -File scripts\check.ps1         # from a worktree, through the build slots
-#   .wt\build.ps1 powershell -File scripts\check.ps1 -Fix    # apply rustfmt and Clippy's machine fixes first
+#   .wt\build.ps1 -Command powershell -Rest @('-File', 'scripts\check.ps1')
+#   .wt\build.ps1 -Command powershell -Rest @('-File', 'scripts\check.ps1', '-Fix')
 #   scripts\check.ps1 -Changed [-Base origin/main]          # check changed packages and their dependents
 # Merge only when the PR's required Check on GitHub has passed.
 param([switch]$Fix, [switch]$Changed, [string]$Base = 'origin/main')
