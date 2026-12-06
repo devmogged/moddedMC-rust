@@ -1,9 +1,10 @@
-"""Stage authorized local Siege Weapons 0.2.5 audio; never redistributes it in git."""
+"""Stage authorized local Siege Weapons 0.2.5 pack resources."""
 
 import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -31,7 +32,30 @@ def read(source, name):
     return source.read(entries[0])
 
 
-def stage(jar, output, expected_sha=SHA512):
+def stage_art(source, files):
+    art = re.compile(r"(?:models/(?:block|item)/[a-z0-9_]+\.json|"
+                     r"textures/(?:block|entity|gui)/[a-z0-9_]+\.png|"
+                     r"blockstates/siege_table_block\.json)")
+    for entry in source.infolist():
+        if not entry.filename.startswith(PREFIX):
+            continue
+        name = entry.filename.removeprefix(PREFIX)
+        if not art.fullmatch(name):
+            continue
+        data = read(source, entry.filename)
+        if name.endswith(".png"):
+            if not data.startswith(bytes.fromhex("89504e470d0a1a0a")):
+                raise ValueError(f"Not a PNG texture: {name}")
+        else:
+            json.loads(data)
+        files[entry.filename] = data
+    # The compatibility block renderer refers to this exact model when the
+    # release-assets feature is enabled. Other item models need Forge renderers.
+    if PREFIX + "models/block/siege_table_block.json" not in files:
+        raise ValueError("Missing siege table block model")
+
+
+def stage(jar, output, expected_sha=SHA512, *, client_art=False):
     if jar.resolve() == output.resolve():
         raise ValueError("Output must differ from source JAR")
     with jar.open("rb") as stream:
@@ -72,10 +96,14 @@ def stage(jar, output, expected_sha=SHA512):
                 if not locale or not all(c in "abcdefghijklmnopqrstuvwxyz_0123456789" for c in locale):
                     raise ValueError(f"Invalid locale: {locale}")
                 translations = json.loads(read(source, name))
-                filtered = {key: value for key, value in translations.items() if key in subtitles}
-                if filtered:
-                    files[name] = json.dumps(filtered, ensure_ascii=False).encode("utf-8")
-            # Purchase certificates are deliberately not included in the output.
+                if client_art:
+                    files[name] = read(source, name)
+                else:
+                    filtered = {key: value for key, value in translations.items() if key in subtitles}
+                    if filtered:
+                        files[name] = json.dumps(filtered, ensure_ascii=False).encode("utf-8")
+            if client_art:
+                stage_art(source, files)
     output.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=output.parent, suffix=".zip")
     os.close(fd)
@@ -94,8 +122,10 @@ if __name__ == "__main__":
     parser.add_argument("jar", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--authorized", action="store_true",
-                        help="Confirm permission to use and serve the original sound assets")
+                        help="Confirm permission to use and serve the original assets")
+    parser.add_argument("--client-art", action="store_true",
+                        help="Also include the release models, textures and full translations")
     args = parser.parse_args()
     if not args.authorized:
-        parser.error("Original sounds require permission from their respective rights holders")
-    stage(args.jar, args.output)
+        parser.error("Original assets require permission from their respective rights holders")
+    stage(args.jar, args.output, client_art=args.client_art)

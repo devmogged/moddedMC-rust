@@ -1,0 +1,47 @@
+# A dropper pushes one marked item into an open horse-cart inventory.
+# An enabled hopper minecart extracts it after restart.
+mods target/mods/siege-weapons.mmc
+start
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1028 300 1028
+cmd fill 1024 299 1024 1032 299 1032 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 300 1024 1032 305 1032 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd setblock 1028 300 1028 minecraft:stone
+await 15 Changed the block
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 301 1031.5 180 35
+await 15 \[bot\] teleported to .*1028\.5.*301\.0.*1031\.5
+cmd item replace entity tester hotbar.0 with siegeweapons:small_horse_cart_item 1
+await 15 Replaced a slot on tester with \[Small Horse Cart\]
+bot hotbar 0
+bot use 1028 300 1028 up
+await 15 Siege vehicle placed
+cmd setblock 1026 301 1028 minecraft:dropper[facing=east]
+cmd item replace block 1026 301 1028 container.4 with minecraft:diamond[minecraft:custom_data={AutomationProof:59}] 2
+bot input sneak
+bot use-entity interaction 1028.5 301 1028.5 main
+bot expect slot 0 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 0 air 0
+cmd setblock 1025 301 1028 minecraft:redstone_block
+await-cmd 20 following block data: 1$ && data get block 1026 301 1028 Items[{Slot:4b}].count
+bot expect slot 0 minecraft:diamond 1
+await 15 \[bot\] expect inventory ok slot 0 diamond 1
+bot inventory-close
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1028 300 1028
+cmd setblock 1027 300 1028 minecraft:rail
+cmd summon minecraft:hopper_minecart 1027.5 300.0625 1028.5 {Tags:["siege_automation"],NoGravity:1b,Enabled:0b}
+await-cmd 15 following entity data: 0b$ && data get entity @e[type=minecraft:hopper_minecart,tag=siege_automation,limit=1] Enabled
+cmd data merge entity @e[type=minecraft:hopper_minecart,tag=siege_automation,limit=1] {Enabled:1b}
+await-cmd 25 following entity data: 59$ && data get entity @e[type=minecraft:hopper_minecart,tag=siege_automation,limit=1] Items[0].components."minecraft:custom_data".AutomationProof
+await-cmd 15 following entity data: 1$ && data get entity @e[type=minecraft:hopper_minecart,tag=siege_automation,limit=1] Items[0].count
+await-cmd 15 following block data: 1$ && data get block 1026 301 1028 Items[{Slot:4b}].count
+stop

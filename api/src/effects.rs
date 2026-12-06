@@ -598,6 +598,43 @@ impl Effects {
             })
     }
 
+    pub fn require_queued_mob_explosion(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, queue_mob_explosion))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.queue_mob_explosion",
+                version: 1,
+            })
+    }
+
+    /// Accept a large native MOB blast durably. Retry with the same UUID after rejection.
+    /// Repeating an accepted request acknowledges the same job without queuing it again.
+    pub fn queue_mob_explosion(
+        self,
+        world: World<'_>,
+        id: [u8; 16],
+        position: [f64; 3],
+        power: f32,
+        fire: bool,
+        owner: [u8; 16],
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, queue_mob_explosion)) else {
+            return false;
+        };
+        // SAFETY: the world is live and the copied request uses the published ABI.
+        unsafe {
+            ((&raw const (*api).queue_mob_explosion).read())(
+                world.raw(),
+                &raw const id,
+                abi::Vec3(position),
+                power,
+                fire,
+                &raw const owner,
+            )
+        }
+    }
+
     /// Native mob blast at a loaded center. Powers above 64 through 1453
     /// queue for bounded processing on current hosts. A full queue rejects
     /// the request. Zero power still dispatches the explosion event.

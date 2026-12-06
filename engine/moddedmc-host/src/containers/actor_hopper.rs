@@ -6,25 +6,29 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
-use moddedmc_api::abi::{self, Str};
+use moddedmc_api::abi::{self, Sink, Str};
 use pumpkin_core::{
-    block::entities::{BlockEntity, hopper::HopperBlockEntity},
+    block::entities::{BlockEntity, hopper::ActorTransferSource},
     entity::EntityBase,
     plugin::api::events::inventory::inventory_move_item::InventoryMoveItemEvent,
     world::World,
 };
-use pumpkin_data::{Block, item_stack::ItemStack};
+use pumpkin_data::{
+    Block, FacingExt, block_properties::DispenserLikeProperties, item_stack::ItemStack,
+};
 use pumpkin_inventory::inventory::Inventory;
+use pumpkin_nbt::{Nbt, tag::NbtTag};
 use pumpkin_util::math::{boundingbox::BoundingBox, position::BlockPos};
 
-use super::archive_insert::{NativeStorage, transfer as decision};
+use super::archive_insert::{NativeStorage, items, transfer as decision};
 use crate::{
     block_output::archive_edit,
     menu_checkpoint::{
         dimension_key,
         transfer::{
-            Edit, Target,
+            Edit, Target, Transfer,
             block::{BlockStorage, wait},
+            entity as records,
         },
     },
     native_entity,
@@ -38,9 +42,22 @@ pub static ACTOR_HOPPER: abi::ActorHopperV1 = abi::ActorHopperV1 {
     transfer,
 };
 
+pub static ACTOR_HOPPER_V2: abi::ActorHopperV2 = abi::ActorHopperV2 {
+    base: abi::ActorHopperV1 {
+        size: size_of::<abi::ActorHopperV2>(),
+        register: native_entity::stage_hopper_v2,
+        transfer,
+    },
+    slots,
+    stack: stack_at,
+    accepts,
+};
+
 struct Context<'a> {
     world: &'a World,
-    hopper: &'a HopperBlockEntity,
+    source: &'a ActorTransferSource<'a>,
+    inventory: &'a dyn Inventory,
+    position: BlockPos,
     actor: &'a dyn EntityBase,
     target: BlockPos,
     bounds: BoundingBox,
@@ -50,33 +67,48 @@ struct Context<'a> {
 
 pub fn move_item(
     world: &Arc<World>,
-    hopper: &HopperBlockEntity,
+    source: ActorTransferSource<'_>,
     target: BlockPos,
-    push: bool,
+    bounds: BoundingBox,
 ) -> Option<bool> {
-    let bounds = BoundingBox::new_array([0.0; 3], [1.0; 3]).at_pos(target);
+    let minecart_inventory;
+    let (inventory, position, push): (&dyn Inventory, _, _) = match &source {
+        ActorTransferSource::Hopper(hopper, push) => (*hopper, hopper.position, *push),
+        ActorTransferSource::Dropper(dropper, _, _) => (*dropper, dropper.position, true),
+        ActorTransferSource::Minecart(cart) => {
+            minecart_inventory = cart.checkpoint_container_inventory()?;
+            let pos = cart.get_entity().pos.load();
+            (
+                minecart_inventory.as_ref(),
+                BlockPos::floored(pos.x, pos.y, pos.z),
+                false,
+            )
+        }
+    };
+    let extended = !matches!(source, ActorTransferSource::Hopper(..));
     for actor in world.get_entities_at_box(&bounds) {
-        let Some(callback) = native_entity::hopper_callback(actor.as_ref()) else {
+        let Some(callback) = native_entity::hopper_callback(actor.as_ref(), extended) else {
             continue;
         };
         let actor = actor.as_ref();
         let context = Context {
             world,
-            hopper,
+            source: &source,
+            inventory,
+            position,
             actor,
             target,
             bounds,
             push,
             moved: Cell::new(false),
         };
-        let position = hopper.position.0;
         let event = abi::ActorHopperEvent {
             world: ptr::from_ref(world.as_ref()).cast(),
             actor: ptr::from_ref(&actor).cast(),
             hopper: abi::Pos {
-                x: position.x,
-                y: position.y,
-                z: position.z,
+                x: position.0.x,
+                y: position.0.y,
+                z: position.0.z,
             },
             push,
             transaction: ptr::from_ref(&context).cast(),
@@ -88,6 +120,52 @@ pub fn move_item(
         }
     }
     None
+}
+
+unsafe extern "C" fn slots(token: *const c_void) -> u32 {
+    // SAFETY: this token is borrowed from the synchronous automation hook.
+    unsafe { token.cast::<Context<'_>>().as_ref() }
+        .map_or(0, |context| context.inventory.size() as u32)
+}
+
+unsafe extern "C" fn stack_at(token: *const c_void, slot: u32, sink: Sink) -> bool {
+    // SAFETY: this token and the result sink are borrowed from the synchronous hook.
+    let Some(context) = (unsafe { token.cast::<Context<'_>>().as_ref() }) else {
+        return false;
+    };
+    let slot = slot as usize;
+    if !context.push || slot >= context.inventory.size() {
+        return false;
+    }
+    let stack = match context.source {
+        ActorTransferSource::Dropper(_, selected, stack) if *selected == slot => (*stack).clone(),
+        ActorTransferSource::Dropper(..) => return false,
+        _ => context.inventory.get_stack(slot),
+    };
+    let Some(tag) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(tag).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the descriptor and stack bytes are valid through this synchronous call.
+    unsafe { (sink.put)(sink.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn accepts(token: *const c_void, slot: u32, stack: Str) -> bool {
+    // SAFETY: the token and stack are borrowed from the synchronous hook.
+    let (Some(context), Some(stack)) = (
+        unsafe { token.cast::<Context<'_>>().as_ref() },
+        read_exact_stack(stack),
+    ) else {
+        return false;
+    };
+    !context.push
+        && stack.item_count == 1
+        && (slot as usize) < context.inventory.size()
+        && fits(&context.inventory.get_stack(slot as usize), &stack)
 }
 
 unsafe extern "C" fn transfer(
@@ -114,7 +192,12 @@ unsafe extern "C" fn transfer(
     }
     // SAFETY: the bounded payload is borrowed for this call.
     let payload = unsafe { payload.bytes() };
-    let from = context.hopper.position;
+    if let ActorTransferSource::Dropper(_, selected, offered) = context.source
+        && (*selected != slot as usize || !super::same_stack(offered, &stack))
+    {
+        return false;
+    }
+    let from = context.position;
     let (source, destination) = if context.push {
         (from, context.target)
     } else {
@@ -138,15 +221,7 @@ fn settle(
     archive: Edit,
 ) -> bool {
     let world = context.world;
-    let hopper = context.hopper;
-    let pos = hopper.position;
-    let chunk_pos = pos.chunk_position();
-    let (Some(server), Some(gate), Some(dimension), Some(chunk)) = (
-        world.server.upgrade(),
-        world.try_entity_checkpoint(),
-        dimension_key(world),
-        world.level.read_chunk_sync(&chunk_pos, Arc::clone),
-    ) else {
+    let (Some(server), Some(gate)) = (world.server.upgrade(), world.try_entity_checkpoint()) else {
         return false;
     };
     let entity = context.actor.get_entity();
@@ -154,11 +229,27 @@ fn settle(
         return false;
     };
     if !entity.is_alive()
+        || !ptr::eq(entity.world.load().as_ref(), world)
         || !entity.bounding_box.load().intersects(&context.bounds)
         || !native_entity::payload_matches(entity, payload)
     {
         return false;
     }
+    let (block, inventory): (&Block, &dyn BlockEntity) = match context.source {
+        ActorTransferSource::Hopper(hopper, _) => (&Block::HOPPER, *hopper),
+        ActorTransferSource::Dropper(dropper, ..) => (&Block::DROPPER, *dropper),
+        ActorTransferSource::Minecart(cart) => {
+            return settle_minecart(context, *cart, &server, &gate, slot, stack, archive);
+        }
+    };
+    let pos = context.position;
+    let chunk_pos = pos.chunk_position();
+    let (Some(dimension), Some(chunk)) = (
+        dimension_key(world),
+        world.level.read_chunk_sync(&chunk_pos, Arc::clone),
+    ) else {
+        return false;
+    };
     let target = Target::Block {
         dimension,
         pos: [pos.0.x, pos.0.y, pos.0.z],
@@ -167,31 +258,26 @@ fn settle(
     world
         .with_block_checkpoint(&gate, pos, |checkpoint| {
             let (_, relative) = pos.chunk_and_chunk_relative_position();
-            if !chunk
-                .section
-                .get_block_absolute_y(relative.x as usize, pos.0.y, relative.z as usize)
-                .is_some_and(|state| Block::from_state_id(state) == &Block::HOPPER)
+            let state = chunk.section.get_block_absolute_y(relative.x as usize, pos.0.y, relative.z as usize)?;
+            if Block::from_state_id(state) != block
                 || !world
                     .block_entities
                     .get(&chunk_pos)
                     .and_then(|entities| entities.get(&pos).cloned())
-                    .and_then(|entity| {
-                        entity
-                            .as_any()
-                            .downcast_ref::<HopperBlockEntity>()
-                            .map(|live| ptr::eq(live, hopper))
-                    })
-                    .unwrap_or(false)
+                    .is_some_and(|live| ptr::addr_eq(live.as_ref(), inventory))
                 || world
                     .custom_block_entity_data
                     .get(&pos)
                     .is_some_and(|data| !data.is_empty())
-                || (context.push && hopper.cooldown_time.load(Ordering::Relaxed) > 0)
+                || matches!(context.source, ActorTransferSource::Hopper(hopper, true)
+                    if hopper.cooldown_time.load(Ordering::Relaxed) > 0)
+                || matches!(context.source, ActorTransferSource::Dropper(..)
+                    if pos.offset(DispenserLikeProperties::from_state_id(state).facing.to_block_direction().to_offset()) != context.target)
             {
                 return None;
             }
             let mut archive = Some(archive);
-            let changed = hopper.try_inventory_checkpoint(
+            let changed = inventory.try_inventory_checkpoint(
                 &mut |current, trial| edit_hopper(context.push, slot, stack, current, trial),
                 &mut |before, after| {
                     let Ok(mut records) = chunk.pending_block_entities.lock() else {
@@ -228,11 +314,97 @@ fn settle(
                 },
             );
             if changed {
-                hopper.mark_dirty();
+                context.inventory.mark_dirty();
             }
             Some(changed)
         })
         .is_some_and(|(changed, _)| changed)
+}
+
+fn settle_minecart(
+    context: &Context<'_>,
+    cart: &dyn EntityBase,
+    server: &pumpkin_core::server::Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    slot: usize,
+    stack: &ItemStack,
+    archive: Edit,
+) -> bool {
+    let entity = cart.get_entity();
+    let Some(_cart_gate) = entity.try_checkpoint_mutation() else {
+        return false;
+    };
+    let pos = entity.pos.load();
+    if !entity.is_alive()
+        || entity.has_vehicle()
+        || !ptr::eq(entity.world.load().as_ref(), context.world)
+        || BlockPos::floored(pos.x, pos.y + 1.5, pos.z) != context.target
+    {
+        return false;
+    }
+    let Some((mut storage, record)) = records::checkpoint_root(server, context.world, gate, entity)
+    else {
+        return false;
+    };
+    let (Some(before), Some(saved_items)) = (
+        records::encode(&storage.dimension, storage.id, &record),
+        record.get_list("Items"),
+    ) else {
+        return false;
+    };
+    if !record.get_bool("Enabled").unwrap_or(true) {
+        return false;
+    }
+    let mut archive = Some(archive);
+    let committed = context
+        .inventory
+        .try_update_inventory(&mut |current, trial| {
+            if saved_items != items(current).as_slice()
+                || !edit_hopper(false, slot, stack, current, trial)
+            {
+                return false;
+            }
+            let mut next = record.clone();
+            next.put("Items", NbtTag::List(items(trial)));
+            let (Some(after), Some(archive)) = (
+                records::encode(&storage.dimension, storage.id, &next),
+                archive.take(),
+            ) else {
+                return false;
+            };
+            let transfer = Transfer {
+                id: uuid::Uuid::new_v4(),
+                edits: vec![
+                    archive,
+                    Edit {
+                        target: Target::Entity(storage.id),
+                        before: Some(before.clone()),
+                        after: Some(after),
+                    },
+                ],
+            };
+            match saved_data::commit_transfer(
+                &saved_data::world_save_path(context.world),
+                &transfer,
+                &mut storage,
+            ) {
+                TransferOutcome::Rejected(_) => false,
+                TransferOutcome::Applied => true,
+                TransferOutcome::CommittedPending(_) => {
+                    saved_data::fail_stop("actor minecart transfer requires recovery")
+                }
+            }
+        });
+    if committed {
+        context.inventory.mark_dirty();
+    }
+    committed
+}
+
+fn fits(slot: &ItemStack, stack: &ItemStack) -> bool {
+    slot.is_empty()
+        || (slot.are_items_and_components_equal(stack)
+            && slot.item_count < slot.get_max_stack_size())
 }
 
 fn edit_hopper(
@@ -260,7 +432,7 @@ fn edit_hopper(
         *item = stack.clone();
         return true;
     }
-    if item.are_items_and_components_equal(stack) && item.item_count < item.get_max_stack_size() {
+    if fits(item, stack) {
         item.increment(1);
         return true;
     }

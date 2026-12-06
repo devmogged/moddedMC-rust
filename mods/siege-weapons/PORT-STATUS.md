@@ -34,25 +34,25 @@ The local BUJA copy is 0.2.3 and is not treated as the parity reference. The exa
 - Server configuration reload replaces only a completely valid snapshot; existing weapon health is clamped to the new maximum and new shots capture the new damage settings.
 - Stock-client block-display assemblies for both weapons and their projectiles; displays are recreated on actor load and cleared on unload/removal.
 
-### Optional local audio
+### Optional local release resources
 
-The default package contains only independently authored vanilla sound aliases.
-Operators with permission from the relevant rights holders can stage the 23
-release sound definitions and their 28 Ogg samples from the hash-pinned local
-JAR. The script retains the native-only trebuchet alias and imports referenced
-subtitle translations without including purchase certificates, Java code,
-textures or unrelated resources. Do not commit the staged archive or redistribute
-the resulting package without permission.
+The default package uses independently authored resources. Operators with
+permission from the respective rights holders can stage the original sound
+definitions, 28 Ogg samples, models, textures and locales from the pinned
+release. The importer excludes Java classes and purchase certificates.
 
 ```powershell
-python scripts/stage-siege-weapons-assets.py cache/siegeweapons-1.20.1-0.2.5.jar target/siege-weapons-audio.zip --authorized
-scripts/pack-mod.ps1 -Crate siege-weapons -AssetPack target/siege-weapons-audio.zip -ReplaceSoundDefinitions assets/siegeweapons/sounds.json
+python scripts/stage-siege-weapons-assets.py cache/siegeweapons-1.20.1-0.2.5.jar target/siege-weapons-assets.zip --client-art --authorized
+scripts/pack-mod.ps1 -Crate siege-weapons -AssetPack target/siege-weapons-assets.zip -ReplaceSoundDefinitions assets/siegeweapons/sounds.json -Features release-assets
 ```
 
-The explicit replacement is required because the ordinary packer rejects
-duplicate resource paths. Without that opt-in the default build is unchanged.
-The staging tests use only synthetic audio fixtures. Authorized package loading
-and audible client verification remain coordinator work.
+The feature selects the release siege table model for the block and its
+inventory item. It also uses the six-row vanilla chest screen used by the
+release horse cart. The other original item models use the Forge
+`builtin/entity` renderer. The 26.3 companion still draws its own vehicle
+and ammunition models and workshop layout. For audio and subtitle
+translations alone, omit `--client-art` and the Cargo feature. Keep the
+local ZIP and packaged mod private unless the rights holders allow distribution.
 
 ## Known parity work remaining
 
@@ -77,7 +77,7 @@ See [PARITY.md](PARITY.md) for the remaining gameplay and presentation checks.
 - Vehicle durability and movement are persisted. Accepted native damage subtracts the original amount, with release-specific immunities and fire cadence. Physical carriers receive native environmental ticks and block contacts. Hitched equines use native rider positioning and suspension of autonomous AI, which resumes on dismount. Physical actor damage uses Pumpkin's active invulnerability bypass, fire and fall tags before the mod applies the four registry-key exclusions. The archive rejects writes above the host's 8 MiB saved-data limit.
 - The Windows `.mmc` loaded in the integrated `pack-dev` server. The source snapshot uses the current SDK and its appended journal, seat, menu and effects operations. Broader multiplayer and crash-injection checks remain open.
 - Saved machines reject inconsistent ammunition phases, draw counters beyond a full redraw, and invalid cooldowns (CatapultEntity.java:101–127,154–168,306; BallistaEntity.java:86–116,283). Projectile state rejects damage/blast/fire values outside the ammunition profile and impossible embedded age. Legacy optional fields and undrawn placements remain accepted. Corruption and per-tick restart fixtures await execution; this is validation of individual records, not cross-save transaction recovery.
-- Reloaded catapult rounds restore the factory constructor's current damage/blast profile. Bolts retain their serialized arrow damage. All five release projectile IDs have named factories, including fresh ownerless default bolts with noncritical damage, no piercing and disabled pickup. Owned launches retain their explicit launch profiles. Arbitrary summon NBT, custom entity presentation and integrated runtime verification remain open.
+- Reloaded catapult rounds restore the factory constructor's current damage/blast profile. Bolts retain their serialized arrow damage. All five release projectile IDs have named factories, including fresh ownerless default bolts with noncritical damage, no piercing and disabled pickup. Owned launches retain their explicit launch profiles. The command factories import supported projectile NBT and the physical vehicle factories import rotation, health, and available release weapon state. Arbitrary summon NBT, custom entity presentation and integrated runtime verification remain open.
 - For root-machine launches, actor transaction v3 compares the loaded actor and exact saved index, commits the spent revision and publishes the complete validated batch in one durable decision. A rejected compare leaves the loaded state intact and never falls back to individual spawns. The same transaction holds native mutation fences and preserves the exact serialized rider tree when an NPC is aboard. Player-mounted, restart and crash-injection acceptance remain unexecuted.
 - Native siege friendly-fire checks and mounted bolt loading resolve the actual driver seat (0), independent of passenger iteration order. The horse cart requires a player in that seat and an equine in its separate hitch seat, while the transport cart accepts any living controller as in AbstractVehicleEntity.java:176–178. Non-siege vehicles use the native controlling-passenger query.
 - Horse-cart destruction now uses archive-discard v2, superseding individual stack transfers. A zero-health marker freezes menus; a subsequent serial tick checkpoints serialized passenger dismounts and compares the checkpointed actor payload and entire exact archive before removing the root and publishing all drops. Creative nonlethal removal persists its no-drop disposition; lethal damage takes precedence. An occupied cart's damage-only update uses the live payload path when serialized passengers prevent a root checkpoint. No item transfer uses that fallback. Empty claims need only ordinary actor removal. Source: AbstractInventoryVehicleEntity.java:37–67,74–78,98–105 and SmallHorseCartEntity.java:286–294. The hitched-horse checkpoint scenario covers exact passenger and cart drop recovery. Hosted execution remains pending.

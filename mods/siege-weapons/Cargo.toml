@@ -9,6 +9,9 @@ description = "Native Rust port of Siege Weapons 0.2.5 (Minecraft 1.20.1 Forge);
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+release-assets = []
+
 [dependencies]
 moddedmc-api.workspace = true
 serde = { version = "1", features = ["derive"] }

@@ -4180,6 +4180,9 @@ pub struct EffectsV1 {
     pub offer_mounted_use: unsafe extern "C" fn(EntityRef, Str) -> bool,
     /// Check both entities' native scoreboard collision rules.
     pub teams_allow_collision: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Durably accept a large native MOB explosion under a caller-supplied UUID.
+    pub queue_mob_explosion:
+        unsafe extern "C" fn(WorldRef, *const [u8; 16], Vec3, f32, bool, *const [u8; 16]) -> bool,
 }
 
 #[repr(C)]
@@ -4364,7 +4367,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, teams_allow_collision),
         projectile_prefix + 24 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 25 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, queue_mob_explosion),
+        projectile_prefix + 25 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 26 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
@@ -5561,6 +5568,16 @@ pub struct ActorHopperV1 {
         unsafe extern "C" fn(*const c_void, u32, Str, Str, *const OutputArchiveEdit) -> bool,
 }
 
+/// Adds automation for dropper pushes and hopper minecart suction.
+#[repr(C)]
+pub struct ActorHopperV2 {
+    pub base: ActorHopperV1,
+    /// Physical slot count; a dropper only offers its selected slot.
+    pub slots: unsafe extern "C" fn(*const c_void) -> u32,
+    pub stack: unsafe extern "C" fn(*const c_void, u32, Sink) -> bool,
+    pub accepts: unsafe extern "C" fn(*const c_void, u32, Str) -> bool,
+}
+
 pub const NATIVE_CONTAINER_WITHDRAW: &str = "moddedmc:native_container_withdraw";
 
 /// An exact debit from a loaded native container's logical slot.
@@ -6293,6 +6310,14 @@ pub struct NamedProjectilesV2 {
     pub base: NamedProjectilesV1,
     pub on_summon: unsafe extern "C" fn(Reg, Str, ProjectileSummonFn) -> i32,
     pub set_presentation: unsafe extern "C" fn(EntityRef, Str, i32) -> bool,
+}
+
+/// Named logical types for physical actors and actors published through transactions.
+#[repr(C)]
+pub struct NamedProjectilesV3 {
+    pub base: NamedProjectilesV2,
+    pub register_physical: unsafe extern "C" fn(Reg, Str, f32, f32, ProjectileFactoryFn) -> i32,
+    pub assign: unsafe extern "C" fn(EntityRef, Str) -> bool,
 }
 
 /// The saved stack is borrowed for the callback; return the exact count consumed.

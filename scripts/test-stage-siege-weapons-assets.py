@@ -1,4 +1,4 @@
-"""Synthetic audio fixture: no proprietary samples or licenses needed."""
+"""Synthetic resource fixtures for the local release importer."""
 import hashlib
 import importlib.util
 import json
@@ -33,6 +33,10 @@ class StageTests(unittest.TestCase):
             source.writestr(stage.PREFIX + "lang/en_us.json", json.dumps({
                 "subtitles.siegeweapons.catapult_shot": "Shot", "unrelated": "omit"}))
             source.writestr(stage.PREFIX + "sounds/purchase_license.txt", b"private")
+            source.writestr(stage.PREFIX + "models/block/siege_table_block.json",
+                            b'{"parent":"minecraft:block/cube"}')
+            source.writestr(stage.PREFIX + "textures/entity/catapult.png",
+                            bytes.fromhex("89504e470d0a1a0a") + b"synthetic")
             source.writestr("unrelated.class", b"omit")
         return hashlib.sha512(jar.read_bytes()).hexdigest()
 
@@ -52,6 +56,19 @@ class StageTests(unittest.TestCase):
                 self.assertNotIn("unrelated.class", pack.namelist())
                 self.assertEqual(json.loads(pack.read(stage.PREFIX + "lang/en_us.json")),
                                  {"subtitles.siegeweapons.catapult_shot": "Shot"})
+
+    def test_client_art_preserves_models_textures_and_full_locales(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar, output = root / "source.jar", root / "pack.zip"
+            digest = self.fixture(jar)
+            stage.stage(jar, output, digest, client_art=True)
+            with ZipFile(jar) as release, ZipFile(output) as pack:
+                for name in ("models/block/siege_table_block.json",
+                             "textures/entity/catapult.png", "lang/en_us.json"):
+                    path = stage.PREFIX + name
+                    self.assertEqual(pack.read(path), release.read(path))
+                self.assertNotIn(stage.PREFIX + "sounds/purchase_license.txt", pack.namelist())
 
     def test_invalid_input_leaves_previous_output_untouched(self):
         with tempfile.TemporaryDirectory() as directory:

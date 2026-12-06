@@ -1,0 +1,24 @@
+# Release IDs are summonable, disjoint, and persist after a restart.
+mods target/mods/siege-weapons.mmc
+start
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1027 301 1027
+cmd fill 1024 300 1024 1039 300 1039 minecraft:stone
+cmd summon siegeweapons:catapult 1027.5 301 1027.5 {Tags:["name_test"],health:300f,state:1,range:58f}
+cmd summon siegeweapons:ballista 1034.5 301 1027.5 {Tags:["name_test"],health:150f,state:3}
+cmd summon siegeweapons:transport_cart 1027.5 301 1034.5 {Tags:["name_test"]}
+cmd summon siegeweapons:small_horse_cart 1034.5 301 1034.5 {Tags:["name_test"]}
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:catapult,tag=name_test]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista,tag=name_test]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:transport_cart,tag=name_test]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:small_horse_cart,tag=name_test]
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1027 301 1027
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:catapult,tag=name_test]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista,tag=name_test]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:transport_cart,tag=name_test]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:small_horse_cart,tag=name_test]
+stop

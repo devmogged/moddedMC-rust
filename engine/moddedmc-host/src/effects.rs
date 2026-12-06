@@ -1945,6 +1945,33 @@ unsafe extern "C" fn mob_explosion(
     true
 }
 
+unsafe extern "C" fn queue_mob_explosion(
+    raw: WorldRef,
+    id: *const [u8; 16],
+    position: abi::Vec3,
+    power: f32,
+    fire: bool,
+    owner: *const [u8; 16],
+) -> bool {
+    // SAFETY: the world and both UUID arrays are borrowed for this call.
+    let (world, id, owner) = unsafe { (world(raw), id.as_ref(), owner.as_ref()) };
+    let (Some(world), Some(&id), Some(&owner), Some(position)) =
+        (world, id, owner, finite(position))
+    else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
+        return false;
+    }
+    world.queue_mob_explosion_job(
+        uuid::Uuid::from_bytes(id),
+        position,
+        power,
+        fire,
+        (owner != [0; 16]).then(|| uuid::Uuid::from_bytes(owner)),
+    )
+}
+
 unsafe extern "C" fn block_explosion(
     raw: WorldRef,
     position: abi::Vec3,
@@ -2214,6 +2241,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     private_custom_particle,
     offer_mounted_use,
     teams_allow_collision,
+    queue_mob_explosion,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

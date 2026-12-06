@@ -41,7 +41,7 @@ use moddedmc_api::{
     },
     player_actions::{self, PlayerActions},
     player_transactions::{self, ArchiveTransfers},
-    projectile_world::{self, NamedProjectileCommands, ProjectileFactory, Summon},
+    projectile_world::{self, NamedActors, NamedProjectileCommands, ProjectileFactory, Summon},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -50,11 +50,15 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use physics::{
-    Ammunition, Cart, CartKind, Machine, PendingBlast, PendingIgnition, Projectile, Shot,
-    WeaponKind,
+    Ammunition, BallistaPhase, Cart, CartKind, CatapultPhase, Machine, PendingBlast,
+    PendingIgnition, Projectile, Shot, Weapon, WeaponKind,
 };
 
 const SIEGE_TABLE: &str = "siegeweapons:siege_table_block";
+#[cfg(feature = "release-assets")]
+const SIEGE_TABLE_MODEL: &str = "siegeweapons:block/siege_table_block";
+#[cfg(not(feature = "release-assets"))]
+const SIEGE_TABLE_MODEL: &str = "minecraft:block/barrel";
 const CATAPULT_ITEM: &str = "siegeweapons:catapult_item";
 const BALLISTA_ITEM: &str = "siegeweapons:ballista_item";
 const COBBLE_SHOT: &str = "siegeweapons:cobble_shot";
@@ -92,13 +96,13 @@ struct Apis {
     fluid: FluidGeometry,
     tags: Tags,
     hoppers: moddedmc_api::containers::ActorHopper,
-    containers: moddedmc_api::containers::Containers,
     interaction: Interaction,
     items: Items,
     mobs: Mobs,
     entities: Entities,
     actors: Actors,
     projectile_commands: NamedProjectileCommands,
+    named_actors: NamedActors,
     projectile_contact: projectile_world::ActorProjectileContact,
     actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
@@ -164,6 +168,141 @@ struct ControlDisplay {
 }
 
 struct SiegeWeapons;
+
+const CATAPULT: &str = "siegeweapons:catapult";
+const BALLISTA: &str = "siegeweapons:ballista";
+const TRANSPORT_CART: &str = "siegeweapons:transport_cart";
+const SMALL_HORSE_CART: &str = "siegeweapons:small_horse_cart";
+
+impl ActorData {
+    fn registry_id(&self) -> &'static str {
+        match self {
+            Self::Machine(machine) => match machine.kind() {
+                WeaponKind::Catapult => CATAPULT,
+                WeaponKind::Ballista => BALLISTA,
+            },
+            Self::Cart(cart) => match cart.kind {
+                CartKind::Transport => TRANSPORT_CART,
+                CartKind::SmallHorse => SMALL_HORSE_CART,
+            },
+            Self::Projectile(projectile) => projectile.ammunition.projectile_id(),
+        }
+    }
+}
+
+struct SiegeVehicleFactory;
+
+impl ProjectileFactory for SiegeVehicleFactory {
+    fn default_payload(kind: &str, _position: [f64; 3]) -> Option<Vec<u8>> {
+        encode_actor(&summoned_vehicle(kind, None)?)
+    }
+
+    fn summon_payload(kind: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        encode_actor(&summoned_vehicle(kind, Some(summon))?)
+    }
+}
+
+fn summoned_vehicle(kind: &str, summon: Option<Summon<'_>>) -> Option<ActorData> {
+    let number = |key| {
+        summon
+            .and_then(|nbt| nbt.number(key))
+            .filter(|value| value.is_finite())
+    };
+    let owner = summon
+        .and_then(|nbt| nbt.uuid("Owner"))
+        .filter(|id| *id != [0; 16])
+        .unwrap_or_else(new_actor_uuid);
+    let rotation = summon
+        .and_then(|nbt| fastnbt::from_bytes::<VehicleRotation>(nbt.nbt()).ok())
+        .map_or([0.; 2], |nbt| nbt.rotation);
+    let [yaw, pitch] = rotation;
+    let health = number("health").map(|value| value as f32);
+    let state = number("state").map(|value| value as i32);
+    if let Some(weapon) = match kind {
+        CATAPULT => Some(WeaponKind::Catapult),
+        BALLISTA => Some(WeaponKind::Ballista),
+        _ => None,
+    } {
+        let mut machine = Machine::new_configured(weapon, owner, yaw, config::get())?;
+        if let Some(health) = health {
+            machine.health = health.clamp(0.0, machine.max_health());
+        }
+        match &mut machine.weapon {
+            Weapon::Catapult {
+                phase,
+                angle,
+                range,
+                ammunition,
+                loading_ticks,
+            } => {
+                *range = number("range").map_or(100.0, |range| range.clamp(0., 100.) as f32);
+                *phase = match state.unwrap_or(4) {
+                    0 => CatapultPhase::Loading,
+                    1 => CatapultPhase::Loaded,
+                    2 => CatapultPhase::ProjectileLoaded,
+                    3 => CatapultPhase::Shooting,
+                    4 => CatapultPhase::Shot,
+                    _ => return None,
+                };
+                if matches!(
+                    *phase,
+                    CatapultPhase::ProjectileLoaded | CatapultPhase::Shooting
+                ) {
+                    *ammunition = Some(match number("projectile").unwrap_or(1.) as i32 {
+                        1 => Ammunition::Cobble,
+                        2 => Ammunition::FirePot,
+                        3 => Ammunition::ExplosivePot,
+                        4 => Ammunition::Cluster,
+                        _ => return None,
+                    });
+                }
+                if !matches!(
+                    *phase,
+                    CatapultPhase::Loaded | CatapultPhase::ProjectileLoaded
+                ) {
+                    *angle = number("angle").map_or(-0.65, |angle| angle.clamp(-0.65, 0.65) as f32);
+                }
+                if matches!(*phase, CatapultPhase::Loading | CatapultPhase::Shot) {
+                    *loading_ticks =
+                        number("loadingTime").map_or(0, |ticks| ticks.clamp(0., 261.) as u16);
+                }
+            }
+            Weapon::Ballista {
+                phase, ammunition, ..
+            } => {
+                *phase = match state.unwrap_or(0) {
+                    0 | 1 => BallistaPhase::Unloaded,
+                    2 => BallistaPhase::Loaded,
+                    3 => BallistaPhase::ProjectileLoaded,
+                    _ => return None,
+                };
+                *ammunition =
+                    (*phase == BallistaPhase::ProjectileLoaded).then_some(Ammunition::BallistaBolt);
+                machine.pitch = pitch.clamp(-40., 40.);
+            }
+        }
+        return machine.validate().then_some(ActorData::Machine(machine));
+    }
+    let mut cart = Cart::new(
+        match kind {
+            TRANSPORT_CART => CartKind::Transport,
+            SMALL_HORSE_CART => CartKind::SmallHorse,
+            _ => return None,
+        },
+        owner,
+        yaw,
+    )?;
+    if let Some(health) = health {
+        cart.health = health.clamp(0.0, cart.max_health());
+    }
+    cart.validate().then_some(ActorData::Cart(cart))
+}
+
+#[derive(Deserialize)]
+struct VehicleRotation {
+    #[serde(default, rename = "Rotation")]
+    rotation: [f32; 2],
+}
 
 struct SiegeProjectileFactory;
 
@@ -239,7 +378,7 @@ impl Mod for SiegeWeapons {
             WorldExtension::FluidId,
             WorldExtension::GameTime,
             WorldExtension::MovementProperties,
-            WorldExtension::Outline,
+            WorldExtension::OutlineWithFluids,
             WorldExtension::Survival,
             WorldExtension::CompareTransition,
         ] {
@@ -278,6 +417,7 @@ impl Mod for SiegeWeapons {
         let saved = saved_data::require()?;
         let effects = effects::require()?;
         effects.require_mob_explosion()?;
+        effects.require_queued_mob_explosion()?;
         effects.require_game_events()?;
         effects.require_particle_options()?;
         effects.require_projectile_owner()?;
@@ -291,14 +431,14 @@ impl Mod for SiegeWeapons {
             player_actions: player_actions::require()?,
             fluid: fluid_world::require_geometry()?,
             tags: tags::require()?,
-            hoppers: moddedmc_api::containers::require_actor_hopper()?,
-            containers: moddedmc_api::containers::require()?,
+            hoppers: moddedmc_api::containers::require_actor_hopper_automation()?,
             interaction,
             items: items::require()?,
             mobs,
             entities,
             actors,
             projectile_commands: projectile_world::require_named_commands()?,
+            named_actors: projectile_world::require_named_actors()?,
             projectile_contact: projectile_world::require_actor_contact()?,
             actor_controls: native_entity::require_controls()?,
             actor_transactions: native_entity::require_transactions()?,
@@ -337,6 +477,15 @@ impl Mod for SiegeWeapons {
                     ammo.projectile_size(),
                 )?;
         }
+        for (kind, (width, height)) in [
+            (CATAPULT, WeaponKind::Catapult.dimensions()),
+            (BALLISTA, WeaponKind::Ballista.dimensions()),
+            (TRANSPORT_CART, (3.0, 3.0)),
+            (SMALL_HORSE_CART, (2.5, 1.5)),
+        ] {
+            apis.named_actors
+                .register_physical::<SiegeVehicleFactory>(registry, kind, width, height)?;
+        }
         moddedmc_api::services::siege_operator::publish(registry, inspect_operator_machine)?;
         moddedmc_api::services::siege_operator::publish_supplies(
             registry,
@@ -360,7 +509,7 @@ impl Mod for SiegeWeapons {
         let states = [State {
             properties: "",
             physical: "minecraft:barrel",
-            model: "minecraft:block/barrel",
+            model: SIEGE_TABLE_MODEL,
             rotating_model: "",
             x: 0,
             y: 0,
@@ -373,7 +522,7 @@ impl Mod for SiegeWeapons {
                 id: SIEGE_TABLE,
                 display_name: "Siege Table",
                 entity: SIEGE_TABLE,
-                item_model: "minecraft:block/barrel",
+                item_model: SIEGE_TABLE_MODEL,
                 states: &states,
             },
             None,
@@ -618,6 +767,12 @@ fn on_actor(event: Event<'_>) -> bool {
                 event.actor.entity.discard();
                 return true;
             };
+            if event.phase == Phase::Loaded {
+                let _ = runtime
+                    .apis
+                    .named_actors
+                    .assign(event.actor.entity, data.registry_id());
+            }
             match data {
                 ActorData::Machine(mut machine) => {
                     if !machine.validate() {
@@ -1071,11 +1226,15 @@ fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if matches!(
         ctx.item,
         CATAPULT_ITEM | BALLISTA_ITEM | SMALL_HORSE_CART_ITEM
-    ) && let Some(mut eye) = player.view().map(|view| view.position)
+    ) && let Some(view) = player.view()
         && let Some(height) = player.eye_height()
     {
-        eye[1] += height;
-        hit = nearest_fluid(runtime, ctx.world, eye, hit).unwrap_or(hit);
+        let [x, y, z] = view.position;
+        hit = ctx
+            .world
+            .outline_with_fluids([x, y + height, z], hit)
+            .filter(|outline| outline.hit)
+            .map_or(hit, |outline| outline.location.0);
     }
     if !place_vehicle(runtime, ctx.world, player, ctx.item, &mut ctx.stack, hit) {
         return UseResult::Fail;
@@ -1098,38 +1257,7 @@ fn placement_position(block: Pos, local: [f32; 3]) -> Option<([f64; 3], [f64; 3]
     Some((hit, [hit[0], hit[1] + 1.0, hit[2]]))
 }
 
-fn nearest_fluid(
-    runtime: Runtime,
-    world: World<'_>,
-    from: [f64; 3],
-    to: [f64; 3],
-) -> Option<[f64; 3]> {
-    // Item use has a short, bounded reach; inspect only the swept cell box.
-    if !from.iter().chain(&to).all(|v| v.is_finite()) || squared_distance(from, to) > 64.0 {
-        return None;
-    }
-    let min: [i32; 3] = std::array::from_fn(|i| from[i].min(to[i]).floor() as i32);
-    let max: [i32; 3] = std::array::from_fn(|i| from[i].max(to[i]).floor() as i32);
-    let mut closest = squared_distance(from, to);
-    let mut hit = None;
-    for x in min[0]..=max[0] {
-        for y in min[1]..=max[1] {
-            for z in min[2]..=max[2] {
-                let Some(point) = runtime.apis.fluid.clip(world, Pos { x, y, z }, from, to) else {
-                    continue;
-                };
-                let distance = squared_distance(from, point);
-                if distance < closest {
-                    hit = Some(point);
-                    closest = distance;
-                }
-            }
-        }
-    }
-    hit
-}
-
-fn item_placement_hit(runtime: Runtime, world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
+fn item_placement_hit(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
     let view = player.view()?;
     let mut eye = view.position;
     eye[1] += player.eye_height()?;
@@ -1145,9 +1273,8 @@ fn item_placement_hit(runtime: Runtime, world: World<'_>, player: Entity<'_>) ->
         eye[1] - pitch.sin() * reach,
         eye[2] + yaw.cos() * pitch.cos() * reach,
     ];
-    let outline = world.outline(eye, end)?;
-    nearest_fluid(runtime, world, eye, outline.location.0)
-        .or_else(|| outline.hit.then_some(outline.location.0))
+    let outline = world.outline_with_fluids(eye, end)?;
+    outline.hit.then_some(outline.location.0)
 }
 
 fn place_vehicle(
@@ -1355,7 +1482,7 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         ctx.item,
         CATAPULT_ITEM | BALLISTA_ITEM | TRANSPORT_CART_ITEM | SMALL_HORSE_CART_ITEM
     ) && let Some(player) = ctx.player
-        && let Some(hit) = item_placement_hit(runtime, ctx.world, player)
+        && let Some(hit) = item_placement_hit(ctx.world, player)
         && place_vehicle(runtime, ctx.world, player, ctx.item, &mut ctx.stack, hit)
     {
         ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
@@ -2059,15 +2186,14 @@ fn tick_projectile(
     projectile: &mut Projectile,
 ) -> bool {
     if let Some(blast) = projectile.pending_blast {
-        let causing = runtime
-            .apis
-            .mobs
-            .by_uuid(world, &projectile.causing_owner());
-        if runtime
-            .apis
-            .effects
-            .mob_explosion(world, blast.center, blast.power, false, causing)
-        {
+        if runtime.apis.effects.queue_mob_explosion(
+            world,
+            actor.uuid,
+            blast.center,
+            blast.power,
+            false,
+            projectile.causing_owner(),
+        ) {
             actor.entity.discard();
             return false;
         }
@@ -3154,7 +3280,6 @@ fn inspect_operator_machine(
     actor: moddedmc_api::entities::Entity<'_>,
 ) -> Option<moddedmc_api::services::siege_operator::Machine> {
     use moddedmc_api::services::siege_operator as operator;
-    use physics::{BallistaPhase, CatapultPhase, Weapon};
     let runtime = RUNTIME.get()?;
     let bytes = runtime.apis.actors.data(actor)?;
     let ActorData::Machine(machine) = serde_json::from_slice(&bytes).ok()? else {
