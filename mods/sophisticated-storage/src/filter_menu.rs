@@ -7,10 +7,11 @@ use moddedmc_api::{
 };
 
 use crate::{
-    API, MENU, View,
+    API, MENU, View, compacting,
     double_chests::Container,
-    filters,
+    filters, hopper_menu, hopper_upgrades,
     inventory::{Compound, decode_stack},
+    limited::Direction,
     open_view,
     pages::{Page, control_stack},
     stack_upgrades,
@@ -32,40 +33,55 @@ const COMPONENTS: usize = 43;
 const DURABILITY: usize = 44;
 const TAG_MODE: usize = 16;
 const NEXT_TAG_PAGE: usize = 17;
-const PAGE_STRIDE: u64 = 256;
+const GUI: usize = 45;
+const PAGE_STRIDE: u64 = 1024;
 
 #[derive(Clone, Copy)]
 struct Editor {
     view: View,
     upgrade: u8,
     tag_page: u8,
+    compacting: bool,
+    hopper: bool,
 }
 
 impl Editor {
-    fn encode(self) -> [u8; View::CONTEXT_LEN + 2] {
-        let mut context = [0; View::CONTEXT_LEN + 2];
+    fn encode(self) -> [u8; View::CONTEXT_LEN + 3] {
+        let mut context = [0; View::CONTEXT_LEN + 3];
         context[..View::CONTEXT_LEN].copy_from_slice(&self.view.encode());
         context[View::CONTEXT_LEN] = self.upgrade;
         context[View::CONTEXT_LEN + 1] = self.tag_page;
+        context[View::CONTEXT_LEN + 2] = self.kind();
         context
     }
 
     fn decode(context: &[u8]) -> Option<Self> {
         let (view, tail) = context.split_at_checked(View::CONTEXT_LEN)?;
-        let &[upgrade, tag_page] = tail else {
+        let &[upgrade, tag_page, kind] = tail else {
             return None;
         };
         Some(Self {
             view: View::decode(view)?,
             upgrade,
             tag_page,
+            compacting: kind == 1,
+            hopper: kind == 2,
         })
+    }
+
+    fn kind(self) -> u8 {
+        u8::from(self.compacting) | (u8::from(self.hopper) << 1)
+    }
+
+    fn slots(self) -> usize {
+        SLOTS + if self.compacting { 9 } else { 0 }
     }
 
     fn inventory(self) -> u64 {
         MENU_FLAG
             | (self.view.menu_id() * PAGE_STRIDE
                 + (u64::from(self.tag_page) << 4)
+                + (u64::from(self.kind()) << 8)
                 + u64::from(self.upgrade))
     }
 
@@ -78,6 +94,7 @@ impl Editor {
             | (u64::from(self.upgrade) << 32)
             | (u64::from(self.tag_page) << 40)
             | ((slot as u64) << 48)
+            | (u64::from(self.kind()) << 56)
     }
 }
 
@@ -111,16 +128,37 @@ pub(crate) fn open_from_storage(
             view: container.view(page),
             upgrade: index as u8,
             tag_page: 0,
+            compacting: is_compacting(upgrades[index].as_ref()),
+            hopper: hopper(upgrades[index].as_ref()).is_some(),
         };
         Some(open(world, player, editor, &upgrades))
     };
     if open_editor() != Some(true) {
-        player.action_bar("Install a Filter Upgrade to configure its settings.");
+        player.action_bar("Install an upgrade with configurable settings.");
     }
 }
 
 fn capacity(stack: Option<&Compound>) -> Option<usize> {
-    filters::slot_count(filters::item_id(stack?)?)
+    hopper(stack)
+        .map(hopper_upgrades::Hopper::filter_slots)
+        .or_else(|| filters::slot_count(filters::item_id(stack?)?))
+}
+
+fn hopper(stack: Option<&Compound>) -> Option<hopper_upgrades::Hopper> {
+    hopper_upgrades::kind(filters::item_id(stack?)?)
+}
+
+fn direction(world: World<'_>, position: Pos) -> Option<Direction> {
+    let mut state = [moddedmc_api::content::UNLOADED_STATE];
+    world.read(&[position], &mut state).then_some(())?;
+    Direction::read(state[0])
+}
+
+fn is_compacting(stack: Option<&Compound>) -> bool {
+    stack
+        .and_then(filters::item_id)
+        .and_then(compacting::label)
+        .is_some()
 }
 
 fn load(
@@ -138,7 +176,11 @@ fn load(
     let inventory = container.inventory()?;
     let upgrades =
         stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
-    capacity(upgrades.get(usize::from(editor.upgrade))?.as_ref())?;
+    let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref();
+    if is_compacting(upgrade) != editor.compacting || hopper(upgrade).is_some() != editor.hopper {
+        return None;
+    }
+    capacity(upgrade)?;
     Some((container, inventory, upgrades))
 }
 
@@ -151,28 +193,35 @@ fn open(
     let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
         return false;
     };
-    let Some(stacks) = render(editor, upgrades) else {
+    let Some(stacks) = render(world, editor, upgrades) else {
         return false;
     };
     let upgrade = upgrades[usize::from(editor.upgrade)].as_ref();
     let count = capacity(upgrade).unwrap_or(0);
-    let title = if count > 9 {
-        "Advanced Filter Upgrade"
-    } else {
-        "Filter Upgrade"
-    };
+    let title = upgrade
+        .and_then(filters::item_id)
+        .and_then(compacting::label)
+        .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
+        .unwrap_or(if count > 9 {
+            "Advanced Filter Upgrade"
+        } else {
+            "Filter Upgrade"
+        });
     // Keeping slot actions fixed lets the host refresh the projection in place.
-    let controls = (0..SLOTS)
+    let controls = (0..editor.slots())
         .map(|slot| Control {
             slot: slot as u8,
             tag: editor.tag(slot),
         })
         .collect::<Vec<_>>();
     let context = editor.encode();
-    let access = [Access {
-        take: false,
-        insert: false,
-    }; SLOTS];
+    let access = vec![
+        Access {
+            take: false,
+            insert: false,
+        };
+        editor.slots()
+    ];
     let opened = api.menus.open(
         player,
         menu,
@@ -187,15 +236,20 @@ fn open(
         || Some(stacks),
     );
     if opened && let Ok(cursor) = inventory_menu::require_cursor() {
-        cursor.accept(player, menu, editor.inventory(), (1 << count) - 1);
+        let mask = hopper(upgrade).map_or((1 << count) - 1, hopper_menu::sampling_mask);
+        cursor.accept(player, menu, editor.inventory(), mask);
     }
     opened
 }
 
-fn render(editor: Editor, upgrades: &[Option<Compound>]) -> Option<Vec<Option<Vec<u8>>>> {
+fn render(
+    world: World<'_>,
+    editor: Editor,
+    upgrades: &[Option<Compound>],
+) -> Option<Vec<Option<Vec<u8>>>> {
     let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref()?;
     let count = capacity(Some(upgrade))?;
-    let mut stacks = vec![None; SLOTS];
+    let mut stacks = vec![None; editor.slots()];
     let defaults = Compound::new();
     let settings = filters::settings(upgrade).unwrap_or(&defaults);
     let samples = filters::compound(settings, "filter_items");
@@ -220,6 +274,15 @@ fn render(editor: Editor, upgrades: &[Option<Compound>]) -> Option<Vec<Option<Ve
         button(PREVIOUS_FILTER, "minecraft:arrow", "Previous Filter")?;
         button(NEXT_FILTER, "minecraft:arrow", "Next Filter")?;
     }
+    if let Some(hopper) = hopper(Some(upgrade)) {
+        hopper_menu::render(
+            settings,
+            hopper,
+            direction(world, editor.view.position)?,
+            &mut stacks,
+        )?;
+        return Some(stacks);
+    }
     let (mode_item, mode_text) = if filters::flag(settings, "filter_by_storage") {
         ("minecraft:chest", "Filter by Storage")
     } else if filters::flag(settings, "is_allow_list") {
@@ -228,13 +291,34 @@ fn render(editor: Editor, upgrades: &[Option<Compound>]) -> Option<Vec<Option<Ve
         ("minecraft:red_dye", "Block List")
     };
     button(MODE, mode_item, mode_text)?;
-    let direction = filters::string(settings, "direction", "both");
-    let direction_text = match direction {
-        "input" => "Input Only",
-        "output" => "Output Only",
-        _ => "Input and Output",
-    };
-    button(DIRECTION, "minecraft:hopper", direction_text)?;
+    if editor.compacting {
+        button(
+            DIRECTION,
+            "minecraft:iron_block",
+            if filters::flag(settings, compacting::COMPACT_NON_UNCRAFTABLE) {
+                "Compact Anything"
+            } else {
+                "Only Reversible Recipes"
+            },
+        )?;
+        button(
+            GUI,
+            "minecraft:chest",
+            if filters::flag(settings, compacting::WORK_IN_GUI) {
+                "Compact During Inventory Clicks"
+            } else {
+                "Compact During Automation"
+            },
+        )?;
+    } else {
+        let direction = filters::string(settings, "direction", "both");
+        let direction_text = match direction {
+            "input" => "Input Only",
+            "output" => "Output Only",
+            _ => "Input and Output",
+        };
+        button(DIRECTION, "minecraft:hopper", direction_text)?;
+    }
     let enabled = settings.get("enabled") != Some(&Value::Byte(0));
     button(
         ENABLED,
@@ -361,6 +445,8 @@ pub(crate) fn action(
         view,
         upgrade: (tag >> 32) as u8,
         tag_page: (tag >> 40) as u8,
+        compacting: tag >> 56 == 1,
+        hopper: tag >> 56 == 2,
     };
     let slot = usize::from((tag >> 48) as u8);
     if editor.inventory() != inventory || !editor.view.reachable(player) {
@@ -388,10 +474,12 @@ pub(crate) fn action(
                 .find(|&index| capacity(upgrades[index].as_ref()).is_some())?;
             editor.upgrade = next as u8;
             editor.tag_page = 0;
+            editor.compacting = is_compacting(upgrades[next].as_ref());
+            editor.hopper = hopper(upgrades[next].as_ref()).is_some();
             open(world, player, editor, &upgrades);
             return Some(());
         }
-        NEXT_TAG_PAGE => {
+        NEXT_TAG_PAGE if !editor.hopper => {
             let settings = filters::settings(upgrades[usize::from(editor.upgrade)].as_ref()?)?;
             let pages = candidate_tags(settings).len().div_ceil(TAGS_PER_PAGE);
             if pages > 1 {
@@ -404,19 +492,37 @@ pub(crate) fn action(
     }
     let upgrade = upgrades.get_mut(usize::from(editor.upgrade))?.as_mut()?;
     let count = capacity(Some(upgrade))?;
+    let hopper = hopper(Some(upgrade));
     let settings = filters::settings_mut(upgrade)?;
-    change(settings, slot, count, &cursor, editor.tag_page)?;
-    let projection = render(editor, &upgrades)?;
+    if let Some(hopper) = hopper {
+        hopper_menu::change(
+            settings,
+            hopper,
+            direction(world, editor.view.position)?,
+            slot,
+            &cursor,
+        )?;
+    } else {
+        change(settings, slot, count, &cursor, editor)?;
+    }
+    let projection = render(world, editor, &upgrades)?;
     stack_upgrades::write_slots(loaded.entity_data_mut(), upgrades);
-    let access = [Access {
-        take: false,
-        insert: false,
-    }; SLOTS];
+    let access = vec![
+        Access {
+            take: false,
+            insert: false,
+        };
+        editor.slots()
+    ];
     api.menus
         .mutate(world, menu, inventory, &access, &projection, || {
             container.commit(world, loaded)
         })
-        .then_some(())
+        .then_some(())?;
+    if hopper.is_some() {
+        hopper_upgrades::changed(world, container.position);
+    }
+    Some(())
 }
 
 fn change(
@@ -424,7 +530,7 @@ fn change(
     slot: usize,
     count: usize,
     cursor: &[u8],
-    tag_page: u8,
+    editor: Editor,
 ) -> Option<()> {
     let value = |data: bool| Value::Byte(i8::from(data));
     let enabled = settings.get("enabled") != Some(&Value::Byte(0));
@@ -446,10 +552,27 @@ fn change(
         MODE => {
             let storage = filters::flag(settings, "filter_by_storage");
             let allow = filters::flag(settings, "is_allow_list");
-            settings.insert("filter_by_storage".into(), value(!allow && !storage));
-            settings.insert("is_allow_list".into(), value(storage));
+            settings.insert(
+                "filter_by_storage".into(),
+                value(!editor.compacting && !allow && !storage),
+            );
+            settings.insert(
+                "is_allow_list".into(),
+                value(if editor.compacting { !allow } else { storage }),
+            );
             return Some(());
         }
+        DIRECTION if editor.compacting => (
+            compacting::COMPACT_NON_UNCRAFTABLE,
+            value(!filters::flag(
+                settings,
+                compacting::COMPACT_NON_UNCRAFTABLE,
+            )),
+        ),
+        GUI if editor.compacting => (
+            compacting::WORK_IN_GUI,
+            value(!filters::flag(settings, compacting::WORK_IN_GUI)),
+        ),
         DIRECTION => (
             "direction",
             Value::String(
@@ -484,7 +607,7 @@ fn change(
         TAG_MODE if count > 9 && primary == "tags" => ("match_any_tag", value(all_tags)),
         s if (FIRST_TAG..RETURN).contains(&s) && count > 9 && primary == "tags" => {
             let tags = candidate_tags(settings);
-            let tag = tags.get(usize::from(tag_page) * TAGS_PER_PAGE + s - FIRST_TAG)?;
+            let tag = tags.get(usize::from(editor.tag_page) * TAGS_PER_PAGE + s - FIRST_TAG)?;
             let mut selected = filters::tag_keys(settings).to_vec();
             let key = Value::String(tag.clone());
             if let Some(index) = selected.iter().position(|value| value == &key) {

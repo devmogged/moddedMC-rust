@@ -3563,6 +3563,18 @@ generation random stream. Callbacks are synchronous and may run concurrently.
 The engine reconstructs procedural pieces from the seed and generator when
 needed. SDK: `worldgen_procedural_structures::require()`.
 
+### Create ladders (`create:ladders` v1)
+
+Tag add-on metal ladder blocks `create:metal_ladders`. Forward normal item use
+on those blocks to `Ladders::use_block`. The add-on's placement callback reads
+`assisted_state` for the target position and returns the selected state during
+the synchronous placement call. Create handles the item debit, the saved
+waterlogging state, and wrench use for all tagged ladders.
+
+Registered ladder-shaped blocks in `moddedmc:floating_ladders` can be placed
+and remain in the world without a backing block. They retain the standard
+ladder collision plane and waterlogging.
+
 ### Create standard tracks (`create:tracks` v1)
 
 The Create add-on service registers one standard-gauge track's block, item and
