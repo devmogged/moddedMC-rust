@@ -1877,6 +1877,11 @@ impl Pack {
                 }
             }
         }
+        for namespace in display_asset_namespaces() {
+            if !namespaces.contains(namespace.as_str()) {
+                self.display_parts(&namespace)?;
+            }
+        }
         let catalog = encode_creative_catalog(&entries)?;
         if let Some(catalog) = catalog {
             self.files.insert(CREATIVE_CATALOG.to_owned(), catalog);
@@ -3732,6 +3737,20 @@ pub fn opaque_connected_textures(namespace: &str) -> BTreeMap<String, String> {
     let prefix = format!("{namespace}:block/");
     bindings.retain(|_, sprite| sprite.starts_with(&prefix) && valid_model(sprite));
     bindings
+}
+
+// Add-ons can provide display parts without adding a block or item of their own.
+fn display_asset_namespaces() -> BTreeSet<String> {
+    ASSET_ROOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .flat_map(|root| fs::read_dir(root.join("assets")).into_iter().flatten())
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().join("moddedmc/display_parts.json").is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|namespace| valid_model(&format!("{namespace}:display")))
+        .collect()
 }
 
 fn shipped_asset(path: &str) -> Option<PathBuf> {
