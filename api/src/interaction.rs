@@ -442,6 +442,8 @@ pub enum InteractionExtension {
     ExplosionResistance,
     RecipePermission,
     RecipeDropped,
+    HeldBlockUse,
+    HeldBlockUseTicks,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -1348,6 +1350,37 @@ unsafe extern "C" fn use_block(
 }
 
 impl UseBlock<'_> {
+    /// Elapsed, one-based ticks on a host-driven held-use callback.
+    /// None for a direct click or on an older host.
+    pub fn held_block_use_ticks(&self) -> Option<u32> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            held_block_use_ticks
+        ))?;
+        // SAFETY: the field is size checked and the stack is callback scoped.
+        let ticks = unsafe { ((&raw const (*api).held_block_use_ticks).read())(self.stack.raw) };
+        (ticks != 0).then_some(ticks)
+    }
+
+    /// Begin the item's native held-use animation and repeat this block's use callback
+    /// while the same hand remains active and the player still targets the block.
+    pub fn start_held_block_use(&self) -> bool {
+        if !self.with_item
+            || self.api.size
+                < std::mem::offset_of!(abi::InteractionV1, start_held_block_use)
+                    + size_of::<usize>()
+        {
+            return false;
+        }
+        // SAFETY: the extension is size checked and both references are callback scoped.
+        unsafe {
+            ((&raw const (*self.api.ptr).start_held_block_use).read())(
+                self.raw_player,
+                self.stack.raw,
+            )
+        }
+    }
+
     /// Atomically exchange the actual held stack and the clicked custom block entity.
     /// Both complete preimages must match and both replacements must change.
     /// Empty stack bytes mean an empty hand. The mod owns item accounting in entity NBT.
@@ -1911,6 +1944,14 @@ impl Interaction {
             InteractionExtension::ItemUseControl => (
                 std::mem::offset_of!(abi::InteractionV1, on_item_use_control),
                 "moddedmc:interaction.item_use_control",
+            ),
+            InteractionExtension::HeldBlockUse => (
+                std::mem::offset_of!(abi::InteractionV1, start_held_block_use),
+                "moddedmc:interaction.start_held_block_use",
+            ),
+            InteractionExtension::HeldBlockUseTicks => (
+                std::mem::offset_of!(abi::InteractionV1, held_block_use_ticks),
+                "moddedmc:interaction.held_block_use_ticks",
             ),
             InteractionExtension::ExplosionBlocks => (
                 std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),

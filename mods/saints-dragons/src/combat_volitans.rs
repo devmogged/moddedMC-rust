@@ -445,40 +445,16 @@ struct FlightVisuals {
     yaw: Option<f32>,
     bank_yaw: f64,
     bank: f64,
-    roll: BarrelRoll,
+    roll: crate::rider_flight::Roll,
 }
 
-#[derive(Default)]
-struct BarrelRoll {
-    accumulated: f64,
-    smoothed: f64,
-}
-
-impl BarrelRoll {
-    fn tick(&mut self, upright: bool, landing: bool, allowed: bool, ease: bool, input: [f64; 3]) {
-        if upright {
-            *self = Self::default();
-            return;
-        }
-        let strafe = input[0] * 0.45;
-        let forward = input[2] * 0.9;
-        let active = allowed && forward > 0.1 && strafe.abs() > 0.1;
-        if active {
-            self.accumulated += strafe * 0.275;
-        }
-        if landing {
-            self.accumulated = 0.0;
-        } else if !active && ease && strafe.abs() <= 0.05 {
-            let normalize = |v: f64| {
-                (v + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
-            };
-            self.accumulated = normalize(self.accumulated) * 0.88;
-            self.smoothed = normalize(self.smoothed);
-            if self.accumulated.abs() < 0.005 {
-                self.accumulated = 0.0;
-            }
-        }
-        self.smoothed += (self.accumulated - self.smoothed) * 0.04;
+fn barrel_roll_delta(allowed: bool, input: [f64; 3]) -> f64 {
+    // DragonRideInputHandler sends the raw strafe and forward axes; the
+    // ridden movement controller's 0.45/0.9 scaling is not used for rolls.
+    if allowed && input[2] > 0.1 && input[0].abs() > 0.1 {
+        input[0] * 0.275
+    } else {
+        0.0
     }
 }
 
@@ -656,16 +632,20 @@ pub(crate) fn visual_angles(
             .action
             .as_ref()
             .is_some_and(|a| a.kind == Attack::Burrow);
-        rt.flight_visuals.roll.tick(
+        let input = passenger.map_or([0.0; 3], |(_, input, _)| input);
+        rt.flight_visuals.roll.advance(
             passenger.is_none() || view.on_ground || wet,
             landing,
-            flying
-                && !locked
-                && !burrowing
-                && !rt.rider.dash_active(tick_count())
-                && crate::config::gameplay("barrelRollEnabled"),
-            flying && !locked && !wet,
-            passenger.map_or([0.0; 3], |(_, input, _)| input),
+            barrel_roll_delta(
+                flying
+                    && !locked
+                    && !burrowing
+                    && !rt.rider.dash_active(tick_count())
+                    && crate::config::gameplay("barrelRollEnabled"),
+                input,
+            ),
+            flying && !locked && !wet && input[0].abs() <= 0.05,
+            None, // Volitans uses isLanding for both flags; landing wins.
         );
         (
             rt.flight_visuals.pitch,
@@ -677,17 +657,19 @@ pub(crate) fn visual_angles(
 
 #[test]
 fn volitans_barrel_roll_respects_locks_and_landing() {
-    let mut roll = BarrelRoll::default();
+    let mut roll = crate::rider_flight::Roll::default();
     let input = [1.0, 0.0, 1.0];
-    roll.tick(false, false, false, false, input);
+    roll.advance(false, false, barrel_roll_delta(false, input), false, None);
     assert_eq!(roll.accumulated, 0.0);
-    roll.tick(false, false, true, true, input);
-    assert!((roll.accumulated - 0.45 * 0.275).abs() < 1e-9);
+    roll.advance(false, false, barrel_roll_delta(true, input), false, None);
+    assert!((roll.accumulated - 0.275).abs() < 1e-9);
+    assert_eq!(barrel_roll_delta(true, [-0.2, 0.0, 0.2]), -0.2 * 0.275);
+    assert_eq!(barrel_roll_delta(true, [0.1, 0.0, 1.0]), 0.0);
     let previous = roll.smoothed;
-    roll.tick(false, true, false, false, input);
+    roll.advance(false, true, 0.0, false, None);
     assert_eq!(roll.accumulated, 0.0);
     assert!((roll.smoothed - previous * 0.96).abs() < 1e-9);
-    roll.tick(true, false, true, true, input);
+    roll.advance(true, false, barrel_roll_delta(true, input), true, None);
     assert_eq!(roll.smoothed, 0.0);
 }
 
@@ -1130,7 +1112,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
             if let Some(id) = attacker
                 && entities.with_entity(world, id, |e| enemy(world, mob, e)) == Some(true)
             {
-                ai.set_target(world, mob, Some(id));
+                crate::senses::set_combat_target(ai, world, mob, Some(id));
             }
             true
         } else {
@@ -1279,7 +1261,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if !eligible(mob) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         return false;
     }
     let valid = |id| {
@@ -1294,16 +1276,16 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }) && valid(hurt.0)
         && with_runtime(mob, |s| s.owner_hurt.replace(hurt) != Some(hurt))
     {
-        ai.set_target(world, mob, Some(hurt.0));
+        crate::senses::set_combat_target(ai, world, mob, Some(hurt.0));
         return false;
     }
     if let Some(id) = crate::senses::owner_attack(world, mob, valid) {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
         return false;
     }
     if let Some(threat) = crate::family::defend(world, mob) {
         if let Some(id) = threat.filter(|id| valid(*id)) {
-            ai.set_target(world, mob, Some(id));
+            crate::senses::set_combat_target(ai, world, mob, Some(id));
         }
         return false;
     }
@@ -1311,13 +1293,13 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && valid(hurt.0)
         && with_runtime(mob, |s| s.last_hurt.replace(hurt) != Some(hurt))
     {
-        ai.set_target(world, mob, Some(hurt.0));
+        crate::senses::set_combat_target(ai, world, mob, Some(hurt.0));
         return false;
     }
     if ai.target(mob).is_some_and(valid) {
         return false;
     }
-    ai.set_target(world, mob, None);
+    crate::senses::set_combat_target(ai, world, mob, None);
     if !(tick_count() + mob.id() as u64).is_multiple_of(10) {
         return false;
     }
@@ -1352,7 +1334,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     if let Some((id, _)) = best {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
     }
     false
 }
@@ -3757,7 +3739,7 @@ pub fn ride(
         mobs.set_no_gravity(mob, rt.rider.movement.aerial() || ultimate);
     }
     if let Some(ai) = MOB_AI.get() {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     with_runtime(mob, |s| *s = rt);
 }

@@ -1,7 +1,9 @@
 //! Lootr per-player inventory storage.
 mod admin;
+mod brush;
 pub mod journal;
 mod lifecycle;
+mod native_containers;
 mod notifications;
 mod pot;
 mod progression;
@@ -17,6 +19,7 @@ use moddedmc_api::{
     container_conversion::{self, Candidate, Conversion, Decision},
     container_loot::{self, ContainerLoot},
     content::{self, Content, EntitySnapshot, World, WorldExtension},
+    effects::{self, Effects},
     entities::{self, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerBlockAction,
@@ -35,12 +38,15 @@ use std::sync::{LazyLock, Mutex, OnceLock};
 #[derive(Clone, Copy)]
 struct Interfaces {
     conversion: Conversion,
+    private_containers: moddedmc_api::private_container::PrivateContainers,
     archive_drops: moddedmc_api::block_output::ArchiveDrops,
     content: Content,
+    effects: Effects,
     physics: moddedmc_api::block_physics::BlockPhysics,
     interaction: Interaction,
     menus: Validated,
     admin_menus: inventory_menu::Managed,
+    entities: entities::Entities,
     mobs: Mobs,
     saved: SavedData,
     loot: ContainerLoot,
@@ -108,25 +114,36 @@ impl Mod for Lootr {
         moddedmc_api::block_physics::require()?.require_state_predicates()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HeldBlockUse)?;
+        interaction.require_extension(InteractionExtension::HeldBlockUseTicks)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
-        entities::require()?.require_extension(EntitiesExtension::Player)?;
+        let entities = entities::require()?;
+        entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::GlobalLookup)?;
+        entities.require_extension(EntitiesExtension::Projectiles)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::CriterionTriggers)?;
         mobs.require_extension(MobsExtension::CustomStatistics)?;
         mobs.require_extension(MobsExtension::AdvancementCompletion)?;
+        mobs.require_extension(MobsExtension::ProjectileImpacts)?;
+        let effects = effects::require()?;
+        effects.require_particle_options()?;
         // Require the joint archive/player/cursor checkpoint, including the
         // authoritative pre-click image. No archive-only fallback is safe.
         inventory_menu::require_durable_checkpoint()?;
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?.require_extended()?,
+            private_containers: moddedmc_api::private_container::require()?,
             archive_drops: moddedmc_api::block_output::require_archive_drops()?,
             content,
+            effects,
             physics: moddedmc_api::block_physics::require()?,
             interaction,
             menus: inventory_menu::require_validity()?,
             admin_menus: inventory_menu::require_managed()?,
+            entities,
             mobs,
             saved: saved_data::require()?,
             loot: container_loot::require()?,
@@ -287,9 +304,13 @@ impl Mod for Lootr {
         api.interaction.on_use_block(registry, used)?;
         api.interaction
             .on_block_attack_start(registry, pot::attacked)?;
+        api.mobs
+            .on_projectile_impact(registry, pot::projectile_hit)?;
         api.interaction
             .on_player_block_permission(registry, block_permission)?;
         api.conversion.register(registry, convert)?;
+        api.private_containers
+            .register(registry, native_containers::event)?;
         POLICY
             .set(policy)
             .map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -731,7 +752,7 @@ fn begin_manual_timer(
     chest: &ChestData,
     decay: bool,
 ) -> Option<i64> {
-    if container_kind(runtime.api.content, world, pos)?.pot() {
+    if container_kind(runtime.api.content, world, pos)?.single_slot() {
         return None;
     }
     let now = clock(world)?;
@@ -888,7 +909,7 @@ fn probe_loaded(
     let pos = moddedmc_api::Pos { x, y, z };
     // Do not assign IDs, initialize shards, or roll loot merely by loading a block.
     let snapshot = world.entity_snapshot(pos)?;
-    if variants::kind(runtime.api.content, snapshot.state)?.pot() {
+    if variants::kind(runtime.api.content, snapshot.state)?.single_slot() {
         return None;
     }
     let chest: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
@@ -1306,6 +1327,9 @@ fn within_reach(player: &Player<'_>, site: &state::Site) -> bool {
 }
 
 fn valid(view: Validity<'_>) -> bool {
+    if let Ok(context) = fastnbt::from_bytes::<native_containers::View>(view.context) {
+        return native_containers::valid(view, &context);
+    }
     let Ok(context) = fastnbt::from_bytes::<ViewContext>(view.context) else {
         trace("validity context decode failed");
         return false;
@@ -1399,6 +1423,10 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     };
     if variants::is_trophy(runtime.api.content, context.state) {
         return BlockUseResult::Pass;
+    }
+    if variants::kind(runtime.api.content, context.state).is_some_and(variants::Variant::brushable)
+    {
+        return brush::used(runtime, context);
     }
     if variants::kind(runtime.api.content, context.state).is_some_and(variants::Variant::pot) {
         return pot::used(runtime, context);
@@ -1785,7 +1813,13 @@ fn changed_owner(
     let Some(record) = shard.archive.get_mut(id, owner) else {
         return;
     };
-    if !site_matches(change.world, record) {
+    if let Some(native) = &record.native {
+        if expected.is_some()
+            || !native_containers::valid_change(runtime, change.world, change.player_uuid, native)
+        {
+            return;
+        }
+    } else if !site_matches(change.world, record) {
         return;
     }
     // Refuse a transaction that would discard displaced items.
