@@ -224,6 +224,7 @@ pub fn settle_withdrawal(
         debit.state,
         debit.face,
         debit.slot,
+        false,
     ) else {
         return false;
     };

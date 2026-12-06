@@ -4585,6 +4585,12 @@ callback to inspect or settle through an archive transaction.
 
 See the [companion protocol](COMPANION.md#managed-inventory-presentation-version-1).
 
+## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
+
+Require `containers::require_native_container_withdraw()` and call `withdraw` from a deferred menu action after screen locks have been released. The source must be loaded, match the supplied state and complete saved stack, and allow extraction from the given face. The host resolves double chests in native slot order.
+
+The host delivers the debit with its original components to the exact open registered stock menu cursor or to the player's inventory with durable overflow. It rejects unsupported inventories, stale menus or cursor preimages, credits beyond the cursor stack limit, and players with saving disabled. The source, player and any overflow share one journal decision. A false return means the debit was rejected before commitment.
+
 ## Inventory menus (`moddedmc:inventory_menu` v1)
 
 Use `inventory_menu::require()` at startup and `Menus::register` to register

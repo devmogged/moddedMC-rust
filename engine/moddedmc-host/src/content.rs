@@ -5226,7 +5226,7 @@ pub fn register(
     owner: usize,
     definitions: Vec<Registration>,
     items: Vec<ItemRegistration>,
-    hooks: Hooks,
+    hooks: &Hooks,
 ) {
     let mut pending = lock(&PENDING);
     if let Some(policy) = hooks.piston_block_entity_policy {
@@ -10856,7 +10856,6 @@ mod tests {
             name: "test:live_output".into(),
             display_name: "Live output".into(),
             entity: None,
-            experience: None,
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
@@ -11059,7 +11058,6 @@ mod tests {
             name: "test:sided_output".into(),
             display_name: "Sided output".into(),
             entity: None,
-            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
@@ -11688,11 +11686,10 @@ mod tests {
             stack: Str,
             out: Sink,
         ) -> bool {
-            // SAFETY: all buffers are owned by the caller for this synchronous test.
-            unsafe {
-                (out.put)(out.ctx, 0, stack);
-                (out.put)(out.ctx, 1, entity)
-            };
+            for (key, value) in [(0, stack), (1, entity)] {
+                // SAFETY: all buffers are owned by the caller for this synchronous test.
+                unsafe { (out.put)(out.ctx, key, value) };
+            }
             true
         }
         let original = ItemStack::new(1, &Item::BARREL);
