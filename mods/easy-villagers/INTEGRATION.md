@@ -45,6 +45,20 @@
    the served resource pack, and the host regression
    `namespace_assets_include_sound_volume_catalog_without_custom_sounds`.
 
+### Built packages and local checks
+
+Source `165ee6436`, Pumpkin `1ecc24f85`, Easy Villagers release
+`1.1.49+26.3`. Clippy with all targets, all features and warnings denied,
+96 mod tests, 137 companion tests, formatting and the ABI index check
+passed. Both packages contain seven recipes and the source sound volume
+catalog. The optional package contains six textures that match the release
+JAR byte for byte and the port's screen catalog.
+
+| Windows package | SHA-256 |
+| --- | --- |
+| Default | `1064af2ea589cb73ab1519d2fb9457b66904225d472c39f4dcea9bddc5b21a44` |
+| Original screen art | `a07a0047e07665b65c9bcc018470e360ba417d718e2ef21f91a361b082ecea5f` |
+
 ### Original screen pack
 
 Use the Easy Villagers **1.1.49+26.3 NeoForge release JAR** with
