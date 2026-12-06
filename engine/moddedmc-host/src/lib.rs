@@ -328,6 +328,7 @@ pub fn attach(server: &Arc<Server>) {
         content::protected_cell,
         content::protected_break,
     );
+    let _ = pumpkin_core::world::install_protected_break_context(content::protected_break_context);
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
     interaction::attach_pre_mine(server);

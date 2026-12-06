@@ -1,7 +1,7 @@
 //! Crash-durable custom cell transitions with a native item output.
 use crate::{
-    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
-    saved_data::Key,
+    InterfacePrefix, InterfaceUnavailable, Player, Pos, RegistrationError, Registry, abi,
+    content::World, saved_data::Key,
 };
 use std::sync::OnceLock;
 
@@ -22,6 +22,39 @@ unsafe extern "C" fn protected_break(raw: abi::WorldRef, pos: Pos, state: u32) -
         World::borrowed(raw)
             .zip(BREAK.get())
             .is_some_and(|(world, callback)| callback(world, pos, state))
+    })
+}
+
+pub struct BreakContext<'a> {
+    pub world: World<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub player: Option<Player<'a>>,
+    pub drop_items: bool,
+}
+
+pub type BreakWithContext = fn(BreakContext<'_>) -> bool;
+static BREAK_CONTEXT: OnceLock<BreakWithContext> = OnceLock::new();
+
+unsafe extern "C" fn protected_break_with_context(
+    raw: abi::WorldRef,
+    position: Pos,
+    state: u32,
+    player: abi::PlayerRef,
+    drop_items: bool,
+) -> bool {
+    crate::guard("protected block break", false, || {
+        World::borrowed(raw)
+            .zip(BREAK_CONTEXT.get())
+            .is_some_and(|(world, handler)| {
+                handler(BreakContext {
+                    world,
+                    position,
+                    state,
+                    player: Player::new(player),
+                    drop_items,
+                })
+            })
     })
 }
 
@@ -189,6 +222,25 @@ impl BlockOutputs {
             ((&raw const (*table).base.protect).read())(reg.reg, protected_break)
         })
     }
+    /// Register journal-only protection with the optional breaker and drop policy.
+    pub fn protect_with_context(
+        self,
+        reg: &mut Registry<'_>,
+        callback: BreakWithContext,
+    ) -> Result<(), RegistrationError> {
+        if self.0.size < size_of::<abi::BlockOutputV1BreakContext>() {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        BREAK_CONTEXT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        let table = self.0.ptr.cast::<abi::BlockOutputV1BreakContext>();
+        // SAFETY: checked table and live registration for this call.
+        RegistrationError::from_code(unsafe {
+            ((*table).protect_with_context)(reg.reg, protected_break_with_context)
+        })
+    }
+
     /// Move ownership to one persistent item entity at the cell. On success,
     /// publication may be deferred until the next tick or server recovery.
     /// Call outside native block mutation locks. The mod owns item accounting.

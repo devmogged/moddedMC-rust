@@ -3807,3 +3807,10 @@ one-to-one mob conversion. The engine calls it after native conversion setup
 and before the new mob is published. The two entity handles and saved stack
 are borrowed synchronously. `inherit_max_health` copies one named permanent
 modifier and preserves the health fraction if the outcome has no such modifier.
+
+
+The appended `BlockOutputV1BreakContext::protect_with_context` registration
+adds the acting player when present and the native item-drop policy. It runs
+before a protected cell changes and outside the ordinary mutation gate. The
+callback must complete the exact journaled replacement before returning true.
+Older protection callbacks still receive their original arguments.

@@ -5285,6 +5285,16 @@ pub struct BlockOutputV1BreakDrops {
         unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const Str, usize) -> bool,
 }
 
+pub type ProtectedBreakContextFn =
+    unsafe extern "C" fn(WorldRef, Pos, u32, PlayerRef, bool) -> bool;
+
+#[repr(C)]
+pub struct BlockOutputV1BreakContext {
+    pub base: BlockOutputV1BreakDrops,
+    /// Reserve custom cells with the optional acting player and native drops policy.
+    pub protect_with_context: unsafe extern "C" fn(Reg, ProtectedBreakContextFn) -> i32,
+}
+
 #[test]
 fn block_output_protected_layout() {
     assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
@@ -5296,6 +5306,10 @@ fn block_output_protected_layout() {
     assert_eq!(
         std::mem::offset_of!(BlockOutputV1BreakDrops, break_drops),
         size_of::<BlockOutputV1Protected>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1BreakContext, protect_with_context),
+        size_of::<BlockOutputV1BreakDrops>()
     );
 }
 
