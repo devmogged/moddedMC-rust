@@ -1,0 +1,38 @@
+# Chains attach only along their axis, including from an ordinary center block.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 131 151 130
+cmd fill 128 147 128 142 154 135 minecraft:air
+cmd setblock 130 150 130 minecraft:sticky_piston[facing=east]
+cmd setblock 131 150 130 minecraft:stone
+cmd setblock 131 149 130 minecraft:iron_chain[axis=y]
+cmd setblock 131 148 130 minecraft:cobblestone
+cmd setblock 131 151 130 minecraft:iron_chain[axis=x]
+cmd setblock 129 150 130 minecraft:redstone_block
+await-cmd 10 ^Test passed$ && execute if block 130 150 130 minecraft:sticky_piston[extended=true,facing=east] if block 132 150 130 minecraft:stone if block 132 149 130 minecraft:iron_chain[axis=y] if block 132 148 130 minecraft:cobblestone if block 131 151 130 minecraft:iron_chain[axis=x] if block 131 149 130 minecraft:air if block 131 148 130 minecraft:air
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 132 149 130 minecraft:iron_chain[axis=y] if block 132 148 130 minecraft:cobblestone
+cmd setblock 129 150 130 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 130 150 130 minecraft:sticky_piston[extended=false,facing=east] if block 131 150 130 minecraft:stone if block 131 149 130 minecraft:iron_chain[axis=y] if block 131 148 130 minecraft:cobblestone if block 132 149 130 minecraft:air if block 132 148 130 minecraft:air
+
+# A chain directly behind the sticky pull drags a second ordinary block.
+cmd setblock 130 150 134 minecraft:sticky_piston[facing=east]
+cmd setblock 129 150 134 minecraft:redstone_block
+await-cmd 10 ^Test passed$ && execute if block 131 150 134 minecraft:piston_head[facing=east]
+cmd setblock 132 150 134 minecraft:stone
+cmd setblock 133 150 134 minecraft:iron_chain[axis=x]
+cmd setblock 134 150 134 minecraft:cobblestone
+cmd setblock 129 150 134 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 131 150 134 minecraft:stone if block 132 150 134 minecraft:iron_chain[axis=x] if block 133 150 134 minecraft:cobblestone if block 134 150 134 minecraft:air
+
+# The ordinary input and twelve attached chains exceed the native push limit.
+cmd setblock 130 150 133 minecraft:piston[facing=east]
+cmd setblock 131 150 133 minecraft:stone
+cmd fill 131 138 133 131 149 133 minecraft:iron_chain[axis=y]
+cmd setblock 129 150 133 minecraft:redstone_block
+wait 0.4
+await-cmd 5 ^Test passed$ && execute if block 130 150 133 minecraft:piston[facing=east,extended=false] if block 131 150 133 minecraft:stone if block 131 138 133 minecraft:iron_chain[axis=y] if block 132 150 133 minecraft:air
+stop

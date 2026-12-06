@@ -12,6 +12,7 @@ mod back_key;
 mod bamboo_mats;
 mod bookshelves;
 mod celebratory_lamps;
+mod chains_connect_blocks;
 mod compressed_properties;
 mod double_doors;
 mod endermosh;
@@ -323,6 +324,28 @@ const STONE_BRICK_LAMP: BlockSpec = BlockSpec {
     ..STONE_LAMP
 };
 
+fn module_enabled(file: &str) -> bool {
+    use std::{fs, io::ErrorKind};
+
+    let path = moddedmc_api::data_dir().join(file);
+    match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|config| config.get("enabled")?.as_bool())
+            .unwrap_or_else(|| {
+                moddedmc_api::error(&format!("quark: invalid {file}; using release default"));
+                true
+            }),
+        Err(err) if err.kind() == ErrorKind::NotFound => true,
+        Err(err) => {
+            moddedmc_api::error(&format!(
+                "quark: cannot read {file}: {err}; using release default"
+            ));
+            true
+        }
+    }
+}
+
 struct Quark;
 
 impl Mod for Quark {
@@ -352,6 +375,7 @@ impl Mod for Quark {
         auto_walk::require()?;
         double_doors::require(content)?;
         pistons_move_tile_entities::require(physics)?;
+        chains_connect_blocks::require(physics)?;
         gold_bars::require()?;
         vertical_slabs::require()?;
         leaf_carpets::require(content, physics)?;
@@ -421,6 +445,7 @@ impl Mod for Quark {
         auto_walk::register(registry)?;
         double_doors::register(registry)?;
         pistons_move_tile_entities::register(physics, registry)?;
+        chains_connect_blocks::register(physics, registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }

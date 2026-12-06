@@ -1,33 +1,15 @@
-use std::{fs, io::ErrorKind, sync::OnceLock};
+use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, block_physics::BlockPhysics,
 };
 
-use crate::CONTENT;
+use crate::{CONTENT, module_enabled};
 
 static ENABLED: OnceLock<bool> = OnceLock::new();
 
 pub fn require(physics: BlockPhysics) -> Result<(), InterfaceUnavailable> {
-    let path = moddedmc_api::data_dir().join("pistons-move-tile-entities.json");
-    let enabled = match fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
-            .ok()
-            .and_then(|config| config.get("enabled")?.as_bool())
-            .unwrap_or_else(|| {
-                moddedmc_api::error(
-                    "quark: invalid pistons-move-tile-entities.json; using release default",
-                );
-                true
-            }),
-        Err(err) if err.kind() == ErrorKind::NotFound => true,
-        Err(err) => {
-            moddedmc_api::error(&format!(
-                "quark: cannot read pistons-move-tile-entities.json: {err}; using release default"
-            ));
-            true
-        }
-    };
+    let enabled = module_enabled("pistons-move-tile-entities.json");
     if enabled {
         physics.require_piston_block_entity_policy()?;
     }
