@@ -391,7 +391,7 @@ fn advance_reversion(world: World<'_>, mob: Entity<'_>, s: &mut State, mode: u8,
         }
     }
 }
-fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, final_damage: f32) {
+pub(super) fn hurt(world: World<'_>, mob: Entity<'_>, final_damage: f32) {
     if final_damage <= 0. {
         return;
     }
@@ -763,7 +763,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     entities::require()
         .map_err(missing)?
-        .on_damage_accepted(reg, KIND, hurt)?;
+        .on_damage_accepted(reg, KIND, super::hurt)?;
     m.on_death_tick(reg, KIND, death_tick)?;
     Ok(())
 }
