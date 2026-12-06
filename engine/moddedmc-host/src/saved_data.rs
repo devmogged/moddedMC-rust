@@ -807,6 +807,10 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
                 && transfer_available(values, target)
                 && menu_output_available(values, *id)
         }
+        Target::PassengerDismount(dismount) => dismount
+            .ids()
+            .into_iter()
+            .all(|id| target_available(values, &Target::Entity(id))),
         Target::Archive(key) => participant_available(values, key),
         Target::Block { .. } | Target::Cell { .. } => transfer_available(values, target),
     }
@@ -1276,7 +1280,7 @@ fn replace_values(save: &mut Save, path: &Path, values: HashMap<String, Vec<u8>>
     true
 }
 
-fn crash_at(boundary: &str) {
+pub fn crash_at(boundary: &str) {
     if std::env::var_os("MODDEDMC_CRASH_AT").is_some_and(|value| value == boundary) {
         tracing::error!("moddedmc: injected process termination at {boundary}");
         std::process::abort();
@@ -1784,6 +1788,7 @@ mod tests {
     use super::{checkpoint_key, participant_available, recover_menu, saves};
     use super::{decode, encode, encoded_size, persist, replace_committed, valid_name};
     use crate::menu_checkpoint::fixture_journal;
+    use crate::menu_checkpoint::transfer::passenger::{DismountLayout, DismountTarget};
     use crate::menu_checkpoint::{Image, transfer::player::PlayerStorage};
     use pumpkin_core::{
         data::player_server::ServerPlayerData, entity::player::PlayerInventoryDrop,
@@ -1826,8 +1831,7 @@ mod tests {
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn falling_landing_replays_only_missing_participants() -> std::io::Result<()> {
-        let id = Uuid::new_v4();
-        let actor_target = Target::Entity(id);
+        let actor_target = Target::Entity(Uuid::new_v4());
         let cell_target = Target::Cell {
             dimension: String::new(),
             pos: [1, 60, 2],
@@ -1927,6 +1931,179 @@ mod tests {
             std::fs::remove_dir_all(root)?;
         }
         Ok(())
+    }
+
+    fn dismount_transfer_fixture(layout: DismountLayout) -> Transfer {
+        let target = DismountTarget {
+            layout,
+            dimension: "world".into(),
+            source: [0, -1],
+            destination: [1, -1],
+            vehicle: Uuid::from_u128(2),
+            passenger: Uuid::from_u128(3),
+        };
+        let record = |id, kind: &str, x, z| {
+            let mut entity = NbtCompound::new();
+            entity.put_uuid("UUID", id);
+            entity.put_string("id", kind.into());
+            entity.put_list(
+                "Pos",
+                vec![NbtTag::Double(x), NbtTag::Double(64.0), NbtTag::Double(z)],
+            );
+            entity
+        };
+        let cart = record(target.vehicle, "minecraft:interaction", 0.5, -0.5);
+        let horse = record(target.passenger, "minecraft:horse", 16.5, -0.5);
+        let mut before = NbtCompound::new();
+        let mut source = cart.clone();
+        if let DismountLayout::Saved {
+            prior: Some([x, z]),
+        } = layout
+        {
+            let prior = record(
+                target.passenger,
+                "minecraft:horse",
+                f64::from(x) * 16.0 + 0.5,
+                f64::from(z) * 16.0 + 0.5,
+            );
+            before.put_compound("detached", prior);
+        } else {
+            let mut mounted = record(target.passenger, "minecraft:horse", 0.5, -0.5);
+            mounted.put_int("moddedmc_seat", 1);
+            source.put_list("Passengers", vec![NbtTag::Compound(mounted)]);
+        }
+        before.put_compound("vehicle", source);
+        let mut after = NbtCompound::new();
+        after.put_compound("vehicle", cart);
+        after.put_compound("detached", horse);
+        Transfer {
+            id: Uuid::from_u128(1),
+            edits: vec![TransferEdit {
+                target: Target::PassengerDismount(target),
+                before: Some(Nbt::from(before).write_canonical().to_vec()),
+                after: Some(Nbt::from(after).write_canonical().to_vec()),
+            }],
+        }
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn passenger_dismount_journal_finishes_and_recovers_v1_chunk_layouts() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-dismount-layout-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        for layout in [
+            DismountLayout::Legacy,
+            DismountLayout::Saved { prior: None },
+            DismountLayout::Saved {
+                prior: Some([-1, -1]),
+            },
+        ] {
+            let transfer = dismount_transfer_fixture(layout);
+            let edit = &transfer.edits[0];
+            let new_disk = || DiskImages {
+                values: HashMap::from([(edit.target.clone(), edit.before.clone().unwrap())]),
+                ..DiskImages::default()
+            };
+            let mut live = new_disk();
+            assert_eq!(
+                super::commit_transfer(&path, &transfer, &mut live),
+                TransferOutcome::Applied,
+                "{layout:?}"
+            );
+            assert_eq!(live.writes, 1);
+            assert_eq!(live.read(&edit.target), Ok(edit.after.clone()));
+            assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+
+            let mut restarting = new_disk();
+            let super::Loaded::Ready(mut save) = super::load(&path) else {
+                return Err(std::io::Error::other("could not load dismount journal"));
+            };
+            super::stage_transfer(&mut save, &path, &transfer, &mut restarting).unwrap();
+            drop(save);
+            let staged = decode(&std::fs::read(&path)?).unwrap();
+            let encoded = &staged[&super::transfer_key(transfer.id)];
+            assert_eq!(Some(encoded), transfer.encode().as_ref());
+            assert_eq!(Transfer::decode(transfer.id, encoded), Some(transfer));
+            assert_eq!(restarting.writes, 0);
+            for _ in 0..2 {
+                saves().remove(&path);
+                assert_eq!(super::recover_transfers(&path, &mut restarting), Ok(()));
+                assert_eq!(restarting.writes, 1);
+                assert_eq!(restarting.values, live.values);
+                assert!(decode(&std::fs::read(&path)?).unwrap().is_empty());
+            }
+        }
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn passenger_dismount_journal_rejects_malformed_v1_targets() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("mmc-dismount-malformed-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let transfer = dismount_transfer_fixture(DismountLayout::Saved {
+            prior: Some([-1, -1]),
+        });
+        let encoded = transfer.encode().unwrap();
+        let payload = crate::content::read_nbt(&encoded[..encoded.len() - 32]).unwrap();
+        let key = super::transfer_key(transfer.id);
+        for (field, tag) in [
+            ("chunks", NbtTag::IntArray(vec![0, -1, 1, -1, -1])),
+            ("chunks", NbtTag::IntArray(vec![0, -1, 1, -1, -1, -1, 0])),
+            ("kind", NbtTag::String("passenger_dismount".into())),
+            ("passenger", NbtTag::IntArray(vec![0, 0, 0, 3, 0, 0])),
+            ("vehicle", NbtTag::IntArray(vec![0, 0, 0, 2, 0, 0])),
+            ("id", NbtTag::IntArray(vec![0, 0, 0, 1, 0, 0])),
+        ] {
+            let mut decision = payload.clone();
+            if field == "id" {
+                decision.put(field, tag);
+            } else {
+                let mut edit = decision.get_list("edits").unwrap()[0]
+                    .extract_compound()
+                    .unwrap()
+                    .clone();
+                let mut target = edit.get_compound("target").unwrap().clone();
+                target.put(field, tag);
+                edit.put_compound("target", target);
+                decision.put_list("edits", vec![NbtTag::Compound(edit)]);
+            }
+            let mut malformed = Nbt::from(decision).write_canonical().to_vec();
+            malformed.extend_from_slice(&crate::menu_checkpoint::digest(&malformed));
+            assert!(
+                Transfer::decode(transfer.id, &malformed).is_none(),
+                "{field}"
+            );
+            let values = HashMap::from([(key.clone(), malformed)]);
+            persist(&path, &values)?;
+            let super::Loaded::Ready(mut save) = super::load(&path) else {
+                return Err(std::io::Error::other(
+                    "could not load malformed dismount journal",
+                ));
+            };
+            let edit = &transfer.edits[0];
+            let mut disk = DiskImages {
+                values: HashMap::from([(edit.target.clone(), edit.before.clone().unwrap())]),
+                ..DiskImages::default()
+            };
+            assert_eq!(
+                super::finish_transfer(&mut save, &path, transfer.id, &mut disk),
+                Err(ReplayError::Stale),
+                "{field}"
+            );
+            saves().remove(&path);
+            assert_eq!(
+                super::recover_transfers(&path, &mut disk),
+                Err(ReplayError::Stale),
+                "{field}"
+            );
+            assert_eq!(disk.writes, 0);
+            assert_eq!(disk.read(&edit.target), Ok(edit.before.clone()));
+            assert_eq!(decode(&std::fs::read(&path)?).unwrap(), values);
+        }
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)
     }
 
     struct DeathDropDisk<'a> {

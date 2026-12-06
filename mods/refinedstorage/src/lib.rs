@@ -364,6 +364,8 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_block_material()?;
         content.require_native_block_loot()?;
+        content.require_sneak_use()?;
+        content.require_extension(WorldExtension::ContentEntityReplacement)?;
         let block_item_defaults = release_catalog::require(content)?;
         content.require_extension(WorldExtension::Destroy)?;
         content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
@@ -372,6 +374,7 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::JournaledBlockItemPlacementPlan)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HandBlockStateTransaction)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
@@ -389,6 +392,7 @@ impl Mod for RefinedStorage {
         entities.require_extension(EntitiesExtension::Players)?;
         let stacks = stacks::require()?;
         stacks.require_extension(StacksExtension::RegistryId)?;
+        stacks.require_extension(StacksExtension::Component)?;
         let crafting = crafting::require()?;
         crafting.require_match_placement()?;
         crafting.require_selected_placement()?;
@@ -2556,12 +2560,16 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(api) = RUNTIME.get().copied() else {
         return BlockUseResult::Fail;
     };
-    if !ctx.main_hand {
-        return BlockUseResult::Pass;
-    }
     let Some((definition, _)) = blocks::kind(api.content, ctx.state) else {
         return BlockUseResult::Pass;
     };
+    if ctx.sneaking && ctx.with_item && colors::has_palette(definition.base()) {
+        return colors::recolor(api.content, api.stacks, definition, ctx)
+            .unwrap_or(BlockUseResult::Pass);
+    }
+    if !ctx.main_hand {
+        return BlockUseResult::Pass;
+    }
     if !current_block(api, ctx.world, ctx.position, definition.role) {
         return BlockUseResult::Fail;
     }

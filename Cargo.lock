@@ -271,6 +271,7 @@ name = "create-central-kitchen"
 version = "0.1.0"
 dependencies = [
  "moddedmc-api",
+ "serde_json",
 ]
 
 [[package]]
@@ -1584,6 +1585,7 @@ dependencies = [
  "rand 0.9.5",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

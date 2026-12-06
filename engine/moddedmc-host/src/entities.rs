@@ -15,7 +15,7 @@ use pumpkin_core::entity::{
 use pumpkin_data::{
     attributes::Attributes, effect::StatusEffect, entity::EntityType, potion::Effect,
 };
-use pumpkin_nbt::{Nbt, deserializer::NbtReadHelperJava};
+use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava};
 use pumpkin_protocol::{
     java::{client::play::CCustomPayload, server::play::SPlayerInput},
     ser::NetworkWriteExt,
@@ -82,6 +82,54 @@ pub unsafe extern "C" fn is_enemy(raw: abi::EntityRef) -> i32 {
     unsafe { entity(raw) }.map_or(-1, |base| {
         i32::from(TargetMatch::Enemy.matches(base.get_entity().entity_type))
     })
+}
+
+pub unsafe extern "C" fn is_equine(raw: abi::EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(pumpkin_core::entity::mob::Mob::as_abstract_horse)
+        .is_some()
+}
+
+pub unsafe extern "C" fn equine_control(raw: abi::EntityRef, disable_ai: bool, speed: f32) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    let Some(horse) = unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(pumpkin_core::entity::mob::Mob::as_abstract_horse)
+    else {
+        return false;
+    };
+    if speed != -1.0 && !(0.0..=4.0).contains(&speed) {
+        return false;
+    }
+    let mob = horse.get_mob_entity();
+    let _mutation = mob.living_entity.entity.checkpoint_mutation();
+    mob.set_no_ai(disable_ai);
+    if speed >= 0.0 {
+        horse.set_eating(false);
+        horse.clear_standing();
+        mob.set_speed(speed);
+    }
+    true
+}
+
+pub unsafe extern "C" fn notify_arrow_hit(source: abi::EntityRef, target: abi::EntityRef) -> bool {
+    use pumpkin_protocol::java::client::play::{CGameEvent, GameEvent};
+    // SAFETY: both entities are borrowed for this call.
+    let (Some(shooter), Some(target)) = (unsafe {
+        (
+            entity(source).and_then(EntityBase::get_player),
+            entity(target).and_then(EntityBase::get_player),
+        )
+    }) else {
+        return false;
+    };
+    if shooter.entity_id() == target.entity_id() || shooter.world().uuid != target.world().uuid {
+        return false;
+    }
+    shooter.try_send_client_packet(&CGameEvent::new(GameEvent::ArrowHitPlayer, 0.0));
+    true
 }
 
 pub unsafe extern "C" fn is_crouching(raw: abi::EntityRef) -> i32 {
@@ -2580,11 +2628,13 @@ unsafe extern "C" fn collect_discard_drop_plan(ctx: *mut c_void, key: u64, bytes
 fn journal_discard(
     world: &pumpkin_core::world::World,
     actor: &Entity,
-    key: u64,
-    expected: Option<&[u8]>,
-    plan: impl FnOnce(&[u8]) -> Option<DiscardPlan>,
+    archive: Option<(u64, Option<&[u8]>)>,
+    plan: impl FnOnce(NbtCompound) -> Option<DiscardPlan>,
 ) -> Option<()> {
-    use crate::menu_checkpoint::{self, transfer::entity as image};
+    use crate::menu_checkpoint::{
+        self,
+        transfer::entity::{self as image, DiscardEntityStorage},
+    };
     use crate::saved_data::{self, TransferOutcome};
 
     let server = world.server.upgrade()?;
@@ -2596,25 +2646,79 @@ fn journal_discard(
     {
         return None;
     }
-    let (source, record) =
-        crate::menu_checkpoint::transfer::entity::checkpoint_root(&server, world, &gate, actor)?;
-    let id = source.id;
-    let before = image::encode(&source.dimension, id, &record)?;
-    let record_bytes = Nbt::from(record).write_canonical();
-    if record_bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+    let id = actor.entity_uuid;
+    let pos = actor.chunk_pos.load();
+    let live = world.get_entity_by_id(actor.entity_id)?;
+    if !std::ptr::eq(live.get_entity(), actor)
+        || !live.saves_with_chunk()
+        || live
+            .chunk_lifecycle_anchor()
+            .is_some_and(|anchor| anchor != pos)
+        || actor
+            .removal_reason
+            .load()
+            .is_some_and(|reason| !reason.should_save())
+    {
         return None;
     }
-    let result = plan(&record_bytes)?;
-    let replacement = result.replacement?;
-    let archive = crate::block_output::archive_edit(&abi::OutputArchiveEdit {
-        key,
-        expected_present: expected.is_some(),
-        expected: Str::new(expected.unwrap_or_default()),
-        replacement: Str::new(&replacement),
-    })?;
+    let root = &world.level.level_folder.root_folder;
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world, candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    let mut checkpoint = menu_checkpoint::transfer::block::wait(
+        &server,
+        world.root_entity_checkpoint(&gate, pos, id),
+    )
+    .ok()?;
+    if !checkpoint.is_active() {
+        return None;
+    }
+    let mut record = pumpkin_nbt::compound::NbtCompound::new();
+    live.write_nbt(&mut record);
+    let prior = checkpoint.record().ok()?;
+    menu_checkpoint::transfer::block::wait(
+        &server,
+        checkpoint.replace(prior.as_ref(), Some(&record)),
+    )
+    .ok()?;
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let before = image::encode(&dimension, id, &record)?;
+    let result = plan(record)?;
+    let archive = if let Some((key, expected)) = archive {
+        Some(crate::block_output::archive_edit(
+            &abi::OutputArchiveEdit {
+                key,
+                expected_present: expected.is_some(),
+                expected: Str::new(expected.unwrap_or_default()),
+                replacement: Str::new(result.replacement.as_deref()?),
+            },
+        )?)
+    } else {
+        None
+    };
+    let source = DiscardEntityStorage {
+        server: &server,
+        checkpoint,
+        id,
+        dimension,
+    };
     let path = saved_data::world_save_path(world);
     let outcome = if result.stacks.is_empty() {
-        commit_journal_discard(&path, archive, id, before, &mut { source })
+        commit_journal_discard(&path, archive?, id, before, &mut { source })
     } else {
         let stacks: Vec<_> = result.stacks.iter().map(|stack| Str::new(stack)).collect();
         let plans = crate::block_output::ground_drop_plans_with(
@@ -2627,8 +2731,8 @@ fn journal_discard(
             .iter()
             .map(menu_checkpoint::DropPlan::id)
             .collect::<Option<Vec<_>>>()?;
-        let transfer = discard_drop_transfer(archive, id, before, &plans)?;
         let mut storage = DeathDropStorage {
+            id,
             source,
             outputs: crate::block_output::OutputAbsence {
                 server: &server,
@@ -2636,7 +2740,13 @@ fn journal_discard(
                 ids: &ids,
             },
         };
-        saved_data::commit_persisted_archive_transfer(&path, &transfer, &mut storage)
+        if let Some(archive) = archive {
+            let transfer = discard_drop_transfer(archive, id, before, &plans)?;
+            saved_data::commit_persisted_archive_transfer(&path, &transfer, &mut storage)
+        } else {
+            let transfer = death_drop_transfer(id, before, &plans)?;
+            saved_data::commit_transfer(&path, &transfer, &mut storage)
+        }
     };
     match outcome {
         TransferOutcome::Rejected(_) => return None,
@@ -2728,7 +2838,11 @@ unsafe fn discard_journaled_impl(
     }
     // SAFETY: the expected descriptor was checked above.
     let expected = expected_present.then(|| unsafe { expected.bytes() });
-    journal_discard(world, base.get_entity(), key, expected, |record| {
+    journal_discard(world, base.get_entity(), Some((key, expected)), |record| {
+        let bytes = Nbt::from(record).write_canonical();
+        if bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+            return None;
+        }
         let mut result = DiscardPlan::default();
         let sink = abi::Sink {
             ctx: (&raw mut result).cast(),
@@ -2739,8 +2853,45 @@ unsafe fn discard_journaled_impl(
             },
         };
         // SAFETY: the pure planner and sink borrow only the checkpointed image.
-        let accepted = unsafe { plan(ctx, Str::new(record), sink) };
+        let accepted = unsafe { plan(ctx, Str::new(&bytes), sink) };
         (accepted && !result.invalid).then_some(result)
+    })
+    .is_some()
+}
+
+pub unsafe extern "C" fn discard_actor_drop(
+    raw_world: WorldRef,
+    raw: abi::EntityRef,
+    expected: Str,
+    stack: Str,
+) -> bool {
+    if !crate::content::in_world_tick(raw_world)
+        || expected.len > abi::MAX_ENTITY_DATA_BYTES
+        || (expected.len != 0 && expected.ptr.is_null())
+        || stack.len == 0
+        || stack.len > abi::MAX_STACK_BYTES
+        || stack.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the caller borrows the world, actor and bounded byte slices.
+    let (Some(world), Some(actor)) = (unsafe { world(raw_world) }, unsafe { entity(raw) }) else {
+        return false;
+    };
+    if actor.get_player().is_some() {
+        return false;
+    }
+    // SAFETY: the descriptors were checked and are borrowed for this call.
+    let (expected, stack) = unsafe { (expected.bytes(), stack.bytes()) };
+    journal_discard(world, actor.get_entity(), None, |record| {
+        (record
+            .get_list("Passengers")
+            .is_none_or(|list| list.is_empty())
+            && crate::native_entity::checkpoint_matches(&record, expected))
+        .then(|| DiscardPlan {
+            stacks: vec![stack.to_vec()],
+            ..DiscardPlan::default()
+        })
     })
     .is_some()
 }
@@ -2771,18 +2922,21 @@ pub fn death_drop_transfer(
     })
 }
 
-struct DeathDropStorage<'a, 'g> {
-    source: crate::menu_checkpoint::transfer::entity::LiveEntityStorage<'a, 'g>,
+struct DeathDropStorage<'a, S> {
+    id: Uuid,
+    source: S,
     outputs: crate::block_output::OutputAbsence<'a>,
 }
 
-impl crate::menu_checkpoint::transfer::Storage for DeathDropStorage<'_, '_> {
+impl<S: crate::menu_checkpoint::transfer::Storage> crate::menu_checkpoint::transfer::Storage
+    for DeathDropStorage<'_, S>
+{
     fn read(
         &mut self,
         target: &crate::menu_checkpoint::transfer::Target,
     ) -> Result<Option<Vec<u8>>, crate::menu_checkpoint::transfer::ReplayError> {
         use crate::menu_checkpoint::transfer::Target;
-        if *target == Target::Entity(self.source.id) {
+        if *target == Target::Entity(self.id) {
             crate::menu_checkpoint::transfer::Storage::read(&mut self.source, target)
         } else {
             crate::menu_checkpoint::transfer::Storage::read(&mut self.outputs, target)
@@ -2893,6 +3047,7 @@ pub fn journal_death_drops(
         .collect::<Option<Vec<_>>>()?;
     let transfer = death_drop_transfer(id, before, &plans)?;
     let mut storage = DeathDropStorage {
+        id,
         source: LiveEntityStorage {
             server: &server,
             world,
@@ -3340,6 +3495,9 @@ unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod archive_discard_tests;
 
 #[cfg(test)]
 mod tests {

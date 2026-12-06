@@ -1,12 +1,14 @@
 use serde::{Deserialize, Serialize};
-use std::sync::{OnceLock, RwLock};
+use std::{
+    io::ErrorKind,
+    path::Path,
+    sync::{OnceLock, RwLock},
+};
 
 use crate::physics::{Ammunition, WeaponKind};
 
 pub const MAX_STAT: f32 = 1453.0;
-// The current impact implementation visits blocks synchronously. Larger
-// configured areas require a bounded host explosion/ignition operation.
-pub const MAX_RADIUS: u8 = 8;
+pub const MAX_RADIUS: u16 = 1453;
 pub const MAX_BLAST_POWER: f32 = 64.0;
 
 static CONFIG: OnceLock<RwLock<Config>> = OnceLock::new();
@@ -21,13 +23,10 @@ pub fn get() -> Config {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn apply_reload(current: &RwLock<Config>, bytes: &[u8]) -> bool {
-    let Ok(candidate) = serde_json::from_slice::<Config>(bytes) else {
+fn apply_reload(current: &RwLock<Config>, candidate: Option<Config>) -> bool {
+    let Some(candidate) = candidate.filter(|config| config.valid()) else {
         return false;
     };
-    if !candidate.valid() {
-        return false;
-    }
     *current
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = candidate;
@@ -35,15 +34,50 @@ fn apply_reload(current: &RwLock<Config>, bytes: &[u8]) -> bool {
 }
 
 pub fn reload() -> bool {
-    if std::fs::read(moddedmc_api::data_dir().join("server.json"))
-        .is_ok_and(|bytes| apply_reload(live(), &bytes))
+    if read_candidate(moddedmc_api::data_dir())
+        .is_ok_and(|candidate| apply_reload(live(), candidate))
     {
         return true;
     }
     moddedmc_api::warn(
-        "siegeweapons: invalid or unreadable server.json; keeping previous configuration",
+        "siegeweapons: invalid or missing server configuration; keeping previous values",
     );
     false
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ForgeConfig {
+    Section {
+        #[serde(rename = "Siege Weapons")]
+        config: Config,
+    },
+    Flat(Config),
+}
+
+fn parse_forge(text: &str) -> Result<Config, toml::de::Error> {
+    toml::from_str(text).map(|file| match file {
+        ForgeConfig::Section { config } | ForgeConfig::Flat(config) => config,
+    })
+}
+
+fn read_candidate(directory: &Path) -> Result<Option<Config>, String> {
+    match std::fs::read(directory.join("server.json")) {
+        Ok(bytes) => {
+            return serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|error| error.to_string());
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    match std::fs::read_to_string(directory.join("siegeweapons-server.toml")) {
+        Ok(text) => parse_forge(&text)
+            .map(Some)
+            .map_err(|error| error.to_string()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -53,7 +87,7 @@ pub struct Config {
     catapult_cobble_cluster_damage: f32,
     catapult_cobble_damage: f32,
     catapult_cobble_destruction: f32,
-    fire_pot_range: u8,
+    fire_pot_range: u16,
     explosion_pot_destruction: f32,
     ballista_health: f32,
     ballista_projectile_damage: f32,
@@ -96,17 +130,15 @@ impl Config {
 
     pub fn load() -> Self {
         let path = moddedmc_api::data_dir().join("server.json");
-        match std::fs::read(&path) {
-            Ok(bytes) => match serde_json::from_slice::<Self>(&bytes) {
-                Ok(config) if config.valid() => config,
-                _ => {
-                    moddedmc_api::warn(
-                        "siegeweapons: invalid server.json (health/damage 0..1453, blast 0..64, fire 0..8); using defaults",
-                    );
-                    Self::default()
-                }
-            },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        match read_candidate(moddedmc_api::data_dir()) {
+            Ok(Some(config)) if config.valid() => config,
+            Ok(Some(_)) => {
+                moddedmc_api::warn(
+                    "siegeweapons: out-of-range server configuration; using defaults",
+                );
+                Self::default()
+            }
+            Ok(None) => {
                 let defaults = Self::default();
                 if let Ok(bytes) = serde_json::to_vec_pretty(&defaults)
                     && let Err(error) = std::fs::write(&path, bytes)
@@ -119,7 +151,7 @@ impl Config {
             }
             Err(error) => {
                 moddedmc_api::warn(&format!(
-                    "siegeweapons: could not read server.json: {error}"
+                    "siegeweapons: could not read server configuration: {error}"
                 ));
                 Self::default()
             }
@@ -151,7 +183,7 @@ impl Config {
         }
     }
 
-    pub fn fire_radius(self, ammo: Ammunition) -> u8 {
+    pub fn fire_radius(self, ammo: Ammunition) -> u16 {
         if ammo == Ammunition::FirePot {
             self.fire_pot_range
         } else {
@@ -177,15 +209,29 @@ mod tests {
         let current = RwLock::new(Config::default());
         assert!(apply_reload(
             &current,
-            br#"{"catapultHealth":300,"ballistaProjectileDamage":40}"#
+            serde_json::from_str(r#"{"catapultHealth":300,"ballistaProjectileDamage":40}"#).ok()
         ));
         assert!(!apply_reload(
             &current,
-            br#"{"catapultHealth":900,"firePotRange":9}"#
+            serde_json::from_str(r#"{"catapultHealth":900,"firePotRange":1454}"#).ok()
         ));
         let config = *current.read().unwrap();
         assert_eq!(config.health(WeaponKind::Catapult), 300.0);
         assert_eq!(config.damage(Ammunition::BallistaBolt), 40.0);
+    }
+
+    #[test]
+    fn reads_forge_flat_and_named_section_configurations() {
+        for header in ["", "[\"Siege Weapons\"]\n"] {
+            let config = parse_forge(&format!(
+                "{header}catapultHealth = 720.5 # override\nfirePotRange = 5\n"
+            ))
+            .unwrap();
+            assert!(config.valid());
+            assert_eq!(config.health(WeaponKind::Catapult), 720.5);
+            assert_eq!(config.health(WeaponKind::Ballista), 200.0);
+            assert_eq!(config.fire_radius(Ammunition::FirePot), 5);
+        }
     }
 
     #[test]
@@ -203,7 +249,7 @@ mod tests {
         for invalid in [
             r#"{"catapultHealth":-1}"#,
             r#"{"ballistaProjectileDamage":1454}"#,
-            r#"{"firePotRange":9}"#,
+            r#"{"firePotRange":1454}"#,
             r#"{"explosionPotDestruction":64.1}"#,
         ] {
             assert!(!serde_json::from_str::<Config>(invalid).unwrap().valid());

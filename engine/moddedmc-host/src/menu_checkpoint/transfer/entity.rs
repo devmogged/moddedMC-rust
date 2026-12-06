@@ -1,7 +1,7 @@
 //! Canonical entity records include their saved dimension and UUID. A
 //! missing image denotes absence, never an unreadable or unindexed region.
 
-use pumpkin_core::server::Server;
+use pumpkin_core::{server::Server, world::RootEntityCheckpoint};
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use std::path::Path;
 use uuid::Uuid;
@@ -142,6 +142,44 @@ impl Storage for LiveEntityStorage<'_, '_> {
             ),
         )
         .map_err(|_| ReplayError::Unavailable)
+    }
+}
+
+/// Archive discard uses only its fenced, durable root image.
+pub struct DiscardEntityStorage<'a, 'g> {
+    pub server: &'a Server,
+    pub checkpoint: RootEntityCheckpoint<'a, 'g>,
+    pub id: Uuid,
+    pub dimension: String,
+}
+
+impl Storage for DiscardEntityStorage<'_, '_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if *target != Target::Entity(self.id) {
+            return Err(ReplayError::Unavailable);
+        }
+        self.checkpoint
+            .record()
+            .map_err(|_| ReplayError::Unavailable)?
+            .as_ref()
+            .map(|record| encode(&self.dimension, self.id, record).ok_or(ReplayError::Stale))
+            .transpose()
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if edit.target != Target::Entity(self.id) || edit.after.is_some() {
+            return Err(ReplayError::Unavailable);
+        }
+        let (dimension, before) = edit
+            .before
+            .as_deref()
+            .and_then(|bytes| decode(self.id, bytes))
+            .ok_or(ReplayError::Stale)?;
+        if dimension != self.dimension {
+            return Err(ReplayError::Stale);
+        }
+        wait(self.server, self.checkpoint.replace(Some(&before), None))
+            .map_err(|_| ReplayError::Unavailable)
     }
 }
 

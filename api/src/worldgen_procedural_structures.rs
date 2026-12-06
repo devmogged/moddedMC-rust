@@ -9,6 +9,8 @@ use crate::{
 pub struct Structures(&'static abi::WorldgenProceduralStructuresV1);
 
 static TABLE: OnceLock<&'static abi::WorldgenProceduralStructuresV1> = OnceLock::new();
+static BIOME_SECTIONS: OnceLock<&'static abi::WorldgenProceduralStructuresV1BiomeSections> =
+    OnceLock::new();
 static START: OnceLock<FindStart> = OnceLock::new();
 static PLACE: OnceLock<PlacePiece> = OnceLock::new();
 
@@ -21,6 +23,18 @@ pub fn require() -> Result<Structures, InterfaceUnavailable> {
 }
 
 impl Structures {
+    pub fn require_biome_sections(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the host checks the full appended table before lending an immutable reference.
+        let table = unsafe {
+            require_interface::<abi::WorldgenProceduralStructuresV1BiomeSections>(
+                abi::WORLDGEN_PROCEDURAL_STRUCTURES,
+                1,
+            )
+        }?;
+        BIOME_SECTIONS.get_or_init(|| table);
+        Ok(())
+    }
+
     /// Bind one staged handler to a configured datapack structure ID.
     pub fn register(
         self,
@@ -141,6 +155,15 @@ pub struct Piece<'a> {
 }
 
 impl Piece<'_> {
+    /// Fill biome sections in the current generation chunk. The Y range is inclusive.
+    pub fn fill_biome_sections(&mut self, min_y: i32, max_y: i32, biome: &str) -> bool {
+        let Some(table) = BIOME_SECTIONS.get() else {
+            return false;
+        };
+        // SAFETY: this piece borrows the active chunk and the biome name lives through the call.
+        unsafe { (table.fill_biome_sections)(self.raw, min_y, max_y, s(biome)) }
+    }
+
     pub fn read(&self, pos: Pos) -> Option<u32> {
         // SAFETY: the opaque borrow stays valid throughout piece placement.
         let id = unsafe { (self.table.read)(self.raw, pos) };

@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 mod annihilation_bottle;
 mod blocks;
 mod chorus_blade;
+mod companions;
 mod discs;
 mod dune_bomb;
 mod dune_sentinel;
@@ -207,9 +208,11 @@ impl Mod for LegendaryMonsters {
         let mobs = moddedmc_api::mobs::require()?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::Taming)?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::NaturalSpawns)?;
+        mobs.require_extension(moddedmc_api::mobs::MobsExtension::AgeAndBreeding)?;
         let _ = MOBS.set(mobs);
         let ai = moddedmc_api::mob_ai::require()?;
         ai.require_extension(moddedmc_api::mob_ai::MobAiExtension::Combat)?;
+        ai.require_extension(moddedmc_api::mob_ai::MobAiExtension::NavigationGoals)?;
         let _ = MOB_AI.set(ai);
         let entities = moddedmc_api::entities::require()?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Carriers)?;
@@ -219,10 +222,12 @@ impl Mod for LegendaryMonsters {
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::Movement)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::PlayerInventory)?;
         entities.require_extension(moddedmc_api::entities::EntitiesExtension::CombatEffects)?;
+        entities.require_extension(moddedmc_api::entities::EntitiesExtension::MobGeometry)?;
         let _ = ENTITIES.set(entities);
         let _ = COMMANDS.set(moddedmc_api::commands::require()?);
         let interaction = moddedmc_api::interaction::require()?;
         interaction.require_extension(moddedmc_api::interaction::InteractionExtension::BlockUse)?;
+        interaction.require_extension(moddedmc_api::interaction::InteractionExtension::MobUse)?;
         interaction
             .require_extension(moddedmc_api::interaction::InteractionExtension::PlayerPlaced)?;
         interaction.require_extension(
@@ -239,6 +244,7 @@ impl Mod for LegendaryMonsters {
         let _ = EFFECTS.set(effects);
         dune_bomb::require()?;
         sand_cannon::require()?;
+        companions::require()?;
         Ok(())
     }
 
@@ -321,6 +327,7 @@ impl Mod for LegendaryMonsters {
         interaction.on_item_use_control(registry, sand_cannon::use_control)?;
         dune_bomb::register(registry)?;
         encounters::register(registry)?;
+        companions::register(registry)?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?

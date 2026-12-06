@@ -491,6 +491,8 @@ pub enum EntitiesExtension {
     WorldRandom,
     CombatRandom,
     DominantArm,
+    EquineControl,
+    ArrowHitFeedback,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1167,6 +1169,14 @@ impl Entities {
             EntitiesExtension::WorldRandom => (
                 std::mem::offset_of!(abi::EntitiesV1, world_random_int),
                 "moddedmc:entities.world_random_int",
+            ),
+            EntitiesExtension::EquineControl => (
+                std::mem::offset_of!(abi::EntitiesV1, equine_control),
+                "moddedmc:entities.equine_control",
+            ),
+            EntitiesExtension::ArrowHitFeedback => (
+                std::mem::offset_of!(abi::EntitiesV1, notify_arrow_hit),
+                "moddedmc:entities.notify_arrow_hit",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1906,6 +1916,42 @@ impl Entity<'_> {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// True when the loaded entity implements the native abstract horse class.
+    pub fn is_equine(self) -> bool {
+        self.api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_equine))
+            .is_some_and(|api| {
+                // SAFETY: the field was size checked and the entity is borrowed for the call.
+                unsafe { ((&raw const (*api).is_equine).read())(self.raw) }
+            })
+    }
+
+    /// Toggle native equine AI and optionally set the driven gait.
+    pub fn equine_control(self, disable_ai: bool, speed: Option<f32>) -> bool {
+        self.api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, equine_control))
+            .is_some_and(|api| {
+                // SAFETY: the field was size checked and the entity is borrowed for the call.
+                unsafe {
+                    ((&raw const (*api).equine_control).read())(
+                        self.raw,
+                        disable_ai,
+                        speed.unwrap_or(-1.0),
+                    )
+                }
+            })
+    }
+
+    /// Send the native arrow hit notification if both participants are different players.
+    pub fn notify_arrow_hit(self, target: Self) -> bool {
+        self.api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, notify_arrow_hit))
+            .is_some_and(|api| {
+                // SAFETY: the field is size checked and both entities are borrowed.
+                unsafe { ((&raw const (*api).notify_arrow_hit).read())(self.raw, target.raw) }
+            })
     }
 
     /// Actual crouching pose, independent of sneak input. None on older hosts.

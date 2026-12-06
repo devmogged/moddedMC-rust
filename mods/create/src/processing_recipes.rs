@@ -147,6 +147,8 @@ struct RawRecipe {
     heat_requirement: Option<String>,
     #[serde(default)]
     keep_held_item: bool,
+    #[serde(default)]
+    wear_held_item: bool,
 }
 
 #[derive(Clone, Deserialize)]
@@ -273,22 +275,30 @@ struct DeployingRecipe {
     inputs: HashSet<String>,
     held: HashSet<String>,
     recipe: Recipe,
-    keep_held_item: bool,
+    tool: DeployerTool,
+}
+
+#[derive(Clone, Copy)]
+pub enum DeployerTool {
+    Keep,
+    Consume,
+    Wear,
 }
 
 pub enum Deployment<'a> {
     Assembly(Advance<'a>, bool),
-    Recipe(&'a Recipe, bool),
+    Recipe(&'a Recipe, DeployerTool),
     Application(&'a ItemApplication),
     Polishing(&'a Recipe),
 }
 
 impl Deployment<'_> {
-    pub fn keep_held_item(&self) -> bool {
+    pub fn tool(&self) -> DeployerTool {
         match self {
-            Self::Assembly(_, keep) | Self::Recipe(_, keep) => *keep,
-            Self::Application(application) => application.keep_held_item,
-            Self::Polishing(_) => false,
+            Self::Recipe(_, tool) => *tool,
+            Self::Assembly(_, true) => DeployerTool::Keep,
+            Self::Application(application) if application.keep_held_item => DeployerTool::Keep,
+            _ => DeployerTool::Consume,
         }
     }
 
@@ -327,8 +337,14 @@ pub fn current() -> Option<Arc<RecipeBook>> {
 
 fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
     let mut book = RecipeBook::default();
+    let mut conversions = Vec::new();
     let mut tags = HashMap::<String, Vec<String>>::new();
     let tag_api = *TAGS.get()?;
+    let mut values = |tag: &str| {
+        tags.entry(tag.to_owned())
+            .or_insert_with(|| tag_api.values("item", tag).unwrap_or_default())
+            .clone()
+    };
     for path in resources.list("recipe")? {
         if path.ends_with("_manual_only.json") {
             continue;
@@ -336,13 +352,9 @@ fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
         let Some(bytes) = resources.read(&path) else {
             continue;
         };
+        conversions.extend(crate::addon_recipe_conversion::recipes(&path, &bytes));
         let Ok(raw) = serde_json::from_slice::<RawRecipe>(&bytes) else {
             continue;
-        };
-        let mut values = |tag: &str| {
-            tags.entry(tag.to_owned())
-                .or_insert_with(|| tag_api.values("item", tag).unwrap_or_default())
-                .clone()
         };
         match raw.recipe_type.as_str() {
             "create:mixing" => {
@@ -369,9 +381,21 @@ fn load(resources: moddedmc_api::resources::Resources) -> Option<RecipeBook> {
                 book.assemblies
                     .extend(Assembly::parse(&path, &bytes, &mut values, tag_api));
             }
-            _ => book.add(raw, values),
+            _ => book.add(raw, &mut values),
         }
     }
+    let builtin_deploying = book.deploying.len();
+    for bytes in conversions {
+        let Ok(raw) = serde_json::from_slice::<RawRecipe>(&bytes) else {
+            continue;
+        };
+        match raw.recipe_type.as_str() {
+            "create:deploying" => book.add_deploying(raw, &mut values),
+            "create:cutting" => book.add(raw, &mut values),
+            _ => (),
+        }
+    }
+    book.deploying.rotate_left(builtin_deploying);
     book.basin
         .sort_by_key(|recipe| std::cmp::Reverse(recipe.items.len()));
     Some(book)
@@ -659,7 +683,13 @@ impl RecipeBook {
                     chances,
                     duration: raw.duration,
                 },
-                keep_held_item: raw.keep_held_item,
+                tool: if raw.wear_held_item {
+                    DeployerTool::Wear
+                } else if raw.keep_held_item {
+                    DeployerTool::Keep
+                } else {
+                    DeployerTool::Consume
+                },
             });
         }
     }
@@ -689,7 +719,7 @@ impl RecipeBook {
             .iter()
             .find(|recipe| recipe.inputs.contains(id) && recipe.held.contains(held_item))
         {
-            return Some(Deployment::Recipe(&recipe.recipe, recipe.keep_held_item));
+            return Some(Deployment::Recipe(&recipe.recipe, recipe.tool));
         }
         self.applications(held_item)
             .iter()

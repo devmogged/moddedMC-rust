@@ -941,7 +941,10 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
         assert_eq!(offset_of!(ContentV1, set_block_entityless), 176);
         assert_eq!(offset_of!(ContentV1, on_content_block_loot), 184);
-        assert_eq!(size_of::<ContentV1>(), 192);
+        assert_eq!(offset_of!(ContentV1, set_potted_plant), 192);
+        assert_eq!(offset_of!(ContentV1, set_state_map_color), 200);
+        assert_eq!(offset_of!(ContentV1, set_axe_stripped), 208);
+        assert_eq!(size_of::<ContentV1>(), 216);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -953,6 +956,7 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
         assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling_with_entity), 64);
+        assert_eq!(offset_of!(BlockPhysicsV1, set_mining_experience), 72);
         assert_eq!(size_of::<BlockPhysicsV1>(), 72);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
@@ -1192,7 +1196,10 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, combat_random_float), 832);
         assert_eq!(offset_of!(EntitiesV1, combat_random_gaussian), 840);
         assert_eq!(offset_of!(EntitiesV1, dominant_arm), 848);
-        assert_eq!(size_of::<EntitiesV1>(), 856);
+        assert_eq!(offset_of!(EntitiesV1, is_equine), 856);
+        assert_eq!(offset_of!(EntitiesV1, equine_control), 864);
+        assert_eq!(offset_of!(EntitiesV1, notify_arrow_hit), 872);
+        assert_eq!(size_of::<EntitiesV1>(), 880);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1893,6 +1900,12 @@ pub struct ContentV1 {
     pub set_block_entityless: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
     /// Replace a rolled stack for a block owned by this mod with zero or more saved stacks.
     pub on_content_block_loot: unsafe extern "C" fn(Reg, ContentBlockLootFn) -> i32,
+    /// Bind an itemless custom flower pot to the plant held by the player.
+    pub set_potted_plant: unsafe extern "C" fn(reg: Reg, block: Str, plant: Str) -> i32,
+    /// Override the map color of one staged block state.
+    pub set_state_map_color: unsafe extern "C" fn(reg: Reg, state: Str, color: Str) -> i32,
+    /// Bind a native axe stripping target to a staged block.
+    pub set_axe_stripped: unsafe extern "C" fn(reg: Reg, source: Str, stripped: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -3066,6 +3079,12 @@ pub struct EntitiesV1 {
     pub combat_random_gaussian: unsafe extern "C" fn(EntityRef) -> f64,
     /// Living entity's main arm: 0 left, 1 right, -1 unavailable.
     pub dominant_arm: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Whether the loaded entity implements the native abstract horse class.
+    pub is_equine: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Change equine AI and, when speed is nonnegative, clear standing/eating and set gait.
+    pub equine_control: unsafe extern "C" fn(EntityRef, bool, f32) -> bool,
+    /// Send the native arrow hit notification to a player who hit another player.
+    pub notify_arrow_hit: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -5447,6 +5466,13 @@ pub struct ArchiveDropsV2 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct ArchiveDropsV2Actor {
+    pub base: ArchiveDropsV2,
+    /// Remove a saved native root actor and queue one exact item stack.
+    pub discard_actor: unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn archive_drops_v1_layout() {
@@ -5457,6 +5483,7 @@ fn archive_drops_v1_layout() {
     assert_eq!(size_of::<ArchiveDropsV1>(), 16);
     assert_eq!(std::mem::offset_of!(ArchiveDropsV2, discard), 16);
     assert_eq!(size_of::<ArchiveDropsV2>(), 24);
+    assert_eq!(std::mem::offset_of!(ArchiveDropsV2Actor, discard_actor), 24);
 }
 
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
@@ -5513,6 +5540,13 @@ pub struct BlockOutputV1BreakDrops {
         unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const Str, usize) -> bool,
 }
 
+#[repr(C)]
+pub struct BlockOutputV1ItemAt {
+    pub base: BlockOutputV1BreakDrops,
+    /// Durable cell transition with an item at a loaded position and initial velocity.
+    pub item_at: unsafe extern "C" fn(WorldRef, *const OutputCellEdit, Str, Vec3, Vec3) -> bool,
+}
+
 #[test]
 fn block_output_protected_layout() {
     assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
@@ -5524,6 +5558,10 @@ fn block_output_protected_layout() {
     assert_eq!(
         std::mem::offset_of!(BlockOutputV1BreakDrops, break_drops),
         size_of::<BlockOutputV1Protected>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1ItemAt, item_at),
+        size_of::<BlockOutputV1BreakDrops>()
     );
 }
 
@@ -5594,6 +5632,21 @@ pub struct ActorTransactionV3 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct ActorTransactionV3Player {
+    pub base: ActorTransactionV3,
+    /// Journal exact player slot edits and the replacement actor payload.
+    pub compare_player: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const ActorPayloadEdit,
+    ) -> bool,
+}
+
 #[test]
 fn actor_transaction_v3_layout() {
     assert_eq!(std::mem::offset_of!(ActorTransactionV3, base), 0);
@@ -5604,6 +5657,10 @@ fn actor_transaction_v3_layout() {
     assert_eq!(
         size_of::<ActorTransactionV3>(),
         size_of::<ActorTransactionV2>() + size_of::<usize>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(ActorTransactionV3Player, compare_player),
+        size_of::<ActorTransactionV3>()
     );
 }
 
@@ -5970,6 +6027,8 @@ pub struct BlockPhysicsV1 {
     /// Observe native step events on a staged block. Passes the entity's careful-step state.
     pub on_step: unsafe extern "C" fn(Reg, Str, BlockStepFn) -> i32,
     /// Enable journaled falling for a staged block with a content block entity.
+    /// Set the inclusive native mining experience range for a staged block.
+    pub set_mining_experience: unsafe extern "C" fn(Reg, Str, u16, u16) -> i32,
     pub set_falling_with_entity: unsafe extern "C" fn(Reg, Str, bool, FallingLandingFn) -> i32,
 }
 
@@ -7637,6 +7696,15 @@ pub struct StagedActorSpawnV1 {
         unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str, Str) -> bool,
 }
 
+#[repr(C)]
+pub struct StagedActorSpawnV1Debit {
+    pub base: StagedActorSpawnV1,
+    /// Journal spending one item from the exact borrowed stack and publishing an actor.
+    /// Creative players keep the stack.
+    pub debit_spawn:
+        unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str) -> bool,
+}
+
 /// Journal two actor publications with one exact staged item-use stack replacement.
 #[repr(C)]
 pub struct StagedActorSpawnV2 {
@@ -7656,6 +7724,11 @@ fn staged_actor_spawn_v1_layout() {
         8
     );
     assert_eq!(size_of::<StagedActorSpawnV2>(), 16);
+    assert_eq!(
+        std::mem::offset_of!(StagedActorSpawnV1Debit, debit_spawn),
+        16
+    );
+    assert_eq!(size_of::<StagedActorSpawnV1Debit>(), 24);
 }
 
 #[repr(C)]
@@ -7887,6 +7960,32 @@ const _: () = {
         std::mem::offset_of!(NativeEntitiesV1PlayerSpawn, spawn_player_journaled)
             == size_of::<NativeEntitiesV1DamageRegion>()
     );
+};
+
+/// Native actor operations with journaled passenger dismount.
+#[repr(C)]
+pub struct NativeEntitiesV1PersistentDismount {
+    pub base: NativeEntitiesV1HorizontalVisual,
+    /// Checkpoint a persistent passenger dismount using the exact actor payload.
+    pub dismount_persistent: unsafe extern "C" fn(WorldRef, EntityRef, i32, Str) -> bool,
+}
+
+const _: () = {
+    use std::mem::{offset_of, size_of};
+
+    assert!(offset_of!(NativeEntitiesV1PersistentDismount, base) == 0);
+    assert!(
+        offset_of!(NativeEntitiesV1PersistentDismount, dismount_persistent)
+            == size_of::<NativeEntitiesV1HorizontalVisual>()
+    );
+
+    #[cfg(target_pointer_width = "64")]
+    {
+        assert!(offset_of!(NativeEntitiesV1PlayerSpawn, spawn_player_journaled) == 160);
+        assert!(offset_of!(NativeEntitiesV1HorizontalVisual, show_horizontal) == 168);
+        assert!(offset_of!(NativeEntitiesV1PersistentDismount, dismount_persistent) == 176);
+        assert!(size_of::<NativeEntitiesV1PersistentDismount>() == 184);
+    }
 };
 
 #[test]
@@ -8229,6 +8328,8 @@ pub struct InventoryMenuV1JournalReplacement {
 pub const MENU_GHOST_PICKUP: u8 = 0;
 pub const MENU_GHOST_QUICK_MOVE: u8 = 1;
 pub const MENU_GHOST_DRAG: u8 = 2;
+/// Catalogue-only single-item request, delivered as a pickup with this button.
+pub const MENU_CATALOGUE_SINGLE: i32 = 2;
 
 #[repr(C)]
 pub struct InventoryMenuGhostClick {
@@ -8281,6 +8382,13 @@ pub struct InventoryMenuV1Openers {
     pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
 }
 
+#[repr(C)]
+pub struct InventoryMenuV1ManagedView {
+    pub base: InventoryMenuV1Openers,
+    /// Whether a managed view still holds this world, kind and inventory open.
+    pub managed_view_open: unsafe extern "C" fn(WorldRef, u64, u64) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -8331,6 +8439,10 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(offset_of!(InventoryMenuV1Openers, open_tracked), 184);
     assert_eq!(offset_of!(InventoryMenuV1Openers, opener_count), 192);
     assert_eq!(size_of::<InventoryMenuV1Openers>(), 200);
+    assert_eq!(
+        offset_of!(InventoryMenuV1ManagedView, managed_view_open),
+        200
+    );
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);
@@ -8612,6 +8724,24 @@ pub struct WorldgenProceduralStructuresV1 {
     pub has_fluid: unsafe extern "C" fn(*mut c_void, Pos) -> bool,
     pub next_int: unsafe extern "C" fn(*mut c_void, i32) -> i32,
 }
+
+/// Procedural structure callbacks with chunk biome-section writes.
+#[repr(C)]
+pub struct WorldgenProceduralStructuresV1BiomeSections {
+    pub base: WorldgenProceduralStructuresV1,
+    /// Fill chunk biome sections intersecting this inclusive absolute block Y range.
+    pub fill_biome_sections: unsafe extern "C" fn(*mut c_void, i32, i32, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(WorldgenProceduralStructuresV1BiomeSections, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            WorldgenProceduralStructuresV1BiomeSections,
+            fill_biome_sections
+        ) == std::mem::size_of::<WorldgenProceduralStructuresV1>()
+    );
+};
 
 /// State-only substitutions during natural generation of a named structure.
 pub const WORLDGEN_STRUCTURE_REPLACEMENTS: &str = "moddedmc:worldgen_structure_replacements";

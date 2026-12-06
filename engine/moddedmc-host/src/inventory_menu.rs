@@ -80,7 +80,7 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1Openers>(),
+                                                size: size_of::<abi::InventoryMenuV1ManagedView>(),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,
@@ -116,10 +116,13 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
     open_ghost,
 };
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Openers = abi::InventoryMenuV1Openers {
-    base: GHOST_MENU,
-    open_tracked,
-    opener_count: openers::count,
+pub static INVENTORY_MENU: abi::InventoryMenuV1ManagedView = abi::InventoryMenuV1ManagedView {
+    base: abi::InventoryMenuV1Openers {
+        base: GHOST_MENU,
+        open_tracked,
+        opener_count: openers::count,
+    },
+    managed_view_open: managed::view_open,
 };
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
@@ -595,11 +598,9 @@ fn ghost_action(
             inventory: id.2,
             context: Str::new(&context),
             kind: match click.kind {
-                GhostClickKind::Pickup => abi::MENU_GHOST_PICKUP,
+                GhostClickKind::Pickup | GhostClickKind::SelectOne => abi::MENU_GHOST_PICKUP,
                 GhostClickKind::QuickMove => abi::MENU_GHOST_QUICK_MOVE,
                 GhostClickKind::Drag => abi::MENU_GHOST_DRAG,
-                // Select-one is reserved for native catalogue controls.
-                GhostClickKind::SelectOne => return,
             },
             slot: click
                 .slot
@@ -609,7 +610,11 @@ fn ghost_action(
                 .player_slot
                 .and_then(|slot| i32::try_from(slot).ok())
                 .unwrap_or(-1),
-            button: click.button,
+            button: if click.kind == GhostClickKind::SelectOne {
+                abi::MENU_CATALOGUE_SINGLE
+            } else {
+                click.button
+            },
             drag_slots: click.drag_slots,
             stack: bytes[0].as_deref().map_or(Str::EMPTY, Str::new),
             cursor: bytes[1].as_deref().map_or(Str::EMPTY, Str::new),
