@@ -1,0 +1,38 @@
+# Seed 12345. Locate the Ferrocave before generation, then enter and mine its floor in survival.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+await-cmd 12 Test passed && execute unless loaded 6912 -16 -2272
+cmd execute positioned 6912 -16 -2272 run locate structure alexscaves:ferrocave
+await 25 alexscaves:ferrocave is at \[6912, ~, -2272\]
+await-cmd 12 Test passed && execute unless loaded 6912 -16 -2272
+cmd forceload add 6912 -2272 6927 -2257
+await-cmd 35 Test passed && execute if block 6912 -19 -2272 minecraft:cave_air
+cmd forceload add 6896 -2272 6911 -2257
+await-cmd 35 Test passed && execute if block 6911 -19 -2272 minecraft:cave_air if block 6912 -64 -2272 minecraft:bedrock
+await-cmd 12 Test passed && execute if block 6911 -42 -2271 alexscaves:galena if block 6911 -41 -2271 minecraft:cave_air
+botstart explorer
+await 30 \[bot\] joined as explorer
+bot physics manual
+cmd tp explorer 6911.5 -41 -2270.5
+await 15 \[bot\] teleported to .*6911\.5.*-2270\.5
+cmd gamemode survival explorer
+cmd item replace entity explorer hotbar.0 with minecraft:iron_pickaxe
+bot hotbar 0
+wait 1
+bot physics-tick 3
+bot dig start 6911 -42 -2271 up
+wait 5
+bot dig finish
+await-cmd 10 Test passed && execute if block 6911 -42 -2271 minecraft:air
+cmd tp explorer 6911.5 -42 -2270.5
+await 15 \[bot\] teleported to .*6911\.5.*-42.*-2270\.5
+await-cmd 12 Found 1 matching item && clear explorer alexscaves:galena 0
+bot quit
+stop
+start
+cmd execute positioned 6912 -16 -2272 run locate structure alexscaves:ferrocave
+await 25 alexscaves:ferrocave is at \[6912, ~, -2272\]
+await-cmd 35 Test passed && execute if block 6911 -19 -2272 minecraft:cave_air if block 6912 -19 -2272 minecraft:cave_air if block 6911 -42 -2271 minecraft:air if block 6912 -64 -2272 minecraft:bedrock
+reject (?i)panicked|could not install procedural|Skipping structure alexscaves:ferrocave
+stop

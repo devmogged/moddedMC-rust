@@ -19,6 +19,7 @@ use moddedmc_api::{
     items::{self, Items},
     worldgen_biomes::{self, Biomes},
     worldgen_configured_features::{self, ConfiguredFeatures},
+    worldgen_procedural_structures::{self, Structures},
 };
 
 const WATER: &str = "minecraft:water";
@@ -30,6 +31,7 @@ static FLUIDS: OnceLock<FluidWorld> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static BIOMES: OnceLock<Biomes> = OnceLock::new();
 static CONFIGURED_FEATURES: OnceLock<ConfiguredFeatures> = OnceLock::new();
+static STRUCTURES: OnceLock<Structures> = OnceLock::new();
 
 struct AlexsCaves;
 
@@ -57,6 +59,7 @@ impl Mod for AlexsCaves {
         let _ = ITEMS.set(items::require()?);
         let _ = BIOMES.set(worldgen_biomes::require()?);
         let _ = CONFIGURED_FEATURES.set(worldgen_configured_features::require()?);
+        let _ = STRUCTURES.set(worldgen_procedural_structures::require()?);
         Ok(())
     }
 
@@ -87,6 +90,10 @@ impl Mod for AlexsCaves {
             .ok_or(RegistrationError::InvalidDefinition)?;
         magnetic_nodes::register(features, registry)?;
         let biomes = *BIOMES.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let structures = *STRUCTURES
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        worldgen::ferrocave::register(structures, registry)?;
         worldgen::register(content, biomes, registry)
     }
 }

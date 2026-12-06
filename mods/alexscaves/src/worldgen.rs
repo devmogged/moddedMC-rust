@@ -1,5 +1,6 @@
 //! Magnetic Caves selection and terrain from the Alex's Caves 2.0.2 defaults.
 
+pub(crate) mod ferrocave;
 mod layout;
 mod noise;
 mod noise_tables;
