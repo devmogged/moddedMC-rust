@@ -372,7 +372,7 @@ impl ContainerLoot {
             .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_with_luck))?;
         // SAFETY: the synchronous call borrows the world, identifier and output.
         roll_output(|sink| unsafe {
-            ((*table).roll_with_luck)(world.raw(), Str::from(table_id), luck, seed, sink)
+            ((*table).roll_with_luck)(world.raw(), abi::Str::from(table_id), luck, seed, sink)
         })
     }
 
