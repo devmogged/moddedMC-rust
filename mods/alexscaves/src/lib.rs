@@ -1,3 +1,4 @@
+mod catalog;
 mod discovery;
 mod galena;
 mod heart;
@@ -46,7 +47,10 @@ impl Mod for AlexsCaves {
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
+        items::require_defaults()?;
+        items::require_block_defaults()?;
         content.require_extension(WorldExtension::FaceSturdy)?;
+        content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::FluidId)?;
         let _ = FLUIDS.set(fluid_world::require()?);
 
@@ -69,6 +73,7 @@ impl Mod for AlexsCaves {
         let light = *LIGHT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         galena::register(content, physics, registry)?;
+        catalog::register(content, physics, light, items, registry)?;
         galena::register_strata(content, physics, light, items, registry)?;
         galena::register_activator(content, physics, registry)?;
         magnet::register(content, physics, light, registry)?;
@@ -111,7 +116,7 @@ fn place(placement: Placement<'_>) -> Option<u32> {
     } else if spire::handles_state(placement.state) {
         spire::place(placement)
     } else {
-        galena::place(placement)
+        catalog::place_axis(&placement).or_else(|| galena::place(placement))
     }
 }
 

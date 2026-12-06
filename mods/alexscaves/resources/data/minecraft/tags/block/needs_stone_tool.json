@@ -13,6 +13,17 @@
     "alexscaves:magnetic_activator",
     "alexscaves:azure_magnet",
     "alexscaves:heart_of_iron",
-    "alexscaves:scarlet_magnet"
+    "alexscaves:scarlet_magnet",
+    "alexscaves:flood_basalt",
+    "alexscaves:rusty_scrap_metal",
+    "alexscaves:rusty_scrap_metal_plate",
+    "alexscaves:cinder_block",
+    "alexscaves:cinder_block_stairs",
+    "alexscaves:cinder_block_slab",
+    "alexscaves:cinder_block_wall",
+    "alexscaves:abyssmarine",
+    "alexscaves:abyssmarine_stairs",
+    "alexscaves:abyssmarine_slab",
+    "alexscaves:abyssmarine_wall"
   ]
 }

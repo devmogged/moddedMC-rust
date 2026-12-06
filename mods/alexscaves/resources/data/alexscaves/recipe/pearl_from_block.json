@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": ["alexscaves:block_of_pearl"],
+  "result": {"id": "alexscaves:pearl", "count": 9}
+}

@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["GGG", "GGG"],
+  "key": {"G": "alexscaves:smooth_bone"},
+  "result": {"id": "alexscaves:smooth_bone_wall", "count": 6}
+}

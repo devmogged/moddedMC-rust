@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["GGG", "GGG"],
+  "key": {"G": "alexscaves:limestone"},
+  "result": {"id": "alexscaves:limestone_wall", "count": 6}
+}

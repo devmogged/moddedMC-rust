@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "alexscaves:gingerbread_block",
+    "alexscaves:gingerbread_stairs",
+    "alexscaves:gingerbread_slab",
+    "alexscaves:gingerbread_wall"
+  ]
+}

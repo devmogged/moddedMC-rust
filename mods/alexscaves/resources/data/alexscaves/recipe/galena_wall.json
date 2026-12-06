@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["GGG", "GGG"],
+  "key": {"G": "alexscaves:galena"},
+  "result": {"id": "alexscaves:galena_wall", "count": 6}
+}

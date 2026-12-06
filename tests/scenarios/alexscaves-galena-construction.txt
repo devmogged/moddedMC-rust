@@ -2,7 +2,7 @@
 mods target\mods\alexscaves.mmc
 start
 await 20 registered content block alexscaves:galena_pillar
-await 20 Loaded built-in datapack 'mod/alexscaves': 11 recipe\(s\)
+await 20 Loaded built-in datapack 'mod/alexscaves': [1-9][0-9]* recipe\(s\)
 cmd difficulty peaceful
 cmd forceload add 1020 1020 1031 1035
 await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1035

@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "alexscaves:abyssmarine",
+  "result": {"id": "alexscaves:abyssmarine_stairs", "count": 1}
+}

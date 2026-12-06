@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "group": "wooden_slab",
+  "key": {"#": "alexscaves:pewen_planks"},
+  "pattern": ["###"],
+  "result": {"id": "alexscaves:pewen_slab", "count": 6}
+}
