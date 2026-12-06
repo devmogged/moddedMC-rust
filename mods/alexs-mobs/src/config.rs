@@ -44,6 +44,7 @@ struct Settings {
     void_worm_max_health: f64,
     neutral_bone_serpents: bool,
     fireproof_tarantula_hawk: bool,
+    straddleboard_enchants: bool,
 }
 
 impl Default for Settings {
@@ -81,6 +82,7 @@ impl Default for Settings {
             void_worm_max_health: 160.,
             neutral_bone_serpents: false,
             fireproof_tarantula_hawk: false,
+            straddleboard_enchants: true,
         }
     }
 }
@@ -147,6 +149,10 @@ pub fn neutral_bone_serpents() -> bool {
 
 pub fn fireproof_tarantula_hawk() -> bool {
     with_settings(|s| s.fireproof_tarantula_hawk)
+}
+
+pub fn straddleboard_enchants() -> bool {
+    with_settings(|settings| settings.straddleboard_enchants)
 }
 
 fn underminer_distance<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {

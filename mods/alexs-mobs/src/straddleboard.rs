@@ -9,7 +9,7 @@ use moddedmc_api::{
     mob_ai::{self, target_reason},
     mobs,
     native_entity::{self, DamageEvent, Event, Phase},
-    player_transactions, stacks,
+    player_transactions, resources, stacks,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -286,9 +286,17 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require_displays()?;
     player_transactions::require_atomic_give()?;
     mob_ai::require_target_veto()?.require_active_filter()?;
+    resources::require()?.require_pack_resource_filter()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if !super::config::straddleboard_enchants() {
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for tag in ["in_enchanting_table", "non_treasure", "tradeable"] {
+            resources
+                .disable_pack_resource(reg, &format!("minecraft:tags/enchantment/{tag}.json"))?;
+        }
+    }
     mob_ai::require_target_veto()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register_active_filter(reg, super::pack5::SERPENT, active_target_filter)?;
