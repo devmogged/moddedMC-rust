@@ -864,7 +864,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_potted_plant), 184);
         assert_eq!(offset_of!(ContentV1, set_state_map_color), 192);
         assert_eq!(offset_of!(ContentV1, set_axe_stripped), 200);
-        assert_eq!(size_of::<ContentV1>(), 208);
+        assert_eq!(offset_of!(ContentV1, set_sign_pair), 208);
+        assert_eq!(size_of::<ContentV1>(), 216);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1723,6 +1724,8 @@ pub struct ContentV1 {
     pub set_state_map_color: unsafe extern "C" fn(reg: Reg, state: Str, color: Str) -> i32,
     /// Bind a native axe stripping target to a staged block.
     pub set_axe_stripped: unsafe extern "C" fn(reg: Reg, source: Str, stripped: Str) -> i32,
+    /// Connect a staged vanilla-backed sign to its registered wall form.
+    pub set_sign_pair: unsafe extern "C" fn(reg: Reg, sign: Str, wall: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
