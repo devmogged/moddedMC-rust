@@ -1,0 +1,118 @@
+# A placed Track Buffer stops a manual train after reload. Removing it reopens the route.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect registered content block create:track_station
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2451.5 102 2447.5 90 35
+wait 6
+cmd fill 2434 100 2445 2459 108 2455 minecraft:air
+cmd fill 2434 99 2445 2459 99 2455 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track 32
+cmd tp tester 2454.5 101 2447.5 90 35
+wait 1
+bot use 2456 99 2449 up
+wait 0.5
+cmd tp tester 2437.5 101 2447.5 90 35
+wait 1
+bot use 2436 99 2449 up
+wait 0.5
+bot use 2436 100 2449
+wait 0.5
+cmd tp tester 2454.5 101 2447.5 90 35
+wait 1
+bot use 2456 100 2449
+wait 1
+cmd railway 2448 100 2449
+wait 0.5
+
+cmd tp tester 2440.5 101 2447.5 90 35
+cmd item replace entity tester weapon.mainhand with create:track_station
+wait 0.75
+bot use 2439 100 2449
+wait 0.5
+bot use 2440 99 2450
+wait 0.5
+cmd station 2440 100 2450
+wait 0.5
+expect Track Station targets 2439 100 2449 Connected
+cmd tp tester 2451.5 101 2447.5 90 35
+wait 0.75
+bot use 2449 100 2449
+wait 0.5
+bot use 2451 99 2450
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2451 100 2450
+wait 0.5
+cmd station 2451 100 2450
+wait 0.5
+expect Track Station targets 2449 100 2449 Connected .* Assembling$
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2450 100 2449
+wait 0.5
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+wait 0.5
+cmd execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+wait 0.5
+expect Test passed
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+wait 0.5
+cmd station 2451 100 2450
+wait 0.5
+expect Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$
+bot input none
+cmd tp tester 2446.5 101 2447.5 180 22
+await 8 \[bot\] teleported to .*2446\.5.*2447\.5
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:buffer
+await 8 Replaced a slot on tester
+bot use 2446 100 2449 up
+await-cmd 8 ^Test passed && execute if block 2446 101 2449 railways:buffer
+await-cmd 8 No items were found && clear tester railways:buffer 0
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if block 2446 101 2449 railways:buffer
+cmd tp tester 2451.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2451\.5.*2447\.5
+bot use 2451 100 2450
+await 8 Drive with W/S
+bot expect riding minecraft:item_display
+await 8 \[bot\] expect riding ok minecraft:item_display
+bot input forward
+wait 4
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,x=2450,y=102,z=2449.5,distance=..1.25]
+await-cmd 8 ^Test passed && execute unless entity @a[name=tester,x=2444.5,y=102,z=2449.5,distance=..1.5]
+bot input back
+wait 2
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,x=2455,y=101.4625,z=2449.5,distance=..1.5]
+bot input forward
+wait 4
+cmd setblock 2446 101 2449 minecraft:air
+wait 1
+bot input jump
+await 12 Train arrived at the station
+bot input none
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2440 100 2450
+reject (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

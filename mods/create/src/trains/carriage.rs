@@ -326,6 +326,39 @@ impl Train {
             .find_map(|entry| wheel.edge(&entry.graph).map(|_| &entry.graph))
     }
 
+    pub(super) fn buffer_room(&self, forward: bool) -> f64 {
+        let carriage = if forward {
+            self.carriages.first()
+        } else {
+            self.carriages.last()
+        };
+        let Some(carriage) = carriage else { return 1.0 };
+        let Some(direction) = carriage.assembly_direction else {
+            return 1.0;
+        };
+        let axis = usize::from(face_axis(direction));
+        let sign = if matches!(direction, 3 | 5) == forward {
+            -1
+        } else {
+            1
+        };
+        let blocks = &carriage.blocks;
+        let mut outer = i32::MIN;
+        let mut bogey = i32::MIN;
+        for block in &blocks.block_list {
+            let along = sign * block.local_pos()[axis];
+            outer = outer.max(along);
+            if is_bogey(&blocks.palette[block.palette_index()].name) {
+                bogey = bogey.max(along);
+            }
+        }
+        if bogey == i32::MIN {
+            1.0
+        } else {
+            f64::from(outer - bogey) + 1.0
+        }
+    }
+
     pub(super) fn end_wheel(&self, forward: bool) -> Option<&TravellingPoint> {
         if forward {
             self.carriages.first()?.wheels.first()?.first()
