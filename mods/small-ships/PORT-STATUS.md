@@ -48,7 +48,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   inherited boat's top and bottom fluid probes. Motion uses separate source,
   flowing water, surface, dry and ground regimes. On land, the engine block
   friction is averaged across colliders touching the carrier's base, excluding
-  lily pads. The multipart sweep clips vertical inertia. The carrier now
+  lily pads. Vertical movement clips against the carrier as in the release.
+  The carrier now
   accumulates native water-flow vectors over its contracted box before applying
   boat drag. The same scan accumulates lava separately and applies the
   release's hot-dimension and ordinary lava speeds without enabling sailing

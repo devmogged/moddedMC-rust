@@ -430,12 +430,23 @@ pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Opt
     Some(inspection.water_volume > 0.)
 }
 
-/// Clip inertial vertical movement against the swept multipart hull.
+/// The release clips horizontal part movement and leaves Y to the native carrier.
 pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3], delta: f64) -> Option<f64> {
     if delta.abs() < 1e-5 {
         return Some(0.);
     }
-    let clear = |distance| clear_parts(world, ship, p, Some((1, distance)), ignored(ship));
+    let api = API.get()?;
+    let mut body = immersion_bounds(ship.physical_carrier_width(), p, 0., HEIGHT);
+    body.min = body.min.map(|value| value + 1e-5);
+    body.max = body.max.map(|value| value - 1e-5);
+    let clear = |distance| {
+        let bounds = swept_box(body, 1, distance);
+        Some(
+            !api.volumes
+                .inspect(world, bounds.min, bounds.max, 0., ignored(ship))?
+                .blocked,
+        )
+    };
     if clear(delta)? {
         return Some(delta);
     }

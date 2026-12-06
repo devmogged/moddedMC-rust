@@ -19,7 +19,7 @@ cmd forceload add 1024 1024
 await 15 Marked chunk \[64, 64\]
 await-cmd 30 ^Test passed$ && execute if loaded 1016 298 1016 if loaded 1035 298 1016 if loaded 1016 298 1035 if loaded 1035 298 1035 if block 1016 300 1016 minecraft:air if block 1016 300 1035 minecraft:air if block 1035 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
 cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
-await 30 Successfully filled [0-9]+ block|No blocks were filled
+await-cmd 30 ^Test passed$ && execute if block 1016 298 1016 minecraft:stone if block 1035 298 1016 minecraft:stone if block 1016 298 1035 minecraft:stone if block 1035 298 1035 minecraft:stone
 cmd fill 1016 299 1016 1035 299 1035 minecraft:water
 await 30 Successfully filled 400 block
 cmd setblock 1025 300 1020 minecraft:stone
@@ -105,10 +105,11 @@ await 15 \[bot\] expect inventory ok slot 0 diamond 7
 bot expect slot 81 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 81 air 0
 bot inventory-click 0 shift-left
+await-cmd 15 Found 7 matching item && clear captain minecraft:diamond[minecraft:custom_data={small_ships_manifest:1b}] 0
+wait 1
 bot expect slot 0 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 0 air 0
 bot inventory-close
-await-cmd 15 Found 7 matching item && clear captain minecraft:diamond[minecraft:custom_data={small_ships_manifest:1b}] 0
 await-cmd 15 Found 7 matching item && clear captain minecraft:diamond 0
 bot quit
 stop
