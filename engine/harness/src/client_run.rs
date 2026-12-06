@@ -152,11 +152,17 @@ impl ClientReport {
     }
 
     pub fn save(&self) -> Result<(), String> {
+        let directory = &self.directory;
+        // tempfile's Windows rename needs extended paths to publish a report for a deep run.
+        #[cfg(windows)]
+        let directory = &directory
+            .canonicalize()
+            .map_err(|error| error.to_string())?;
         let mut file =
-            tempfile::NamedTempFile::new_in(&self.directory).map_err(|error| error.to_string())?;
+            tempfile::NamedTempFile::new_in(directory).map_err(|error| error.to_string())?;
         serde_json::to_writer_pretty(file.as_file_mut(), self)
             .map_err(|error| error.to_string())?;
-        file.persist(self.directory.join("report.json"))
+        file.persist(directory.join("report.json"))
             .map(|_| ())
             .map_err(|error| error.to_string())
     }
@@ -442,6 +448,23 @@ mod tests {
         assert_eq!(fs::read_dir(&run.scenario_root).unwrap().count(), 4);
         assert!(run.scenario_root.join("unrelated").is_dir());
         assert!(run.directory.is_dir());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn blocked_report_saves_under_a_deep_run_root() -> Result<(), Box<dyn std::error::Error>> {
+        let scratch = tempfile::tempdir()?;
+        let directory = scratch.path().join("a".repeat(128)).join("b".repeat(128));
+        fs::create_dir_all(&directory)?;
+        let mut report = ClientReport::new("scenario.txt".into(), directory.clone());
+        report.error = Some("Use a shorter --run-root.".into());
+        report.finalize();
+        report.save()?;
+        let saved: serde_json::Value =
+            serde_json::from_slice(&fs::read(directory.join("report.json"))?)?;
+        assert_eq!(saved["status"], "BLOCKED");
+        assert_eq!(saved["error"], "Use a shorter --run-root.");
+        Ok(())
     }
 
     #[test]

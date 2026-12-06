@@ -9,7 +9,9 @@ use crate::{
     controller,
     double_chests::Container,
     inventory::{Compound, Inventory},
+    packing,
     storage_tool::Mode,
+    tanks,
 };
 
 const LOCKED: &str = "locked";
@@ -101,34 +103,73 @@ pub(crate) fn apply(
     if controller::is_controller(snapshot.state) {
         let candidates = controller::network(world, position, &snapshot.nbt)
             .into_iter()
-            .filter_map(|pos| Container::load(world, pos))
-            .filter_map(|container| {
-                let inventory = container.inventory()?;
-                let current = value(&container, &inventory, mode, true)?;
-                Some((container, inventory, current))
-            })
+            .filter_map(|pos| LockTarget::read(world, pos, world.entity_snapshot(pos)?))
+            .filter_map(|storage| Some((storage.value(mode, true)?, storage)))
             .collect::<Vec<_>>();
-        let target = candidates.iter().any(|(_, _, current)| !current);
+        let target = candidates.iter().any(|(current, _)| !current);
         let mut success = true;
-        for (container, inventory, current) in candidates {
+        for (current, storage) in candidates {
             if current != target {
-                success &= update(world, &container, inventory, mode, target).unwrap_or(false);
+                success &= storage.update(world, mode, target).unwrap_or(false);
             }
         }
         return Some(success);
     }
-    let container = Container::load(world, position)?;
-    let inventory = container.inventory()?;
-    let current = value(&container, &inventory, mode, false)?;
-    update(world, &container, inventory, mode, !current)
+    let storage = LockTarget::read(world, position, snapshot.clone())?;
+    let current = storage.value(mode, false)?;
+    storage.update(world, mode, !current)
 }
 
-fn value(container: &Container, inventory: &Inventory, mode: Mode, network: bool) -> Option<bool> {
-    let data = inventory.entity_data();
+enum LockTarget {
+    Items(Container, Inventory),
+    Tank(Pos, EntitySnapshot, Compound),
+}
+
+impl LockTarget {
+    fn read(world: World<'_>, position: Pos, snapshot: EntitySnapshot) -> Option<Self> {
+        if tanks::is_state(snapshot.state) {
+            if packing::is_packed_bytes(&snapshot.nbt) {
+                return None;
+            }
+            let data = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+            return Some(Self::Tank(position, snapshot, data));
+        }
+        let container = Container::from_snapshot(world, position, snapshot)?;
+        let inventory = container.inventory()?;
+        Some(Self::Items(container, inventory))
+    }
+
+    fn value(&self, mode: Mode, network: bool) -> Option<bool> {
+        let (data, limited) = match self {
+            Self::Items(container, inventory) => {
+                (inventory.entity_data(), container.storage.is_limited())
+            }
+            Self::Tank(_, _, data) => (data, false),
+        };
+        value(data, limited, mode, network)
+    }
+
+    fn update(self, world: World<'_>, mode: Mode, next: bool) -> Option<bool> {
+        match self {
+            Self::Items(container, inventory) => update(world, &container, inventory, mode, next),
+            Self::Tank(position, snapshot, mut data) => {
+                flag(&mut data, mode, next)?;
+                let saved = fastnbt::to_bytes(&data).ok()?;
+                let success = world.compare_entity(position, &snapshot, &saved);
+                if success {
+                    crate::lock_visual::refresh(world, position);
+                }
+                Some(success)
+            }
+        }
+    }
+}
+
+fn value(data: &Compound, limited: bool, mode: Mode, network: bool) -> Option<bool> {
     match mode {
         Mode::Lock => Some(is_locked(data)),
-        Mode::CountDisplay if container.storage.is_limited() => Some(shows_counts(data)),
-        Mode::FillLevelDisplay if container.storage.is_limited() => Some(shows_fill_levels(data)),
+        Mode::CountDisplay if limited => Some(shows_counts(data)),
+        Mode::FillLevelDisplay if limited => Some(shows_fill_levels(data)),
         Mode::LockDisplay if !network || is_locked(data) => {
             Some(!matches!(data.get(SHOW_LOCK), Some(Value::Byte(0))))
         }
