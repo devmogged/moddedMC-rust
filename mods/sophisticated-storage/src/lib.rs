@@ -4,6 +4,7 @@ mod double_chests;
 mod inventory;
 mod limited;
 mod limited_visual;
+mod names;
 mod packing;
 mod pages;
 mod shulkers;
@@ -64,6 +65,7 @@ impl Mod for SophisticatedStorage {
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
         shulkers::require(content, interaction)?;
         packing::require(interaction)?;
+        moddedmc_api::text_localization::require()?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         moddedmc_api::block_displays::require()?;
         let stacks = stacks::require()?;
@@ -92,6 +94,7 @@ impl Mod for SophisticatedStorage {
         packing::register(registry)?;
         tiers::register(registry)?;
         api.interaction.on_block_item_placed(registry, |event| {
+            names::placed(event);
             wood::placed(event);
             double_chests::placed(event);
         })?;
@@ -269,7 +272,9 @@ fn open_view(world: World<'_>, player: &Player<'_>, view: View, container: &Cont
         controls: &controls,
         context: &view.encode(),
     };
-    let title = page.title(storage.name);
+    let name = names::menu_name(&container.snapshot.nbt);
+    let mut title = page.title(name.as_deref().unwrap_or(storage.name));
+    title.truncate(title.floor_char_boundary(256));
     let load = || page.stacks(&container.inventory()?);
     if storage.is_limited() {
         api.menus.open_capacity(
