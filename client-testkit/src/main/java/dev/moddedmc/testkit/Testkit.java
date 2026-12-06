@@ -674,6 +674,8 @@ public final class Testkit implements FabricClientGameTest {
         int expectedFrame = r.args().has("frame") ? Wire.integer(r.args(), "frame", 0, 15) : -1;
         int minimumActivation = r.args().has("minimum_activation")
                 ? Wire.integer(r.args(), "minimum_activation", 0, 10) : 0;
+        int maximumActivation = r.args().has("maximum_activation")
+                ? Wire.integer(r.args(), "maximum_activation", minimumActivation, 10) : 10;
         boolean requireMeshAlpha = r.args().has("require_mesh_alpha")
                 && r.args().get("require_mesh_alpha").getAsBoolean();
         String expectedMeshKey = r.args().has("mesh_key") ? r.args().get("mesh_key").getAsString() : null;
@@ -712,10 +714,10 @@ public final class Testkit implements FabricClientGameTest {
             throw fail("ASSERTION", "Expected direction frame " + expectedFrame + "; observed " + observed);
         if (expectedPeriodic != null && observed.get("periodic").getAsBoolean() != expectedPeriodic)
             throw fail("ASSERTION", "Expected placement periodic opacity " + expectedPeriodic + "; observed " + observed);
-        if (observed.get("activation").getAsInt() < minimumActivation)
-            throw fail("ASSERTION", "Placement activation below " + minimumActivation + "; observed " + observed);
-        long phase = observed.get("phase_millis").getAsLong();
         int activation = observed.get("activation").getAsInt();
+        if (activation < minimumActivation || activation > maximumActivation)
+            throw fail("ASSERTION", "Placement activation outside " + minimumActivation + ".." + maximumActivation + "; observed " + observed);
+        long phase = observed.get("phase_millis").getAsLong();
         double opacity = observed.get("opacity").getAsDouble();
         boolean periodic = observed.get("periodic").getAsBoolean();
         double wave = periodic ? 0.55 - 0.2 * Math.cos(2 * Math.PI * phase / 2500.0) : 1.0;
