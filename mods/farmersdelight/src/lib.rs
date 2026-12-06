@@ -3,6 +3,7 @@
 
 mod baking;
 mod board;
+mod cabinet;
 mod comfort;
 mod cooking;
 mod crops;
@@ -39,6 +40,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
         crops::ropes::ID => crops::ropes::place(context),
         decor::RICE => decor::place_rice(context),
         decor::STRAW => decor::place_straw(context),
+        id if cabinet::IDS.contains(&id) => cabinet::place(context),
         _ => None,
     }
 }
@@ -47,33 +49,32 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
     board::replaced(world, event);
     pot::replaced(world, event);
     stove::replaced(world, event);
+    cabinet::replaced(world, event);
 }
 
 fn comparator(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> u8 {
-    pot::comparator(world, pos, state).unwrap_or_else(|| board::comparator(world, pos, state))
+    pot::comparator(world, pos, state)
+        .or_else(|| cabinet::comparator(world, pos, state))
+        .unwrap_or_else(|| board::comparator(world, pos, state))
 }
 
 fn receive(offer: Offer<'_>) -> u32 {
-    if CONTENT
+    let state = CONTENT
         .get()
-        .and_then(|content| content.describe_state(offer.state))
-        .is_some_and(|state| state.starts_with(pot::ID))
-    {
-        pot::receive(offer)
-    } else {
-        board::receive(offer)
+        .and_then(|content| content.describe_state(offer.state));
+    match state.as_deref().and_then(|state| state.split('[').next()) {
+        Some(pot::ID) => pot::receive(offer),
+        Some(board::ID) => board::receive(offer),
+        _ => cabinet::receive(offer).unwrap_or_default(),
     }
 }
 
 fn extract(take: Take<'_>) -> Option<Vec<u8>> {
-    if CONTENT
-        .get()?
-        .describe_state(take.state)?
-        .starts_with(pot::ID)
-    {
-        pot::extract(take)
-    } else {
-        board::extract(take)
+    let state = CONTENT.get()?.describe_state(take.state)?;
+    match state.split('[').next()? {
+        pot::ID => pot::extract(take),
+        board::ID => board::extract(take),
+        _ => cabinet::extract(take),
     }
 }
 
@@ -245,6 +246,7 @@ impl Mod for FarmersDelight {
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
         crops::start(content)?;
         board::start(content)?;
+        cabinet::start()?;
         comfort::start()?;
         pot::start()?;
         stove::start(content)?;
@@ -363,14 +365,22 @@ impl Mod for FarmersDelight {
         drinks::register(defaults, registry)?;
         baking::register(registry)?;
         board::register(*content, registry)?;
+        cabinet::register(*content, registry)?;
         comfort::register(registry)?;
         pot::register(*content, registry)?;
         stove::register(*content, registry)?;
         content.on_replaced(registry, replaced)?;
-        content.on_comparator_output(registry, &[board::ID, pot::ID], comparator)?;
         let automation = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        automation.register(registry, &[board::ID, pot::ID], receive)?;
-        automation.register_outputs(registry, [(board::ID, 1), (pot::ID, 9)], extract)?;
+        let inputs: Vec<_> = [board::ID, pot::ID]
+            .into_iter()
+            .chain(cabinet::IDS)
+            .collect();
+        content.on_comparator_output(registry, &inputs, comparator)?;
+        automation.register(registry, &inputs, receive)?;
+        let outputs = [(board::ID, 1), (pot::ID, 9)]
+            .into_iter()
+            .chain(cabinet::IDS.map(|id| (id, 27)));
+        automation.register_outputs(registry, outputs, extract)?;
         crops::register(*content, registry)?;
         decor::register(*content, registry)?;
         trades::register(registry)
