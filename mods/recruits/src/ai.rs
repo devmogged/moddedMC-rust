@@ -44,7 +44,8 @@ const FOLLOW_STOP_SQUARED: f64 = 7.0;
 // RecruitHoldPosGoal.java:38–46 compares squared distance to 0.3.
 const HOLD_DISTANCE_SQUARED: f64 = 0.3;
 const RETURN_DISTANCE: f64 = 1.5;
-const TARGET_RANGE: f64 = 18.0;
+const TARGET_SCAN_INFLATION: f64 = 40.0;
+const MELEE_TARGET_RETENTION: f64 = 36.0;
 
 static NEXT_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static MELEE_PATHING: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
@@ -761,15 +762,94 @@ pub(crate) fn hostile(id: &str) -> bool {
     )
 }
 
-fn effective_melee_damage(state: &Recruit) -> f32 {
-    (state.class.profile().damage + state.weapon_damage_bonus() + state.level_bonuses().1)
-        * state.attack_multiplier()
+#[derive(serde::Deserialize)]
+struct ItemAttributes {
+    value: Vec<ItemAttribute>,
+}
+
+#[derive(serde::Deserialize)]
+struct ItemAttribute {
+    #[serde(rename = "type")]
+    attribute: String,
+    slot: Option<String>,
+    amount: f64,
+    operation: String,
+}
+
+fn main_hand_attribute(modifiers: &[ItemAttribute], name: &str, base: f64, max: f64) -> f64 {
+    let (mut add, mut multiply_base, mut multiply_total) = (0., 0., 1.);
+    for modifier in modifiers {
+        if modifier
+            .attribute
+            .strip_prefix("minecraft:")
+            .unwrap_or(&modifier.attribute)
+            != name
+            || !matches!(
+                modifier.slot.as_deref(),
+                None | Some("any" | "hand" | "mainhand")
+            )
+            || !modifier.amount.is_finite()
+        {
+            continue;
+        }
+        match modifier.operation.as_str() {
+            "add_value" => add += modifier.amount,
+            "add_multiplied_base" => multiply_base += modifier.amount,
+            "add_multiplied_total" => multiply_total *= 1. + modifier.amount,
+            _ => {}
+        }
+    }
+    let value = (base + add) * (1. + multiply_base) * multiply_total;
+    if value.is_nan() {
+        base
+    } else {
+        value.clamp(0., max)
+    }
+}
+
+fn read_main_hand_attributes(stack: &[u8]) -> Option<Vec<ItemAttribute>> {
+    let stacks = moddedmc_api::stacks::require().ok()?;
+    stacks
+        .require_extension(moddedmc_api::stacks::StacksExtension::Component)
+        .ok()?;
+    match stacks.component(stack, "minecraft:attribute_modifiers") {
+        Some(raw) => fastnbt::from_bytes::<ItemAttributes>(&raw)
+            .ok()
+            .map(|component| component.value),
+        None => Some(Vec::new()),
+    }
+}
+
+fn melee_damage_and_cooldown(state: &Recruit) -> (f32, u64) {
+    let base = state.class.profile().damage + state.level_bonuses().1;
+    let main = state.equipment[0].as_deref();
+    let (damage, speed) = match main.and_then(read_main_hand_attributes) {
+        Some(modifiers) => (
+            main_hand_attribute(&modifiers, "attack_damage", f64::from(base), 2048.) as f32,
+            main_hand_attribute(&modifiers, "attack_speed", 4., 1024.),
+        ),
+        None => (
+            base + state.weapon_damage_bonus(),
+            default_melee_speed(main.and_then(crate::model::item_id).as_deref()),
+        ),
+    };
+    (
+        damage * state.attack_multiplier(),
+        melee_attack_interval(speed),
+    )
 }
 
 // AttackUtil.java:19-28,43-48 uses round(20 / attack speed) + 7 after a swing.
-// The stock carrier has no equipped-weapon attributes; use vanilla weapon speeds.
-fn melee_attack_interval(weapon: Option<&str>) -> u64 {
-    let speed: f64 = match weapon {
+fn melee_attack_interval(speed: f64) -> u64 {
+    if speed == 0. {
+        // Java's Math.round(infinity) narrows from Long.MAX_VALUE to -1 here.
+        return 6;
+    }
+    ((20.0 / speed).round() as u64).saturating_add(7)
+}
+
+fn default_melee_speed(weapon: Option<&str>) -> f64 {
+    match weapon {
         Some(
             "minecraft:wooden_sword"
             | "minecraft:copper_sword"
@@ -785,8 +865,7 @@ fn melee_attack_interval(weapon: Option<&str>) -> u64 {
         Some("minecraft:trident") => 1.1,
         Some("minecraft:mace") => 0.6,
         _ => 4.0,
-    };
-    (20.0 / speed).round() as u64 + 7
+    }
 }
 
 fn level_knockback_resistance(state: &Recruit) -> f64 {
@@ -849,70 +928,33 @@ pub(crate) fn apply_morale_effects(mob: Entity<'_>, state: &Recruit) {
     }
 }
 
-pub(crate) fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
-    let delta = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
-    let distance = delta.iter().map(|value| value * value).sum::<f64>().sqrt();
-    let steps = (distance * 4.0).ceil() as usize;
-    if steps <= 1 {
-        return true;
-    }
-    let mut previous = None;
-    for step in 1..steps {
-        let fraction = step as f64 / steps as f64;
-        let position = Pos {
-            x: (from[0] + delta[0] * fraction).floor() as i32,
-            y: (from[1] + delta[1] * fraction).floor() as i32,
-            z: (from[2] + delta[2] * fraction).floor() as i32,
-        };
-        if previous == Some(position) {
-            continue;
-        }
-        previous = Some(position);
-        if world
-            .collision_shape(position)
-            .is_none_or(|shape| !shape.is_empty())
-        {
-            return false;
-        }
-    }
-    true
-}
-
-fn target_range(state: &Recruit) -> f64 {
-    if state.is_ranged_weapon() {
-        state.class.profile().follow_range
-    } else {
-        TARGET_RANGE
-    }
+fn target_search_bounds(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (
+        min.map(|coordinate| coordinate - TARGET_SCAN_INFLATION),
+        max.map(|coordinate| coordinate + TARGET_SCAN_INFLATION),
+    )
 }
 
 fn target_retention(state: &Recruit) -> f64 {
     if state.is_ranged_weapon() {
         crate::ranged::ABANDON_SQUARED.sqrt()
     } else {
-        TARGET_RANGE * 2.
+        MELEE_TARGET_RETENTION
     }
 }
 
 fn visible_target(world: World<'_>, mob: Entity<'_>, state: &Recruit, id: i32) -> bool {
-    let Some(mut eyes) = mob.view().map(|view| view.position) else {
+    let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
         return false;
     };
-    eyes[1] += mob.eye_height().unwrap_or(1.62);
-    ENTITIES.get().is_some_and(|entities| {
-        entities
-            .with_entity(world, id, |enemy| {
-                let Some(mut target_eyes) = enemy.view().map(|view| view.position) else {
-                    return false;
-                };
-                if !within_melee_post(state, target_eyes) {
-                    return false;
-                }
-                target_eyes[1] += enemy.eye_height().unwrap_or(1.62);
-                line_of_sight(world, eyes, target_eyes)
-            })
-            .unwrap_or(false)
-    })
+    entities
+        .with_entity(world, id, |enemy| {
+            enemy
+                .view()
+                .is_some_and(|view| within_melee_post(state, view.position))
+                && ai.can_see(mob, enemy)
+        })
+        .unwrap_or(false)
 }
 
 fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<i32> {
@@ -962,43 +1004,46 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     {
         return Some(player);
     }
-    // Source AbstractRecruitEntity.shouldAttackOnNeutral includes monsters;
-    // neutral is not passive, even outside the Protect order.
-    let search_center = if state.order == Order::Protect {
-        protected
-            .and_then(|owner| owner_position(world, owner))
-            .unwrap_or(center)
-    } else {
-        center
-    };
-    let radius = if state.order == Order::Protect {
-        12.
-    } else {
-        target_range(state)
-    };
-    let min = search_center.map(|pos| pos - radius);
-    let max = search_center.map(|pos| pos + radius);
-    entities
+    // AbstractRecruitEntity.searchForTargetsSync inflates the recruit's
+    // bounding box, including when protecting another entity.
+    let (body_min, body_max) = mob
+        .body()
+        .map_or((center, center), |body| (body.min, body.max));
+    let (min, max) = target_search_bounds(body_min, body_max);
+    let candidates = entities
         .entities_in(world, min, max, mob.id())
         .into_iter()
         .filter(|id| target_allowed(state, world, mob, *id, false, &factions))
         .filter_map(|id| {
             entities
-                .with_entity(world, id, |e| e.view().map(|v| (id, v.position)))
+                .with_entity(world, id, |enemy| {
+                    let position = enemy.view()?.position;
+                    (within_melee_post(state, position) && ai.can_see(mob, enemy))
+                        .then_some((id, distance_squared(center, position)))
+                })
                 .flatten()
-        })
-        .filter(|(_, pos)| near(search_center, *pos, radius))
-        .filter(|(id, _)| visible_target(world, mob, state, *id))
-        .min_by(|(_, a), (_, b)| {
-            let d = |pos: &[f64; 3]| {
-                pos.iter()
-                    .zip(center)
-                    .map(|(x, y)| (x - y).powi(2))
-                    .sum::<f64>()
-            };
-            d(a).total_cmp(&d(b))
-        })
-        .map(|(id, _)| id)
+        });
+    choose_nearby_target(candidates, |bound| world.random_int(bound).unwrap_or(0))
+}
+
+// AbstractRecruitEntity.searchForTargetsSync draws from the ten nearest
+// eligible enemies. Keep that pool bounded even during large battles.
+fn choose_nearby_target(
+    candidates: impl IntoIterator<Item = (i32, f64)>,
+    draw: impl FnOnce(i32) -> i32,
+) -> Option<i32> {
+    let mut nearest = [(0, 0.); 10];
+    let mut len = 0;
+    for candidate in candidates {
+        let index = nearest[..len].partition_point(|&(_, distance)| distance <= candidate.1);
+        if index == nearest.len() {
+            continue;
+        }
+        len = (len + 1).min(nearest.len());
+        nearest.copy_within(index..len - 1, index + 1);
+        nearest[index] = candidate;
+    }
+    (len > 0).then(|| nearest[draw(len as i32) as usize].0)
 }
 
 // AbstractRecruitEntity.java:136–142,248–258: release occluded targets even
@@ -1174,7 +1219,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     return false;
                 }
             }
-            // Mob goal selector already ticks each frame: avoid a 36^3 entity
+            // Mob goal selector already ticks each frame: avoid an area
             // scan every tick across large armies; fast retaliation handled above.
             if idle_target_scan_due(tick_count(), mob.id()) {
                 let next = target_candidate(world, mob, state);
@@ -1699,8 +1744,12 @@ fn clear_melee_pathing(id: i32) {
 
 // RecruitMeleeAttackGoal.java:78–80,100–101,121–129: refresh the
 // chase path every 4–7 ticks, with extra delay for distant targets.
-// Stagger the interval using the entity ID and tick instead of a random draw.
-fn melee_path_due(next: &mut u64, now: u64, id: i32, distance_squared: f64) -> bool {
+fn melee_path_due(
+    next: &mut u64,
+    now: u64,
+    distance_squared: f64,
+    jitter: impl FnOnce() -> u64,
+) -> bool {
     if now < *next {
         return false;
     }
@@ -1711,14 +1760,19 @@ fn melee_path_due(next: &mut u64, now: u64, id: i32, distance_squared: f64) -> b
     } else {
         0
     };
-    *next = now.saturating_add(4 + ((now ^ id as u64) % 4) + extra);
+    *next = now.saturating_add(4 + jitter() + extra);
     true
 }
 
 // AbstractRecruitEntity.java:345 supplies 1.05 to RecruitMeleeAttackGoal;
 // RecruitMeleeAttackGoal.java:121–129 varies the retry delay, not the speed.
-fn melee_chase_speed(next: &mut u64, now: u64, id: i32, distance_squared: f64) -> Option<f64> {
-    melee_path_due(next, now, id, distance_squared).then_some(1.05)
+fn melee_chase_speed(
+    next: &mut u64,
+    now: u64,
+    distance_squared: f64,
+    jitter: impl FnOnce() -> u64,
+) -> Option<f64> {
+    melee_path_due(next, now, distance_squared, jitter).then_some(1.05)
 }
 
 // AttackUtil.java:62–75; recruits have zero interaction range by default.
@@ -1811,15 +1865,14 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     let Some(pos) = mob.view().map(|v| v.position) else {
         return false;
     };
-    let enemy_pos = ENTITIES.get().and_then(|entities| {
+    let enemy = ENTITIES.get().and_then(|entities| {
         entities
             .with_entity(world, target, |e| {
-                e.view()
-                    .map(|v| (v.position, e.eye_height().unwrap_or(1.62)))
+                e.view().map(|v| (v.position, ai.can_see(mob, e)))
             })
             .flatten()
     });
-    let Some((enemy, enemy_eye)) = enemy_pos else {
+    let Some((enemy, visible)) = enemy else {
         return false;
     };
     if !within_melee_post(state, enemy) {
@@ -1844,13 +1897,9 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     if !combat_allowed(state, ranged_attack) || !ranged_move_attack_allowed(state, pos, distance) {
         return false;
     }
-    let mut eyes = pos;
-    eyes[1] += mob.eye_height().unwrap_or(1.62);
-    let mut target_eyes = enemy;
-    target_eyes[1] += enemy_eye;
     // Source bow, crossbow and melee goals drop occluded targets instead of
     // chasing them or dealing melee damage through solid blocks.
-    if !line_of_sight(world, eyes, target_eyes) {
+    if !visible {
         let _ = ai.set_target(world, mob, None);
         if phase == goal_phase::TICK {
             ai.stop(mob);
@@ -1953,12 +2002,13 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         .get_or_init(Default::default)
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner);
-                    melee_chase_speed(
-                        paths.entry(mob.id()).or_default(),
-                        tick_count(),
-                        mob.id(),
-                        squared,
-                    )
+                    let now = tick_count();
+                    let id = mob.id();
+                    melee_chase_speed(paths.entry(id).or_default(), now, squared, || {
+                        world
+                            .random_int(4)
+                            .map_or((now ^ id as u64) % 4, |draw| draw as u64)
+                    })
                 };
                 if let Some(speed) = speed {
                     let _ = ai.walk_to(
@@ -2000,16 +2050,10 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     .get(&mob.id())
                     .is_none_or(|deadline| now >= *deadline)
                 {
-                    let weapon = state.equipment[0]
-                        .as_deref()
-                        .and_then(crate::model::item_id);
-                    deadlines.insert(
-                        mob.id(),
-                        now.saturating_add(melee_attack_interval(weapon.as_deref())),
-                    );
+                    let (amount, interval) = melee_damage_and_cooldown(state);
+                    deadlines.insert(mob.id(), now.saturating_add(interval));
                     drop(deadlines);
                     crate::shield::swing(mob);
-                    let amount = effective_melee_damage(state);
                     let hit = ai.attack(world, mob, target, amount);
                     let victim = if hit {
                         ENTITIES
@@ -2457,25 +2501,27 @@ mod tests {
     fn melee_chase_uses_source_speed_at_every_distance() {
         for squared in [9.0, 64.0, 81.0, 257.0, 2025.0] {
             let mut next = 0;
-            let speed = melee_chase_speed(&mut next, 100, 0, squared).unwrap();
+            let speed = melee_chase_speed(&mut next, 100, squared, || 0).unwrap();
             assert!((speed - 1.05).abs() < 1e-9);
-            assert!(melee_chase_speed(&mut next, 101, 0, squared).is_none());
+            assert!(melee_chase_speed(&mut next, 101, squared, || panic!("early draw")).is_none());
         }
     }
 
     #[test]
     fn melee_chase_waits_between_path_requests_and_backs_off_at_distance() {
         for (squared, extra) in [(256.0, 0), (257.0, 5), (2024.0, 5), (2025.0, 10)] {
-            for id in 0..4 {
+            for draw in 0..4 {
                 let mut next = 0;
-                assert!(melee_path_due(&mut next, 100, id, squared));
-                assert!((104 + extra..=107 + extra).contains(&next));
+                assert!(melee_path_due(&mut next, 100, squared, || draw));
+                assert_eq!(next, 104 + draw + extra);
                 let deadline = next;
                 for tick in 101..deadline {
-                    assert!(!melee_path_due(&mut next, tick, id, squared));
+                    assert!(!melee_path_due(&mut next, tick, squared, || panic!(
+                        "early draw"
+                    )));
                     assert_eq!(next, deadline);
                 }
-                assert!(melee_path_due(&mut next, deadline, id, squared));
+                assert!(melee_path_due(&mut next, deadline, squared, || 0));
             }
         }
     }
@@ -2837,6 +2883,35 @@ mod tests {
     }
 
     #[test]
+    fn area_target_scan_draws_only_from_the_ten_closest_eligible_enemies() {
+        assert_eq!(choose_nearby_target([], |_| panic!("empty draw")), None);
+        assert_eq!(
+            choose_nearby_target([(1, 100.), (2, 1.)], |bound| {
+                assert_eq!(bound, 2);
+                1
+            }),
+            Some(1)
+        );
+        for index in 0..10 {
+            let candidates = (1..=15).rev().map(|id| (id, f64::from(id)));
+            assert_eq!(
+                choose_nearby_target(candidates, |bound| {
+                    assert_eq!(bound, 10);
+                    index
+                }),
+                Some(index + 1)
+            );
+        }
+    }
+
+    #[test]
+    fn area_target_scan_inflates_the_entire_body_by_forty_blocks() {
+        let (min, max) = target_search_bounds([9.5, 64., -5.5], [10.5, 66., -4.5]);
+        assert_eq!(min, [-30.5, 24., -45.5]);
+        assert_eq!(max, [50.5, 106., 35.5]);
+    }
+
+    #[test]
     fn invalid_retained_targets_clear_without_waiting_for_area_scan() {
         let mut cleared = 0;
         assert_eq!(
@@ -3150,25 +3225,49 @@ mod tests {
 
     #[test]
     fn melee_cooldowns_depend_on_the_weapon_used_for_the_swing() {
-        assert_eq!(melee_attack_interval(None), 12);
-        assert_eq!(melee_attack_interval(Some("minecraft:iron_sword")), 20);
-        assert_eq!(melee_attack_interval(Some("minecraft:stone_axe")), 32);
-        assert_eq!(melee_attack_interval(Some("minecraft:iron_axe")), 29);
-        assert_eq!(melee_attack_interval(Some("minecraft:diamond_axe")), 27);
-        assert_eq!(melee_attack_interval(Some("minecraft:trident")), 25);
-        assert_eq!(melee_attack_interval(Some("minecraft:mace")), 40);
+        for (weapon, interval) in [
+            (None, 12),
+            (Some("minecraft:iron_sword"), 20),
+            (Some("minecraft:stone_axe"), 32),
+            (Some("minecraft:iron_axe"), 29),
+            (Some("minecraft:diamond_axe"), 27),
+            (Some("minecraft:trident"), 25),
+            (Some("minecraft:mace"), 40),
+        ] {
+            assert_eq!(melee_attack_interval(default_melee_speed(weapon)), interval);
+        }
+    }
+
+    #[test]
+    fn melee_components_apply_main_hand_modifiers_in_native_order() {
+        let raw = fastnbt::to_bytes(&serde_json::json!({
+            "value": [
+                {"type":"minecraft:attack_damage","amount":3.5,"operation":"add_value","slot":"mainhand"},
+                {"type":"minecraft:attack_damage","amount":0.5,"operation":"add_multiplied_base","slot":"hand"},
+                {"type":"minecraft:attack_damage","amount":0.5,"operation":"add_multiplied_total"},
+                {"type":"minecraft:attack_damage","amount":70.0,"operation":"add_value","slot":"offhand"},
+                {"type":"minecraft:attack_speed","amount":-3.0,"operation":"add_value","slot":"any"}
+            ]
+        }))
+        .unwrap();
+        let attrs: ItemAttributes = fastnbt::from_bytes(&raw).unwrap();
+        let damage = main_hand_attribute(&attrs.value, "attack_damage", 0.5, 2048.);
+        assert!((damage - 9.).abs() < f64::EPSILON);
+        let speed = main_hand_attribute(&attrs.value, "attack_speed", 4., 1024.);
+        assert_eq!(melee_attack_interval(speed), 27);
+        assert_eq!(melee_attack_interval(0.), 6);
     }
 
     #[test]
     fn stock_carrier_fallback_weapon_damage_is_positive_and_tied_to_morale() {
         for class in crate::model::CLASSES {
             let mut soldier = Recruit::new(class, [0.0, 64.0, 0.0]);
-            let normal = effective_melee_damage(&soldier);
+            let (normal, _) = melee_damage_and_cooldown(&soldier);
             assert!(normal > 0.0 && normal.is_finite());
             soldier.morale = 10;
-            assert!(effective_melee_damage(&soldier) < normal);
+            assert!(melee_damage_and_cooldown(&soldier).0 < normal);
             soldier.level = 20;
-            assert!(effective_melee_damage(&soldier) > 0.0);
+            assert!(melee_damage_and_cooldown(&soldier).0 > 0.0);
         }
     }
 
@@ -3203,12 +3302,12 @@ mod tests {
         let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
         recruit.morale = 60;
         recruit.level = 2;
-        assert!((effective_melee_damage(&recruit) - 3.53).abs() < 0.00001);
+        assert!((melee_damage_and_cooldown(&recruit).0 - 3.53).abs() < 0.00001);
         recruit.level = 11;
-        let maximum = effective_melee_damage(&recruit);
+        let maximum = melee_damage_and_cooldown(&recruit).0;
         assert!((maximum - 3.8).abs() < 0.00001);
         recruit.level = 20;
-        assert_eq!(effective_melee_damage(&recruit), maximum);
+        assert_eq!(melee_damage_and_cooldown(&recruit).0, maximum);
     }
 
     #[test]
@@ -3217,15 +3316,15 @@ mod tests {
         // damages the actual main-hand item; RecruitEntity.java:49 sets base 0.5.
         let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
         recruit.morale = 60;
-        assert_eq!(effective_melee_damage(&recruit), 3.5);
+        assert_eq!(melee_damage_and_cooldown(&recruit).0, 3.5);
         recruit.equipment[0] = None;
-        assert_eq!(effective_melee_damage(&recruit), 0.5);
+        assert_eq!(melee_damage_and_cooldown(&recruit).0, 0.5);
         let mut bowman = Recruit::new(Class::Bowman, [0.; 3]);
         bowman.morale = 60;
-        assert_eq!(effective_melee_damage(&bowman), 0.5);
+        assert_eq!(melee_damage_and_cooldown(&bowman).0, 0.5);
         let mut crossbowman = Recruit::new(Class::Crossbowman, [0.; 3]);
         crossbowman.morale = 60;
-        assert_eq!(effective_melee_damage(&crossbowman), 1.5);
+        assert_eq!(melee_damage_and_cooldown(&crossbowman).0, 1.5);
     }
 
     #[test]
