@@ -64,7 +64,7 @@ fn write_csv(file: &std::path::Path, positions: &[ChunkPos]) -> io::Result<()> {
 
 fn world_csv_name(world: &str) -> String {
     let name = world.strip_prefix("minecraft:").unwrap_or(world);
-    if valid_csv_name(name) {
+    if matches!(name, "overworld" | "the_nether" | "the_end") {
         format!("{name}.csv")
     } else {
         // The entire dimension ID keeps datapack paths and namespaces distinct.
