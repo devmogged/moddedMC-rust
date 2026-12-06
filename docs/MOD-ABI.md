@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-109 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+110 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -197,6 +197,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block` |
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
@@ -325,6 +326,30 @@ and translucent with the supplied ARGB tint; no gameplay or collision is implied
 A true host return means a packet was sent to the named loaded player, not that
 the client accepted or rendered it. SDK: `private_mesh::require()`,
 `PrivateMeshes::show/clear`, `Mesh` and `Quad`.
+
+### Placement presentation (`moddedmc:placement_presentation` v1)
+
+`moddedmc:placement_presentation` v1 supplies
+`show(world, player_id, key, target, ttl, valid, cue, texture, opacity, pulse)`.
+It refreshes a viewer-local target and direction cue without creating a world
+entity or transferring placement authority to the client. Use a mod-namespaced
+key; target coordinates must be
+finite, within world bounds, and within 256 blocks of the recipient. TTL is
+1–40 client ticks; zero clears that key. The companion accepts at most eight
+leases, rejects updates for another dimension, and clears state on disconnect
+or level change. Renewing a key keeps its activation and cue angle; retargeting
+does not restart the fade. `valid` advances activation by one per client tick
+to ten; false reduces it by two to zero. When `pulse` is true, the opacity
+multiplier is `0.55 - 0.2*cos(2*pi*(timeMillis % 2500)/2500)`; when false it is
+1. Both modes multiply by `opacity * activation/10`. Opacity must be finite and
+within 0–1; the mod supplies its release-specific multiplier so the generic
+renderer does not duplicate model tint or scale.
+The directional cue uses the player's partial-tick view, alpha squared, a
+0.25 angular chase, and sixteen 22.5-degree frames. Cue mode is disabled,
+triangle, or a vertically stacked 16-frame texture atlas. A true return means
+the target packet was sent to a loaded player; it does not prove client
+acceptance or rendering. SDK: `placement_presentation::require()`,
+`PlacementPresentation::show/clear`, `Update`, and `Cue`.
 
 | Interface | Function | Contract |
 | --- | --- | --- |

@@ -3,11 +3,15 @@ use moddedmc_api::{
     abi::{Pos, Vec3},
     content::{self, WorldExtension},
     entities::{self, EntitiesExtension},
+    placement_presentation::{self, Cue, Update as PlacementUpdate},
     private_mesh::{self, Mesh, Quad},
 };
 use std::sync::Mutex;
 
 static VIEWER: Mutex<i32> = Mutex::new(0);
+static TARGET: Mutex<[f64; 3]> = Mutex::new([0.5, 150.62, 0.5]);
+static TARGET_VALID: Mutex<bool> = Mutex::new(true);
+static PULSE: Mutex<bool> = Mutex::new(true);
 const QUAD: Quad = Quad {
     vertices: [
         [-1., -0.7, 0., 0., 1.],
@@ -18,19 +22,36 @@ const QUAD: Quad = Quad {
 };
 
 fn show(world: content::World<'_>, player: i32) -> bool {
-    private_mesh::require().unwrap().show(
+    let target = *TARGET.lock().unwrap();
+    let valid = *TARGET_VALID.lock().unwrap();
+    let pulse = *PULSE.lock().unwrap();
+    let mesh = private_mesh::require().unwrap().show(
         world,
         player,
         "abi_outline:private",
         &Mesh {
             texture: "minecraft:textures/block/white_wool.png",
-            origin: [0.5, 150.62, 0.5],
+            origin: target,
             color: 0xffff00ff,
             ttl: 20,
             first_person_only: true,
             quads: &[QUAD],
         },
-    )
+    );
+    placement_presentation::require().unwrap().show(
+        world,
+        player,
+        "abi_outline:private",
+        PlacementUpdate {
+            target,
+            ttl: 8,
+            valid,
+            cue: Cue::Triangle,
+            texture: "",
+            opacity: 0.75,
+            pulse,
+        },
+    ) && mesh
 }
 
 fn tick(world: content::World<'_>, time: u64, _: &[content::ContentEvent]) {
@@ -52,6 +73,7 @@ impl Mod for Fixture {
         content.require_extension(WorldExtension::FilteredOutline)?;
         content.require_extension(WorldExtension::Outline)?;
         private_mesh::require()?;
+        placement_presentation::require()?;
         Ok(())
     }
 
@@ -60,6 +82,22 @@ impl Mod for Fixture {
         reg.add_command("abi_mesh_show", "Refresh a private test mesh", 1)?;
         reg.add_command("abi_mesh_clear", "Clear a private test mesh", 2)?;
         reg.add_command("abi_mesh_expire", "Stop refreshing a private test mesh", 3)?;
+        reg.add_command(
+            "abi_place_retarget",
+            "Retarget a private placement ghost",
+            4,
+        )?;
+        reg.add_command(
+            "abi_place_invalid",
+            "Fade a placement ghost after target loss",
+            5,
+        )?;
+        reg.add_command(
+            "abi_place_sneak",
+            "Fade a placement ghost while sneaking",
+            6,
+        )?;
+        reg.add_command("abi_place_constant", "Use constant placement opacity", 7)?;
         content::require().unwrap().on_tick(reg, tick)
     }
 
@@ -74,6 +112,7 @@ impl Mod for Fixture {
                         match tag {
                             1 => {
                                 *active = viewer;
+                                *PULSE.lock().unwrap() = true;
                                 show(world, viewer)
                             }
                             2 => {
@@ -82,11 +121,49 @@ impl Mod for Fixture {
                                     world,
                                     viewer,
                                     "abi_outline:private",
+                                ) && placement_presentation::require().unwrap().clear(
+                                    world,
+                                    viewer,
+                                    "abi_outline:private",
                                 )
                             }
                             3 => {
                                 *active = 0;
                                 true
+                            }
+                            4 => {
+                                *TARGET.lock().unwrap() = [4.5, 150.62, 0.5];
+                                *TARGET_VALID.lock().unwrap() = true;
+                                *PULSE.lock().unwrap() = true;
+                                *active = viewer;
+                                show(world, viewer)
+                            }
+                            5 => {
+                                *TARGET_VALID.lock().unwrap() = false;
+                                *active = viewer;
+                                show(world, viewer)
+                            }
+                            6 => {
+                                if entity.flags() & entities::ENTITY_SNEAKING == 0 {
+                                    false
+                                } else {
+                                    *active = 0;
+                                    private_mesh::require().unwrap().clear(
+                                        world,
+                                        viewer,
+                                        "abi_outline:private",
+                                    ) && placement_presentation::require().unwrap().clear(
+                                        world,
+                                        viewer,
+                                        "abi_outline:private",
+                                    )
+                                }
+                            }
+                            7 => {
+                                *PULSE.lock().unwrap() = false;
+                                *TARGET_VALID.lock().unwrap() = true;
+                                *active = viewer;
+                                show(world, viewer)
                             }
                             _ => false,
                         }
