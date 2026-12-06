@@ -1,0 +1,33 @@
+# Distinct private menus on one trapped chest drive weak and direct signals.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 104 1023.5
+wait 2
+cmd fill 1021 104 1021 1030 108 1030 minecraft:air
+cmd fill 1021 103 1021 1030 103 1030 minecraft:stone
+cmd setblock 1024 104 1026 minecraft:stone
+cmd setblock 1025 104 1026 minecraft:stone
+cmd setblock 1025 105 1026 lootr:trapped_chest
+cmd setblock 1024 105 1026 minecraft:redstone_wire
+cmd setblock 1026 104 1026 minecraft:redstone_wire
+await-cmd 10 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=0] if block 1026 104 1026 minecraft:redstone_wire[power=0]
+bot use 1025 105 1026
+await-cmd 10 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=1] if block 1026 104 1026 minecraft:redstone_wire[power=1]
+botstart bob
+await 10 \[bot\] joined as bob
+cmd tp bob 1025.5 104 1024.5
+wait 1
+bot use 1025 105 1026
+await-cmd 10 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=2] if block 1026 104 1026 minecraft:redstone_wire[power=2]
+botselect alice
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=1] if block 1026 104 1026 minecraft:redstone_wire[power=1]
+botselect bob
+bot quit
+await-cmd 10 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=0] if block 1026 104 1026 minecraft:redstone_wire[power=0]
+botselect alice
+bot quit
+stop

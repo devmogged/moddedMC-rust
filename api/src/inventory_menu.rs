@@ -27,6 +27,9 @@ pub struct Validated(&'static abi::InventoryMenuV1Validity);
 pub struct Ghost(&'static abi::InventoryMenuV1Ghost);
 
 #[derive(Clone, Copy)]
+pub struct Openers(&'static abi::InventoryMenuV1Openers);
+
+#[derive(Clone, Copy)]
 pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
 /// The cursor stack of a player's open menu view, for controls that take a held item.
@@ -296,6 +299,13 @@ pub fn require_validity() -> Result<Validated, InterfaceUnavailable> {
 pub fn require_ghost() -> Result<Ghost, InterfaceUnavailable> {
     // SAFETY: this is the C layout for the size-gated inventory-menu suffix.
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Ghost)
+}
+
+/// Require stock menu opener tracking for a live block entity.
+pub fn require_openers() -> Result<Openers, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: the size-checked table includes the opener tracking suffix.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Openers)
 }
 
 pub fn require_managed() -> Result<Managed, InterfaceUnavailable> {
@@ -1115,6 +1125,56 @@ impl Validated {
                         slots.world.raw(),
                         abi::Str::new(slots.context),
                         dispatch_validity,
+                    )
+                }
+            },
+        )
+    }
+}
+
+impl Openers {
+    /// Count viewers of the current loaded block-entity incarnation.
+    pub fn count(self, world: World<'_>, pos: crate::Pos) -> u32 {
+        // SAFETY: the world is borrowed through this call.
+        unsafe { (self.0.opener_count)(world.raw(), pos) }
+    }
+
+    /// Open a validated view counted against the given block-entity incarnation.
+    /// The same view validity callback registered through Validated is used.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ValiditySlots<'_>,
+        anchor: (crate::Pos, u64),
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if anchor.1 == 0 || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT {
+            return false;
+        }
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title,
+            slots.access,
+            load,
+            |request| {
+                // SAFETY: the host borrows the request and copies its context before return.
+                unsafe {
+                    (self.0.open_tracked)(
+                        request,
+                        slots.world.raw(),
+                        abi::Str::new(slots.context),
+                        dispatch_validity,
+                        anchor.0,
+                        anchor.1,
                     )
                 }
             },

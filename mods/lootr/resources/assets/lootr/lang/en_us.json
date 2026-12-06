@@ -40,5 +40,6 @@
     "lootr.advancements.trapped_chest.description":  "Open your first Lootr trapped chest!",
     "lootr.advancements.trapped_chest.title":  "Surprise!",
     "lootr.advancements.weathered_copper_chest.description":  "Open your first Lootr weathered copper chest!",
-    "lootr.advancements.weathered_copper_chest.title":  "Weather the storm"
+    "lootr.advancements.weathered_copper_chest.title":  "Weather the storm",
+    "stat.lootr.looted_stat":  "Containers and entities looted"
 }

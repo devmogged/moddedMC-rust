@@ -63,6 +63,7 @@ pub(crate) struct Config {
     pub replace_when_decayed: bool,
     pub disable_conversion: bool,
     pub brushables_self_support: bool,
+    pub check_world_border: bool,
     pub power_comparators: bool,
     pub team_loot: bool,
     pub blast_resistance: ResistanceMode,
@@ -85,6 +86,7 @@ impl Default for Config {
             replace_when_decayed: false,
             disable_conversion: false,
             brushables_self_support: false,
+            check_world_border: true,
             power_comparators: true,
             team_loot: false,
             blast_resistance: ResistanceMode::None,
@@ -207,6 +209,10 @@ impl Config {
             }
             if key == "disable" {
                 config.disable_conversion = parse_bool(value)?;
+                continue;
+            }
+            if key == "check_world_border" {
+                config.check_world_border = parse_bool(value)?;
                 continue;
             }
             if key == "power_comparators" {
@@ -535,6 +541,23 @@ mod tests {
         );
         assert!(Config::parse("power_comparators=0").is_none());
         assert!(Config::parse("power_comparators=true\npower_comparators=false").is_none());
+    }
+
+    #[test]
+    fn conversion_border_check_defaults_on_and_is_strict() {
+        assert!(Config::default().check_world_border);
+        assert!(
+            Config::parse("check_world_border=true")
+                .unwrap()
+                .check_world_border
+        );
+        assert!(
+            !Config::parse("check_world_border=false")
+                .unwrap()
+                .check_world_border
+        );
+        assert!(Config::parse("check_world_border=yes").is_none());
+        assert!(Config::parse("check_world_border=true\ncheck_world_border=false").is_none());
     }
 
     #[test]
