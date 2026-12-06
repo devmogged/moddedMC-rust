@@ -26,6 +26,7 @@ pub mod create_tracks;
 pub mod create_transport;
 pub mod create_value_settings;
 pub mod create_wrench;
+pub mod farmersdelight_board;
 pub mod fluid_handlers;
 pub mod item_energy;
 pub mod stationary_energy;

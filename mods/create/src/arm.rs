@@ -334,6 +334,12 @@ fn edit_point(
         .then_some(status)
 }
 
+pub(crate) fn pre_use(context: &UseOnBlock<'_>) -> Option<UseResult> {
+    (context.item == ID
+        && addon_name(crate::belt_tunnel::read(context.world, context.position)).is_some())
+    .then_some(UseResult::SkipBlockUse)
+}
+
 pub(crate) fn select_custom(
     context: &mut UseBlock<'_>,
     states: &StateIds,

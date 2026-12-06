@@ -269,6 +269,9 @@ dependencies = [
 [[package]]
 name = "create-central-kitchen"
 version = "0.1.0"
+dependencies = [
+ "moddedmc-api",
+]
 
 [[package]]
 name = "create-copper-zinc"

@@ -395,6 +395,7 @@ impl Mod for FarmersDelight {
         drinks::register(defaults, registry)?;
         baking::register(registry)?;
         board::register(*content, registry)?;
+        board::publish(registry)?;
         cabinet::register(*content, registry)?;
         chest_loot::register(registry)?;
         comfort::register(registry)?;
