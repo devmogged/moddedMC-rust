@@ -265,19 +265,30 @@ pub fn dive_sonic_ring(world: World<'_>, mob: Entity<'_>, view: EntityView, dire
 }
 
 fn emit_dust(world: World<'_>, at: [f64; 3], velocity: [f64; 3]) {
+    dragon_dust(world, at, velocity, 1.0, 0, 128.0);
+}
+
+pub(crate) fn dragon_dust(
+    world: World<'_>,
+    at: [f64; 3],
+    spread: [f64; 3],
+    speed: f32,
+    count: u32,
+    range: f32,
+) {
     let Some(effects) = EFFECTS.get() else { return };
-    if cfg!(feature = "original-assets") {
-        effects.custom_particles(
+    if !cfg!(feature = "original-assets")
+        || !effects.custom_particles(
             world,
             "saintsdragons:dragon_dust",
             at,
-            velocity,
-            1.0,
-            0,
-            128.0,
-        );
-    } else {
-        effects.particles(world, "minecraft:cloud", at, velocity, 1.0, 0);
+            spread,
+            speed,
+            count,
+            range,
+        )
+    {
+        effects.particles(world, "minecraft:cloud", at, spread, speed, count);
     }
 }
 
