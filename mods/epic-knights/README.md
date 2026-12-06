@@ -383,8 +383,10 @@ equipment's saved banner colors, ordered patterns and decoration tags.
   `epic-knights-lance-state`, `epic-knights-shield-resolution`, and
   `epic-knights-pavise-lifecycle`. The pavise check preserved the saved
   rotation, banner layers, and damage across restart and recovered the stack
-  by breaking the lower half. The shield
-  scenario checked 9, 18, and 71 points of accumulated wear and 12 remaining
-  health after the overflow hit. The mod archive SHA-256 was
+  by breaking the lower half. The shield scenario checked 9, 18, and 71 points
+  of accumulated wear and 12 remaining health after the overflow hit.
+  `epic-knights-chest-loot` generated chainmail horse armor alongside the
+  vanilla dungeon loot and verified that the generated chest survived restart.
+  The mod archive SHA-256 was
   `95f751363bc7ae1602ad794cd1cf4c74694709a8200bb5979c9aff654ce06dc3`.
 - Exact-engine verification and the full Java client comparison are still open.
