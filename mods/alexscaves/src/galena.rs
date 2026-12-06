@@ -90,7 +90,7 @@ impl Variant {
         self
     }
 
-    fn state(&self) -> State<'_> {
+    pub(crate) fn state(&self) -> State<'_> {
         State {
             properties: &self.properties,
             physical: &self.physical,

@@ -1,0 +1,38 @@
+# Craft rebar, add a horizontal axis to the vertical section, and reopen the result.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:metal_rebar
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+botstart metalworker
+await 30 \[bot\] joined as metalworker
+bot physics manual
+cmd tp metalworker 1024.5 105 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival metalworker
+cmd item replace entity metalworker hotbar.0 with alexscaves:scrap_metal 3
+bot use 1024 105 1023 south
+wait 0.8
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 4 right
+bot inventory-click 7 right
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 6 matching item && clear metalworker alexscaves:metal_rebar 0
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:metal_rebar[connect_x=false,connect_y=true,connect_z=false]
+bot use 1024 105 1026 north
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:metal_rebar[connect_x=false,connect_y=true,connect_z=true]
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:metal_rebar[connect_x=false,connect_y=true,connect_z=true,liquid_logged=0]
+reject (?i)panicked|failed to load loot table|failed to register
+stop

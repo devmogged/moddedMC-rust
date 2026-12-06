@@ -4,6 +4,15 @@
     "alexscaves:rusty_scrap_metal",
     "alexscaves:rusty_scrap_metal_plate",
     "alexscaves:flood_basalt",
-    "alexscaves:waste_drum"
+    "alexscaves:waste_drum",
+    "alexscaves:metal_scaffolding",
+    "alexscaves:metal_barrel",
+    "alexscaves:rusty_barrel",
+    "alexscaves:rusty_scaffolding",
+    "alexscaves:metal_rebar",
+    "alexscaves:rusty_rebar",
+    "alexscaves:hologram_projector",
+    "alexscaves:quarry",
+    "alexscaves:nuclear_siren"
   ]
 }
