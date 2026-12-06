@@ -278,8 +278,9 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
     })
     .ok()?;
     let world = event.world;
+    let dimension = world.dimension_id()?;
     let (id, first) = {
-        let _guard = LOCK.lock().ok()?;
+        let guard = LOCK.lock().ok()?;
         let mut store = ShardStore { runtime, world };
         let mut shard = shards::load_or_init(&mut store, index)?;
         let before = shard.encode()?;
@@ -294,17 +295,21 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
             return Some(());
         }
         let first = !shard.archive.has_owner_claim(&container, owner);
-        let id = shard
+        let mut table_failure = None;
+        let Some(id) = shard
             .archive
             .open_native(&native, owner, shards::MAX_ID, || {
-                let slots = runtime.api.loot.generate(
+                let slots = roll_private_loot(
+                    runtime,
                     world,
                     &player,
                     &source.table,
-                    loot_seed(source.seed, runtime.randomise_seed),
+                    source.seed,
                     pos,
                     SIZE,
-                )?;
+                )
+                .map_err(|failure| table_failure = Some(failure))
+                .ok()?;
                 slots
                     .iter()
                     .flatten()
@@ -316,7 +321,14 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
                             .is_some_and(|info| info.count > 0 && info.count <= info.max_count)
                     })
                     .then_some(slots)
-            })?;
+            })
+        else {
+            drop(guard);
+            if let Some(failure) = table_failure {
+                report_loot_failure(&player, dimension, pos, &source.table, failure);
+            }
+            return None;
+        };
         shard.archive.mark_visual(&container, owner, true);
         let bytes = shard.encode()?;
         if bytes != before

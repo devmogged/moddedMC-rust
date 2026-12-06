@@ -13,7 +13,7 @@ use moddedmc_api::{
 pub const ID: &str = "alexsmobs:ghostly_pickaxe";
 const MAIN_SLOTS: usize = 36;
 const GHOST_SLOTS: usize = 9;
-const CONTENTS: &str = "minecraft:container";
+pub(crate) const CONTENTS: &str = "minecraft:container";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     interaction::require()?.require_extension(InteractionExtension::PlayerMinedLoot)?;

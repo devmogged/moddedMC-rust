@@ -156,6 +156,29 @@ pub struct NativeRecipe<'a> {
 pub type OnMatch = fn(&NativeRecipe<'_>) -> Option<Finished>;
 static ON_MATCH: OnceLock<OnMatch> = OnceLock::new();
 
+fn register_matchers(
+    registry: &mut Registry<'_>,
+    serializers: &[(&str, Option<&str>)],
+    on_match: OnMatch,
+    register: unsafe extern "C" fn(abi::Reg, abi::Str, abi::Str, abi::CraftingMatchFn) -> i32,
+) -> Result<(), RegistrationError> {
+    ON_MATCH
+        .set(on_match)
+        .map_err(|_| RegistrationError::DuplicateId)?;
+    for &(serializer, required_item) in serializers {
+        // SAFETY: the caller read the size-checked field and the inputs are borrowed.
+        RegistrationError::from_code(unsafe {
+            register(
+                registry.reg,
+                serializer.into(),
+                required_item.unwrap_or_default().into(),
+                dispatch_match,
+            )
+        })?;
+    }
+    Ok(())
+}
+
 unsafe extern "C" fn dispatch_match(
     serializer: abi::Str,
     recipe: abi::Str,
@@ -597,21 +620,41 @@ impl Crafting {
         let table = self
             .native_serializers()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
-        ON_MATCH
-            .set(on_match)
-            .map_err(|_| RegistrationError::DuplicateId)?;
-        for &(serializer, required_item) in serializers {
-            // SAFETY: the field is size-checked and all registration inputs are borrowed.
-            RegistrationError::from_code(unsafe {
-                ((&raw const (*table).register_native_serializer).read())(
-                    registry.reg,
-                    serializer.into(),
-                    required_item.unwrap_or_default().into(),
-                    dispatch_match,
-                )
-            })?;
-        }
-        Ok(())
+        // SAFETY: the field is covered by the table size check.
+        let register = unsafe { (&raw const (*table).register_native_serializer).read() };
+        register_matchers(registry, serializers, on_match, register)
+    }
+
+    fn native_exact_remainders(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(
+                abi::CraftingV1,
+                register_native_serializer_exact
+            ))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.register_native_serializer_exact",
+                version: 1,
+            })
+    }
+
+    pub fn require_native_exact_remainders(self) -> Result<(), InterfaceUnavailable> {
+        self.native_exact_remainders().map(|_| ())
+    }
+
+    /// Register native recipes whose callback supplies every nonempty remainder.
+    /// Omitted cells are consumed without returning an item.
+    pub fn register_native_serializers_exact(
+        self,
+        registry: &mut Registry<'_>,
+        serializers: &[(&str, Option<&str>)],
+        on_match: OnMatch,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .native_exact_remainders()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is covered by the table size check.
+        let register = unsafe { (&raw const (*table).register_native_serializer_exact).read() };
+        register_matchers(registry, serializers, on_match, register)
     }
 
     /// Enable right-clicking the visible result to rotate among genuinely

@@ -871,7 +871,11 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
         assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
         assert_eq!(offset_of!(CraftingV1, register_native_serializer), 160);
-        assert_eq!(size_of::<CraftingV1>(), 168);
+        assert_eq!(
+            offset_of!(CraftingV1, register_native_serializer_exact),
+            168
+        );
+        assert_eq!(size_of::<CraftingV1>(), 176);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -4406,6 +4410,9 @@ pub struct CraftingV1 {
     pub finish_packaged_recipe: unsafe extern "C" fn(Reg, Str, CraftingFinishFn) -> i32,
     /// Register a native datapack serializer with an optional required item ID.
     pub register_native_serializer: unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
+    /// Same grid contract, with no default remainder in omitted slots.
+    pub register_native_serializer_exact:
+        unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.
