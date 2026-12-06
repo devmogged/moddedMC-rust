@@ -2572,6 +2572,14 @@ rate limit. The host can also send [1,5,duration:u32 BE] to request a bounded
 fall-flying boost (0 cancels). The companion applies it only during eligible
 flight; this packet is server-to-client only. Original v1 action packets and
 catalog layout are unchanged.
+A targeted pressed action can use `moddedmc:attack_click/<logical-item-id>` in
+place of a separate key. With that item in its main hand, an unblocked local
+player's attack on an entity sends the existing targeted player action and
+swings the hand. The companion consumes that entity attack. Misses and block
+attacks retain the vanilla path. Older companions ignore the binding. Validate
+the player's selected item and gameplay state in the callback. Target action
+validation checks identity, reach and visibility before dispatch.
+
 After the original catalog request, a capable companion sends [1,9] to
 negotiate target actions. The host replies with the same catalog including
 targeted entries marked by phase bit 128; legacy catalogs omit these entries.

@@ -13,10 +13,107 @@ use moddedmc_api::{
     equipment::{self, BlockingHit},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     mobs::{self, MobsExtension},
+    player_actions::{self, ACTION_PRESSED},
     player_transactions::SlotEdit,
     stacks, tags,
 };
-use std::{cell::Cell, collections::HashMap};
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
+
+const CLICK_ACTION: &str = "magistuarmory:lance_click/";
+const CLICK_WINDOW: i64 = 5;
+static LANCE_CLICKS: LazyLock<Mutex<HashMap<i32, LanceClick>>> = LazyLock::new(Mutex::default);
+
+#[derive(Clone, Copy)]
+struct LanceClick {
+    tick: i64,
+    dimension: &'static str,
+    vehicle: i32,
+    tier: &'static str,
+}
+
+impl LanceClick {
+    fn scale(self, now: i64) -> f64 {
+        match now.checked_sub(self.tick) {
+            Some(age @ 0..CLICK_WINDOW) => (CLICK_WINDOW - age) as f64 / CLICK_WINDOW as f64,
+            _ => 0.0,
+        }
+    }
+}
+
+fn attack_click(world: World<'_>, player: Entity<'_>, _target: Entity<'_>, id: &str, _phase: u8) {
+    if crate::config::general().disable_lance
+        || player.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0
+    {
+        return;
+    }
+    let (Some(vehicle), Some(slot), Some(tick), Some(dimension)) = (
+        player.vehicle(),
+        player.player_selected_slot(),
+        world.game_time(),
+        world.dimension_id(),
+    ) else {
+        return;
+    };
+    let Some(item) = player.player_inventory_item(slot) else {
+        return;
+    };
+    let Some((weapon, tier)) = weapon_profile(&item) else {
+        return;
+    };
+    if weapon.id != "chivalrylance"
+        || id.strip_prefix(CLICK_ACTION) != Some(tier.id)
+        || !equipment::require().is_ok_and(|api| api.player_stack_cooldown(player, slot, None))
+        || player
+            .player_inventory_stack(slot)
+            .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok())
+            .as_ref()
+            .and_then(lance_raised)
+            != Some(false)
+    {
+        return;
+    }
+    LANCE_CLICKS.lock().unwrap().insert(
+        player.id(),
+        LanceClick {
+            tick,
+            dimension,
+            vehicle,
+            tier: tier.id,
+        },
+    );
+}
+
+pub fn expire_lance_clicks(world: World<'_>) {
+    let mut clicks = LANCE_CLICKS.lock().unwrap();
+    if !clicks.is_empty()
+        && let (Some(now), Some(dimension)) = (world.game_time(), world.dimension_id())
+    {
+        clicks.retain(|_, click| click.dimension != dimension || click.scale(now) > 0.0);
+    }
+}
+
+fn lance_click_scale(world: World<'_>, player: Entity<'_>, tier: Tier) -> f64 {
+    if !AUTOMATIC_CHARGE.get() {
+        return 1.0;
+    }
+    let (Some(now), Some(dimension), Some(vehicle)) =
+        (world.game_time(), world.dimension_id(), player.vehicle())
+    else {
+        return 0.0;
+    };
+    LANCE_CLICKS
+        .lock()
+        .unwrap()
+        .remove(&player.id())
+        .filter(|click| {
+            click.dimension == dimension && click.vehicle == vehicle && click.tier == tier.id
+        })
+        .map_or(0.0, |click| click.scale(now))
+}
 
 const LACERATION: &str = "magistuarmory:laceration";
 const RAISED: &str = "magistuarmory:lance_raised";
@@ -27,6 +124,9 @@ const LACERATION_MAX_AMPLIFIER: u8 = 2;
 const LACERATION_TICKS_PER_DAMAGE: f32 = 50.0;
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
+    if !crate::config::general().disable_lance {
+        player_actions::require()?.require_target()?;
+    }
     equipment::require()?.require_causing_weapon_hurt()?;
     equipment::require()?.require_player_attack_strength()?;
     equipment::require()?.require_damage_after_absorb()?;
@@ -309,6 +409,16 @@ pub fn register_weapon(
         equipment.on_causing_weapon_hurt(reg, id, causing_hit)?;
         if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
             equipment.on_weapon_hit(reg, id, before_hit)?;
+            player_actions::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .add_target(
+                    reg,
+                    &format!("{CLICK_ACTION}{}", tier.id),
+                    "Lance attack",
+                    &format!("moddedmc:attack_click/{id}"),
+                    ACTION_PRESSED,
+                    attack_click,
+                )?;
         }
     }
     if weapon.can_block {
@@ -630,7 +740,7 @@ fn before_hit(
     let mut bonus = 0.0;
     let mut impulse = None;
     // Native view-ray charges and manual mounted strikes share the same impact.
-    // Only a direct attack click requests dismounting.
+    // A recent click can request dismount on the independently traced charge.
     if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
         if held.as_ref().and_then(lance_raised) != Some(false)
             || !attacker.player_selected_slot().is_some_and(|slot| {
@@ -663,10 +773,10 @@ fn before_hit(
             return 0.0;
         }
     }
-    let dismount = impulse.is_some()
-        && world
-            .random_double()
-            .is_some_and(|roll| roll > if AUTOMATIC_CHARGE.get() { 1.0 } else { 0.0 });
+    let dismount = impulse.is_some() && {
+        let scale = lance_click_scale(world, attacker, tier);
+        world.random_double().is_some_and(|roll| roll > 1.0 - scale)
+    };
     if victim_blocks_with_medieval_item(target) {
         return damage;
     }
@@ -1152,6 +1262,21 @@ mod tests {
         assert_eq!(charge_bonus(projected, 0.35, 2.0, 10.0), 0.0);
         assert_eq!(charge_bonus(-projected, 0.233, 2.0, 10.0), 0.0);
     }
+    #[test]
+    fn lance_click_window_decays_over_five_ticks() {
+        let click = LanceClick {
+            tick: 100,
+            dimension: "minecraft:overworld",
+            vehicle: 10,
+            tier: "iron",
+        };
+        assert_eq!(click.scale(99), 0.0);
+        assert_eq!(click.scale(100), 1.0);
+        assert_eq!(click.scale(101), 0.8);
+        assert_eq!(click.scale(104), 0.2);
+        assert_eq!(click.scale(105), 0.0);
+    }
+
     #[test]
     fn halberd_dismount_probability_matches_release() {
         // MedievalWeaponItem.java:110-113, 162-165.

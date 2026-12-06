@@ -167,8 +167,10 @@ recipes or additional equipment.
   lance collision, using native outline clipping and the normal attack path.
   A qualifying direct strike also attempts dismount; automatic strikes do not.
   Cooldowns replace existing timers using each inventory stack's actual
-  native cooldown group. The release's five-tick client click window is not
-  represented by the stock-client protocol. Targets sharing
+  native cooldown group. The companion advertises per-lance entity click
+  actions through the generic player-action catalog. A valid click opens a
+  five-tick dismount window, with chance decaying from 100% to 20% on the
+  independently traced charge. Targets sharing
   the attacker's root vehicle are excluded. Nonqualifying living-target strikes
   deal zero damage. Successful lance impacts use the release's one-point
   ordinary wear or randomized armor/blocking-dependent wear based on material,
@@ -180,8 +182,8 @@ recipes or additional equipment.
   duplicate recovery from the release's repeated pre-wear break callback;
   ordinary wear and creative immunity are preserved. The release's automatic
   collision is player-client driven; its ordinary mob attacks have no
-  collision-speed producer. Client collision packets and model animation
-  remain pending. The longbow uses the release's 36-tick
+  collision-speed producer. The port traces collision on the server. The
+  companion click supplies timing; lance model animation remains pending. The longbow uses the release's 36-tick
   quadratic draw curve and 4.3 projectile speed, while the heavy crossbow uses
   a 50-tick charge (modified by Quick Charge), 4.3 arrow speed and 2.15 firework
   speed. Both use native ammunition, durability and enchantment handling.
