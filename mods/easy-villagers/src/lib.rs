@@ -26,6 +26,7 @@ use moddedmc_api::{
     item_input::{self, ItemInput},
     items::{self, Item, ItemDefaults},
     mobs::{self, MobStorage, Mobs, MobsExtension},
+    player_actions::{self, ACTION_PRESSED, PlayerActions},
     player_transactions::{self, Transactions},
     projectile_world::{self, DispenseBehaviour, ProjectileWorld},
     stacks::{self, ItemStacks},
@@ -34,6 +35,7 @@ use moddedmc_api::{
 
 const VILLAGER: &str = capsule::VILLAGER;
 const ITEM: &str = capsule::ITEM;
+const PICKUP: &str = "easy_villagers:pick_up";
 
 struct Runtime {
     interaction: Interaction,
@@ -55,6 +57,7 @@ struct Runtime {
     presentation: moddedmc_api::block_entity_presentation::Presentation,
     lifecycle: moddedmc_api::lifecycle::Lifecycle,
     projectile_world: ProjectileWorld,
+    actions: PlayerActions,
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -89,6 +92,9 @@ impl Mod for EasyVillagers {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::MobUse)?;
         interaction.require_extension(InteractionExtension::CaptureMob)?;
+        interaction.require_extension(InteractionExtension::CaptureTargetMob)?;
+        let actions = player_actions::require()?;
+        actions.require_target()?;
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
@@ -136,6 +142,7 @@ impl Mod for EasyVillagers {
             presentation: moddedmc_api::block_entity_presentation::require()?,
             lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
             projectile_world: projectile_world::require()?,
+            actions,
         };
         let _ = RUNTIME.set(runtime);
         Ok(())
@@ -177,6 +184,14 @@ impl Mod for EasyVillagers {
         runtime
             .interaction
             .on_use_mob(registry, VILLAGER, pick_up)?;
+        runtime.actions.add_target(
+            registry,
+            PICKUP,
+            "key.easy_villagers.pick_up",
+            "key.keyboard.v",
+            ACTION_PRESSED,
+            pick_up_target,
+        )?;
         runtime.interaction.on_use_on_block(registry, release)?;
         runtime
             .projectile_world
@@ -396,6 +411,29 @@ fn extract_station(take: item_input::Take<'_>) -> Option<Vec<u8>> {
     }
 }
 
+fn pick_up_target(
+    _world: content::World<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    target: moddedmc_api::entities::Entity<'_>,
+    id: &str,
+    phase: u8,
+) {
+    if id != PICKUP || phase != ACTION_PRESSED || !matches!(target.type_id(), "villager" | VILLAGER)
+    {
+        return;
+    }
+    let (Some(runtime), Ok(_transfer)) = (RUNTIME.get(), VILLAGER_TRANSFER.try_lock()) else {
+        return;
+    };
+    let _ = runtime
+        .interaction
+        .capture_target_mob(player, target, encode_capture);
+}
+
+fn encode_capture(saved: &[u8]) -> Option<Vec<u8>> {
+    capsule::encode_item(saved).ok()
+}
+
 fn pick_up(ctx: &mut UseMob<'_>) -> UseResult {
     if !ctx.sneaking || !ctx.main_hand {
         return UseResult::Pass;
@@ -409,7 +447,7 @@ fn pick_up(ctx: &mut UseMob<'_>) -> UseResult {
     let Ok(_transfer) = VILLAGER_TRANSFER.try_lock() else {
         return UseResult::Fail;
     };
-    if !ctx.capture_to_inventory(|saved| capsule::encode_item(saved).ok()) {
+    if !ctx.capture_to_inventory(encode_capture) {
         return UseResult::Fail;
     }
     ctx.cooldown(ITEM, 5);

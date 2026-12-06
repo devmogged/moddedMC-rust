@@ -443,6 +443,7 @@ pub enum InteractionExtension {
     RecipePermission,
     RecipeDropped,
     CaptureMob,
+    CaptureTargetMob,
     HeldBlockUse,
 }
 
@@ -1125,6 +1126,32 @@ unsafe extern "C" fn encode_capture(
         unsafe { (out.put)(out.ctx, 0, abi::Str::new(&stack)) };
         true
     })
+}
+
+impl Interaction {
+    /// Capture a mob reached by a server-validated targeting action.
+    pub fn capture_target_mob(
+        self,
+        player: Entity<'_>,
+        target: Entity<'_>,
+        encode: fn(&[u8]) -> Option<Vec<u8>>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::InteractionV1, capture_target_mob))
+        else {
+            return false;
+        };
+        // SAFETY: both handles and the synchronous encoder are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).capture_target_mob).read())(
+                player.raw(),
+                target.raw(),
+                std::ptr::from_ref(&encode).cast_mut().cast(),
+                encode_capture,
+            )
+        }
+    }
 }
 
 impl UseMob<'_> {
@@ -1991,6 +2018,10 @@ impl Interaction {
             InteractionExtension::RecipePermission => (
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_permission),
                 "moddedmc:interaction.recipe_permission",
+            ),
+            InteractionExtension::CaptureTargetMob => (
+                std::mem::offset_of!(abi::InteractionV1, capture_target_mob),
+                "moddedmc:interaction.capture_target_mob",
             ),
             InteractionExtension::CaptureMob => (
                 std::mem::offset_of!(abi::InteractionV1, capture_mob),

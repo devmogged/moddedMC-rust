@@ -1100,7 +1100,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
         assert_eq!(offset_of!(InteractionV1, capture_mob), 400);
         assert_eq!(offset_of!(InteractionV1, start_held_block_use), 408);
-        assert_eq!(size_of::<InteractionV1>(), 416);
+        assert_eq!(offset_of!(InteractionV1, capture_target_mob), 416);
+        assert_eq!(size_of::<InteractionV1>(), 424);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -3122,6 +3123,9 @@ pub struct InteractionV1 {
         unsafe extern "C" fn(EntityRef, StackRef, EntityRef, *mut c_void, CaptureMobFn) -> bool,
     /// Start timed use of the borrowed held stack from a content block interaction.
     pub start_held_block_use: unsafe extern "C" fn(EntityRef, StackRef) -> bool,
+    /// Journal capture of a visible live mob in the player's entity reach.
+    pub capture_target_mob:
+        unsafe extern "C" fn(EntityRef, EntityRef, *mut c_void, CaptureMobFn) -> bool,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);

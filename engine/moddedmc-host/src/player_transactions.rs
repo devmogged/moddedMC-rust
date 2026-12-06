@@ -4187,8 +4187,7 @@ pub fn capture_callback_mob(
     world: &World,
     player: &Player,
     target: &dyn EntityBase,
-    selected: usize,
-    staged: crate::interaction::TransactionHand,
+    staged: Option<crate::interaction::TransactionHand>,
     encode: impl FnOnce(&[u8]) -> Option<ItemStack>,
 ) -> bool {
     let actor = target.get_entity();
@@ -4214,7 +4213,9 @@ pub fn capture_callback_mob(
                 return None;
             }
             let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
-            if !staged.matches(player, selected, image.slots.get(selected)?) {
+            let selected = usize::from(image.selected);
+            let selected_stack = image.slots.get(selected)?;
+            if staged.is_some_and(|hand| !hand.matches(player, selected, selected_stack)) {
                 return None;
             }
             let slot = capture_slot(&image.slots, selected)?;
@@ -4270,7 +4271,9 @@ pub fn capture_callback_mob(
             commit_actor_decision(&path, &transfer, &mut storage)?;
             player.menu_checkpoint.store(metadata);
             prepared.commit(edits);
-            staged.mirror(edit.slot, &edit.replacement);
+            if let Some(hand) = staged {
+                hand.mirror(edit.slot, &edit.replacement);
+            }
             actor
                 .removed
                 .store(true, std::sync::atomic::Ordering::Release);

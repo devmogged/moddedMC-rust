@@ -17,7 +17,9 @@
    workstation lookup.
 4. **Other machine interaction.** Expose source input/output roles, selection,
    progress and resident actions in the station screens.
-5. **Companion controls and presentation.** Bind pickup and trade cycling.
+5. **Companion controls and presentation.** The rebindable V pickup action
+   uses the same journal as sneak-click and validates the target on the server.
+   Add trade cycling.
    Present station and capsule state without distributing original art.
 6. **Acceptance.** Run supported survival, datapack, multiplayer, restart and
    forced-crash fixtures against the integrated build. Check stock-client
