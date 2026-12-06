@@ -4902,6 +4902,7 @@ pub struct MixedItemTransferV1 {
 
 pub const NATIVE_CONTAINER_WITHDRAW: &str = "moddedmc:native_container_withdraw";
 
+/// An exact debit from a loaded native container's logical slot.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct NativeContainerDebit {
@@ -4913,6 +4914,7 @@ pub struct NativeContainerDebit {
     pub expected: Str,
 }
 
+/// Withdraw a native container stack into an open player's menu or inventory.
 #[repr(C)]
 pub struct NativeContainerWithdrawV1 {
     pub size: usize,
@@ -7532,6 +7534,7 @@ pub struct InventoryMenuV1Openers {
     pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
 }
 
+/// Read-only sample actions on top of the published opener-aware menu table.
 #[repr(C)]
 pub struct InventoryMenuV1Catalogue {
     pub base: InventoryMenuV1Openers,
