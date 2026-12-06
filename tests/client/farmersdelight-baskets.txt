@@ -1,0 +1,29 @@
+# Directional basket model and collection into an open inventory.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 farmersdelight:bamboo_basket[enabled=true,facing=north,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/bamboo_basket"}
+client screenshot {"name":"bamboo-basket","hide_hud":true}
+client look_at {"pos":[0.15,100.5,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Basket"}
+cmd summon minecraft:item 0.5 100.1 -0.5 {Item:{id:"minecraft:amethyst_shard",count:5},PickupDelay:300s}
+client-step 30 wait_ticks {"ticks":30}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client screenshot {"name":"basket-captured-items"}
+client close_screen
+client assert_no_render_errors
+stop

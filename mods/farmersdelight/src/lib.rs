@@ -49,6 +49,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
         decor::STRAW => decor::place_straw(context),
         wild::RICE => wild::place_rice(context),
         id if cabinet::IDS.contains(&id) => cabinet::place(context),
+        id if cabinet::basket::IDS.contains(&id) => cabinet::basket::place(context),
         id if tatami::IDS.contains(&id) => tatami::place(context),
         _ => soil::place(context),
     }
@@ -265,6 +266,7 @@ impl Mod for FarmersDelight {
         crops::start(content)?;
         board::start(content)?;
         cabinet::start()?;
+        cabinet::basket::start(content)?;
         chest_loot::start()?;
         comfort::start()?;
         pot::start()?;
@@ -390,6 +392,7 @@ impl Mod for FarmersDelight {
         baking::register(registry)?;
         board::register(*content, registry)?;
         cabinet::register(*content, registry)?;
+        cabinet::basket::register(*content, registry)?;
         chest_loot::register(registry)?;
         comfort::register(registry)?;
         pot::register(*content, registry)?;
@@ -403,13 +406,15 @@ impl Mod for FarmersDelight {
         let mut inputs: Vec<_> = [board::ID, pot::ID]
             .into_iter()
             .chain(cabinet::IDS)
+            .chain(cabinet::basket::IDS)
             .collect();
         automation.register(registry, &inputs, receive)?;
         inputs.push(soil::COMPOST);
         content.on_comparator_output(registry, &inputs, comparator)?;
         let outputs = [(board::ID, 1), (pot::ID, 9)]
             .into_iter()
-            .chain(cabinet::IDS.map(|id| (id, 27)));
+            .chain(cabinet::IDS.map(|id| (id, 27)))
+            .chain(cabinet::basket::IDS.map(|id| (id, 27)));
         automation.register_outputs(registry, outputs, extract)?;
         crops::register(*content, registry)?;
         decor::register(*content, registry)?;

@@ -1,0 +1,48 @@
+# Place a north-facing basket, disable it with redstone, then collect and save the dropped stack.
+mods target\mods\farmersdelight.mmc
+start
+expect-all registered content block farmersdelight:wooden_basket && registered content block farmersdelight:bamboo_basket
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5
+wait 2
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+await 10 Successfully filled 49 block
+cmd item replace entity tester hotbar.0 with farmersdelight:wooden_basket
+await 6 Replaced a slot on tester with \[Wooden Basket\]
+bot look 0 0
+wait 0.3
+bot use 1025 299 1027 up
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:wooden_basket[enabled=true,facing=north,waterlogged=false]
+cmd setblock 1026 300 1027 minecraft:redstone_block
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:wooden_basket[enabled=false]
+cmd summon minecraft:item 1025.5 300.1 1026.5 {Item:{id:"minecraft:amethyst_shard",count:5},PickupDelay:300s}
+cmd summon minecraft:item 1025.5 300.1 1028.5 {Item:{id:"minecraft:emerald",count:1},PickupDelay:300s}
+await-cmd 6 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..1,nbt={Item:{id:"minecraft:amethyst_shard"}}]
+wait 1
+await-cmd 6 Found no elements matching Items && data get block 1025 300 1027 Items[0]
+cmd setblock 1026 300 1027 minecraft:air
+await-cmd 8 has the following block data: 5$ && data get block 1025 300 1027 Items[0].count
+await-cmd 6 Test passed && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..1,nbt={Item:{id:"minecraft:amethyst_shard"}}]
+await-cmd 6 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1028.5,distance=..1,nbt={Item:{id:"minecraft:emerald"}}]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 8 has the following block data: 5$ && data get block 1025 300 1027 Items[0].count
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:wooden_basket[enabled=true,facing=north,waterlogged=false]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 6 No items were found && clear tester minecraft:amethyst_shard 0
+bot use 1025 300 1027 north
+wait 0.5
+bot inventory-click 0 shift-left
+await-cmd 6 Found 5 matching item && clear tester minecraft:amethyst_shard 0
+bot inventory-close
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

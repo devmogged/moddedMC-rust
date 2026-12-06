@@ -1,3 +1,5 @@
+pub(super) mod basket;
+
 use std::{
     collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
@@ -101,6 +103,12 @@ fn variant(state: u32) -> Option<CabinetState> {
         .copied()
 }
 
+fn storage_id(state: u32) -> Option<&'static str> {
+    variant(state)
+        .map(|cabinet| IDS[cabinet.wood])
+        .or_else(|| basket::variant(state).map(basket::Basket::id))
+}
+
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
 struct Saved {
@@ -110,6 +118,8 @@ struct Saved {
     table: Option<String>,
     #[serde(rename = "LootTableSeed", skip_serializing_if = "Option::is_none")]
     seed: Option<i64>,
+    #[serde(rename = "TransferCooldown", skip_serializing_if = "Option::is_none")]
+    cooldown: Option<i32>,
     #[serde(flatten)]
     other: HashMap<String, Value>,
 }
@@ -244,7 +254,7 @@ impl View {
 
     fn snapshot(&self, world: World<'_>) -> Option<EntitySnapshot> {
         let snapshot = world.entity_snapshot(self.pos())?;
-        (snapshot.incarnation == self.incarnation && variant(snapshot.state).is_some())
+        (snapshot.incarnation == self.incarnation && storage_id(snapshot.state).is_some())
             .then_some(snapshot)
     }
 }
@@ -321,7 +331,8 @@ fn change_open(world: World<'_>, pos: Pos, before: u32, open: bool) -> Option<()
 }
 
 pub(super) fn use_block(args: &UseBlock<'_>) -> Option<BlockUseResult> {
-    variant(args.state)?;
+    storage_id(args.state)?;
+    let cabinet = variant(args.state).is_some();
     if args.with_item {
         return Some(BlockUseResult::TryEmptyHand);
     }
@@ -362,7 +373,7 @@ pub(super) fn use_block(args: &UseBlock<'_>) -> Option<BlockUseResult> {
         &player,
         menu,
         snapshot.incarnation,
-        "Cabinet",
+        if cabinet { "Cabinet" } else { "Basket" },
         ManagedSlots {
             world: args.world,
             access: &ACCESS,
@@ -371,6 +382,9 @@ pub(super) fn use_block(args: &UseBlock<'_>) -> Option<BlockUseResult> {
         },
         || images(&slots),
     ) {
+        return Some(BlockUseResult::Consume);
+    }
+    if !cabinet {
         return Some(BlockUseResult::Consume);
     }
     if let Some(dimension) = args.world.dimension_id() {
@@ -446,10 +460,10 @@ pub(super) fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 }
 
 pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
-    let Some(previous) = variant(event.previous) else {
+    let Some(previous) = storage_id(event.previous) else {
         return;
     };
-    if variant(event.state).is_some_and(|next| next.wood == previous.wood)
+    if storage_id(event.state) == Some(previous)
         || matches!(event.reason, UNLOADED | MOVED_STATE_CHANGED)
     {
         return;
@@ -469,7 +483,7 @@ pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
 }
 
 pub(super) fn comparator(world: World<'_>, pos: Pos, state: u32) -> Option<u8> {
-    variant(state)?;
+    storage_id(state)?;
     let host = HOST.get()?;
     let (_, slots) = Saved::decode(&world.block_entity(pos)?)?;
     let mut fullness = 0.0_f32;
@@ -494,15 +508,27 @@ fn commit(
     data: Saved,
     slots: &Slots,
 ) -> Option<()> {
-    let (host, menu) = HOST.get().zip(crate::pot::menu_kind())?;
     let bytes = data.encode(slots)?;
+    refresh_slots(world, pos, before, slots, || {
+        world.compare_entity(pos, before, &bytes)
+    })
+}
+
+fn refresh_slots(
+    world: World<'_>,
+    pos: Pos,
+    before: &EntitySnapshot,
+    slots: &Slots,
+    persist: impl FnOnce() -> bool,
+) -> Option<()> {
+    let (host, menu) = HOST.get().zip(crate::pot::menu_kind())?;
     if !host.menus.mutate(
         world,
         menu,
         before.incarnation,
         &ACCESS,
         &images(slots)?,
-        || world.compare_entity(pos, before, &bytes),
+        persist,
     ) {
         return None;
     }
@@ -511,13 +537,13 @@ fn commit(
 }
 
 pub(super) fn receive(offer: Offer<'_>) -> Option<u32> {
-    variant(offer.state)?;
+    storage_id(offer.state)?;
     let host = HOST.get()?;
     let before = offer.world.entity_snapshot(offer.position)?;
     if before.state != offer.state {
         return None;
     }
-    let (data, mut slots) = Saved::decode(&before.nbt)?;
+    let (mut data, mut slots) = Saved::decode(&before.nbt)?;
     if data.table.is_some() {
         return None;
     }
@@ -531,6 +557,12 @@ pub(super) fn receive(offer: Offer<'_>) -> Option<u32> {
         })
         .or_else(|| slots.iter().position(Option::is_none))?;
     if !offer.simulate {
+        if basket::variant(offer.state).is_some()
+            && slots.iter().all(Option::is_none)
+            && data.cooldown.unwrap_or_default() <= basket::TRANSFER_COOLDOWN
+        {
+            data.cooldown = Some(basket::TRANSFER_COOLDOWN);
+        }
         let count = slots[slot].as_ref().map_or(1, |stack| stack.count + 1);
         slots[slot] = Some(item.with_count(count));
         commit(offer.world, offer.position, &before, data, &slots)?;
@@ -539,7 +571,7 @@ pub(super) fn receive(offer: Offer<'_>) -> Option<u32> {
 }
 
 pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
-    variant(take.state)?;
+    storage_id(take.state)?;
     let before = take.world.entity_snapshot(take.position)?;
     if before.state != take.state {
         return None;
