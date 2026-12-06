@@ -15,7 +15,9 @@ record StandaloneLayout(int version, String title, int width, int height, String
                         List<Control> controls, Input input, Pages pages, String refreshAction, int refreshInterval,
                         List<RigPreview> previews, int backgroundY, int backgroundV,
                         int backgroundHeight, boolean bottomAligned, Dialogue dialogue,
-                        int backgroundU, int backgroundWidth, Form form, boolean rangeBoard, String rangeSound) {
+                        int backgroundU, int backgroundWidth, Form form, boolean rangeBoard, String rangeSound,
+                        Plot plot) {
+    record Plot(String field, int x, int y, int width, int height) {}
     record Dialogue(String field, int delayMs, int intervalMs, int slideMs, String voice,
                     int voiceIntervalMs, String speakerField, int cameraMs, Arrow arrow) {}
     record Arrow(int x, int y, int u, int v, int width, int height, int delayMs, int fadeMs,
@@ -58,7 +60,8 @@ record StandaloneLayout(int version, String title, int width, int height, String
             var bytes = stream.readNBytes(256 * 1024 + 1);
             if (bytes.length > 256 * 1024) return null;
             var layout = parse(new String(bytes, StandardCharsets.UTF_8), id.getPath());
-            if (layout == null || manager.getResource(Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture)).isEmpty()) return null;
+            if (layout == null || layout.texture != null
+                    && manager.getResource(Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture)).isEmpty()) return null;
             for (var atlas : layout.atlases.values()) {
                 if (manager.getResource(Identifier.fromNamespaceAndPath(id.getNamespace(), atlas.texture)).isEmpty()) return null;
             }
@@ -68,8 +71,11 @@ record StandaloneLayout(int version, String title, int width, int height, String
 
     private boolean valid() {
         if (version != 2 || title == null || width < 1 || width > 512 || height < 1 || height > 512
-                || textureWidth < cropWidth() || textureHeight < height || textureWidth > 4096 || textureHeight > 4096
-                || !texture(texture) || atlases == null || atlases.size() > 64 || tabs == null || tabs.size() > 16
+                || texture == null && (plot == null || backgroundHeight != 0 || backgroundY != 0 || backgroundV != 0
+                    || backgroundU != 0 || backgroundWidth != 0)
+                || texture != null && (!texture(texture) || textureWidth < cropWidth() || textureHeight < height
+                    || textureWidth > 4096 || textureHeight > 4096)
+                || atlases == null || atlases.size() > 64 || tabs == null || tabs.size() > 16
                 || lists == null || lists.size() > 16 || labels == null || labels.size() > 64
                 || layers == null || layers.size() > 64 || controls == null || controls.size() > 64) return false;
         if (backgroundHeight < 0 || backgroundY < 0 || backgroundV < 0 || backgroundU < 0
@@ -102,6 +108,8 @@ record StandaloneLayout(int version, String title, int width, int height, String
                 || !atlases.keySet().containsAll(List.of("outer", "bar_bg", "bar", "milestone", "label",
                     "frame_tl", "frame_tr", "frame_bl", "frame_br", "frame_left", "frame_right",
                     "frame_top", "frame_bottom", "cursor_left", "cursor", "cursor_right")))) return false;
+        if (plot != null && (!key(plot.field) || !fits(plot.x, plot.y, plot.width, plot.height)
+                || plot.width < 16 || plot.height < 16)) return false;
         var keys = new java.util.HashSet<String>();
         for (var tab : tabs) if (!key(tab.key) || !keys.add(tab.key) || !atlases.containsKey(tab.active) || !atlases.containsKey(tab.inactive)
                 || !fits(tab.x, tab.y, tab.width, tab.height) || !atlasFits(tab.active, tab.x, tab.y) || !atlasFits(tab.inactive, tab.x, tab.y)) return false;

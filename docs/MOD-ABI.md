@@ -199,7 +199,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1 | `register`, `spawn` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update` |
+| [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update`, `available` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
@@ -1875,7 +1875,11 @@ late trackers. See the [companion wire format](COMPANION.md#local-fov-and-moving
 
 ## Managed inventory screens (`moddedmc:native_screen` v1)
 
-Require `native_screen::require()`. After opening any managed menu variant,
+Require `native_screen::require()`. The appended `available(player)` field at
+byte 24 reports whether the player advertised the managed-screen channel.
+The SDK returns false for the original 24-byte table. Use this query when
+changing the player's normal interaction only on clients that can display the
+managed layout. After opening any managed menu variant,
 call `Screens::show` or `Screens::show_view` with the player, registered kind
 and inventory ID. Either function decorates that exact open view once. The
 layout supplies panel size, up to 54 native slot positions and the player

@@ -26,6 +26,7 @@ use std::{
 type Stack = HashMap<String, Value>;
 static MENUS: OnceLock<Managed> = OnceLock::new();
 static MENU: OnceLock<MenuKind> = OnceLock::new();
+static SCREENS: OnceLock<moddedmc_api::native_screen::Screens> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static CARGO_LOCK: Mutex<()> = Mutex::new(());
@@ -289,6 +290,7 @@ pub fn fill_fraction(fills: &[f64]) -> f64 {
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = MENUS.set(inventory_menu::require_managed()?);
     inventory_menu::require_before_slots()?;
+    let _ = SCREENS.set(moddedmc_api::native_screen::require()?);
     let _ = TRANSACTIONS.set(native_entity::require_transactions()?);
     let _ = STACKS.set(stacks::require()?);
     Ok(())
@@ -382,9 +384,12 @@ fn open(
     kind: usize,
     page: usize,
 ) -> bool {
-    let (Some(menus), Some(menu), Some((pages, count))) =
-        (MENUS.get(), MENU.get(), saved_layout(ship, kind))
-    else {
+    let (Some(menus), Some(menu), Some(screens), Some((pages, count))) = (
+        MENUS.get(),
+        MENU.get(),
+        SCREENS.get(),
+        saved_layout(ship, kind),
+    ) else {
         return false;
     };
     if page >= pages || !identity(ship, uuid, kind) || crate::dockyard::working(world, ship) {
@@ -413,6 +418,30 @@ fn open(
             || Hold::load(ship, page, count)?.encode_slots(),
         ),
         || {
+            use moddedmc_api::native_screen::{Layout, Role, Slot, State};
+
+            let slots: Vec<_> = (0..count)
+                .map(|index| Slot {
+                    index: index as u8,
+                    role: Role::Storage,
+                    x: 8 + (index % 9) as u16 * 18,
+                    y: 24 + (index / 9) as u16 * 18,
+                })
+                .collect();
+            let inventory_y = 36 + count.div_ceil(9) as u16 * 18;
+            screens.show(
+                player,
+                *menu,
+                inventory(ship.id(), page),
+                Layout {
+                    width: 176,
+                    height: inventory_y + 82,
+                    inventory: [8, inventory_y, inventory_y + 58],
+                    slots: &slots,
+                },
+                State::default(),
+            );
+
             // ContainerShip.java:138-142 emits CONTAINER_OPEN at the hull,
             // attributed to the player who opened its inventory.
             if let (Some(api), Some(view)) = (API.get(), ship.view()) {

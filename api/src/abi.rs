@@ -8572,6 +8572,8 @@ pub struct NativeScreenV1 {
     ) -> u64,
     /// Requires the token returned by `show` for the current presentation.
     pub update: unsafe extern "C" fn(PlayerRef, u64, u64, u64, *const NativeScreenState) -> bool,
+    /// Whether this connection advertised the managed screen channel.
+    pub available: unsafe extern "C" fn(PlayerRef) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -8579,7 +8581,8 @@ const _: () = {
     assert!(size_of::<NativeScreenSlot>() == 6);
     assert!(size_of::<NativeScreenLayout>() == 32);
     assert!(size_of::<NativeScreenState>() == 32);
-    assert!(size_of::<NativeScreenV1>() == 24);
+    assert!(std::mem::offset_of!(NativeScreenV1, available) == 24);
+    assert!(size_of::<NativeScreenV1>() == 32);
 };
 
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";

@@ -38,7 +38,12 @@ pub static TABLE: abi::NativeScreenV1 = abi::NativeScreenV1 {
     size: size_of::<abi::NativeScreenV1>(),
     show,
     update,
+    available,
 };
+
+unsafe extern "C" fn available(player: abi::PlayerRef) -> bool {
+    open_player(player).is_some_and(|player| lock(&CLIENTS).contains(&player.entity_id()))
+}
 
 #[derive(Serialize)]
 struct Position {

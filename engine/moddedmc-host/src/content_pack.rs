@@ -1653,10 +1653,12 @@ impl Pack {
             return Ok(());
         };
         layouts.retain(|_, layout| {
-            let Some(texture) = layout.get("texture").and_then(Value::as_str) else {
+            let mut textures = Vec::new();
+            if let Some(texture) = layout.get("texture").and_then(Value::as_str) {
+                textures.push(texture);
+            } else if !layout.get("plot").is_some_and(Value::is_object) {
                 return false;
-            };
-            let mut textures = vec![texture];
+            }
             if let Some(atlases) = layout.get("atlases").and_then(Value::as_object) {
                 for atlas in atlases.values() {
                     let Some(texture) = atlas.get("texture").and_then(Value::as_str) else {

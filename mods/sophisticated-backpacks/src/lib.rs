@@ -2410,6 +2410,7 @@ fn changed(mut event: ManagedChange<'_>) {
     }
 }
 fn backpack_screen_slots(
+    page: u8,
     access: &[Access],
     controls: &[Control],
     stacks: &[Stack],
@@ -2433,7 +2434,13 @@ fn backpack_screen_slots(
                     Role::Control
                 }
             } else if access.insert {
-                Role::Storage
+                if processing::craft_index(page).is_some()
+                    && processing::GRID_SLOTS.contains(&index)
+                {
+                    Role::Input
+                } else {
+                    Role::Storage
+                }
             } else if access.take {
                 Role::Result
             } else if stack.is_some() {
@@ -4284,7 +4291,7 @@ fn open(
             mask
         }
     });
-    let screen_slots = backpack_screen_slots(&access, &controls, &stacks, cursor_controls);
+    let screen_slots = backpack_screen_slots(page, &access, &controls, &stacks, cursor_controls);
     let result = if battery_slot.is_some() {
         limits[..ctx.slots].fill(1);
         host.menus
