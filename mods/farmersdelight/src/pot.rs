@@ -679,6 +679,73 @@ fn refresh_recipes(host: &Host) {
     *RECIPES.write().unwrap_or_else(PoisonError::into_inner) = (generation, recipes);
 }
 
+pub(super) fn unpack_slots(nbt: &[u8]) -> Option<[Option<Vec<u8>>; INPUT_SLOTS]> {
+    let pot = Pot::load(nbt)?;
+    let mut slots = std::array::from_fn(|_| None);
+    for (slot, item) in slots.iter_mut().zip(&pot.slots) {
+        if let Some(item) = item {
+            *slot = Some(item.bytes()?);
+        }
+    }
+    Some(slots)
+}
+
+pub(super) fn compose_unpacking(nbt: &[u8], additions: [&[u8]; INPUT_SLOTS]) -> Option<Vec<u8>> {
+    let host = HOST.get()?;
+    let mut pot = Pot::load(nbt)?;
+    for (index, bytes) in additions.into_iter().enumerate() {
+        if bytes.is_empty() {
+            continue;
+        }
+        let item = Stack::read(bytes)?;
+        let slot = &mut pot.slots[index];
+        let old = slot.as_ref().map_or(0, |old| old.count);
+        let count = item.count.checked_add(old)?;
+        if count > item_limit(host, &item)? || slot.as_ref().is_some_and(|old| !item.same_item(old))
+        {
+            return None;
+        }
+        *slot = Some(item.with_count(count));
+    }
+    pot.bytes()
+}
+
+pub(super) fn unpack_matches(samples: &[&str], mut emit: impl FnMut(&str, &[u32])) -> bool {
+    let Some(host) = HOST.get() else { return false };
+    refresh_recipes(host);
+    let recipes = RECIPES.read().unwrap_or_else(PoisonError::into_inner);
+    for (id, recipe) in &recipes.1 {
+        let mut masks = [0_u32; INPUT_SLOTS];
+        let ingredients = recipe.ingredients();
+        for (ingredient, mask) in ingredients.iter().zip(&mut masks) {
+            for (index, sample) in samples.iter().enumerate() {
+                if ingredient.matches(
+                    sample,
+                    &|item, tag| host.tags.contains("item", tag, item),
+                    &|_, _| false,
+                ) {
+                    *mask |= 1 << index;
+                }
+            }
+        }
+        if masks[..ingredients.len()].iter().all(|mask| *mask != 0) {
+            emit(id, &masks[..ingredients.len()]);
+        }
+    }
+    true
+}
+
+pub(super) fn refresh_unpacking(world: World<'_>, pos: Pos) {
+    if let Some(before) = world.entity_snapshot(pos)
+        && variant(before.state).is_some()
+        && let Some(mut pot) = Pot::load(&before.nbt)
+    {
+        update_menu(world, pos, &before, &mut pot, false);
+        world.update_comparator_output(pos);
+        mark_active(world, pos, pot.active());
+    }
+}
+
 fn item_limit(host: &Host, stack: &Stack) -> Option<u32> {
     host.stacks.info(&stack.bytes()?).map(|info| info.max_count)
 }

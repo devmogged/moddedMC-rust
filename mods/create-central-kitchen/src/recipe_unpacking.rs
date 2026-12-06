@@ -1,7 +1,6 @@
 //! RecipeUnpacking.java, Create Central Kitchen 2.6.2b.
 //! The source plans a complete package without changing package or inventory.
 //! A caller must resolve recipe Ingredient predicates and saved ItemStack components.
-//! The type below is a synchronous model; it is not an installed packager hook.
 
 /// A saved item identity and count. `components` must use the caller's
 /// canonical component representation, so equal items can be aggregated.

@@ -21,7 +21,7 @@ abstract class SlidingDoorShapeMixin {
             at = @At("HEAD"), cancellable = true)
     private void moddedmc$contextShape(BlockGetter level, BlockPos pos, CollisionContext context,
             CallbackInfoReturnable<VoxelShape> result) {
-        var shape = Companion.slidingDoorShape((BlockState)(Object)this);
+        var shape = Companion.slidingDoorShape((BlockState)(Object)this, level, pos);
         if (shape != null) result.setReturnValue(shape);
     }
 
@@ -30,7 +30,7 @@ abstract class SlidingDoorShapeMixin {
                     + "Lnet/minecraft/world/phys/shapes/VoxelShape;", "getInteractionShape"},
             at = @At("HEAD"), cancellable = true)
     private void moddedmc$shape(BlockGetter level, BlockPos pos, CallbackInfoReturnable<VoxelShape> result) {
-        var shape = Companion.slidingDoorShape((BlockState)(Object)this);
+        var shape = Companion.slidingDoorShape((BlockState)(Object)this, level, pos);
         if (shape != null) result.setReturnValue(shape);
     }
 

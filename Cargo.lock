@@ -276,7 +276,9 @@ dependencies = [
 name = "create-central-kitchen"
 version = "0.1.0"
 dependencies = [
+ "fastnbt",
  "moddedmc-api",
+ "serde",
  "serde_json",
 ]
 
