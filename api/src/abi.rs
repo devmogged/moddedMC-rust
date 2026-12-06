@@ -8336,6 +8336,11 @@ pub struct ContainerConversionV1 {
     /// Queue loaded ticking chunks in a square radius, or the whole world for radius -1.
     /// Returns the number queued, or -1 for an invalid request.
     pub queue_loaded: unsafe extern "C" fn(WorldRef, Pos, i32) -> i32,
+    /// Explicit conversion of populated containers with no outstanding inventory handles.
+    /// Null bounds select loaded chunks in the dimension; otherwise pass two ordered corners.
+    /// Returns the number replaced, or -1 for an invalid request.
+    pub convert_populated:
+        unsafe extern "C" fn(WorldRef, Str, *const [Pos; 2], ContainerConversionFn) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -8346,7 +8351,8 @@ mod container_conversion_layout {
     #[test]
     fn conversion_table_and_candidate_are_stable_c_layout() {
         assert_eq!(offset_of!(ContainerConversionV1, queue_loaded), 32);
-        assert_eq!(size_of::<ContainerConversionV1>(), 40);
+        assert_eq!(offset_of!(ContainerConversionV1, convert_populated), 40);
+        assert_eq!(size_of::<ContainerConversionV1>(), 48);
         assert_eq!(offset_of!(ContainerConversionV1, register), 8);
         assert_eq!(offset_of!(ContainerConversionV1, extended_families), 16);
         assert_eq!(

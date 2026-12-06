@@ -104,6 +104,40 @@ impl Conversion {
         u32::try_from(queued).ok()
     }
 
+    /// Convert an inclusive area of loaded cells or all loaded cells in a dimension.
+    pub fn convert_populated(
+        self,
+        world: World<'_>,
+        owner: &str,
+        bounds: Option<[Pos; 2]>,
+        propose: Propose,
+    ) -> Option<u32> {
+        // The synchronous callback can run repeatedly but may not escape this call.
+        POPULATED.with(|slot| {
+            if slot.get().is_some() {
+                return None;
+            }
+            let api = self.0.upto(std::mem::offset_of!(
+                abi::ContainerConversionV1,
+                convert_populated
+            ))?;
+            let reset = PopulatedCallback(slot);
+            slot.set(Some(propose));
+            let bounds = bounds.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
+            // SAFETY: the method is size checked, and the caller borrows all arguments.
+            let result = unsafe {
+                ((&raw const (*api).convert_populated).read())(
+                    world.raw(),
+                    abi::Str::from(owner),
+                    bounds,
+                    populated_proposal,
+                )
+            };
+            drop(reset);
+            u32::try_from(result).ok()
+        })
+    }
+
     fn register_with(
         registry: &mut Registry<'_>,
         propose: Propose,
@@ -117,12 +151,41 @@ impl Conversion {
     }
 }
 
+thread_local! {
+    static POPULATED: std::cell::Cell<Option<Propose>> = const { std::cell::Cell::new(None) };
+}
+
+struct PopulatedCallback<'a>(&'a std::cell::Cell<Option<Propose>>);
+
+impl Drop for PopulatedCallback<'_> {
+    fn drop(&mut self) {
+        self.0.set(None);
+    }
+}
+
+unsafe extern "C" fn populated_proposal(
+    candidate: *const abi::ConversionCandidate,
+    out: abi::Sink,
+) -> i32 {
+    // SAFETY: the same callback borrowing contract applies as for the deferred proposal.
+    unsafe { dispatch_proposal(candidate, out, POPULATED.get()) }
+}
+
 unsafe extern "C" fn proposal(candidate: *const abi::ConversionCandidate, out: abi::Sink) -> i32 {
+    // SAFETY: the host supplies the borrowed ABI descriptors for the duration of this call.
+    unsafe { dispatch_proposal(candidate, out, PROPOSE.get().copied()) }
+}
+
+unsafe fn dispatch_proposal(
+    candidate: *const abi::ConversionCandidate,
+    out: abi::Sink,
+    propose: Option<Propose>,
+) -> i32 {
     // SAFETY: the host borrows the candidate, its handles and its NBT for this call.
     let Some(candidate) = (unsafe { candidate.as_ref() }) else {
         return abi::CONVERSION_PASS;
     };
-    let (Some(world), Some(propose)) = (World::borrowed(candidate.world), PROPOSE.get()) else {
+    let (Some(world), Some(propose)) = (World::borrowed(candidate.world), propose) else {
         return abi::CONVERSION_PASS;
     };
     if !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&candidate.nbt.len) {

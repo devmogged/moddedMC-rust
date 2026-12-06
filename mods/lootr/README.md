@@ -728,8 +728,8 @@ table prefixes.
   propose untouched brushable sources, and Lootr registers sand and gravel
   destinations. `/lootr force_chunk`, `/lootr force_radius <chunks>` and
   `/lootr force_all` requeue loaded ticking chunks through the same conversion
-  policy and inventory fence. Custom-area conversion of populated native
-  inventories still needs a guarded snapshot and replacement.
+  policy and inventory fence. Populated single chests, barrels and shulkers
+  can be explicitly converted with their slots and item components intact.
 - Decorated pots now register a private single-slot claim on player attack
   and use, with one guarded archive decision for the loot and four
   decoration drops (including an empty loot roll). Repeat opens do not
@@ -786,10 +786,11 @@ table prefixes.
 2. **Brushable loot.** Verify brush wear and loot together across a forced
    restart. The client still needs the owner's dust stage
    and the revealed item presentation.
-3. **Populated container conversion.** Implement `custom-chest`,
-   `custom-area-old` and `custom-map`. Converting an exposed native
-   inventory needs authority over the complete source slots and outstanding
-   vanilla inventory views before committing the replacement.
+3. **Populated container conversion.** `custom-chest x y z`,
+   `custom-area-old x1 y1 z1 x2 y2 z2` and `custom-map <dimension>`
+   convert eligible loaded sources. Close any vanilla screen and rerun if it
+   still holds the inventory. Scanning generated, unloaded chunks for
+   `custom-map` and area conversion remains open.
 4. **Moving cart lifecycle.** Extend moving cart refresh to background
    scheduling. Add decay and replacement with an empty vanilla cart when
    configured, and settle private break-to-drop options for moving carts.

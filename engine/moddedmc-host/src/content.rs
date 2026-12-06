@@ -5841,7 +5841,65 @@ pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConv
     extended_families: conversion_extended_families,
     register_ignoring_world_border: register_conversion_ignoring_world_border,
     queue_loaded: queue_loaded_conversion,
+    convert_populated,
 };
+
+unsafe extern "C" fn convert_populated(
+    raw: WorldRef,
+    owner: Str,
+    bounds: *const [Pos; 2],
+    callback: abi::ContainerConversionFn,
+) -> i32 {
+    // SAFETY: the caller borrows the world, owner string and optional corners.
+    let (Some(world), Some(runtime)) = (unsafe { world(raw) }, RUNTIME.get()) else {
+        return -1;
+    };
+    if !(1..=128).contains(&owner.len) {
+        return -1;
+    }
+    let owner = unsafe { owner.str() };
+    if !runtime.conversion.contains_key(owner) {
+        return -1;
+    }
+    let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
+    let positions = if let Some((lo, hi)) = bounds
+        && lo == hi
+    {
+        vec![lo]
+    } else {
+        container_conversion::loaded_positions(world, bounds)
+    };
+    let mut converted = 0i32;
+    for pos in positions {
+        if container_conversion::populated(world, pos, |state, source| {
+            let bytes = Nbt::from(source.clone()).write_canonical();
+            if bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+                return None;
+            }
+            let candidate = abi::ConversionCandidate {
+                world: raw,
+                position: abi_pos(pos),
+                state: state.as_u32(),
+                nbt: Str::new(&bytes),
+            };
+            let mut output: Result<Option<(BlockStateId, NbtCompound)>, ()> = Ok(None);
+            let sink = Sink {
+                ctx: ptr::from_mut(&mut output).cast(),
+                put: collect_container_conversion,
+            };
+            // SAFETY: the descriptors borrow the source and output for this call.
+            if unsafe { callback(&raw const candidate, sink) } != abi::CONVERSION_REPLACE {
+                return None;
+            }
+            output.ok().flatten().filter(|(state, _)| {
+                runtime_block(state.to_block().id).is_some_and(|block| block.owner == owner)
+            })
+        }) {
+            converted = converted.saturating_add(1);
+        }
+    }
+    converted
+}
 
 unsafe extern "C" fn queue_loaded_conversion(raw: WorldRef, pos: Pos, radius: i32) -> i32 {
     // SAFETY: the world is borrowed for the call.
