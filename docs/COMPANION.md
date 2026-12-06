@@ -108,14 +108,14 @@ When hashed delivery is unavailable (for example, the pack exceeds the manifest 
 
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
-## Private meshes (version 1)
+## Private meshes (versions 1 and 2)
 
 The play channel `moddedmc:private_mesh` carries a viewer-only presentation
 lease. No entity is spawned, tracked or saved. The host sends it only to the
 selected player; the companion requires a negotiated connection and a matching
 current dimension. The packet uses big-endian fields:
 
-- u8 version (1), u16 key byte length and namespaced ASCII key, u16 dimension
+- u8 version (1 or 2), u16 key byte length and namespaced ASCII key, u16 dimension
   byte length and namespaced ASCII dimension, u8 TTL in client ticks (0–40).
 - TTL zero ends the packet and removes that key. Otherwise: u8 flags (bit 0 =
   first person only), u16 texture ID length and namespaced ASCII texture ID,
@@ -131,6 +131,17 @@ and suppresses first-person-only geometry when the camera is in third person.
 Callers should refresh changed geometry or renew a lease before expiry rather
 than publish unchanged geometry every frame. See the generic
 [`moddedmc:private_mesh` ABI](MOD-ABI.md#version-1-tables).
+
+Version 2 keeps the same packet length and fields, extending flags with bit 1
+for world light, bit 2 for continuous one-tick interpolation, and bit 3 for
+paired strip endpoint light (requires bit 1). The v1 decoder contract remains
+unchanged. The companion samples loaded world light at the rendered vertex
+or endpoint center, shares samples across quads in the frame, and uses the
+actual interpolated geometry. Unknown flags are rejected. Geometry stays
+viewer-private and an omitted interpolation bit or incompatible layout snaps.
+The interpolation starts at the currently displayed geometry rather than the
+previous target, so early updates do not jump backwards. A repeated identical
+lease refresh does not restart the transition.
 
 ## Pack inventory screens (version 1)
 
