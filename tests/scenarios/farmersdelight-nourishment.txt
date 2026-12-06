@@ -1,0 +1,52 @@
+# Nourishment pauses exhaustion, permits full-hunger eating and survives a save.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content item farmersdelight:cooked_rice
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+cmd item replace entity tester hotbar.0 with minecraft:bread
+await 8 Replaced a slot on tester with \[Bread\]
+bot hotbar 0
+bot use-item main
+wait 3
+await-cmd 8 Found 1 matching item && clear tester minecraft:bread 0
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 20 tester has the following entity data: 1[5-9]$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+cmd item replace entity tester hotbar.1 with farmersdelight:cooked_rice
+await 8 Replaced a slot on tester with \[Cooked Rice\]
+bot hotbar 1
+bot use-item main
+await-cmd 15 farmersdelight:nourishment && data get entity tester active_effects
+await-cmd 8 tester has the following entity data: 20$ && data get entity tester foodLevel
+cmd effect give tester minecraft:hunger 60 255 true
+wait 5
+await-cmd 8 tester has the following entity data: 1\.28f$ && data get entity tester foodExhaustionLevel
+cmd effect clear tester minecraft:hunger
+await-cmd 8 tester has the following entity data: 0f$ && data get entity tester foodExhaustionLevel
+await-cmd 8 tester has the following entity data: 20$ && data get entity tester foodLevel
+bot hotbar 0
+bot use-item main
+await-cmd 15 No items were found && clear tester minecraft:bread 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 farmersdelight:nourishment && data get entity tester active_effects
+cmd gamerule minecraft:natural_health_regeneration true
+cmd damage tester 4 minecraft:generic
+await-cmd 8 tester has the following entity data: 1[7-9](\.\d+)?f$ && data get entity tester Health
+await-cmd 8 tester has the following entity data: [4-9](\.\d+)?f$ && data get entity tester foodExhaustionLevel
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

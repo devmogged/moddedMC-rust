@@ -11,5 +11,6 @@
   "block.farmersdelight.cutting_board.remaining_items": "%s remaining...",
   "effect.farmersdelight.comfort": "Comfort",
   "death.attack.farmersdelight.stove": "%1$s was grilled to perfection",
-  "death.attack.farmersdelight.stove.player": "%1$s was thrown on the grill by Chef %2$s"
+  "death.attack.farmersdelight.stove.player": "%1$s was thrown on the grill by Chef %2$s",
+  "effect.farmersdelight.nourishment": "Nourishment"
 }

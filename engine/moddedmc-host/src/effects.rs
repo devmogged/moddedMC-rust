@@ -1885,6 +1885,9 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     can_harm_player,
     item_stack_particles,
     block_explosion,
+    enable_full_hunger_food_use: crate::custom_effects::allow_full_hunger_food,
+    natural_regeneration: crate::custom_effects::natural_regeneration,
+    set_food_exhaustion: crate::custom_effects::set_food_exhaustion,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
