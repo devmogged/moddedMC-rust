@@ -152,6 +152,13 @@ impl Manifest {
         self.initialized.contains_all(self.required)
     }
 
+    fn bank_ready(self, store: &dyn Store, bank: usize) -> bool {
+        (bank..COUNT).step_by(PREVIOUS_COUNT).all(|index| {
+            !self.requires_legacy(index)
+                || (self.contains(index) && self.read_shard(store, index).is_some())
+        })
+    }
+
     fn from_legacy(legacy: &Archive) -> Option<Self> {
         Self::from_sources(legacy, 0, [])
     }
@@ -543,14 +550,25 @@ pub fn load_or_init(store: &mut impl Store, index: usize) -> Option<Shard> {
     };
     // A failed directory write may leave an initialized but unused shard.
     // Retry the directory write before exposing any claim or new loot.
-    if !manifest.contains(index) {
+    let published = !manifest.contains(index);
+    if published {
         manifest.initialized.insert(index);
         if !store.write_manifest(&manifest.encode()) {
             return None;
         }
     }
-    // Compact as soon as all legacy-bearing shards are initialized. Empty
-    // shards can still initialize after the legacy payload has been retired.
+    // Release each previous bank once every section it supplies is published.
+    // Holding every bank until the last visited section would duplicate most
+    // of a large existing archive against the host's total save budget.
+    let bank = index % PREVIOUS_COUNT;
+    if published
+        && !manifest.compacted
+        && manifest.previous_bank(bank)
+        && manifest.bank_ready(store, bank)
+    {
+        let _ = retire_bank(store, bank);
+    }
+    // Compact the old global source as soon as all inherited sections exist.
     if manifest.ready_to_compact()
         && !manifest.compacted
         && (0..COUNT)
@@ -559,7 +577,7 @@ pub fn load_or_init(store: &mut impl Store, index: usize) -> Option<Shard> {
         && retire_legacy(store, manifest)
         && (0..PREVIOUS_COUNT)
             .filter(|&bank| manifest.previous_bank(bank))
-            .all(|bank| store.retire_previous(bank, MIGRATED_SECTION))
+            .all(|bank| retire_bank(store, bank))
     {
         // A missing unrelated shard prevents retirement of the legacy backup,
         // not use of this healthy shard. Never regenerate an initialized shard.
@@ -567,6 +585,12 @@ pub fn load_or_init(store: &mut impl Store, index: usize) -> Option<Shard> {
         let _ = store.write_manifest(&manifest.encode());
     }
     Some(shard)
+}
+
+fn retire_bank(store: &mut impl Store, bank: usize) -> bool {
+    store.read_previous(bank).is_some_and(|bytes| {
+        bytes.as_slice() == MIGRATED_SECTION || store.retire_previous(bank, MIGRATED_SECTION)
+    })
 }
 
 /// The marker may already be durable if the following manifest write failed.
