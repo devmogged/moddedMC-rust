@@ -23,7 +23,8 @@ cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=101,z=0.5,distance=
 expect Test passed\. Count: 1
 cmd execute unless entity @e[type=minecraft:item_display,x=3.5,y=101,z=0.5,distance=..1.5,nbt={item:{components:{"minecraft:item_model":"create_central_kitchen:moddedmc/parts/chef_hat_small"}}}]
 expect Test passed
-client assert_item_displays {"pos":[1,101,1],"model":"create_central_kitchen:moddedmc/parts/chef_hat_small","count":1}
+client assert_item_displays {"pos":[0,101,0],"model":"create_central_kitchen:moddedmc/parts/chef_hat_small","count":1}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":7}
 client screenshot {"name":"central-kitchen-chef-hat-idle"}
 cmd setblock 3 101 0 farmersdelight:skillet[facing=north,support=true,waterlogged=false]
 cmd setblock 3 102 0 minecraft:air
@@ -31,7 +32,8 @@ cmd setblock 3 100 0 create:blaze_burner[blaze=kindled,facing=north]
 client-step 25 wait_ticks {"ticks":20}
 cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=101,z=0.5,distance=..1.5,nbt={item:{components:{"minecraft:item_model":"create_central_kitchen:moddedmc/parts/chef_hat"}}}]
 expect Test passed\. Count: 1
-client assert_item_displays {"pos":[4,101,1],"model":"create_central_kitchen:moddedmc/parts/chef_hat","count":1}
+client assert_item_displays {"pos":[3,101,0],"model":"create_central_kitchen:moddedmc/parts/chef_hat","count":1}
+client camera {"pos":[3.5,100,-2.5],"yaw":0,"pitch":7}
 client screenshot {"name":"central-kitchen-chef-hat-active"}
 client disconnect
 restart
@@ -40,8 +42,8 @@ client wait_resource_pack
 client camera {"pos":[1.5,100,-3.5],"yaw":0,"pitch":4}
 client wait_chunks
 client-step 25 wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[1,101,1],"model":"create_central_kitchen:moddedmc/parts/chef_hat_small","count":1}
-client assert_item_displays {"pos":[4,101,1],"model":"create_central_kitchen:moddedmc/parts/chef_hat","count":1}
+client assert_item_displays {"pos":[0,101,0],"model":"create_central_kitchen:moddedmc/parts/chef_hat_small","count":1}
+client assert_item_displays {"pos":[3,101,0],"model":"create_central_kitchen:moddedmc/parts/chef_hat","count":1}
 cmd setblock 0 102 0 minecraft:air
 cmd setblock 3 101 0 minecraft:air
 client-step 25 wait_ticks {"ticks":20}
@@ -49,7 +51,7 @@ cmd execute unless entity @e[type=minecraft:item_display,x=0.5,y=101,z=0.5,dista
 expect Test passed
 cmd execute unless entity @e[type=minecraft:item_display,x=0.5,y=101,z=0.5,distance=..6,nbt={item:{components:{"minecraft:item_model":"create_central_kitchen:moddedmc/parts/chef_hat"}}}]
 expect Test passed
-client assert_item_displays {"pos":[1,101,1],"model":"create_central_kitchen:moddedmc/parts/chef_hat_small","count":0}
-client assert_item_displays {"pos":[4,101,1],"model":"create_central_kitchen:moddedmc/parts/chef_hat","count":0}
+client assert_item_displays {"pos":[0,101,0],"model":"create_central_kitchen:moddedmc/parts/chef_hat_small","count":0}
+client assert_item_displays {"pos":[3,101,0],"model":"create_central_kitchen:moddedmc/parts/chef_hat","count":0}
 client assert_no_render_errors
 stop

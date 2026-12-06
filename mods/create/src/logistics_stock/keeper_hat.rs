@@ -23,16 +23,19 @@ struct Hats {
 
 static HATS: LazyLock<Mutex<HashMap<usize, Hats>>> = LazyLock::new(Mutex::default);
 
-fn transform(pos: Pos, facing: u8) -> ItemDisplay {
+fn transform(pos: Pos, facing: u8, chef: bool) -> ItemDisplay {
     // BlazeBurnerVisual translates the hat 12/16 up, rotates opposite the
     // head, then translates its origin to the block center. Item displays
     // center JSON geometry on (8,8,8); compensate that model-space offset.
     let rotation = crate::motor_orientation(facing ^ 1);
-    let offset = rotate_vector(rotation, [0.5, 0.5, 0.5]);
+    // Item displays flip the centered add-on models on both horizontal axes.
+    let center = if chef { [-0.5, 0.5, -0.5] } else { [0.5; 3] };
+    let offset = rotate_vector(rotation, center);
+    let height = if chef { 14.0 / 16.0 } else { 12.0 / 16.0 };
     ItemDisplay {
         position: [
             f64::from(pos.x) + 0.5 + f64::from(offset[0]),
-            f64::from(pos.y) + 0.75 + f64::from(offset[1]),
+            f64::from(pos.y) + height + f64::from(offset[1]),
             f64::from(pos.z) + 0.5 + f64::from(offset[2]),
         ],
         rotation,
@@ -103,10 +106,11 @@ pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 addon_burner_hats::model(world, pos, small)
             }
         {
-            hats.displays
-                .entry(pos)
-                .or_default()
-                .show(world, model, &transform(pos, facing));
+            hats.displays.entry(pos).or_default().show(
+                world,
+                model,
+                &transform(pos, facing, model != MODEL),
+            );
         } else if let Some(mut hat) = hats.displays.remove(&pos) {
             hat.clear(world);
         }
@@ -121,7 +125,7 @@ mod tests {
     fn hat_model_origin_is_centered_for_all_horizontal_facings() {
         let pos = Pos { x: 2, y: 3, z: 4 };
         for facing in 2..6 {
-            let pose = transform(pos, facing);
+            let pose = transform(pos, facing, false);
             let offset = rotate_vector(pose.rotation, [-0.5; 3]);
             let expected = [2.5, 3.75, 4.5];
             for i in 0..3 {
