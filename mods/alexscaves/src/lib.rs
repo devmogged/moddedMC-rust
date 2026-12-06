@@ -1,3 +1,4 @@
+mod attached_plants;
 mod bone;
 mod catalog;
 mod discovery;
@@ -96,6 +97,7 @@ impl Mod for AlexsCaves {
         ores::register(content, physics, registry)?;
         catalog::register(content, physics, light, items, registry)?;
         paintings::register(content, physics, registry)?;
+        attached_plants::register(content, physics, registry)?;
         bone::register(content, physics, registry)?;
         plants::register(content, physics, registry)?;
         primordial_plants::register(content, physics, registry)?;
@@ -155,6 +157,7 @@ fn place(placement: Placement<'_>) -> Option<u32> {
 
 fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
     magnetic_light::select(&placement)
+        .or_else(|| attached_plants::select(&placement))
         .or_else(|| bone::select(&placement))
         .or_else(|| neodymium::place(placement))
 }
@@ -167,6 +170,7 @@ fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     magnetic_light::survive(world, pos, state)
         .or_else(|| primordial_plants::survives(world, pos, state))
         .or_else(|| plants::survives(world, pos, state))
+        .or_else(|| attached_plants::survives(world, pos, state))
         .unwrap_or_else(|| spire::can_survive(world, pos, state))
 }
 
@@ -177,6 +181,7 @@ fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
         .or_else(|| spire::update_shape(&update))
         .or_else(|| plants::update_shape(&update))
         .or_else(|| primordial_plants::update_shape(&update))
+        .or_else(|| attached_plants::update_shape(&update))
         .or_else(|| galena::update_pillar(update))
 }
 
