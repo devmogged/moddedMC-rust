@@ -1,14 +1,15 @@
 //! Pack 6a: release 1.22.9 base attributes, spawning and items.
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
-    content::{self, World, WorldExtension},
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{self, UNLOADED_STATE, World, WorldExtension},
     effects::{self, EffectCategory, EffectInstance, EffectModifier, EffectModifierOperation},
-    entities::{self, EntitiesExtension, Entity},
+    entities::{self, EntitiesExtension, Entity, EntityChange, EntityView},
+    equipment::{self, Slot},
     interaction::{ItemUse, ItemUseStagePhase},
     items::{self, Item},
     mob_ai,
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
-    tags,
+    stacks, tags,
 };
 
 pub const ORCA: &str = "alexsmobs:orca";
@@ -232,7 +233,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Data)?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
-    effects::require()?.require_mob_sounds()?;
+    let effects = effects::require()?;
+    effects.require_mob_sounds()?;
+    effects.require_game_events()?;
+    entities::require()?.require_extension(EntitiesExtension::Carriers)?;
+    equipment::require()?.require_living_hands()?;
+    equipment::require()?.require_living_actions()?;
+    stacks::require()?.require_pickup()?;
     tags::require()?;
     Ok(())
 }
@@ -570,6 +577,13 @@ pub fn endergrade_tick(world: World<'_>, grade: Entity<'_>) {
         mobs.set_no_gravity(grade, true);
     }
     grade.reset_fall_distance();
+    if grade.vehicle().is_none()
+        && grade.controlling_passenger().is_none()
+        && mobs::require_lifecycle().is_ok_and(|lifecycle| lifecycle.no_ai(grade) != Some(true))
+        && !endergrade_forage(world, grade)
+    {
+        endergrade_break_flowers(world, grade);
+    }
     if let Some(view) = grade.view()
         && let Some(velocity) = endergrade_trail(view.motion, view.body_yaw)
         && let Some(body) = grade.body()
@@ -593,6 +607,257 @@ pub fn endergrade_tick(world: World<'_>, grade: Entity<'_>) {
             0,
         );
     }
+}
+
+fn endergrade_forage(world: World<'_>, grade: Entity<'_>) -> bool {
+    const TARGET: &str = "alexsmobs:endergrade_food_target";
+    let (Ok(mobs), Ok(entities), Ok(stacks), Ok(equipment), Some(view)) = (
+        mobs::require(),
+        entities::require(),
+        stacks::require(),
+        equipment::require(),
+        grade.view(),
+    ) else {
+        return false;
+    };
+    if equipment.living_held_item(grade, true).is_some() {
+        if grade.data(TARGET).is_some_and(|bytes| !bytes.is_empty()) {
+            grade.set_data(TARGET, &[]);
+        }
+        return false;
+    }
+    let accepts = |stack: &[u8]| {
+        super::pack2_items::item(stack).is_some_and(|item| {
+            super::pack2_items::tagged("alexsmobs:endergrade_foodstuffs", &item)
+        })
+    };
+    let current = grade
+        .data(TARGET)
+        .and_then(|bytes| <[u8; 16]>::try_from(bytes).ok());
+    let target = current
+        .as_ref()
+        .and_then(|uuid| mobs.by_uuid(world, uuid))
+        .or_else(|| {
+            if !world.game_time().is_some_and(|time| time % 10 == 0) && super::random(10) != 0 {
+                return None;
+            }
+            let center = view.position.map(|axis| axis + 0.5);
+            entities
+                .entities_matching(
+                    world,
+                    center.map(|v| v - 9.),
+                    center.map(|v| v + 9.),
+                    grade.id(),
+                    0,
+                )
+                .into_iter()
+                .filter_map(|id| {
+                    entities
+                        .with_entity(world, id, |food| {
+                            let at = food.view()?.position;
+                            stacks.entity_stack(food).filter(|stack| accepts(stack))?;
+                            Some((id, super::pack2_items::distance(view.position, at)))
+                        })
+                        .flatten()
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(id, _)| id)
+        });
+    let Some(target) = target else {
+        if current.is_some() {
+            grade.set_data(TARGET, &[]);
+        }
+        return false;
+    };
+    let active = entities
+        .with_entity(world, target, |food| {
+            let (Some(food_view), Some(stack)) = (food.view(), stacks.entity_stack(food)) else {
+                return false;
+            };
+            if !accepts(&stack) {
+                return false;
+            }
+            let distance = super::pack2_items::distance(view.position, food_view.position);
+            if distance < 2.0_f64.sqrt() {
+                if let Some(single) = stacks.take_one(food, &stack) {
+                    if equipment.set_living_equipment(grade, Slot::MainHand, Some(&single), false) {
+                        mobs.heal(grade, 5.);
+                        world.emit_game_event("minecraft:eat", view.position, Some(grade.id()));
+                        super::desert::mob_sound(world, grade, "minecraft:entity.cat.eat", 1.);
+                    } else {
+                        stacks.spawn(world, food_view.position, [0.; 3], &single);
+                    }
+                }
+                return false;
+            }
+            endergrade_fly_toward(
+                grade,
+                view,
+                food_view.position,
+                mobs.passengers(grade).is_empty(),
+            );
+            if let Some(uuid) = mobs.uuid(food)
+                && current != Some(uuid)
+            {
+                grade.set_data(TARGET, &uuid);
+            }
+            true
+        })
+        .unwrap_or(false);
+    if !active && current.is_some() {
+        grade.set_data(TARGET, &[]);
+    }
+    active
+}
+
+fn endergrade_fly_toward(grade: Entity<'_>, view: EntityView, goal: [f64; 3], unmounted: bool) {
+    if let Ok(ai) = mob_ai::require() {
+        ai.stop(grade);
+    }
+    let distance = super::pack2_items::distance(view.position, goal);
+    let size = grade.body().map_or(1., |body| {
+        (0..3).map(|i| body.max[i] - body.min[i]).sum::<f64>() / 3.
+    });
+    let motion = if distance < size || distance <= f64::EPSILON {
+        view.motion.map(|axis| axis * 0.5)
+    } else {
+        let speed = if unmounted { 0.005 } else { 0.0075 };
+        std::array::from_fn(|i| view.motion[i] + (goal[i] - view.position[i]) * speed / distance)
+    };
+    let yaw = -motion[0].atan2(motion[2]).to_degrees() as f32;
+    grade.change(&EntityChange {
+        mask: entities::SET_MOTION | entities::SET_YAW | entities::SET_BODY_YAW,
+        motion,
+        yaw,
+        body_yaw: yaw,
+        ..Default::default()
+    });
+}
+
+#[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+struct EndergradeFlowerGoal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target: Option<[i32; 3]>,
+    next_search: i64,
+    deadline: i64,
+    idle: u8,
+}
+
+fn endergrade_break_flowers(world: World<'_>, grade: Entity<'_>) {
+    const FLOWER_GOAL: &str = "alexsmobs:endergrade_flower_goal";
+    let (Ok(mobs), Ok(ai), Ok(content), Ok(tags), Some(view), Some(now)) = (
+        mobs::require(),
+        mob_ai::require(),
+        content::require(),
+        tags::require(),
+        grade.view(),
+        world.game_time(),
+    ) else {
+        return;
+    };
+    if mobs.age(grade).is_none_or(|age| age < 0) {
+        return;
+    }
+    let mut state = grade
+        .data(FLOWER_GOAL)
+        .and_then(|bytes| fastnbt::from_bytes::<EndergradeFlowerGoal>(&bytes).ok())
+        .unwrap_or_default();
+    let previous = state;
+    let accepts = |state| {
+        state != UNLOADED_STATE
+            && content.describe_state(state).is_some_and(|block| {
+                tags.contains(
+                    "block",
+                    "alexsmobs:endergrade_breakables",
+                    block.split('[').next().unwrap_or(&block),
+                )
+            })
+    };
+    let [x, y, z] = view.position.map(|axis| axis.floor() as i32);
+    if state.target.is_none() {
+        if now < state.next_search {
+            return;
+        }
+        state.next_search = now.saturating_add(200 + super::random(200) as i64);
+        state.deadline = now.saturating_add(1200);
+        state.target = find_endergrade_flower(world, Pos { x, y, z }, accepts)
+            .map(|pos| [pos.x, pos.y, pos.z]);
+    }
+    if let Some([tx, ty, tz]) = state.target {
+        let target = Pos {
+            x: tx,
+            y: ty,
+            z: tz,
+        };
+        let mut block = [UNLOADED_STATE];
+        if now >= state.deadline || !world.read(&[target], &mut block) || !accepts(block[0]) {
+            state.target = None;
+            state.idle = 0;
+        } else {
+            let center = [f64::from(tx) + 0.5, f64::from(ty), f64::from(tz) + 0.5];
+            let horizontal = f64::from(view.position[0] as i32 - tx)
+                .hypot(f64::from(view.position[2] as i32 - tz));
+            if horizontal < 2. && (view.position[1] - center[1]).abs() <= 2. {
+                ai.stop(grade);
+                ai.look_at(grade, center);
+                if state.idle == 20 {
+                    world.destroy(target, true);
+                    state.target = None;
+                    state.idle = 0;
+                } else {
+                    state.idle += 1;
+                }
+            } else {
+                endergrade_fly_toward(
+                    grade,
+                    view,
+                    [center[0], center[1] + 0.5, center[2]],
+                    mobs.passengers(grade).is_empty(),
+                );
+            }
+        }
+    }
+    if state != previous
+        && let Ok(bytes) = fastnbt::to_bytes(&state)
+    {
+        grade.set_data(FLOWER_GOAL, &bytes);
+    }
+}
+
+fn find_endergrade_flower(
+    world: World<'_>,
+    origin: Pos,
+    accepts: impl Fn(u32) -> bool,
+) -> Option<Pos> {
+    let mut eligible = std::collections::HashMap::new();
+    let mut positions = Vec::new();
+    let mut states = [UNLOADED_STATE; 1024];
+    for radius in 0_i32..=32 {
+        positions.clear();
+        for dx in -radius..=radius {
+            for dz in -radius..=radius {
+                if dx.abs().max(dz.abs()) == radius {
+                    positions.extend((-8..=8).map(|dy| Pos {
+                        x: origin.x + dx,
+                        y: origin.y + dy,
+                        z: origin.z + dz,
+                    }));
+                }
+            }
+        }
+        for locations in positions.chunks(states.len()) {
+            let results = &mut states[..locations.len()];
+            if world.read(locations, results)
+                && let Some((&pos, _)) = locations
+                    .iter()
+                    .zip(results)
+                    .find(|&(_, state)| *eligible.entry(*state).or_insert_with(|| accepts(*state)))
+            {
+                return Some(pos);
+            }
+        }
+    }
+    None
 }
 
 fn endergrade_trail(motion: [f64; 3], body_yaw: f32) -> Option<[f64; 3]> {
