@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:autocrafter_managers",
-    "minecraft:orange_dye"
+    "#c:dyes/orange"
   ],
   "result": {
     "id": "refinedstorage:orange_autocrafter_manager",

@@ -4,6 +4,7 @@
 mod autocrafting;
 mod blocks;
 mod bridge;
+mod colors;
 mod configuration_card;
 mod constructor;
 mod craft;
@@ -430,9 +431,14 @@ impl Mod for RefinedStorage {
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
         wireless_energy::publish(reg)?;
-        early
-            .crafting
-            .finish_recipes(reg, &upgrade::RECIPES, upgrade::finish)?;
+        early.crafting.finish_recipes(
+            reg,
+            &upgrade::RECIPES
+                .into_iter()
+                .chain(colors::recipes().iter().map(String::as_str))
+                .collect::<Vec<_>>(),
+            colors::finish,
+        )?;
         for (id, label, carrier) in [
             (
                 "refinedstorage:1k_storage_disk",
@@ -2008,7 +2014,7 @@ fn show_view(
             let Some((stored, capacity)) = energy::status(api, world, site) else {
                 return false;
             };
-            let (icon, label) = if definition.id == "refinedstorage:creative_controller" {
+            let (icon, label) = if definition.base() == "refinedstorage:creative_controller" {
                 ("minecraft:netherite_block", "Unlimited FE".to_owned())
             } else {
                 ("minecraft:redstone", format!("{stored} / {capacity} FE"))

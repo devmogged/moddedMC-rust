@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:controllers",
+    "#c:dyes/red"
+  ],
+  "result": {
+    "id": "refinedstorage:red_controller",
+    "count": 1
+  }
+}

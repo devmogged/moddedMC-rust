@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:destructors",
+    "#c:dyes/blue"
+  ],
+  "result": {
+    "id": "refinedstorage:blue_destructor",
+    "count": 1
+  }
+}

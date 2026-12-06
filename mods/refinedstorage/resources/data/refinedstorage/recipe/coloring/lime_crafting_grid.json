@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:crafting_grids",
+    "#c:dyes/lime"
+  ],
+  "result": {
+    "id": "refinedstorage:lime_crafting_grid",
+    "count": 1
+  }
+}

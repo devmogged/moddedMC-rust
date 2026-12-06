@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:detectors",
+    "#c:dyes/lime"
+  ],
+  "result": {
+    "id": "refinedstorage:lime_detector",
+    "count": 1
+  }
+}
