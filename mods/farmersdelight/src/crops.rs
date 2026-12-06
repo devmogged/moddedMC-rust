@@ -217,7 +217,9 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         .ok_or(RegistrationError::InvalidDefinition)?;
     interaction.on_use_on_block(registry, plant)?;
     interaction.on_use_block(registry, harvest)?;
-    interaction.on_vanilla_use_on_block(registry, bonemeal)
+    interaction.on_vanilla_use_on_block(registry, |args| {
+        crate::pies::place_pumpkin_pie(args).unwrap_or_else(|| bonemeal(args))
+    })
 }
 
 pub(super) fn at(world: World<'_>, position: Pos) -> Option<u32> {
@@ -279,6 +281,9 @@ fn supports(world: World<'_>, pos: Pos, kind: usize, ids: &States) -> bool {
 }
 
 fn plant(args: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(result) = crate::pies::place_pumpkin_pie(args) {
+        return result;
+    }
     if let Some(result) = crate::skillet::use_on_block(args) {
         return result;
     }
