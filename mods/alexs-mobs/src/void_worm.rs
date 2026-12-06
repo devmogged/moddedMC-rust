@@ -109,7 +109,11 @@ fn homing_speed(age: u16) -> Option<f64> {
         .contains(&age)
         .then(|| (1. - f64::from(age - 40) / 40.).max(0.5) * 1.2_f32 as f64)
 }
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Shot::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Shot {
     worm_shot_owner: [u8; 16],
     velocity: [f64; 3],
@@ -148,9 +152,9 @@ fn spit(world: World<'_>, mob: Entity<'_>) {
             home_time: 0,
             left_owner: false,
         };
-        if serde_json::to_vec(&shot)
-            .is_ok_and(|data| super::gust::spawn_actor(world, from, 0.5, &data))
-        {
+        if serde_json::to_vec(&shot).is_ok_and(|data| {
+            super::gust::spawn_projectile(world, "alexsmobs:void_worm_shot", from, &data)
+        }) {
             fx.emit_game_event(
                 world,
                 "minecraft:projectile_shoot",

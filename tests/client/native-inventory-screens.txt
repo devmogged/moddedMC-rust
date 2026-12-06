@@ -1,0 +1,51 @@
+# Real companion menu layout, control input, and native slot settlement.
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 2 149 0 easy_villagers:inventory_viewer
+cmd summon minecraft:villager 0.5 149 0.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Inventory:[{id:"minecraft:diamond",count:7}],equipment:{head:{id:"minecraft:iron_helmet",count:1}}}
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":11}
+client-step 4 sneak {"phase":"hold"}
+client-step 8 use {"ticks":1}
+client-step 4 sneak {"phase":"release"}
+cmd clear TestClient easy_villagers:villager 0
+expect Found 1 matching item
+client look_at {"pos":[2.5,149.5,0.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient easy_villagers:villager 0
+expect No items were found
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Villager Inventory"}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:iron_helmet"}
+client screenshot {"name":"native-villager-inventory"}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd clear TestClient minecraft:diamond 0
+expect Found 7 matching item\(s\) on player TestClient
+client close_screen
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:copper_backpack
+client hotbar_select {"slot":0}
+client-step 8 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.NativeInventoryScreen"}
+client screenshot {"name":"native-backpack"}
+# In the bottom control row, the memory control occupies column six.
+client-step 8 screen_click {"dx":18,"dy":16}
+client read_screen
+client assert_result {"pointer":"/class","equals":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Memory settings (1)"}
+client close_screen
+client assert_no_render_errors {"since_tick":0}
+stop

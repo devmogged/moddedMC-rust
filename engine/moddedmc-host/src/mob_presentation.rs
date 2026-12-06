@@ -19,6 +19,7 @@ struct Presentation {
     kind: &'static str,
     pose: String,
     variant: String,
+    overlay: String,
     since: Option<u64>,
     viewers: HashSet<Uuid>,
 }
@@ -43,12 +44,25 @@ impl Presentation {
         if self.entity == id && self.kind == kind && self.pose == pose && self.variant == variant {
             return;
         }
+        if self.entity != id || self.kind != kind {
+            self.overlay.clear();
+        }
         self.entity = id;
         self.kind = kind;
         pose.clone_into(&mut self.pose);
         variant.clone_into(&mut self.variant);
         self.since = None;
         self.viewers.clear();
+    }
+
+    fn overlay(&mut self, id: i32, kind: &'static str, overlay: &str) {
+        if self.entity != id || self.kind != kind {
+            self.update(id, kind, "", "");
+        }
+        if self.overlay != overlay {
+            overlay.clone_into(&mut self.overlay);
+            self.viewers.clear();
+        }
     }
 
     fn payload(&self, uuid: Uuid, age: u64) -> Option<Vec<u8>> {
@@ -59,6 +73,7 @@ impl Presentation {
             "kind": self.kind,
             "pose": self.pose,
             "variant": self.variant,
+            "overlay": self.overlay,
             "age": age.min(u64::from(u32::MAX)),
         }))
         .ok()
@@ -77,12 +92,39 @@ unsafe extern "C" fn set(raw: WorldRef, mob: EntityRef, pose: Str, variant: Str)
     }) else {
         return false;
     };
-    let Some(kind) = crate::mobs::registered_kind(mob) else {
-        return false;
-    };
     if !valid_name(pose) || !valid_name(variant) {
         return false;
     }
+    with_presentation(world, mob, |state, id, kind| {
+        state.update(id, kind, pose, variant);
+    })
+}
+
+pub unsafe extern "C" fn set_overlay(raw: WorldRef, mob: EntityRef, overlay: Str) -> bool {
+    // SAFETY: the world, mob and name are borrowed for this call.
+    let (Some(world), Some(mob), overlay) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(mob),
+            overlay.str(),
+        )
+    }) else {
+        return false;
+    };
+    valid_name(overlay)
+        && with_presentation(world, mob, |state, id, kind| {
+            state.overlay(id, kind, overlay);
+        })
+}
+
+fn with_presentation(
+    world: &pumpkin_core::world::World,
+    mob: &dyn pumpkin_core::entity::EntityBase,
+    apply: impl FnOnce(&mut Presentation, i32, &'static str),
+) -> bool {
+    let Some(kind) = crate::mobs::registered_kind(mob) else {
+        return false;
+    };
     let entity = mob.get_entity();
     let id = entity.entity_id;
     let uuid = entity.entity_uuid;
@@ -92,10 +134,8 @@ unsafe extern "C" fn set(raw: WorldRef, mob: EntityRef, pose: Str, variant: Str)
     {
         return false;
     }
-    crate::lock(&ACTIVE)
-        .entry((world.uuid, uuid))
-        .or_default()
-        .update(id, kind, pose, variant);
+    let mut active = crate::lock(&ACTIVE);
+    apply(active.entry((world.uuid, uuid)).or_default(), id, kind);
     true
 }
 
@@ -190,5 +230,22 @@ mod tests {
         assert!(valid_name("run.fast"));
         assert!(!valid_name("a/b"));
         assert!(!valid_name("a".repeat(65).as_str()));
+    }
+
+    #[test]
+    fn overlay_refreshes_viewers_without_restarting_the_pose() {
+        let mut entry = Presentation::default();
+        entry.update(42, "example:animal", "walk", "adult");
+        entry.since = Some(10);
+        entry.viewers.insert(Uuid::new_v4());
+        entry.overlay(42, "example:animal", "markings");
+        assert_eq!(entry.since, Some(10));
+        assert_eq!(entry.pose, "walk");
+        assert_eq!(entry.overlay, "markings");
+        assert!(entry.viewers.is_empty());
+        entry.update(42, "example:animal", "bite", "adult");
+        assert_eq!(entry.overlay, "markings");
+        entry.overlay(42, "example:animal", "");
+        assert!(entry.overlay.is_empty());
     }
 }

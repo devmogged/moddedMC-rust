@@ -710,7 +710,7 @@ and relative command-source position are not supported by the command ABI.
   and copper chests, barrels and supported shulker states under the same
   saved-record/inventory-access fence. Unopened decorated pots now convert
   with their loot table, seed and decorations preserved. The engine can also
-  propose untouched brushable sources, but Lootr does not yet register those
+  propose untouched brushable sources, and Lootr registers sand and gravel
   destinations. The public conversion interface
   registers a proposal callback; it cannot schedule forced chunk, radius
   or global conversion. Custom-area conversion additionally requires a
@@ -722,16 +722,16 @@ and relative command-source position are not supported by the command ABI.
   model does not reproduce decoration patterns, per-viewer collision,
   wobble or break effects. Projectile-hit attribution is not yet supported.
   The new path has unit coverage; server and client verification is pending.
-- Suspicious sand and gravel require private brush progress and loot,
-  support/falling behavior and per-viewer dust/brush effects. The native
-  brush path downcasts the block entity to its own brushable type, and
-  cannot drive a Lootr custom entity. These blocks are not registered.
-- Lootr minecarts and item frames require native moving-entity conversion,
-  private cart menus or private frame contents, and owner-sensitive
-  tracking/interaction. The saved-root entity discard transaction does not
-  replace a native cart or frame while preserving its state, and the
-  native frame item is shared tracked data. Entity conversion, protection,
-  creation commands and associated advancement triggers remain blocked.
+- Suspicious sand and gravel track spaced brush interactions by player and
+  block incarnation and publish the one-slot loot through a guarded archive
+  transaction. Native held-brush animation, support/falling behavior and
+  per-viewer dust effects remain unsupported.
+- Native loot chest carts reserve their loot table and expose private menus
+  bound to the entity UUID and loaded identity. Structure item frames
+  reserve the reference item, hide it for owners who already claimed it,
+  and checkpoint the source before committing private drops and the claim.
+  Native creation commands, refresh/decay of moving entities and client
+  verification remain outstanding.
 - Native opener-count redstone, fake-player break overrides, source
   client-local settings/visual markers, configurable world-border bypass,
   and offline profile-name resolution remain host gaps. The port uses

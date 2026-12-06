@@ -63,10 +63,17 @@ public abstract class ArmorLayerMixin {
                 var wearer = ArmorCatalog.wearer(state);
                 double time = client.level == null ? state.ageInTicks
                     : client.level.getGameTime() + state.ageInTicks % 1;
-                pose.pushPose();
-                model.body.translateAndRotate(pose);
                 for (var part : def.itemParts()) {
                     pose.pushPose();
+                    var anchor = switch (part.bone()) {
+                        case BODY -> model.body;
+                        case HEAD -> model.head;
+                        case LEFT_ARM -> model.leftArm;
+                        case RIGHT_ARM -> model.rightArm;
+                        case LEFT_LEG -> model.leftLeg;
+                        case RIGHT_LEG -> model.rightLeg;
+                    };
+                    anchor.translateAndRotate(pose);
                     var offset = part.offset();
                     pose.translate(offset.get(0), offset.get(1), offset.get(2));
                     pose.scale(1, -1, -1);
@@ -95,7 +102,6 @@ public abstract class ArmorLayerMixin {
                     rendering.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, state.outlineColor);
                     pose.popPose();
                 }
-                pose.popPose();
             }
             ci.cancel();
         } else if (def.geometry() == null) {
