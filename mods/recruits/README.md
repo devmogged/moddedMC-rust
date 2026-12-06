@@ -84,8 +84,9 @@ Owned Scouts can start or stop one-minute scouting reports with
 `/recruits scout <recruit> start` and `/recruits scout <recruit> stop`.
 Neutral scouts report enemy factions; Aggressive and Raid scouts also report
 neutral targets, subject to faction and treaty protections. Reports include
-visible loaded players and troops within a 200-block search box, faction,
-direction and distance. Passive scouts do not report targets.
+visible loaded players and troops with their faction, direction and
+distance. Scouts scan a 200-block search box and use native sight, which
+is limited to 128 blocks. Passive scouts do not report targets.
 
 Use `/recruits messenger <recruit> send <player> "message"` to deliver a
 private chat message to another player in the current dimension. Sneak-click
@@ -114,8 +115,10 @@ at the buyer instead. Nobles enforce their faction's trade embargo.
 Trades add 15 progress, recruit XP levels add 20, and companions hired here
 gain four XP levels. Trades unlock new classes at levels 2–3
 and restock one use every ten loaded minutes. Sleeping in a nearby free bed
-at night restores 1–3 uses after a one-minute restock cooldown. The noble's trade specialization,
-stock, level and restock countdown persist on restart.
+at night restores 1–3 uses per offer after a one-minute cooldown. Regular
+restocks start that cooldown, and sleeping leaves the ten-minute restock
+schedule in place. Trade specialization, stock, level and both countdowns
+persist on restart.
 
 Horsemen and Nomads retain their infantry/ranged fallback behavior; their
 native saddled mounts and mounted attack goals are not yet ported. Nomads
@@ -142,7 +145,8 @@ Unknown items fall back to emeralds.
 The six source `*StartEquipments` configuration keys accept lists of
 equipment sets (main hand, offhand, feet, legs, chest, head). Empty slots
 are represented by empty strings; unknown item IDs are skipped. Nobles
-share the Shieldman configuration. `MountWhitelist` replaces the source
+share the Shieldman configuration. The server rolls a set for each new
+recruit, even when several spawn in the same spot. `MountWhitelist` replaces the source
 default mount list; the legacy boat ID also matches current wood-specific
 boats and rafts.
 
@@ -177,7 +181,8 @@ using deterministic formation offsets as a compatibility approximation.
 Soldiers respond to threats and protect allies, retain commands on restart,
 run native navigation and melee attacks against hostile mobs, and never
 choose neutral villagers or players as targets. Melee swings use the
-equipped vanilla weapon's attack speed (axes recover more slowly than swords).
+equipped weapon's effective damage and attack speed, including custom
+item modifiers for the main hand.
 Melee combat starts within 32 blocks for ordinary soldiers and within five
 blocks for bowmen, crossbowmen and nomads; existing target retention is separate.
 New infantry, shieldmen and horsemen can spawn with either of their upstream
@@ -455,12 +460,15 @@ containers and vehicles carrying passengers are not yet supported.
 The upstream mod has distinct combat classes, ranged projectiles, mounted
 horsemen, inventory/equipment screens, shields, siege devices, army
 affiliations, raids, payroll, recruitment camps and NPC social behavior.
-The current module provides a foundation and a **playable but partial**
-combat/recruitment subset. Bowman, Crossbowman and Nomad have ballistic
-projectiles and friendly interception. Unlimited ammunition matches the
-source default; configurable ammunition consumption, equipment durability,
-exact source damage/spread/range, crossbow loading animation and recoverable
-arrows remain unimplemented.
+Bowmen, crossbowmen and nomads use ballistic projectiles and friendly
+interception, with unlimited ammunition by default. Set
+`"RangedRecruitsNeedArrowsToShoot": true` in `config/recruits/server.json` to
+require ammunition. Arrows that consumed ammunition and lodge in terrain
+can be picked up again, including after a world reload. The pickup retains
+the ammunition's item components. Infinity shots cannot be picked up.
+Nobles can walk to free beds in loaded terrain at night and restock when
+they sleep. Full native weapon effects, charged crossbow animations and
+some combat behavior remain open.
 The native villager appearance and fletching-table crafting are deliberate
 stock-client substitutions. Exact source-level AI/combat parity cannot yet
 be claimed.

@@ -20,6 +20,7 @@
 //! ```
 
 pub mod abi;
+pub mod arrow_recovery;
 pub mod block_displays;
 pub mod block_entity_presentation;
 pub mod block_fire;

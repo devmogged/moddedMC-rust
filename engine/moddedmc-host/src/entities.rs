@@ -771,7 +771,7 @@ unsafe fn spawn_projectile_inner(
         .flatten()
         .filter(|item| custom_arrow_ammo(item).is_some());
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
-    if controlled && !matches!(name, "fireball" | "snowball" | "arrow") {
+    if controlled && !matches!(name, "fireball" | "snowball" | "arrow" | "spectral_arrow") {
         return -1;
     }
     if ammo.is_none()
@@ -1208,6 +1208,77 @@ pub unsafe extern "C" fn controlled_projectile_may_interact(
 
 fn live_controlled_projectile(carrier: &Entity) -> bool {
     !carrier.is_removed() && carrier.controlled_projectile_lease.load(Ordering::Relaxed) > 0
+}
+
+pub static ARROW_RECOVERY: abi::ArrowRecoveryV1 = abi::ArrowRecoveryV1 {
+    size: std::mem::size_of::<abi::ArrowRecoveryV1>(),
+    step_recoverable_arrow,
+};
+
+unsafe extern "C" fn step_recoverable_arrow(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    ammunition: Str,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::ControlledProjectileContact,
+) -> i32 {
+    use pumpkin_core::entity::projectile::{ProjectileHit, arrow::ArrowEntity};
+    use pumpkin_data::{item::Item, item_stack::ItemStack};
+    // SAFETY: the arrow and contact output are borrowed for the call.
+    let (Some(arrow), Some(velocity), Some(out)) = (
+        (unsafe { entity(raw) }).and_then(|base| base.cast_any().downcast_ref::<ArrowEntity>()),
+        finite(velocity),
+        unsafe { out.as_mut() },
+    ) else {
+        return -1;
+    };
+    let Some((hit, region, position)) =
+        controlled_projectile_trace(arrow, velocity, context, filter, ControlledTargets::Living, 0.3, false)
+    else {
+        return -1;
+    };
+    *out = abi::ControlledProjectileContact {
+        position: abi::Vec3([position.x, position.y, position.z]),
+        target: -1,
+        region: -1,
+        damage_multiplier: 1.0,
+        block: abi::Pos::default(),
+        world_border: false,
+    };
+    match hit {
+        None => 0,
+        Some(ProjectileHit::Block {
+            pos, world_border, ..
+        }) => {
+            out.block = crate::native::pos(pos);
+            out.world_border = world_border;
+            if world_border {
+                return 1;
+            }
+            let stack = if ammunition.len == 0 {
+                ItemStack::new(1, &Item::ARROW)
+            } else {
+                let Some(stack) = crate::stacks::read_exact_stack(ammunition) else {
+                    return 1;
+                };
+                stack
+            };
+            if arrow.embed_controlled(pos, stack) {
+                3
+            } else {
+                1
+            }
+        }
+        Some(ProjectileHit::Entity {
+            entity, multiplier, ..
+        }) => {
+            out.target = entity.get_entity().entity_id;
+            out.region = region.and_then(|r| i32::try_from(r).ok()).unwrap_or(-1);
+            out.damage_multiplier = multiplier;
+            2
+        }
+    }
 }
 
 static PROJECTILE_IMPACT_CALLBACKS: Mutex<Vec<abi::ProjectileImpactFn>> = Mutex::new(Vec::new());
