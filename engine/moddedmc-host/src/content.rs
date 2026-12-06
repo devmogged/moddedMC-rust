@@ -7048,6 +7048,11 @@ pub fn cross_mod_automation(world: WorldRef, block: BlockId) -> bool {
         })
 }
 
+pub fn owns_block_in_tick(world: WorldRef, state: BlockStateId) -> bool {
+    in_world_tick(world)
+        && owner(state).is_some_and(|owner| TICK_OWNER.with(|current| current.get() == Some(owner)))
+}
+
 pub fn tick(server: &Arc<Server>, time: u64) {
     let Some(runtime) = RUNTIME.get() else { return };
     // A mod may only subscribe to world ticks (e.g. save-global data) without

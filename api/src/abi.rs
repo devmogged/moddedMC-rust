@@ -4630,6 +4630,13 @@ pub struct GroundContainerInsertV1 {
     pub custom: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, u32) -> bool,
 }
 
+#[repr(C)]
+pub struct GroundContainerInsertV1BlockEntity {
+    pub base: GroundContainerInsertV1,
+    pub block_entity:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, u32, *const ContentEntityEdit) -> bool,
+}
+
 /// Durable insertion of an exact offered stack from a registered archive.
 #[repr(C)]
 pub struct ContainerArchiveInsertV1 {
