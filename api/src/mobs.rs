@@ -854,6 +854,7 @@ pub enum MobsExtension {
     TameStatus,
     SpawnContext,
     WorkstationProfession,
+    CurrentVillagerOffers,
 }
 
 /// Vanilla base class whose tame flag should be read.
@@ -1640,6 +1641,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, tame_status),
                 "moddedmc:mobs.tame_status",
             ),
+            MobsExtension::CurrentVillagerOffers => (
+                std::mem::offset_of!(abi::MobsV1, cycle_current_villager_offers),
+                "moddedmc:mobs.cycle_current_villager_offers",
+            ),
             MobsExtension::WorkstationProfession => (
                 std::mem::offset_of!(abi::MobsV1, workstation_profession),
                 "moddedmc:mobs.workstation_profession",
@@ -1777,6 +1782,18 @@ impl Mobs {
         // SAFETY: the appended function and synchronous sink are valid.
         unsafe { ((&raw const (*api).workstation_profession).read())(state, sink) }.then_some(())?;
         String::from_utf8(bytes).ok()
+    }
+
+    /// Reroll the active native villager's offers for this player's merchant screen.
+    pub fn cycle_current_villager_offers(self, player: Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            cycle_current_villager_offers
+        )) else {
+            return false;
+        };
+        // SAFETY: the appended function and player handle are live for the call.
+        unsafe { ((&raw const (*api).cycle_current_villager_offers).read())(player.raw()) }
     }
 
     /// Reroll the current merchant screen's offers if it has zero XP and no active offer.

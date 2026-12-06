@@ -36,6 +36,7 @@ use moddedmc_api::{
 const VILLAGER: &str = capsule::VILLAGER;
 const ITEM: &str = capsule::ITEM;
 const PICKUP: &str = "easy_villagers:pick_up";
+const CYCLE_TRADES: &str = "easy_villagers:cycle_trades";
 
 struct Runtime {
     interaction: Interaction,
@@ -109,6 +110,7 @@ impl Mod for EasyVillagers {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::VillagerSavedMerchant)?;
         mobs.require_extension(MobsExtension::WorkstationProfession)?;
+        mobs.require_extension(MobsExtension::CurrentVillagerOffers)?;
         let input = item_input::require()?;
         input.require_output()?;
         let menus = inventory_menu::require_managed()?;
@@ -193,6 +195,14 @@ impl Mod for EasyVillagers {
             "key.keyboard.v",
             ACTION_PRESSED,
             pick_up_target,
+        )?;
+        runtime.actions.add(
+            registry,
+            CYCLE_TRADES,
+            "key.easy_villagers.cycle_trades",
+            "moddedmc:merchant/key.keyboard.c",
+            ACTION_PRESSED,
+            cycle_trades,
         )?;
         runtime.interaction.on_use_on_block(registry, release)?;
         runtime
@@ -410,6 +420,21 @@ fn extract_station(take: item_input::Take<'_>) -> Option<Vec<u8>> {
         station::take(take)
     } else {
         utility::take(take)
+    }
+}
+
+fn cycle_trades(
+    _world: content::World<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    id: &str,
+    phase: u8,
+) {
+    if id == CYCLE_TRADES
+        && phase == ACTION_PRESSED
+        && config::get().trade_cycling
+        && let Some(mobs) = RUNTIME.get().and_then(|runtime| runtime.mobs)
+    {
+        let _ = mobs.cycle_current_villager_offers(player);
     }
 }
 

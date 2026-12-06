@@ -14,8 +14,9 @@
    villager's pending publication. Dispenser and hopper durability remains
    open. Validate unloaded UUID conflicts and repeated crash recovery.
 3. **Trader interaction.** Both traders resolve eligible workstation blocks
-   and professions through the native POI registry. The merchant screen and
-   its exact offer settlement and reroll controls remain open.
+   and professions through the native POI registry. The rebindable C action
+   rerolls offers in a live villager screen, using the source's XP and payment
+   restrictions. The station merchant screen and its settlement remain open.
 4. **Other machine interaction.** A book opens managed inventory slots for
    the Auto Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The
    slots enforce machine input predicates and take-only output. Changes use
@@ -24,7 +25,6 @@
    screen selection, progress and resident UI remain open.
 5. **Companion controls and presentation.** The rebindable V pickup action
    uses the same journal as sneak-click and validates the target on the server.
-   Add trade cycling.
    Present station and capsule state without distributing original art.
 6. **Acceptance.** Run supported survival, datapack, multiplayer, restart and
    forced-crash fixtures against the integrated build. Check stock-client

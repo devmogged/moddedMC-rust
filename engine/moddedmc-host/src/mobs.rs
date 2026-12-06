@@ -140,6 +140,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     on_spawn_context,
     spawn_with_reason,
     workstation_profession,
+    cycle_current_villager_offers,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -728,6 +729,52 @@ unsafe extern "C" fn villager_cycle_offers(raw: EntityRef, player: EntityRef) ->
         return false;
     };
     villager.cycle_merchant_offers(&player)
+}
+
+unsafe extern "C" fn cycle_current_villager_offers(raw: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    use pumpkin_inventory::merchant::merchant_screen_handler::MerchantScreenHandler;
+    use pumpkin_util::math::boundingbox::BoundingBox;
+
+    // SAFETY: the player is borrowed for the synchronous action.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    if player.is_spectator() || !player.living_entity.is_alive() {
+        return false;
+    }
+    let world = player.world();
+    let Some(player) = world.get_player_by_uuid(player.gameprofile.id) else {
+        return false;
+    };
+    let current = crate::lock(&player.current_screen_handler).clone();
+    let sync_id = {
+        let screen = crate::lock(&current);
+        let Some(merchant) = screen.as_any().downcast_ref::<MerchantScreenHandler>() else {
+            return false;
+        };
+        if merchant.has_active_offer() {
+            return false;
+        }
+        screen.sync_id()
+    };
+    let pos = player.get_entity().pos.load();
+    let range = Vector3::new(8.0, 8.0, 8.0);
+    let bounds = BoundingBox::new(pos - range, pos + range);
+    world
+        .get_entities_of_type_at_box(&bounds, |kind| *kind == EntityType::VILLAGER)
+        .into_iter()
+        .any(|entity| {
+            let Some(villager) = entity
+                .get_mob()
+                .and_then(|mob| mob.cast_any().downcast_ref::<VillagerEntity>())
+            else {
+                return false;
+            };
+            let matching =
+                *crate::lock(&villager.trading_player) == Some((player.gameprofile.id, sync_id));
+            matching && villager.cycle_merchant_offers(&player)
+        })
 }
 
 pub static VILLAGER_REPUTATION: abi::VillagerReputationV1 = abi::VillagerReputationV1 {

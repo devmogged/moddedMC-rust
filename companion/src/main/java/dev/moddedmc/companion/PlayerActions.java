@@ -26,6 +26,8 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
@@ -58,6 +60,7 @@ public final class PlayerActions {
     private static final String[] DIRECTIONS = {"forward", "back", "left", "right"};
     private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
+    private static final String MERCHANT_KEY = "moddedmc:merchant/";
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
     private static final String BUILTIN_KEY = "moddedmc:mounted";
@@ -286,9 +289,12 @@ public final class PlayerActions {
                 }
                 continue;
             }
+            boolean merchant = action.key.startsWith(MERCHANT_KEY);
+            if (merchant && (action.targeted || action.phases != PRESSED)) continue;
             boolean ctrl = action.key.startsWith("ctrl+");
             boolean alt = action.key.startsWith("alt+");
-            String keyName = ctrl ? action.key.substring(5) : alt ? action.key.substring(4) : action.key;
+            String keyName = merchant ? action.key.substring(MERCHANT_KEY.length())
+                    : ctrl ? action.key.substring(5) : alt ? action.key.substring(4) : action.key;
             var mapping = keys.add(action.id, action.translation, keyName, saved, mappings);
             if (mapping == null) continue;
             if (action.id.equals(AutoWalk.ACTION)) AutoWalk.bind(mapping, saved);
@@ -446,6 +452,19 @@ public final class PlayerActions {
         }
     }
 
+    public static boolean merchantKey(Screen screen, KeyEvent event) {
+        var client = Minecraft.getInstance();
+        if (!enabled || client.getConnection() == null || client.gui.screen() != screen
+                || !(screen instanceof MerchantScreen)) return false;
+        for (var binding : active.values()) {
+            if (binding.definition.key.startsWith(MERCHANT_KEY) && binding.mapping.matches(event)) {
+                send(client, binding.definition, PRESSED);
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void tick(Minecraft client) {
         if (!enabled || client.getConnection() == null || client.player == null) return;
         if (boostTicks > 0 && !client.isPaused()) {
@@ -470,7 +489,8 @@ public final class PlayerActions {
         for (var binding : active.values()) {
             boolean clicked = binding.mapping.consumeClick();
             while (binding.mapping.consumeClick()) {}
-            boolean eligible = client.gui.screen() == null && client.player.isAlive()
+            boolean eligible = !binding.definition.key.startsWith(MERCHANT_KEY)
+                    && client.gui.screen() == null && client.player.isAlive()
                     && (!binding.ctrl || client.hasControlDown())
                     && (!binding.alt || client.hasAltDown());
             boolean down = eligible && (binding.mapping.isDown() || binding.definition.id.equals(sneak));
