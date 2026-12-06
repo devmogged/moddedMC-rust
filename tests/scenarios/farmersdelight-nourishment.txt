@@ -44,6 +44,7 @@ botstart tester
 await 30 \[bot\] joined as tester
 await-cmd 8 farmersdelight:nourishment && data get entity tester active_effects
 cmd gamerule minecraft:natural_health_regeneration true
+wait 4
 cmd damage tester 4 minecraft:generic
 await-cmd 8 tester has the following entity data: 1[7-9](\.\d+)?f$ && data get entity tester Health
 await-cmd 8 tester has the following entity data: [4-9](\.\d+)?f$ && data get entity tester foodExhaustionLevel
