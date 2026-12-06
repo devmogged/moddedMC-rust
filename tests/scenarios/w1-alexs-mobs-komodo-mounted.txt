@@ -1,0 +1,51 @@
+# The release leaves the taming tag empty. The fixture adds rotten flesh.
+# Tame, saddle and steer an adult Komodo dragon, then provoke a mounted bite.
+mods target\mods\alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-komodo-taming test-komodo-taming
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1025 105 1027
+cmd fill 1024 104 1024 1038 104 1038 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1038 109 1038 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs komodo_dragon 1025 105 1027
+await 5 Komodo Dragon spawned:
+cmd tag @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"alexsmobs:komodo_dragon"}}},limit=1] add komodo
+await 5 Added tag 'komodo'
+bot hotbar 0
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:rotten_flesh[minecraft:max_stack_size=99] 74
+await-cmd 5 following entity data: 74$ && data get entity tester Inventory[{Slot:0b}].count
+cmd tp @e[tag=komodo,limit=1] 1025.5 105 1027.5
+wait 0.5
+bot use-entity wolf 1025.5 105 1027.5 main
+await-cmd 5 No items were found && clear tester minecraft:rotten_flesh 0
+cmd item replace entity tester hotbar.0 with minecraft:saddle
+await-cmd 5 following entity data: "minecraft:saddle" && data get entity tester Inventory[{Slot:0b}].id
+cmd tp @e[tag=komodo,limit=1] 1025.5 105 1027.5
+wait 0.5
+bot use-entity wolf 1025.5 105 1027.5 main
+await-cmd 5 No items were found && clear tester minecraft:saddle 0
+cmd tp @e[tag=komodo,limit=1] 1025.5 105 1027.5
+bot use-entity wolf 1025.5 105 1027.5 main
+wait 0.5
+bot expect riding wolf
+bot look -90 0
+bot input forward
+wait 1
+bot input none
+await-cmd 5 ^Test passed && execute positioned 1028 105 1027 if entity @e[tag=komodo,distance=..4,x=1027.5,dx=10,dy=4,dz=4]
+cmd execute at @e[tag=komodo,limit=1] run summon minecraft:cow ~ ~ ~1 {NoAI:1b,Tags:["komodo_prey"]}
+await 5 Summoned new Cow
+cmd damage @e[tag=komodo_prey,limit=1] 1 minecraft:player_attack by tester
+await-cmd 6 ^Test passed && execute if entity @e[tag=komodo_prey,nbt={active_effects:[{id:"minecraft:poison"}]}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
