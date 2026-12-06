@@ -23,4 +23,16 @@ final class RigSoundKey {
         }
         return namespace + ":" + key;
     }
+
+    static int ivyCooldown(String path) {
+        return switch (path) {
+            case "ivy_left_jab", "ivy_sword_quick_stab" -> 3;
+            case "ivy_right_hook", "ivy_sword_swing" -> 4;
+            case "ivy_drink", "ivy_eat" -> 8;
+            case "ivy_about_to_die", "ivy_actually_die", "ivy_die", "ivy_embarrassed",
+                    "ivy_hmm_gardener", "ivy_hmm_trader", "ivy_reaction_to_egg", "ivy_sigh",
+                    "ivy_trade_start", "ivy_trade_stop" -> 20;
+            default -> 5;
+        };
+    }
 }

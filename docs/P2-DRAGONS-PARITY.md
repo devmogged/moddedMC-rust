@@ -1325,8 +1325,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     paths still needs review.
 12. **Animation audio and projectile locators** ([#196](https://github.com/devmogged/moddedMC-rust/issues/196)).
     Step/flap keys use the GeckoLib clock, Raevyx and Volitans share bounded rider mouth reports, and the
-    Volitans projectile uses the breath locator. Non-movement audio still uses server timing.
-    Verify projectile locator accuracy and audio on a client.
+    Volitans projectile uses the breath locator. Ivy's local animation cues use the released
+    per-sound cooldowns. Dragon ability and vocal cues remain server-timed as in the released
+    sound profiles. Verify projectile locator accuracy and audio on a client.
 13. **Server config and datapack reload** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
     Raevyx dive audio, rider barrel rolls and the clickable login reminder are implemented. Loot and trade
     integer fields preserve Java decimal truncation and wrapping. Empty primary costs and empty results
