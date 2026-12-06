@@ -42,13 +42,14 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   vanilla boats block translation and rotation. Ship-to-ship rams use
   projected part contact, closing speed, hull mass, the galley bow factors,
   crew damage, decaying shove and the shared rearm distance. The two ship
-  records are written independently and this path needs runtime verification. This
-  approximates vanilla boat immersion; exact friction remains unavailable.
-  Waterline contact and settling now use the released, axis-aligned carrier
-  footprint (one block for Cog/Dhow, 3.5 for the other hulls), rather than the
-  rotated multipart envelope. Propulsion, swim audio and wake particles share
-  that contact check. The existing surface-settling approximation remains;
-  vanilla buoyancy, gravity and land friction still need native support.
+  records are written independently and this path needs runtime verification.
+  The released 1.25-block-tall carrier supplies body immersion and the
+  inherited boat's top and bottom fluid probes. Motion uses separate source,
+  flowing water, surface, dry and ground regimes. On land, the engine block
+  friction is averaged across colliders touching the carrier's base, excluding
+  lily pads. The multipart sweep clips vertical inertia. Vanilla fluid-current
+  pushes and full native entity collision context still need host support.
+  Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
   Ship leads use named NBT compounds and store fence coordinates. The vanilla

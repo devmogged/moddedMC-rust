@@ -421,15 +421,14 @@ pub(crate) fn placement_clear(
     Some(true)
 }
 
-fn desired_vertical(y: f64, surface: Option<f64>) -> f64 {
-    // Keep the actor's origin near the waterline. Underwater hulls float
-    // upwards, while an unsupported dry hull settles under gravity.
-    surface.map_or(-0.2, |surface| (surface - y).clamp(-0.2, 0.2))
-}
-
 // ModEntityTypesImpl.java:69-108 registers an axis-aligned carrier separate
 // from the multipart hull. Vanilla Boat's water queries use that carrier.
-fn immersion_bounds(kind: usize, p: [f64; 3], below: f64, above: f64) -> Option<CollisionBox> {
+pub(crate) fn immersion_bounds(
+    kind: usize,
+    p: [f64; 3],
+    below: f64,
+    above: f64,
+) -> Option<CollisionBox> {
     let half = crate::ship::carrier_width(kind)? * 0.5;
     Some(CollisionBox {
         min: [p[0] - half, p[1] + below, p[2] - half],
@@ -437,40 +436,34 @@ fn immersion_bounds(kind: usize, p: [f64; 3], below: f64, above: f64) -> Option<
     })
 }
 
-/// The actor rests at the fluid surface, so sample the immersed strip just
-/// below the origin rather than requiring its origin block to be water.
-/// Water farther below a falling hull must not enable propulsion in midair.
+/// The native boat's body contacts fluid inside its contracted carrier box.
 pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Option<bool> {
-    let bounds = immersion_bounds(ship.kind, position, -0.25, 0.1)?;
-    let inspection = API
-        .get()?
-        .volumes
-        .inspect(world, bounds.min, bounds.max, 0., &[])?;
-    Some(inspection.water_volume > 1e-6)
+    let bounds = immersion_bounds(
+        ship.kind,
+        position,
+        0.001,
+        crate::boat_physics::HEIGHT - 0.001,
+    )?;
+    let min = [bounds.min[0] + 0.001, bounds.min[1], bounds.min[2] + 0.001];
+    let max = [bounds.max[0] - 0.001, bounds.max[1], bounds.max[2] - 0.001];
+    let inspection = API.get()?.volumes.inspect(world, min, max, 0., &[])?;
+    Some(inspection.water_volume > 0.)
 }
 
-/// Bounded vertical movement at the actual water surface. Sweep the proposed
-/// displacement and settle at the last unobstructed height rather than
-/// tunnelling through a quay or freezing a hull over a lowered water level.
-pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3]) -> Option<f64> {
-    let bounds = immersion_bounds(ship.kind, p, -1.25, 1.5)?;
-    let inspection = API
-        .get()?
-        .volumes
-        .inspect(world, bounds.min, bounds.max, 0., &[])?;
-    let delta = desired_vertical(p[1], inspection.water_surface);
+/// Clip inertial vertical movement against the swept multipart hull.
+pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3], delta: f64) -> Option<f64> {
     if delta.abs() < 1e-5 {
         return Some(0.);
     }
-    let at = |t: f64| [p[0], p[1] + delta * t, p[2]];
-    if clear(world, ship, at(1.))? {
+    let clear = |distance| clear_parts(world, ship, p, Some((1, distance)), ignored(ship));
+    if clear(delta)? {
         return Some(delta);
     }
     let mut lo = 0.;
     let mut hi = 1.;
-    for _ in 0..8 {
+    for _ in 0..12 {
         let middle = (lo + hi) * 0.5;
-        if clear(world, ship, at(middle))? {
+        if clear(delta * middle)? {
             lo = middle;
         } else {
             hi = middle;
@@ -528,16 +521,13 @@ mod tests {
     }
 
     #[test]
-    fn placement_clips_partial_blocks_and_immersion_moves_toward_surface() {
+    fn placement_clips_partial_blocks() {
         let slab = CollisionBox {
             min: [0., 0., 0.],
             max: [1., 0.5, 1.],
         };
         assert_eq!(clip_box([0.5, 2., 0.5], [0.5, -1., 0.5], slab), Some(0.5));
         assert!(clip_box([-1., 0.75, 0.5], [2., 0.75, 0.5], slab).is_none());
-        assert!((desired_vertical(5., Some(5.1)) - 0.1).abs() < 1e-9);
-        assert_eq!(desired_vertical(2., Some(5.)), 0.2);
-        assert_eq!(desired_vertical(5., None), -0.2);
     }
 
     #[test]
