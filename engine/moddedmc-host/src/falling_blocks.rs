@@ -214,7 +214,7 @@ fn commit_landing(
     }
     wait(&server, world.flush_entity_checkpoint(&gate, chunk)).ok()?;
     let record = world.checkpointed_entity_record(&gate, chunk, id)?;
-    if !FallingEntity::is_journaled_content_record(&record) {
+    if !landing.matches_record(&record) {
         return None;
     }
     let dimension = menu_checkpoint::dimension_key(world)?;
