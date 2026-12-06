@@ -153,7 +153,15 @@ unsafe fn finish_inner(
             )
             .is_some();
     }
-    if !potion_only && needs_native_damage(base, &stack) {
+    if !potion_only
+        && (needs_native_damage(base, &stack) || LivingEntity::consumable_uses_world(&stack))
+    {
+        if let (Some(player), Some(food)) =
+            (base.get_player(), stack.get_data_component::<FoodImpl>())
+            && !player.can_eat(food.can_always_eat)
+        {
+            return false;
+        }
         return commit_native_use(
             world,
             base,

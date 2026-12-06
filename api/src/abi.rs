@@ -3711,6 +3711,8 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, i32) -> bool,
     /// Native source-less explosion with block drop decay and a damage type.
     pub block_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, Str) -> bool,
+    /// Whether the effective datapack tag contains the named status effect.
+    pub status_effect_in_tag: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
 }
 
 #[repr(C)]
@@ -3854,7 +3856,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, block_explosion),
         projectile_prefix + 14 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 15 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, status_effect_in_tag),
+        projectile_prefix + 15 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 16 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);

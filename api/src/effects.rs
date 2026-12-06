@@ -703,6 +703,17 @@ impl Effects {
             })
     }
 
+    /// Check membership in a status-effect tag from the entity's loaded server datapacks.
+    pub fn status_effect_in_tag(self, entity: Entity<'_>, effect: &str, tag: &str) -> Option<bool> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, status_effect_in_tag))?;
+        // SAFETY: the size-checked field borrows the entity and both names.
+        Some(unsafe {
+            ((*api).status_effect_in_tag)(entity.raw(), abi::Str::from(effect), abi::Str::from(tag))
+        })
+    }
+
     /// Return copied ids and category ordinals (0 beneficial, 1 harmful, 2 neutral).
     pub fn active_effects(self, entity: Entity<'_>) -> Option<Vec<(u64, String)>> {
         unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {

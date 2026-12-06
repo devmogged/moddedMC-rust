@@ -438,14 +438,17 @@ impl Kind {
 enum ConsumableFilter {
     Apply(Vec<PotionEffect>),
     Remove(Vec<String>),
+    RemoveTag(String),
     Clear,
+    WorldAction,
 }
 
 impl ConsumableFilter {
     fn condition(&self) -> Condition {
         match self {
             Self::Apply(effects) => Rule::for_potion(effects).condition,
-            Self::Remove(_) | Self::Clear => Condition::NegativeEffect,
+            Self::Remove(_) | Self::RemoveTag(_) | Self::Clear => Condition::NegativeEffect,
+            Self::WorldAction => Condition::Never,
         }
     }
 
@@ -454,7 +457,10 @@ impl ConsumableFilter {
             Self::Apply(effects) => {
                 Some(matching.should_apply(effects, &active_effects(host, entity, effects)?))
             }
-            Self::Clear => Some(true),
+            Self::Clear | Self::WorldAction => Some(true),
+            Self::RemoveTag(tag) => Some(host.effects.active_effects(entity)?.iter().any(
+                |(_, effect)| host.effects.status_effect_in_tag(entity, effect, tag) == Some(true),
+            )),
             Self::Remove(ids) => {
                 let active = host.effects.active_effects(entity)?;
                 let present = |id: &String| active.iter().any(|(_, effect)| effect == id);
@@ -486,9 +492,15 @@ fn consumable_filter(host: &Host, stack: &[u8]) -> Option<ConsumableFilter> {
         };
         match kind.trim_start_matches("minecraft:") {
             "clear_all_effects" => return Some(ConsumableFilter::Clear),
+            "teleport_randomly" => return Some(ConsumableFilter::WorldAction),
             "remove_effects" => {
                 let ids = match effect.get("effects")? {
-                    Value::String(id) if !id.starts_with('#') => vec![id.clone()],
+                    Value::String(id) => {
+                        if let Some(tag) = id.strip_prefix('#') {
+                            return Some(ConsumableFilter::RemoveTag(tag.to_owned()));
+                        }
+                        vec![id.clone()]
+                    }
                     Value::List(entries) => entries
                         .iter()
                         .filter_map(|id| match id {

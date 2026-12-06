@@ -1834,6 +1834,30 @@ unsafe extern "C" fn spawn_visual_lightning(raw: WorldRef, position: abi::Vec3) 
     world.spawn_entity(lightning)
 }
 
+unsafe extern "C" fn status_effect_in_tag(raw: abi::EntityRef, effect: Str, tag: Str) -> bool {
+    // SAFETY: the host borrows the entity and the two identifiers synchronously.
+    let (Some(entity), Some(effect), tag) = (unsafe {
+        (
+            crate::content::entity(raw),
+            pumpkin_core::entity::effect::resolve_status_effect(effect.str()),
+            tag.str(),
+        )
+    }) else {
+        return false;
+    };
+    entity
+        .get_entity()
+        .world
+        .load()
+        .server
+        .upgrade()
+        .is_some_and(|server| {
+            server
+                .datapack_manager
+                .status_effect_tag_contains(tag, effect)
+        })
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -1885,6 +1909,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     can_harm_player,
     item_stack_particles,
     block_explosion,
+    status_effect_in_tag,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
