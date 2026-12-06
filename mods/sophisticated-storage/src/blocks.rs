@@ -18,6 +18,7 @@ pub(crate) struct Storage {
     pub(crate) name: &'static str,
     pub(crate) slots: usize,
     pub(crate) family: Family,
+    pub(crate) multiplier: u32,
 }
 
 impl Storage {
@@ -27,8 +28,31 @@ impl Storage {
             name,
             slots,
             family,
+            multiplier: 1,
         }
     }
+
+    const fn limited(id: &'static str, name: &'static str, slots: usize, multiplier: u32) -> Self {
+        Self {
+            multiplier,
+            ..Self::new(id, name, slots, Family::Barrel)
+        }
+    }
+
+    pub(crate) fn is_limited(&self) -> bool {
+        self.multiplier > 1
+    }
+}
+
+macro_rules! limited {
+    ($tier:literal, $title:literal, $size:literal, $roman:literal, $multiplier:literal) => {
+        Storage::limited(
+            concat!("sophisticatedstorage:limited_", $tier, "barrel_", $size),
+            concat!("Limited ", $title, "Barrel ", $roman),
+            $size,
+            $multiplier,
+        )
+    };
 }
 
 pub(crate) const STORAGE: &[Storage] = &[
@@ -130,6 +154,30 @@ pub(crate) const STORAGE: &[Storage] = &[
         132,
         Family::Shulker,
     ),
+    limited!("", "", 1, "I", 32),
+    limited!("", "", 2, "II", 16),
+    limited!("", "", 3, "III", 10),
+    limited!("", "", 4, "IV", 8),
+    limited!("copper_", "Copper ", 1, "I", 53),
+    limited!("copper_", "Copper ", 2, "II", 27),
+    limited!("copper_", "Copper ", 3, "III", 17),
+    limited!("copper_", "Copper ", 4, "IV", 13),
+    limited!("iron_", "Iron ", 1, "I", 64),
+    limited!("iron_", "Iron ", 2, "II", 32),
+    limited!("iron_", "Iron ", 3, "III", 20),
+    limited!("iron_", "Iron ", 4, "IV", 16),
+    limited!("gold_", "Gold ", 1, "I", 96),
+    limited!("gold_", "Gold ", 2, "II", 48),
+    limited!("gold_", "Gold ", 3, "III", 30),
+    limited!("gold_", "Gold ", 4, "IV", 24),
+    limited!("diamond_", "Diamond ", 1, "I", 128),
+    limited!("diamond_", "Diamond ", 2, "II", 64),
+    limited!("diamond_", "Diamond ", 3, "III", 40),
+    limited!("diamond_", "Diamond ", 4, "IV", 32),
+    limited!("netherite_", "Netherite ", 1, "I", 160),
+    limited!("netherite_", "Netherite ", 2, "II", 80),
+    limited!("netherite_", "Netherite ", 3, "III", 50),
+    limited!("netherite_", "Netherite ", 4, "IV", 40),
 ];
 
 pub(crate) const CHEST_SHAPE: &[ShapeBox] = &[ShapeBox {
@@ -166,6 +214,24 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             ),
         };
         let definitions: Vec<_> = match storage.family {
+            Family::Barrel if storage.is_limited() => HORIZONTAL
+                .into_iter()
+                .flat_map(|(horizontal, y)| {
+                    [
+                        ("no", horizontal, 90),
+                        ("up", "up", 0),
+                        ("down", "down", 180),
+                    ]
+                    .map(move |(vertical, face, x)| {
+                        (
+                            format!("facing={horizontal},vertical_facing={vertical}"),
+                            format!("{template}[facing={face},open=false]"),
+                            x,
+                            y,
+                        )
+                    })
+                })
+                .collect(),
             Family::Barrel | Family::Shulker => if storage.family == Family::Barrel {
                 [2, 5, 3, 4, 1, 0].map(|index| FACES[index])
             } else {
@@ -299,6 +365,9 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 )?;
             }
         }
+        if storage.is_limited() {
+            content.allow_sneak_use(reg, storage.id)?;
+        }
         content.set_block_material(
             reg,
             storage.id,
@@ -308,7 +377,11 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 map_color: None,
             },
         )?;
-        if storage.id == "sophisticatedstorage:netherite_chest" {
+        if storage.id == "sophisticatedstorage:netherite_chest"
+            || storage
+                .id
+                .starts_with("sophisticatedstorage:limited_netherite_barrel_")
+        {
             physics.set(
                 reg,
                 storage.id,
@@ -350,16 +423,24 @@ fn place(p: Placement<'_>) -> Option<u32> {
         return None;
     }
     let storage = storage(p.state)?;
+    let horizontal = HORIZONTAL[((p.yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize].0;
     let properties = match storage.family {
+        Family::Barrel if storage.is_limited() => {
+            let vertical = match barrel_face(p.yaw, p.pitch) {
+                "up" => "up",
+                "down" => "down",
+                _ => "no",
+            };
+            format!("facing={horizontal},vertical_facing={vertical}")
+        }
         Family::Barrel => format!("facing={}", barrel_face(p.yaw, p.pitch)),
         Family::Shulker => {
             // The placement hook reports the face toward the supporting block.
             format!("facing={}", FACES.get(usize::from(p.face ^ 1))?.0)
         }
         Family::Chest => {
-            let index = ((p.yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize;
             let wet = p.world.fluid_id(p.position)?.as_str() == "minecraft:water";
-            chest_properties(HORIZONTAL[index].0, wet)
+            chest_properties(horizontal, wet)
         }
     };
     API.get()?
