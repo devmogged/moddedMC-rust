@@ -114,9 +114,25 @@ def original(jar, ns):
 
 
 def port_has(crate, mods=Path("mods")):
-    """Whether the crate's Rust source names an id, directly or through an id format string."""
+    """Whether Rust registration code or one of its item catalogs names an id."""
     root = mods / crate
-    src = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in root.rglob("*.rs"))
+    sources = {p: p.read_text(encoding="utf-8", errors="ignore") for p in root.rglob("*.rs")}
+    src = "\n".join(sources.values())
+    item_ids = set()
+    for path, source in sources.items():
+        for name in re.findall(r'include_str!\(\s*"([^"]*catalog\.json)"\s*\)', source):
+            catalog = (path.parent / name).resolve()
+            if not catalog.is_relative_to(root.resolve()) or not catalog.is_file():
+                continue
+            data = json.loads(catalog.read_text(encoding="utf-8-sig"))
+            if not isinstance(data, list):
+                continue
+            for entry in data:
+                if not isinstance(entry, dict) or not isinstance(entry.get("carrier"), str):
+                    continue
+                identifier = entry.get("id")
+                if isinstance(identifier, str) and re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", identifier):
+                    item_ids.add(identifier.split(":", 1)[1])
     recipes = {re.sub(r"^.*/recipes?/|\.json$", "", p.as_posix()) for p in root.glob("resources/data/*/recipe*/**/*.json")}
     tokens = set(re.findall(r"[a-z0-9_]+", src))
     ids = set(re.findall(r'\bid:\s*"([a-z0-9_]+)"', src))  # catalog entries
@@ -139,6 +155,8 @@ def port_has(crate, mods=Path("mods")):
     def has(kind, name):
         if kind == "recipe":
             return name in recipes
+        if kind == "item" and name in item_ids:
+            return True
         return name in tokens or any(fits(name, p, tokens if own else ids) for p, own in pats)
 
     return has
