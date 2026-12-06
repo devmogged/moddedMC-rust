@@ -727,7 +727,7 @@ fn bred(world: World<'_>, parent: Entity<'_>, _: Entity<'_>, baby: Entity<'_>) {
             _ => continue,
         };
         if let Some(next) = c.state(replacement) {
-            world.compare_state(p, state[0], next);
+            super::replace_block(world, p, state[0], next);
         }
     }
 }

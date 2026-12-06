@@ -654,7 +654,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                             c.state("minecraft:air"),
                             c.state("alexsmobs:caiman_egg[eggs=3,hatch=0]"),
                         )
-                        && w.compare_state(q, air, egg)
+                        && super::replace_block(w, q, air, egg)
                     {
                         s.egg = false;
                         m.set_love_ticks(e, 600);
@@ -794,11 +794,7 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
     ) else {
         return;
     };
-    let kind = m.kind(trampler).unwrap_or_else(|| trampler.type_id());
-    if matches!(
-        kind,
-        KIND | super::pack2::CROCODILE | super::platypus::KIND | "minecraft:bat" | "bat"
-    ) || m.health(trampler).is_none()
+    if m.health(trampler).is_none()
         || (m.game_mode(trampler).is_none()
             && m.boolean_gamerule(w, "minecraft:mob_griefing") != Some(true))
         || w.random_int(chance) != Some(0)
@@ -814,8 +810,19 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
     let species = match egg {
         EGG => KIND,
         super::pack2::EGG => super::pack2::CROCODILE,
+        super::platypus::EGG => super::platypus::KIND,
+        super::terrapin::EGG => super::terrapin::KIND,
         _ => return,
     };
+    let kind = m.kind(trampler).unwrap_or_else(|| trampler.type_id());
+    let immune = if species == super::terrapin::KIND {
+        kind == super::terrapin::KIND
+    } else {
+        matches!(kind, KIND | super::pack2::CROCODILE | super::platypus::KIND)
+    };
+    if immune || matches!(kind, "minecraft:bat" | "bat") {
+        return;
+    }
     let Some((eggs, hatch)) = egg_props(&name, egg) else {
         return;
     };
@@ -826,7 +833,7 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
     };
     if !c
         .state(&next)
-        .is_some_and(|next| w.compare_state(p, state, next))
+        .is_some_and(|next| super::replace_block(w, p, state, next))
     {
         return;
     }
@@ -842,6 +849,10 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
             pitch,
         );
         fx.emit_game_event(w, "minecraft:block_destroy", at, None);
+    }
+    egg_fragments(w, p, state, 1);
+    if !matches!(species, KIND | super::pack2::CROCODILE) {
+        return;
     }
     let trampler_uuid = m.uuid(trampler);
     for id in es.entities_matching(
@@ -867,6 +878,21 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
                 ai.set_target(w, mob, Some(trampler.id()));
             }
         });
+    }
+}
+
+pub(super) fn egg_fragments(world: World<'_>, pos: Pos, state: u32, eggs: u32) {
+    if let Ok(effects) = effects::require() {
+        effects.particles_with_options(
+            world,
+            "minecraft:block",
+            center(pos),
+            [0.28, 0.2, 0.28],
+            0.06,
+            eggs * 12,
+            effects::ParticleOption::Block(state),
+            None,
+        );
     }
 }
 
@@ -903,14 +929,19 @@ pub(super) fn hatch_reptile(
     } else {
         "minecraft:air".into()
     };
-    if !c.state(&next).is_some_and(|n| w.compare_state(p, state, n)) {
+    if !c
+        .state(&next)
+        .is_some_and(|n| super::replace_block(w, p, state, n))
+    {
         return;
     }
+    w.emit_game_event("minecraft:block_destroy", center(p), None);
     if hatch < 2 {
         sound(w, center(p), "minecraft:block.turtle_egg.crack", 0.7);
         return;
     }
     sound(w, center(p), "minecraft:block.turtle_egg.hatch", 0.7);
+    egg_fragments(w, p, state, eggs);
     let at = center(p);
     let owner = es
         .players(w)

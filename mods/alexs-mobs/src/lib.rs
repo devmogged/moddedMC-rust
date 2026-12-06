@@ -132,7 +132,7 @@ mod worm_parts;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     commands::{self, Argument, Node},
-    content::{self, World, WorldExtension},
+    content::{self, BlockUpdate, World, WorldExtension},
     entities::{self, EntitiesExtension, Entity},
     items::{self, Item},
     mob_ai::{self, Goal, MobAiExtension, goal_control, goal_phase},
@@ -148,6 +148,18 @@ const GAZELLE_WANDER: u64 = 64950;
 const WALK: f64 = 0.25;
 const RUN: f64 = 0.475_f32 as f64;
 static RANDOM: AtomicU64 = AtomicU64::new(0x92ed_72da_d3bf_6941);
+
+fn replace_block(world: World<'_>, position: Pos, expected: u32, state: u32) -> bool {
+    world.compare_transition(
+        BlockUpdate {
+            position,
+            state,
+            flags: content::UPDATE_ALL,
+        },
+        expected,
+        None,
+    )
+}
 
 fn random(bound: u64) -> u64 {
     let mut old = RANDOM.load(Ordering::Relaxed);

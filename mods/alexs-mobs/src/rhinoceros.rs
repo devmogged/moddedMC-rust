@@ -470,7 +470,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         && let Some(dirt) = content::require()
             .ok()
             .and_then(|c| c.state("minecraft:dirt"))
-        && world.compare_state(below, grass, dirt)
+        && super::replace_block(world, below, grass, dirt)
     {
         m.heal(mob, 10.);
     }

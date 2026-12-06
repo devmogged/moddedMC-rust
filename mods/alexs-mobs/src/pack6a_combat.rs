@@ -759,7 +759,7 @@ fn orca_break_blocks(world: World<'_>, orca: Entity<'_>) -> bool {
                     if ice && let Some(water) = content.state("minecraft:water") {
                         let mut current = [0];
                         if world.read(&[pos], &mut current) {
-                            world.compare_state(pos, current[0], water);
+                            super::replace_block(world, pos, current[0], water);
                         }
                     }
                     motion[0] *= 0.6;

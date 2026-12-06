@@ -30,6 +30,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::NeighborSignal)?;
     c.require_extension(WorldExtension::DescribeState)?;
     c.require_extension(WorldExtension::Random)?;
+    c.require_extension(WorldExtension::CompareTransition)?;
+    moddedmc_api::effects::require()?.require_particle_options()?;
     let physics = block_physics::require()?;
     physics.require_step()?;
     physics.require_land()?;
@@ -150,11 +152,22 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
     )?;
     let physics = block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let reptile_eggs = [super::caiman::EGG, super::pack2::EGG];
+    let reptile_eggs = [
+        super::caiman::EGG,
+        super::pack2::EGG,
+        super::terrapin::EGG,
+        super::platypus::EGG,
+    ];
     physics.on_step(reg, &reptile_eggs, super::caiman::step_on_egg)?;
     physics.on_land(
         reg,
-        &[super::caiman::EGG, super::pack2::EGG, super::anthill::HILL],
+        &[
+            super::caiman::EGG,
+            super::pack2::EGG,
+            super::terrapin::EGG,
+            super::platypus::EGG,
+            super::anthill::HILL,
+        ],
         land,
     )?;
     c.on_random_tick(
@@ -216,7 +229,7 @@ fn increment(
     let next = advance_age(age);
     let selector = next.map_or_else(|| "minecraft:air".into(), |age| residue_selector(age, slow));
     c.state(&selector)
-        .is_some_and(|id| world.compare_state(pos, state, id))
+        .is_some_and(|id| super::replace_block(world, pos, state, id))
         && next.is_some()
 }
 

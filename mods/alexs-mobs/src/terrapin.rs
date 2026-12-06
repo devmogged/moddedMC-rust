@@ -947,6 +947,7 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
         if let Some(next) = c.state(&format!("{EGG}[eggs={eggs},hatch={}]", hatch + 1))
             && world.compare_state(p, state, next)
         {
+            world.emit_game_event("minecraft:block_destroy", center(p), None);
             sound(
                 world,
                 center(p),
@@ -956,8 +957,10 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
             );
         }
     } else if let Some(air) = c.state("minecraft:air")
-        && world.compare_state(p, state, air)
+        && super::replace_block(world, p, state, air)
     {
+        world.emit_game_event("minecraft:block_destroy", center(p), None);
+        super::caiman::egg_fragments(world, p, state, eggs);
         sound(
             world,
             center(p),

@@ -966,12 +966,12 @@ pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
         return UseResult::Fail;
     }
     let changed = before[0] != water;
-    if changed && !click.world.compare_state(p, before[0], water) {
+    if changed && !super::replace_block(click.world, p, before[0], water) {
         return UseResult::Fail;
     }
     let Some(id) = m.spawn(click.world, KIND, center(p)) else {
         if changed {
-            click.world.compare_state(p, water, before[0]);
+            super::replace_block(click.world, p, water, before[0]);
         }
         return UseResult::Fail;
     };
@@ -1003,7 +1003,7 @@ pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
     {
         es.with_entity(click.world, id, |e| e.discard());
         if changed {
-            click.world.compare_state(p, water, before[0]);
+            super::replace_block(click.world, p, water, before[0]);
         }
         return UseResult::Fail;
     }

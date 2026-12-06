@@ -87,7 +87,7 @@ pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
             continue;
         }
         if egg_site(world, p) == Some(false) {
-            world.compare_state(p, egg, air);
+            super::replace_block(world, p, egg, air);
             timers.remove(&p);
             continue;
         }
@@ -115,7 +115,7 @@ pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
         let Some(survives) = egg_site(world, p) else {
             return true;
         };
-        if !world.compare_state(p, egg, air) {
+        if !super::replace_block(world, p, egg, air) {
             return true;
         }
         if !survives {
@@ -578,7 +578,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                     if air(w, q)
                         && water(w, Pos { y: q.y - 1, ..q })
                         && w.read(&[q], &mut old)
-                        && w.compare_state(q, old[0], egg)
+                        && super::replace_block(w, q, old[0], egg)
                     {
                         s.pregnant = false;
                         s.destination = None;

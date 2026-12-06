@@ -443,7 +443,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                             content.state("minecraft:air"),
                             content.state("alexsmobs:crocodile_egg[eggs=1,hatch=0]"),
                         )
-                        && world.compare_state(p, air, egg)
+                        && super::replace_block(world, p, air, egg)
                     {
                         s.egg = false;
                         mobs.set_love_ticks(mob, 600);

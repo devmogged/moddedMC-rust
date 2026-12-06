@@ -303,7 +303,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                         c.state("minecraft:air"),
                         c.state(&format!("{EGG}[eggs={},hatch=0]", 1 + random(3))),
                     )
-                    && world.compare_state(site, air, egg)
+                    && super::replace_block(world, site, air, egg)
                 {
                     s.egg = false;
                     m.set_love_ticks(e, 600);
@@ -592,11 +592,13 @@ pub(super) fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
     let Some(water) = c.state("minecraft:water[level=0]") else {
         return UseResult::Fail;
     };
-    if !click.world.read(&[p], &mut before) || !click.world.compare_state(p, before[0], water) {
+    if !click.world.read(&[p], &mut before)
+        || !super::replace_block(click.world, p, before[0], water)
+    {
         return UseResult::Fail;
     }
     let Some(id) = m.spawn(click.world, KIND, center(p)) else {
-        click.world.compare_state(p, water, before[0]);
+        super::replace_block(click.world, p, water, before[0]);
         return UseResult::Fail;
     };
     es.with_entity(click.world, id, |e| {
@@ -614,7 +616,7 @@ pub(super) fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
             .is_none_or(|b| !click.give(&b))
         {
             es.with_entity(click.world, id, |e| e.discard());
-            click.world.compare_state(p, water, before[0]);
+            super::replace_block(click.world, p, water, before[0]);
             return UseResult::Fail;
         }
         click.stack.shrink(1);
@@ -668,6 +670,7 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
         if let Some(next) = c.state(&format!("{EGG}[eggs={eggs},hatch={}]", stage + 1))
             && world.compare_state(p, state, next)
         {
+            world.emit_game_event("minecraft:block_destroy", center(p), None);
             sound(
                 world,
                 center(p),
@@ -677,8 +680,10 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
             );
         }
     } else if let Some(air) = c.state("minecraft:air")
-        && world.compare_state(p, state, air)
+        && super::replace_block(world, p, state, air)
     {
+        world.emit_game_event("minecraft:block_destroy", center(p), None);
+        super::caiman::egg_fragments(world, p, state, eggs);
         sound(
             world,
             center(p),
