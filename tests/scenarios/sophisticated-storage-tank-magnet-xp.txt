@@ -1,0 +1,36 @@
+# The tank collects XP independently of the item filter, including after restart.
+mods target/mods/sophisticated-storage.mmc
+start
+expect moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:tank[facing=north]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+bot hotbar 0
+
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:magnet_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{pickup_items:0b,is_allow_list:1b}}]
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:magnet_upgrade"}]
+cmd summon minecraft:experience_orb 1027.5 100.5 1025.5 {Value:7s,NoGravity:1b}
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:140}} unless entity @e[type=minecraft:experience_orb,x=1027.5,y=100.5,z=1025.5,distance=..4]
+cmd summon minecraft:experience_orb 1027.5 100.5 1025.5 {Value:3s,NoGravity:1b,Tags:["PreventRemoteMovement"]}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:experience_orb,tag=PreventRemoteMovement]
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:140}}
+cmd summon minecraft:experience_orb 1027.5 100.5 1025.5 {Value:5s,NoGravity:1b}
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:240}}
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
