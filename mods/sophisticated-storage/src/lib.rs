@@ -135,6 +135,7 @@ impl Mod for SophisticatedStorage {
             wood::placed(event);
             double_chests::placed(event);
             storage_tool::placed(event);
+            tanks::placed(event);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
