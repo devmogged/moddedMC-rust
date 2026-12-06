@@ -172,7 +172,7 @@ fn commit(
     stacks: &[Str],
     archive: Edit,
     guard: Option<(BlockPos, BlockCellSnapshot)>,
-    native: Option<NativeSource<'_>>,
+    native: Option<&NativeSource<'_>>,
 ) -> Option<()> {
     if saved_data::external_checkpoint().is_some()
         || [origin.x, origin.y, origin.z]
@@ -183,13 +183,13 @@ fn commit(
     }
     let server = world.server.upgrade()?;
     let gate = world.try_entity_checkpoint()?;
-    let mutation = if let Some(native) = &native {
+    let mutation = if let Some(native) = native {
         Some(native.entity().get_entity().try_checkpoint_mutation()?)
     } else {
         None
     };
     let mut edit = None;
-    let origin = if let Some(native) = &native {
+    let origin = if let Some(native) = native {
         let base = native.entity().get_entity();
         let matches = match native {
             NativeSource::Frame(frame, owner, expected) => {
@@ -280,7 +280,7 @@ fn commit(
     {
         return None;
     }
-    let cart_drop = if let Some(NativeSource::Cart(cart, _, _, CartSettlement::Destroy)) = &native
+    let cart_drop = if let Some(NativeSource::Cart(cart, _, _, CartSettlement::Destroy)) = native
         && world.level_info.load().game_rules.entity_drops
     {
         let mut stack = ItemStack::new(1, &Item::CHEST_MINECART);
@@ -321,7 +321,7 @@ fn commit(
             }
             TransferOutcome::Applied => {}
         }
-        if let Some(NativeSource::Cart(cart, _, _, mode)) = native {
+        if let Some(&NativeSource::Cart(cart, _, _, mode)) = native {
             if mode == CartSettlement::Replace {
                 cart.publish_empty_replacement();
             } else {
@@ -415,7 +415,7 @@ pub fn commit_frame(
         stacks,
         archive,
         None,
-        Some(NativeSource::Frame(frame, owner, expected)),
+        Some(&NativeSource::Frame(frame, owner, expected)),
     )
     .is_some()
 }
@@ -435,7 +435,7 @@ pub fn commit_cart(
         stacks,
         archive,
         None,
-        Some(NativeSource::Cart(cart, owner, expected, mode)),
+        Some(&NativeSource::Cart(cart, owner, expected, mode)),
     )
     .is_some()
 }

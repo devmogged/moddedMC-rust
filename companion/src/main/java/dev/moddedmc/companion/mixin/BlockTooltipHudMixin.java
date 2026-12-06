@@ -1,5 +1,6 @@
 package dev.moddedmc.companion.mixin;
 
+import dev.moddedmc.companion.BlockEntityPresentation;
 import dev.moddedmc.companion.BlockTooltips;
 import dev.moddedmc.companion.HeldItemHud;
 import dev.moddedmc.companion.MeasurementTools;
@@ -18,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class BlockTooltipHudMixin {
     @Inject(method = "setOverlayMessage", at = @At("HEAD"), cancellable = true)
     private void moddedmc$heldItemOverlay(Component text, boolean animateColor, CallbackInfo ci) {
-        if (HeldItemHud.intercept(text)) ci.cancel();
+        if (HeldItemHud.intercept(text) || BlockEntityPresentation.interceptNotice(text)) ci.cancel();
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))

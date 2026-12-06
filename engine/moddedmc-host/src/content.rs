@@ -6752,12 +6752,12 @@ unsafe extern "C" fn convert_populated(
     if !(1..=128).contains(&owner.len) || owner.ptr.is_null() {
         return -1;
     }
-    // SAFETY: the owner string pointer and length were checked above.
-    let owner_name = unsafe { owner.str() };
-    let Some(owner) = conversion_owner(runtime, owner_name) else {
+    // SAFETY: the borrowed owner descriptor has a checked pointer and length.
+    let owner = unsafe { owner.str() };
+    let Some(owner_index) = conversion_owner(runtime, owner) else {
         return -1;
     };
-    // SAFETY: a non-null bounds pointer borrows a readable pair for the call.
+    // SAFETY: a non-null bounds pointer refers to two borrowed positions.
     let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
     let positions = if let Some((lo, hi)) = bounds
         && lo == hi
@@ -6768,17 +6768,17 @@ unsafe extern "C" fn convert_populated(
     };
     let count = positions
         .into_iter()
-        .filter(|pos| populated_at(world, owner, *pos, callback))
+        .filter(|pos| populated_at(world, owner_index, *pos, callback))
         .count();
     i32::try_from(count).unwrap_or(i32::MAX)
 }
 
-fn conversion_owner(runtime: &Runtime, id: &str) -> Option<usize> {
+fn conversion_owner(runtime: &Runtime, owner: &str) -> Option<usize> {
     runtime
         .conversion
         .keys()
         .copied()
-        .find(|&owner| crate::module(owner).is_some_and(|module| module.id == id))
+        .find(|&index| crate::module(index).is_some_and(|native| native.id == owner))
 }
 
 fn populated_at(
@@ -6831,23 +6831,23 @@ unsafe extern "C" fn queue_populated(
         return false;
     }
     // SAFETY: both descriptors are checked or nullable and copied for the job.
-    let owner_name = unsafe { owner.str() };
-    let Some(owner) = conversion_owner(runtime, owner_name) else {
+    let owner = unsafe { owner.str() };
+    let Some(owner_index) = conversion_owner(runtime, owner) else {
         return false;
     };
-    // SAFETY: the optional bounds are borrowed through this call and then copied.
+    // SAFETY: a non-null bounds pointer refers to two borrowed positions.
     let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
     let Ok(permit) = JOB.try_acquire() else {
         return false;
     };
-    let owner_name = owner_name.to_owned();
+    let owner_name = owner.to_owned();
     let stop = server.stop_token.clone();
     server.spawn_task(async move {
         let _permit = permit;
         let mut converted = 0usize;
         for pos in container_conversion::loaded_positions(&world, bounds) {
             if stop.is_cancelled() { return; }
-            converted += usize::from(populated_at(&world, owner, pos, callback));
+            converted += usize::from(populated_at(&world, owner_index, pos, callback));
             tokio::task::yield_now().await;
         }
         let chunks = match world.level.saved_chunk_positions().await {
@@ -6865,10 +6865,13 @@ unsafe extern "C" fn queue_populated(
             }) {
                 continue;
             }
-            let positions = match world.level.read_chunk_snapshot(chunk, |data, _| {
-                container_conversion::saved_populated_positions(data, bounds)
+            let (positions, needs_neighbors) = match world.level.read_chunk_snapshot(chunk, |data, _| {
+                (
+                    container_conversion::saved_populated_positions(data, bounds),
+                    data.has_pending_post_processing(),
+                )
             }).await {
-                Ok(Some(positions)) if !positions.is_empty() => positions,
+                Ok(Some((positions, needs_neighbors))) if !positions.is_empty() => (positions, needs_neighbors),
                 Ok(_) => continue,
                 Err(error) => {
                     tracing::warn!(owner = %owner_name, ?chunk, %error, "skipping unavailable container conversion chunk");
@@ -6876,6 +6879,20 @@ unsafe extern "C" fn queue_populated(
                 }
             };
             let _ticket = world.chunk_load_ticket(chunk, false);
+            // Generation post-processing waits for a full 3-by-3 neighborhood.
+            let mut neighbor_tickets = Vec::new();
+            if needs_neighbors {
+                for dx in -1..=1 {
+                    for dz in -1..=1 {
+                        if (dx, dz) != (0, 0) {
+                            neighbor_tickets.push(world.chunk_load_ticket(
+                                Vector2::new(chunk.x + dx, chunk.y + dz),
+                                false,
+                            ));
+                        }
+                    }
+                }
+            }
             let ready = async {
                 while !world.level.read_chunk_sync(&chunk, |chunk| !chunk.has_pending_post_processing()).unwrap_or(false) {
                     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -6883,12 +6900,15 @@ unsafe extern "C" fn queue_populated(
             };
             tokio::select! {
                 () = stop.cancelled() => return,
-                result = tokio::time::timeout(std::time::Duration::from_secs(4), ready) => {
-                    if result.is_err() { continue; }
+                result = tokio::time::timeout(std::time::Duration::from_secs(20), ready) => {
+                    if result.is_err() {
+                        tracing::warn!(owner = %owner_name, ?chunk, "populated container conversion chunk did not become ready");
+                        continue;
+                    }
                 }
             }
             for pos in positions {
-                converted += usize::from(populated_at(&world, owner, pos, callback));
+                converted += usize::from(populated_at(&world, owner_index, pos, callback));
             }
             tokio::task::yield_now().await;
         }

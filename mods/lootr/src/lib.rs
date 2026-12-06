@@ -13,10 +13,11 @@ mod shards;
 pub mod state;
 mod structures;
 mod variants;
+mod visual;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, RegistrationError, Registry,
-    commands::{self, Argument, Node},
+    commands::{self, Argument, Branch, Node},
     container_conversion::{self, Candidate, Conversion, Decision},
     container_loot::{self, ContainerLoot},
     content::{self, Content, EntitySnapshot, World, WorldExtension},
@@ -49,6 +50,7 @@ struct Interfaces {
     interaction: Interaction,
     menus: Validated,
     component_titles: inventory_menu::ComponentTitles,
+    presentation: Option<moddedmc_api::block_entity_presentation::Variants>,
     openers: Openers,
     admin_menus: inventory_menu::Managed,
     entities: entities::Entities,
@@ -104,7 +106,9 @@ struct Lootr;
 
 impl Mod for Lootr {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        commands::require()?.require_selectors()?;
+        let commands = commands::require()?;
+        commands.require_selectors()?;
+        commands.require_tree()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::BlockEntities)?;
@@ -119,6 +123,7 @@ impl Mod for Lootr {
         content.require_block_material()?;
         content.require_comparator_output()?;
         content.require_sneak_use()?;
+        content.require_external_nbt_events()?;
         moddedmc_api::block_light::require()?;
         moddedmc_api::items::require_block_defaults()?;
         let physics = moddedmc_api::block_physics::require()?;
@@ -134,6 +139,7 @@ impl Mod for Lootr {
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
         entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         entities.require_extension(EntitiesExtension::SimulatedPlayer)?;
@@ -153,6 +159,9 @@ impl Mod for Lootr {
         block_outputs.require_break_drops()?;
         let loot = container_loot::require()?;
         loot.require_first_stack()?;
+        let presentation = moddedmc_api::block_entity_presentation::require_variants()
+            .ok()
+            .filter(|presentation| presentation.set_viewer(visual::viewer));
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?.require_extended()?,
             private_containers: moddedmc_api::private_container::require()?,
@@ -165,6 +174,7 @@ impl Mod for Lootr {
             interaction,
             menus: inventory_menu::require_validity()?,
             component_titles: inventory_menu::require_component_titles()?,
+            presentation,
             openers: inventory_menu::require_openers()?,
             admin_menus: inventory_menu::require_managed()?,
             entities,
@@ -237,7 +247,8 @@ impl Mod for Lootr {
             !policy.brushables_self_support,
             brush::land,
         )?;
-        api.content.on_tick(registry, lifecycle_tick)?;
+        api.content
+            .on_tick_with_external_nbt(registry, lifecycle_tick)?;
         api.interaction
             .on_redstone(registry, trapped_signal, trapped_connects)?;
         let mut command_nodes = vec![
@@ -343,9 +354,20 @@ impl Mod for Lootr {
         ];
         admin::add_creation_nodes(&mut command_nodes);
         admin::add_conversion_nodes(&mut command_nodes);
+        let branches: Vec<_> = command_nodes
+            .into_iter()
+            .map(|node| Branch { node, op_level: 0 })
+            .collect();
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .add(registry, "lootr", "Lootr administration", 2, &command_nodes)?;
+            .add_tree(
+                registry,
+                "lootr",
+                "Lootr administration",
+                2,
+                None,
+                &branches,
+            )?;
         api.interaction.on_use_block(registry, used)?;
         api.interaction
             .on_block_attack_start(registry, pot::attacked)?;
@@ -576,7 +598,10 @@ fn clear_owner(
             return false;
         }
         for site in sites {
-            let _ = with_queue(&site.dimension, |queue| queue.invalidate(site.position));
+            let _ = with_queue(&site.dimension, |queue| {
+                queue.invalidate(site.position);
+                queue.schedule(site.position, Some(0));
+            });
         }
         true
     }) {
@@ -960,6 +985,7 @@ fn lifecycle_tick(world: World<'_>, _: u64, events: &[content::ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
+    visual::tick_lids(runtime, world, dimension);
     let now = clock(world);
     let Some(ready) = with_queue(dimension, |q| {
         for event in events {
@@ -968,7 +994,10 @@ fn lifecycle_tick(world: World<'_>, _: u64, events: &[content::ContentEvent]) {
                 q.unload(pos);
             } else if matches!(
                 event.reason,
-                content::LOADED | content::STATE_CHANGED | content::MOVED_STATE_CHANGED
+                content::LOADED
+                    | content::STATE_CHANGED
+                    | content::MOVED_STATE_CHANGED
+                    | content::EXTERNAL_NBT_CHANGED
             ) {
                 if variants::kind(runtime.api.content, event.state).is_some() {
                     // A state transition need not invalidate the existing
@@ -1047,7 +1076,10 @@ fn probe_loaded(
     let snapshot = world.entity_snapshot(pos)?;
     let kind = variants::kind(runtime.api.content, snapshot.state)?;
     let chest: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-    let index = shards::shard_for(&chest.id)?;
+    let Some(index) = shards::shard_for(&chest.id) else {
+        visual::publish(runtime, world, pos, &chest, None);
+        return None;
+    };
     let site = state::Site {
         dimension: dimension.into(),
         position,
@@ -1069,9 +1101,13 @@ fn probe_loaded(
             }
         }
         shard
+    } else if let Some(shard) = archive(runtime, world, index) {
+        shard
     } else {
-        archive(runtime, world, index)?
+        visual::publish(runtime, world, pos, &chest, None);
+        return None;
     };
+    visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
     if kind.single_slot()
         || !shard.archive.site_available(&chest.id, &site)
         || !shard.archive.has_claims(&chest.id)
@@ -1120,6 +1156,7 @@ fn probe_loaded(
         if !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
             return now.checked_add(20).map(LoadedProbe::Deadline);
         }
+        visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
         if action == lifecycle::Action::Refresh {
             let _ = with_queue(dimension, |q| q.invalidate(position));
         }
@@ -1651,8 +1688,10 @@ fn mark_unopened(
     {
         return;
     }
-    if let Some(bytes) = shard.encode() {
-        runtime.api.saved.write(&world, runtime.keys[index], &bytes);
+    if let Some(bytes) = shard.encode()
+        && runtime.api.saved.write(&world, runtime.keys[index], &bytes)
+    {
+        visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
     }
 }
 
@@ -1764,7 +1803,8 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             return BlockUseResult::Success;
         }
         let title = (chest.title(kind), chest.title_component());
-        let tracked = kind.trapped() || (policy.custom_trapped && chest.reference == 1);
+        let tracked =
+            kind.shulker() || kind.chest() || (policy.custom_trapped && chest.reference == 1);
         let Some(index) = shards::shard_for(&chest.id) else {
             return failed("invalid shard prefix");
         };
@@ -1825,6 +1865,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             if !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
                 return failed("refresh save failed");
             }
+            visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
             notifications::send(runtime.api.status, player, policy, &statuses);
             statuses.clear();
             if with_queue(dimension, |q| q.invalidate(site.position)).is_none() {
@@ -1892,7 +1933,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         };
         let Ok(validity_context) = fastnbt::to_bytes(&ViewContext {
             site: site.clone(),
-            container: chest.id,
+            container: chest.id.clone(),
             incarnation: incarnation as i64,
             epoch,
             expires_at,
@@ -1932,6 +1973,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         if !saved {
             return failed("shard save failed");
         }
+        visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
         if let Some(award) = award {
             award.committed();
         }
@@ -1980,6 +2022,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         award.project(runtime, entity);
     }
     if opened {
+        if kind.shulker() || kind.chest() {
+            visual::watch_lid(world, pos);
+        }
         if kind.shulker() {
             runtime.api.mobs.award_stat(
                 entity,

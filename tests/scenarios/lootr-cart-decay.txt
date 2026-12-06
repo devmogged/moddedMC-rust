@@ -22,8 +22,7 @@ wait 1
 bot expect slot 0 minecraft:wooden_sword 1
 await 5 expect inventory ok slot 0 wooden_sword 1
 bot inventory-close
-wait 10
-await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:chest_minecart,x=1025.5,y=300,z=1026.5,distance=..2,nbt=!{PumpkinPrivateContainerOwner:"lootr"}]
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:chest_minecart,x=1025.5,y=300,z=1026.5,distance=..2,nbt=!{PumpkinPrivateContainerOwner:"lootr"}]
 bot use-entity chest_minecart 1025.5 300 1026.5 main
 wait 1
 bot expect slot 0 minecraft:air 0

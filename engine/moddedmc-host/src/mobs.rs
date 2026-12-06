@@ -213,6 +213,13 @@ pub fn register_custom_statistics(ids: Vec<String>) {
         .extend(ids);
 }
 
+pub(crate) fn custom_stat_ids() -> BTreeSet<String> {
+    CUSTOM_STATISTICS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
 fn custom_stat_registered(id: &str) -> bool {
     CUSTOM_STATISTICS
         .lock()

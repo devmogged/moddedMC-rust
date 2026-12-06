@@ -1,4 +1,6 @@
 //! Container loot rolls without consuming a vanilla block entity's pending table.
+mod lock;
+
 use moddedmc_api::abi::{self, PlayerRef, Pos, Sink, Str, WorldRef};
 use pumpkin_core::{
     entity::EntityBase,
@@ -26,7 +28,7 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     register_weighted_entry,
     table_exists,
     table_ids,
-    unlocks,
+    unlocks: lock::unlocks,
     first_stack,
     register_result_transform: result_transform::register,
 };
@@ -52,165 +54,6 @@ unsafe extern "C" fn table_exists(raw: WorldRef, key: Str) -> i32 {
         return -1;
     }
     i32::from(world.get_loot_table(key).is_some())
-}
-
-unsafe extern "C" fn unlocks(raw: abi::EntityRef, locks: Str) -> bool {
-    use pumpkin_nbt::deserializer::NbtReadHelperJava;
-    if !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&locks.len) || locks.ptr.is_null() {
-        return false;
-    }
-    // SAFETY: the entity and NBT bytes are supplied for this call.
-    let (Some(player), bytes) = (unsafe {
-        (
-            crate::content::entity(raw).and_then(EntityBase::get_player),
-            locks.bytes(),
-        )
-    }) else {
-        return false;
-    };
-    let mut cursor = std::io::Cursor::new(bytes);
-    let Ok(locks) = Nbt::read(&mut NbtReadHelperJava::new(&mut cursor)) else {
-        return false;
-    };
-    if cursor.position() != bytes.len() as u64 {
-        return false;
-    }
-    let held = player.inventory().held_item();
-    ["lock", "Lock"].into_iter().all(|key| {
-        locks
-            .root_tag
-            .get(key)
-            .is_none_or(|lock| lock_matches(lock, &held))
-    })
-}
-
-fn lock_matches(lock: &pumpkin_nbt::tag::NbtTag, held: &ItemStack) -> bool {
-    use pumpkin_data::data_component_impl::LockImpl;
-    use pumpkin_nbt::tag::NbtTag;
-    if matches!(lock, NbtTag::String(key) if key.is_empty()) {
-        return true;
-    }
-    LockImpl::read_data(lock).is_some_and(|lock| {
-        let count = if held.is_empty() {
-            0
-        } else {
-            i32::from(held.item_count)
-        };
-        // Reject unknown predicates before the native exact-component check.
-        lock.predicate
-            .child_tags
-            .iter()
-            .all(|(name, value)| match name.as_ref() {
-                "items" => true,
-                "components" => value.extract_compound().is_some(),
-                "count" => integer_matches(count, value),
-                "predicates" => value.extract_compound().is_some_and(|predicates| {
-                    predicates
-                        .child_tags
-                        .iter()
-                        .all(|(name, requirement)| lock_subpredicate(name, requirement, held))
-                }),
-                _ => false,
-            })
-            && lock.unlocks_with(held)
-    })
-}
-
-fn integer_matches(actual: i32, expected: &pumpkin_nbt::tag::NbtTag) -> bool {
-    use pumpkin_nbt::tag::NbtTag;
-    match expected {
-        NbtTag::Int(value) => actual == *value,
-        NbtTag::Compound(bounds) => bounds.child_tags.iter().all(|(key, value)| {
-            value.extract_int().is_some_and(|bound| match key.as_ref() {
-                "min" => actual >= bound,
-                "max" => actual <= bound,
-                _ => false,
-            })
-        }),
-        _ => false,
-    }
-}
-
-fn lock_subpredicate(name: &str, requirement: &pumpkin_nbt::tag::NbtTag, held: &ItemStack) -> bool {
-    use pumpkin_core::world::loot::matches_nbt_compound;
-    use pumpkin_data::data_component_impl::{
-        CustomDataImpl, DamageImpl, EnchantmentsImpl, StoredEnchantmentsImpl,
-    };
-    if held.is_empty() {
-        return false;
-    }
-    match name.strip_prefix("minecraft:").unwrap_or(name) {
-        "enchantments" => held
-            .get_data_component::<EnchantmentsImpl>()
-            .is_some_and(|actual| lock_enchantments(requirement, &actual.enchantment)),
-        "stored_enchantments" => held
-            .get_data_component::<StoredEnchantmentsImpl>()
-            .is_some_and(|actual| lock_enchantments(requirement, &actual.enchantment)),
-        "custom_data" => requirement.extract_compound().is_some_and(|requirement| {
-            held.get_data_component::<CustomDataImpl>()
-                .is_some_and(|actual| matches_nbt_compound(requirement, &actual.data))
-        }),
-        "damage" => held
-            .get_max_damage()
-            .zip(requirement.extract_compound())
-            .is_some_and(|(maximum, requirement)| {
-                let damage = held
-                    .get_data_component::<DamageImpl>()
-                    .map_or(0, |value| value.damage);
-                requirement
-                    .child_tags
-                    .iter()
-                    .all(|(key, value)| match key.as_ref() {
-                        "damage" => integer_matches(damage, value),
-                        "durability" => integer_matches(maximum.saturating_sub(damage), value),
-                        _ => false,
-                    })
-            }),
-        _ => false,
-    }
-}
-
-fn lock_enchantments(
-    requirement: &pumpkin_nbt::tag::NbtTag,
-    entries: &[(&pumpkin_data::enchantment::Enchantment, i32)],
-) -> bool {
-    use pumpkin_data::tag::Taggable;
-    use pumpkin_nbt::tag::NbtTag;
-    let matches = |requirement: &NbtTag| {
-        let Some(requirement) = requirement.extract_compound() else {
-            return false;
-        };
-        entries.iter().any(|(enchantment, level)| {
-            let resource_matches = |name: &str| {
-                name.strip_prefix('#').map_or_else(
-                    || {
-                        enchantment.registry_key()
-                            == name.strip_prefix("minecraft:").unwrap_or(name)
-                    },
-                    |tag| enchantment.is_tagged_with(tag) == Some(true),
-                )
-            };
-            requirement
-                .child_tags
-                .iter()
-                .all(|(key, value)| match key.as_ref() {
-                    "levels" => integer_matches(*level, value),
-                    "enchantments" => match value {
-                        NbtTag::String(name) => resource_matches(name),
-                        NbtTag::List(names) => names
-                            .iter()
-                            .any(|name| name.extract_string().is_some_and(resource_matches)),
-                        _ => false,
-                    },
-                    _ => false,
-                })
-        })
-    };
-    match requirement {
-        NbtTag::List(requirements) => requirements.iter().all(matches),
-        NbtTag::Compound(_) => matches(requirement),
-        _ => false,
-    }
 }
 
 unsafe extern "C" fn table_ids(raw: WorldRef, out: Sink) -> bool {

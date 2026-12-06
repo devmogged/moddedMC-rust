@@ -1461,6 +1461,8 @@ before using the extension.
 | `moddedmc:block_physics` v1, byte 80 (size 88) | `on_piston_block_entity_policy(reg, callback)` | Register one synchronous callback per mod. The callback receives the exact logical state ID. Return true to permit the block entity to move after native piston checks. Any registered policy may opt in. The engine carries server-side data through animation and save/reload. SDK: `block_physics::require()?.require_piston_block_entity_policy()?` and `on_piston_block_entity_policy`. |
 | `moddedmc:block_physics` v1, byte 88 (size 96) | `on_piston_connection_policy(reg, callback)` | Register one synchronous policy per mod. The callback receives exact logical state IDs for a moving block and its neighbor plus the face from the first to the second (down/up/north/south/west/east = 0-5). Return 0 for native behavior, 1 to connect or 2 to deny the connection. Denial takes precedence when multiple mods register. All resulting blocks use native piston movement checks and the push limit. SDK: `BlockPhysics::require_piston_connection_policy()` and `on_piston_connection_policy`. |
 
+| `moddedmc:block_physics` v1, byte 96 (size 104) | `set_falling_with_entity(reg, block, enabled, callback)` | Register one landing decision for a staged content block with a block entity. Enabled blocks schedule native support checks. Takeoff journals removal of the exact loaded cell and publication of a native falling actor carrying the complete entity NBT. `Landing::commit` consumes that actor and places the exact block state and relocated NBT into an unchanged destination cell. An optional caller-owned, already-persisted saved-data preimage is compared and replaced in the same decision. A rejected commit leaves the actor available to retry. A fall that cannot place its block produces no item. Disabling takeoff still lets existing actors land. SDK: `BlockPhysics::require_falling_with_entity()` and `set_falling_with_entity`. |
+
 For furnace fuel, use the native `minecraft:cooking_fuel` default component
 with its integer `burn_time` (ticks). Supply it through
 `items::require_defaults()` for standalone items or
@@ -2757,6 +2759,34 @@ and mutate its archive; use the existing durable archive transaction authority.
 Without a provider, reserved loot fails closed rather than falling back to a
 vanilla shared inventory.
 
+The appended `claim_drops` at byte 24 (32-byte v1 table) accepts a live
+reserved frame, its owner namespace, exact canonical source NBT, saved stack
+outputs, and a registered archive compare-and-replace from that namespace.
+It requires a unique loaded entity UUID, fences the entity and world,
+checkpoints the unchanged reserved source, and commits the archive and output
+UUIDs through the durable drop journal. It never consumes the reference item;
+other viewers retain their own claim. An invalid or stale source fails without
+publishing outputs. Do not publish the same drops separately.
+
+`spawn_cart(world, pos, yaw, owner, table, seed)` is the appended byte 32
+operation (40-byte table on 64-bit hosts). It accepts a registered private
+container provider and an active loot table, reserves the table before the
+chest cart is published, and fails if the spawn position is unloaded or
+native spawn admission rejects it.
+
+`settle_cart` starts at byte 40. Tick callbacks are phased across loaded
+carts and run after the native tick mutation fence has been released. A break
+callback runs after native admission and before destruction. It can veto
+normal removal and settle the private archive and native cart with one
+journal decision. Settlement can leave the private cart intact, retire it
+without a vehicle drop, return it to an empty vanilla cart, or retire it with
+the ordinary vehicle item when entity drops are enabled.
+
+`end_ship_elytra` starts at byte 48. Register a deferred chest loot table
+for the generated End-ship marker, or pass an empty table to distinguish its
+frame proposal from ordinary structure frames. The self-support callback
+lets an owned frame remain without its backing block.
+
 ### `moddedmc:archive_drops`
 
 SDK `block_output::require_archive_drops()` exposes `spawn` at byte 8 in
@@ -3831,6 +3861,17 @@ identical publishes do not resend it. A null snapshot clears presentation for
 previous viewers still tracking the chunk when they leave range, the block
 entity is removed or the mod clears it. Clients discard state on chunk or world
 unload. Snapshots are transient; mods republish when their block entities load.
+`require_variants()` requires the two appended calls. `publish_variants`
+(offset 16) copies default and alternate JSON objects and a bounded audience
+of up to 65,536 identity values. The synchronous, read-only resolver receives
+a live tracking player and the mod's mode byte. The host sends one snapshot
+per viewer, reselects after identity changes such as team membership, and
+keeps the audience IDs on the server. `send_viewer` (offset 24, table size
+32) sends transient JSON with the `transient` envelope flag to a single
+same-world Java player within 16 blocks of the live block entity. Transient
+packets have no replay or automatic clear. The persistent snapshot rules for
+ordinary public callers are unchanged.
+
 Client rendering is independent of this interface. The companion recognizes
 the optional snapshot field `item_model`, a resource-pack item model ID
 (for example `"example:station/tool"`). It displays that model centered

@@ -144,11 +144,16 @@ pub(super) fn valid_change(
 
 fn protected_entity(tags: Tags, entity: Entity<'_>) -> bool {
     let kind = entity.type_id();
+    let kind = kind.strip_prefix("minecraft:").unwrap_or(kind);
     if tags.contains("entity_type", "lootr:enable_break", kind) {
         return false;
     }
     tags.values("entity_type", "lootr:prevent_break")
-        .is_none_or(|protected| protected.iter().any(|id| id == kind))
+        .is_none_or(|protected| {
+            protected
+                .iter()
+                .any(|id| id.strip_prefix("minecraft:").unwrap_or(id) == kind)
+        })
 }
 
 pub(super) fn event(event: Event<'_>) -> bool {

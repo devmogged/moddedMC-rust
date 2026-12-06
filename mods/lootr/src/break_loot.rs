@@ -178,7 +178,9 @@ fn settle(
         .then_some(())?;
     if let Some(award) = award {
         award.committed();
-        drop(guard);
+    }
+    drop(guard);
+    if let Some(award) = award {
         award.project(runtime, event.player);
     }
     Some(BreakDecision::Denied)

@@ -1,0 +1,87 @@
+# Seed 12345, with convert_elytras_to_item_frames=false and convert_elytras_to_chests=true.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+cmd difficulty peaceful
+botstart alice
+await 40 \[bot\] joined as alice
+cmd execute in minecraft:the_end run tp alice 2037.5 137 -318.5 180 0
+await 20 \[bot\] teleported to .*2037\.5.*137\.0.*-318\.5
+await-cmd 75 ^Test passed$ && execute in minecraft:the_end if block 2037 137 -320 lootr:chest
+cmd execute in minecraft:the_end run data get block 2037 137 -320 LootTable
+await 5 lootr:chests/elytra
+await-cmd 5 ^Test passed$ && execute in minecraft:the_end positioned 2037 138 -320 unless entity @e[type=minecraft:item_frame,distance=..4,nbt={Item:{id:"minecraft:elytra"}}]
+cmd gamemode survival alice
+bot use 2037 137 -320 south
+wait 1
+# The generated roll can place the one Elytra in any slot.
+bot inventory-click 0 shift-left
+bot inventory-click 1 shift-left
+bot inventory-click 2 shift-left
+bot inventory-click 3 shift-left
+bot inventory-click 4 shift-left
+bot inventory-click 5 shift-left
+bot inventory-click 6 shift-left
+bot inventory-click 7 shift-left
+bot inventory-click 8 shift-left
+bot inventory-click 9 shift-left
+bot inventory-click 10 shift-left
+bot inventory-click 11 shift-left
+bot inventory-click 12 shift-left
+bot inventory-click 13 shift-left
+bot inventory-click 14 shift-left
+bot inventory-click 15 shift-left
+bot inventory-click 16 shift-left
+bot inventory-click 17 shift-left
+bot inventory-click 18 shift-left
+bot inventory-click 19 shift-left
+bot inventory-click 20 shift-left
+bot inventory-click 21 shift-left
+bot inventory-click 22 shift-left
+bot inventory-click 23 shift-left
+bot inventory-click 24 shift-left
+bot inventory-click 25 shift-left
+bot inventory-click 26 shift-left
+await-cmd 20 ^Found 1 matching item && clear alice minecraft:elytra 0
+bot inventory-close
+botstart bob
+await 40 \[bot\] joined as bob
+cmd execute in minecraft:the_end run tp bob 2037.5 137 -318.5 180 0
+await 20 \[bot\] teleported to .*2037\.5.*137\.0.*-318\.5
+cmd gamemode survival bob
+bot use 2037 137 -320 south
+wait 1
+bot inventory-click 0 shift-left
+bot inventory-click 1 shift-left
+bot inventory-click 2 shift-left
+bot inventory-click 3 shift-left
+bot inventory-click 4 shift-left
+bot inventory-click 5 shift-left
+bot inventory-click 6 shift-left
+bot inventory-click 7 shift-left
+bot inventory-click 8 shift-left
+bot inventory-click 9 shift-left
+bot inventory-click 10 shift-left
+bot inventory-click 11 shift-left
+bot inventory-click 12 shift-left
+bot inventory-click 13 shift-left
+bot inventory-click 14 shift-left
+bot inventory-click 15 shift-left
+bot inventory-click 16 shift-left
+bot inventory-click 17 shift-left
+bot inventory-click 18 shift-left
+bot inventory-click 19 shift-left
+bot inventory-click 20 shift-left
+bot inventory-click 21 shift-left
+bot inventory-click 22 shift-left
+bot inventory-click 23 shift-left
+bot inventory-click 24 shift-left
+bot inventory-click 25 shift-left
+bot inventory-click 26 shift-left
+await-cmd 20 ^Found 1 matching item && clear bob minecraft:elytra 0
+bot inventory-close
+reject \[bot\] error:|panicked
+bot quit
+botselect alice
+bot quit
+stop

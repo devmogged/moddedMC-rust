@@ -80,8 +80,9 @@ Conversion checks the released block-entity blacklist against the source NBT's
 type ID using the current merged datapack tags (#977). Structure policies
 resolve the active tag members and check their loaded start and piece bounds
 through the structure query from #974.
-Full lock predicates, richer text components and client-specific visuals remain pending. Structure/table restrictions and
-player-break rules are implemented within the host boundaries described below.
+Native lock predicates and component titles use the host's saved item and
+text codecs. Structure and table restrictions and player-break rules use
+the host boundaries described below.
 
 ### Next source-matched block and lifecycle slices
 
@@ -102,7 +103,9 @@ Sneak-use removes the visual opener marker when permitted; it does not
 regenerate loot or delete the private inventory. Spectators do not open
 private inventories. The archive records the visual opener marker separately
 from the private claim; sneak-use clears it without rerolling the inventory.
-Client rendering of that marker remains pending.
+The companion receives only the viewer's visual marker, including when a
+loaded viewer changes scoreboard teams. Refresh clears the marker after the
+archive update succeeds.
 
 Upstream refresh and decay are opt-in: both default to 6000 game ticks, with
 empty table/dimension filters and both global switches disabled. Start on open
@@ -223,9 +226,8 @@ The released refresh and decay start, ongoing, and completion messages use
 the native action bar, with red/blue bold styles by default. The server-wide
 `disable_message_styles`, `disable_notifications` and
 `maximum_notification_delay` options reproduce the overlay wording and
-threshold (600 ticks by default, -1 for unlimited). Fabric client-only
-toast, particle, texture and per-player notification settings are not
-available in the generic companion protocol.
+threshold (600 ticks by default, -1 for unlimited). The companion applies local notification and particle preferences. See
+the client settings below.
 
 `tick_delay` (default 20) sets the scheduler's probe interval together with
 a stable 0..20-tick offset derived from the container ID. Existing absolute
@@ -705,11 +707,10 @@ the inventory.
 
 `lootr:shulker_box` supports six placement directions, an independent
 27-slot inventory, half-block lid clearance, first-open criteria, the vanilla
-open statistic and the released name-only vanilla shulker drop. The static
-model uses vanilla textures. The generic chest menu and closed collision
-shape do not reproduce the animated shulker lid or entity pushing; native
-conversion still depends on the host candidate provider. Runtime verification
-is pending.
+open statistic and the released name-only vanilla shulker drop. The companion renders the vanilla animated lid. The server pushes entities
+along the opening lid's swept volume over ten ticks. The generic chest menu
+and closed collision shape remain in use. Native conversion depends on the
+host candidate provider. Runtime verification is pending.
 
 ### Explicit loot container creation
 
@@ -739,9 +740,8 @@ table prefixes.
   publish again; pot claims cannot refresh or decay. Player-owned projectile
   impacts can claim a pot from beyond direct interaction range. The claim
   reads the release's `LootrDecorations` stacks or the converted vanilla
-  `sherds`, preserving stack components. The static stock-client
-  model does not reproduce decoration patterns, per-viewer collision,
-  wobble or break effects.
+  `sherds`, preserving stack components. The companion renders the four decoration patterns and pot wobble with
+  vanilla geometry. Per-viewer collision and break effects remain open.
   The new path has unit coverage; server and client verification is pending.
 - Suspicious sand and gravel start native held-brush use and count ten
   strokes on held ticks 5, 15, 25 and so on. A click alone cannot progress
@@ -809,11 +809,12 @@ table prefixes.
 5. **Frame conversion and support.** Verify generated End ships in frame
    and chest modes, support loss, and per-viewer item visibility after a
    successful claim on an integrated pack.
-6. **Locks and names.** Extend native lock checks to the remaining item
-   subpredicates. Native item, count, exact component, custom-data subset and
-   durability and ordinary or stored enchantment checks are available.
-   Deferred conversion preserves locks on chests, barrels and
-   shulkers, and menus accept native styled or translated custom titles.
+6. **Locks and names.** Verify native item, count, exact components,
+   custom data, durability, enchantments, block and bundle contents, books,
+   fireworks, attributes, potions, trims, jukebox songs, villager variants,
+   and component presence with matching and nonmatching held keys.
+   Deferred conversion preserves lock metadata and menu titles accept
+   native styled and translated components.
 7. **Break options.** Verify the fake-player override with a server-owned
    simulated player and the two private inventory drop options in gameplay.
 8. **Team screens and saving.** Run the simultaneous team-viewer scenario
@@ -822,10 +823,26 @@ table prefixes.
    progression on login. Verify the forced-restart progression boundary.
    The 64-shard upgrade is covered by a storage test. Live migration and
    forced-restart trophy delivery still need an integrated run.
-9. **Client presentation.** Verify open and closed markers, unopened
-   particles, per-player notifications, the named statistic screen, pot
-   decoration and wobble, shulker animation and pushing, and both arms for
-   brushing. Reproduce the release's visuals with redistributable assets.
+9. **Client presentation.** The companion shows distinct claim markers
+   and refresh/decay particles from viewer-scoped snapshots. Verify that
+   one viewer's claim or brush preview does not appear for another viewer.
+   Check the named statistic screen, brush stage and revealed item from
+   both arms, and local notification controls in a Java client. Check each
+   pot decoration face and wobble, and the shulker's lid, sounds and
+   pushing. The port uses vanilla geometry and textures with distinct
+   claim particles. Release-style skins are open, and the authors reserve
+   the original art.
+
+#### Client settings
+
+The companion reads `config/lootr-client.properties` when entering a world.
+`unopened_particles`, `refresh_particles`, `decay_particles` and
+`display_toast` default to `true`. `disable_notifications` and
+`vanilla_textures` default to `false`. The latter suppresses the
+claimed marker particle. `maximum_notification_delay` defaults to 600
+ticks and accepts `-1` for unlimited. Brush previews use vanilla block
+stages and the encoded item stack. An item stack larger than 1800
+encoded bytes still shows dust stages.
 
 Strict Clippy, 93 Lootr unit tests, 156 SDK unit tests and the SDK doctest
 passed on `381da0248`. Strict host Clippy and a development pack build
