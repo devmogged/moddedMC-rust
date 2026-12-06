@@ -10,7 +10,7 @@ use moddedmc_api::{
     content::World,
     entities::Entity,
     interaction::{UseMob, UseOnBlock, UseResult},
-    inventory_menu::{Access, ManagedChange, ManagedSlots, Validity},
+    inventory_menu::{Access, ManagedChange, Validity},
     native_entity::{DamageEvent, DataEdit, Event, PayloadEdit, Phase, Spawn},
 };
 use serde::{Deserialize, Serialize};
@@ -426,10 +426,13 @@ fn auto_load_rider(
     let max = [body.max[0] + 0.2, body.max[1], body.max[2] + 0.2];
     for id in api
         .entities
-        .entities_matching(world, min, max, actor.entity.id(), ENTITY_LIVING)
+        .entities_matching(world, min, max, actor.entity.id(), 0)
     {
         if api.entities.with_entity(world, id, |entity| {
             entity.vehicle().is_none()
+                && entity
+                    .view()
+                    .is_some_and(|view| view.kind & ENTITY_LIVING != 0)
                 && entity.as_player().is_none()
                 && !matches!(entity.type_id(), "minecraft:iron_golem" | "iron_golem")
                 && actor.mount_seat(entity, 1, false)
