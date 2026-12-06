@@ -340,6 +340,7 @@ impl Mod for Create {
         let effects = effects::require()?;
         effects.require_entity_sound()?;
         effects.require_entity_audio()?;
+        effects.require_block_explosion()?;
         let _ = EFFECTS.set(effects);
         let item_stacks = stacks::require()?;
         item_stacks.require_extension(stacks::StacksExtension::Component)?;
@@ -1738,7 +1739,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         Some(Kind::Deployer { .. }) => return deployer::placed(&args, look, states, &ids),
         Some(Kind::Saw(_)) => return saw::placed(&args, look, states, &ids),
         Some(Kind::Gauge(gauge)) => return kinetic_gauge::placed(&args, gauge, look, states, &ids),
-        Some(Kind::CuckooClock(_)) => return cuckoo_clock::place(states, &ids, args.yaw),
+        Some(Kind::CuckooClock(_, mysterious)) => {
+            return cuckoo_clock::place(states, &ids, args.yaw, mysterious);
+        }
         Some(Kind::HosePulley(_)) => {
             return fluids::hose_pulley::placed_state(&args, &ids, states);
         }
@@ -2350,7 +2353,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_port::tick(world, time, events);
     logistics_table::tick(world, time, events);
     potato_cannon::tick(world);
-    with_world(world, |kinetics| {
+    let surprises = with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
         for event in events {
@@ -2423,8 +2426,8 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             {
                 kinetics.kinetic_gauges.event(world, states, event);
             }
-            if matches!(states.kind(event.state), Some(Kind::CuckooClock(_)))
-                || matches!(states.kind(event.previous), Some(Kind::CuckooClock(_)))
+            if matches!(states.kind(event.state), Some(Kind::CuckooClock(..)))
+                || matches!(states.kind(event.previous), Some(Kind::CuckooClock(..)))
             {
                 kinetics.cuckoo_clocks.event(world, states, event);
             }
@@ -2762,10 +2765,14 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         kinetic_gauges.tick(world, kinetics, time);
         kinetics.kinetic_gauges = kinetic_gauges;
         let mut clocks = std::mem::take(&mut kinetics.cuckoo_clocks);
-        clocks.tick(world, kinetics, time);
+        let surprises = clocks.tick(world, kinetics, time);
         kinetics.cuckoo_clocks = clocks;
         flush(world, kinetics);
+        surprises
     });
+    for pos in surprises {
+        cuckoo_clock::detonate(world, states, pos);
+    }
     goggles::tick(world, time);
 }
 
