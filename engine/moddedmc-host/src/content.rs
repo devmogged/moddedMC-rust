@@ -9949,7 +9949,6 @@ mod tests {
             name: "test:live_output".into(),
             display_name: "Live output".into(),
             entity: None,
-            experience: None,
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
@@ -10153,7 +10152,6 @@ mod tests {
             name: "test:sided_output".into(),
             display_name: "Sided output".into(),
             entity: None,
-            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
@@ -11392,6 +11390,7 @@ mod tests {
         use pumpkin_util::{math::vector3::Vector3, world_seed::Seed};
         use pumpkin_world::{level::Level, world_info::LevelData};
         use std::sync::{Arc, Weak};
+        let position = super::block_pos(moddedmc_api::Pos { x: 0, y: 63, z: 0 });
 
         let folder =
             std::env::temp_dir().join(format!("moddedmc-landing-{}", uuid::Uuid::new_v4()));
@@ -11419,7 +11418,7 @@ mod tests {
                 OnLandedUponArgs {
                     world: &world,
                     block: &Block::STONE,
-                    position: BlockPos(Vector3::new(0, 63, 0)),
+                    position,
                     state_id: Block::STONE.default_state.id,
                     fall_distance: distance,
                     entity: &entity,
@@ -11450,9 +11449,14 @@ mod tests {
                 Vector3::new(0.5, 64.0, 0.5),
                 &EntityType::ZOMBIE,
             ));
-            world
-                .block_registry
-                .on_landed_upon(block, &world, 13.0, &entity);
+            world.block_registry.on_landed_upon(OnLandedUponArgs {
+                world: &world,
+                block,
+                position,
+                state_id: block.default_state.id,
+                fall_distance: 13.0,
+                entity: &entity,
+            });
             assert!((entity.last_damage_taken.load() - expected).abs() < f32::EPSILON);
         }
         world.level.shutdown().await;
