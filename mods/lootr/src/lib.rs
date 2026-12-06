@@ -58,6 +58,7 @@ struct Interfaces {
     stacks: ItemStacks,
     tags: Tags,
     status: moddedmc_api::lifecycle::Lifecycle,
+    reward_give: moddedmc_api::player_transactions::DurableOverflowGive,
 }
 #[derive(Clone, Copy)]
 struct Runtime {
@@ -173,6 +174,7 @@ impl Mod for Lootr {
             stacks: stacks::require()?,
             tags: tags::require()?,
             status: moddedmc_api::lifecycle::require()?.require_components()?,
+            reward_give: moddedmc_api::player_transactions::require_durable_overflow_give()?,
         });
         Ok(())
     }

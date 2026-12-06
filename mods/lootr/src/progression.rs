@@ -11,12 +11,20 @@ use std::{collections::BTreeMap, sync::Mutex};
 
 pub(crate) const SCORE_SHARDS: usize = 16;
 static SCORE_LOCK: Mutex<()> = Mutex::new(());
+static REWARD_LOCK: Mutex<()> = Mutex::new(());
+const TROPHY_ADVANCEMENT: &str = "lootr:100loot";
+const TROPHY_REWARD: &str = "lootr:reward/trophy";
+const TROPHY_SCORE: i32 = 100;
+const REWARD_PENDING: i8 = 1;
+const REWARD_GIVEN: i8 = 2;
 static TOTALS: Mutex<BTreeMap<[u8; 16], Credit>> = Mutex::new(BTreeMap::new());
 const LOOTED_STAT: &str = "lootr:looted_stat";
 
-#[derive(Default, serde::Deserialize)]
+#[derive(Default, serde::Deserialize, serde::Serialize)]
 struct Scores {
     counts: BTreeMap<String, i32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    trophies: BTreeMap<String, i8>,
 }
 
 impl Scores {
@@ -83,7 +91,12 @@ pub(crate) fn register(mobs: Mobs, registry: &mut Registry<'_>) -> Result<(), Re
     Ok(())
 }
 
-fn advancement_completed(_world: World<'_>, player: Entity<'_>, id: &str) {
+fn advancement_completed(world: World<'_>, player: Entity<'_>, id: &str) {
+    if id == TROPHY_ADVANCEMENT
+        && let Some(runtime) = crate::RUNTIME.get().copied()
+    {
+        let _ = settle_trophy(runtime, world, player, true);
+    }
     // Native resource IDs cannot contain JSON metacharacters. Check the
     // identifier before embedding it in a criterion payload.
     if let Some(api) = crate::API.get()
@@ -114,23 +127,30 @@ pub(crate) fn container_trigger(kind: Variant) -> &'static str {
 pub(crate) struct Credit {
     score: i32,
     triggers: i32,
+    #[serde(default)]
+    trophy_earned: bool,
 }
 
 impl Credit {
     pub fn valid(self) -> bool {
-        self.score > 0 && (1..(1 << TRIGGERS.len())).contains(&self.triggers)
+        self.score > 0
+            && (!self.trophy_earned || self.score >= TROPHY_SCORE)
+            && (1..(1 << TRIGGERS.len())).contains(&self.triggers)
     }
 
     fn merge(&mut self, another: Self) {
         self.score = self.score.max(another.score);
         self.triggers |= another.triggers;
+        self.trophy_earned |= another.trophy_earned;
     }
 
     fn increment(self, trigger: &str) -> Option<Self> {
         let kind = TRIGGERS.iter().position(|&id| id == trigger)?;
+        let score = self.score.saturating_add(1);
         Some(Self {
-            score: self.score.saturating_add(1),
+            score,
             triggers: 1 << kind,
+            trophy_earned: score == TROPHY_SCORE,
         })
     }
 }
@@ -215,18 +235,65 @@ pub(crate) fn joined(world: World<'_>, player: moddedmc_api::Player<'_>, uuid: [
         let Ok(_guard) = crate::LOCK.lock() else {
             return;
         };
-        let Some(credit) = saved_credit(runtime, world, uuid) else {
-            return;
-        };
-        let Ok(mut totals) = TOTALS.lock() else {
-            return;
-        };
-        totals.remove(&uuid);
-        credit
+        if let Ok(mut totals) = TOTALS.lock() {
+            totals.remove(&uuid);
+        }
+        saved_credit(runtime, world, uuid).unwrap_or_default()
     };
-    if credit.valid() {
-        player.with_entity_context(|_, actor| project(runtime, actor, credit, true));
+    player.with_entity_context(|_, actor| {
+        if credit.valid() {
+            project(runtime, actor, credit, true);
+        }
+        let _ = settle_trophy(runtime, world, actor, credit.trophy_earned);
+    });
+}
+
+fn settle_trophy(
+    runtime: crate::Runtime,
+    world: World<'_>,
+    actor: Entity<'_>,
+    request: bool,
+) -> Option<()> {
+    let _reward = REWARD_LOCK.lock().ok()?;
+    let uuid = runtime.api.mobs.uuid(actor)?;
+    let key = runtime.score_keys[usize::from(uuid[0] & 15)];
+    let saved = runtime.api.saved;
+    let mut before = saved.read(&world, key);
+    let mut scores: Scores = match before.as_deref() {
+        Some(bytes) => fastnbt::from_bytes(bytes).ok()?,
+        None => Scores::default(),
+    };
+    let owner = crate::owner_hex(uuid);
+    match scores.trophies.get(&owner) {
+        Some(&REWARD_GIVEN) => return Some(()),
+        Some(&REWARD_PENDING) => {}
+        None if request => {
+            scores.trophies.insert(owner.clone(), REWARD_PENDING);
+            let pending = fastnbt::to_bytes(&scores).ok()?;
+            (saved.commit(&world, key, &pending) == Some(true)).then_some(())?;
+            before = Some(pending);
+        }
+        None => return Some(()),
+        Some(_) => return None,
     }
+    let player = actor.as_player()?;
+    let pos = player.position();
+    let pos = moddedmc_api::Pos {
+        x: pos.x.floor() as i32,
+        y: pos.y.floor() as i32,
+        z: pos.z.floor() as i32,
+    };
+    let trophy = runtime
+        .api
+        .loot
+        .first_stack(world, &player, TROPHY_REWARD, 0, pos)??;
+    scores.trophies.insert(owner, REWARD_GIVEN);
+    let after = fastnbt::to_bytes(&scores).ok()?;
+    runtime
+        .api
+        .reward_give
+        .give_archive(world, actor, &trophy, key, before.as_deref()?, &after)
+        .then_some(())
 }
 
 fn project(runtime: crate::Runtime, player: Entity<'_>, credit: Credit, recovering: bool) {

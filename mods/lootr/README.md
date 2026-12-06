@@ -679,10 +679,10 @@ sound, non-occluding geometry and light emission 15. The collision boxes
 round the source's half-sixteenth bounds outward to the SDK's whole-unit
 shape representation. A newly authored gold model uses vanilla textures;
 the original art is not shipped. Both block-drop and reward loot tables
-are included. Native advancement completion resolves the reward loot table
-and inserts its stacks into the player's inventory (dropping overflow).
-The released 100th-claim advancement therefore grants the trophy through
-its own data definition. Runtime verification remains pending.
+are included. The hundredth-claim advancement uses the released reward
+table. Its completion callback records a pending trophy and atomically
+commits its delivery receipt and inventory or overflow item. A pending
+receipt is retried on login. Runtime verification remains pending.
 
 ### Administrative opener and owner views
 
@@ -818,8 +818,8 @@ table prefixes.
    and frozen v1 migration. First claims now persist absolute score targets
    and trigger kinds in their inventory decision, then replay missed
    progression on login. Verify the forced-restart progression boundary.
-   The 64-shard upgrade is covered by a storage test. A live migration
-   run and a journal for advancement reward delivery remain open.
+   The 64-shard upgrade is covered by a storage test. Live migration and
+   forced-restart trophy delivery still need an integrated run.
 9. **Client presentation.** Verify open and closed markers, unopened
    particles, per-player notifications, the named statistic screen, pot
    decoration and wobble, shulker animation and pushing, and both arms for
