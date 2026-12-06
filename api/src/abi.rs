@@ -982,7 +982,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_sign_pair), 208);
         assert_eq!(offset_of!(ContentV1, on_content_block_loot), 216);
         assert_eq!(offset_of!(ContentV1, on_active_entity_tick_end), 224);
-        assert_eq!(size_of::<ContentV1>(), 232);
+        assert_eq!(offset_of!(ContentV1, set_multipart_model), 232);
+        assert_eq!(size_of::<ContentV1>(), 240);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1962,6 +1963,8 @@ pub struct ContentV1 {
     /// Opt a staged content block entity into serial ticks after world simulation.
     pub on_active_entity_tick_end:
         unsafe extern "C" fn(reg: Reg, block: Str, callback: ContentActiveEntityTickEnd) -> i32,
+    /// Render this block with the multipart blockstate in its resource pack.
+    pub set_multipart_model: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -3214,6 +3217,8 @@ pub struct NativeMinecartsV1 {
     pub size: usize,
     pub register: unsafe extern "C" fn(Reg, Str, Str) -> i32,
     pub place: unsafe extern "C" fn(WorldRef, EntityRef, Pos, Str, Str) -> bool,
+    /// Opt in to the displayed crafting table or jukebox's native interaction.
+    pub enable_block_use: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 /// Largest compound `EntitiesV1::set_data` accepts.
@@ -6199,6 +6204,8 @@ pub struct BlockTicksV1 {
     pub register:
         unsafe extern "C" fn(Reg, Str, ScheduledBlockTick, Option<ScheduledBlockTick>) -> i32,
     pub schedule: unsafe extern "C" fn(WorldRef, Pos, u32) -> bool,
+    /// Install a synchronous neighbor-change callback for an already registered tick block.
+    pub register_neighbor: unsafe extern "C" fn(Reg, Str, ScheduledBlockTick) -> i32,
 }
 
 /// An entity resting on a native block. The world and entity are borrowed for the call.

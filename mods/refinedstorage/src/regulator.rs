@@ -269,10 +269,12 @@ fn show(
         tag: FILTER,
     }];
     if let Some(resource) = &state.fluid {
-        slots[4] = Stack::of(fluid_storage::bucket_item(resource).unwrap_or("minecraft:bucket"))
-            .and_then(|item| {
-                decorated(&item, Some(&format!("Fluid: {}", resource.id)), &[], false)
-            });
+        slots[4] = Stack::of(
+            fluid_storage::bucket_item(resource)
+                .as_deref()
+                .unwrap_or("minecraft:bucket"),
+        )
+        .and_then(|item| decorated(&item, Some(&format!("Fluid: {}", resource.id)), &[], false));
     }
     slots[5] = Stack::of("minecraft:bucket").and_then(|item| {
         decorated(

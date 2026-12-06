@@ -1,0 +1,29 @@
+# Redstone input keeps one output through a restart, resets when low, and drops on support removal.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 135 minecraft:stone
+cmd fill 128 150 128 137 154 135 minecraft:air
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 130.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:redstone_randomizer
+bot place 132 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:redstone_randomizer[facing=north,powered=off]
+cmd setblock 132 150 131 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute unless block 132 150 132 quark:redstone_randomizer[powered=off]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 quark:redstone_randomizer unless block 132 150 132 quark:redstone_randomizer[powered=off]
+cmd setblock 132 150 131 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:redstone_randomizer[powered=off]
+cmd setblock 132 149 132 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=132.5,distance=..3,nbt={Item:{id:"quark:redstone_randomizer",count:1}}]
+stop

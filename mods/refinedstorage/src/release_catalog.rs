@@ -249,42 +249,61 @@ fn definition(content: Content, state: u32) -> Option<&'static Definition> {
 
 pub(crate) const MANAGER: &str = "refinedstorage:autocrafter_manager";
 
-pub(crate) fn manager_states(
+pub(crate) fn network_states(
     content: Content,
 ) -> impl Iterator<Item = (u32, blocks::Definition, u8, bool)> {
     BLOCKS
         .iter()
-        .filter(|def| def.family == Family::Manager)
+        .filter(|def| matches!(def.family, Family::Manager | Family::Relay))
         .flat_map(move |def| {
-            HORIZONTAL
-                .into_iter()
-                .chain(UP)
-                .chain(DOWN)
-                .flat_map(move |direction| {
-                    [false, true].into_iter().filter_map(move |active| {
-                        let state = content.state(&format!(
-                            "{}[active={active},direction={direction}]",
-                            def.id
-                        ))?;
-                        let facing = direction
-                            .split_once('_')
-                            .map_or(direction, |(face, _)| face);
-                        let face = ["down", "up", "north", "south", "west", "east"]
-                            .iter()
-                            .position(|&name| name == facing)?;
-                        Some((
-                            state,
-                            blocks::Definition::new(
-                                def.id,
-                                def.name,
-                                Role::AutocrafterManager,
-                                def.model,
-                            ),
-                            face as u8,
-                            active,
-                        ))
-                    })
+            let directions: &[&str] = if def.family == Family::Relay {
+                &FACES
+            } else {
+                const ORIENTED: &[&str] = &[
+                    HORIZONTAL[0],
+                    HORIZONTAL[1],
+                    HORIZONTAL[2],
+                    HORIZONTAL[3],
+                    UP[0],
+                    UP[1],
+                    UP[2],
+                    UP[3],
+                    DOWN[0],
+                    DOWN[1],
+                    DOWN[2],
+                    DOWN[3],
+                ];
+                ORIENTED
+            };
+            directions.iter().copied().flat_map(move |direction| {
+                [false, true].into_iter().filter_map(move |active| {
+                    let state = content.state(&format!(
+                        "{}[active={active},direction={direction}]",
+                        def.id
+                    ))?;
+                    let facing = direction
+                        .split_once('_')
+                        .map_or(direction, |(face, _)| face);
+                    let face = ["down", "up", "north", "south", "west", "east"]
+                        .iter()
+                        .position(|&name| name == facing)?;
+                    Some((
+                        state,
+                        blocks::Definition::new(
+                            def.id,
+                            def.name,
+                            if def.family == Family::Relay {
+                                Role::Relay
+                            } else {
+                                Role::AutocrafterManager
+                            },
+                            def.model,
+                        ),
+                        face as u8,
+                        active,
+                    ))
                 })
+            })
         })
 }
 
@@ -421,11 +440,7 @@ pub(crate) fn register(
             &Block {
                 id: def.id,
                 display_name: def.name,
-                entity: if def.family != Family::Relay {
-                    def.id
-                } else {
-                    ""
-                },
+                entity: def.id,
                 item_model: def.model,
                 states: &states,
             },

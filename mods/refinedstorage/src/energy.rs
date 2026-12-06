@@ -67,7 +67,7 @@ impl DisplayState {
 }
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 45] = [
+const COSTS: [(&str, &str, i64); 46] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -113,6 +113,7 @@ const COSTS: [(&str, &str, i64); 45] = [
     ("upgrade", "autocraftingUpgradeRange", 8),
     ("upgrade", "regulatorUpgradeEnergyUsage", 16),
     ("autocrafterManager", "energyUsage", 16),
+    ("relay", "inputNetworkEnergyUsage", 8),
 ];
 
 struct Usage {
@@ -183,6 +184,7 @@ impl Usage {
         Some(match role {
             Role::Controller => 0,
             Role::Cable => c[0],
+            Role::Relay => c[45],
             Role::Importer | Role::Exporter => {
                 let port = transfer::load(world, pos, role == Role::Exporter)?;
                 if !port.enabled(world.has_neighbor_signal(pos)) {
@@ -360,7 +362,7 @@ pub fn usable(
     }
     let (stored, _) = status(api, world, net.controller).ok_or(crate::network::Error::Unpowered)?;
     let (mut active, _) = budget(api, world, &net, stored);
-    if !net.bridges.is_empty() {
+    if !net.bridges.is_empty() || net.nodes.values().any(|node| node.role == Role::Relay) {
         let reachable = crate::network::reachable_with_active_bridges(&net, &active);
         active.retain(|site| reachable.contains(site));
     }

@@ -24,6 +24,7 @@ mod containers;
 mod content;
 mod content_doors;
 mod content_ladders;
+mod content_multipart;
 mod content_pack;
 mod content_panes;
 mod content_scaffolding;
@@ -474,6 +475,11 @@ pub fn attach(server: &Arc<Server>) {
         EventPriority::Normal,
         None,
     );
+    pm.register_blocking::<PlayerInteractEntityEvent, _>(
+        Arc::new(native_minecarts::UseCart),
+        EventPriority::Normal,
+        None,
+    );
     pm.register_blocking::<ServerCommandEvent, _>(
         Arc::new(console::ConsoleHandler),
         EventPriority::Normal,
@@ -676,6 +682,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             if server.tick_rate_manager.runs_game_elements() {
                 containers::tick_chest_viewers();
                 inventory_menu::openers::tick();
+                native_minecarts::tick();
                 tick_due(event.tick);
                 content::tick(server, event.tick as u64);
                 beam_wires::tick(server);

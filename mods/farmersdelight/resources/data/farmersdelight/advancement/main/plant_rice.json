@@ -1,0 +1,30 @@
+{
+  "parent": "farmersdelight:main/get_fd_seed",
+  "criteria": {
+    "plant_rice": {
+      "conditions": {
+        "block": "farmersdelight:rice"
+      },
+      "trigger": "minecraft:placed_block"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "description": {
+      "translate": "advancements.farmersdelight.plant_rice.description"
+    },
+    "icon": {
+      "count": 1,
+      "id": "farmersdelight:rice"
+    },
+    "title": {
+      "translate": "advancements.farmersdelight.plant_rice.title"
+    }
+  },
+  "requirements": [
+    [
+      "plant_rice"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

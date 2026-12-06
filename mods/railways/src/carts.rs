@@ -8,13 +8,15 @@ const BENCHCART: &str = "railways:benchcart";
 const JUKEBOXCART: &str = "railways:jukeboxcart";
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
-    native_minecarts::require().map(|_| ())
+    native_minecarts::require()?.require_block_use()
 }
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let carts = native_minecarts::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     carts.register(registry, BENCHCART, "minecraft:crafting_table")?;
-    carts.register(registry, JUKEBOXCART, "minecraft:jukebox")
+    carts.register(registry, JUKEBOXCART, "minecraft:jukebox")?;
+    carts.enable_block_use(registry, BENCHCART)?;
+    carts.enable_block_use(registry, JUKEBOXCART)
 }
 
 pub(super) fn place(context: &mut UseOnBlock<'_>) -> Option<UseResult> {

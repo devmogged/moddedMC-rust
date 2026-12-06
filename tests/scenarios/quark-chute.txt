@@ -1,0 +1,48 @@
+# A placed chute admits hopper and dropper input only when unpowered and clear below.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 135 minecraft:stone
+cmd fill 128 150 128 137 154 135 minecraft:air
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd setblock 132 150 132 minecraft:stone
+cmd item replace entity tester hotbar.0 with quark:chute
+bot place 132 150 132 up
+await-cmd 8 ^Test passed$ && execute if block 132 151 132 quark:chute[enabled=true]
+cmd setblock 132 152 132 minecraft:hopper[facing=down]
+cmd item replace block 132 152 132 container.0 with minecraft:diamond
+wait 1
+await-cmd 8 "minecraft:diamond" && data get block 132 152 132 Items[0].id
+cmd setblock 133 151 132 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 132 151 132 quark:chute[enabled=false]
+cmd setblock 132 150 132 minecraft:stone_slab[type=bottom]
+wait 1
+await-cmd 8 "minecraft:diamond" && data get block 132 152 132 Items[0].id
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 132 151 132
+await-cmd 8 ^Test passed$ && execute if block 132 151 132 quark:chute[enabled=false]
+cmd setblock 133 151 132 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 132 151 132 quark:chute[enabled=true]
+await-cmd 8 "minecraft:diamond" && data get entity @e[type=minecraft:item,x=132,y=150,z=132,distance=..1.5,limit=1] Item.id
+await-cmd 8 block data: \[\]$ && data get block 132 152 132 Items
+cmd setblock 132 150 132 minecraft:dropper[facing=up]
+cmd item replace block 132 150 132 container.0 with minecraft:iron_ingot
+cmd setblock 131 150 132 minecraft:redstone_block
+wait 1
+await-cmd 8 "minecraft:iron_ingot" && data get block 132 150 132 Items[0].id
+cmd setblock 132 150 132 minecraft:air
+cmd setblock 133 151 132 minecraft:dropper[facing=west]
+cmd item replace block 133 151 132 container.0 with minecraft:gold_ingot 2
+cmd setblock 134 151 132 minecraft:redstone_block
+await-cmd 8 "minecraft:gold_ingot" && data get entity @e[type=minecraft:item,x=132,y=149,z=132,distance=..2,nbt={Item:{id:"minecraft:gold_ingot"}},limit=1] Item.id
+await-cmd 8 block data: 1$ && data get block 133 151 132 Items[0].count
+stop

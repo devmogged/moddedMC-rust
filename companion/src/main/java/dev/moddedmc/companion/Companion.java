@@ -18,9 +18,12 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.color.block.BlockTintSource;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.MultiblockChestResources;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.sprite.SpriteId;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -33,6 +36,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.slf4j.Logger;
@@ -53,12 +57,14 @@ public final class Companion implements ClientModInitializer {
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
         private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
+        private volatile DisplayVisibility displayVisibility = DisplayVisibility.EMPTY;
         private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
+        private volatile Map<Integer, MultiblockChestResources<SpriteId>> chestMaterials = Map.of();
         private volatile Set<BlockState> largeLogicalCollisionCarriers = Set.of();
         private volatile GlassRendering glassRendering = GlassRendering.EMPTY;
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
-        private volatile Map<Identifier, Map<Integer, ModelTints.PositionNoise>> itemModelTints = Map.of();
+        private volatile Map<Identifier, Map<Integer, ModelTints.Tint>> itemModelTints = Map.of();
         private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
         private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
@@ -209,6 +215,14 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.logicalShapes.get(id);
     }
 
+    public static SpriteId chestMaterial(ClientLevel level, BlockPos pos, ChestType type) {
+        var current = session;
+        if (current == null || current.chestMaterials.isEmpty()) return null;
+        var id = LogicalBlockShapes.stateId(level, pos);
+        var material = id == null ? null : current.chestMaterials.get(id);
+        return material == null ? null : material.select(type);
+    }
+
     public static ChunkSectionLayer glassLayer(BlockState state) {
         var current = session;
         return current == null ? null : current.glassRendering.layer(state);
@@ -229,7 +243,7 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.modelTints.get(state);
     }
 
-    public static Integer itemModelTint(ItemStack stack, int index) {
+    public static Integer itemModelTint(ItemStack stack, int index, ClientLevel level) {
         var current = session;
         if (current == null) return null;
         var id = stack.get(DataComponents.ITEM_MODEL);
@@ -241,9 +255,9 @@ public final class Companion implements ClientModInitializer {
         var custom = stack.get(DataComponents.CUSTOM_DATA);
         int[] pos = custom == null ? null : custom.copyTag().getIntArray("moddedmc:block_tint_pos").orElse(null);
         if (pos != null && pos.length == 3) {
-            return 0xff000000 | tint.color(new BlockPos(pos[0], pos[1], pos[2]));
+            return tint.colorInWorld(null, level, new BlockPos(pos[0], pos[1], pos[2]));
         }
-        return ModelTints.itemColor(tint);
+        return tint.positionNoise() == null ? 0xff000000 | tint.itemRgb() : ModelTints.itemColor(tint.positionNoise());
     }
 
     public static ItemGauges.Gauge itemGauge(ItemStack stack) {
@@ -327,7 +341,9 @@ public final class Companion implements ClientModInitializer {
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
         current.blockSounds = BlockSoundProfiles.load(local);
+        current.displayVisibility = DisplayVisibility.load(local);
         current.logicalShapes = LogicalBlockShapes.load(local);
+        current.chestMaterials = ChestMaterials.load(local);
         current.largeLogicalCollisionCarriers = LogicalBlockShapes.largeCollisionCarriers(current.logicalShapes);
         current.glassRendering = GlassRendering.load(local);
         current.beaconColors = BeaconColors.load(local);
@@ -340,6 +356,11 @@ public final class Companion implements ClientModInitializer {
     public static net.minecraft.world.level.block.SoundType blockSound(BlockState state) {
         var current = session;
         return current == null ? null : current.blockSounds.states().get(state);
+    }
+
+    public static boolean hidesDisplay(ItemStack stack) {
+        var current = session;
+        return current != null && current.displayVisibility.hidden(stack);
     }
 
     public static net.minecraft.world.level.block.SoundType blockSound(BlockState state, net.minecraft.core.BlockPos pos) {

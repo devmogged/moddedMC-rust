@@ -1,6 +1,8 @@
 package dev.moddedmc.companion.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.DisplayVisibility;
 import dev.moddedmc.companion.rig.DisplayRigs;
 import dev.moddedmc.companion.rig.DisplayMeshes;
 import dev.moddedmc.companion.rig.ArcFrames;
@@ -38,6 +40,10 @@ abstract class DisplayRendererMixin {
         if (entity instanceof Display.ItemDisplay item) {
             var itemState = item.itemRenderState();
             if (itemState != null) {
+                if (Companion.hidesDisplay(itemState.itemStack())) {
+                    ((RigFrame.Holder) state).moddedmc$rigFrame(DisplayVisibility.HIDDEN);
+                    return;
+                }
                 var custom = itemState.itemStack().get(DataComponents.CUSTOM_DATA);
                 var tag = custom == null ? null : custom.copyTag();
                 if (tag != null && tag.getBooleanOr("moddedmc:display_light_exterior", false)) {

@@ -562,6 +562,9 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
         stacks.spawn(args.world, position, [0., 0.1, 0.], &data)
     };
     drop("farmersdelight:tomato", count);
+    if crop.kind == HANGING {
+        crate::advancements::fire(args.player, crate::advancements::HANGING_TOMATO);
+    }
     if rng.random_bool(0.05) {
         drop("farmersdelight:rotten_tomato", 1);
     }

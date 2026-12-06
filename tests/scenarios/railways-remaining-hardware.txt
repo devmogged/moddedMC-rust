@@ -1,0 +1,44 @@
+# Register the remaining hardware families, place a metal variant and verify exact restart state.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd gamemode survival tester
+cmd recipe give tester railways:crafting/fuel_tank
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:crafting/handcar
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:crafting/semaphore
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:crafting/portable_fuel_interface
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:crafting/smokestack_long
+await 8 Unlocked 1 recipe
+cmd item replace entity tester weapon.mainhand with railways:smokestack_long_iron_cap_steel
+await 8 Replaced a slot on tester
+bot use 2309 99 2317 up
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:smokestack_long[style=iron_cap_steel,part=single]
+cmd setblock 2310 100 2317 railways:smokestack_streamlined_extension[style=copper,part=segment,facing=north]
+await-cmd 8 ^Test passed && execute if block 2310 100 2317 railways:smokestack_streamlined_extension[style=copper]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:smokestack_long[style=iron_cap_steel,part=single] if block 2310 100 2317 railways:smokestack_streamlined_extension[style=copper]
+cmd loot give tester mine 2309 100 2317 minecraft:diamond_pickaxe
+await-cmd 8 Found 1 matching item && clear tester railways:smokestack_long_iron_cap_steel 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

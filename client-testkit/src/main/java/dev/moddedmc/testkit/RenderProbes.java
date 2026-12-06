@@ -62,7 +62,7 @@ final class RenderProbes {
             if (id == null || !id.toString().equals(expected)) continue;
             if (mc.getModelManager().getItemModel(id) instanceof MissingItemModel) return null;
             var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, 1f);
-            if (!(extracted instanceof ItemDisplayEntityRenderState state) || state.item.isEmpty()) return null;
+            if (!(extracted instanceof ItemDisplayEntityRenderState state) || state.item.isEmpty() || hiddenDisplay(state)) return null;
             var material = state.item.pickParticleMaterial(RandomSource.create(0));
             if (material == null || material.sprite().contents().name().toString().equals("minecraft:missingno"))
                 return null;
@@ -85,13 +85,24 @@ final class RenderProbes {
             var id = item.itemStack().get(DataComponents.ITEM_MODEL);
             if (id == null || !id.toString().equals(expected)) continue;
             var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, 1f);
-            if (!(extracted instanceof ItemDisplayEntityRenderState state) || state.item.isEmpty()) continue;
+            if (!(extracted instanceof ItemDisplayEntityRenderState state) || state.item.isEmpty() || hiddenDisplay(state)) continue;
             if (mc.getModelManager().getItemModel(id) instanceof MissingItemModel) continue;
             var material = state.item.pickParticleMaterial(RandomSource.create(0));
             if (material != null && !material.sprite().contents().name().toString().equals("minecraft:missingno"))
                 lights.add(LightCoordsUtil.sky(state.lightCoords));
         }
         return lights;
+    }
+
+    private static boolean hiddenDisplay(ItemDisplayEntityRenderState state) {
+        try {
+            var holder = Class.forName("dev.moddedmc.companion.rig.RigFrame$Holder");
+            if (!holder.isInstance(state)) return false;
+            var frame = holder.getMethod("moddedmc$rigFrame").invoke(state);
+            return frame != null && frame == Class.forName("dev.moddedmc.companion.DisplayVisibility").getField("HIDDEN").get(null);
+        } catch (ReflectiveOperationException error) {
+            return false;
+        }
     }
 
     /** Observe the active extracted frame, rather than the carrier item or its NBT. */
