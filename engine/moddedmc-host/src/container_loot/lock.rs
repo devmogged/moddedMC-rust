@@ -485,7 +485,9 @@ mod tests {
     use pumpkin_data::item::Item;
 
     fn matches(stack: &ItemStack, predicate: &str) -> bool {
-        let lock = LockImpl::read_data(&parse_snbt(predicate).unwrap()).unwrap();
+        let Some(lock) = LockImpl::read_data(&parse_snbt(predicate).unwrap()) else {
+            return false;
+        };
         Matcher {
             datapacks: None,
             budget: Cell::new(8192),

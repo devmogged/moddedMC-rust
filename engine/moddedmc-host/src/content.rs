@@ -79,7 +79,7 @@ use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_protocol::java::server::play::SUseItemOn;
 use pumpkin_util::{
     Hand,
-    math::{position::BlockPos, vector3::Vector3},
+    math::{position::BlockPos, vector2::Vector2, vector3::Vector3},
 };
 use pumpkin_world::{tick::TickPriority, world::BlockFlags};
 use uuid::Uuid;
@@ -6676,10 +6676,13 @@ unsafe extern "C" fn queue_populated(
             }) {
                 continue;
             }
-            let positions = match world.level.read_chunk_snapshot(chunk, |data, _| {
-                container_conversion::saved_populated_positions(data, bounds)
+            let (positions, needs_neighbors) = match world.level.read_chunk_snapshot(chunk, |data, _| {
+                (
+                    container_conversion::saved_populated_positions(data, bounds),
+                    data.has_pending_post_processing(),
+                )
             }).await {
-                Ok(Some(positions)) if !positions.is_empty() => positions,
+                Ok(Some((positions, needs_neighbors))) if !positions.is_empty() => (positions, needs_neighbors),
                 Ok(_) => continue,
                 Err(error) => {
                     tracing::warn!(%owner, ?chunk, %error, "skipping unavailable container conversion chunk");
@@ -6687,6 +6690,20 @@ unsafe extern "C" fn queue_populated(
                 }
             };
             let _ticket = world.chunk_load_ticket(chunk, false);
+            // Generation post-processing waits for a full 3-by-3 neighborhood.
+            let mut neighbor_tickets = Vec::new();
+            if needs_neighbors {
+                for dx in -1..=1 {
+                    for dz in -1..=1 {
+                        if (dx, dz) != (0, 0) {
+                            neighbor_tickets.push(world.chunk_load_ticket(
+                                Vector2::new(chunk.x + dx, chunk.y + dz),
+                                false,
+                            ));
+                        }
+                    }
+                }
+            }
             let ready = async {
                 while !world.level.read_chunk_sync(&chunk, |chunk| !chunk.has_pending_post_processing()).unwrap_or(false) {
                     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -6694,8 +6711,11 @@ unsafe extern "C" fn queue_populated(
             };
             tokio::select! {
                 () = stop.cancelled() => return,
-                result = tokio::time::timeout(std::time::Duration::from_secs(4), ready) => {
-                    if result.is_err() { continue; }
+                result = tokio::time::timeout(std::time::Duration::from_secs(20), ready) => {
+                    if result.is_err() {
+                        tracing::warn!(%owner, ?chunk, "populated container conversion chunk did not become ready");
+                        continue;
+                    }
                 }
             }
             for pos in positions {
