@@ -32,6 +32,27 @@ pub struct RecipeMatch {
     pub serializer: String,
 }
 
+/// Recipe types covered by the live fixed-input catalog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecipeKind {
+    Crafting,
+    Smelting,
+    Blasting,
+    Smoking,
+    Smithing,
+}
+
+#[derive(Debug)]
+pub struct RecipeDefinition {
+    pub id: String,
+    pub kind: RecipeKind,
+    /// The width and height of a shaped recipe, if applicable.
+    pub shape: Option<(u8, u8)>,
+    /// Row-major cells for shaped recipes. An absent cell must be empty.
+    /// A definition without any cells is a special recipe.
+    pub ingredients: Vec<Option<Vec<String>>>,
+}
+
 /// Ingredient alternatives and effective remainder for an original grid cell.
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct PlacementCell {
@@ -317,6 +338,42 @@ unsafe extern "C" fn matched_choice(ctx: *mut std::ffi::c_void, key: u64, value:
             }
         }
         _ => unreachable!(),
+    }
+}
+
+unsafe extern "C" fn collect_definition(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: the caller lends a local Vec and the host lends the buffer during the call.
+    let (recipes, value) = unsafe { (&mut *ctx.cast::<Vec<RecipeDefinition>>(), value.bytes()) };
+    if key == 0 {
+        let [kind, width, height, cells, id @ ..] = value else {
+            return;
+        };
+        let kind = match kind {
+            0 => RecipeKind::Crafting,
+            1 => RecipeKind::Smelting,
+            2 => RecipeKind::Blasting,
+            3 => RecipeKind::Smoking,
+            4 => RecipeKind::Smithing,
+            _ => return,
+        };
+        let Ok(id) = std::str::from_utf8(id) else {
+            return;
+        };
+        recipes.push(RecipeDefinition {
+            id: id.to_owned(),
+            kind,
+            shape: (*width != 0 && *height != 0).then_some((*width, *height)),
+            ingredients: vec![Some(Vec::new()); usize::from(*cells)],
+        });
+    } else if let Some(cell) = recipes
+        .last_mut()
+        .and_then(|recipe| recipe.ingredients.get_mut((key - 1) as usize))
+    {
+        if value.is_empty() {
+            *cell = None;
+        } else if let (Some(alternatives), Ok(id)) = (cell, std::str::from_utf8(value)) {
+            alternatives.push(id.to_owned());
+        }
     }
 }
 
@@ -846,6 +903,28 @@ impl Crafting {
     }
 
     /// The actual placed Crafter opened in the stock-client Crafter menu.
+    pub fn require_recipe_catalog(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, recipe_catalog))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CRAFTING,
+                version: 1,
+            })
+    }
+
+    /// Collect one coherent snapshot of the active fixed-input recipe catalog.
+    pub fn recipe_catalog(self) -> Option<Vec<RecipeDefinition>> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, recipe_catalog))?;
+        let mut recipes = Vec::<RecipeDefinition>::new();
+        let out = abi::Sink {
+            ctx: (&raw mut recipes).cast(),
+            put: collect_definition,
+        };
+        // SAFETY: the field exists and the sink borrows this local vector synchronously.
+        unsafe { ((&raw const (*table).recipe_catalog).read())(out) }.then_some(recipes)
+    }
+
     /// Does not treat an ordinary player crafting grid as an automated machine.
     pub fn current_machine_choices(self, player: Player<'_>, limit: u16) -> Option<RecipeChoices> {
         if !(1..=MAX_CRAFTING_CHOICES).contains(&limit) {

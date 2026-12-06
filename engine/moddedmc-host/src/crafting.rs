@@ -1,5 +1,8 @@
 //! The engine crafting matcher exposed to mods.
 
+mod catalog;
+mod selection;
+
 use std::{
     collections::{HashMap, HashSet},
     sync::{LazyLock, PoisonError, RwLock},
@@ -23,6 +26,7 @@ use pumpkin_inventory::crafting::{
     },
     recipe_provider::{GenericRecipe, IngredientRef},
 };
+
 use pumpkin_inventory::stonecutter_screen_handler::get_stonecutter_recipes;
 use pumpkin_inventory::{
     crafting::recipe_provider::RecipeProvider, player::player_screen_handler::PlayerScreenHandler,
@@ -1012,6 +1016,9 @@ unsafe extern "C" fn current_machine_choices(player: PlayerRef, limit: u16, out:
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return 0;
     };
+    if let Some(choices) = selection::other_machine_choices(player, limit, &out) {
+        return choices;
+    }
     let Some(container) = opened_machine(player) else {
         return 0;
     };
@@ -1038,6 +1045,9 @@ unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> boo
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return false;
     };
+    if let Some(changed) = selection::select_other_machine(player, usize::from(index)) {
+        return changed;
+    }
     let Some(container) = opened_machine(player) else {
         return false;
     };
@@ -1438,6 +1448,7 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     discover_recipe,
     finish_packaged_recipe,
     smithing_menu_ingredient,
+    recipe_catalog: catalog::recipe_catalog,
 };
 
 type Finishers = HashMap<String, abi::CraftingFinishFn>;

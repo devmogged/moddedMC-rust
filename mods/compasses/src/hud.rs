@@ -113,7 +113,12 @@ fn tracking_text(
                 ("Search interrupted", String::new())
             }
         }
-        Status::Failed => ("Not found", String::new()),
+        Status::Failed => (
+            "Not found",
+            state
+                .failure_stats
+                .map_or_else(String::new, |stats| stats.details(item)),
+        ),
         Status::Found if state.dimension != dimension => {
             ("Found", format!("Return to {}", state.dimension))
         }
