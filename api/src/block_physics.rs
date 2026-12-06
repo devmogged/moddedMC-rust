@@ -1,5 +1,29 @@
 //! Override custom block physics, including native landing damage.
-use crate::{InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, s};
+use std::sync::OnceLock;
+
+use crate::{
+    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
+    entities::Entity, guard, s,
+};
+
+type Step = fn(World<'_>, Pos, u32, Entity<'_>, bool);
+static STEP: OnceLock<Step> = OnceLock::new();
+
+unsafe extern "C" fn stepped(
+    world: abi::WorldRef,
+    pos: Pos,
+    state: u32,
+    entity: abi::EntityRef,
+    careful: bool,
+) {
+    guard("block step", (), || {
+        if let (Some(world), Some(entity), Some(callback)) =
+            (World::borrowed(world), Entity::borrowed(entity), STEP.get())
+        {
+            callback(world, pos, state, entity, careful);
+        }
+    });
+}
 
 #[derive(Clone, Copy)]
 pub struct BlockPhysics(InterfacePrefix<abi::BlockPhysicsV1>);
@@ -51,6 +75,38 @@ pub struct SoundProfile<'a> {
 }
 
 impl BlockPhysics {
+    pub fn require_step(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, on_step))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Observe native step events on the listed staged blocks with one callback.
+    pub fn on_step(
+        self,
+        registry: &mut Registry<'_>,
+        blocks: &[&str],
+        callback: Step,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, on_step))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        STEP.set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the table includes the field and registration borrows last for the call.
+            RegistrationError::from_code(unsafe {
+                ((&raw const (*table).on_step).read())(registry.reg, s(block), stepped)
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn require_falling(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::BlockPhysicsV1, set_falling))

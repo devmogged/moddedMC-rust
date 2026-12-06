@@ -1,0 +1,65 @@
+# The vertical shaft and vertical cogwheel use the same empty carrier.
+# Probe outside the shaft but inside the cogwheel's quarter-block-high rim.
+seed 1370
+area -7 145 -7 10 158 8
+properties gamemode=creative
+properties view-distance=4
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 150 -7 10 157 8 minecraft:air
+cmd fill -7 149 -7 10 149 8 minecraft:smooth_stone
+cmd setblock 0 151 0 create:shaft[axis=y,waterlogged=false]
+cmd setblock 4 151 0 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 0 151 2 minecraft:smooth_stone
+cmd setblock 4 151 2 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.2 150 -2.5
+client camera {"pos":[0.2,150,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,2],"face":"north"}}
+cmd tp TestClient 4.2 150 -2.5
+client camera {"pos":[4.2,150,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,0],"face":"north"},"ranges":{"distance":[2.62,2.63]}}
+client screenshot {"name":"logical-shape-cogwheel"}
+# The player's right edge clears the shaft but collides with the cogwheel rim.
+cmd gamemode survival TestClient
+cmd tp TestClient -0.10 150 -2.5
+client camera {"pos":[-0.1,150,-2.5],"yaw":0,"pitch":0}
+client-step 76 move {"direction":"forward","ticks":64}
+cmd execute if entity @a[name=TestClient,x=-1,y=150,z=1,dx=0,dy=0,dz=0]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 3.90 150 -2.5
+client camera {"pos":[3.9,150,-2.5],"yaw":0,"pitch":0}
+client-step 76 move {"direction":"forward","ticks":64}
+cmd execute if entity @a[name=TestClient,x=3,y=150,z=-1,dx=0,dy=0,dz=0]
+expect ^Test passed\. Count: 1$
+cmd gamemode spectator TestClient
+cmd tp TestClient 192.5 150 192.5
+client wait_position {"pos":[192.5,150,192.5]}
+client wait_chunks
+cmd tp TestClient 4.2 150 -2.5
+cmd gamemode creative TestClient
+client camera {"pos":[4.2,150,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,0],"face":"north"},"ranges":{"distance":[2.62,2.63]}}
+# A native-to-native update with the same wire state must replace the shape.
+cmd setblock 4 151 0 create:shaft[axis=y,waterlogged=false]
+client-step 5 wait_ticks {"ticks":5}
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,2],"face":"north"}}
+cmd setblock 4 151 0 create:cogwheel[axis=y,waterlogged=false]
+client-step 5 wait_ticks {"ticks":5}
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,0],"face":"north"},"ranges":{"distance":[2.62,2.63]}}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[4.2,150,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,0],"face":"north"},"ranges":{"distance":[2.62,2.63]}}
+client assert_no_render_errors
+client disconnect
+stop

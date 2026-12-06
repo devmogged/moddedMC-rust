@@ -1,0 +1,41 @@
+# Lit stove damage uses the released grill bounds and respects careful stepping.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1024.5
+wait 2
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd setblock 1025 105 1025 farmersdelight:stove[facing=north,lit=true]
+cmd setblock 1027 105 1025 farmersdelight:stove[facing=north,lit=false]
+await-cmd 8 has the following entity data: 20f && data get entity tester Health
+bot input sneak
+cmd tp tester 1025.5 106 1025.5
+wait 2
+await-cmd 8 has the following entity data: 20f && data get entity tester Health
+bot input none
+await-cmd 8 has the following entity data: 19f && data get entity tester Health
+cmd tp tester 1027.5 106 1025.5
+cmd effect give tester minecraft:instant_health 1 5 true
+wait 2
+await-cmd 8 has the following entity data: 20f && data get entity tester Health
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Test passed && execute if block 1025 105 1025 farmersdelight:stove[facing=north,lit=true]
+await-cmd 8 Test passed && execute if block 1027 105 1025 farmersdelight:stove[facing=north,lit=false]
+cmd tp tester 1025.5 106 1025.5
+await-cmd 8 has the following entity data: 19f && data get entity tester Health
+cmd tp tester 1026.5 105 1024.5
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
