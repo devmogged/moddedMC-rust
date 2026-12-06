@@ -21,6 +21,7 @@ static TABLE: Table = Table {
     add_track_fixture,
     bind_operator,
     dispatch_train,
+    add_bogey_sizes,
 };
 
 unsafe extern "C" fn bind_operator(
@@ -108,6 +109,25 @@ unsafe extern "C" fn add_bogey(id: abi::Str, gauge: u8, spacing: f64) -> bool {
         }
         // SAFETY: the caller borrows the ID for the duration of this call.
         super::bogey::add(unsafe { id.str() }, gauge, spacing)
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn add_bogey_sizes(gauge: u8, small: abi::Str, large: abi::Str) -> bool {
+    catch_unwind(|| {
+        let gauge = match gauge {
+            1 => Gauge::Narrow,
+            2 => Gauge::Wide,
+            _ => return false,
+        };
+        if [small, large]
+            .iter()
+            .any(|id| id.ptr.is_null() || !(1..=256).contains(&id.len))
+        {
+            return false;
+        }
+        // SAFETY: the caller lends each valid name through this synchronous call.
+        super::bogey::add_sizes(gauge, unsafe { [small.str(), large.str()] })
     })
     .unwrap_or(false)
 }

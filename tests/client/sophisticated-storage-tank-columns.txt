@@ -1,0 +1,37 @@
+# Place a tank column in survival and verify each joined model on the real client.
+seed 20261207
+area 1 147 1 16 158 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 157 15 minecraft:air
+cmd fill 7 152 10 9 152 12 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 3
+client hotbar_select {"slot":0}
+client camera {"pos":[8.5,153,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[8.5,150.999,8.5]}
+client-step 16 use {"ticks":1}
+cmd execute if block 8 151 8 sophisticatedstorage:tank
+expect Test passed
+client look_at {"pos":[8.5,151.874,8.5]}
+client-step 16 use {"ticks":1}
+cmd execute if block 8 152 8 sophisticatedstorage:tank[form=top]
+expect Test passed
+client look_at {"pos":[8.5,152.874,8.5]}
+client-step 16 use {"ticks":1}
+cmd execute if block 8 152 8 sophisticatedstorage:tank[form=middle]
+expect Test passed
+client camera {"pos":[5.5,151,11.5],"yaw":-137,"pitch":0}
+client-step 32 wait_ticks {"ticks":24}
+client assert_model {"pos":[8,151,8],"expected":"sophisticatedstorage:block/tank_bottom"}
+client assert_model {"pos":[8,152,8],"expected":"sophisticatedstorage:block/tank_middle"}
+client assert_model {"pos":[8,153,8],"expected":"sophisticatedstorage:block/tank_top"}
+client screenshot {"name":"storage-tank-column"}
+client assert_no_render_errors
+stop

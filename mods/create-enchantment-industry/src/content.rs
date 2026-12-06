@@ -106,10 +106,10 @@ impl Mod for EnchantmentIndustry {
         crate::modern_registry::require()?;
         crate::processing_config::load();
         crate::disenchant::require()?;
-        crate::ink::require()?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let content = content::require()?;
+        crate::ink::require(content)?;
         content.require_block_material()?;
         crate::grindstone_machine::require(content)?;
         crate::experience_hatch::require(content)?;
