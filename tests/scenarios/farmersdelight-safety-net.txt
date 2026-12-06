@@ -15,7 +15,12 @@ cmd setblock 1025 105 1027 farmersdelight:safety_net[waterlogged=false]
 cmd setblock 1027 105 1027 farmersdelight:safety_net[waterlogged=true]
 cmd summon minecraft:item 1025.5 113 1027.5 {Item:{id:"minecraft:emerald",count:1},PickupDelay:32767s,Tags:["fd_net_item"]}
 await-cmd 6 has the following entity data: 0\.[1-9][0-9]+d$ && data get entity @e[tag=fd_net_item,limit=1] Motion[1]
-cmd summon minecraft:pig 1025.5 113 1027.5 {Tags:["fd_net_pig"],PersistenceRequired:1b,NoAI:1b}
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:pig 1025.5 113 1027.5 {Tags:["fd_net_pig"],PersistenceRequired:1b}
+await 5 Summoned new Pig
+cmd tick step 15
+wait 1
 await-cmd 6 has the following entity data: 0\.[1-9][0-9]+d$ && data get entity @e[tag=fd_net_pig,limit=1] Motion[1]
 await-cmd 5 has the following entity data: 10f$ && data get entity @e[tag=fd_net_pig,limit=1] Health
 bot quit

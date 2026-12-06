@@ -16,7 +16,7 @@ client wait_chunks
 cmd item replace entity TestClient hotbar.0 with farmersdelight:red_canvas_sign
 client look_at {"pos":[0.5,99.9,0.5]}
 client-step 10 use {"ticks":1}
-client read_screen {"expected_class":"SignEditScreen"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.SignEditScreen"}
 client type_text {"text":"Red canvas"}
 client screenshot {"name":"red-canvas-editor"}
 client close_screen
@@ -27,13 +27,13 @@ cmd item replace entity TestClient hotbar.0 with farmersdelight:blue_hanging_can
 client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":0}
 client look_at {"pos":[2.5,103.01,0.5]}
 client-step 10 use {"ticks":1}
-client read_screen {"expected_class":"HangingSignEditScreen"}
-client type_text {"text":"Blue canvas"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.HangingSignEditScreen"}
+client type_text {"text":"Blue sign"}
 client screenshot {"name":"blue-canvas-editor"}
 client close_screen
 client-step 8 wait_ticks {"ticks":8}
 cmd data get block 2 102 0 front_text.messages[0]
-expect Blue canvas
+expect Blue sign
 client camera {"pos":[0.5,100,-5.5],"yaw":0,"pitch":0}
 client look_at {"pos":[0.5,101.4,0.5]}
 client wait_chunks
