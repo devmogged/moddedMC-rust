@@ -688,6 +688,12 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if content
         .describe_state(click.state)
+        .is_some_and(|state| state.split('[').next() == Some(super::pack6n_table::ID))
+    {
+        return super::transmutation::use_block(click);
+    }
+    if content
+        .describe_state(click.state)
         .is_some_and(|name| name.starts_with(super::pack6f_blocks::CAPSID))
     {
         return super::pack6f_blocks::use_capsid(click);

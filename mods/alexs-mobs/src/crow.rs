@@ -429,9 +429,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else if s.stack.is_empty()
         && items::pickup_stack(world, mob, &mut s, 16., 1., |b| may_pick_up(owned, b))
     {
-    } else if s.rest == 1 && follow_owner(world, mob, view, &s) {
-        flying = true;
-    } else if s.rest == 3 && deposit(world, mob, view, &mut s) {
+    } else if (s.rest == 1 && follow_owner(world, mob, view, &s))
+        || (s.rest == 3 && deposit(world, mob, view, &mut s))
+    {
         flying = true;
     } else if s.rest == 0
         && let Some(p) = s.perch

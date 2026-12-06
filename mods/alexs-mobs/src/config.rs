@@ -51,6 +51,11 @@ struct Settings {
     leafcutter_ant_fungus_grow_chance: f64,
     #[serde(deserialize_with = "probability")]
     leafcutter_ant_break_leaves_chance: f64,
+    transmutation_blacklist: Vec<String>,
+    limit_transmuting_to_loot_tables: bool,
+    transmuting_experience_cost: u32,
+    transmuting_weight_add_step: f64,
+    transmuting_weight_remove_step: f64,
 }
 
 impl Default for Settings {
@@ -93,6 +98,11 @@ impl Default for Settings {
             leafcutter_ant_repopulate_feedings: 25,
             leafcutter_ant_fungus_grow_chance: 0.3_f32 as f64,
             leafcutter_ant_break_leaves_chance: 0.2_f32 as f64,
+            transmutation_blacklist: vec!["minecraft:beacon".into()],
+            limit_transmuting_to_loot_tables: false,
+            transmuting_experience_cost: 3,
+            transmuting_weight_add_step: 3.,
+            transmuting_weight_remove_step: 4.,
         }
     }
 }
@@ -163,6 +173,28 @@ pub fn fireproof_tarantula_hawk() -> bool {
 
 pub fn straddleboard_enchants() -> bool {
     with_settings(|settings| settings.straddleboard_enchants)
+}
+
+pub fn can_transmute(item: &str) -> bool {
+    with_settings(|s| {
+        !s.transmutation_blacklist
+            .iter()
+            .any(|blocked| blocked == item)
+    })
+}
+
+pub fn transmuting_experience_cost() -> u32 {
+    with_settings(|s| s.transmuting_experience_cost.min(100_000))
+}
+
+pub fn transmuting_weights() -> (bool, f64, f64) {
+    with_settings(|s| {
+        (
+            s.limit_transmuting_to_loot_tables,
+            s.transmuting_weight_add_step.clamp(1., 10_000.),
+            s.transmuting_weight_remove_step.clamp(1., 10_000.),
+        )
+    })
 }
 
 pub fn leafcutter_colony_size() -> usize {

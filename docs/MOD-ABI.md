@@ -129,7 +129,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
-| `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
+| `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5 | `compare_levels` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
@@ -3490,6 +3490,14 @@ pipe-network storage only and are not automatically exposed through this
 interface; a provider must publish the query/transfer callbacks.
 
 `moddedmc:archive_item_transfer` v4 appends `compare_with_delay(world, player, edit, allow_finite_delay)` after the complete v3 prefix. Require it with `player_transactions::require_magnet_transfers()`. False preserves ordinary pickup-delay admission; true permits a finite positive delay for the dropped-item participant. The vanilla never-pickup sentinel (32767) is rejected in either case. The host checks the exact saved pickup delay under the entity checkpoint fence; UUID, stack preimage, conservation and journal semantics are unchanged. The caller decides when thrower-specific or mod-defined pickup restrictions prohibit collection.
+
+`moddedmc:archive_item_transfer` v5 appends `compare_levels(world, player, edit, levels)`.
+The archive edit supplies exact inventory preimages and may pin the selected hotbar slot.
+The host journals those preimages and the native spendable XP change together. The cost
+is expressed in levels and preserves progress within the resulting level to the nearest
+representable point. Survival requires the full cost. Creative can spend down to zero.
+This variant accepts neither a staged use hand nor a cursor or dropped-item edit.
+
 
 `moddedmc:effects` v1 appends `absorb_experience_orb(orb, expected_value)` after `ignite_at`. Require it with `Effects::require_orb_absorption()`. The expected value must be positive and match `experience_orb_value` (including its spawn grace period). True means the native removal claim succeeded and the orb was discarded without awarding player XP; false means the value was not consumed. A stale, unloaded, already removed or competing pickup fails closed. Only credit the mod-side counter after a true result; this operation is not a crash-durable transaction with mod storage.
 

@@ -4974,6 +4974,14 @@ pub struct ArchiveItemTransferV4 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit, bool) -> bool,
 }
 
+#[repr(C)]
+pub struct ArchiveItemTransferV5 {
+    pub base: ArchiveItemTransferV4,
+    /// Compare exact slots and archive, and optionally debit native XP levels.
+    pub compare_levels:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit, u32) -> bool,
+}
+
 /// A physical player inventory slot, with full saved stack NBT on either
 /// side. Empty bytes denote an empty slot. Armor slots 36..=39 require
 /// compare_equipped.

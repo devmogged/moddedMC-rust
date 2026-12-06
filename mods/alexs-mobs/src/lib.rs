@@ -123,6 +123,7 @@ mod tendon_whip;
 mod terrapin;
 mod tiger;
 mod toucan;
+mod transmutation;
 mod triops;
 mod tusklin;
 mod underminer;
@@ -1469,6 +1470,7 @@ impl Mod for AlexsMobs {
         pack6n_discs::register(reg)?;
         pack6n_items::register(reg)?;
         pack6n_table::register(reg)?;
+        transmutation::register(reg)?;
         pack6_weapons::register(reg)?;
         pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
@@ -1600,6 +1602,10 @@ impl Mod for AlexsMobs {
             &nodes,
         )?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        transmutation::menu_click(player, action);
     }
 
     fn command(&self, tag: u64, cmd: Command<'_>) -> i32 {
