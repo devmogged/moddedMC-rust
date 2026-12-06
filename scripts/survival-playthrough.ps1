@@ -5,13 +5,13 @@ param(
     [Parameter(Mandatory)] [string]$Subject,
     [Parameter(Mandatory)] [string]$Bot,
     [string]$Mods,
-    [ValidateSet('mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'villager-job', 'villager-trade', 'villager-breeding',
+    [ValidateSet('mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light', 'villager-job', 'villager-trade', 'villager-breeding', 'raid',
         'redstone', 'respawn',
         'pack-smoke', 'nether-entry', 'structures', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'smithing', 'grindstone', 'anvil',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city')]
-    [string[]]$Stage = @('pack-smoke', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow',
-        'villager-job', 'villager-trade', 'villager-breeding',
+    [string[]]$Stage = @('pack-smoke', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light',
+        'villager-job', 'villager-trade', 'villager-breeding', 'raid',
         'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'nether-entry',
         'structures', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city'),
@@ -53,6 +53,7 @@ $scenarios = @{
     'supplies' = 'survival-supplies.txt'
     'zombie-combat' = 'survival-zombie-combat.txt'
     'passive-follow' = 'survival-passive-follow.txt'
+    'spawn-light' = 'survival-spawn-light.txt'
     'villager-job' = 'survival-villager-job.txt'
     'villager-breeding' = 'survival-villager-breeding.txt'
     'redstone' = 'repeater-chain.txt'
@@ -74,6 +75,7 @@ $clientScenarios = @{
 $restartScenarios = @{
     'pack-smoke' = 'survival-pack-smoke.txt'
     'villager-trade' = 'survival-villager-trade.txt'
+    'raid' = 'survival-raid.txt'
     'nether-barter' = 'survival-nether-barter.txt'
     'fortress-spawner' = 'survival-fortress-spawner.txt'
     'nether-eyes' = 'survival-nether-eyes.txt'

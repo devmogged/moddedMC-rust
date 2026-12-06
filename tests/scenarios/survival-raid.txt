@@ -1,0 +1,42 @@
+# Drink an ominous bottle at an occupied village and restart during the Raid Omen countdown.
+start
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd time set 10000
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd tp survivor 5.5 151 5.5 180 0
+await 20 \[bot\] teleported to .*5\.5.*151\.0.*5\.5
+await-cmd 30 Test passed && execute if loaded 5 150 5
+cmd fill 0 150 0 11 150 11 minecraft:stone
+cmd fill 0 151 0 11 154 11 minecraft:air
+await-cmd 10 Test passed && execute if block 5 150 4 minecraft:stone if block 5 151 4 minecraft:air
+cmd item replace entity survivor hotbar.0 with minecraft:red_bed
+wait 0.5
+bot expect slot 36 minecraft:red_bed 1
+bot place 5 150 4 up
+await-cmd 10 Test passed && execute if block 5 151 3 minecraft:red_bed[part=head]
+cmd summon minecraft:villager 5.5 151 6.5 {Tags:["raid_villager"],PersistenceRequired:1b}
+await-cmd 30 Test passed && execute if entity @e[type=minecraft:villager,tag=raid_villager,nbt={Brain:{memories:{"minecraft:home":{}}}}]
+cmd tp survivor 5.5 151 8.5 0 -70
+await 20 \[bot\] teleported to .*5\.5.*151\.0.*8\.5
+cmd item replace entity survivor hotbar.0 with minecraft:ominous_bottle
+await-cmd 10 Found 1 matching item && clear survivor minecraft:ominous_bottle 0
+wait 0.5
+bot expect slot 36 minecraft:ominous_bottle 1
+bot use-item main
+await-cmd 15 No items were found && clear survivor minecraft:ominous_bottle 0
+await-cmd 15 Test passed && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:raid_omen"}]}]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+await-cmd 15 Test passed && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:raid_omen"}]}]
+cmd tick sprint 1000
+await-cmd 450 Test passed && execute positioned 5 151 5 if entity @e[type=minecraft:pillager,distance=..128]
+bot quit
+stop
