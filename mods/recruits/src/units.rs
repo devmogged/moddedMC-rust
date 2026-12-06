@@ -1768,7 +1768,7 @@ pub(crate) fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3]
         upkeep.finish_visit();
     }
     recruit.route = None;
-    recruit.formation = None;
+    recruit.clear_formation();
     recruit.target_order = None;
     if order == recruit.order && order != Order::HoldHere {
         return;
@@ -1790,7 +1790,7 @@ pub(crate) fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
         upkeep.finish_visit();
     }
     recruit.route = None;
-    recruit.formation = None;
+    recruit.clear_formation();
     recruit.target_order = None;
     // The explicit destination uses Java follow state 3, not state 2
     // (which captures the recruit's own current position).
@@ -2203,7 +2203,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 return UseResult::Success;
             }
             state.route = None;
-            state.formation = None;
+            state.clear_formation();
             state.target_order = None;
             state.order = Order::Return;
             state.move_target = None;
@@ -2224,7 +2224,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 return UseResult::Success;
             }
             state.route = None;
-            state.formation = None;
+            state.clear_formation();
             state.target_order = None;
             state.anchor = at;
             state.order = Order::HoldHere;
@@ -2629,8 +2629,10 @@ pub(crate) fn set_formation_post(
     anchor: [f64; 3],
     follow: bool,
     index: Option<u16>,
+    hold: bool,
 ) {
     if follow {
+        state.clear_formation();
         state.route = None;
         state.move_target = None;
         state.order = Order::Follow;
@@ -2638,6 +2640,7 @@ pub(crate) fn set_formation_post(
         state.target_order = None;
     } else {
         set_hold_post(state, anchor);
+        state.hold_formation = hold;
     }
     if index.is_some() {
         state.formation_index = index;
@@ -2824,6 +2827,7 @@ pub(crate) fn formation_command(
                     follow,
                     index: remembers.then(|| u16::try_from(index).ok()).flatten(),
                     face: (mode == FormationMode::Face).then_some(view.yaw),
+                    hold: mode == FormationMode::Hold,
                 };
                 let Some(id) = id else {
                     deferred.push((uuid, order));

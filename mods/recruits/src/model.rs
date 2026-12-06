@@ -414,6 +414,7 @@ pub struct Recruit {
     pub(crate) route: Option<crate::routes::ActiveRoute>,
     /// Horizontal offset in the owner's local formation frame.
     pub(crate) formation: Option<[f64; 2]>,
+    pub(crate) hold_formation: bool,
     /// Remembered index shared by the upstream non-V formation layouts.
     pub(crate) formation_index: Option<u16>,
     pub(crate) target_order: Option<crate::orders::TargetOrder>,
@@ -532,6 +533,7 @@ impl Recruit {
             noble: None,
             route: None,
             formation: None,
+            hold_formation: false,
             formation_index: None,
             target_order: None,
             remembered_mount: None,
@@ -658,7 +660,7 @@ impl Recruit {
         self.mission = None;
         self.noble = None;
         self.route = None;
-        self.formation = None;
+        self.clear_formation();
         self.target_order = None;
         self.order = Order::Hold;
         self.aggression = Aggression::Neutral;
@@ -687,7 +689,7 @@ impl Recruit {
         self.mission = None;
         self.group = None;
         self.route = None;
-        self.formation = None;
+        self.clear_formation();
         self.target_order = None;
         self.color = 0;
         self.remembered_mount = None;
@@ -726,11 +728,16 @@ impl Recruit {
         self.mission = None;
         self.group = None;
         self.route = None;
-        self.formation = None;
+        self.clear_formation();
         self.target_order = None;
         self.move_target = None;
         self.remembered_mount = None;
         true
+    }
+
+    pub(crate) fn clear_formation(&mut self) {
+        self.formation = None;
+        self.hold_formation = false;
     }
 
     pub fn cycle_order(&mut self, at: [f64; 3]) {
@@ -738,7 +745,7 @@ impl Recruit {
             upkeep.finish_visit();
         }
         self.route = None;
-        self.formation = None;
+        self.clear_formation();
         self.target_order = None;
         self.move_target = None;
         self.order = self.order.cycle();
@@ -757,7 +764,7 @@ impl Recruit {
         }
         if aggression == Aggression::Raid {
             self.route = None;
-            self.formation = None;
+            self.clear_formation();
             self.target_order = None;
             self.order = Order::Wander;
             self.move_target = None;
@@ -772,7 +779,7 @@ impl Recruit {
             upkeep.finish_visit();
         }
         self.route = None;
-        self.formation = None;
+        self.clear_formation();
         self.target_order = None;
         self.order = Order::Wander;
         self.move_target = Some(target);
@@ -1300,14 +1307,28 @@ impl Recruit {
             }
             bytes[2] = 27;
         }
+        if self.hold_formation && self.order == Order::HoldHere {
+            bytes.push(bytes[2]);
+            bytes[2] = 28;
+        }
         bytes
     }
 
     pub fn decode(raw: &[u8]) -> Option<Self> {
-        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=27) {
+        if raw.len() < 85 || &raw[..2] != b"RC" || !matches!(raw[2], 2..=28) {
             return None;
         }
-        let (raw, version, spawn_bonuses) = if raw[2] == 27 {
+        let hold_formation = raw[2] == 28;
+        let (raw, version) = if hold_formation {
+            let (&version, base) = raw.split_last()?;
+            if base.len() < 85 || !matches!(version, 2..=27) {
+                return None;
+            }
+            (base, version)
+        } else {
+            (raw, raw[2])
+        };
+        let (raw, version, spawn_bonuses) = if version == 27 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(33)?);
             let (&version, values) = trailer.split_first()?;
             if base.len() < 85 || !matches!(version, 2..=26) {
@@ -1327,7 +1348,7 @@ impl Recruit {
             }
             (base, version, bonuses)
         } else {
-            (raw, raw[2], [0.; 4])
+            (raw, version, [0.; 4])
         };
         let (raw, version, reserve_layout) = if version == 26 {
             let (base, trailer) = raw.split_at(raw.len().checked_sub(10)?);
@@ -1588,6 +1609,9 @@ impl Recruit {
         if formation.is_some() && (owner.is_none() || order != Order::Follow) {
             return None;
         }
+        if hold_formation && (owner.is_none() || order != Order::HoldHere) {
+            return None;
+        }
         if target_order.is_some_and(|target| owner.is_none() || target.order() != order) {
             return None;
         }
@@ -1778,6 +1802,7 @@ impl Recruit {
             noble,
             route,
             formation,
+            hold_formation,
             formation_index,
             target_order,
             remembered_mount,
@@ -1921,6 +1946,23 @@ mod tests {
             Recruit::decode(&restored.encode()).unwrap().formation_index,
             Some(7)
         );
+    }
+
+    #[test]
+    fn holding_a_formation_survives_reload_and_clears_on_new_orders() {
+        let mut recruit = Recruit::new(Class::Recruit, [0., 64., 0.]);
+        assert!(recruit.hire([1; 16], [0., 64., 0.]));
+        recruit.order = Order::HoldHere;
+        recruit.hold_formation = true;
+        recruit.formation_index = Some(4);
+        recruit.spawn_bonuses = [0.4, 0.4, 0.05, 0.05];
+
+        let mut loaded = Recruit::decode(&recruit.encode()).unwrap();
+        assert!(loaded.hold_formation);
+        assert_eq!(loaded.formation_index, Some(4));
+        assert_eq!(loaded.spawn_bonuses, recruit.spawn_bonuses);
+        loaded.move_to([1, 64, 0]);
+        assert!(!Recruit::decode(&loaded.encode()).unwrap().hold_formation);
     }
 
     #[test]

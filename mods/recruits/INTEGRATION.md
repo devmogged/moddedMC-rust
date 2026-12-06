@@ -224,7 +224,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   ticks; explicit accepted mount orders cancel this transient cooldown.
   Custom vehicle controllers, automatic boat transfers and the source's
   conditional boat jump (requires native jump-control access) remain absent.
-  Formation-specific hold offsets remain open.
+  `formation-hold` and `formation-hold-tight` persist each unit's post and
+  prevent melee pursuit beyond weapon reach. The same setting survives a
+  queued order for an unloaded group member. Normal movement orders clear it.
   `/recruits move` and `/recruits group <color> move` select the first
   collider or intersected fluid shape within 100 blocks of the owner's eyes.
   The first hit wins; a miss leaves orders

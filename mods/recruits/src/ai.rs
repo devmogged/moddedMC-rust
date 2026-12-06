@@ -2278,6 +2278,11 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     let ranged_attack = state.is_ranged_weapon()
         && (mounted_nomad || distance >= crate::ranged::STOP_RANGE)
         && distance * distance < crate::ranged::ABANDON_SQUARED;
+    // The source hold toggle lets lower-priority movement return to the post
+    // while keeping attacks available to an enemy already within reach.
+    if state.hold_formation && !ranged_attack && !within_melee_reach(squared) {
+        return false;
+    }
     if !combat_allowed(state, ranged_attack) || !ranged_move_attack_allowed(state, pos, distance) {
         return false;
     }

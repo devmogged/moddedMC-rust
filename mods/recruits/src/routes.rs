@@ -345,7 +345,7 @@ fn set_companion_order(member: &mut Recruit, leader: Id, epoch: u64, leader_stat
         member.target_order = Some(crate::orders::TargetOrder::Protect(leader));
     }
     member.move_target = None;
-    member.formation = None;
+    member.clear_formation();
 }
 
 fn clear_companion_order(member: &mut Recruit, at: [f64; 3]) {
@@ -354,7 +354,7 @@ fn clear_companion_order(member: &mut Recruit, at: [f64; 3]) {
         member.anchor = at;
         member.target_order = None;
         member.move_target = None;
-        member.formation = None;
+        member.clear_formation();
         if let Some(upkeep) = &mut member.upkeep {
             upkeep.finish_visit();
         }
@@ -573,7 +573,7 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
 pub(crate) fn force_supply_visit(state: &mut Recruit, target: crate::upkeep::Upkeep) {
     state.order = Order::Wander;
     state.move_target = None;
-    state.formation = None;
+    state.clear_formation();
     state.target_order = None;
     state.upkeep = Some(target);
 }
@@ -2139,7 +2139,7 @@ fn assign(
                 None => None,
             };
             state.move_target = None;
-            state.formation = None;
+            state.clear_formation();
             state.target_order = None;
             state.order = if state.route.is_some() {
                 Order::Wander

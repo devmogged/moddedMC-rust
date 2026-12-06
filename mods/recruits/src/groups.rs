@@ -181,6 +181,8 @@ pub(crate) enum ArmyOrder {
         follow: bool,
         index: Option<u16>,
         face: Option<f32>,
+        #[serde(default)]
+        hold: bool,
     },
 }
 
@@ -344,9 +346,10 @@ impl ArmyOrder {
                 anchor,
                 follow,
                 index,
+                hold,
                 ..
             } => {
-                units::set_formation_post(state, anchor, follow, index);
+                units::set_formation_post(state, anchor, follow, index, hold);
             }
             Self::Disband { .. } => return None,
             Self::Ungroup => {
@@ -1446,6 +1449,7 @@ mod tests {
             follow: true,
             index: Some(3),
             face: None,
+            hold: false,
         };
         member.queue(ArmyOrder::Shield(true));
         member.queue(formation);

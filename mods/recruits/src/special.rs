@@ -620,7 +620,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         };
                         state.anchor = mob.view().map_or(center, |v| v.position);
                         state.order = Order::Hold;
-                        state.formation = None;
+                        state.clear_formation();
                         state.target_order = None;
                         state.aggression = Aggression::Passive;
                         state.move_target = None;
