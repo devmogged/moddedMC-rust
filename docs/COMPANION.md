@@ -626,3 +626,11 @@ protocol carries registered static shape data; entity-dependent collision
 policies remain authoritative on the server.
 
 Add renderer capabilities to the configuration answer and carry the negotiated flags into play. Send versioned per-pack definitions and connection-local slot mappings. Keep the stock carrier path until a connection has accepted the relevant definitions. Kinetic rendering needs position, axis, signed RPM and a tick reference. Animated displays already use the item model ID and the server resource pack for rig delivery.
+
+### Block entity resident presentation
+
+A block entity snapshot can include a `residents` array with up to two public
+villager appearances. Each entry has namespaced `type` and `profession` IDs
+and boolean `baby` and `zombified` fields. The companion positions
+non-interactive vanilla villager models above the block and discards them
+with the rest of the projection on chunk unload, dimension change or clear.

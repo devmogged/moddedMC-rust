@@ -31,6 +31,21 @@ class BlockEntityPresentationTest {
     }
 
     @Test
+    void decodesBoundedResidentAppearance() {
+        var resident = """
+                {"type":"minecraft:plains","profession":"minecraft:librarian",
+                 "baby":true,"zombified":false}
+                """;
+        var data = VALID.replace("\"progress\":3", "\"residents\":[" + resident + "]");
+        var appearance = decode(data).residents().getFirst();
+        assertEquals("minecraft:librarian", appearance.profession().toString());
+        assertTrue(appearance.baby());
+        assertFalse(appearance.zombified());
+        assertNull(decode(VALID.replace("\"progress\":3",
+                "\"residents\":[" + resident + "," + resident + "," + resident + "]")));
+    }
+
+    @Test
     void rejectsMalformedEnvelopes() {
         assertNull(decode(VALID.replace("\"version\":1", "\"version\":2")));
         assertNull(decode(VALID.replace("\"x\":-17", "\"x\":-17.5")));

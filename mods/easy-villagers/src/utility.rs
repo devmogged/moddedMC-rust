@@ -229,26 +229,25 @@ impl Kind {
 }
 
 pub(crate) fn has_presentation(state: u32) -> bool {
-    matches!(from_state(state), Some(Kind::Trader | Kind::Farmer))
+    from_state(state).is_some()
 }
 
 pub(crate) fn presentation(state: u32, saved: &[u8]) -> Option<String> {
     let kind = from_state(state)?;
     let machine = Machine::read(kind, saved)?;
-    let occupied = machine.villagers[0].is_some();
-    match kind {
-        Kind::Trader => Some(crate::presentation_json(
-            machine.workstation.as_deref(),
-            occupied,
-            None,
-        )),
-        Kind::Farmer => Some(crate::presentation_json(
-            machine.seed.as_deref(),
-            occupied,
-            Some(machine.crop_age),
-        )),
+    let model = match kind {
+        Kind::Trader => machine.workstation.as_deref(),
+        Kind::Farmer => machine.seed.as_deref(),
         _ => None,
-    }
+    };
+    let zombified = kind == Kind::Converter
+        && (60..120 + crate::config::get().converting_time).contains(&machine.progress);
+    Some(crate::presentation_json(
+        model,
+        machine.villagers.iter().flatten().map(Vec::as_slice),
+        (kind == Kind::Farmer).then_some(machine.crop_age),
+        zombified,
+    ))
 }
 
 fn from_state(state: u32) -> Option<Kind> {
@@ -2255,7 +2254,7 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
             && let Some(saved) = machine.write(pos)
             && world.compare_entity(pos, &snapshot, &saved)
         {
-            if kind == Kind::Farmer && previous_crop != machine.crop_age {
+            if occupied || previous_crop != machine.crop_age {
                 crate::publish_station(world, pos, snapshot.state);
             }
             match kind {
@@ -2329,6 +2328,14 @@ pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapsh
     }) && let Some(saved) = machine.write(pos)
         && world.compare_entity(pos, snapshot, &saved)
     {
+        if occupied != machine.villagers.iter().any(Option::is_some)
+            || breeding_boundary(now, INTERVAL as i64)
+            || (kind == Kind::Converter
+                && crate::sound::converter_phase(previous_progress, settings.converting_time)
+                    != crate::sound::converter_phase(machine.progress, settings.converting_time))
+        {
+            crate::publish_station(world, pos, snapshot.state);
+        }
         if kind == Kind::Converter {
             for cue in crate::sound::converter_cues(
                 previous_progress,

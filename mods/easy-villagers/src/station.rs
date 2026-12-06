@@ -585,10 +585,15 @@ pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapsh
         Some(world),
     ) && let Some(bytes) = station.write(pos)
         && world.compare_entity(pos, snapshot, &bytes)
-        && station.next_restock != previous_restock
-        && let Some(workstation) = station.workstation.as_deref()
     {
-        crate::sound::work(world, pos, workstation);
+        if now.rem_euclid(20) == 0 {
+            crate::publish_station(world, pos, snapshot.state);
+        }
+        if station.next_restock != previous_restock
+            && let Some(workstation) = station.workstation.as_deref()
+        {
+            crate::sound::work(world, pos, workstation);
+        }
     }
 }
 

@@ -322,8 +322,10 @@ fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
         station::Station::read(&snapshot.nbt).map(|station| {
             presentation_json(
                 station.workstation.as_deref(),
-                !station.machine.villager.is_empty(),
+                (!station.machine.villager.is_empty())
+                    .then_some(station.machine.villager.as_slice()),
                 None,
+                false,
             )
         })
     } else {
@@ -334,11 +336,40 @@ fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
     }
 }
 
-fn presentation_json(model: Option<&str>, occupied: bool, crop_age: Option<i32>) -> String {
+fn presentation_json<'a>(
+    model: Option<&str>,
+    villagers: impl IntoIterator<Item = &'a [u8]>,
+    crop_age: Option<i32>,
+    zombified: bool,
+) -> String {
+    let residents: Vec<_> = villagers
+        .into_iter()
+        .filter_map(|saved| {
+            let nbt: HashMap<String, Value> = fastnbt::from_bytes(saved).ok()?;
+            let data = match nbt.get("VillagerData") {
+                Some(Value::Compound(data)) => Some(data),
+                _ => None,
+            };
+            let appearance_id = |key, default| {
+                data.and_then(|data| match data.get(key) {
+                    Some(Value::String(id)) if id.len() <= 128 => Some(id.as_str()),
+                    _ => None,
+                })
+                .unwrap_or(default)
+            };
+            Some(serde_json::json!({
+                "type": appearance_id("type", "minecraft:plains"),
+                "profession": appearance_id("profession", "minecraft:none"),
+                "baby": matches!(nbt.get("Age"), Some(Value::Int(age)) if *age < 0),
+                "zombified": zombified,
+            }))
+        })
+        .collect();
     serde_json::json!({
         "item_model": model,
-        "occupied": occupied,
+        "occupied": !residents.is_empty(),
         "crop_age": crop_age,
+        "residents": residents,
     })
     .to_string()
 }
@@ -642,17 +673,29 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&presentation_json(
                 Some("minecraft:wheat_seeds"),
-                true,
-                Some(3)
+                [capsule::tests::sample().as_slice()],
+                Some(3),
+                true
             ))
             .ok(),
-            Some(
-                serde_json::json!({"crop_age":3,"item_model":"minecraft:wheat_seeds","occupied":true})
-            )
+            Some(serde_json::json!({
+                "crop_age": 3,
+                "item_model": "minecraft:wheat_seeds",
+                "occupied": true,
+                "residents": [{
+                    "type": "minecraft:plains",
+                    "profession": "minecraft:librarian",
+                    "baby": true,
+                    "zombified": true,
+                }],
+            }))
         );
         assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&presentation_json(None, false, None)).ok(),
-            Some(serde_json::json!({"crop_age":null,"item_model":null,"occupied":false}))
+            serde_json::from_str::<serde_json::Value>(&presentation_json(None, [], None, false))
+                .ok(),
+            Some(
+                serde_json::json!({"crop_age":null,"item_model":null,"occupied":false,"residents":[]})
+            )
         );
     }
 

@@ -28,7 +28,10 @@
    screen selection, progress and resident UI remain open.
 5. **Companion controls and presentation.** The rebindable V pickup action
    uses the same journal as sneak-click and validates the target on the server.
-   Present station and capsule state without distributing original art.
+   The companion renders up to two resident appearances per station from
+   public age, profession and type. Converter residents switch to the native
+   zombie villager model during infection, without distributing original art.
+   Capsule item rendering and station-specific animations remain open.
 6. **Acceptance.** Run supported survival, datapack, multiplayer, restart and
    forced-crash fixtures against the integrated build. Check stock-client
    rendering, sound and controls in game.
