@@ -838,6 +838,35 @@ impl Equipment {
         unsafe { ((&raw const (*api).disable_active_shield).read())(player.raw(), ticks) }
     }
 
+    pub fn require_held_item_use_recording(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, record_held_item_use))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.record_held_item_use",
+                version: 1,
+            })
+    }
+
+    /// Trigger the consume-item criterion for a matching held stack. Set
+    /// `award_stat` when the native interaction did not already credit item use.
+    pub fn record_held_item_use(self, player: Entity<'_>, item: &str, award_stat: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, record_held_item_use))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the item identifier and player are borrowed.
+        unsafe {
+            ((&raw const (*api).record_held_item_use).read())(
+                player.raw(),
+                crate::s(item),
+                award_stat,
+            )
+        }
+    }
+
     pub fn require_spawn_equipment(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EquipmentV1, roll_spawn_equipment))

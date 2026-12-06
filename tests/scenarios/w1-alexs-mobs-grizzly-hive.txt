@@ -16,10 +16,9 @@ await 15 Successfully filled|No blocks were filled
 cmd setblock 1030 186 1030 minecraft:beehive[facing=north,honey_level=3]
 cmd data merge block 1030 186 1030 {bees:[{entity_data:{id:"minecraft:bee",Health:10f},ticks_in_hive:0,min_ticks_in_hive:2400}]}
 await-cmd 8 following block data: .*minecraft:bee && data get block 1030 186 1030 bees
-cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_grizzly_bear
-bot hotbar 0
-wait 1
-bot use 1029 184 1030 up
+cmd alexsmobs grizzly_bear 1029 185 1030
+await 10 Grizzly Bear spawned:
+await-cmd 5 ^Test passed && execute if entity @e[x=1029,y=185,z=1030,distance=..6,nbt={data:{moddedmc:{mob:"alexsmobs:grizzly_bear"}}}]
 await-cmd 30 ^Test passed && execute if block 1030 186 1030 minecraft:beehive[facing=north,honey_level=0]
 await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,x=1030,y=186,z=1030,distance=..4,nbt={Item:{id:"minecraft:honeycomb"}}]
 await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:bee,x=1030,y=186,z=1030,distance=..16]

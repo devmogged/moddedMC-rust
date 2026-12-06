@@ -204,14 +204,22 @@ fn compare_block_entity_fields(
     snapshot: &content::EntitySnapshot,
     fields: &impl serde::Serialize,
 ) -> bool {
+    block_entity_with_fields(snapshot, fields)
+        .is_some_and(|bytes| world.compare_entity(pos, snapshot, &bytes))
+}
+
+fn block_entity_with_fields(
+    snapshot: &content::EntitySnapshot,
+    fields: &impl serde::Serialize,
+) -> Option<Vec<u8>> {
     let (Ok(mut current), Ok(fastnbt::Value::Compound(fields))) = (
         fastnbt::from_bytes::<MobNbt>(&snapshot.nbt),
         fastnbt::to_value(fields),
     ) else {
-        return false;
+        return None;
     };
     current.extend(fields);
-    fastnbt::to_bytes(&current).is_ok_and(|bytes| world.compare_entity(pos, snapshot, &bytes))
+    fastnbt::to_bytes(&current).ok()
 }
 
 fn allow_hurt(_: World<'_>, mob: Entity<'_>, damage: &str, _: f32) -> bool {

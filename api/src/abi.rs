@@ -9843,6 +9843,8 @@ pub struct EquipmentV1 {
     pub on_blocking_hit_with_damage: unsafe extern "C" fn(Reg, Str, BlockingHitWithDamageFn) -> i32,
     /// End a player's active shield use and start its native cooldown.
     pub disable_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Trigger the held item's consume criterion and optionally award its native use stat.
+    pub record_held_item_use: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
 }
 
 /// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
@@ -9965,7 +9967,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, regional_difficulty), 232);
         assert_eq!(offset_of!(EquipmentV1, on_blocking_hit_with_damage), 240);
         assert_eq!(offset_of!(EquipmentV1, disable_active_shield), 248);
-        assert_eq!(size_of::<EquipmentV1>(), 256);
+        assert_eq!(offset_of!(EquipmentV1, record_held_item_use), 256);
+        assert_eq!(size_of::<EquipmentV1>(), 264);
         assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);

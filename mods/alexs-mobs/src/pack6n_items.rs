@@ -143,6 +143,9 @@ fn dictionary_defaults() -> Result<Vec<u8>, RegistrationError> {
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     player_transactions::require_durable_overflow_give().map_err(missing)?;
+    moddedmc_api::equipment::require()
+        .and_then(|equipment| equipment.require_held_item_use_recording())
+        .map_err(missing)?;
     let gift = saved_data::require()
         .map_err(missing)?
         .register(reg, "dictionary_recipients")?;
@@ -259,7 +262,12 @@ fn entry(player: &Player<'_>, name: &str, target: Option<Entity<'_>>) {
 }
 
 pub(super) fn use_item(click: &mut UseItem<'_>) -> UseResult {
-    if let Some(player) = click.player.and_then(Entity::as_player) {
+    if let Some(entity) = click.player
+        && let Some(player) = entity.as_player()
+    {
+        if let Ok(equipment) = moddedmc_api::equipment::require() {
+            equipment.record_held_item_use(entity, DICTIONARY, false);
+        }
         index(&player, 0);
         UseResult::Consume
     } else {
@@ -278,13 +286,15 @@ fn use_living(click: &mut UseMob<'_>) -> UseResult {
     {
         return UseResult::Pass;
     }
-    let (Some(player), Some(target), Ok(mobs)) = (
-        click.player.and_then(Entity::as_player),
-        click.mob,
-        mobs::require(),
-    ) else {
+    let (Some(entity), Some(target), Ok(mobs)) = (click.player, click.mob, mobs::require()) else {
         return UseResult::Consume;
     };
+    let Some(player) = entity.as_player() else {
+        return UseResult::Consume;
+    };
+    if let Ok(equipment) = moddedmc_api::equipment::require() {
+        equipment.record_held_item_use(entity, DICTIONARY, true);
+    }
     if let Some(name) = mobs
         .kind(target)
         .and_then(|id| id.strip_prefix("alexsmobs:"))

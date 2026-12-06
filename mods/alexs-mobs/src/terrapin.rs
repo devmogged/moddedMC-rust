@@ -6,7 +6,10 @@ use moddedmc_api::{
     content::{self, Block, BlockMaterial, NativeBlockDrop, NativeBlockLootResult, World},
     effects,
     entities::{self, Entity},
-    interaction::{self, BlockItemPlaced, InteractionExtension, UseMob, UseOnBlock, UseResult},
+    interaction::{
+        self, BlockItemPlaced, BlockUseResult, InteractionExtension, UseBlock, UseMob, UseOnBlock,
+        UseResult,
+    },
     items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -158,6 +161,74 @@ fn egg_placed(placed: &mut BlockItemPlaced<'_>) {
     {
         super::compare_block_entity_fields(placed.world, placed.position, &snapshot, &parents);
     }
+}
+
+pub(super) fn stack_eggs(click: &mut UseBlock<'_>, description: &str) -> Option<BlockUseResult> {
+    let (count, hatch) = egg_props(description)?;
+    if count == 4 || !click.with_item {
+        return None;
+    }
+    let held = click.stack.read()?;
+    let mut item: super::MobNbt = fastnbt::from_bytes(&held).ok()?;
+    if !matches!(item.get("id"), Some(Value::String(id)) if id == EGG) {
+        return None;
+    }
+    Some(
+        if add_egg(click, count, hatch, &held, &mut item).is_some() {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Fail
+        },
+    )
+}
+
+fn add_egg(
+    click: &mut UseBlock<'_>,
+    count: u32,
+    hatch: u32,
+    held: &[u8],
+    item: &mut super::MobNbt,
+) -> Option<()> {
+    let snapshot = click.world.entity_snapshot(click.position)?;
+    if snapshot.state != click.state {
+        return None;
+    }
+    let updated = if let Some(parents) = carried_parents(item) {
+        super::block_entity_with_fields(&snapshot, &parents)?
+    } else {
+        snapshot.nbt.clone()
+    };
+    let state = content::require()
+        .ok()?
+        .state(&format!("{EGG}[eggs={},hatch={hatch}]", count + 1))?;
+    let committed = if click.creative {
+        click
+            .world
+            .compare_replace_entity(click.position, &snapshot, state, Some(&updated))
+    } else {
+        let held_count = click.stack.count();
+        let remainder = if held_count > 1 {
+            item.insert(
+                "count".into(),
+                Value::Int(i32::try_from(held_count).ok()? - 1),
+            );
+            fastnbt::to_bytes(item).ok()?
+        } else if held_count == 1 {
+            Vec::new()
+        } else {
+            return None;
+        };
+        click.compare_hand_block_state(held, &remainder, &snapshot, state, &updated)
+    };
+    if !committed {
+        return None;
+    }
+    let at = center(click.position);
+    click
+        .world
+        .emit_game_event("minecraft:block_place", at, click.player.map(Entity::id));
+    sound(click.world, at, "minecraft:block.metal.place", 1., 0.8);
+    Some(())
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -1159,6 +1230,7 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_native_block_loot()?;
     interaction::require()?.require_extension(InteractionExtension::BlockItemPlaced)?;
+    interaction::require()?.require_extension(InteractionExtension::HandBlockStateTransaction)?;
     mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
