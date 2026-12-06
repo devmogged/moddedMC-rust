@@ -895,6 +895,7 @@ mod registration_tests {
             loot_weighted_entries: Vec::new(),
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
+            brewing: crate::brewing::Registration::default(),
             trade_compost: crate::trade_compost::Registration::default(),
             enchantment_support: Vec::new(),
         };

@@ -2219,13 +2219,15 @@ pub fn staged_mob(staged: &[Registration], kind: &str) -> bool {
     staged.iter().any(|mob| mob.id == kind)
 }
 
-pub fn egg_target(kind: &str) -> Option<pumpkin_core::item::items::spawn_egg::CustomEggTarget> {
+pub fn target_carrier(kind: &str) -> Option<(&'static str, &'static EntityType)> {
     let types = types();
     let entry = types.get(kind)?;
-    Some(pumpkin_core::item::items::spawn_egg::CustomEggTarget {
-        kind: entry.id,
-        carrier: entry.carrier,
-    })
+    Some((entry.id, entry.carrier))
+}
+
+pub fn egg_target(kind: &str) -> Option<pumpkin_core::item::items::spawn_egg::CustomEggTarget> {
+    let (kind, carrier) = target_carrier(kind)?;
+    Some(pumpkin_core::item::items::spawn_egg::CustomEggTarget { kind, carrier })
 }
 
 fn vanilla(name: &str) -> Option<&'static EntityType> {

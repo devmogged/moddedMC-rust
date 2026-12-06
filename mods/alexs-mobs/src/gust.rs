@@ -219,6 +219,9 @@ fn event(event: Event<'_>) -> bool {
             if v.get("sand_shot_owner").is_some() {
                 return super::guster::shot_event(event, &data);
             }
+            if v.get("dispensed_egg").is_some() {
+                return super::dispenser::egg_event(event, &data);
+            }
             if v.get("tossed_item_owner").is_some() {
                 return super::pack3_capuchin_combat::shot_event(event, &data);
             }

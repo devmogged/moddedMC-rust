@@ -347,21 +347,14 @@ fn food_defaults() -> super::MobNbt {
         ("nutrition".into(), Value::Int(3)),
         ("saturation".into(), Value::Float(2.4)),
     ]));
-    let poison = Value::Compound(super::MobNbt::from([
-        ("id".into(), Value::String("minecraft:poison".into())),
-        ("duration".into(), Value::Int(120)),
-        ("amplifier".into(), Value::Int(0)),
-    ]));
-    let apply = Value::Compound(super::MobNbt::from([
-        ("type".into(), Value::String("apply_effects".into())),
-        ("probability".into(), Value::Float(1.)),
-        ("effects".into(), Value::List(vec![poison])),
-    ]));
     let consumable = Value::Compound(super::MobNbt::from([
         ("consume_seconds".into(), Value::Float(1.6)),
         ("animation".into(), Value::String("eat".into())),
         ("has_consume_particles".into(), Value::Byte(1)),
-        ("on_consume_effects".into(), Value::List(vec![apply])),
+        (
+            "on_consume_effects".into(),
+            super::pack6_food::on_consume_effect("minecraft:poison", 120, 1.),
+        ),
     ]));
     super::MobNbt::from([
         ("id".into(), Value::String("minecraft:paper".into())),
@@ -489,6 +482,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blobfish_poison_has_all_native_codec_fields() {
+        use fastnbt::Value;
+        let Value::Compound(components) = &food_defaults()["components"] else {
+            panic!("components")
+        };
+        let Value::Compound(consumable) = &components["minecraft:consumable"] else {
+            panic!("consumable")
+        };
+        crate::pack6_food::assert_consume_effect(consumable, "minecraft:poison", 120, 1.);
+    }
 
     #[test]
     fn bottom_swim_keeps_last_sample_after_ten_retries() {
