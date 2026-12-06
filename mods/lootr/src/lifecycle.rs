@@ -502,6 +502,13 @@ mod tests {
     #[test]
     fn break_modes_match_release_for_protected_and_ordinary_blocks() {
         assert_eq!(Config::default().break_mode, BreakMode::Default);
+        assert!(!Config::default().enable_fake_player_break);
+        assert!(
+            Config::parse("enable_fake_player_break=true")
+                .unwrap()
+                .enable_fake_player_break
+        );
+        assert!(Config::parse("enable_fake_player_break=yes").is_none());
         for (name, mode, allowed) in [
             ("default", BreakMode::Default, [false, true, false, true]),
             ("always", BreakMode::Always, [true, true, true, true]),

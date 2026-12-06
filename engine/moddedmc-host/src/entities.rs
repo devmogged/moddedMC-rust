@@ -3359,6 +3359,8 @@ mod tests {
             let shield =
                 pumpkin_data::item_stack::ItemStack::new(1, &pumpkin_data::item::Item::SHIELD);
             let duration = shield.get_max_use_time();
+            // SAFETY: raw points to the live player created above.
+            assert!(unsafe { is_simulated_player(raw) });
             // SAFETY: the player handle is live throughout the test.
             assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
             player
