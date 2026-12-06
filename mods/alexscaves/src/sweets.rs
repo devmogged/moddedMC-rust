@@ -174,6 +174,9 @@ fn sugar_rush_chance(path: &str) -> Option<f32> {
     }
     match path {
         "vanilla_ice_cream" | "chocolate_ice_cream" | "sweetberry_ice_cream" => Some(0.03),
+        "sundae" => Some(0.2),
+        "hot_chocolate_bottle" | "cake_layer" => Some(0.02),
+        "sundrop" => Some(0.05),
         "block_of_frosting"
         | "block_of_vanilla_frosting"
         | "block_of_chocolate_frosting"
@@ -195,7 +198,18 @@ fn sugar_rush_chance(path: &str) -> Option<f32> {
         | "wafer_cookie_slab"
         | "wafer_cookie_wall"
         | "dough_block"
-        | "lollipop_bunch" => Some(0.01),
+        | "lollipop_bunch"
+        | "purple_soda_bottle"
+        | "sprinkles"
+        | "candy_cane"
+        | "sharpened_candy_cane"
+        | "candy_cane_pole"
+        | "stripped_candy_cane_pole"
+        | "gummy_ring_red"
+        | "gummy_ring_green"
+        | "gummy_ring_yellow"
+        | "gummy_ring_blue"
+        | "gummy_ring_pink" => Some(0.01),
         _ => None,
     }
 }
@@ -210,7 +224,12 @@ fn use_stage(context: &mut ItemUse<'_, ItemUseStagePhase>, _: u16) -> ItemUseRes
         && let Some(roll) = context.world.random_int(FLOAT_RANDOM_RANGE)
         && roll as f32 / (FLOAT_RANDOM_RANGE as f32) < chance
     {
-        player.add_effect(SUGAR_RUSH, SUGAR_RUSH_TICKS, 0, false, true);
+        let ticks = if context.item == "alexscaves:sundae" {
+            2 * SUGAR_RUSH_TICKS
+        } else {
+            SUGAR_RUSH_TICKS
+        };
+        player.add_effect(SUGAR_RUSH, ticks, 0, false, true);
     }
     ItemUseResult::Pass
 }

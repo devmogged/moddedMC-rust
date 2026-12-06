@@ -1,0 +1,31 @@
+# Smelt the redstone ore and place a stack of moth balls before a restart.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:guanostone_redstone_ore
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1025 105 1023 minecraft:blast_furnace
+cmd item replace block 1025 105 1023 container.0 with alexscaves:guanostone_redstone_ore
+cmd item replace block 1025 105 1023 container.1 with minecraft:coal
+botstart miner
+await 30 \[bot\] joined as miner
+bot physics manual
+cmd tp miner 1024.5 105 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival miner
+cmd item replace entity miner hotbar.0 with alexscaves:moth_ball 2
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:moth_ball[balls=1]
+bot use 1024 105 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:moth_ball[balls=2]
+await-cmd 15 following block data: "minecraft:redstone" && data get block 1025 105 1023 Items[{Slot:2b}].id
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:moth_ball[balls=2,waterlogged=false]
+reject (?i)panicked|failed to load loot table|failed to register
+stop

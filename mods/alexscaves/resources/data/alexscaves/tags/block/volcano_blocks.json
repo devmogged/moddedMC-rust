@@ -1,4 +1,9 @@
 {
   "replace": false,
-  "values": ["alexscaves:flood_basalt"]
+  "values": [
+    "alexscaves:flood_basalt",
+    "alexscaves:primal_magma",
+    "alexscaves:fissure_primal_magma",
+    "alexscaves:volcanic_core"
+  ]
 }

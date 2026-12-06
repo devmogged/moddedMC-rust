@@ -1,12 +1,22 @@
 mod attached_plants;
 mod bone;
 mod candy_decor;
+mod candy_shapes;
 mod catalog;
+mod cave_armor;
+mod cave_clusters;
 mod cave_deposits;
+mod cave_eggs;
+mod cave_fluids;
+mod cave_foods;
+mod cave_gear;
 mod cave_supplies;
+mod cave_tubes;
+mod cave_vines;
 mod discovery;
 mod discs;
 mod face_decor;
+mod formations;
 mod galena;
 mod heart;
 mod magnet;
@@ -81,6 +91,7 @@ impl Mod for AlexsCaves {
         content.require_extension(WorldExtension::SupportFaces)?;
         moddedmc_api::tags::require()?;
         let _ = FLUIDS.set(fluid_world::require()?);
+        fluid_world::require_native()?;
 
         let _ = CONTENT.set(content);
         let physics = block_physics::require()?;
@@ -102,22 +113,32 @@ impl Mod for AlexsCaves {
         let light = *LIGHT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         galena::register(content, physics, registry)?;
-        ores::register(content, physics, registry)?;
+        ores::register(content, physics, light, registry)?;
         catalog::register(content, physics, light, items, registry)?;
         candy_decor::register(content, physics, registry)?;
+        candy_shapes::register(content, physics, light, registry)?;
+        cave_clusters::register(content, physics, registry)?;
         cave_deposits::register(content, physics, registry)?;
+        cave_eggs::register(content, physics, registry)?;
         face_decor::register(content, physics, registry)?;
+        formations::register(content, physics, light, registry)?;
         toxic_materials::register(content, physics, light, registry)?;
         wood_fixtures::register(content, physics, registry)?;
         paintings::register(content, physics, registry)?;
         attached_plants::register(content, physics, registry)?;
         bone::register(content, physics, registry)?;
         plants::register(content, physics, registry)?;
+        cave_vines::register(content, physics, light, registry)?;
+        cave_tubes::register(content, physics, registry)?;
         primordial_plants::register(content, physics, registry)?;
         primordial_flora::register(content, physics, registry)?;
         discs::register(registry)?;
         static_materials::register(items, registry)?;
         cave_supplies::register(registry)?;
+        cave_armor::register(registry)?;
+        cave_foods::register(registry)?;
+        cave_gear::register(registry)?;
+        cave_fluids::register(light, items, registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
@@ -174,9 +195,15 @@ fn place(placement: Placement<'_>) -> Option<u32> {
 fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
     magnetic_light::select(&placement)
         .or_else(|| candy_decor::select(&placement))
+        .or_else(|| candy_shapes::select(&placement))
         .or_else(|| plants::select(&placement))
+        .or_else(|| cave_clusters::select(&placement))
+        .or_else(|| cave_eggs::select(&placement))
+        .or_else(|| cave_vines::select(&placement))
+        .or_else(|| cave_tubes::select(&placement))
         .or_else(|| cave_deposits::select(&placement))
         .or_else(|| face_decor::select(&placement))
+        .or_else(|| formations::select(&placement))
         .or_else(|| attached_plants::select(&placement))
         .or_else(|| primordial_flora::select(&placement))
         .or_else(|| bone::select(&placement))
@@ -185,6 +212,8 @@ fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
 
 fn can_replace(placement: content::placement::Context<'_>) -> bool {
     cave_deposits::can_replace(&placement)
+        || cave_clusters::can_replace(&placement)
+        || cave_eggs::can_replace(&placement)
 }
 
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
@@ -192,6 +221,10 @@ fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
         .or_else(|| face_decor::survives(world, pos, state))
         .or_else(|| primordial_plants::survives(world, pos, state))
         .or_else(|| primordial_flora::survives(world, pos, state))
+        .or_else(|| cave_clusters::survives(world, pos, state))
+        .or_else(|| cave_vines::survives(world, pos, state))
+        .or_else(|| cave_tubes::survives(world, pos, state))
+        .or_else(|| candy_shapes::survives(world, pos, state))
         .or_else(|| plants::survives(world, pos, state))
         .or_else(|| attached_plants::survives(world, pos, state))
         .unwrap_or_else(|| spire::can_survive(world, pos, state))
@@ -201,6 +234,10 @@ fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
     heart::update_shape(&update);
     neodymium::update(&update)
         .or_else(|| candy_decor::update_shape(&update))
+        .or_else(|| cave_clusters::update_shape(&update))
+        .or_else(|| cave_vines::update_shape(&update))
+        .or_else(|| cave_tubes::update_shape(&update))
+        .or_else(|| candy_shapes::update_shape(&update))
         .or_else(|| face_decor::update_shape(&update))
         .or_else(|| magnetic_light::update(&update))
         .or_else(|| spire::update_shape(&update))
