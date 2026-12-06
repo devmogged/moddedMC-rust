@@ -1,0 +1,57 @@
+# Rebound capture action, resident model screenshot, and native station trade.
+seed 195
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd setblock 0 150 0 easy_villagers:trader
+client join
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":13}
+client wait_chunks
+cmd summon minecraft:villager 1.5 150 1.5 {UUID:[I;195,1,2,3],Tags:["ev_client_trader"],NoAI:1b,VillagerData:{type:"minecraft:desert",profession:"minecraft:librarian",level:2},Xp:10,Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:4},sell:{id:"minecraft:bread",count:3},uses:0,maxUses:12,xp:5,rewardExp:0b}]}}
+client wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client bind_key {"mapping":"key.easy_villagers.pick_up","key":"key.keyboard.k","expected":"key.keyboard.v"}
+client look_at {"pos":[1.5,151.3,1.5]}
+client key_press {"mapping":"key.easy_villagers.pick_up","ticks":1}
+client wait_ticks {"ticks":10}
+cmd clear TestClient easy_villagers:villager 0
+expect Found 1 matching item
+client screenshot {"name":"villager-capsule"}
+client look_at {"pos":[0.5,150.5,0.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+cmd clear TestClient easy_villagers:villager 0
+expect No items were found
+client screenshot {"name":"resident-installed","pos":[0.5,151.25,0.5]}
+cmd item replace entity TestClient hotbar.0 with minecraft:book
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald 7
+client look_at {"pos":[0.5,150.5,0.5]}
+client use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+client screenshot {"name":"station-merchant"}
+client screen_click {"dx":-110,"dy":-54}
+client assert_result {"pointer":"/handled","equals":true}
+client slot_click {"slot":2,"button":0}
+client wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:emerald 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:bread 0
+expect Found 3 matching item
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true}
+cmd clear TestClient minecraft:emerald 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:bread 0
+expect Found 3 matching item
+client assert_no_render_errors
+stop

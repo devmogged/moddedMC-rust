@@ -50,7 +50,9 @@
    The hopper minecart fixture does the same for a saved entity inventory.
    The Auto Trader menu fixture checks both directions, locked quotes and
    live refresh after a dropper feed.
-   Check the companion's rendering, sound and controls in game.
+   The client merchant fixture exercises rebound pickup, the native station
+   screen and payment conservation across restart. Inspect its capsule and
+   resident captures. Check the other animations and sound in game.
 
 
 Station audio acceptance (1.1.49): with Blocks volume enabled, listen for
@@ -245,31 +247,25 @@ persisted contents and their one-shot withdrawal after restart.
   Trader has no resource handler; Farmer and Iron Farm reject inbound items;
   Breeder accepts only food from automation; Inventory Viewer exposes its
   eight inventory slots, excluding armor and villager installation.
-  Crash-durable transfers between hopper and custom block inventories still
-  require a generic cross-chunk transaction journal.
-- **Merchant UI:** A custom merchant menu needs generic host capabilities.
-  Native offer generation and career advancement use the saved-merchant
-  interface. Demand pricing, positive universal
-  reputation, manual-player trading gossip, career-level XP thresholds and
-  timed restock of existing offers are now handled by the mod.
-  Current Trader provides a stock-client clock/empty-hand trading workflow;
-  its output and merchant XP persist transactionally. The Auto Trader is
-  already functional with source-specific price behavior. Manual trades query
-  the acting player's Hero of the Village effect through the effects interface
-  and combine its amplifier-based discount with the reputation price.
-  The optional server JSON now exposes the source universal reputation switch
-  and machine timers; client controls and audio still need separate work.
-- **Inventory Viewer durability:** Live edits use managed menu transactions
-  and incarnation-aware block-entity CAS. Cross-file crash recovery for player,
-  cursor and block entity is still a separate durable-transfer dependency.
-  The coordinator must run the updated live viewer scenario.
+  Native hoppers, feeding droppers and hopper minecarts commit their slot
+  and the station's matching record through the shared journal.
+- **Merchant UI:** The native merchant screen settles the displayed offer
+  against the player's inventory and the saved villager. Native offer
+  generation and career advancement use the saved-merchant interface.
+  The Auto Trader's managed inventory shows its selected automatic price
+  and has previous and next controls. Manual trades combine the current
+  Hero of the Village discount with the reputation price.
+- **Inventory Viewer durability:** The managed menu commits the exact player,
+  cursor and block entity together. The viewer lifecycle and crash scenarios
+  still need integrated runs.
 - **Datapack loot/harvest:** Farmer uses the live villager-plantable-seeds
   tag, native crop age states and block loot; Iron Farm rolls the native
   golem loot table with a synthetic lava-death context. These operations
   are already wired in `utility.rs`; live datapack verification remains.
 - **Game UX:** Source displays animated models and dedicated menu screens.
-  Stock clients see barrel models plus action-bar feedback and use native
-  right-clicks to deposit/extract. No embedded original textures are shipped.
+  The companion projects native models for station residents and crops,
+  and uses Minecraft merchant and inventory screens. The original screen
+  art and station-specific animations remain open.
 
 Do not report exact Java-mod parity or runtime verification until the new
 source passes targeted Cargo and the corresponding survival scenarios. Avoid

@@ -3,8 +3,8 @@
 Pinned source behavior: **Easy Villagers 1.1.49+26.3** on Minecraft Java
 **26.3** (upstream commit `f96d9ad`, Modrinth version `OrdSOsKe`). This is an independent implementation and includes no upstream
 copyrighted art or Java source. The eight station blocks use stock Minecraft
-barrel models, and the captured-villager item uses a stock paper carrier so
-unmodified Java clients can connect.
+barrel models with companion-rendered residents. The captured-villager item
+uses a paper carrier and renders as a miniature villager in the companion.
 
 ## Survival controls
 
@@ -175,11 +175,10 @@ relationship APIs; the host also rejects these for vanilla villagers.
 Preserving the original UUID and using one block state per station are
 deliberate safety and stock-client compatibility deviations from the Java
 mod. Exact GUI and rendering remain pending.
-UUID lookup covers loaded entities,
-not an offline world-wide persistent UUID ledger. Captured-villager inventory
-transfers, player and dispenser capsule release, and native hopper and
-dropper moves use
-the host's durable transaction journal. Their integrated forced-crash
+Capsule release checks for duplicate UUIDs in loaded and saved entity records.
+Captured-villager inventory transfers, player and dispenser capsule release,
+and native hopper, dropper and hopper minecart moves use the host's durable
+transaction journal. Their integrated forced-crash
 scenarios still need to run.
 
 Unit tests cover serialization, malformed identities, passenger/mount refusal,
