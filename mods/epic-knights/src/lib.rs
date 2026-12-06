@@ -909,6 +909,7 @@ fn armor_color(path: &str) -> Option<i32> {
 
 fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
     pavise::tick(world, events);
+    combat::expire_lance_clicks(world);
     let Some(entities) = ENTITIES.get() else {
         return;
     };

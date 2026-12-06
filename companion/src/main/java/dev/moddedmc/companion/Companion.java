@@ -82,6 +82,8 @@ public final class Companion implements ClientModInitializer {
         }
         EntityChatter.register();
         CameraImpulse.register();
+        BoatAcceleration.register();
+        dev.moddedmc.companion.rig.MountedView.register();
         EntityTeleport.register();
         CustomParticles.register();
         ScreenShake.register();
@@ -93,7 +95,7 @@ public final class Companion implements ClientModInitializer {
         BlockTooltips.register();
         NativeMapCanvas.register();
         dev.moddedmc.companion.rig.DragonCamera.register();
-        dev.moddedmc.companion.rig.ShipCamera.register();
+        dev.moddedmc.companion.rig.MountedCamera.register();
         ArmorCatalog.register();
         SoundVolumes.register();
         GlidingIndicator.register();

@@ -109,6 +109,27 @@ When hashed delivery is unavailable (for example, the pack exceeds the manifest 
 
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
+## Vanilla boat acceleration (version 1)
+
+The play channel `moddedmc:boat_acceleration` sends 25 bytes. It carries the
+u8 version (1), the i32 boat entity ID, its 16-byte UUID, and an f32 factor
+between 0.05 and 1, in network byte order. The local player must be the boat's
+controller. The companion scales the forward, reverse and turn-in-place paddle
+acceleration constants. Steering and the vanilla movement packet are unchanged.
+A lease expires after 16 client ticks, on dismount or on disconnect.
+
+## Held mounted view (version 1)
+
+Play messages on `moddedmc:mounted_view` carry a u8 version (1), i32 vehicle
+entity ID, UUID, three f32 mount-local offsets, f32 relative yaw, f32 pitch,
+f32 distance along the look vector, and a u8 length followed by a namespaced
+player-action ID. Numeric fields are big-endian and the ID is at most 128 ASCII
+bytes. The offset components are bounded by ?32 blocks, yaw by ?180 degrees,
+pitch by ?90 degrees and distance by ?8 blocks. The companion interpolates the
+mount transform, clips the short camera displacement at visual block shapes,
+and applies the view only while the declared binding is held and both vehicle
+identifiers still match. The lease expires after 12 client ticks.
+
 ## Private meshes (versions 1 and 2)
 
 The play channel `moddedmc:private_mesh` carries a viewer-only presentation
@@ -324,6 +345,19 @@ An optional `rider_seats` array describes passenger seats in passenger-list orde
 A seat can also declare `rider_transform` with `x`, `y`, `z` in bone-local blocks and `yaw` in degrees. This transform attaches the rendered rider to the full animated bone rotation and applies the mount body yaw plus the configured yaw correction. Client tick positioning still uses the rig locator in model pixels. Fixed displays evaluate the seat at the requested render time before camera alignment or rider extraction, including when the display is off screen.
 
 A body display can set `moddedmc:rig_sneak_action` to a registered companion key ID. While that display belongs to the local player's vehicle and the player is its first passenger, the companion combines sneak with that key binding and clears sneak in the vanilla input packet. Saint's Dragons sets this field during dry flight on species that require landing before dismount.
+
+A tracked item display can publish a third-person mount camera. In its synchronized
+item custom data, `moddedmc:rig_mount` is the vehicle's network entity ID and
+`moddedmc:mounted_camera` is a compound with `version` (1), `mount_uuid` (32
+lowercase hexadecimal digits), `driver` (the rider's network ID, or -1), and
+finite `min_zoom`, `initial_zoom` and `max_zoom` (ordered, from 1 to 32).
+The companion checks both vehicle identifiers against the local rider's current
+mount. The camera centers horizontally on that mount in third person and
+scales the vanilla, collision-clipped distance by `max(0.25, zoom - 4)`.
+Entering the driver's seat can switch first person to third-person back.
+Leaving the seat restores the previous view if it is still third-person back.
+The scroll wheel changes zoom within the supplied bounds while mounted in
+third person. A new mount starts at its supplied initial zoom.
 
 An optional `report_bone` names an animated bone whose world position is sent by the local first rider at most once per client tick. The negotiated player-actions channel uses version 1, opcode 6, signed big-endian entity ID, one-byte ASCII name length (1–64), name, then three big-endian doubles. The server validates the reporting player, tracked carrier, rate, coordinates and freshness before exposing the position to mods; the mod supplies the fallback and any tighter bounds. Reports do not move entities by themselves.
 

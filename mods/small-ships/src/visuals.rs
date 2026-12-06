@@ -72,28 +72,40 @@ impl Appearance {
         } else {
             ("hull", self.cargo, WOODS[self.wood].to_owned())
         };
-        let data = HashMap::from([
+        let mut data = HashMap::from([
             (
                 "moddedmc:rig_clip".to_owned(),
                 Value::String(format!("animation.smallships.stage_{stage}")),
             ),
             ("moddedmc:rig_texture".to_owned(), Value::String(texture)),
             ("moddedmc:rig_mount".to_owned(), Value::Int(self.mount.id)),
-            (
-                "smallships:mount_uuid".to_owned(),
-                Value::String(
-                    self.mount
-                        .uuid
-                        .iter()
-                        .map(|byte| format!("{byte:02x}"))
-                        .collect(),
-                ),
-            ),
-            (
-                "smallships:helm".to_owned(),
-                Value::Int(self.mount.helm.unwrap_or(-1)),
-            ),
         ]);
+        if !sail {
+            let uuid: String = self
+                .mount
+                .uuid
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            let driver = self.mount.helm.unwrap_or(-1);
+            // Retain the legacy fields for previous companion releases.
+            data.insert(
+                "smallships:mount_uuid".to_owned(),
+                Value::String(uuid.clone()),
+            );
+            data.insert("smallships:helm".to_owned(), Value::Int(driver));
+            data.insert(
+                "moddedmc:mounted_camera".to_owned(),
+                Value::Compound(HashMap::from([
+                    ("version".to_owned(), Value::Int(1)),
+                    ("mount_uuid".to_owned(), Value::String(uuid)),
+                    ("driver".to_owned(), Value::Int(driver)),
+                    ("min_zoom".to_owned(), Value::Float(5.)),
+                    ("initial_zoom".to_owned(), Value::Float(6.)),
+                    ("max_zoom".to_owned(), Value::Float(20.)),
+                ])),
+            );
+        }
         fastnbt::to_bytes(&HashMap::from([
             (
                 "id",
@@ -299,11 +311,21 @@ mod tests {
             Value::String("animation.smallships.stage_3".into())
         );
         assert_eq!(data["moddedmc:rig_mount"], Value::Int(42));
-        assert_eq!(data["smallships:helm"], Value::Int(17));
-        assert_eq!(
-            data["smallships:mount_uuid"],
-            Value::String("12".repeat(16))
-        );
+        assert!(!data.contains_key("moddedmc:mounted_camera"));
+        let stack: HashMap<String, Value> = fastnbt::from_bytes(&appearance.stack(false)).unwrap();
+        let Value::Compound(components) = &stack["components"] else {
+            panic!("missing components")
+        };
+        let Value::Compound(data) = &components["minecraft:custom_data"] else {
+            panic!("missing rig data")
+        };
+        let Value::Compound(camera) = &data["moddedmc:mounted_camera"] else {
+            panic!("missing camera profile")
+        };
+        assert_eq!(camera["version"], Value::Int(1));
+        assert_eq!(camera["driver"], Value::Int(17));
+        assert_eq!(camera["mount_uuid"], Value::String("12".repeat(16)));
+        assert_eq!(camera["initial_zoom"], Value::Float(6.));
         // Sailable.java:104-110 and SailDamage.java:82-86.
         ship.sail_color = 14;
         ship.sail_health = Some(25.);

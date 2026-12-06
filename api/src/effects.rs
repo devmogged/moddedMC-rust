@@ -552,6 +552,33 @@ impl Effects {
     }
 
     /// Require native block explosions with an explicit damage type.
+    /// Publish a short viewer-only camera pose for the player's current mount.
+    pub fn mounted_view(self, player: Entity<'_>, action: &str, pose: abi::MountedView) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, mounted_view)) else {
+            return false;
+        };
+        // SAFETY: the checked table contains the extension; all arguments are borrowed.
+        unsafe { ((&raw const (*api).mounted_view).read())(player.raw(), action.into(), &pose) }
+    }
+
+    pub fn require_boat_acceleration(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, boat_acceleration))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.boat_acceleration",
+                version: 1,
+            })
+    }
+
+    pub fn boat_acceleration(self, player: Entity<'_>, factor: f32) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, boat_acceleration)) else {
+            return false;
+        };
+        // SAFETY: the checked table contains the extension; the entity is borrowed.
+        unsafe { ((&raw const (*api).boat_acceleration).read())(player.raw(), factor) }
+    }
+
     pub fn require_block_explosion(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, block_explosion))

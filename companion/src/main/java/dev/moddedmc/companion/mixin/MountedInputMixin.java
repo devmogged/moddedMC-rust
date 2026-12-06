@@ -28,7 +28,8 @@ abstract class MountedInputMixin {
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void moddedmc$attack(CallbackInfoReturnable<Boolean> cir) {
         Minecraft client = (Minecraft) (Object) this;
-        if (PlayerActions.suppressAttack(client) || MultipartTargeting.attack(client)) cir.setReturnValue(false);
+        if (PlayerActions.suppressAttack(client) || PlayerActions.attackHeldItem(client)
+                || MultipartTargeting.attack(client)) cir.setReturnValue(false);
     }
 
     @ModifyVariable(method = "continueAttack", at = @At("HEAD"), argsOnly = true)
