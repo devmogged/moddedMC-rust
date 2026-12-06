@@ -123,6 +123,13 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 
 Server SHA-256 `43E1588F756F18132FFD5F59FED515270735722384625DE7A5861E46F9F303F5`, Quark MMC `7C32E5C8D9C31B4253C416CA3B82641E1DC9F7CE12C4C113E020A7C0A3307DF5`, client report `B0EA04DCC1A5238843F49B653B4E1F198A1920E249E6BEF97F4B59174CD04E03` in `cache/sol-quark-reference/verified-logs/sol-quark-carried-chest-client-05.json`.
 
+## Quark piston attachments (issues #2092 and #2142)
+
+- **[auto]** The [Java 26.3 scenario](../tests/client/quark/piston-attachments.txt) passed 58 steps. Captures show both joined chest halves during movement and after restart. The extended vertical chain carries the stone and cobblestone together while the perpendicular chain stays in place. The restored large chest menu shows 11 copper ingots in slot 0 and seven iron ingots in slot 27.
+- The [survival scenario](../tests/scenarios/quark-piston-paired-chest.txt) stops the server with both halves moving, verifies the two inventories after restart, retracts the piston, and opens the rejoined inventory.
+
+Server SHA-256 `E2921BF8D9BB985011F5218D761CD457DAFF0BE72CD8260FA8BA535628A79A95`, Quark MMC `1BDD515324A898F5564F7F748BF0690E64BC38A88877663C853E181EE06355D7`, and client report `A1833964FD1A268132B7530C289B380225468A57299A28106C90B4CDFA2DAE7D` in `cache/sol-quark-reference/verified-logs/sol-quark-piston-attachments-client-02.json`. Captures are in `cache/sol-quark-reference/piston-attachment-evidence/`.
+
 ## Quark Abacus (issue #1026)
 
 - **[auto]** [Server scenario](../tests/scenarios/quark-abacus.txt) passed released survival crafting, exact ingredient debit, coordinate and inclusive-distance messages, restart, independent stack markers, anchor clearing and item conservation.
