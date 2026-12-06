@@ -22,6 +22,7 @@ mod mixed_export;
 mod monitor;
 mod network;
 mod player_storage;
+mod portable_grid;
 mod processing;
 mod regulator;
 mod release_catalog;
@@ -437,6 +438,7 @@ impl Mod for RefinedStorage {
         blocks::register(early.content, early.block_item_defaults, reg)?;
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
+        portable_grid::register()?;
         wireless_energy::publish(reg)?;
         early.crafting.finish_recipes(
             reg,
@@ -2595,6 +2597,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(api) = RUNTIME.get().copied() else {
         return BlockUseResult::Fail;
     };
+    if let Some(result) = portable_grid::use_block(api, ctx) {
+        return result;
+    }
     let Some((definition, _)) = blocks::kind(api.content, ctx.state) else {
         return BlockUseResult::Pass;
     };
@@ -3633,6 +3638,10 @@ fn destroyed(ctx: &PlayerWillDestroy<'_>) {
 }
 
 fn use_pre_block(ctx: &mut interaction::UseOnBlock<'_>) -> interaction::UseResult {
+    let portable = portable_grid::use_on(ctx);
+    if !matches!(portable, interaction::UseResult::Pass) {
+        return portable;
+    }
     let wrench_result = wrench::use_on(ctx);
     if !matches!(wrench_result, interaction::UseResult::Pass) {
         return wrench_result;
@@ -3645,7 +3654,9 @@ fn use_pre_block(ctx: &mut interaction::UseOnBlock<'_>) -> interaction::UseResul
 }
 
 fn use_immediate_item(ctx: &mut interaction::UseItem<'_>) -> interaction::UseResult {
-    if ctx.item == regulator::ID {
+    if portable_grid::is_item(ctx.item) {
+        portable_grid::use_item(ctx)
+    } else if ctx.item == regulator::ID {
         regulator::use_item(ctx)
     } else if security_card::is_card(ctx.item) {
         security_card::use_item(ctx)
@@ -3660,6 +3671,9 @@ fn action(ctx: Action<'_>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
+    if portable_grid::action(api, &ctx) {
+        return;
+    }
     if security_card::action(api, &ctx) {
         return;
     }
@@ -5825,7 +5839,8 @@ fn refresh_detector(api: Runtime, world: World<'_>, site: Pos, state: u32, net: 
 fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
     let powered = RUNTIME
         .get()
-        .is_some_and(|api| blocks::powered(api.content, query.state));
+        .is_some_and(|api| blocks::kind(api.content, query.state).is_some_and(|(definition, _)| definition.role == Role::Detector)
+            && blocks::powered(api.content, query.state));
     if powered && !query.direct { 15 } else { 0 }
 }
 
@@ -5851,6 +5866,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[ContentEvent]) {
     matrix_menu::tick(api, world, dim);
     monitor::tick(api, world, dim, now);
+    portable_grid::tick(api, world, now, events);
     let sites = {
         let Ok(mut index) = PORTS.lock() else { return };
         let current = index.entry(dim.to_string()).or_default();
