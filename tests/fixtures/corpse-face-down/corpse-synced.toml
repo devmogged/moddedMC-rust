@@ -1,3 +1,6 @@
 [corpse]
 lie_on_face = true
 skeleton_time = 400
+
+[corpse.despawn]
+time = 40
