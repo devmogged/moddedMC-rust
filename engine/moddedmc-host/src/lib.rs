@@ -24,6 +24,7 @@ mod containers;
 mod content;
 mod content_doors;
 mod content_ladders;
+mod content_multipart;
 mod content_pack;
 mod content_panes;
 mod content_scaffolding;

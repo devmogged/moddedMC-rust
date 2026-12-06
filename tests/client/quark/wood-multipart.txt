@@ -1,0 +1,47 @@
+# One composite display per connected cell, including horizontally rotated and stacked pieces.
+seed 12345
+area -4 145 -10 12 160 8
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 150 -10 12 157 8 minecraft:air
+cmd fill -4 149 -10 12 149 8 minecraft:smooth_stone
+cmd setblock -1 150 0 minecraft:iron_chain[axis=x]
+cmd setblock 0 150 0 quark:oak_post[axis=y,connect_west=chain,connect_east=other_post]
+cmd setblock 1 150 0 quark:stripped_oak_post[axis=x]
+cmd setblock 4 150 0 quark:oak_hedge[east=true,extend=false]
+cmd setblock 5 150 0 quark:red_blossom_hedge[west=true,extend=false]
+cmd setblock 4 151 0 quark:oak_hedge[extend=true]
+cmd setblock 7 150 0 quark:potted_yellow_blossom_sapling
+cmd setblock 9 150 0 quark:blue_blossom_leaf_carpet
+cmd setblock 10 150 0 quark:red_blossom_leaves[persistent=true]
+cmd setblock 11 150 0 quark:blossom_fence
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[4.5,150,-7.5],"yaw":0,"pitch":15}
+client wait_chunks
+tick 5
+client assert_item_displays {"pos":[0,150,0],"model":"quark:moddedmc/multipart/oak_post","count":1}
+client assert_item_displays {"pos":[1,150,0],"model":"quark:moddedmc/multipart/stripped_oak_post","count":1}
+client assert_item_displays {"pos":[4,150,0],"model":"quark:moddedmc/multipart/oak_hedge","count":1}
+client assert_item_displays {"pos":[5,150,0],"model":"quark:moddedmc/multipart/red_blossom_hedge","count":1}
+client assert_item_displays {"pos":[4,151,0],"model":"quark:moddedmc/multipart/oak_hedge","count":1}
+client assert_model {"pos":[7,150,0],"expected":"quark:block/potted_yellow_blossom_sapling"}
+client assert_model {"pos":[9,150,0],"expected":"quark:block/blue_blossom_leaf_carpet"}
+client assert_model {"pos":[10,150,0],"expected":"quark:block/red_blossom_leaves"}
+client assert_item_displays {"pos":[11,150,0],"model":"quark:moddedmc/multipart/blossom_fence","count":1}
+client screenshot {"name":"wood-connections", "hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[4.5,150,-7.5],"yaw":0,"pitch":15}
+client wait_chunks
+tick 5
+client assert_item_displays {"pos":[0,150,0],"model":"quark:moddedmc/multipart/oak_post","count":1}
+client assert_item_displays {"pos":[4,151,0],"model":"quark:moddedmc/multipart/oak_hedge","count":1}
+client assert_no_render_errors
+client disconnect
+stop

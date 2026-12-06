@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "quark:azalea_sign",
+    "quark:blossom_sign",
+    "quark:ancient_sign"
+  ]
+}
