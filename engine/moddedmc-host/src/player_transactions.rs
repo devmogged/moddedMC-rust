@@ -4165,22 +4165,116 @@ pub unsafe extern "C" fn compare_multi_cells(
     if !std::ptr::eq(world, player.world().as_ref()) {
         return false;
     }
-    let Ok(staged) = crate::interaction::transaction_hand(player) else {
+    // SAFETY: a non-null archive descriptor is borrowed for this call.
+    settle_player_cells(
+        world,
+        player,
+        edits,
+        PlayerCellPlan::Existing(cells),
+        unsafe { archive.as_ref() },
+    )
+}
+
+enum PlayerCellPlan {
+    Existing(Vec<menu_checkpoint::transfer::block::ContentEntitySettlement>),
+    Placement(Vec<pumpkin_core::block::registry::JournaledPlacementCell>),
+}
+
+pub unsafe extern "C" fn compare_player_placement(
+    raw: WorldRef,
+    player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    slot_count: usize,
+    cells: *const abi::OutputCellEdit,
+    cell_count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    use pumpkin_core::block::registry::JournaledPlacementCell;
+
+    if !(1..=41).contains(&slot_count)
+        || slots.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cell_count)
+        || cells.is_null()
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: the handles and bounded descriptor arrays are borrowed during this call.
+    let (Some(world), Some(player), Some(edits), cells) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(player).and_then(EntityBase::get_player),
+            parse_edits(std::slice::from_raw_parts(slots, slot_count), true),
+            std::slice::from_raw_parts(cells, cell_count),
+        )
+    }) else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref()) {
+        return false;
+    }
+    let Some(plan) = cells
+        .iter()
+        .map(|cell| {
+            let before = BlockStateId::from_runtime_id(cell.state)?;
+            let after = BlockStateId::from_runtime_id(cell.replacement_state)?;
+            if cell.incarnation != 0
+                || cell.expected.len != 0
+                || !before.is_vanilla()
+                || !before.to_state().replaceable()
+                || before.to_state().has_block_entity()
+                || after.is_vanilla()
+            {
+                return None;
+            }
+            Some(JournaledPlacementCell {
+                position: crate::content::block_pos(cell.position),
+                before,
+                after,
+                entity: crate::block_output::optional_entity(cell.replacement)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
         return false;
     };
     // SAFETY: a non-null archive descriptor is borrowed for this call.
-    let archive = if let Some(archive) = unsafe { archive.as_ref() } {
-        let Some(edit) = crate::block_output::archive_edit(archive) else {
-            return false;
-        };
-        Some(edit)
-    } else {
-        None
+    settle_player_cells(
+        world,
+        player,
+        edits,
+        PlayerCellPlan::Placement(plan),
+        unsafe { archive.as_ref() },
+    )
+}
+
+fn settle_player_cells(
+    world: &World,
+    player: &Player,
+    edits: Vec<Edit>,
+    plan: PlayerCellPlan,
+    archive: Option<&abi::OutputArchiveEdit>,
+) -> bool {
+    use menu_checkpoint::transfer::block::{
+        settle_content_entities_with_player, settle_placement_with_player,
+    };
+
+    let Ok(staged) = crate::interaction::transaction_hand(player) else {
+        return false;
+    };
+    let archive = match archive {
+        Some(archive) => {
+            let Some(edit) = crate::block_output::archive_edit(archive) else {
+                return false;
+            };
+            Some(edit)
+        }
+        None => None,
     };
     let Some(server) = world.server.upgrade() else {
         return false;
     };
-    let result = server
+    let changes = server
         .player_data_storage
         .with_transfer_save(player, |save| {
             let prepared = prepare(player.inventory(), &edits)?;
@@ -4197,26 +4291,31 @@ pub unsafe extern "C" fn compare_multi_cells(
                 &edits,
                 saved_data::world_save_path(world),
             )?;
-            menu_checkpoint::transfer::block::settle_content_entities_with_player(
-                world,
-                &cells,
-                archive,
-                player,
-                checkpoint,
-                || {
-                    player.menu_checkpoint.store(metadata);
-                    prepared.commit(&edits);
-                    for edit in &edits {
-                        if !same(&edit.expected, &edit.replacement) {
-                            staged.mirror(edit.slot, &edit.replacement);
-                        }
+            let publish = || {
+                player.menu_checkpoint.store(metadata);
+                prepared.commit(&edits);
+                for edit in &edits {
+                    if !same(&edit.expected, &edit.replacement) {
+                        staged.mirror(edit.slot, &edit.replacement);
                     }
-                },
-            )
+                }
+            };
+            match plan {
+                PlayerCellPlan::Existing(cells) => settle_content_entities_with_player(
+                    world, &cells, archive, player, checkpoint, publish,
+                )
+                .map(|()| Vec::new()),
+                PlayerCellPlan::Placement(cells) => settle_placement_with_player(
+                    world, &cells, archive, player, checkpoint, publish,
+                ),
+            }
             .ok()
         });
-    if result.is_none() {
+    let Some(changes) = changes else {
         return false;
+    };
+    for change in changes {
+        change.publish(world);
     }
     sync_slot_edits(player, edits);
     true

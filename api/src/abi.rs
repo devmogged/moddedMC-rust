@@ -4728,6 +4728,21 @@ pub struct MultiEntityCasV2 {
     ) -> bool,
 }
 
+/// Adds journaled placement into exact previously replaceable cells.
+#[repr(C)]
+pub struct MultiEntityCasV2Placement {
+    pub base: MultiEntityCasV2,
+    pub place_player: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct PlayerItemTransactionV1 {
     pub size: usize,
