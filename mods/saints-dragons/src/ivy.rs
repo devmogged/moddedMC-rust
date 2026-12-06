@@ -2463,6 +2463,10 @@ fn swim_speed(follow: bool, distance_squared: f64) -> f64 {
     }
 }
 
+fn swim_surface_y(feet_y: f64, water_depth_up: u32) -> f64 {
+    feet_y + (f64::from(water_depth_up) + 0.35).max(1.0)
+}
+
 /// IvySwimGoal: surface for air, pursue a combat target or swim behind the owner.
 pub(crate) fn swim_goal(phase: u32, key: u64, world: World<'_>, ivy: Entity<'_>) -> bool {
     let (Some(ai), Some(view)) = (MOB_AI.get(), ivy.view()) else {
@@ -2471,6 +2475,11 @@ pub(crate) fn swim_goal(phase: u32, key: u64, world: World<'_>, ivy: Entity<'_>)
     if phase == goal_phase::STOP {
         ai.stop(ivy);
         crate::swim_route::forget(ivy.id());
+        ivy.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: view.motion.map(|component| component * 0.8),
+            ..Default::default()
+        });
         return false;
     }
     if ivy.flags() & ENTITY_ALIVE == 0
@@ -2488,22 +2497,27 @@ pub(crate) fn swim_goal(phase: u32, key: u64, world: World<'_>, ivy: Entity<'_>)
     let low_air = ivy.air_supply().is_some_and(|air| air < 220);
     let surface = || {
         let mut pos = flight::cell(view.position);
-        while crate::eggs::water_at(
-            world,
-            moddedmc_api::Pos {
-                y: pos.y + 1,
-                ..pos
-            },
-        ) {
+        let start_y = pos.y;
+        while crate::eggs::water_at(world, pos) {
             pos.y += 1;
         }
-        [view.position[0], f64::from(pos.y) + 0.5, view.position[2]]
+        [
+            view.position[0],
+            swim_surface_y(view.position[1], start_y.abs_diff(pos.y)),
+            view.position[2],
+        ]
     };
+    let tick = phase == goal_phase::TICK;
     let (target, speed, turn, arrival) = if key == SWIM_BREATHE {
         if !low_air {
             return false;
         }
-        (surface(), 0.22, 12.0, 0.75)
+        (
+            if tick { surface() } else { view.position },
+            0.22,
+            12.0,
+            Some(0.75),
+        )
     } else {
         let follow = key == SWIM_FOLLOW;
         let id = if follow {
@@ -2548,17 +2562,27 @@ pub(crate) fn swim_goal(phase: u32, key: u64, world: World<'_>, ivy: Entity<'_>)
             target[0] += yaw.sin() * 1.5;
             target[2] -= yaw.cos() * 1.5;
             target[1] += if wet { eye * 0.35 } else { 0.2 };
-            if low_air {
+            if tick && low_air {
                 target[1] = target[1].max(surface()[1]);
             }
         } else {
             target[1] += eye * 0.5;
         }
+        if tick {
+            ai.look_at(
+                ivy,
+                [
+                    other.position[0],
+                    other.position[1] + eye,
+                    other.position[2],
+                ],
+            );
+        }
         (
             target,
             swim_speed(follow, distance),
             8.0,
-            if follow { 1.75 } else { 0.2 },
+            follow.then_some(1.75),
         )
     };
     match phase {
@@ -2568,10 +2592,11 @@ pub(crate) fn swim_goal(phase: u32, key: u64, world: World<'_>, ivy: Entity<'_>)
             false
         }
         goal_phase::TICK => {
-            if key != SWIM_BREATHE {
-                ai.look_at(ivy, target);
+            if let Some(arrival) = arrival {
+                crate::swim_route::ivy_swim_live(world, ivy, view, target, speed, turn, arrival);
+            } else {
+                crate::swim_route::ivy_swim(world, ivy, view, target, speed, turn, 0.2);
             }
-            crate::swim_route::ivy_swim(world, ivy, view, target, speed, turn, arrival);
             false
         }
         _ => false,
@@ -2584,6 +2609,13 @@ fn ivy_swimming_uses_release_follow_and_combat_speeds() {
     assert_eq!(swim_speed(true, 20.26), 0.26);
     assert_eq!(swim_speed(false, 225.0), 0.30);
     assert_eq!(swim_speed(false, 225.01), 0.42);
+}
+
+#[test]
+fn ivy_air_goal_aims_above_the_water_column_from_fractional_feet_height() {
+    for (depth, expected) in [(0, 31.6), (1, 31.95), (4, 34.95)] {
+        assert!((swim_surface_y(30.6, depth) - expected).abs() < 1e-9);
+    }
 }
 
 fn chatter_busy(ivy: Entity<'_>, now: u64) -> bool {

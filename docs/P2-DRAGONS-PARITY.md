@@ -1,5 +1,11 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Ivy's underwater breathing and owner-follow goals steer toward the live target
+and slow down near it. Breathing aims above the water column from Ivy's current
+height. Combat pursuit still uses a swim route. Java: `IvySwimGoal.java` and
+`AsyncSwimController.java`. Focused tests cover surface height, arrival and
+speed easing. In-game verification remains pending.
+
 Dragon combat retains a player source and redirects to its outermost living
 mount through the passenger chain, refreshing when the player changes mounts
 or dismounts. Both source and mount must be valid enemies
