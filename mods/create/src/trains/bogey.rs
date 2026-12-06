@@ -90,8 +90,39 @@ pub(super) enum Placement {
     Rejected,
 }
 
+use moddedmc_api::services::create_tracks::Gauge;
+
+#[derive(Clone, Copy)]
+struct AddonBogey {
+    gauge: Gauge,
+    spacing: f64,
+}
+
+static ADDONS: std::sync::RwLock<std::collections::BTreeMap<String, AddonBogey>> =
+    std::sync::RwLock::new(std::collections::BTreeMap::new());
+
+pub(super) fn add(id: &str, gauge: Gauge, spacing: f64) -> bool {
+    let Ok(mut addons) = ADDONS.write() else {
+        return false;
+    };
+    if IDS.contains(&id) || addons.contains_key(id) {
+        return false;
+    }
+    addons.insert(id.into(), AddonBogey { gauge, spacing });
+    true
+}
+
 pub(crate) fn is_bogey(id: &str) -> bool {
-    IDS.contains(&id)
+    IDS.contains(&id) || ADDONS.read().is_ok_and(|addons| addons.contains_key(id))
+}
+
+pub(super) fn wheel_spacing(content: Content, state: u32) -> Option<f64> {
+    let name = content.describe_state(state)?;
+    let id = name.split('[').next()?;
+    if IDS.contains(&id) {
+        return Some(2.0);
+    }
+    Some(ADDONS.read().ok()?.get(id)?.spacing)
 }
 
 impl AssemblyTrack {
@@ -109,17 +140,27 @@ impl AssemblyTrack {
     }
 
     pub(super) fn bogeys(&self, world: World<'_>, content: Content) -> Vec<(i32, Pos)> {
-        let states = states(content);
+        let axis = if self.step[0] == 0 { "z" } else { "x" };
         (0..MAX_ASSEMBLY_LENGTH - 1)
             .map(|i| (i, self.rail(i)))
             .take_while(|&(_, rail)| self.aligned(world, content, rail) == Some(true))
             .filter_map(|(i, rail)| {
                 let bogey = crate::offset(rail, [0, 1, 0]);
                 let state = state_at(world, bogey)?;
-                states
-                    .iter()
-                    .any(|rows| rows.contains(&Some(state)))
-                    .then_some((i, bogey))
+                let name = content.describe_state(state)?;
+                let (id, properties) = name.strip_suffix(']')?.split_once('[')?;
+                let track = runtime::state_track(content, state_at(world, rail)?)?;
+                let gauge = runtime::gauge(content, track);
+                let allowed = if IDS.contains(&id) {
+                    gauge == Gauge::Standard
+                } else {
+                    ADDONS.read().ok()?.get(id)?.gauge == gauge
+                };
+                (allowed
+                    && properties
+                        .split(',')
+                        .any(|pair| pair.strip_prefix("axis=") == Some(axis)))
+                .then_some((i, bogey))
             })
             .take(MAX_BOGEY_COUNT)
             .collect()
@@ -131,6 +172,7 @@ impl AssemblyTrack {
         content: Content,
         clicked: Pos,
         has_casing: bool,
+        addon_style: bool,
     ) -> Placement {
         if clicked.y != self.anchor.y {
             return Placement::None;
@@ -142,8 +184,14 @@ impl AssemblyTrack {
             return Placement::None;
         }
         let states = states(content);
-        let mut nearby = Vec::new();
-        for i in 0..MAX_ASSEMBLY_LENGTH - 1 {
+        let Some(track) =
+            state_at(world, clicked).and_then(|state| runtime::state_track(content, state))
+        else {
+            return Placement::None;
+        };
+        let gauge = runtime::gauge(content, track);
+        let nearby = self.bogeys(world, content);
+        for i in 0..=offset + 1 {
             let rail = self.rail(i);
             let Some(aligned) = self.aligned(world, content, rail) else {
                 if i <= offset + 1 {
@@ -157,16 +205,6 @@ impl AssemblyTrack {
                 }
                 break;
             }
-            let bogey = crate::offset(rail, [0, 1, 0]);
-            if let Some(state) = state_at(world, bogey)
-                && let Some((size, row)) = states.iter().enumerate().find_map(|(size, rows)| {
-                    rows.iter()
-                        .position(|&id| id == Some(state))
-                        .map(|row| (size, row))
-                })
-            {
-                nearby.push((i, bogey, size, row));
-            }
         }
 
         let update = |position, state| {
@@ -176,21 +214,29 @@ impl AssemblyTrack {
                 flags: content::UPDATE_ALL,
             }]) == 1
         };
-        if let Some((_, bogey, size, row)) = nearby
+        if let Some((_, bogey)) = nearby
             .iter()
             .copied()
-            .find(|(i, _, _, _)| (i - offset).abs() <= 1)
+            .find(|(i, _)| (i - offset).abs() <= 1)
         {
-            return if states[1 - size][row].is_some_and(|state| update(bogey, state)) {
-                Placement::Resized
-            } else {
-                Placement::Rejected
-            };
+            let current = state_at(world, bogey);
+            if let Some((size, row)) = states.iter().enumerate().find_map(|(size, rows)| {
+                rows.iter()
+                    .position(|&id| id.is_some() && id == current)
+                    .map(|row| (size, row))
+            }) {
+                return if states[1 - size][row].is_some_and(|state| update(bogey, state)) {
+                    Placement::Resized
+                } else {
+                    Placement::Rejected
+                };
+            }
+            return Placement::Rejected;
         }
         if !has_casing
             || nearby.len() >= MAX_BOGEY_COUNT
             || (offset != 0 && (offset < 3 || nearby.is_empty()))
-            || nearby.iter().any(|(i, _, _, _)| (i - offset).abs() <= 2)
+            || nearby.iter().any(|(i, _)| (i - offset).abs() <= 2)
         {
             return Placement::Rejected;
         }
@@ -206,7 +252,19 @@ impl AssemblyTrack {
         }
         let wet = world.fluid_id(clicked).as_deref() == Some("minecraft:water");
         let row = if self.step[0] == 0 { 2 } else { 0 } + usize::from(wet);
-        let Some(state) = states[0][row] else {
+        let state = if gauge == Gauge::Standard && !addon_style {
+            states[0][row]
+        } else {
+            ADDONS.read().ok().and_then(|addons| {
+                let (id, _) = addons.iter().find(|(_, bogey)| bogey.gauge == gauge)?;
+                content.state(&format!("{id}[{}]", PROPERTIES[row]))
+            })
+        };
+        let Some(state) = state.or_else(|| {
+            (gauge == Gauge::Standard)
+                .then_some(states[0][row])
+                .flatten()
+        }) else {
             return Placement::Rejected;
         };
         if Some(existing) != content.state("minecraft:air") && !world.destroy(position, true) {
