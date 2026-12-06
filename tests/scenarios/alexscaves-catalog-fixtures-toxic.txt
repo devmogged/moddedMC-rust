@@ -1,0 +1,35 @@
+# Stack scaffolding on a solid base and power a siren light.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:metal_scaffolding
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+botstart constructor
+await 30 \[bot\] joined as constructor
+bot physics manual
+cmd tp constructor 1024.5 105 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival constructor
+cmd item replace entity constructor hotbar.0 with alexscaves:metal_scaffolding 2
+cmd item replace entity constructor hotbar.1 with alexscaves:siren_light
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:metal_scaffolding[bottom=false,distance=0,liquid_logged=0]
+bot input sneak
+bot use 1024 105 1026 up
+bot input none
+await-cmd 10 Test passed && execute if block 1024 106 1026 alexscaves:metal_scaffolding[bottom=false,distance=0,liquid_logged=0]
+bot hotbar 1
+bot use 1025 104 1026 up
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:siren_light[facing=up,powered=false]
+cmd setblock 1025 105 1027 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:siren_light[facing=up,powered=true]
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1024 106 1026 alexscaves:metal_scaffolding[distance=0] if block 1025 105 1026 alexscaves:siren_light[facing=up,powered=true]
+reject (?i)panicked|failed to load loot table|failed to register
+stop
