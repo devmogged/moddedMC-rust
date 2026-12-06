@@ -21,6 +21,7 @@ mod crocodile;
 mod crow;
 mod desert;
 mod devils_hole_pupfish;
+mod dispenser;
 mod dropbear;
 mod eggs;
 mod enderiophage;
@@ -1189,6 +1190,7 @@ impl Mod for AlexsMobs {
         food::require()?;
         equipment::require()?;
         pack6_weapons::require()?;
+        dispenser::require()?;
         pack6f_extras::require()?;
         pack6_ingredients::require()?;
         pack6h_lasso::require()?;
@@ -1457,6 +1459,7 @@ impl Mod for AlexsMobs {
         pack6j_items::register(reg)?;
         squid_grapple::register(reg)?;
         equipment::register(reg)?;
+        dispenser::register(reg)?;
         food::register_wandering_offers(reg)?;
         ai.add_goal(
             reg,

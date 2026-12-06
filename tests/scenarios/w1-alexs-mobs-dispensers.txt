@@ -1,0 +1,42 @@
+# The five released projectile items fire from a powered dispenser and debit one item.
+mods target\mods\alexs-mobs.mmc
+start
+cmd forceload add 1024 1024 1055 1039
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1024.5 102 1033.5
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1023 100 1023 1051 100 1036 minecraft:stone
+cmd fill 1023 101 1023 1051 109 1036 minecraft:air
+cmd fill 1050 101 1024 1050 108 1034 minecraft:stone
+wait 1
+cmd setblock 1025 101 1025 minecraft:dispenser[facing=east]
+cmd item replace block 1025 101 1025 container.4 with alexsmobs:shark_tooth_arrow 2
+cmd setblock 1024 101 1025 minecraft:redstone_block
+await-cmd 5 block data: 1$ && data get block 1025 101 1025 Items[{Slot:4b}].count
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1026,y=101,z=1025,distance=..8,nbt={Item:{id:"alexsmobs:shark_tooth_arrow"}}]
+await-cmd 10 following entity data: "alexsmobs:shark_tooth_arrow" && data get entity @e[type=minecraft:arrow,x=1026,y=101,z=1025,distance=..12,limit=1] item.id
+await-cmd 5 following entity data: 1b$ && data get entity @e[type=minecraft:arrow,x=1026,y=101,z=1025,distance=..12,limit=1] pickup
+cmd setblock 1025 101 1027 minecraft:dispenser[facing=east]
+cmd item replace block 1025 101 1027 container.4 with alexsmobs:ancient_dart 2
+cmd setblock 1024 101 1027 minecraft:redstone_block
+await-cmd 5 block data: 1$ && data get block 1025 101 1027 Items[{Slot:4b}].count
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1026,y=101,z=1027,distance=..8,nbt={Item:{id:"alexsmobs:ancient_dart"}}]
+cmd setblock 1025 101 1029 minecraft:dispenser[facing=east]
+cmd item replace block 1025 101 1029 container.4 with alexsmobs:emu_egg 2
+cmd setblock 1024 101 1029 minecraft:redstone_block
+await-cmd 5 block data: 1$ && data get block 1025 101 1029 Items[{Slot:4b}].count
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1026,y=101,z=1029,distance=..8,nbt={Item:{id:"alexsmobs:emu_egg"}}]
+cmd setblock 1025 101 1031 minecraft:dispenser[facing=east]
+cmd item replace block 1025 101 1031 container.4 with alexsmobs:cockroach_ootheca 2
+cmd setblock 1024 101 1031 minecraft:redstone_block
+await-cmd 5 block data: 1$ && data get block 1025 101 1031 Items[{Slot:4b}].count
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1026,y=101,z=1031,distance=..8,nbt={Item:{id:"alexsmobs:cockroach_ootheca"}}]
+cmd setblock 1025 101 1033 minecraft:dispenser[facing=east]
+cmd item replace block 1025 101 1033 container.4 with alexsmobs:enderiophage_rocket 2
+cmd setblock 1024 101 1033 minecraft:redstone_block
+await-cmd 5 block data: 1$ && data get block 1025 101 1033 Items[{Slot:4b}].count
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1026,y=101,z=1033,distance=..8,nbt={Item:{id:"alexsmobs:enderiophage_rocket"}}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
