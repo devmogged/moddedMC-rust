@@ -2,6 +2,8 @@
 use std::sync::{OnceLock, PoisonError, RwLock};
 use toml::Value;
 
+use crate::dragon_config::{self, Profiles};
+
 #[derive(Default)]
 struct Settings {
     spawning: Option<Value>,
@@ -50,6 +52,12 @@ fn read(name: &str) -> Option<Value> {
 
 pub fn load() {
     SETTINGS.get_or_init(|| {
+        dragon_config::replace_overrides(
+            dragon_config::read_overrides(|species| {
+                Ok(dragon_config::read_override(species).ok().flatten())
+            })
+            .unwrap_or_default(),
+        );
         RwLock::new(Settings {
             spawning: read("spawning.toml"),
             server: read("servercommon.toml"),
@@ -58,26 +66,40 @@ pub fn load() {
     });
 }
 
-fn candidate(mut read: impl FnMut(&str) -> Result<Option<Value>, ()>) -> Result<Settings, ()> {
+fn candidate(
+    mut read: impl FnMut(&str) -> Result<Option<Value>, ()>,
+    read_overrides: impl FnOnce() -> Result<Profiles, ()>,
+) -> Result<(Settings, Profiles), ()> {
     let spawning = read("spawning.toml")?;
     let server = read("servercommon.toml")?;
     let tools_armor = match read("tools_and_armor.toml")? {
         Some(value) => Some(value),
         None => read("tools_armor.toml")?,
     };
-    Ok(Settings {
-        spawning,
-        server,
-        tools_armor,
-    })
+    let overrides = read_overrides()?;
+    Ok((
+        Settings {
+            spawning,
+            server,
+            tools_armor,
+        },
+        overrides,
+    ))
 }
 
 pub fn reload() -> bool {
-    let (Some(settings), Ok(next)) = (SETTINGS.get(), candidate(read_checked)) else {
+    let Some(settings) = SETTINGS.get() else {
         return false;
     };
-    *settings.write().unwrap_or_else(PoisonError::into_inner) = next;
-    crate::dragon_config::invalidate();
+    let Ok((next, overrides)) = candidate(read_checked, || {
+        dragon_config::read_overrides(dragon_config::read_override)
+    }) else {
+        return false;
+    };
+    // Keep settings readers blocked until the accepted profile overrides are installed.
+    let mut settings = settings.write().unwrap_or_else(PoisonError::into_inner);
+    *settings = next;
+    dragon_config::replace_overrides(overrides);
     true
 }
 
@@ -313,18 +335,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reload_candidate_rejects_any_unreadable_file() {
+    fn reload_candidate_rejects_invalid_toml_or_dragon_profiles() {
         let valid: Value = toml::from_str("[gameplay]\nwikiReminderEnabled = false").unwrap();
+        let read_toml = |name: &str| Ok((name == "servercommon.toml").then(|| valid.clone()));
         assert!(
-            candidate(|name| match name {
-                "servercommon.toml" => Ok(Some(valid.clone())),
-                "tools_and_armor.toml" => Err(()),
-                _ => Ok(None),
-            })
+            candidate(
+                |name| match name {
+                    "tools_and_armor.toml" => Err(()),
+                    _ => read_toml(name),
+                },
+                || Ok(Profiles::new()),
+            )
             .is_err()
         );
-        let next =
-            candidate(|name| Ok((name == "servercommon.toml").then(|| valid.clone()))).unwrap();
+
+        let profile = serde_json::json!({"max_health": 321});
+        let read_profiles = |invalid: bool| {
+            dragon_config::read_overrides(|species| match species {
+                "ignivorus" => Ok(Some(profile.clone())),
+                "volitans" if invalid => Err(()),
+                _ => Ok(None),
+            })
+        };
+        assert!(candidate(read_toml, || read_profiles(true)).is_err());
+
+        let (next, overrides) = candidate(read_toml, || read_profiles(false)).unwrap();
+        assert_eq!(overrides.get("ignivorus"), Some(&profile));
         assert!(!boolean(
             next.server.as_ref().and_then(|v| v.get("gameplay")),
             "wikiReminderEnabled",
