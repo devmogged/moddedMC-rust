@@ -3,9 +3,11 @@ name = "create-central-kitchen"
 version = "0.1.0"
 edition.workspace = true
 license = "LGPL-3.0-or-later"
-description = "Create Central Kitchen 2.6.2b NeoForge 1.21.1: recipe unpacking model"
+description = "Create Central Kitchen 2.6.2b NeoForge 1.21.1: native Create and Farmer's Delight integration"
 publish = false
 
-# No native mod is shipped until the Create packager/inter-mod service exists.
 [lib]
-crate-type = ["rlib"]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+moddedmc-api.workspace = true

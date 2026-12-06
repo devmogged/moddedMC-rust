@@ -25,10 +25,10 @@ pi = "aarch64-unknown-linux-gnu"
 Server settings such as view distance are not part of a pack yet. Set them in each server's own config.
 
 The [BUJA manifest](../packs/buja/pack.toml) lists native ports with drop-in
-entry points. Create: Central Kitchen currently supplies a Rust library for
-recipe unpacking. For survival acceptance, run `scripts/pack-mod.ps1 -Crate <id>`
+entry points. Create: Central Kitchen needs both Create and Farmer's Delight.
+For survival acceptance, run `scripts/pack-mod.ps1 -Crate <id>`
 for each listed crate with the same `-OutDir`, and pass `-Dependencies create`
-for the Create add-ons. Build Saint's Dragons with `scripts/pack-saints-dragons.ps1`
+for Create add-ons without declared dependencies. Build Saint's Dragons with `scripts/pack-saints-dragons.ps1`
 and the pinned, approved assets. Stage any private builds and their assets in
 an ignored local directory. Pass the resulting directory to the
 [survival runner](SURVIVAL-PLAYTHROUGH.md).

@@ -11,6 +11,7 @@ port-chunky = { path = "../../mods/chunky" }
 compasses = { path = "../../mods/compasses" }
 corpse = { path = "../../mods/corpse" }
 create = { path = "../../mods/create" }
+create-central-kitchen = { path = "../../mods/create-central-kitchen" }
 create-copper-zinc = { path = "../../mods/create-copper-zinc" }
 create-enchantment-industry = { path = "../../mods/create-enchantment-industry" }
 create-more-recipes = { path = "../../mods/create-more-recipes" }
