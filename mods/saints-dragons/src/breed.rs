@@ -123,6 +123,7 @@ struct Courtship {
     partner: i32,
     timer: CourtshipTimer,
     ends: u64,
+    laying: bool,
 }
 
 #[derive(Default)]
@@ -133,6 +134,25 @@ struct State {
 }
 
 impl State {
+    fn claim_laying(&mut self, id: i32, partner: i32) -> bool {
+        if !self
+            .courting
+            .get(&partner)
+            .is_some_and(|court| court.partner == id && !court.laying)
+        {
+            return false;
+        }
+        let Some(court) = self
+            .courting
+            .get_mut(&id)
+            .filter(|court| court.partner == partner && !court.laying)
+        else {
+            return false;
+        };
+        court.laying = true;
+        true
+    }
+
     fn retry_ready(&mut self, id: i32, now: u64) -> bool {
         if self.retry_until.get(&id).is_some_and(|&until| now < until) {
             return false;
@@ -525,14 +545,19 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
             };
             with(|state| {
-                release(state, mob.id());
-                release(state, partner);
+                if state.courting.contains_key(&mob.id()) {
+                    return true;
+                }
+                if state.courting.contains_key(&partner) {
+                    return false;
+                }
                 state.courting.insert(
                     mob.id(),
                     Courtship {
                         partner,
                         timer: first,
                         ends,
+                        laying: false,
                     },
                 );
                 state.courting.insert(
@@ -541,10 +566,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         partner: mob.id(),
                         timer: second,
                         ends,
+                        laying: false,
                     },
                 );
-            });
-            true
+                true
+            })
         }
         goal_phase::CONTINUE => {
             let Some(court) = courtship(mob) else {
@@ -661,8 +687,18 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
         entities.with_entity(world, court.partner, |partner| {
             // DragonBreedBehaviour.java:216-224 rejects aerial egg laying;
             // the underwater/live-birth behaviours override that requirement.
-            if breeder.breeds_off_ground() || (!aerial(mob) && !aerial(partner)) {
-                lay(world, mob, partner, breeder);
+            if (breeder.breeds_off_ground() || (!aerial(mob) && !aerial(partner)))
+                && with(|state| state.claim_laying(mob.id(), partner.id()))
+                && !lay(world, mob, partner, breeder)
+            {
+                // No spawn or egg was placed. Either parent may retry next tick.
+                with(|state| {
+                    if let Some(court) = state.courting.get_mut(&mob.id())
+                        && court.partner == partner.id()
+                    {
+                        court.laying = false;
+                    }
+                });
             }
         });
     }
@@ -687,9 +723,9 @@ fn ground_egg_center(female: [f64; 3], partner: [f64; 3]) -> [f64; 3] {
 }
 
 /// `breed`: find a laying spot, falling back to the mother.
-fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder) {
+fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder) -> bool {
     let (Some(at), Some(other)) = (position(mob), position(partner)) else {
-        return;
+        return false;
     };
     let mother = if Appearance::is_female(mob) {
         mob
@@ -697,7 +733,7 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
         partner
     };
     let Some(mother_at) = position(mother) else {
-        return;
+        return false;
     };
     let midpoint = if breeder.name == "nulljaw" {
         std::array::from_fn(|i| (at[i] + other[i]) * 0.5)
@@ -715,7 +751,7 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
             taming::owner(mob).or_else(|| taming::owner(partner)),
             MOBS.get().and_then(|mobs| mobs.uuid(mother)),
         ) else {
-            return;
+            return false;
         };
         Some(child)
     } else {
@@ -725,7 +761,7 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
             breeder.name,
             taming::owner(mother),
         ) {
-            return;
+            return false;
         }
         None
     };
@@ -784,6 +820,7 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
         ai.stop(mob);
         ai.stop(partner);
     }
+    true
 }
 
 #[cfg(test)]
@@ -911,10 +948,14 @@ mod tests {
             partner,
             timer: CourtshipTimer::Coordinated(0),
             ends: 0,
+            laying: false,
         };
         state.courting.insert(1, court(2));
         state.courting.insert(2, court(1));
         state.courting.insert(3, court(2));
+        assert!(state.claim_laying(1, 2));
+        assert!(!state.claim_laying(2, 1));
+        assert!(!state.claim_laying(3, 2));
         release(&mut state, 1);
         assert!(!state.courting.contains_key(&2));
         // A one-sided claim stays until its own dragon lets go.
@@ -930,6 +971,7 @@ mod tests {
             partner,
             timer: CourtshipTimer::Coordinated(160),
             ends: 400,
+            laying: false,
         };
         state.courting.insert(1, court(2));
         state.courting.insert(2, court(1));
