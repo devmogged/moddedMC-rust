@@ -6517,6 +6517,7 @@ impl Mod for Backpacks {
         inception::configure();
         tier_config::configure();
         storage_config::configure();
+        automation::configure();
         nerfs::configure();
         tank::configure();
         pump::configure();

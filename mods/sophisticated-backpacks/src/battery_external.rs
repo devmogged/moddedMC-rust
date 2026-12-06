@@ -34,9 +34,11 @@ fn endpoint(world: World<'_>, store: &Store, pos: Pos) -> Option<(u64, placed_tr
         .iter()
         .find(|(_, p)| p.dimension == dimension && p.position == cell.position)?;
     let (_, tier) = single_bag(&placement.stack)?;
+    let root = store.canonical(id);
     (placed_transfer::live_session(world, store, id, tier, cell)
+        && store.idle_upgrade_root(root)
         && no_foreign_carrier(world, None, id))
-    .then_some((id, cell))
+    .then_some((root, cell))
 }
 
 // Java selects the first energy upgrade of each bag. Inception delegates
@@ -185,7 +187,7 @@ fn refund(store: &mut Store, edits: &[Edit], mut amount: i64) -> bool {
 }
 
 fn access(world: World<'_>, pos: Pos, face: u8) -> u8 {
-    if face >= 6 {
+    if !automation::connects(world, pos, face) {
         return 0;
     }
     let Ok(_lock) = STORE_LOCK.lock() else {
@@ -203,15 +205,22 @@ fn access(world: World<'_>, pos: Pos, face: u8) -> u8 {
 }
 
 fn quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuote> {
-    if face >= 6 {
+    if !automation::connects(world, pos, face) {
         return None;
     }
     let _lock = STORE_LOCK.lock().ok()?;
     let store = read(world)?;
     let (root, _) = endpoint(world, &store, pos)?;
     let batteries = batteries(&store, root);
+    let dimension = world.dimension_id()?;
+    let [x, y, z] = store
+        .placed
+        .iter()
+        .find(|(id, p)| store.canonical(**id) == root && p.dimension == dimension)?
+        .1
+        .position;
     (!batteries.is_empty()).then(|| StoreQuote {
-        pos,
+        pos: Pos { x, y, z },
         slot: 0,
         available: batteries
             .iter()
@@ -228,7 +237,7 @@ fn transfer(
     receive: bool,
     simulate: bool,
 ) -> i64 {
-    if face >= 6 || amount <= 0 {
+    if amount <= 0 || !automation::connects(world, pos, face) {
         return 0;
     }
     let Ok(_lock) = STORE_LOCK.lock() else {
@@ -252,7 +261,7 @@ fn transfer(
 }
 
 fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>) -> i64 {
-    if face >= 6 || amount <= 0 {
+    if amount <= 0 || !automation::connects(world, pos, face) {
         return 0;
     }
     let reservation = (|| {

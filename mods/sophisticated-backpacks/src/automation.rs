@@ -2,10 +2,14 @@
 
 use moddedmc_api::{
     Pos,
+    abi::{Str, WorldRef},
     block_output::ArchiveEdit,
     content::{EntitySnapshot, World},
     item_input::{self, Offer, OutputQuery, Take},
+    services::{self, fluid_handlers},
 };
+use std::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use super::*;
 
@@ -17,7 +21,71 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     // The sparse candidates and paged view expose the actual size, including Inception.
     input.register_outputs(registry, blocks.map(|id| (id, 1)), extract)?;
     input.register_output_candidates(registry, &blocks, candidates)?;
-    input.register_output_view(registry, &blocks, output_page, output_limit)
+    input.register_output_view(registry, &blocks, output_page, output_limit)?;
+    let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: FLUIDS is an immutable, permanently allocated provider table.
+    unsafe {
+        services.publish(
+            registry,
+            "sophisticated-backpacks:fluid_handlers",
+            fluid_handlers::VERSION,
+            (&raw const FLUIDS).cast(),
+        )
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Connections {
+    all_block_connections_disallowed: bool,
+    no_connection_blocks: Vec<String>,
+}
+
+static CONNECTIONS: OnceLock<Connections> = OnceLock::new();
+
+pub(super) fn configure() {
+    let config = std::fs::read(moddedmc_api::data_dir().join("block-connections.json"))
+        .ok()
+        .and_then(|data| serde_json::from_slice(&data).ok())
+        .unwrap_or_default();
+    let _ = CONNECTIONS.set(config);
+}
+
+pub(super) fn connects(world: World<'_>, pos: Pos, face: u8) -> bool {
+    let Some(&(x, y, z)) = [
+        (0, -1, 0),
+        (0, 1, 0),
+        (0, 0, -1),
+        (0, 0, 1),
+        (-1, 0, 0),
+        (1, 0, 0),
+    ]
+    .get(usize::from(face)) else {
+        return false;
+    };
+    let Some(config) = CONNECTIONS.get() else {
+        return true;
+    };
+    if config.all_block_connections_disallowed {
+        return false;
+    }
+    if config.no_connection_blocks.is_empty() {
+        return true;
+    }
+    let adjacent = Pos {
+        x: pos.x.saturating_add(x),
+        y: pos.y.saturating_add(y),
+        z: pos.z.saturating_add(z),
+    };
+    let mut state = [0];
+    world.read(&[adjacent], &mut state)
+        && content::require()
+            .ok()
+            .and_then(|content| content.describe_state(state[0]))
+            .is_some_and(|name| {
+                let name = name.split_once('[').map_or(name.as_str(), |(id, _)| id);
+                config.no_connection_blocks.iter().all(|id| id != name)
+            })
 }
 
 struct Backpack {
@@ -30,7 +98,7 @@ struct Backpack {
 }
 
 impl Backpack {
-    fn load(world: World<'_>, pos: Pos, state: u32) -> Option<Self> {
+    fn load(world: World<'_>, pos: Pos, state: Option<u32>, nested: bool) -> Option<Self> {
         let key = *KEY.get()?;
         let expected = HOST.get()?.saved.read(&world, key)?;
         let store = Store::decode(&expected)?;
@@ -43,7 +111,7 @@ impl Backpack {
         let (_, tier) = single_bag(&placement.stack)?;
         let cell = placed_transfer::live_carrier_snapshot(world, &store, carrier, tier, point)?;
         let root = store.canonical(carrier);
-        if cell.state != state || !store.idle_upgrade_root(root) {
+        if state.is_some_and(|state| cell.state != state) || !store.idle_upgrade_root(root) {
             return None;
         }
         let mut members = inception::members(&store, root);
@@ -51,7 +119,7 @@ impl Backpack {
         if !no_foreign_carrier(world, None, carrier) {
             return None;
         }
-        let members = inception::ordered(&store, root, &members, inception::inventories_enabled());
+        let members = inception::ordered(&store, root, &members, nested);
         Some(Self {
             expected,
             key,
@@ -60,6 +128,20 @@ impl Backpack {
             root,
             members,
         })
+    }
+
+    fn items(world: World<'_>, pos: Pos, state: u32, face: u8) -> Option<Self> {
+        if !connects(world, pos, face) {
+            return None;
+        }
+        Self::load(world, pos, Some(state), inception::inventories_enabled())
+    }
+
+    fn fluids(world: World<'_>, pos: Pos, face: u8) -> Option<Self> {
+        if !connects(world, pos, face) {
+            return None;
+        }
+        Self::load(world, pos, None, inception::upgrades_enabled())
     }
 
     fn commit(&self, world: World<'_>, pos: Pos) -> Option<()> {
@@ -111,7 +193,7 @@ fn receive(offer: Offer<'_>) -> u32 {
             return None;
         }
         let _guard = STORE_LOCK.try_lock().ok()?;
-        let mut pack = Backpack::load(offer.world, offer.position, offer.state)?;
+        let mut pack = Backpack::items(offer.world, offer.position, offer.state, offer.face)?;
         for &id in &pack.members {
             if !pack.allowed(id, offer.stack, true) {
                 continue;
@@ -137,7 +219,7 @@ fn receive(offer: Offer<'_>) -> u32 {
 fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     let host = HOST.get()?;
     let _guard = STORE_LOCK.try_lock().ok()?;
-    let mut pack = Backpack::load(take.world, take.position, take.state)?;
+    let mut pack = Backpack::items(take.world, take.position, take.state, take.face)?;
     let (id, slot, raw) = pack.slots().nth(take.slot as usize)?;
     let raw = raw.as_deref()?;
     if tier(&item_id(raw)?).is_some() || !pack.allowed(id, raw, false) {
@@ -166,7 +248,7 @@ fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
     let Ok(_guard) = STORE_LOCK.try_lock() else {
         return;
     };
-    if let Some(pack) = Backpack::load(query.world, query.position, query.state) {
+    if let Some(pack) = Backpack::items(query.world, query.position, query.state, query.face) {
         for (index, (id, _, raw)) in pack.slots().enumerate() {
             if let Some(raw) = raw
                 && item_id(raw).is_some_and(|name| tier(&name).is_none())
@@ -185,7 +267,7 @@ fn output_page(
     emit: &mut dyn FnMut(u32, &[u8]),
 ) -> Option<u32> {
     let _guard = STORE_LOCK.try_lock().ok()?;
-    let pack = Backpack::load(query.world, query.position, query.state)?;
+    let pack = Backpack::items(query.world, query.position, query.state, query.face)?;
     let total = pack.slots().count() as u32;
     let start = start.min(total);
     for (offset, (_, _, stack)) in pack
@@ -205,7 +287,7 @@ fn output_limit(query: OutputQuery<'_>, slot: u32) -> u32 {
     let limit = || {
         let host = HOST.get()?;
         let _guard = STORE_LOCK.try_lock().ok()?;
-        let pack = Backpack::load(query.world, query.position, query.state)?;
+        let pack = Backpack::items(query.world, query.position, query.state, query.face)?;
         let (id, _, raw) = pack.slots().nth(slot as usize)?;
         let raw = raw.as_deref()?;
         let one = filters::ghost(raw)?;
@@ -217,4 +299,102 @@ fn output_limit(query: OutputQuery<'_>, slot: u32) -> u32 {
         ))
     };
     limit().unwrap_or(64)
+}
+
+static FLUIDS: fluid_handlers::Table = fluid_handlers::Table {
+    size: size_of::<fluid_handlers::Table>(),
+    query: query_fluid,
+    transfer: transfer_fluid,
+};
+
+unsafe extern "C" fn query_fluid(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    context: *mut c_void,
+    visit: fluid_handlers::TankVisit,
+) -> bool {
+    let query = || {
+        // SAFETY: the host lends the world and visitor for this synchronous callback.
+        unsafe {
+            services::with_borrowed_world(raw, |world| {
+                let _guard = STORE_LOCK.try_lock().ok()?;
+                let pack = Backpack::fluids(world, pos, face)?;
+                let mut present = false;
+                for id in pack.members {
+                    let bag = &pack.store.bags[&id];
+                    let cap = tank::capacity(bag, &bag.upgrades);
+                    for tank in bag
+                        .upgrades
+                        .iter()
+                        .flatten()
+                        .filter_map(|raw| tank::Tank::decode(raw))
+                    {
+                        if cap > 0 && tank.amount <= cap {
+                            visit(
+                                context,
+                                Str::from(tank.fluid.as_deref().unwrap_or_default()),
+                                tank.amount,
+                                cap,
+                            );
+                            present = true;
+                        }
+                    }
+                }
+                Some(present)
+            })
+            .flatten()
+        }
+    };
+    catch_unwind(AssertUnwindSafe(query))
+        .ok()
+        .flatten()
+        .unwrap_or(false)
+}
+
+unsafe extern "C" fn transfer_fluid(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    fluid: Str,
+    requested: u32,
+    insert: bool,
+    simulate: bool,
+) -> u32 {
+    if fluid.len == 0 || fluid.len > 1024 || fluid.ptr.is_null() || requested == 0 {
+        return 0;
+    }
+    let transfer = || {
+        // SAFETY: the host lends both the world and the fluid identifier for the call.
+        unsafe {
+            let fluid = std::str::from_utf8(fluid.bytes()).ok()?;
+            if !fluid.contains(':') {
+                return None;
+            }
+            services::with_borrowed_world(raw, |world| {
+                let _guard = STORE_LOCK.try_lock().ok()?;
+                let mut pack = Backpack::fluids(world, pos, face)?;
+                let mut remaining = requested;
+                let mut changed = false;
+                for &id in &pack.members {
+                    let bag = pack.store.bags.get_mut(&id)?;
+                    let before = bag.upgrades.clone();
+                    remaining -= tank::transfer_bag(bag, fluid, remaining, insert)?;
+                    changed |= bag.upgrades != before;
+                    if remaining == 0 {
+                        break;
+                    }
+                }
+                if !simulate && changed {
+                    pack.commit(world, pos)?;
+                }
+                Some(requested - remaining)
+            })
+            .flatten()
+        }
+    };
+    catch_unwind(AssertUnwindSafe(transfer))
+        .ok()
+        .flatten()
+        .unwrap_or(0)
 }
