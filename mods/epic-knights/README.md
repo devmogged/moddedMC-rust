@@ -371,5 +371,20 @@ recipes or additional equipment.
 The local client pack supplies all 100 handheld shield definitions, 70
 humanoid armor models, 29 decoration definitions, surcoat and caparison
 overlays, and the laceration icon. The companion reads the synchronized
-equipment's saved banner colors, ordered patterns and decoration tags. Full
-server scenarios and real-client visual comparison remain pending.
+equipment's saved banner colors, ordered patterns and decoration tags.
+
+### Round 3 verification
+
+- Strict Clippy passed for `epic-knights` and `moddedmc-api`. All 108 mod and
+  168 SDK tests passed, along with the companion tests and 10 importer tests
+  with the local 26.3 release jar.
+- The Windows diagnostic server passed `w1-epic-knights`,
+  `epic-knights-jousting-decoration`, `epic-knights-living-heavy-shield`,
+  `epic-knights-lance-state`, `epic-knights-shield-resolution`, and
+  `epic-knights-pavise-lifecycle`. The pavise check preserved the saved
+  rotation, banner layers, and damage across restart and recovered the stack
+  by breaking the lower half. The shield
+  scenario checked 9, 18, and 71 points of accumulated wear and 12 remaining
+  health after the overflow hit. The mod archive SHA-256 was
+  `95f751363bc7ae1602ad794cd1cf4c74694709a8200bb5979c9aff654ce06dc3`.
+- Exact-engine verification and the full Java client comparison are still open.

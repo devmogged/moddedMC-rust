@@ -1,0 +1,42 @@
+# Requires the complete 10.18 local resources. Check placement, reload, and survival recovery.
+mods target\mods\epic-knights.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 299 1027
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+await-cmd 10 Test passed && execute if block 1025 299 1027 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 300 1025.5 0 0
+await-cmd 10 following entity data: (?:300(?:\.0+)?|299\.9)d?$ && data get entity tester Pos[1]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with magistuarmory:iron_pavese[minecraft:damage=7,minecraft:block_state={rotation:"3"},minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
+await 5 Replaced a slot on tester
+bot use 1025 299 1027 up
+await 5 \[bot\] did: use 1025 299 1027 up
+await-cmd 8 block data: "magistuarmory:iron_pavise"$ && data get block 1025 300 1027 id
+await-cmd 8 Test passed && execute unless block 1025 301 1027 minecraft:air
+cmd clear tester magistuarmory:iron_pavese 0
+await 5 No items were found on player tester
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 300 1027
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 Test passed && execute unless block 1025 301 1027 minecraft:air
+await-cmd 8 block data: "3"$ && data get block 1025 300 1027 ItemStack.components."minecraft:block_state".rotation
+await-cmd 8 block data: .*magistuarmory:lion1.*minecraft:border && data get block 1025 300 1027 ItemStack.components."minecraft:banner_patterns"
+await-cmd 8 block data: 7$ && data get block 1025 300 1027 ItemStack.components."minecraft:damage"
+bot break 1025 300 1027
+await 5 \[bot\] did: break 1025 300 1027
+await-cmd 8 Test passed && execute if block 1025 300 1027 minecraft:air
+await-cmd 8 Test passed && execute if block 1025 301 1027 minecraft:air
+await-cmd 8 following entity data: .*magistuarmory:lion1.*minecraft:border && data get entity @e[type=minecraft:item,limit=1,sort=nearest,x=1025,y=300,z=1027,distance=..4] Item.components."minecraft:banner_patterns"
+await-cmd 8 following entity data: 7$ && data get entity @e[type=minecraft:item,limit=1,sort=nearest,x=1025,y=300,z=1027,distance=..4] Item.components."minecraft:damage"
+await-cmd 8 following entity data: 1$ && data get entity @e[type=minecraft:item,limit=1,sort=nearest,x=1025,y=300,z=1027,distance=..4] Item.count
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
