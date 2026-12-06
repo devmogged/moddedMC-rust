@@ -2,6 +2,8 @@
 mods target\mods\sophisticated-storage.mmc
 start
 await 10 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
 cmd difficulty peaceful
 botstart alice
 await 10 \[bot\] joined as alice
@@ -30,7 +32,7 @@ bot expect slot 64 minecraft:diamond 7
 await 5 expect inventory ok slot 64 diamond 7
 bot inventory-click 64 shift-left
 await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:7}]}
-wait 0.5
+wait 3
 bot expect slot 0 minecraft:diamond 7
 await 5 expect inventory ok slot 0 diamond 7
 bot inventory-close
@@ -40,6 +42,7 @@ bot quit
 stop
 start
 await 10 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
 cmd difficulty peaceful
 botstart bob
 await 10 \[bot\] joined as bob
@@ -47,11 +50,11 @@ cmd tp bob 1025.5 100 1023.5
 cmd gamemode survival bob
 wait 1
 bot use 1025 100 1025
-wait 0.5
+wait 3
 bot expect slot 0 minecraft:diamond 7
 await 5 expect inventory ok slot 0 diamond 7
 bot inventory-click 0 shift-left
-wait 0.5
+wait 3
 bot expect slot 0 minecraft:air 0
 await 5 expect inventory ok slot 0 air 0
 bot inventory-close
@@ -68,7 +71,7 @@ bot use 1025 100 1025 north
 wait 0.5
 bot inventory-click 63 shift-left
 await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{storage_break:9}}}]}
-wait 0.5
+wait 3
 bot expect slot 0 minecraft:gold_ingot 5
 await 5 expect inventory ok slot 0 gold_ingot 5
 bot inventory-close
