@@ -226,7 +226,7 @@ pub(super) fn at(world: World<'_>, position: Pos) -> Option<u32> {
         .then_some(out[0])
 }
 
-fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
+pub(super) fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
     Pos {
         x: pos.x + x,
         y: pos.y + y,
@@ -567,6 +567,7 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
 fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::cabinet::tick(world, tick, events);
     crate::soil::tick(world, events);
+    crate::tatami::tick(world, events);
     crate::board::tick(world, events);
     crate::pot::tick(world, events);
     crate::skillet::tick(world, events);
