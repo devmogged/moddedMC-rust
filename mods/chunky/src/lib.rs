@@ -6,7 +6,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock,
-        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed},
         mpsc::{self, Receiver, Sender},
     },
     thread,
@@ -36,6 +36,53 @@ enum Shape {
     Circle,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Pattern {
+    #[default]
+    Ring,
+    Loop,
+    Spiral,
+    Concentric,
+    Strip,
+    Region,
+    Legacy,
+}
+
+impl Pattern {
+    const COMMANDS: [(&str, Self); 6] = [
+        ("ring", Self::Ring),
+        ("loop", Self::Loop),
+        ("spiral", Self::Spiral),
+        ("concentric", Self::Concentric),
+        ("strip", Self::Strip),
+        ("region", Self::Region),
+    ];
+
+    fn checkpoint_name(self) -> &'static str {
+        match self {
+            Self::Legacy => "legacy",
+            Self::Ring => "ring-64",
+            _ => {
+                Self::COMMANDS
+                    .iter()
+                    .find(|(_, pattern)| *pattern == self)
+                    .unwrap()
+                    .0
+            }
+        }
+    }
+
+    fn from_checkpoint(name: Option<&str>) -> Option<Self> {
+        match name {
+            None | Some("legacy") => Some(Self::Legacy),
+            Some("ring-64") => Some(Self::Ring),
+            Some(name) => Self::COMMANDS
+                .iter()
+                .find_map(|&(label, pattern)| (label == name).then_some(pattern)),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Selection {
     center_x: i32,
@@ -44,7 +91,8 @@ struct Selection {
     shape: Shape,
     // An old checkpoint refers to the old one-chunk ring order, not Java's
     // 64-wide rings. Continue it in that order so no saved prefix is skipped.
-    legacy_order: bool,
+    pattern: Pattern,
+    rate_limit: u32,
 }
 
 impl Default for Selection {
@@ -54,7 +102,8 @@ impl Default for Selection {
             center_z: 0,
             radius: DEFAULT_RADIUS,
             shape: Shape::Square,
-            legacy_order: false,
+            pattern: Pattern::Ring,
+            rate_limit: 0,
         }
     }
 }
@@ -114,8 +163,12 @@ impl Selection {
 
     /// Start directly at a saved ring/index instead of iterating over every completed chunk.
     fn chunks_from(self, start: u64, total: u64) -> impl Iterator<Item = ChunkPos> {
-        if !self.legacy_order {
-            return Box::new((start..total).map(move |index| self.release_position(index)))
+        if self.pattern == Pattern::Region {
+            return Box::new(self.region_chunks_from(start, total))
+                as Box<dyn Iterator<Item = ChunkPos>>;
+        }
+        if self.pattern != Pattern::Legacy {
+            return Box::new((start..total).map(move |index| self.pattern_position(index)))
                 as Box<dyn Iterator<Item = ChunkPos>>;
         }
         let max_ring = self.radius_chunks();
@@ -135,6 +188,88 @@ impl Selection {
                 .skip(offset)
                 .chain((first_ring + 1..=max_ring).flat_map(move |ring| self.ring_positions(ring))),
         )
+    }
+
+    fn pattern_position(self, index: u64) -> ChunkPos {
+        let radius = i64::from(self.radius_chunks());
+        let width = 2 * radius + 1;
+        let step = index as i64;
+        let (x, z) = match self.pattern {
+            Pattern::Loop => (step / width - radius, step % width - radius),
+            Pattern::Strip => {
+                let strip = step / (64 * width) * 64;
+                let offset = step % (64 * width);
+                let strip_width = (width - strip).min(64);
+                (
+                    strip + offset % strip_width - radius,
+                    offset / strip_width - radius,
+                )
+            }
+            Pattern::Spiral | Pattern::Concentric => concentric_position(index),
+            Pattern::Ring => return self.release_position(index),
+            Pattern::Legacy | Pattern::Region => unreachable!("uses a separate iterator"),
+        };
+        ChunkPos(
+            (self.center_x >> 4) + x as i32,
+            (self.center_z >> 4) + z as i32,
+        )
+    }
+
+    fn region_chunks_from(self, start: u64, total: u64) -> impl Iterator<Item = ChunkPos> {
+        let (cx, cz) = (self.center_x >> 4, self.center_z >> 4);
+        let (rx, rz) = (cx >> 5, cz >> 5);
+        let radius = self.radius_chunks();
+        let (min_x, max_x, min_z, max_z) = (cx - radius, cx + radius, cz - radius, cz + radius);
+        let region_radius = (radius + 31) / 32;
+        let area_through = |ring: i32| {
+            let width =
+                (max_x.min(((rx + ring) << 5) + 31) - min_x.max((rx - ring) << 5) + 1) as u64;
+            let depth =
+                (max_z.min(((rz + ring) << 5) + 31) - min_z.max((rz - ring) << 5) + 1) as u64;
+            width * depth
+        };
+        let mut low = 0;
+        let mut high = region_radius;
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if area_through(middle) > start {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        let mut skip = if low == 0 {
+            start
+        } else {
+            start - area_through(low - 1)
+        };
+        let first = if low == 0 {
+            0
+        } else {
+            (2 * i64::from(low) - 1).pow(2) as u64
+        };
+        let last = (2 * i64::from(region_radius) + 1).pow(2) as u64;
+        (first..last)
+            .flat_map(move |index| {
+                let (dx, dz) = concentric_position(index);
+                let x = (rx + dx as i32) << 5;
+                let z = (rz + dz as i32) << 5;
+                let (first_x, first_z) = (x.max(min_x), z.max(min_z));
+                let width = ((x + 31).min(max_x) - first_x + 1).max(0) as u64;
+                let depth = ((z + 31).min(max_z) - first_z + 1).max(0) as u64;
+                let size = width * depth;
+                let offset = skip.min(size);
+                skip -= offset;
+                (offset..size).map(move |index| {
+                    let (dx, dz) = if size == 1024 {
+                        hilbert_offset(index as i32)
+                    } else {
+                        ((index / depth) as i32, (index % depth) as i32)
+                    };
+                    ChunkPos(first_x + dx, first_z + dz)
+                })
+            })
+            .take(usize::try_from(total - start).unwrap_or(usize::MAX))
     }
 
     /// Default RingChunkIterator: a row-major central square followed by
@@ -200,12 +335,49 @@ impl Selection {
     }
 
     fn total(self) -> u64 {
-        if self.legacy_order {
+        if self.pattern == Pattern::Legacy {
             self.count_through(self.radius_chunks())
         } else {
             (2 * i64::from(self.radius_chunks()) + 1).pow(2) as u64
         }
     }
+}
+
+// Both upstream center-out patterns visit the east edge first and end each
+// perimeter at its southeast corner.
+fn concentric_position(index: u64) -> (i64, i64) {
+    if index == 0 {
+        return (0, 0);
+    }
+    let ring = (index.isqrt() as i64 + 1) / 2;
+    let side = ring * 2;
+    let offset = index as i64 - (side - 1).pow(2);
+    match offset / side {
+        0 => (ring, ring - 1 - offset),
+        1 => (ring - 1 - offset % side, -ring),
+        2 => (-ring, -ring + 1 + offset % side),
+        _ => (-ring + 1 + offset % side, ring),
+    }
+}
+
+// Chunky's full regions use a Hilbert curve. Partial regions use loop order.
+fn hilbert_offset(mut index: i32) -> (i32, i32) {
+    let (mut x, mut z) = (0, 0);
+    for scale in [1, 2, 4, 8, 16] {
+        let rx = (index / 2) & 1;
+        let rz = (index ^ rx) & 1;
+        if rz == 0 {
+            if rx == 1 {
+                x = scale - 1 - x;
+                z = scale - 1 - z;
+            }
+            std::mem::swap(&mut x, &mut z);
+        }
+        x += scale * rx;
+        z += scale * rz;
+        index /= 4;
+    }
+    (x, z)
 }
 
 /// The square ring `ring` chunks away from (cx, cz), walked once.
@@ -225,6 +397,7 @@ struct Task {
     world: String,
     selection: Selection,
     total: AtomicU64,
+    rate_limit: AtomicU32,
     done: AtomicU64,
     /// Chunks a resumed task counted before the restart; not part of this run's rate.
     resumed_at: u64,
@@ -256,8 +429,9 @@ impl Task {
             0.0
         };
         let current = *lock(&self.current);
+        let limit = rate_limit_suffix(self.rate_limit.load(Relaxed));
         format!(
-            "[Chunky] Task {state} for {}. Processed: {done} chunks ({percent:.2}%), ETA: {}, Rate: {rate:.1} cps, Current: {}, {}",
+            "[Chunky] Task {state} for {}. Processed: {done} chunks ({percent:.2}%), ETA: {}, Rate: {rate:.1} cps, Current: {}, {}{limit}",
             self.world,
             clock(eta),
             current.0,
@@ -312,6 +486,7 @@ fn launch(chunks: Chunks, world: &str, selection: Selection, skip: u64) -> bool 
         world: world.to_owned(),
         selection,
         total: AtomicU64::new(selection.total()),
+        rate_limit: AtomicU32::new(selection.rate_limit),
         done: AtomicU64::new(skip),
         resumed_at: skip,
         paused: AtomicBool::new(false),
@@ -383,6 +558,7 @@ center-z={}
 radius={}
 shape={}
 order={}
+rate-limit={}
 chunks={done}
 ",
         s.center_x,
@@ -393,7 +569,8 @@ chunks={done}
         } else {
             "circle"
         },
-        if s.legacy_order { "legacy" } else { "ring-64" }
+        s.pattern.checkpoint_name(),
+        s.rate_limit
     )
 }
 
@@ -413,11 +590,12 @@ fn parse_task(text: &str) -> Option<(Selection, u64)> {
             "square" => Shape::Square,
             _ => return None,
         },
-        legacy_order: match value("order") {
-            None | Some("legacy") => true,
-            Some("ring-64") => false,
-            _ => return None,
-        },
+        pattern: Pattern::from_checkpoint(value("order"))?,
+        rate_limit: value("rate-limit")
+            .unwrap_or("0")
+            .parse()
+            .ok()
+            .filter(|&rate| rate <= i32::MAX as u32)?,
     };
     let done = value("chunks")?.parse::<u64>().ok()?;
     (done <= selection.total()).then_some((selection, done))
@@ -484,20 +662,11 @@ fn save_task(task: &Task, prefix: u64) {
     if task.cancelled.load(Relaxed) {
         return;
     }
-    let file = task_file(&task.world);
-    let temp = file.with_extension("tmp");
-    let result = (|| {
-        if let Some(dir) = file.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        fs::write(&temp, task_text(task.selection, prefix))?;
-        if task.cancelled.load(Relaxed) {
-            let _ = fs::remove_file(&temp);
-            return Ok(());
-        }
-        fs::rename(temp, file)
-    })();
-    if let Err(err) = result {
+    let selection = Selection {
+        rate_limit: task.rate_limit.load(Relaxed),
+        ..task.selection
+    };
+    if let Err(err) = write_checkpoint(&task.world, selection, prefix) {
         moddedmc_api::warn(&format!(
             "[Chunky] can't save the task for {}: {err}",
             task.world
@@ -505,22 +674,66 @@ fn save_task(task: &Task, prefix: u64) {
     }
 }
 
+fn write_checkpoint(world: &str, selection: Selection, prefix: u64) -> std::io::Result<()> {
+    let file = task_file(world);
+    let temp = file.with_extension("tmp");
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::write(&temp, task_text(selection, prefix))?;
+    fs::rename(temp, file)
+}
+
+struct SubmissionRate {
+    limit: u32,
+    next: Instant,
+}
+
+impl SubmissionRate {
+    fn new(now: Instant, limit: u32) -> Self {
+        let mut rate = Self { limit, next: now };
+        rate.submitted(now);
+        rate
+    }
+
+    fn update(&mut self, now: Instant, limit: u32) {
+        if self.limit != limit {
+            *self = Self::new(now, limit);
+        }
+    }
+
+    fn ready(&self, now: Instant) -> bool {
+        self.limit == 0 || now >= self.next
+    }
+
+    fn submitted(&mut self, now: Instant) {
+        if self.limit > 0 {
+            // shortcut: enforce the rate at submission; match the Java rolling
+            // completion window when a completion-rate control is needed.
+            self.next =
+                now + Duration::from_nanos(1_000_000_000_u64.div_ceil(u64::from(self.limit)));
+        }
+    }
+}
+
 fn run(chunks: Chunks, tickets: chunks::ChunkTickets, task: &Task, receive: &Receiver<Event>) {
     let total = task.total.load(Relaxed);
     let mut sent = task.resumed_at.min(total);
     task.done.store(sent, Relaxed);
-    let mut positions = task.selection.chunks_from(sent, total);
+    let mut positions = task.selection.chunks_from(sent, total).peekable();
     let limit = in_flight();
     let mut pending = BTreeSet::new();
     let mut failed_at = u64::MAX;
     let mut report_at = Instant::now() + PROGRESS_EVERY;
+    let mut rate = SubmissionRate::new(Instant::now(), task.rate_limit.load(Relaxed));
     // Replace a previous selection's checkpoint before submitting new work.
     // A stop before the first periodic report must still retain this task.
     save_task(task, sent);
     let ended = || task.cancelled.load(Relaxed) || task.stopping.load(Relaxed);
     loop {
+        rate.update(Instant::now(), task.rate_limit.load(Relaxed));
         while sent < total && pending.len() < limit && !task.paused.load(Relaxed) && !ended() {
-            let Some(pos) = positions.next() else {
+            let Some(&pos) = positions.peek() else {
                 task.stopping.store(true, Relaxed);
                 break;
             };
@@ -528,10 +741,17 @@ fn run(chunks: Chunks, tickets: chunks::ChunkTickets, task: &Task, receive: &Rec
             if !task.selection.contains(pos) {
                 // Java counts out-of-shape positions as processed without
                 // submitting them to the world generator.
+                positions.next();
                 sent += 1;
                 task.done.fetch_add(1, Relaxed);
                 continue;
             }
+            let now = Instant::now();
+            if !rate.ready(now) {
+                break;
+            }
+            positions.next();
+            rate.submitted(now);
             let events = task.events.clone();
             let Some(ticket) = tickets.acquire(&task.world, pos.0, pos.1, 0, false) else {
                 task.stopping.store(true, Relaxed);
@@ -561,7 +781,17 @@ fn run(chunks: Chunks, tickets: chunks::ChunkTickets, task: &Task, receive: &Rec
             save_task(task, completed_prefix(&pending, sent, failed_at));
             report_at = now + PROGRESS_EVERY;
         }
-        match receive.recv_timeout(report_at.saturating_duration_since(Instant::now())) {
+        let next_wake = if sent < total
+            && pending.len() < limit
+            && !task.paused.load(Relaxed)
+            && !ended()
+            && rate.limit > 0
+        {
+            report_at.min(rate.next)
+        } else {
+            report_at
+        };
+        match receive.recv_timeout(next_wake.saturating_duration_since(Instant::now())) {
             Ok(Event::Chunk { index, generated }) => {
                 pending.remove(&index);
                 if generated {
@@ -621,6 +851,8 @@ const PAUSE: u64 = 5;
 const CONTINUE: u64 = 6;
 const CANCEL: u64 = 7;
 const PROGRESS: u64 = 8;
+const LIMIT: u64 = 9;
+const PATTERN: u64 = 10;
 
 const fn lit(parent: Option<u32>, name: &str, tag: Option<u64>) -> Node<'_> {
     Node {
@@ -669,26 +901,42 @@ impl Mod for Chunky {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let api = self.0.get().ok_or(RegistrationError::InvalidDefinition)?;
         api.lifecycle.on_stopping(registry, stopping)?;
+        let mut nodes = vec![
+            lit(None, "center", None),
+            int(0, "x", -MAX_RADIUS, None),
+            int(1, "z", -MAX_RADIUS, Some(CENTER)),
+            lit(None, "radius", None),
+            int(3, "radius", 1, Some(RADIUS)),
+            lit(None, "shape", None),
+            lit(Some(5), "square", Some(SQUARE)),
+            lit(Some(5), "circle", Some(CIRCLE)),
+            lit(None, "start", Some(START)),
+            lit(None, "pause", Some(PAUSE)),
+            lit(None, "continue", Some(CONTINUE)),
+            lit(None, "cancel", Some(CANCEL)),
+            lit(None, "progress", Some(PROGRESS)),
+            lit(None, "limit", None),
+            Node {
+                parent: Some(13),
+                name: "rate",
+                argument: Argument::Integer {
+                    min: i32::MIN,
+                    max: i32::MAX,
+                },
+                tag: Some(LIMIT),
+            },
+        ];
+        let pattern_node = nodes.len() as u32;
+        nodes.push(lit(None, "pattern", None));
+        for (index, (name, _)) in Pattern::COMMANDS.iter().enumerate() {
+            nodes.push(lit(Some(pattern_node), name, Some(PATTERN + index as u64)));
+        }
         api.commands.add(
             registry,
             "chunky",
             "Pregenerates the world around a center.",
             4,
-            &[
-                lit(None, "center", None),
-                int(0, "x", -MAX_RADIUS, None),
-                int(1, "z", -MAX_RADIUS, Some(CENTER)),
-                lit(None, "radius", None),
-                int(3, "radius", 1, Some(RADIUS)),
-                lit(None, "shape", None),
-                lit(Some(5), "square", Some(SQUARE)),
-                lit(Some(5), "circle", Some(CIRCLE)),
-                lit(None, "start", Some(START)),
-                lit(None, "pause", Some(PAUSE)),
-                lit(None, "continue", Some(CONTINUE)),
-                lit(None, "cancel", Some(CANCEL)),
-                lit(None, "progress", Some(PROGRESS)),
-            ],
+            &nodes,
         )
     }
 
@@ -733,6 +981,28 @@ impl Mod for Chunky {
                 }),
                 1,
             ),
+            LIMIT => {
+                let Some(rate) = api.commands.integer(&command, "rate") else {
+                    return 0;
+                };
+                let rate = rate.max(0) as u32;
+                if let Err(error) = set_rate_limit(name, rate) {
+                    moddedmc_api::warn(&format!(
+                        "[Chunky] Couldn't save the rate limit for {name}: {error}"
+                    ));
+                    (
+                        format!("[Chunky] Couldn't save the rate limit for {name}."),
+                        0,
+                    )
+                } else if rate == 0 {
+                    (format!("[Chunky] Rate limit disabled for {name}."), 1)
+                } else {
+                    (
+                        format!("[Chunky] Rate limit for {name}: {rate} chunks/s."),
+                        1,
+                    )
+                }
+            }
             START => {
                 let selection = lock(&SELECTIONS).get(name).copied().unwrap_or_default();
                 if launch(api.chunks, name, selection, 0) {
@@ -748,7 +1018,16 @@ impl Mod for Chunky {
                 }
             }
             PAUSE | CONTINUE | CANCEL | PROGRESS => task_command(api.chunks, name, tag),
-            _ => return 0,
+            _ => {
+                let Some(&(label, pattern)) = tag
+                    .checked_sub(PATTERN)
+                    .and_then(|index| Pattern::COMMANDS.get(index as usize))
+                else {
+                    return 0;
+                };
+                update_selection(name, |s| s.pattern = pattern);
+                (format!("[Chunky] Pattern for {name}: {label}."), 1)
+            }
         };
         api.commands.feedback(&command, &message);
         result
@@ -770,6 +1049,30 @@ fn update_selection(name: &str, change: impl FnOnce(&mut Selection)) -> String {
             "circle"
         }
     )
+}
+
+fn rate_limit_suffix(rate: u32) -> String {
+    if rate == 0 {
+        String::new()
+    } else {
+        format!(" Rate limit: {rate} chunks/s.")
+    }
+}
+
+fn set_rate_limit(name: &str, rate: u32) -> std::io::Result<()> {
+    let tasks = lock(&TASKS);
+    if let Some(task) = tasks.running.get(name) {
+        task.rate_limit.store(rate, Relaxed);
+        let _ = task.events.send(Event::Checkpoint);
+    } else if let Some((mut selection, done)) = read_task(name) {
+        selection.rate_limit = rate;
+        write_checkpoint(name, selection, done)?;
+    }
+    lock(&SELECTIONS)
+        .entry(name.to_owned())
+        .or_default()
+        .rate_limit = rate;
+    Ok(())
 }
 
 fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
@@ -828,6 +1131,7 @@ fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
         && let Some((selection, done)) = read_task(name)
     {
         let total = selection.total();
+        let limit = rate_limit_suffix(selection.rate_limit);
         let percent = if total == 0 {
             100.0
         } else {
@@ -835,7 +1139,7 @@ fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
         };
         return (
             format!(
-                "[Chunky] Saved task for {name}. Processed: {done} of {total} chunks ({percent:.2}%). Use /chunky continue to resume."
+                "[Chunky] Saved task for {name}. Processed: {done} of {total} chunks ({percent:.2}%). Use /chunky continue to resume.{limit}"
             ),
             1,
         );
@@ -850,12 +1154,153 @@ mod tests {
     use super::*;
 
     #[test]
+    fn alternate_patterns_follow_release_order_and_resume_the_exact_suffix() {
+        let selection = Selection {
+            radius: 16,
+            ..Selection::default()
+        };
+        for (pattern, expected) in [
+            (
+                Pattern::Loop,
+                [
+                    (-1, -1),
+                    (-1, 0),
+                    (-1, 1),
+                    (0, -1),
+                    (0, 0),
+                    (0, 1),
+                    (1, -1),
+                    (1, 0),
+                    (1, 1),
+                ],
+            ),
+            (
+                Pattern::Spiral,
+                [
+                    (0, 0),
+                    (1, 0),
+                    (1, -1),
+                    (0, -1),
+                    (-1, -1),
+                    (-1, 0),
+                    (-1, 1),
+                    (0, 1),
+                    (1, 1),
+                ],
+            ),
+            (
+                Pattern::Concentric,
+                [
+                    (0, 0),
+                    (1, 0),
+                    (1, -1),
+                    (0, -1),
+                    (-1, -1),
+                    (-1, 0),
+                    (-1, 1),
+                    (0, 1),
+                    (1, 1),
+                ],
+            ),
+            (
+                Pattern::Strip,
+                [
+                    (-1, -1),
+                    (0, -1),
+                    (1, -1),
+                    (-1, 0),
+                    (0, 0),
+                    (1, 0),
+                    (-1, 1),
+                    (0, 1),
+                    (1, 1),
+                ],
+            ),
+            (
+                Pattern::Region,
+                [
+                    (0, 0),
+                    (0, 1),
+                    (1, 0),
+                    (1, 1),
+                    (0, -1),
+                    (1, -1),
+                    (-1, -1),
+                    (-1, 0),
+                    (-1, 1),
+                ],
+            ),
+        ] {
+            let selection = Selection {
+                pattern,
+                rate_limit: 27,
+                ..selection
+            };
+            let expected = expected.map(|(x, z)| ChunkPos(x, z));
+            for prefix in 0..=selection.total() {
+                let (resumed, done) = parse_task(&task_text(selection, prefix)).unwrap();
+                assert_eq!(resumed.pattern, pattern);
+                assert_eq!(resumed.rate_limit, 27);
+                assert_eq!(
+                    resumed
+                        .chunks_from(done, resumed.total())
+                        .collect::<Vec<_>>(),
+                    expected[prefix as usize..]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn region_pattern_seeks_across_full_and_partial_regions() {
+        let selection = Selection {
+            center_x: -16,
+            center_z: 224,
+            radius: 800,
+            pattern: Pattern::Region,
+            ..Selection::default()
+        };
+        let total = selection.total();
+        let all = selection.chunks_from(0, total).collect::<Vec<_>>();
+        assert_eq!(
+            all.iter().collect::<std::collections::HashSet<_>>().len() as u64,
+            total
+        );
+        for start in [1, 1024, 1025, total / 2, total - 1, total] {
+            assert_eq!(
+                selection.chunks_from(start, total).collect::<Vec<_>>(),
+                all[start as usize..]
+            );
+        }
+        assert_eq!(
+            (0..4).map(hilbert_offset).collect::<Vec<_>>(),
+            [(0, 0), (0, 1), (1, 1), (1, 0)]
+        );
+        assert_eq!(hilbert_offset(1023), (31, 0));
+    }
+
+    #[test]
+    fn rate_changes_reset_spacing_and_zero_disables_the_limit() {
+        let now = Instant::now();
+        let mut rate = SubmissionRate::new(now, 10);
+        assert!(!rate.ready(now + Duration::from_millis(99)));
+        assert!(rate.ready(now + Duration::from_millis(100)));
+        rate.submitted(now + Duration::from_millis(100));
+        assert!(!rate.ready(now + Duration::from_millis(150)));
+        rate.update(now + Duration::from_millis(150), 25);
+        assert!(!rate.ready(now + Duration::from_millis(189)));
+        assert!(rate.ready(now + Duration::from_millis(190)));
+        rate.update(now, 0);
+        assert!(rate.ready(now));
+    }
+
+    #[test]
     fn circle_totals_match_the_selected_chunks() {
         for radius in [1, 17, 100, 500] {
             let selection = Selection {
                 radius,
                 shape: Shape::Circle,
-                legacy_order: true,
+                pattern: Pattern::Legacy,
                 ..Selection::default()
             };
             assert_eq!(
@@ -927,7 +1372,8 @@ mod tests {
             center_z: -100,
             radius: 100,
             shape: Shape::Square,
-            legacy_order: true,
+            pattern: Pattern::Legacy,
+            ..Selection::default()
         };
         let chunks: Vec<_> = selection.chunks_from(0, selection.total()).collect();
         let unique: std::collections::HashSet<_> = chunks.iter().copied().collect();
@@ -949,7 +1395,8 @@ mod tests {
                 center_z: 56,
                 radius: 100,
                 shape,
-                legacy_order: true,
+                pattern: Pattern::Legacy,
+                ..Selection::default()
             };
             let (cx, cz) = (selection.center_x >> 4, selection.center_z >> 4);
             let reference = (0..=selection.radius_chunks())
@@ -978,7 +1425,8 @@ mod tests {
             center_z: 56,
             radius: 100,
             shape: Shape::Circle,
-            legacy_order: false,
+            pattern: Pattern::Ring,
+            rate_limit: 0,
         };
         let done = selection.total() / 2;
         let text = task_text(selection, done);
@@ -987,7 +1435,7 @@ mod tests {
         assert_eq!(parsed.center_z, selection.center_z);
         assert_eq!(parsed.radius, selection.radius);
         assert_eq!(parsed.shape, selection.shape);
-        assert!(!parsed.legacy_order);
+        assert_eq!(parsed.pattern, Pattern::Ring);
         assert_eq!(parsed_done, done);
 
         // Checkpoints written by older builds may contain leading whitespace
@@ -999,14 +1447,14 @@ mod tests {
 
         let old = task_text(
             Selection {
-                legacy_order: true,
+                pattern: Pattern::Legacy,
                 ..selection
             },
             1,
         )
         .replace("order=legacy\n", "");
         let (parsed_old, old_done) = parse_task(&old).unwrap();
-        assert!(parsed_old.legacy_order);
+        assert_eq!(parsed_old.pattern, Pattern::Legacy);
         assert_eq!(old_done, 1);
         assert_eq!(
             parsed_old.chunks_from(0, parsed_old.total()).next(),
