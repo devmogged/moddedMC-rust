@@ -1691,6 +1691,9 @@ fn passive_recovery(world: World<'_>, ivy: Entity<'_>, blocked: bool) {
         let Some(state) = states.get(&ivy.id()) else {
             return;
         };
+        if state.recovering() {
+            return;
+        }
         (
             state.recovery_start,
             state.recovery_ready,
@@ -2229,6 +2232,12 @@ struct Fight {
 }
 
 impl Fight {
+    fn recovering(&self) -> bool {
+        self.retreat
+            .as_ref()
+            .is_some_and(|retreat| retreat.start.is_some())
+    }
+
     fn apply_committed_impact(&mut self, hit: impl FnOnce(i32) -> bool) {
         if let Some(target) = self.impact_target
             && !hit(target)
@@ -3206,6 +3215,23 @@ fn retreat_has_space(distance: f64, ticks: u64) -> bool {
     distance >= 5.25 || (ticks >= 28 && distance >= 4.0)
 }
 
+fn advance_combat_recovery(world: World<'_>, ivy: Entity<'_>, state: &mut Fight, now: u64) -> bool {
+    let Some(retreat) = state.retreat.as_ref() else {
+        return false;
+    };
+    let Some(start) = retreat.start else {
+        return false;
+    };
+    let age = now.saturating_sub(start);
+    if age == 42 {
+        consume_recovery(world, ivy, retreat.kind);
+    }
+    if age >= 47 {
+        state.retreat = None;
+    }
+    true
+}
+
 #[test]
 fn wild_ivy_food_threshold_and_combat_backstep_match_release() {
     assert!(needs_recovery_food(9.0, 20.0, false, true));
@@ -3245,6 +3271,10 @@ fn retreat_recovery_tick(
     let Some(ai) = MOB_AI.get() else {
         return false;
     };
+    if advance_combat_recovery(world, ivy, state, now) {
+        ai.stop(ivy);
+        return true;
+    }
     let urgent_food = state.retreat.is_none() && can_recover_with_food(world, ivy, true);
     if state.retreat.is_none()
         && (urgent_food
@@ -3268,16 +3298,6 @@ fn retreat_recovery_tick(
         return false;
     };
     ai.stop(ivy);
-    if let Some(start) = retreat.start {
-        let age = now.saturating_sub(start);
-        if age == 42 {
-            consume_recovery(world, ivy, retreat.kind);
-        }
-        if age >= 47 {
-            state.retreat = None;
-        }
-        return true;
-    }
     // Each dodge occupies nine ticks; do not start eating in mid-dodge.
     if retreat.dodging(now) {
         return true;
@@ -4245,7 +4265,15 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
     let target = ai.target(ivy).filter(|_| combat_allowed(world, ivy));
     let located = target.and_then(|id| Some((id, target_position(world, ivy, id)?)));
     match phase {
-        goal_phase::CAN_START | goal_phase::CONTINUE => return located.is_some(),
+        goal_phase::CAN_START | goal_phase::CONTINUE => {
+            return located.is_some()
+                || (FIGHTS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get(&ivy.id())
+                    .is_some_and(Fight::recovering)
+                    && combat_allowed(world, ivy));
+        }
         goal_phase::STOP => {
             ai.stop(ivy);
             let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -4263,10 +4291,28 @@ pub fn combat_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         goal_phase::TICK => {}
         _ => return false,
     }
+    let now = moddedmc_api::tick_count();
     let (Some((id, at)), Some(view)) = (located, ivy.view()) else {
+        let recovery = {
+            let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
+            if states.get(&ivy.id()).is_some_and(Fight::recovering) {
+                states.remove(&ivy.id())
+            } else {
+                None
+            }
+        };
+        if let Some(mut state) = recovery {
+            if combat_allowed(world, ivy) {
+                ai.stop(ivy);
+                advance_combat_recovery(world, ivy, &mut state, now);
+            }
+            FIGHTS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(ivy.id(), state);
+        }
         return false;
     };
-    let now = moddedmc_api::tick_count();
     ai.look_at(ivy, at);
     let distance = flight::length_squared(flight::offset(at, view.position)).sqrt();
     let mut state = {

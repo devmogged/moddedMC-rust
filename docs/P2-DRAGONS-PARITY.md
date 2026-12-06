@@ -1295,8 +1295,8 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Poison II and Blindness to a hostile pillager.
    Wild and recruited Ivy use their respective combat food thresholds. Retreat counts the
    ten-tick cooldown after the nine-tick backstep and uses her facing if the attacker overlaps
-   her. Check target loss during recovery, the venom rig, impact clip, carrier suppression,
-   chatter and dodge in game.
+   her. A committed recovery can finish after its target disappears. Verify that transition
+   along with the venom rig, impact clip, carrier suppression, chatter and dodge in game.
 7. **Species abilities** ([#196](https://github.com/devmogged/moddedMC-rust/issues/196)).
    The port has a procedural head position fallback, oriented sonic rings, concurrent Volitans animation layers,
    released burrow dust and controller locks, and UUID-based projectile observations.

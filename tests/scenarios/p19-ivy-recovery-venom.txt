@@ -237,7 +237,7 @@ cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with minecraft:milk_bucket
 cmd item replace entity tester hotbar.1 with saintsdragons:arrow_of_venom 2
 cmd item replace entity tester hotbar.2 with minecraft:water_bucket
-cmd item replace entity tester hotbar.3 with minecraft:cooked_chicken
+cmd item replace entity tester hotbar.3 with minecraft:cooked_chicken 2
 cmd item replace entity tester hotbar.4 with minecraft:iron_sword[minecraft:damage=12,minecraft:enchantments={"minecraft:mending":1}]
 wait 0.5
 bot click-match saintsdragons:ivy/ /0
@@ -264,8 +264,8 @@ bot inventory-click 66 left
 wait 0.5
 bot inventory-click 12 left
 wait 0.5
-bot expect slot 12 minecraft:cooked_chicken 1
-await 15 expect inventory ok slot 12 cooked_chicken 1
+bot expect slot 12 minecraft:cooked_chicken 2
+await 15 expect inventory ok slot 12 cooked_chicken 2
 bot inventory-click 67 left
 wait 0.5
 bot inventory-click 13 left
@@ -332,6 +332,15 @@ await 15 Summoned new Pillager
 cmd damage @e[tag=ivy_probe,limit=1] 1 minecraft:mob_attack by @e[tag=ivy_venom_target,limit=1]
 await 15 Applied 1 damage to Villager|Target is invulnerable to the given damage type
 await-cmd 30 following entity data: (?=.*minecraft:poison)(?=.*minecraft:blindness) && data get entity @e[tag=ivy_venom_target,limit=1] active_effects
+# A committed combat recovery finishes after its opponent dies.
+cmd data merge entity @e[tag=ivy_probe,limit=1] {Health:11f}
+await 10 Modified entity data of Villager
+await-cmd 30 following entity data: "ivy_oleander\.animation\.orthodox_retreat_to_eat" && execute at @e[tag=ivy_probe,limit=1] as @e[type=minecraft:item_display,distance=..5,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd kill @e[tag=ivy_venom_target,limit=1]
+await 10 Killed
+wait 0.65
+await-cmd 5 following entity data: "ivy_oleander\.animation\.orthodox_retreat_to_eat" && execute at @e[tag=ivy_probe,limit=1] as @e[type=minecraft:item_display,distance=..5,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+await-cmd 15 following entity data: 19(?:\.0)?f$ && data get entity @e[tag=ivy_probe,limit=1] Health
 reject (?i)panic|panicked
 bot quit
 stop
