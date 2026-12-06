@@ -1,0 +1,17 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "item": "minecraft:birch_wood"
+    }
+  ],
+  "processing_time": 50,
+  "results": [
+    {
+      "id": "minecraft:stripped_birch_wood"
+    },
+    {
+      "id": "farmersdelight:tree_bark"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "UIU",
+    "UBU",
+    "UIU"
+  ],
+  "key": {
+    "U": "#forge:raw_materials/uranium",
+    "B": "minecraft:blaze_rod",
+    "I": "#forge:ingots/iron"
+  },
+  "result": {
+    "id": "alexscaves:uranium_rod"
+  }
+}

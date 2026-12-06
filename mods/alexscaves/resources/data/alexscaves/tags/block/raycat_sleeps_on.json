@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
-    "alexscaves:waste_drum"
+    "alexscaves:waste_drum",
+    "alexscaves:metal_barrel",
+    "alexscaves:rusty_barrel",
+    "alexscaves:nuclear_bomb"
   ]
 }

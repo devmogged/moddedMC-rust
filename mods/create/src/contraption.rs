@@ -182,6 +182,7 @@ impl BlockMovementChecks {
         if chassis::is_chassis(&entry.name)
             || crate::addon_mounted_energy::registered(&entry.name)
             || crate::addon_contraption::registered(&entry.name)
+            || crate::flywheel::moving_model(&entry.name).is_some()
             || crate::addon_mounted_energy::interface(&entry.name)
             || crate::portable_interface::is_interface(&entry.name)
             || entry.name == crate::contraption_controls::ID

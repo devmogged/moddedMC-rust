@@ -1,0 +1,17 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "item": "quark:azalea_wood"
+    }
+  ],
+  "processing_time": 50,
+  "results": [
+    {
+      "id": "quark:stripped_azalea_wood"
+    },
+    {
+      "id": "farmersdelight:tree_bark"
+    }
+  ]
+}

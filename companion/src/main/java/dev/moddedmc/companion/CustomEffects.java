@@ -54,7 +54,9 @@ public final class CustomEffects {
                 if (id == null || duration < -1 || amplifier < 0 || amplifier > 255) return;
                 next.put(id, new Projection(id, duration, amplifier,
                         value.get("ambient").getAsBoolean(), value.get("particles").getAsBoolean(),
-                        value.get("icon").getAsBoolean(), duration < 0 ? Long.MAX_VALUE : now + duration));
+                        value.get("icon").getAsBoolean(), value.has("allowsFullHungerFood")
+                                && value.get("allowsFullHungerFood").getAsBoolean(),
+                        duration < 0 ? Long.MAX_VALUE : now + duration));
             }
             synchronized (ACTIVE) {
                 ACTIVE.clear();
@@ -70,8 +72,16 @@ public final class CustomEffects {
                     .sorted(Comparator.comparing(effect -> effect.id().toString()))
                     .map(effect -> effect.duration() < 0 ? effect : new Projection(effect.id(),
                             (int) Math.max(0, effect.expiresAt() - now), effect.amplifier(), effect.ambient(),
-                            effect.particles(), effect.icon(), effect.expiresAt()))
+                            effect.particles(), effect.icon(), effect.allowsFullHungerFood(), effect.expiresAt()))
                     .toList();
+        }
+    }
+
+    public static boolean allowsFullHungerFood(long now) {
+        if (!Companion.customEffectsNegotiated()) return false;
+        synchronized (ACTIVE) {
+            return ACTIVE.values().stream().anyMatch(effect ->
+                    effect.allowsFullHungerFood() && effect.expiresAt() > now);
         }
     }
 
@@ -115,7 +125,7 @@ public final class CustomEffects {
     }
 
     record Projection(Identifier id, int duration, int amplifier, boolean ambient, boolean particles,
-                      boolean icon, long expiresAt) {
+                      boolean icon, boolean allowsFullHungerFood, long expiresAt) {
         Identifier texture() {
             return Identifier.fromNamespaceAndPath(id.getNamespace(), "textures/mob_effect/" + id.getPath() + ".png");
         }

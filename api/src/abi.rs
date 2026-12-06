@@ -3791,6 +3791,12 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, i32) -> bool,
     /// Native source-less explosion with block drop decay and a damage type.
     pub block_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, Str) -> bool,
+    /// Let players carrying a custom effect use food even at full hunger.
+    pub enable_full_hunger_food_use: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Whether the player's world enables the natural regeneration gamerule.
+    pub natural_regeneration: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Set a player's exhaustion to a finite nonnegative value.
+    pub set_food_exhaustion: unsafe extern "C" fn(EntityRef, f32) -> bool,
     /// Give the current vanilla boat driver a short-lived acceleration factor.
     pub boat_acceleration: unsafe extern "C" fn(EntityRef, f32) -> bool,
     /// Publish a short camera pose for the player while the named action is held.
@@ -3945,26 +3951,38 @@ fn effects_v1_layout() {
         projectile_prefix + 14 * pointer
     );
     assert_eq!(
-        offset_of!(EffectsV1, boat_acceleration),
+        offset_of!(EffectsV1, enable_full_hunger_food_use),
         projectile_prefix + 15 * pointer
     );
     assert_eq!(
-        offset_of!(EffectsV1, mounted_view),
+        offset_of!(EffectsV1, natural_regeneration),
         projectile_prefix + 16 * pointer
     );
     assert_eq!(
-        offset_of!(EffectsV1, private_custom_particle),
+        offset_of!(EffectsV1, set_food_exhaustion),
         projectile_prefix + 17 * pointer
     );
     assert_eq!(
-        offset_of!(EffectsV1, offer_mounted_use),
+        offset_of!(EffectsV1, boat_acceleration),
         projectile_prefix + 18 * pointer
     );
     assert_eq!(
-        offset_of!(EffectsV1, teams_allow_collision),
+        offset_of!(EffectsV1, mounted_view),
         projectile_prefix + 19 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 20 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, private_custom_particle),
+        projectile_prefix + 20 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, offer_mounted_use),
+        projectile_prefix + 21 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, teams_allow_collision),
+        projectile_prefix + 22 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 23 * pointer);
     assert_eq!(size_of::<MountedView>(), 24);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
