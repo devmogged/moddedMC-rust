@@ -79,6 +79,12 @@ bone smelting and six raw-metal-block furnace/blast furnace recipes. Together th
 contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes and
 variant-dependent log-to-chest recipes remain open.
 
+The 28 released recipe advancements for the registered utility recipes restore
+automatic unlocks on the first player ticks. The survival scenario checks five
+representative unlocks and crafts their results without console recipe grants.
+The Java 26.3 scenario also passed 31 steps, including opening the vanilla
+recipe book and confirming the representative advancements after restart.
+
 The vanilla item rules use the host interface from #897. Torches and soul
 torches burn for 400 ticks. Poisonous potatoes and rotten flesh compost with
 chances of 85% and 30%. The 4.1-489 `effectiveDragonBreath` handler clears the
