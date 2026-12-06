@@ -30,6 +30,7 @@ mod framed_glass;
 mod furniture;
 mod glass_shards;
 mod gold_bars;
+mod gravisand;
 mod hedges;
 mod iron_rod;
 mod ladders;
@@ -422,6 +423,7 @@ impl Mod for Quark {
         redstone_randomizer::require(content)?;
         redstone_randomizer::require_redstone()?;
         ender_watcher::require(content)?;
+        gravisand::require(content)?;
         chute::require(content)?;
         mob_catalogue::require()?;
         variant_furnaces::require()?;
@@ -483,6 +485,7 @@ impl Mod for Quark {
         chute::register(content, physics, registry)?;
         automation_catalogue::register(content, physics, registry)?;
         ender_watcher::register(content, registry)?;
+        gravisand::register(content, registry)?;
         redstone_randomizer::register_redstone(registry)?;
         mob_catalogue::register(registry)?;
         world_vegetation::register(content, physics, registry)?;

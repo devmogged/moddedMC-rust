@@ -293,6 +293,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     random_gaussian,
     outline_with_fluids,
     raining_at,
+    fall_block_upward,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -10571,6 +10572,19 @@ unsafe extern "C" fn fall_block(raw: WorldRef, pos: Pos, expected: u32) -> i32 {
         return -1;
     };
     FallingEntity::fall_exact(&world, block_pos(pos), expected)
+        .map_or(-1, |entity| entity.get_entity().entity_id)
+}
+
+unsafe extern "C" fn fall_block_upward(raw: WorldRef, pos: Pos, expected: u32) -> i32 {
+    use pumpkin_core::entity::falling::FallingEntity;
+    // SAFETY: the callback borrows the world for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return -1;
+    };
+    let Some(expected) = BlockStateId::from_runtime_id(expected) else {
+        return -1;
+    };
+    FallingEntity::fall_exact_upward(&world, block_pos(pos), expected)
         .map_or(-1, |entity| entity.get_entity().entity_id)
 }
 
