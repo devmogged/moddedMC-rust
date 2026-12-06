@@ -1313,13 +1313,14 @@ impl Recruit {
             if base.len() < 85 || !matches!(version, 2..=26) {
                 return None;
             }
+            let (values, []) = values.as_chunks::<8>() else {
+                return None;
+            };
             let mut bonuses = [0.; 4];
-            for ((bonus, bytes), maximum) in bonuses
-                .iter_mut()
-                .zip(values.chunks_exact(8))
-                .zip([0.5, 0.5, 0.1, 0.1])
+            for ((bonus, &bytes), maximum) in
+                bonuses.iter_mut().zip(values).zip([0.5, 0.5, 0.1, 0.1])
             {
-                *bonus = f64::from_le_bytes(bytes.try_into().ok()?);
+                *bonus = f64::from_le_bytes(bytes);
                 if !(0. ..maximum).contains(bonus) {
                     return None;
                 }
