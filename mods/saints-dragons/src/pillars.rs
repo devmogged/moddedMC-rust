@@ -442,37 +442,28 @@ impl Pillar {
             vfx::pillar_clip(world, id, model, clip);
         }
         // The magma impact sprites are emitted on the first active tick after spawn/load.
-        let magma_impact = self.take_magma_impact();
-        if magma_impact && let Kind::Magma(stage) = self.kind {
+        if self.take_magma_impact()
+            && let Kind::Magma(stage) = self.kind
+        {
             vfx::magma_pillar_impact(world, self.position, 1.0 + stage as f32 * 0.2);
         }
         // Supplement the model with the release's sparse amethyst particles.
-        if let Some(effects) = EFFECTS.get() {
-            let [x, y, z] = self.position;
-            if magma_impact {
-                effects.particles(
-                    world,
-                    "minecraft:lava",
-                    [x, y + 0.75, z],
-                    [0.35, 0.22, 0.35],
-                    0.0,
-                    64,
-                );
-            }
-            if matches!(self.kind, Kind::Amethyst) && crate::ai::random(100) < 35 {
-                let position = amethyst_particle(
-                    self.position,
-                    std::array::from_fn(|_| crate::ai::random(1 << 24) as f64 / (1 << 24) as f64),
-                );
-                effects.particles(
-                    world,
-                    "minecraft:end_rod",
-                    position,
-                    [0.0, 0.02, 0.0],
-                    1.0,
-                    0,
-                );
-            }
+        if let Some(effects) = EFFECTS.get()
+            && matches!(self.kind, Kind::Amethyst)
+            && crate::ai::random(100) < 35
+        {
+            let position = amethyst_particle(
+                self.position,
+                std::array::from_fn(|_| crate::ai::random(1 << 24) as f64 / (1 << 24) as f64),
+            );
+            effects.particles(
+                world,
+                "minecraft:end_rod",
+                position,
+                [0.0, 0.02, 0.0],
+                1.0,
+                0,
+            );
         }
         true
     }
