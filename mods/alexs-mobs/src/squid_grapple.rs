@@ -80,7 +80,11 @@ impl Attachment {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Hook::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Hook {
     squid_grapple_owner: [u8; 16],
     token: u64,
@@ -337,8 +341,9 @@ fn spawn(world: World<'_>, owner: Owner, from: [f64; 3], motion: [f64; 3]) -> bo
         withdrawing: false,
         return_ticks: 0,
     };
-    if serde_json::to_vec(&hook).is_ok_and(|data| super::gust::spawn_actor(world, from, 0.5, &data))
-    {
+    if serde_json::to_vec(&hook).is_ok_and(|data| {
+        super::gust::spawn_projectile(world, "alexsmobs:squid_grapple", from, &data)
+    }) {
         true
     } else {
         let mut all = HOOKS.lock().unwrap_or_else(|e| e.into_inner());

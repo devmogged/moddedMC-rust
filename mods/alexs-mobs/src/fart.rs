@@ -9,7 +9,11 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Fart::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Fart {
     fart_owner: [u8; 16],
     motion: [f64; 3],
@@ -25,7 +29,7 @@ pub(super) fn spawn(world: World<'_>, owner: [u8; 16], at: [f64; 3], motion: [f6
         left_owner: false,
     };
     serde_json::to_vec(&shot)
-        .is_ok_and(|data| super::gust::spawn_sized_actor(world, at, 0.7, 0.3, false, &data))
+        .is_ok_and(|data| super::gust::spawn_projectile(world, "alexsmobs:fart", at, &data))
 }
 
 fn advance(motion: [f64; 3]) -> [f64; 3] {

@@ -799,7 +799,9 @@ fn retaliate(world: World<'_>, mob: Entity<'_>, attacker: i32, at: Point) {
             continue;
         };
         for &(_, id) in squad {
-            entities.with_entity(world, id, |e| ai.set_target(world, e, Some(attacker)));
+            entities.with_entity(world, id, |e| {
+                crate::senses::set_combat_target(ai, world, e, Some(attacker))
+            });
             brain(id, |b| b.formation_leader = Some(*leader_uuid));
         }
     }
@@ -836,7 +838,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if !eligible(mob) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         return false;
     }
     if let Some((attacker, timestamp)) = ai.last_hurt_by(mob)
@@ -858,7 +860,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         {
             return false;
         }
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         state(|s| leave(s, mob.id()));
     }
     let now = tick_count();
@@ -888,7 +890,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         })
         .min_by(|a, b| a.1.total_cmp(&b.1));
     if let Some((id, _)) = nearest {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
     }
     false
 }

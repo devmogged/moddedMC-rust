@@ -765,7 +765,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
     if matches!(drink.carrier, Carrier::Held(_)) && !unique_held(world, host, drink.root) {
         return;
     }
-    let Ok(finish) = interaction::require_consumable_finish() else {
+    let Ok(finish) = interaction::require_durable_potion() else {
         return;
     };
     host.entities.with_entity(world, drink.target, |entity| {
@@ -789,7 +789,13 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         {
             return;
         }
-        let Some(mut store) = read(world) else { return };
+        let Some(&key) = KEY.get() else { return };
+        let Some(Some(before)) = host.transfers.read(world, key) else {
+            return;
+        };
+        let Some(mut store) = Store::decode(&before) else {
+            return;
+        };
         if store.group_view(drink.root, drink.tier).is_some() {
             return;
         }
@@ -849,68 +855,31 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         {
             return;
         }
-        if host.mobs.game_mode(entity) != Some(1)
-            && exchange(bag, drink.slot, &host.stacks).is_none()
-        {
-            return;
-        }
-        let (Some(consumed), Some(debited), Some(bottle)) = (
-            filters::ghost(&drink.original),
-            transfers::deposit_debit(bag, drink.slot, 1),
-            marker("minecraft:glass_bottle"),
-        ) else {
+        let creative = host.mobs.game_mode(entity) == Some(1);
+        let Some(consumed) = filters::ghost(&drink.original) else {
             return;
         };
-        let Some(original) = store.bags.insert(drink.source, debited) else {
-            return;
-        };
-        // shortcut: needs host atomic compare-and-commit of archive and native
-        // consumption. Persist the debit before applying any effects.
-        if !write(world, &store) {
-            return;
-        }
-        let Some(remainder) = finish.finish(entity, &consumed) else {
-            store.bags.insert(drink.source, original);
-            if !write(world, &store) {
-                moddedmc_api::error("Alchemy upgrade could not restore rejected potion debit");
-            }
-            return;
-        };
-        // Core explicitly returns a bottle for a mob after native finish-use.
-        let remainder = if entity.as_player().is_some() {
-            remainder
+        let after = if creative {
+            before.clone()
         } else {
-            bottle
-        };
-        if remainder.is_empty() {
-            return;
-        }
-        if let Some((trial, _)) = host.stacks.info(&remainder).and_then(|info| {
-            transfers::tool_swap_plan(
-                &original,
-                drink.slot,
-                &remainder,
-                info.max_count,
-                &host.stacks,
-            )
-        }) {
-            store.bags.insert(drink.source, trial);
-            if write(world, &store) {
+            let Some(trial) = exchange(bag, drink.slot, &host.stacks) else {
                 return;
-            }
-        }
-        if entity.as_player().is_some()
-            && interaction::require().is_ok_and(|api| api.give(entity, &remainder))
-        {
-            return;
-        }
-        if entity.view().is_none_or(|view| {
-            host.stacks
-                .spawn(world, view.position, [0.0; 3], &remainder)
-                .is_none()
-        }) {
-            moddedmc_api::error("Alchemy upgrade could not deliver the native potion remainder");
-        }
+            };
+            store.bags.insert(drink.source, trial);
+            let Some(after) = store.encode() else { return };
+            after
+        };
+        finish.finish(
+            world,
+            entity,
+            &consumed,
+            creative,
+            moddedmc_api::block_output::ArchiveEdit {
+                key,
+                expected: Some(&before),
+                replacement: &after,
+            },
+        );
     });
 }
 

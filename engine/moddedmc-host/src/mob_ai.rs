@@ -14,9 +14,14 @@ use pumpkin_core::{
         EntityBase,
         ai::{
             goal::{Controls, Goal, breed::BreedGoal, tempt::TemptGoal},
-            pathfinder::{NavigatorGoal, pathfinding_context::PathfindingContext},
+            pathfinder::{
+                Navigator, NavigatorGoal, PathNavigationTrait, path::Path,
+                pathfinding_context::PathfindingContext,
+            },
+            util::default_random_pos,
         },
         mob::Mob,
+        passive::animal::default_walk_target_value,
     },
     plugin::{
         BoxFuture, Cancellable, EventRwHandler,
@@ -39,7 +44,7 @@ use pumpkin_data::{
     damage::DamageType, data_component_impl::IDSetContent, entity::EntityType, item::Item,
     tag::Taggable,
 };
-use pumpkin_util::math::vector3::Vector3;
+use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 
 /// Resolve dynamic damage types through their runtime registry, whose keys
 /// are distinct from death-message IDs. Vanilla IDs retain their static names.
@@ -165,6 +170,11 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     navigation_score,
     navigation_reaches,
     add_vanilla_avoid,
+    start_target_goal,
+    configure_navigator,
+    navigation_route,
+    follow_navigation_route,
+    random_ground_position,
     remember_attacker,
     set_sprinting,
     sample_land_pos,
@@ -364,13 +374,14 @@ use pumpkin_core::entity::ai::{
         follow_parent::FollowParentGoal, leap_at_target::LeapAtTargetGoal,
         look_around::RandomLookAroundGoal, look_at_entity::LookAtEntityGoal,
         melee_attack::MeleeAttackGoal, move_towards_restriction::MoveTowardsRestrictionGoal,
-        random_swimming::RandomSwimmingGoal, ranged_crossbow_attack::RangedCrossbowAttackGoal,
-        revenge::RevengeGoal, swim::SwimGoal, wander_around::WanderAroundGoal,
-        zombie_attack::ZombieAttackGoal,
+        open_door::OpenDoorGoal, random_swimming::RandomSwimmingGoal,
+        ranged_crossbow_attack::RangedCrossbowAttackGoal, revenge::RevengeGoal, swim::SwimGoal,
+        wander_around::WanderAroundGoal, zombie_attack::ZombieAttackGoal,
     },
     target_match::TargetMatch,
 };
 
+#[allow(clippy::too_many_lines)]
 unsafe extern "C" fn add_native_goal(
     raw: EntityRef,
     kind: u32,
@@ -395,6 +406,7 @@ unsafe extern "C" fn add_native_goal(
         }
         native_goal::SWIM => me.add_goal(priority, SwimGoal::default()),
         native_goal::LOOK_AROUND => me.add_goal(priority, RandomLookAroundGoal::default()),
+        native_goal::OPEN_DOOR => me.add_goal(priority, OpenDoorGoal::new(true)),
         native_goal::LOOK_AT_ENTITY => {
             if !speed.is_finite() || speed <= 0.0 || speed > f64::from(f32::MAX) {
                 return false;
@@ -527,6 +539,9 @@ unsafe extern "C" fn remove_native_goal(raw: EntityRef, kind: u32, priority: i32
         native_goal::LOOK_AROUND => me
             .goals_selector
             .remove_native_goal::<RandomLookAroundGoal>(mob, priority),
+        native_goal::OPEN_DOOR => me
+            .goals_selector
+            .remove_native_goal::<OpenDoorGoal>(mob, priority),
         native_goal::LOOK_AT_ENTITY => me
             .goals_selector
             .remove_native_goal::<LookAtEntityGoal>(mob, priority),
@@ -806,6 +821,7 @@ pub struct TypeAi {
     replace: bool,
     goals: Vec<StagedGoal>,
     navigation: Vec<NavigationGoal>,
+    navigator: Option<abi::MobNavigator>,
     vanilla_tempt: Vec<VanillaTempt>,
     vanilla_avoid: Vec<VanillaAvoid>,
     breeding: Option<(u8, f64)>,
@@ -888,7 +904,9 @@ impl NavigationGoal {
                 (
                     native_goal::ESCAPE_DANGER
                     | native_goal::WANDER
-                    | native_goal::WATER_AVOIDING_WANDER,
+                    | native_goal::WATER_AVOIDING_WANDER
+                    | native_goal::MOVE_TOWARDS_RESTRICTION
+                    | native_goal::OPEN_DOOR,
                     None,
                 ) => true,
                 _ => false,
@@ -914,6 +932,15 @@ impl NavigationGoal {
                     self.priority,
                     Box::new(WanderAroundGoal::water_avoiding(self.speed)),
                 );
+            }
+            native_goal::MOVE_TOWARDS_RESTRICTION => {
+                selector.add_goal(
+                    self.priority,
+                    Box::new(MoveTowardsRestrictionGoal::new(self.speed)),
+                );
+            }
+            native_goal::OPEN_DOOR => {
+                selector.add_goal(self.priority, Box::new(OpenDoorGoal::new(true)));
             }
             native_goal::RANDOM_SWIMMING => {
                 let Some(interval) = self.interval else {
@@ -1170,8 +1197,20 @@ unsafe fn stage_breeding_goal(reg: Reg, kind: Str, priority: u8, speed: f64, car
 }
 
 unsafe extern "C" fn on_hurt(reg: Reg, kind: Str, callback: abi::HurtCallback) -> i32 {
-    // SAFETY: registration is live for the call.
-    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+    // SAFETY: registration and kind are borrowed for the call.
+    let ai = unsafe {
+        if kind.str() == PLAYER_KIND {
+            Some(
+                native::staging(reg)
+                    .mob_ai
+                    .entry(PLAYER_KIND.into())
+                    .or_default(),
+            )
+        } else {
+            staged(reg, kind)
+        }
+    };
+    let Some(ai) = ai else {
         return code::INVALID_DEFINITION;
     };
     if ai.hurt.is_some() {
@@ -1212,6 +1251,7 @@ pub unsafe extern "C" fn on_damage_rejected(
 const PLAYER_KIND: &str = "minecraft:player";
 static PLAYER_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
 static ANY_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
+static PLAYER_HURT: OnceLock<Mutex<Vec<abi::HurtCallback>>> = OnceLock::new();
 
 pub unsafe extern "C" fn on_damage_accepted(
     reg: Reg,
@@ -1910,6 +1950,10 @@ thread_local! {
 
 struct RestoreDeathSource(Option<DeathContext>);
 
+pub fn in_death_callback(victim: i32) -> bool {
+    DEATH_SOURCE.with_borrow(|context| context.as_ref().is_some_and(|c| c.victim == victim))
+}
+
 impl Drop for RestoreDeathSource {
     fn drop(&mut self) {
         DEATH_SOURCE.replace(self.0.take());
@@ -1991,8 +2035,13 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
     if let Some(callback) = staged.remove("*").and_then(|ai| ai.damage_accepted) {
         crate::lock(&ANY_DAMAGE_ACCEPTED).push(callback);
     }
-    if let Some(callback) = staged.remove(PLAYER_KIND).and_then(|ai| ai.damage_accepted) {
-        crate::lock(&PLAYER_DAMAGE_ACCEPTED).push(callback);
+    if let Some(player) = staged.remove(PLAYER_KIND) {
+        if let Some(callback) = player.damage_accepted {
+            crate::lock(&PLAYER_DAMAGE_ACCEPTED).push(callback);
+        }
+        if let Some(callback) = player.hurt {
+            crate::lock(PLAYER_HURT.get_or_init(Mutex::default)).push(callback);
+        }
     }
     let mut types = types();
     for (kind, ai) in staged {
@@ -2000,6 +2049,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.replace |= ai.replace;
         entry.goals.extend(ai.goals);
         entry.navigation.extend(ai.navigation);
+        entry.navigator = entry.navigator.or(ai.navigator);
         entry.vanilla_tempt.extend(ai.vanilla_tempt);
         entry.vanilla_avoid.extend(ai.vanilla_avoid);
         entry.breeding = entry.breeding.or(ai.breeding);
@@ -2084,7 +2134,9 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if event.cancelled()
-                || (HURT_COOLDOWN.get().is_none() && types().values().all(|ai| ai.hurt.is_none()))
+                || (HURT_COOLDOWN.get().is_none()
+                    && PLAYER_HURT.get().is_none()
+                    && types().values().all(|ai| ai.hurt.is_none()))
             {
                 return;
             }
@@ -2092,9 +2144,19 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
                 return;
             };
             let base: &dyn EntityBase = entity.as_ref();
-            if let Some(callback) = mobs::registered_kind(base)
-                .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt))
-            {
+            let players;
+            let mob;
+            let callbacks = if base.get_player().is_some() {
+                players = PLAYER_HURT
+                    .get()
+                    .map_or_else(Vec::new, |callbacks| crate::lock(callbacks).clone());
+                players.as_slice()
+            } else {
+                mob = mobs::registered_kind(base)
+                    .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt));
+                mob.as_slice()
+            };
+            for callback in callbacks {
                 // Native hurt callbacks expect the stable Minecraft registry key.
                 // The display string is not a protocol identifier and can differ
                 // from the original resource location (or be locale-dependent).
@@ -2360,12 +2422,13 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     mobs::restore_sounds(entity.get_entity(), kind);
     mobs::restore_lifecycle(entity.as_ref(), kind);
     mobs::default_loot(me, kind);
-    let (replace, goals, navigation, breeding) = match types().get(kind) {
+    let (replace, goals, navigation, breeding, navigator) = match types().get(kind) {
         Some(ai) => (
             ai.replace,
             ai.goals.clone(),
             ai.navigation.clone(),
             ai.breeding,
+            ai.navigator,
         ),
         None => return,
     };
@@ -2376,6 +2439,9 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     if let Some((priority, speed)) = breeding {
         me.goals_selector.remove_goal::<BreedGoal>(mob);
         me.goals_selector.add_goal(priority, BreedGoal::new(speed));
+    }
+    if let Some(navigator) = navigator {
+        *me.navigator.lock().unwrap_or_else(PoisonError::into_inner) = native_navigator(navigator);
     }
     for navigation in navigation {
         navigation.install(&me.goals_selector);
@@ -2400,6 +2466,8 @@ mod vanilla_tempt_tests {
             native_goal::ESCAPE_DANGER,
             native_goal::WANDER,
             native_goal::WATER_AVOIDING_WANDER,
+            native_goal::MOVE_TOWARDS_RESTRICTION,
+            native_goal::OPEN_DOOR,
         ] {
             let navigation = NavigationGoal {
                 kind,
@@ -2578,6 +2646,172 @@ fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
     (x.is_finite() && y.is_finite() && z.is_finite()).then(|| Vector3::new(x, y, z))
 }
 
+fn native_navigator(profile: abi::MobNavigator) -> Navigator {
+    use abi::MobNavigator::{Amphibious, BreachingSwimmer, Flying, Ground, Swimming};
+    match profile {
+        Ground => Navigator::ground(),
+        Flying => Navigator::flying(),
+        Swimming => Navigator::water_bound(false),
+        BreachingSwimmer => Navigator::water_bound(true),
+        Amphibious => Navigator::amphibious(true),
+    }
+}
+
+unsafe extern "C" fn configure_navigator(reg: Reg, kind: Str, profile: u8) -> i32 {
+    use abi::MobNavigator::{Amphibious, BreachingSwimmer, Flying, Ground, Swimming};
+    let navigator = match profile {
+        0 => Ground,
+        1 => Flying,
+        2 => Swimming,
+        3 => Amphibious,
+        4 => BreachingSwimmer,
+        _ => return code::INVALID_DEFINITION,
+    };
+    // SAFETY: the registration and kind string are live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.navigator.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.navigator = Some(navigator);
+    code::OK
+}
+
+fn bounded_route(
+    navigator: &mut dyn PathNavigationTrait,
+    living: &pumpkin_core::entity::living::LivingEntity,
+    query: abi::NavigationQuery,
+) -> Option<(Path, abi::NavigationRoute)> {
+    let target = finite(query.target)?;
+    if query.max_nodes == 0
+        || [target.x, target.y, target.z]
+            .iter()
+            .any(|axis| axis.abs() > 30_000_000.)
+    {
+        return None;
+    }
+    let world = living.entity.world.load();
+    if !world.is_loaded(&BlockPos::floored_v(target)) {
+        return None;
+    }
+    let path = navigator.preview_path(living, target, 0, query.avoid_water)?;
+    let route = describe_bounded_path(&path, living.entity.width(), query.max_nodes)?;
+    let [x, y, z] = route.endpoint.0;
+    world
+        .is_loaded(&BlockPos::floored_v(Vector3::new(x, y, z)))
+        .then_some((path, route))
+}
+
+fn describe_bounded_path(path: &Path, width: f32, cap: u16) -> Option<abi::NavigationRoute> {
+    let nodes = u16::try_from(path.get_node_count()).ok()?;
+    if nodes == 0 || nodes > cap {
+        return None;
+    }
+    let endpoint = path.get_entity_pos_at_node(width, usize::from(nodes - 1))?;
+    Some(abi::NavigationRoute {
+        nodes,
+        endpoint: Vec3([endpoint.x, endpoint.y, endpoint.z]),
+    })
+}
+
+#[test]
+fn route_cap_counts_the_start_and_reports_the_actual_partial_endpoint() -> Result<(), &'static str>
+{
+    use pumpkin_core::entity::ai::pathfinder::node::Node;
+
+    let target = BlockPos::new(100, 64, 0);
+    let path = |nodes| {
+        Path::new(
+            (0..nodes)
+                .map(|x| Node::new(BlockPos::new(x, 64, 0)))
+                .collect(),
+            target,
+            false,
+        )
+    };
+    assert!(describe_bounded_path(&path(0), 2.0, 64).is_none());
+    assert!(describe_bounded_path(&path(65), 2.0, 64).is_none());
+    let route = describe_bounded_path(&path(64), 2.0, 64).ok_or("expected a bounded route")?;
+    assert_eq!(route.nodes, 64);
+    assert_eq!(route.endpoint.0, [64.5, 64.0, 1.5]);
+    Ok(())
+}
+
+unsafe extern "C" fn navigation_route(
+    raw: EntityRef,
+    query: abi::NavigationQuery,
+    out: *mut abi::NavigationRoute,
+) -> bool {
+    // SAFETY: the entity and output are borrowed for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let Some((_, route)) = bounded_route(&mut **steered.navigator(), living, query) else {
+        return false;
+    };
+    *out = route;
+    true
+}
+
+unsafe extern "C" fn follow_navigation_route(
+    raw: EntityRef,
+    query: abi::NavigationQuery,
+    endpoint: Vec3,
+    speed: f64,
+) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    if !speed.is_finite() || speed <= 0.0 {
+        return false;
+    }
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let mut navigator = steered.navigator();
+    let Some((mut path, route)) = bounded_route(&mut **navigator, living, query) else {
+        return false;
+    };
+    if route.endpoint != endpoint {
+        return false;
+    }
+    path.prevent_recompute();
+    navigator.move_to_path(Some(path), speed, living)
+}
+
+unsafe extern "C" fn random_ground_position(
+    raw: EntityRef,
+    horizontal: i32,
+    vertical: i32,
+    animal_preference: bool,
+    out: *mut Vec3,
+) -> bool {
+    if !(0..=64).contains(&horizontal) || !(0..=64).contains(&vertical) {
+        return false;
+    }
+    // SAFETY: the caller borrows the mob and output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let world = mob.get_entity().world.load();
+    let target = default_random_pos::get_pos_with_score(mob, horizontal, vertical, |pos| {
+        if !world.is_loaded(pos) {
+            return f64::NEG_INFINITY;
+        }
+        f64::from(if animal_preference {
+            default_walk_target_value(&world, pos)
+        } else {
+            mob.get_walk_target_value(pos)
+        })
+    });
+    let Some(target) = target else { return false };
+    *out = Vec3([target.x, target.y, target.z]);
+    true
+}
+
 unsafe extern "C" fn navigation_score(
     raw: EntityRef,
     pos: abi::Pos,
@@ -2719,6 +2953,15 @@ unsafe extern "C" fn can_see(raw: EntityRef, target: EntityRef) -> bool {
         return false;
     };
     mob.has_line_of_sight(target.get_entity())
+}
+
+unsafe extern "C" fn start_target_goal(raw: EntityRef, key: u64) -> bool {
+    // SAFETY: the mob is borrowed for the callback.
+    unsafe { mob(raw) }.is_some_and(|mob| {
+        mob.get_mob_entity()
+            .target_selector
+            .try_start_target(mob, key)
+    })
 }
 
 unsafe extern "C" fn set_target(raw_world: WorldRef, raw: EntityRef, target: i32) -> bool {

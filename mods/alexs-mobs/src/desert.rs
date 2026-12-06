@@ -1,4 +1,6 @@
 //! Desert species from Alex's Mobs 1.22.9.
+use std::cell::Cell;
+
 use super::{MobNbt, mob_nbt, random};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -7,7 +9,7 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension, Entity},
     interaction::{self, UseMob, UseResult},
     items::{self, Item},
-    mob_ai::{self, Goal, goal_control, goal_phase},
+    mob_ai::{self, Goal, MobAiExtension, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks, tags,
 };
@@ -57,6 +59,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::LogicalBreeding)?;
     stacks::require_inspection()?;
     mob_ai::require_goal_control()?;
+    mob_ai::require()?.require_extension(MobAiExtension::ImmediateTargetGoal)?;
     Ok(())
 }
 
@@ -401,38 +404,23 @@ fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> Option<bool
     Some(block.is_none() || hit == Some(target.id()))
 }
 
-const ALERT: &str = "alexsmobs:roadrunner_alert";
+thread_local! {
+    // A synchronous alert is only visible to this ally's CAN_START callback.
+    static ALERT_TARGET: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+}
 
-// The released HurtByTargetGoal.setAlertOthers calls idle members of the same
-// species. Keep the pending alert separate from the feather/attack state.
+// HurtByTargetGoal.setAlertOthers recruits idle members of the same species.
 fn alert_others(world: World<'_>, mob: Entity<'_>, attacker: i32) {
-    let (Ok(entities), Ok(mobs), Ok(ai), Some(body), Some(now)) = (
+    let (Ok(entities), Ok(mobs), Ok(ai), Some(body)) = (
         entities::require(),
         mobs::require(),
         mob_ai::require(),
         mob.body(),
-        world.game_time(),
     ) else {
         return;
     };
     let range = follow_range(mob, ROADRUNNER);
     entities.with_entity(world, attacker, |target| {
-        let Some(uuid) = mobs.uuid(target) else {
-            return;
-        };
-        let data = MobNbt::from([
-            ("Target".into(), fastnbt::Value::Int(attacker)),
-            (
-                "Uuid".into(),
-                fastnbt::Value::ByteArray(fastnbt::ByteArray::new(
-                    uuid.into_iter().map(|b| b as i8).collect(),
-                )),
-            ),
-            ("Until".into(), fastnbt::Value::Long(now + 100)),
-        ]);
-        let Ok(bytes) = fastnbt::to_bytes(&data) else {
-            return;
-        };
         for id in entities.entities_matching(
             world,
             [body.min[0] - range, body.min[1] - 10., body.min[2] - range],
@@ -449,35 +437,15 @@ fn alert_others(world: World<'_>, mob: Entity<'_>, attacker: i32) {
                     && ai.target(ally).is_none()
                     && !mobs.allied(ally, target)
                 {
-                    ally.set_data(ALERT, &bytes);
+                    ALERT_TARGET.with(|slot| {
+                        let previous = slot.replace(Some((ally.id(), target.id())));
+                        ai.start_target_goal(ally, RETALIATION_TARGET);
+                        slot.set(previous);
+                    });
                 }
             });
         }
     });
-}
-
-fn alerted_target(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
-    use fastnbt::Value;
-    let data: MobNbt = fastnbt::from_bytes(&mob.data(ALERT)?).ok()?;
-    let (Some(Value::Int(id)), Some(Value::ByteArray(uuid)), Some(Value::Long(until))) =
-        (data.get("Target"), data.get("Uuid"), data.get("Until"))
-    else {
-        return None;
-    };
-    if world.game_time()? >= *until {
-        mob.set_data(ALERT, &[]);
-        return None;
-    }
-    let (entities, mobs) = (entities::require().ok()?, mobs::require().ok()?);
-    entities
-        .with_entity(world, *id, |target| {
-            let actual = mobs.uuid(target)?;
-            (actual.iter().map(|b| *b as i8).eq(uuid.iter().copied())
-                && target.is_attackable() == Some(true)
-                && !mobs.allied(mob, target))
-            .then_some(*id)
-        })
-        .flatten()
 }
 
 #[derive(Clone, Copy, Default)]
@@ -1239,10 +1207,10 @@ fn target_goal(
             if let Some((candidate, hit)) = direct {
                 (Some(candidate), Some(hit))
             } else {
-                let alert = (kind == ROADRUNNER)
-                    .then(|| alerted_target(world, mob))
-                    .flatten()
-                    .and_then(|id| retaliation_candidate(world, mob, kind, id));
+                let alert = ALERT_TARGET
+                    .get()
+                    .filter(|(ally, _)| *ally == mob.id())
+                    .and_then(|(_, id)| retaliation_candidate(world, mob, kind, id));
                 (alert, None)
             }
         } else {
@@ -1289,9 +1257,6 @@ fn target_goal(
                 {
                     alert_others(world, mob, target);
                 }
-            }
-            if kind == ROADRUNNER && state.retaliating {
-                mob.set_data(ALERT, &[]);
             }
         }
         mobs.set_state(mob, &state.encode());

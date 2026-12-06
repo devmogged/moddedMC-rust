@@ -1,0 +1,28 @@
+# The native zombie target change is vetoed by the worn kimono until the wearer attacks.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add 1022 1022 1030 1030
+await-cmd 30 ^Test passed && execute if loaded 1022 104 1022 if loaded 1030 104 1022 if loaded 1022 104 1030 if loaded 1030 104 1030
+cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
+await 10 Successfully filled|No blocks were filled
+cmd fill 1022 105 1022 1030 110 1030 minecraft:air
+await 10 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 105 1025.5
+cmd item replace entity tester armor.chest with alexsmobs:unsettling_kimono
+await 10 Replaced a slot
+cmd summon minecraft:zombie 1027.5 105 1025.5 {Tags:["kimono_probe"]}
+await 10 Summoned new Zombie
+wait 8
+await-cmd 5 tester has the following entity data: 20(?:\.0)?f$ && data get entity tester Health
+cmd damage @e[tag=kimono_probe,limit=1] 1 minecraft:player_attack by tester
+await 10 Applied 1 damage to Zombie
+await-cmd 12 tester has the following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity tester Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -81,6 +81,33 @@ pub fn muzzle(
     offset: f64,
     pitch: f64,
 ) -> Option<([f64; 3], [f64; 3])> {
+    let anchor = cannon_anchor(kind, slot)?;
+    let side = if slot.is_multiple_of(2) { 1. } else { -1. };
+    let hull_yaw = yaw.to_radians();
+    let gun_yaw = (yaw + 90. * side + offset).to_radians();
+    let pitch = pitch.to_radians();
+    let direction = [
+        -gun_yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        gun_yaw.cos() * pitch.cos(),
+    ];
+    let pivot = [
+        position[0] + anchor[0] * hull_yaw.cos()
+            - anchor[2] * hull_yaw.sin()
+            - gun_yaw.sin() * 0.195,
+        position[1] + anchor[1] - 0.63375,
+        position[2]
+            + anchor[2] * hull_yaw.cos()
+            + anchor[0] * hull_yaw.sin()
+            + gun_yaw.cos() * 0.195,
+    ];
+    Some((
+        std::array::from_fn(|i| pivot[i] + direction[i] * 1.0775),
+        direction,
+    ))
+}
+
+pub(crate) fn cannon_anchor(kind: usize, slot: usize) -> Option<[f64; 3]> {
     let (mounts, height, height_offset): (&[[f64; 3]], _, _) = match kind {
         0 => (&[[1.4, 0.2, 0.6], [-0.6, 0.2, 0.6]], 3.1, 0.5),
         1 => (
@@ -106,25 +133,11 @@ pub fn muzzle(
     };
     let [along, vertical, across] = *mounts.get(slot / 2)?;
     let side = if slot.is_multiple_of(2) { 1. } else { -1. };
-    let hull_yaw = yaw.to_radians();
-    let gun_yaw = (yaw + 90. * side + offset).to_radians();
-    let pitch = pitch.to_radians();
-    let direction = [
-        -gun_yaw.sin() * pitch.cos(),
-        -pitch.sin(),
-        gun_yaw.cos() * pitch.cos(),
-    ];
-    let pivot = [
-        position[0] + 1.3 * (hull_yaw.sin() * along - hull_yaw.cos() * across * side)
-            - gun_yaw.sin() * 0.195,
-        position[1] + height + 1.3 * (vertical - height_offset) - 0.63375,
-        position[2] - 1.3 * (hull_yaw.cos() * along + hull_yaw.sin() * across * side)
-            + gun_yaw.cos() * 0.195,
-    ];
-    Some((
-        std::array::from_fn(|i| pivot[i] + direction[i] * 1.0775),
-        direction,
-    ))
+    Some([
+        -1.3 * across * side,
+        height + 1.3 * (vertical - height_offset),
+        -1.3 * along,
+    ])
 }
 
 pub fn parse_item(item: &str) -> Option<(usize, usize)> {

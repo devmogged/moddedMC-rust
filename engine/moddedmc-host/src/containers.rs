@@ -43,7 +43,7 @@ use crate::{
 
 mod archive_insert;
 mod ground_insert;
-mod mixed;
+pub mod mixed;
 pub use archive_insert::JOURNALED_TRANSFER;
 #[cfg(test)]
 pub use archive_insert::native_move_decision;
@@ -54,8 +54,8 @@ pub use archive_insert::{extract_to, insert_from};
 pub use ground_insert::GROUND_INSERT;
 #[cfg(test)]
 pub use ground_insert::debit;
-pub use mixed::MIXED_ITEM_TRANSFER;
 pub use mixed::NATIVE_CONTAINER_WITHDRAW;
+pub use mixed::{MIXED_ITEM_TRANSFER, MIXED_ITEM_TRANSFER_V2};
 pub use mixed::{NativeWithdrawal, settle_withdrawal};
 
 /// The container behind `NeoForge`'s `Capabilities.ItemHandler.BLOCK` and the side it was asked for.

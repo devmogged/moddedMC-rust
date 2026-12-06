@@ -277,6 +277,10 @@ pub enum MobAiExtension {
     VanillaGoals,
     MountedMobControl,
     NavigationQueries,
+    ImmediateTargetGoal,
+    NavigatorSelection,
+    BoundedRoutes,
+    RandomGroundPosition,
 }
 
 #[derive(Clone, Copy)]
@@ -503,6 +507,22 @@ impl MobAi {
                 std::mem::offset_of!(abi::MobAiV1, navigation_reaches),
                 "moddedmc:mob_ai.navigation_queries",
             ),
+            MobAiExtension::ImmediateTargetGoal => (
+                std::mem::offset_of!(abi::MobAiV1, start_target_goal),
+                "moddedmc:mob_ai.start_target_goal",
+            ),
+            MobAiExtension::NavigatorSelection => (
+                std::mem::offset_of!(abi::MobAiV1, configure_navigator),
+                "moddedmc:mob_ai.navigator_selection",
+            ),
+            MobAiExtension::BoundedRoutes => (
+                std::mem::offset_of!(abi::MobAiV1, follow_navigation_route),
+                "moddedmc:mob_ai.bounded_routes",
+            ),
+            MobAiExtension::RandomGroundPosition => (
+                std::mem::offset_of!(abi::MobAiV1, random_ground_position),
+                "moddedmc:mob_ai.random_ground_position",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -513,6 +533,8 @@ impl MobAi {
 
     /// Hear every hit mobs of `kind` are about to take. A mod has one handler: the first one
     /// passed serves every kind. Needs `MobAiExtension::Combat`.
+    /// Register pre-mitigation damage behavior for a mod mob or
+    /// `minecraft:player` on hosts with player hurt callbacks.
     pub fn on_hurt(
         self,
         reg: &mut Registry<'_>,
@@ -652,7 +674,7 @@ impl MobAi {
         })
     }
 
-    /// Stage a native panic or random-stroll goal on every mob of a registered mod type.
+    /// Stage a native movement or door-interaction goal on every mob of a registered mod type.
     pub fn add_navigation_goal(
         self,
         reg: &mut Registry<'_>,
@@ -870,6 +892,94 @@ impl MobAi {
         })
     }
 
+    /// Choose the native path evaluator for this registered mob type on spawn and reload.
+    /// Its carrier continues to supply movement control and travel.
+    pub fn configure_navigator(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        navigator: abi::MobNavigator,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, configure_navigator))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: the sized table contains the function and both inputs are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).configure_navigator).read())(reg.reg, s(kind), navigator as u8)
+        })
+    }
+
+    /// Search for a nonempty route of at most `query.max_nodes`, including the starting node.
+    /// A partial route can qualify. Check the endpoint before following it.
+    pub fn navigation_route(
+        self,
+        mob: Entity<'_>,
+        query: abi::NavigationQuery,
+    ) -> Option<abi::NavigationRoute> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, navigation_route))?;
+        let mut route = abi::NavigationRoute::default();
+        // SAFETY: the sized table contains the function and the output is borrowed.
+        unsafe { ((&raw const (*api).navigation_route).read())(mob.raw(), query, &raw mut route) }
+            .then_some(route)
+    }
+
+    /// Start a fresh bounded route only if it ends at the previously approved endpoint.
+    /// A relevant terrain change ends the route rather than silently replanning it.
+    pub fn follow_navigation_route(
+        self,
+        mob: Entity<'_>,
+        query: abi::NavigationQuery,
+        endpoint: [f64; 3],
+        speed: f64,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, follow_navigation_route))
+        else {
+            return false;
+        };
+        // SAFETY: the sized table contains the function and the entity is borrowed.
+        unsafe {
+            ((&raw const (*api).follow_navigation_route).read())(
+                mob.raw(),
+                query,
+                abi::Vec3(endpoint),
+                speed,
+            )
+        }
+    }
+
+    /// Sample a native destination within both radii (0 through 64 blocks).
+    /// Set `animal_preference` to use the ordinary animal grass and light scores.
+    pub fn random_ground_position(
+        self,
+        mob: Entity<'_>,
+        horizontal: i32,
+        vertical: i32,
+        animal_preference: bool,
+    ) -> Option<[f64; 3]> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, random_ground_position))?;
+        let mut result = abi::Vec3([0.0; 3]);
+        // SAFETY: the field is size checked and the entity and output are borrowed.
+        unsafe {
+            ((&raw const (*api).random_ground_position).read())(
+                mob.raw(),
+                horizontal,
+                vertical,
+                animal_preference,
+                &raw mut result,
+            )
+        }
+        .then_some(result.0)
+    }
+
     /// Native walk-target preference and path malus. Negative malus marks unsuitable cells.
     pub fn navigation_score(
         self,
@@ -939,6 +1049,20 @@ impl MobAi {
         unsafe {
             ((&raw const (*api).prepare_horse).read())(horse.raw(), &owner.unwrap_or_default())
         }
+    }
+
+    /// Ask a registered TARGET-only goal to run CAN_START and START immediately.
+    /// The selector still arbitrates priority, interruption and control ownership.
+    /// False means the goal did not start, including if the selector is already executing.
+    pub fn start_target_goal(self, mob: Entity<'_>, key: u64) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, start_target_goal))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the mob is borrowed for this call.
+        unsafe { ((&raw const (*api).start_target_goal).read())(mob.raw(), key) }
     }
 
     /// Target the loaded entity `target`, or clear with `None`.

@@ -1,7 +1,7 @@
 //! Noble hire trades from RecruitsHireTradesRegistry.java and VillagerNobleEntity.java.
 use std::{
     collections::HashMap,
-    sync::{Mutex, OnceLock},
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
 use moddedmc_api::{
@@ -11,11 +11,12 @@ use moddedmc_api::{
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     interaction::{UseMob, UseResult},
-    tick_count,
+    mob_ai::goal_phase,
+    tick_count, world_points,
 };
 
 use crate::{
-    ENTITIES, MOB_AI, MOBS, ai,
+    CONTENT, ENTITIES, MOB_AI, MOBS, ai,
     model::{CLASSES, Class, Recruit},
     units,
 };
@@ -29,6 +30,10 @@ const ADMIN_REFRESH: u64 = 1282;
 const ADMIN_LEVEL: u64 = 1283;
 const TYPES: [&str; 4] = ["infantry", "infantry2", "ranged", "ranged2"];
 const TRADE_CLASSES: usize = CLASSES.len();
+
+pub(crate) fn stock_roll(world: Option<World<'_>>) -> u32 {
+    2 + world.and_then(|world| world.random_int(3)).unwrap_or(1) as u32
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Trader {
@@ -85,7 +90,7 @@ impl Trader {
         }
     }
 
-    fn new(kind: u8) -> Self {
+    fn new(kind: u8, roll: impl FnMut() -> u32) -> Self {
         let mut value = Self {
             kind,
             level: 1,
@@ -95,32 +100,31 @@ impl Trader {
             restock: 600,
             sleep_cooldown: 0,
         };
-        value.unlock();
+        value.unlock(roll);
         value
     }
 
-    fn unlock(&mut self) {
+    fn unlock(&mut self, mut roll: impl FnMut() -> u32) {
         for (i, class) in CLASSES.into_iter().enumerate() {
             if required_level(self.kind, class) == Some(self.level) && self.maximum[i] == 0 {
-                // Stable initial quantity in the upstream random 2–4 range.
-                let n = 2 + ((i + usize::from(self.kind) + usize::from(self.level)) % 3) as u32;
+                let n = roll();
                 self.stock[i] = n;
                 self.maximum[i] = n;
             }
         }
     }
 
-    fn buy(&mut self, class: Class) -> bool {
+    fn buy(&mut self, class: Class, roll: impl FnMut() -> u32) -> bool {
         let i = index(class);
         if self.stock[i] == 0 {
             return false;
         }
         self.stock[i] -= 1;
-        self.add_progress(15);
+        self.add_progress(15, roll);
         true
     }
 
-    pub(crate) fn add_progress(&mut self, amount: u8) {
+    pub(crate) fn add_progress(&mut self, amount: u8, mut roll: impl FnMut() -> u32) {
         if self.level == 5 {
             self.progress = 100;
         } else {
@@ -128,14 +132,12 @@ impl Trader {
             if self.progress >= 100 {
                 self.progress -= 100;
                 self.level += 1;
-                for (i, n) in self.maximum.iter_mut().enumerate() {
-                    if *n > 0 {
-                        *n = n
-                            .saturating_add(2 + ((i + usize::from(self.level)) % 3) as u32)
-                            .min(i32::MAX as u32);
+                for capacity in &mut self.maximum {
+                    if *capacity > 0 {
+                        *capacity = capacity.saturating_add(roll()).min(i32::MAX as u32);
                     }
                 }
-                self.unlock();
+                self.unlock(roll);
             }
         }
     }
@@ -357,36 +359,42 @@ pub(crate) fn admin_command(tag: u64, command: Command<'_>, commands: Commands) 
         .integer(&command, "MaxUses")
         .and_then(|n| u32::try_from(n).ok());
     let mut changed = false;
-    let selected = commands.select(&command, "VillagerNoble", Argument::Entity, |_, mob, _| {
-        if mobs.kind(mob) != Some(Class::Noble.profile().id) || mob.flags() & ENTITY_ALIVE == 0 {
-            return;
-        }
-        let Some(mut state) = ai::state(mob) else {
-            return;
-        };
-        if state.owner.is_some() || !initialize(mob, &mut state) {
-            return;
-        }
-        let Some(trader) = state.noble.as_mut() else {
-            return;
-        };
-        let accepted = match tag {
-            ADMIN_ADD => class
-                .zip(maximum)
-                .is_some_and(|(class, maximum)| trader.set_offer(class, maximum)),
-            ADMIN_REMOVE => class.is_some_and(|class| trader.remove_offer(class)),
-            ADMIN_REFRESH => {
-                trader.stock = trader.maximum;
-                true
+    let selected = commands.select(
+        &command,
+        "VillagerNoble",
+        Argument::Entity,
+        |world, mob, _| {
+            if mobs.kind(mob) != Some(Class::Noble.profile().id) || mob.flags() & ENTITY_ALIVE == 0
+            {
+                return;
             }
-            ADMIN_LEVEL => {
-                trader.add_progress(100);
-                true
+            let Some(mut state) = ai::state(mob) else {
+                return;
+            };
+            if state.owner.is_some() || !initialize(world, mob, &mut state) {
+                return;
             }
-            _ => false,
-        };
-        changed = accepted && mobs.set_state(mob, &state.encode());
-    });
+            let Some(trader) = state.noble.as_mut() else {
+                return;
+            };
+            let accepted = match tag {
+                ADMIN_ADD => class
+                    .zip(maximum)
+                    .is_some_and(|(class, maximum)| trader.set_offer(class, maximum)),
+                ADMIN_REMOVE => class.is_some_and(|class| trader.remove_offer(class)),
+                ADMIN_REFRESH => {
+                    trader.stock = trader.maximum;
+                    true
+                }
+                ADMIN_LEVEL => {
+                    trader.add_progress(100, || stock_roll(Some(world)));
+                    true
+                }
+                _ => false,
+            };
+            changed = accepted && mobs.set_state(mob, &state.encode());
+        },
+    );
     command.reply(if selected && changed {
         "Noble trades updated"
     } else {
@@ -395,63 +403,233 @@ pub(crate) fn admin_command(tag: u64, command: Command<'_>, commands: Commands) 
     i32::from(selected && changed)
 }
 
-fn initialize(mob: Entity<'_>, state: &mut Recruit) -> bool {
+fn initialize(world: World<'_>, mob: Entity<'_>, state: &mut Recruit) -> bool {
     let Some(mobs) = MOBS.get() else {
         return false;
     };
     if state.noble.is_none() {
-        let Some(uuid) = mobs.uuid(mob) else {
+        let Some(kind) = world.random_int(TYPES.len() as i32) else {
             return false;
         };
-        state.noble = Some(Trader::new(uuid[15] % 4));
+        state.noble = Some(Trader::new(kind as u8, || stock_roll(Some(world))));
         return mobs.set_state(mob, &state.encode());
     }
     true
 }
 
-fn try_sleep(world: World<'_>, mob: Entity<'_>) -> Option<bool> {
-    let mobs = MOBS.get()?;
-    let time = world.day_time()?;
-    if time.fixed_time
-        || !(13000..23000).contains(&time.ticks.rem_euclid(24000))
-        || MOB_AI.get()?.target(mob).is_some()
-        || mobs.mob_sleeping(mob)?
+// RestGoal.java searches a half-open 50 by 13 by 50 box around the support block.
+fn bed_in_range(origin: Pos, bed: Pos) -> bool {
+    (-25..25).contains(&(bed.x - origin.x))
+        && (-3..10).contains(&(bed.y - origin.y))
+        && (-25..25).contains(&(bed.z - origin.z))
+}
+
+fn bed_center(bed: Pos) -> [f64; 3] {
+    [
+        f64::from(bed.x) + 0.5,
+        f64::from(bed.y),
+        f64::from(bed.z) + 0.5,
+    ]
+}
+
+fn free_bed(world: World<'_>, bed: Pos) -> bool {
+    static STATES: OnceLock<Vec<u32>> = OnceLock::new();
+    let Some(content) = CONTENT.get() else {
+        return false;
+    };
+    let states = STATES.get_or_init(|| {
+        let colors = [
+            "white",
+            "orange",
+            "magenta",
+            "light_blue",
+            "yellow",
+            "lime",
+            "pink",
+            "gray",
+            "light_gray",
+            "cyan",
+            "purple",
+            "blue",
+            "brown",
+            "green",
+            "red",
+            "black",
+        ];
+        let mut states: Vec<_> = colors
+            .into_iter()
+            .flat_map(|color| ["north", "south", "west", "east"].map(|facing| (color, facing)))
+            .filter_map(|(color, facing)| {
+                content.state(&format!(
+                    "minecraft:{color}_bed[facing={facing},occupied=false,part=head]"
+                ))
+            })
+            .collect();
+        states.sort_unstable();
+        states
+    });
+    let mut state = [moddedmc_api::abi::UNLOADED_STATE];
+    world.read(&[bed], &mut state) && states.binary_search(&state[0]).is_ok()
+}
+
+enum RestProgress {
+    Approaching(Pos),
+    Sleeping(u8),
+}
+
+static BEDS: LazyLock<Mutex<HashMap<i32, RestProgress>>> = LazyLock::new(Mutex::default);
+
+pub(crate) fn clear_bed(id: i32) {
+    BEDS.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
+}
+
+fn tick_sleep(mob: Entity<'_>, state: &Recruit) {
+    let Some(mobs) = MOBS.get() else {
+        return;
+    };
+    // RestGoal.java heals 0.0025 HP and restores 0.0025 morale per sleeping tick.
+    if mobs
+        .health(mob)
+        .is_some_and(|(current, maximum)| current < maximum)
     {
-        return Some(false);
+        let _ = mobs.heal(mob, 0.0025);
     }
-    let [x, y, z] = mob.view()?.position.map(|v| v.floor() as i32);
-    for dy in -1..=1 {
-        for dx in -2..=2 {
-            for dz in -2..=2 {
-                if mobs.start_bed_sleep(
-                    mob,
-                    Pos {
-                        x: x + dx,
-                        y: y + dy,
-                        z: z + dz,
-                    },
-                ) {
-                    return Some(true);
+    if state.morale_value() >= 60.0 {
+        return;
+    }
+    let morale_point_due = {
+        let mut beds = BEDS.lock().unwrap_or_else(PoisonError::into_inner);
+        let progress = beds.entry(mob.id()).or_insert(RestProgress::Sleeping(0));
+        let RestProgress::Sleeping(ticks) = progress else {
+            return;
+        };
+        *ticks = (*ticks + 1) % 100;
+        *ticks == 0
+    };
+    if morale_point_due {
+        let mut next = state.clone();
+        next.adjust_morale(1);
+        let _ = mobs.set_state(mob, &next.encode());
+    }
+}
+
+pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let (Some(mobs), Some(ai)) = (MOBS.get(), MOB_AI.get()) else {
+        return false;
+    };
+    let id = mob.id();
+    match phase {
+        goal_phase::STOP => {
+            clear_bed(id);
+            ai.stop(mob);
+            if mobs.mob_sleeping(mob) == Some(true) {
+                let _ = mobs.stop_bed_sleep(mob);
+            }
+            false
+        }
+        goal_phase::CAN_START | goal_phase::CONTINUE => {
+            (phase == goal_phase::CONTINUE
+                || tick_count().wrapping_add(id as u64).is_multiple_of(20))
+                && state.owner.is_none()
+                && ai.target(mob).is_none()
+                && world.day_time().is_some_and(|time| {
+                    !time.fixed_time && (13000..23000).contains(&time.ticks.rem_euclid(24000))
+                })
+        }
+        goal_phase::TICK => {
+            match mobs.mob_sleeping(mob) {
+                Some(true) => {
+                    tick_sleep(mob, state);
+                    return false;
+                }
+                Some(false) if tick_count().wrapping_add(id as u64).is_multiple_of(20) => {}
+                _ => return false,
+            }
+            let Some(view) = mob.view() else {
+                return false;
+            };
+            let here = view.position;
+            let previous = BEDS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&id)
+                .and_then(|progress| match progress {
+                    RestProgress::Approaching(bed) => Some(*bed),
+                    RestProgress::Sleeping(_) => None,
+                });
+            if let Some(bed) = previous
+                && free_bed(world, bed)
+            {
+                if mobs.start_bed_sleep(mob, bed) {
+                    clear_bed(id);
+                    restock_after_sleep(world, mob, state.clone());
+                    return false;
+                }
+                if ai.navigating(mob) {
+                    return false;
                 }
             }
+            clear_bed(id);
+            ai.stop(mob);
+            let [x, y, z] = here.map(|v| v.floor() as i32);
+            let origin = Pos { x, y: y - 1, z };
+            let Some(mut candidates) = world_points::require()
+                .ok()
+                .and_then(|points| points.points(world, "minecraft:home", origin, 37))
+            else {
+                return false;
+            };
+            candidates.retain(|&bed| Some(bed) != previous && bed_in_range(origin, bed));
+            // The Java goal pops the farthest bed from its sorted stack first.
+            candidates.sort_unstable_by(|&a, &b| {
+                ai::distance_squared(here, bed_center(b))
+                    .total_cmp(&ai::distance_squared(here, bed_center(a)))
+            });
+            for bed in candidates {
+                if !free_bed(world, bed) {
+                    continue;
+                }
+                if mobs.start_bed_sleep(mob, bed) {
+                    restock_after_sleep(world, mob, state.clone());
+                    break;
+                }
+                let target = bed_center(bed);
+                if ai::distance_squared(here, target) >= 2.25
+                    && ai.navigation_reaches(mob, target, 1.5) == Some(true)
+                    && ai.walk_to(mob, target, 1.0)
+                {
+                    let _ = ai.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
+                    BEDS.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(id, RestProgress::Approaching(bed));
+                    break;
+                }
+            }
+            false
         }
+        _ => false,
     }
-    Some(false)
+}
+
+fn restock_after_sleep(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
+    if initialize(world, mob, &mut state)
+        && let Some(trader) = state.noble.as_mut()
+        && let Some(mobs) = MOBS.get()
+    {
+        trader
+            .sleep_restock(|| 1 + world.random_int(3).unwrap_or((tick_count() % 3) as i32) as u32);
+        let _ = mobs.set_state(mob, &state.encode());
+    }
 }
 
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
-    if !initialize(mob, &mut state) {
-        return;
-    }
-    if let Some(trader) = state.noble.as_mut() {
+    if initialize(world, mob, &mut state)
+        && let Some(trader) = state.noble.as_mut()
+        && let Some(mobs) = MOBS.get()
+    {
         trader.advance();
-        if try_sleep(world, mob) == Some(true) {
-            trader.sleep_restock(|| {
-                1 + world.random_int(3).unwrap_or((tick_count() % 3) as i32) as u32
-            });
-        }
-    }
-    if let Some(mobs) = MOBS.get() {
         let _ = mobs.set_state(mob, &state.encode());
     }
 }
@@ -518,7 +696,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             let position = mob.view()?.position;
             if state.class != Class::Noble || state.owner.is_some() || mob.flags() & ENTITY_ALIVE == 0
                 || position.into_iter().zip(center).map(|(a,b)| (a-b).powi(2)).sum::<f64>() > 32.0_f64.powi(2)
-                || !initialize(mob, &mut state) { return None; }
+                || !initialize(world, mob, &mut state) { return None; }
             if trade_embargoed(world, mob, owner) {
                 return Some("Faction embargo prevents trading with this noble".to_owned());
             }
@@ -569,7 +747,7 @@ pub(crate) fn interact(
     else {
         return UseResult::Fail;
     };
-    if !initialize(mob, &mut state) {
+    if !initialize(ctx.world, mob, &mut state) {
         return UseResult::Fail;
     }
     if trade_embargoed(ctx.world, mob, owner) {
@@ -601,7 +779,7 @@ pub(crate) fn interact(
     let class = selection.class;
     let cost = u32::from(price(class));
     let currency = units::hire_currency();
-    if !ctx.creative && cost > 0 && (held != Some(currency) || ctx.stack.count() < cost) {
+    if !ctx.creative && cost > 0 && held != Some(currency) {
         let _ = mobs.message(player, &format!("Need {cost} {currency}"), true);
         return UseResult::Success;
     }
@@ -619,33 +797,34 @@ pub(crate) fn interact(
     } else {
         None
     };
-    let previous = state.clone();
-    if !state.noble.as_mut().is_some_and(|trader| trader.buy(class))
-        || !mobs.set_state(mob, &state.encode())
+    let Some(expected) = mobs
+        .state(mob)
+        .filter(|bytes| Recruit::decode(bytes).as_ref() == Some(&state))
+    else {
+        return UseResult::Fail;
+    };
+    if !state
+        .noble
+        .as_mut()
+        .is_some_and(|trader| trader.buy(class, || stock_roll(Some(ctx.world))))
     {
         let _ = mobs.message(player, "Offer sold out", true);
         return UseResult::Success;
     }
-    let hired = if let Some((source_id, source)) = source {
-        units::convert_villager(
-            ctx.world,
-            class,
-            owner,
-            source_id,
-            source,
-            Some(selection.group),
-        )
-    } else {
-        player.view().is_some_and(|v| {
-            units::spawn_noble_hire(ctx.world, class, owner, v.position, selection.group)
-        })
-    };
-    if !hired {
-        let _ = mobs.set_state(mob, &previous.encode());
+    if !units::journal_noble_hire(
+        ctx,
+        player,
+        class,
+        owner,
+        source,
+        selection.group,
+        cost,
+        moddedmc_api::native_entity::PayloadEdit {
+            expected: &expected,
+            replacement: &state.encode(),
+        },
+    ) {
         return UseResult::Fail;
-    }
-    if !ctx.creative && cost > 0 {
-        ctx.stack.shrink(cost);
     }
     if let Ok(mut map) = SELECTIONS.get_or_init(Default::default).lock() {
         map.remove(&owner);
@@ -664,11 +843,11 @@ mod tests {
 
     #[test]
     fn administrator_offers_survive_reload_and_keep_large_capacities() {
-        let mut trader = Trader::new(0);
+        let mut trader = Trader::new(0, || 3);
         assert!(trader.set_offer(Class::Scout, 1000));
         assert!(trader.remove_offer(Class::Recruit));
         assert!(!trader.set_offer(Class::Noble, 2));
-        assert!(trader.buy(Class::Scout));
+        assert!(trader.buy(Class::Scout, || 3));
         let mut noble = Recruit::new(Class::Noble, [0.; 3]);
         noble.noble = Some(trader.clone());
         assert_eq!(Recruit::decode(&noble.encode()), Some(noble));
@@ -678,8 +857,23 @@ mod tests {
     }
 
     #[test]
+    fn level_up_rolls_old_caps_and_new_stock_separately() {
+        let mut trader = Trader::new(1, || 2);
+        let recruit = index(Class::Recruit);
+        let scout = index(Class::Scout);
+        assert_eq!(trader.maximum[recruit], 2);
+        trader.stock[recruit] = 1;
+        let mut rolls = [4, 2, 3].into_iter();
+        trader.add_progress(100, || rolls.next().unwrap());
+        assert_eq!(trader.maximum[recruit], 6);
+        assert_eq!(trader.stock[recruit], 1);
+        assert_eq!(trader.stock[scout], 3);
+        assert_eq!(trader.maximum[scout], 3);
+    }
+
+    #[test]
     fn old_noble_stock_records_are_still_readable() {
-        let mut trader = Trader::new(0);
+        let mut trader = Trader::new(0, || 3);
         let mut old = vec![trader.kind, trader.level, trader.progress];
         old.extend_from_slice(&trader.restock.to_le_bytes());
         old.extend(trader.stock.iter().chain(&trader.maximum).map(|n| *n as u8));
@@ -695,14 +889,14 @@ mod tests {
 
     #[test]
     fn progression_unlocks_stock_and_roundtrips() {
-        let mut trader = Trader::new(1);
-        assert!(!trader.buy(Class::Scout));
+        let mut trader = Trader::new(1, || 3);
+        assert!(!trader.buy(Class::Scout, || 3));
         for _ in 0..7 {
             trader.stock[index(Class::Recruit)] = 1;
-            assert!(trader.buy(Class::Recruit));
+            assert!(trader.buy(Class::Recruit, || 3));
         }
         assert_eq!(trader.level, 2);
-        assert!(trader.buy(Class::Scout));
+        assert!(trader.buy(Class::Scout, || 3));
         trader.stock[index(Class::Recruit)] = 0;
         trader.restock = 1;
         trader.advance();
@@ -715,9 +909,9 @@ mod tests {
     #[test]
     fn noble_recruit_xp_level_advances_trade_progress() {
         let mut noble = Recruit::new(Class::Noble, [0.; 3]);
-        noble.noble = Some(Trader::new(0));
+        noble.noble = Some(Trader::new(0, || 3));
         for _ in 0..5 {
-            assert!(noble.gain_xp(250, 250));
+            assert!(noble.gain_xp(250, 250, None));
         }
         let trader = noble.noble.as_ref().unwrap();
         assert_eq!(trader.level, 2);
@@ -725,8 +919,27 @@ mod tests {
     }
 
     #[test]
+    fn bed_search_box_matches_source_boundaries() {
+        let origin = Pos {
+            x: 20,
+            y: 60,
+            z: -20,
+        };
+        let at = |dx, dy, dz| Pos {
+            x: origin.x + dx,
+            y: origin.y + dy,
+            z: origin.z + dz,
+        };
+        assert!(bed_in_range(origin, at(-25, -3, 24)));
+        assert!(bed_in_range(origin, at(24, 9, -25)));
+        assert!(!bed_in_range(origin, at(25, 0, 0)));
+        assert!(!bed_in_range(origin, at(0, 10, 0)));
+        assert!(!bed_in_range(origin, at(0, 0, -26)));
+    }
+
+    #[test]
     fn sleep_restock_respects_cooldown_and_capacity() {
-        let mut trader = Trader::new(0);
+        let mut trader = Trader::new(0, || 3);
         let slot = index(Class::Recruit);
         trader.stock[slot] = 0;
         trader.restock = 5;

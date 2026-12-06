@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.PlayerActions;
+import dev.moddedmc.companion.RecipeChoiceButton;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Renderable;
@@ -19,18 +20,24 @@ abstract class InventoryWidgetMixin {
     @Shadow protected abstract <T extends GuiEventListener & Renderable & NarratableEntry> T addRenderableWidget(T widget);
 
     @Unique private List<PlayerActions.InventoryWidget> moddedmc$inventoryWidgets;
+    @Unique private RecipeChoiceButton moddedmc$recipeChoice;
 
     @Inject(method = {"init(II)V", "rebuildWidgets"}, at = @At("TAIL"))
     private void moddedmc$addInventoryWidgets(CallbackInfo ci) {
         if (moddedmc$inventoryWidgets == null) {
             moddedmc$inventoryWidgets = PlayerActions.inventoryWidgets((Screen) (Object) this);
             moddedmc$inventoryWidgets.forEach(this::addRenderableWidget);
+            moddedmc$recipeChoice = RecipeChoiceButton.create((Screen) (Object) this);
+            if (moddedmc$recipeChoice != null) {
+                addRenderableWidget(moddedmc$recipeChoice.button());
+            }
         }
     }
 
     @Inject(method = "clearWidgets", at = @At("TAIL"))
     private void moddedmc$clearInventoryWidgets(CallbackInfo ci) {
         moddedmc$inventoryWidgets = null;
+        moddedmc$recipeChoice = null;
     }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))
@@ -38,6 +45,9 @@ abstract class InventoryWidgetMixin {
                                                    float delta, CallbackInfo ci) {
         if (moddedmc$inventoryWidgets != null) {
             moddedmc$inventoryWidgets.forEach(PlayerActions.InventoryWidget::updatePosition);
+        }
+        if (moddedmc$recipeChoice != null) {
+            moddedmc$recipeChoice.updatePosition();
         }
     }
 }

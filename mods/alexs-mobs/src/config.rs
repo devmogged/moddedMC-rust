@@ -71,6 +71,8 @@ struct Settings {
     transmuting_table_explodes: bool,
     transmuting_weight_add_step: f64,
     transmuting_weight_remove_step: f64,
+    mimicream_repair: bool,
+    mimicream_blacklist: Vec<String>,
 }
 
 impl Default for Settings {
@@ -132,6 +134,11 @@ impl Default for Settings {
             transmuting_table_explodes: true,
             transmuting_weight_add_step: 3.,
             transmuting_weight_remove_step: 4.,
+            mimicream_repair: true,
+            mimicream_blacklist: vec![
+                "alexsmobs:blood_sprayer".into(),
+                "alexsmobs:hemolymph_blaster".into(),
+            ],
         }
     }
 }
@@ -173,19 +180,21 @@ fn worm_max_health<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Err
     }
 }
 
-impl Settings {
-    fn void_worm_summon_health(&self, dimension: &str) -> Option<f64> {
-        (self.void_worm_summonable
-            && self
-                .void_worm_spawn_dimensions
-                .iter()
-                .any(|allowed| allowed == dimension))
-        .then_some(self.void_worm_max_health)
-    }
+fn worm_summon_health(settings: &Settings, dimension: &str) -> Option<f64> {
+    (settings.void_worm_summonable
+        && settings
+            .void_worm_spawn_dimensions
+            .iter()
+            .any(|id| id == dimension))
+    .then_some(settings.void_worm_max_health)
 }
 
 pub fn void_worm_summon_health(dimension: &str) -> Option<f64> {
-    with_settings(|s| s.void_worm_summon_health(dimension))
+    with_settings(|s| worm_summon_health(s, dimension))
+}
+
+pub fn void_worm_max_health() -> f64 {
+    with_settings(|s| s.void_worm_max_health)
 }
 
 pub fn void_worm_damage_modifier() -> f64 {
@@ -408,6 +417,12 @@ pub fn emu_pants_dodge_chance() -> f64 {
 
 pub fn mungus_biome_transformation_type() -> u8 {
     with_settings(|s| s.mungus_biome_transformation_type.min(2))
+}
+
+pub fn mimicream_allowed(item: &str) -> bool {
+    with_settings(|settings| {
+        settings.mimicream_repair && !settings.mimicream_blacklist.iter().any(|id| id == item)
+    })
 }
 
 static SETTINGS: Mutex<Option<(u64, Settings)>> = Mutex::new(None);
@@ -637,29 +652,23 @@ mod tests {
         let parse = |json| serde_json::from_value::<Settings>(json).unwrap();
         let defaults = Settings::default();
         assert_eq!(
-            defaults.void_worm_summon_health("minecraft:the_end"),
+            worm_summon_health(&defaults, "minecraft:the_end"),
             Some(160.)
         );
-        assert_eq!(
-            defaults.void_worm_summon_health("minecraft:overworld"),
-            None
-        );
+        assert_eq!(worm_summon_health(&defaults, "minecraft:overworld"), None);
 
         let configured = parse(serde_json::json!({
             "voidWormSpawnDimensions": ["minecraft:overworld"],
             "voidWormMaxHealth": 200,
         }));
+        assert_eq!(worm_summon_health(&configured, "minecraft:the_end"), None);
         assert_eq!(
-            configured.void_worm_summon_health("minecraft:the_end"),
-            None
-        );
-        assert_eq!(
-            configured.void_worm_summon_health("minecraft:overworld"),
+            worm_summon_health(&configured, "minecraft:overworld"),
             Some(200.)
         );
 
         let disabled = parse(serde_json::json!({"voidWormSummonable": false}));
-        assert_eq!(disabled.void_worm_summon_health("minecraft:the_end"), None);
+        assert_eq!(worm_summon_health(&disabled, "minecraft:the_end"), None);
         for value in [-1., 1_000_001.] {
             assert!(
                 serde_json::from_value::<Settings>(serde_json::json!({"voidWormMaxHealth": value}))

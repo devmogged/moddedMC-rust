@@ -702,7 +702,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         // Slash-grab keeps its existing captive until the ability releases it,
         // but a seated, sleeping or player-controlled dragon cannot retarget.
         if ai.target(mob).is_some_and(|id| !holding(mob, id)) {
-            ai.set_target(world, mob, None);
+            crate::senses::set_combat_target(ai, world, mob, None);
         }
         return false;
     }
@@ -719,23 +719,23 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             && locate(world, target)
                 .is_some_and(|(at, _)| distance(at, view.position) <= FOLLOW_RANGE);
         if !kept {
-            ai.set_target(world, mob, None);
+            crate::senses::set_combat_target(ai, world, mob, None);
         }
     }
     if crate::taming::order_name(mob) != "stay"
         && let Some(id) = crate::senses::owner_target(world, mob, true, usable)
             .or_else(|| crate::senses::owner_attack(world, mob, usable))
     {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
         return false;
     }
     if let Some((protecting, threat)) = crate::cindervane_wild::defend(world, mob) {
         if let Some(threat) = threat {
-            ai.set_target(world, mob, Some(threat));
+            crate::senses::set_combat_target(ai, world, mob, Some(threat));
             return false;
         }
         if protecting {
-            ai.set_target(world, mob, None);
+            crate::senses::set_combat_target(ai, world, mob, None);
             return false;
         }
     }
@@ -745,7 +745,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if let Some((attacker, timestamp)) = ai.last_hurt_by(mob) {
         let new = with_combat(mob, |c| c.last_hurt.replace(timestamp) != Some(timestamp));
         if new && usable(attacker) {
-            ai.set_target(world, mob, Some(attacker));
+            crate::senses::set_combat_target(ai, world, mob, Some(attacker));
         }
     }
     false

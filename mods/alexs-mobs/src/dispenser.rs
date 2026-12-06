@@ -79,7 +79,8 @@ impl Egg {
             dispensed_egg: self,
             motion,
         };
-        serde_json::to_vec(&egg).is_ok_and(|data| super::gust::spawn_actor(world, at, 0.5, &data))
+        serde_json::to_vec(&egg)
+            .is_ok_and(|data| super::gust::spawn_sized_actor(world, at, 0.5, 0.5, false, &data))
     }
 
     fn hatch(self, world: World<'_>, position: [f64; 3]) {

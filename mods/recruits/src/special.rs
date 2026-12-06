@@ -187,8 +187,8 @@ fn notify_player(world: World<'_>, player: [u8; 16], message: &str) {
 }
 
 pub(crate) fn answer(
-    ctx: &mut UseMob<'_>,
-    mob: Entity<'_>,
+    ctx: &UseMob<'_>,
+    expected: &[u8],
     player: Entity<'_>,
     state: &Recruit,
     uuid: [u8; 16],
@@ -208,30 +208,36 @@ pub(crate) fn answer(
         *phase = MessengerPhase::Returning;
         *seconds = 300;
     }
-    if !mobs.set_state(mob, &next.encode()) {
-        return Some(UseResult::Fail);
-    }
-    if accepted
-        && let Delivery::Treaty { hours, from, to } = delivery
-        && !crate::factions::accept_messenger_treaty(ctx.world, owner, uuid, (from, to), *hours)
-    {
-        let _ = mobs.set_state(mob, &state.encode());
-        let _ = mobs.message(
-            player,
-            "Treaty invalid or faction storage unavailable",
-            false,
-        );
-        return Some(UseResult::Fail);
-    }
-    if accepted
-        && let Some(item) = next.equipment[0].take()
-        && mobs.set_state(mob, &next.encode())
-        && !ctx.give(&item)
-    {
-        next.equipment[0] = Some(item);
-        if !mobs.set_state(mob, &next.encode()) {
-            moddedmc_api::error("recruits: messenger parcel rollback failed");
+    let parcel = if accepted {
+        next.equipment[0].take()
+    } else {
+        None
+    };
+    let committed = match delivery {
+        Delivery::Treaty { hours, from, to } if accepted => {
+            crate::factions::accept_messenger_treaty(
+                ctx.world,
+                owner,
+                uuid,
+                (from, to),
+                *hours,
+                |archive| {
+                    crate::units::commit_hand(
+                        ctx,
+                        expected,
+                        &next,
+                        0,
+                        parcel.as_deref(),
+                        Some(archive),
+                    )
+                },
+            )
         }
+        _ => crate::units::commit_hand(ctx, expected, &next, 0, parcel.as_deref(), None),
+    };
+    if !committed {
+        let _ = mobs.message(player, "Messenger response could not be committed", false);
+        return Some(UseResult::Fail);
     }
     let reply = match delivery {
         Delivery::Message(_) => "Messenger acknowledged",
@@ -698,7 +704,22 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                 && !arrived
                 && let Some(landing) = landing_near(world, destination)
             {
-                mob.set_position(landing);
+                let mounted = mob.vehicle().and_then(|id| {
+                    entities.with_entity(world, id, |vehicle| {
+                        let kind = vehicle.type_id();
+                        if !matches!(
+                            kind.strip_prefix("minecraft:").unwrap_or(kind),
+                            "horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse"
+                        ) {
+                            return false;
+                        }
+                        vehicle.teleport_with_passengers(landing, 0, |_| {});
+                        true
+                    })
+                });
+                if mounted != Some(true) {
+                    mob.set_position(landing);
+                }
             }
             if (returning && seconds <= 295) || (!returning && seconds <= 290) {
                 let _ = ai.walk_to(mob, destination, 1.1);

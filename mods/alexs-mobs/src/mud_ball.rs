@@ -11,7 +11,11 @@ use serde::{Deserialize, Serialize};
 
 const SIZE: f32 = 0.35;
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&MudBall::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct MudBall {
     mud_ball_owner: [u8; 16],
     left_owner: bool,
@@ -24,7 +28,8 @@ pub(super) fn spawn(world: World<'_>, owner: [u8; 16], at: [f64; 3], motion: [f6
         left_owner: false,
         motion,
     };
-    serde_json::to_vec(&shot).is_ok_and(|data| super::gust::spawn_actor(world, at, SIZE, &data))
+    serde_json::to_vec(&shot)
+        .is_ok_and(|data| super::gust::spawn_projectile(world, "alexsmobs:mud_ball", at, &data))
 }
 
 fn before_move(motion: [f64; 3]) -> [f64; 3] {

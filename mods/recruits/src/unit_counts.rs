@@ -207,6 +207,116 @@ pub(crate) fn forget(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+/// Hold the population admission guard across the journal decision.
+pub(crate) fn commit_hire(
+    world: World<'_>,
+    mob: Uuid,
+    owner: Uuid,
+    commit: impl FnOnce(Option<moddedmc_api::block_output::ArchiveEdit<'_>>) -> bool,
+) -> bool {
+    commit_ownership(
+        world,
+        mob,
+        Some(Ownership {
+            owner: Some(owner),
+            retained_faction: None,
+        }),
+        commit,
+    )
+}
+
+pub(crate) fn commit_removal(
+    world: World<'_>,
+    mob: Uuid,
+    commit: impl FnOnce(Option<moddedmc_api::block_output::ArchiveEdit<'_>>) -> bool,
+) -> bool {
+    commit_ownership(world, mob, None, commit)
+}
+
+pub(crate) fn commit_state_transition(
+    world: World<'_>,
+    mob: Entity<'_>,
+    expected: &[u8],
+    current: &Recruit,
+    next: &Recruit,
+) -> bool {
+    let Some(mobs) = MOBS.get() else { return false };
+    let Some(uuid) = mobs.uuid(mob) else {
+        return false;
+    };
+    if mobs.state(mob).as_deref() != Some(expected) {
+        return false;
+    }
+    // Legacy loaded recruits can acquire a ledger entry before the ownership change.
+    observe(world, mob, current);
+    let replacement = next.encode();
+    commit_ownership(world, uuid, Ownership::from_state(next), |archive| {
+        if let Some(archive) = archive {
+            archive.expected.is_some_and(|before| {
+                mobs.compare_state_archive(
+                    mob,
+                    expected,
+                    &replacement,
+                    archive.key,
+                    before,
+                    archive.replacement,
+                )
+            })
+        } else {
+            mobs.state(mob).as_deref() == Some(expected) && mobs.set_state(mob, &replacement)
+        }
+    })
+}
+
+fn commit_ownership(
+    world: World<'_>,
+    mob: Uuid,
+    next: Option<Ownership>,
+    commit: impl FnOnce(Option<moddedmc_api::block_output::ArchiveEdit<'_>>) -> bool,
+) -> bool {
+    let mob = id(mob);
+    let (Some(data), Some(&key), Ok(mut observed)) = (DATA.get(), KEY.get(), OBSERVED.lock())
+    else {
+        return false;
+    };
+    let prior = data.read(&world, key);
+    let mut ledger = match &prior {
+        Some(bytes) => match serde_json::from_slice::<Ledger>(bytes) {
+            Ok(ledger) => ledger,
+            Err(_) => return false,
+        },
+        None => Ledger::default(),
+    };
+    let previous = ledger.recruits.get(&mob);
+    if let Some(owner) = next.as_ref().and_then(|ownership| ownership.owner)
+        && !crate::factions::load(world)
+            .is_some_and(|factions| ledger.can_hire(owner, &factions, previous))
+    {
+        return false;
+    }
+    let committed = if previous == next.as_ref() {
+        commit(None)
+    } else {
+        if let Some(next) = &next {
+            ledger.recruits.insert(mob.clone(), next.clone());
+        } else {
+            ledger.recruits.remove(&mob);
+        }
+        let Ok(replacement) = serde_json::to_vec(&ledger) else {
+            return false;
+        };
+        commit(Some(moddedmc_api::block_output::ArchiveEdit {
+            key,
+            expected: prior.as_deref(),
+            replacement: &replacement,
+        }))
+    };
+    if committed {
+        observed.insert(mob, next);
+    }
+    committed
+}
+
 pub(crate) fn can_hire(world: World<'_>, owner: Uuid) -> bool {
     let Ok(_guard) = OBSERVED.lock() else {
         return false;

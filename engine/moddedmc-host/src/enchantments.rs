@@ -27,21 +27,90 @@ struct Entry {
     exclusive: BTreeSet<String>,
 }
 
-pub struct Support {
-    enchantment: String,
-    item: String,
-    primary: bool,
+pub enum Support {
+    Item {
+        enchantment: String,
+        item: String,
+        primary: bool,
+    },
+    TagRule {
+        item: String,
+        namespace: String,
+        tag_prefix: String,
+        supported_as_primary: bool,
+    },
 }
 
 pub fn commit(support: Vec<Support>) {
-    for Support {
-        enchantment,
-        item,
-        primary,
-    } in support
-    {
-        tag_overlay::add_enchantment_support(enchantment, item, primary);
+    for rule in support {
+        match rule {
+            Support::Item {
+                enchantment,
+                item,
+                primary,
+            } => {
+                tag_overlay::add_enchantment_support(enchantment, item, primary);
+            }
+            Support::TagRule {
+                item,
+                namespace,
+                tag_prefix,
+                supported_as_primary,
+            } => {
+                tag_overlay::add_enchantment_tag_rule(
+                    item,
+                    namespace,
+                    tag_prefix,
+                    supported_as_primary,
+                );
+            }
+        }
     }
+}
+
+unsafe extern "C" fn add_enchantment_tag_rule(
+    reg: Reg,
+    item: Str,
+    namespace: Str,
+    tag_prefix: Str,
+    supported_as_primary: bool,
+) -> i32 {
+    if item.len > 256 || namespace.len > 256 || tag_prefix.len > 256 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration borrows the staging handle and byte slices for this call.
+    let (staging, item, namespace, tag_prefix) = unsafe {
+        (
+            crate::native::staging(reg),
+            std::str::from_utf8(item.bytes()),
+            std::str::from_utf8(namespace.bytes()),
+            std::str::from_utf8(tag_prefix.bytes()),
+        )
+    };
+    let (Ok(item), Ok(namespace), Ok(tag_prefix)) = (item, namespace, tag_prefix) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !crate::content::staged_item(staging, item)
+        || !crate::resources::valid_namespace(namespace)
+        || !tag_prefix.ends_with('/')
+        || !crate::valid_resource_id(tag_prefix)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    if staging
+        .enchantment_support
+        .iter()
+        .any(|rule| matches!(rule, Support::TagRule { item: existing, .. } if existing == item))
+    {
+        return code::DUPLICATE_ID;
+    }
+    staging.enchantment_support.push(Support::TagRule {
+        item: item.into(),
+        namespace: namespace.into(),
+        tag_prefix: tag_prefix.into(),
+        supported_as_primary,
+    });
+    code::OK
 }
 
 unsafe extern "C" fn add_enchantment_support(
@@ -60,7 +129,7 @@ unsafe extern "C" fn add_enchantment_support(
     {
         return code::INVALID_DEFINITION;
     }
-    staging.enchantment_support.push(Support {
+    staging.enchantment_support.push(Support::Item {
         enchantment,
         item: item.into(),
         primary,
@@ -111,7 +180,7 @@ fn decode(
     manager: &DatapackManager,
     id: String,
     data: &[u8],
-    item: Option<&str>,
+    item: Option<&Item>,
     flags: u32,
 ) -> Option<Entry> {
     if data.len() > MAX_DEFINITION_BYTES {
@@ -142,13 +211,16 @@ fn decode(
     }
     let mut flags = flags;
     if let Some(item) = item {
-        if item == "minecraft:book"
-            || tag_overlay::enchantment_admits(&id, item, false, supported.contains(item))
+        let item_id = item.identifier();
+        let supported = supported.contains(item_id.as_ref());
+        let primary = primary.contains(item_id.as_ref());
+        if item == &Item::BOOK
+            || tag_overlay::effective_enchantment_admission(&id, item, false, supported, || false)
         {
             flags |= abi::ENCHANTMENT_SUPPORTED;
         }
-        if item == "minecraft:book"
-            || tag_overlay::enchantment_admits(&id, item, true, primary.contains(item))
+        if item == &Item::BOOK
+            || tag_overlay::effective_enchantment_admission(&id, item, true, primary, || supported)
         {
             flags |= abi::ENCHANTMENT_PRIMARY;
         }
@@ -170,7 +242,7 @@ fn decode(
     })
 }
 
-fn entries(manager: &DatapackManager, item: Option<&str>) -> Option<Vec<Entry>> {
+fn entries(manager: &DatapackManager, item: Option<&Item>) -> Option<Vec<Entry>> {
     let generation = manager.generation();
     if generation == 0 {
         return None;
@@ -224,9 +296,9 @@ unsafe extern "C" fn snapshot(item: Str, ctx: *mut c_void, visit: EnchantmentVis
         let Some(item) = canonical(item).and_then(|id| Item::from_registry_key(&id)) else {
             return false;
         };
-        Some(item.identifier())
+        Some(item)
     };
-    let Some(entries) = entries(&server.datapack_manager, item.as_deref()) else {
+    let Some(entries) = entries(&server.datapack_manager, item) else {
         return false;
     };
     for entry in entries {
@@ -265,6 +337,7 @@ pub static ENCHANTMENTS: abi::EnchantmentsV1 = abi::EnchantmentsV1 {
     snapshot,
     item_enchantability,
     add_enchantment_support,
+    add_enchantment_tag_rule,
 };
 
 #[cfg(test)]
@@ -311,7 +384,7 @@ mod tests {
         assert!(entries(&manager, None).is_none());
         manager.load_all(&world, &["file/custom".to_owned()], &RecipeManager::new());
         fs::remove_dir_all(&world)?;
-        let stick = entries(&manager, Some("minecraft:stick")).expect("loaded registry");
+        let stick = entries(&manager, Some(&Item::STICK)).expect("loaded registry");
         assert_eq!(
             stick.first().expect("vanilla entry").id,
             "minecraft:aqua_affinity"
@@ -326,23 +399,23 @@ mod tests {
             abi::ENCHANTMENT_CURSE | abi::ENCHANTMENT_SUPPORTED | abi::ENCHANTMENT_PRIMARY
         );
         assert!(custom.exclusive.contains("minecraft:sharpness"));
-        let book = entries(&manager, Some("minecraft:book")).expect("book registry");
+        let book = entries(&manager, Some(&Item::BOOK)).expect("book registry");
         assert!(
             book.iter()
                 .all(|entry| entry.metadata.flags & abi::ENCHANTMENT_SUPPORTED != 0)
         );
-        let dirt = entries(&manager, Some("minecraft:dirt")).expect("unsupported item registry");
+        let dirt = entries(&manager, Some(&Item::DIRT)).expect("unsupported item registry");
         assert_eq!(
             dirt.last().expect("custom entry").metadata.flags & abi::ENCHANTMENT_SUPPORTED,
             0
         );
         assert!(canonical("test:bad?").is_none());
-        commit(vec![Support {
+        commit(vec![Support::Item {
             enchantment: "minecraft:sharpness".into(),
-            item: "test:snapshot_tool".into(),
+            item: "minecraft:dirt".into(),
             primary: false,
         }]);
-        let tool = entries(&manager, Some("test:snapshot_tool")).expect("native item registry");
+        let tool = entries(&manager, Some(&Item::DIRT)).expect("native item registry");
         let sharpness = tool
             .iter()
             .find(|entry| entry.id == "minecraft:sharpness")
@@ -351,12 +424,12 @@ mod tests {
             sharpness.metadata.flags & (abi::ENCHANTMENT_SUPPORTED | abi::ENCHANTMENT_PRIMARY),
             abi::ENCHANTMENT_SUPPORTED
         );
-        commit(vec![Support {
+        commit(vec![Support::Item {
             enchantment: "minecraft:sharpness".into(),
-            item: "test:snapshot_tool".into(),
+            item: "minecraft:dirt".into(),
             primary: true,
         }]);
-        let tool = entries(&manager, Some("test:snapshot_tool")).expect("native item registry");
+        let tool = entries(&manager, Some(&Item::DIRT)).expect("native item registry");
         let sharpness = tool
             .iter()
             .find(|entry| entry.id == "minecraft:sharpness")

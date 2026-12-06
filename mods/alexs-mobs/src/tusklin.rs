@@ -1,4 +1,6 @@
 //! Tusklin (Alex's Mobs 1.22.9).
+use std::cell::Cell;
+
 use super::random;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
@@ -8,7 +10,7 @@ use moddedmc_api::{
     equipment::{self, Slot},
     interaction::{self, UseMob, UseResult},
     items::{self, Item},
-    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
+    mob_ai::{self, Goal, MobAiExtension, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks, tags,
 };
@@ -17,6 +19,7 @@ use serde::{Deserialize, Serialize};
 pub const KIND: &str = "alexsmobs:tusklin";
 pub const TARGET: u64 = 63781;
 pub const MELEE: u64 = 63782;
+pub const RETALIATION: u64 = 63783;
 const WIDTH: f64 = 2.2_f32 as f64;
 const FOOD: &str = "alexsmobs:tusklin_foodstuffs";
 const BREED: &str = "alexsmobs:tusklin_breedables";
@@ -69,6 +72,8 @@ impl Animation {
     }
 }
 
+type Target = (i32, [u8; 16]);
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
@@ -85,7 +90,11 @@ struct State {
     tick: u8,
     fight_start: Option<[f64; 3]>,
     last_hit: Option<i32>,
-    target: Option<(i32, [u8; 16])>,
+    target: Option<Target>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pending_target: Option<Target>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pending_hit: Option<i32>,
     retaliation: bool,
     unseen: u8,
     riding: u16,
@@ -119,16 +128,6 @@ impl State {
     }
     fn launch_strength(&self) -> f64 {
         if self.shoes { 0.4 } else { 0.9 }
-    }
-
-    fn accept_herd_alert(&mut self, attacker: (i32, [u8; 16]), adult: bool) -> bool {
-        if !adult || self.target.is_some() {
-            return false;
-        }
-        self.target = Some(attacker);
-        self.retaliation = true;
-        self.unseen = 0;
-        true
     }
 
     // EntityTusklin.java:241–246, 276–297, 320–341: keep the equipped stack.
@@ -251,147 +250,202 @@ fn visible(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
         .raycast(from, to, Some(mob.id()))
         .is_some_and(|(block, _)| block.is_none())
 }
-fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
-    let (Ok(m), Ok(es), Ok(ai), Ok(g), Some(v)) = (
-        mobs::require(),
+fn target_candidate(mob: Entity<'_>, target: Entity<'_>) -> Option<Target> {
+    let mobs = mobs::require().ok()?;
+    let goals = mob_ai::require_goal_control().ok()?;
+    let id = target.id();
+    if id == mob.id()
+        || target.flags() & entities::ENTITY_ALIVE == 0
+        || mobs.allied(mob, target)
+        || mobs.kind(target) == Some(KIND)
+        || matches!(mobs.game_mode(target), Some(1 | 3))
+        || goals.target_predicates(mob, id) & abi::native_target_predicate::CAN_ATTACK == 0
+    {
+        return None;
+    }
+    Some((id, mobs.uuid(target)?))
+}
+
+thread_local! {
+    // An alert exists only during the receiving selector's synchronous start.
+    static HERD_ALERT: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+}
+
+fn alert_herd(world: World<'_>, mob: Entity<'_>, attacker: i32) {
+    let (Ok(entities), Ok(mobs), Ok(ai), Some(body)) = (
         entities::require(),
+        mobs::require(),
         mob_ai::require(),
-        mob_ai::require_goal_control(),
-        mob.view(),
+        mob.body(),
     ) else {
         return;
     };
-    if !m.passengers(mob).is_empty() {
-        s.target = None;
+    let range = mob.attribute_value("minecraft:follow_range").unwrap_or(16.);
+    for id in entities.entities_matching(
+        world,
+        [body.min[0] - range, body.min[1] - 10., body.min[2] - range],
+        [body.max[0] + range, body.max[1] + 10., body.max[2] + range],
+        mob.id(),
+        0,
+    ) {
+        entities.with_entity(world, id, |ally| {
+            if mobs.kind(ally) == Some(KIND) && !baby(ally) && ai.target(ally).is_none() {
+                HERD_ALERT.with(|alert| {
+                    let previous = alert.replace(Some((id, attacker)));
+                    ai.start_target_goal(ally, RETALIATION);
+                    alert.set(previous);
+                });
+            }
+        });
+    }
+}
+
+fn closest_player(world: World<'_>, mob: Entity<'_>, range: f64) -> Option<Target> {
+    let entities = entities::require().ok()?;
+    let v = mob.view()?;
+    let mut best = range * range;
+    let mut selected = None;
+    for id in entities.entities_matching(
+        world,
+        v.position.map(|x| x - range),
+        v.position.map(|x| x + range),
+        mob.id(),
+        0,
+    ) {
+        if let Some(Some((distance, candidate))) = entities.with_entity(world, id, |target| {
+            if target.registry_id() != "minecraft:player"
+                || mushroom(target)
+                || !visible(world, mob, target)
+            {
+                return None;
+            }
+            Some((
+                distance2(v.position, target.view()?.position),
+                target_candidate(mob, target)?,
+            ))
+        }) && distance <= best
+        {
+            best = distance;
+            selected = Some(candidate);
+        }
+    }
+    selected
+}
+
+fn target_goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
+    let (Ok(ai), Ok(mobs), Ok(entities)) =
+        (mob_ai::require(), mobs::require(), entities::require())
+    else {
+        return false;
+    };
+    if phase == goal_phase::STOP {
         ai.set_target(world, mob, None);
-        return;
+        s.target = None;
+        s.retaliation = false;
+        s.unseen = 0;
+        s.save(mob);
+        return false;
+    }
+    if !mobs.passengers(mob).is_empty() {
+        return false;
     }
     let range = mob.attribute_value("minecraft:follow_range").unwrap_or(16.);
-    let valid = |e: Entity<'_>| {
-        e.id() != mob.id()
-            && e.flags() & entities::ENTITY_ALIVE != 0
-            && !m.allied(mob, e)
-            && m.kind(e) != Some(KIND)
-            && !matches!(m.game_mode(e), Some(1 | 3))
-            && g.target_predicates(mob, e.id()) & abi::native_target_predicate::CAN_ATTACK != 0
-    };
-    let mut selected = None;
-    if let Some((id, hit)) = ai.last_hurt_by(mob)
-        && s.last_hit != Some(hit)
-    {
-        s.last_hit = Some(hit);
-        let attacker = es
-            .with_entity(world, id, |e| {
-                valid(e).then(|| m.uuid(e).map(|u| (id, u))).flatten()
-            })
-            .flatten();
-        if let Some(attacker) = attacker {
-            // EntityTusklin.java:124 and AnimalAIHurtByTargetNotBaby:
-            // adults retaliate; even a hurt baby alerts nearby idle adults.
-            if !baby(mob) {
-                selected = Some(attacker);
-                s.retaliation = true;
-            }
-            if let Some(body) = mob.body() {
-                for other in es.entities_matching(
-                    world,
-                    [body.min[0] - range, body.min[1] - 10., body.min[2] - range],
-                    [body.max[0] + range, body.max[1] + 10., body.max[2] + range],
-                    mob.id(),
-                    0,
-                ) {
-                    es.with_entity(world, other, |e| {
-                        if m.kind(e) != Some(KIND)
-                            || e.flags() & entities::ENTITY_ALIVE == 0
-                            || ai.target(e).is_some()
-                            || !m.passengers(e).is_empty()
-                            || !es
-                                .with_entity(world, id, |threat| !m.allied(e, threat))
-                                .unwrap_or(false)
-                        {
-                            return;
-                        }
-                        let mut ally = State::load(e);
-                        if ally.accept_herd_alert(attacker, !baby(e)) && ally.save(e) {
-                            ai.set_target(world, e, Some(id));
-                        }
-                    });
-                }
-            }
-        }
-    }
-    if selected.is_none()
-        && let Some((id, uuid)) = s.target
-    {
-        let keep = es
-            .with_entity(world, id, |e| {
-                if !valid(e)
-                    || m.uuid(e) != Some(uuid)
-                    || !e
-                        .view()
-                        .is_some_and(|t| distance2(v.position, t.position) <= range * range)
-                    || (e.registry_id() == "minecraft:player"
-                        && !player_hostile(s.passive, mushroom(e), s.retaliation))
+    match phase {
+        goal_phase::CAN_START => {
+            let candidate = |id| {
+                entities
+                    .with_entity(world, id, |target| target_candidate(mob, target))
+                    .flatten()
+            };
+            let (target, hit) = if key == RETALIATION {
+                if let Some((target, hit)) = ai
+                    .last_hurt_by(mob)
+                    .filter(|(_, hit)| s.last_hit != Some(*hit))
+                    .filter(|(_, hit)| mob.age().is_some_and(|age| age.saturating_sub(*hit) <= 100))
+                    .and_then(|(id, hit)| Some((candidate(id)?, hit)))
                 {
-                    return false;
-                }
-                if visible(world, mob, e) {
-                    s.unseen = 0;
+                    (Some(target), Some(hit))
                 } else {
-                    s.unseen = s.unseen.saturating_add(1);
+                    let alert = HERD_ALERT.get().filter(|(ally, _)| *ally == mob.id());
+                    (alert.and_then(|(_, id)| candidate(id)), None)
                 }
-                s.unseen <= if s.retaliation { 150 } else { 30 }
-            })
-            .unwrap_or(false);
-        if keep {
-            ai.set_target(world, mob, Some(id));
-            return;
+            } else if s.passive == 0 && random(50) == 0 {
+                // Java halves the interval because the selector ticks on alternate ticks.
+                (closest_player(world, mob, range), None)
+            } else {
+                (None, None)
+            };
+            let Some(target) = target else {
+                return false;
+            };
+            s.pending_target = Some(target);
+            s.pending_hit = hit;
+            s.save(mob)
         }
-    }
-    if selected.is_none() {
-        s.retaliation = false;
-        if s.passive == 0 && random(100) == 0 {
-            let mut best = range * range;
-            for id in es.entities_matching(
-                world,
-                v.position.map(|x| x - range),
-                v.position.map(|x| x + range),
-                mob.id(),
-                0,
-            ) {
-                if let Some(Some((d, uuid))) = es.with_entity(world, id, |e| {
-                    if e.registry_id() != "minecraft:player"
-                        || !valid(e)
-                        || mushroom(e)
-                        || !visible(world, mob, e)
-                    {
-                        return None;
-                    }
-                    Some((distance2(v.position, e.view()?.position), m.uuid(e)?))
-                }) && d <= best
-                {
-                    best = d;
-                    selected = Some((id, uuid));
-                }
+        goal_phase::START => {
+            let Some((id, uuid)) = s.pending_target.take() else {
+                return false;
+            };
+            let hit = s.pending_hit.take();
+            if let Some(hit) = hit {
+                s.last_hit = Some(hit);
             }
+            let juvenile_retaliation = key == RETALIATION && baby(mob);
+            let admitted = !juvenile_retaliation && ai.set_target(world, mob, Some(id));
+            s.target = admitted.then_some((id, uuid));
+            s.retaliation = admitted && key == RETALIATION;
+            s.unseen = 0;
+            s.save(mob);
+            // Juveniles alert the herd without keeping an attack target themselves.
+            if hit.is_some() && (admitted || juvenile_retaliation) {
+                alert_herd(world, mob, id);
+            }
+            false
         }
+        goal_phase::CONTINUE => {
+            let (Some((id, uuid)), Some(v)) = (s.target, mob.view()) else {
+                return false;
+            };
+            if ai.target(mob) != Some(id) {
+                return false;
+            }
+            entities
+                .with_entity(world, id, |target| {
+                    if target_candidate(mob, target) != Some((id, uuid))
+                        || !target
+                            .view()
+                            .is_some_and(|t| distance2(v.position, t.position) <= range * range)
+                        || (target.registry_id() == "minecraft:player"
+                            && !player_hostile(s.passive, mushroom(target), s.retaliation))
+                    {
+                        return false;
+                    }
+                    let before = s.unseen;
+                    s.unseen = if visible(world, mob, target) {
+                        0
+                    } else {
+                        before.saturating_add(1)
+                    };
+                    if before != s.unseen {
+                        s.save(mob);
+                    }
+                    s.unseen <= if s.retaliation { 150 } else { 30 }
+                })
+                .unwrap_or(false)
+        }
+        _ => false,
     }
-    s.target = selected;
-    s.unseen = 0;
-    ai.set_target(world, mob, selected.map(|(id, _)| id));
 }
+
 pub fn owns(key: u64) -> bool {
-    matches!(key, TARGET | MELEE)
+    matches!(key, TARGET | RETALIATION | MELEE)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    let mut s = State::load(mob);
-    if key == TARGET {
-        if phase == goal_phase::TICK {
-            choose_target(world, mob, &mut s);
-            s.save(mob);
-        }
-        return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE);
+    if key != MELEE {
+        return phase != goal_phase::TICK
+            && target_goal(phase, key, world, mob, &mut State::load(mob));
     }
+    let mut s = State::load(mob);
     let (Ok(ai), Ok(es), Ok(m), Some(v)) = (
         mob_ai::require(),
         entities::require(),
@@ -913,6 +967,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mob_ai::require()?.require_extension(MobAiExtension::ImmediateTargetGoal)?;
     let c = content::require()?;
     for ext in [
         WorldExtension::RawBrightness,
@@ -994,7 +1049,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
-        (TARGET, 1, goal_control::TARGET),
+        (RETALIATION, 1, goal_control::TARGET),
+        (TARGET, 2, goal_control::TARGET),
         (MELEE, 2, goal_control::MOVE),
     ] {
         ai.add_goal(
@@ -1206,20 +1262,10 @@ mod tests {
     }
 
     #[test]
-    fn herd_alert_gives_idle_adults_retaliation_memory_only() {
-        let attacker = (42, [7; 16]);
-        let mut ally = State {
-            passive: 1200,
-            unseen: 30,
-            ..Default::default()
-        };
-        assert!(!ally.accept_herd_alert(attacker, false));
-        assert!(ally.target.is_none());
-        assert!(ally.accept_herd_alert(attacker, true));
-        assert_eq!(ally.target, Some(attacker));
-        assert_eq!(ally.unseen, 0);
-        assert!(player_hostile(ally.passive, true, ally.retaliation));
-        assert!(!ally.accept_herd_alert((43, [8; 16]), true));
-        assert_eq!(ally.target, Some(attacker));
+    fn retaliation_bypasses_the_mushroom_and_passive_checks() {
+        assert!(!player_hostile(1200, false, false));
+        assert!(!player_hostile(0, true, false));
+        assert!(player_hostile(0, false, false));
+        assert!(player_hostile(1200, true, true));
     }
 }

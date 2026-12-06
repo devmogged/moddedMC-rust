@@ -87,6 +87,26 @@ await 3 Found 1 matching item
 cmd execute positioned 1032.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.8,limit=1] UUID
 await 10 No entity was found
 
+# The same duplicate remains blocked when the authoritative villager is dormant.
+cmd forceload add 4096 4096
+await-cmd 45 ^Test passed$ && execute if loaded 4096 100 4096
+cmd setblock 4096 100 4096 minecraft:stone
+cmd execute positioned 1030.5 101 1025.5 run tp @e[type=minecraft:villager,nbt={UUID:[I;81,82,83,84]},limit=1,distance=..1] 4096.5 101 4096.5
+await-cmd 10 \[I; 81, 82, 83, 84\] && execute positioned 4096.5 101 4096.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] UUID
+cmd save-all flush
+await 60 Saved the game
+cmd forceload remove 4096 4096
+await-cmd 45 ^Test passed$ && execute unless loaded 4096 100 4096
+bot use 1032 100 1025 up
+wait 1
+await-cmd 10 Found 1 matching item && clear bob easy_villagers:villager 0
+await-cmd 10 ^Test passed$ && execute positioned 1032.5 101 1025.5 unless entity @e[type=minecraft:villager,distance=..0.8]
+cmd forceload add 4096 4096
+await-cmd 45 \[I; 81, 82, 83, 84\] && execute positioned 4096.5 101 4096.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] UUID
+cmd execute positioned 4096.5 101 4096.5 run tp @e[type=minecraft:villager,distance=..1,limit=1] 1030.5 101 1025.5
+await-cmd 10 \[I; 81, 82, 83, 84\] && execute positioned 1030.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..1,limit=1] UUID
+cmd forceload remove 4096 4096
+
 # The same UUID cannot be installed twice into one utility station, even when
 # two different players own duplicate copies of the capsule.
 cmd setblock 1025 101 1028 easy_villagers:breeder

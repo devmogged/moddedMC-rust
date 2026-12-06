@@ -629,6 +629,33 @@ impl Effects {
     }
 
     /// Require native block explosions with an explicit damage type.
+    /// Publish a short viewer-only camera pose for the player's current mount.
+    pub fn mounted_view(self, player: Entity<'_>, action: &str, pose: abi::MountedView) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, mounted_view)) else {
+            return false;
+        };
+        // SAFETY: the checked table contains the extension; all arguments are borrowed.
+        unsafe { ((&raw const (*api).mounted_view).read())(player.raw(), action.into(), &pose) }
+    }
+
+    pub fn require_boat_acceleration(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, boat_acceleration))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.boat_acceleration",
+                version: 1,
+            })
+    }
+
+    pub fn boat_acceleration(self, player: Entity<'_>, factor: f32) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, boat_acceleration)) else {
+            return false;
+        };
+        // SAFETY: the checked table contains the extension; the entity is borrowed.
+        unsafe { ((&raw const (*api).boat_acceleration).read())(player.raw(), factor) }
+    }
+
     pub fn require_block_explosion(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, block_explosion))
@@ -1441,6 +1468,45 @@ impl Effects {
     }
 
     /// Require the appended entity-sound callback.
+    pub fn require_block_break_sound(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, play_block_break_sound))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.play_block_break_sound",
+                version: 1,
+            })
+    }
+
+    /// Play the captured state's material break sound even if the block has since changed.
+    pub fn play_block_break_sound(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        state: u32,
+        source: u8,
+        volume: f32,
+        pitch: f32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, play_block_break_sound))
+        else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and the world is borrowed.
+        unsafe {
+            ((&raw const (*api).play_block_break_sound).read())(
+                world.raw(),
+                abi::Vec3(position),
+                state,
+                source,
+                volume,
+                pitch,
+            )
+        }
+    }
+
     pub fn require_entity_sound(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EffectsV1, play_entity_sound))

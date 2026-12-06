@@ -255,6 +255,13 @@ fn valid(
                 && shapes.is_empty()
                 && world
                     .fluid_id(Pos {
+                        y: support.y + 1,
+                        ..support
+                    })
+                    .as_deref()
+                    == Some("minecraft:empty")
+                && world
+                    .fluid_id(Pos {
                         y: support.y - 1,
                         ..support
                     })
@@ -287,27 +294,56 @@ fn site(
     anchor: Point,
     water: bool,
 ) -> Option<(Point, bool)> {
-    let top = world.surface_height(col.x, col.z, heightmap::MOTION_BLOCKING)?;
-    let y = top.min(anchor[1].max(at[1]).ceil() as i32);
-    for height in (y - 96..=y).rev() {
-        let pos = Pos {
-            x: col.x,
-            y: height - 1,
-            z: col.z,
-        };
+    let (min_y, max_y) = moddedmc_api::worldgen_lookup::require()
+        .ok()
+        .and_then(|lookup| lookup.height_bounds(world))?;
+    let reference = anchor[1].max(at[1]).floor() as i32;
+    let surface = world.surface_height(col.x, col.z, heightmap::MOTION_BLOCKING)?;
+    let top = reference.min(max_y - 1).min(surface - 1);
+    let bottom = min_y.max(top - 96);
+    // The first solid or fluid cell decides the column; an obstructed
+    // surface cannot authorize a descent to a lower layer.
+    for y in (bottom..=top).rev() {
+        let pos = Pos { y, ..col };
+        let fluid = world.fluid_id(pos)?;
         let shape = world.collision_shape(pos)?;
-        if shape.is_empty()
-            && !crate::swim_route::wet(
-                world,
-                [col.x as f64 + 0.5, height as f64 - 0.5, col.z as f64 + 0.5],
-            )
-        {
-            continue;
+        match column_surface(&fluid, shape.is_empty(), y < reference, water) {
+            ColumnSurface::Continue => continue,
+            ColumnSurface::Blocked => return None,
+            ColumnSurface::Dry if !world.face_sturdy(pos, 1) => return None,
+            ColumnSurface::Dry | ColumnSurface::Water => {
+                let point = [
+                    f64::from(col.x) + 0.5,
+                    f64::from(y) + 1.0,
+                    f64::from(col.z) + 0.5,
+                ];
+                return valid(world, mob, body, at, point, water).map(|is_water| (point, is_water));
+            }
         }
-        let point = [col.x as f64 + 0.5, height as f64, col.z as f64 + 0.5];
-        return valid(world, mob, body, at, point, water).map(|is_water| (point, is_water));
     }
     None
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum ColumnSurface {
+    Continue,
+    Blocked,
+    Dry,
+    Water,
+}
+
+fn column_surface(
+    fluid: &str,
+    empty_shape: bool,
+    below_reference: bool,
+    allow_water: bool,
+) -> ColumnSurface {
+    match fluid {
+        "minecraft:empty" if empty_shape => ColumnSurface::Continue,
+        "minecraft:empty" if below_reference => ColumnSurface::Dry,
+        "minecraft:water" if allow_water && empty_shape => ColumnSurface::Water,
+        _ => ColumnSurface::Blocked,
+    }
 }
 
 fn sample(index: usize) -> Option<(f64, f64)> {
@@ -467,6 +503,34 @@ pub fn motion(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn landing_columns_stop_on_blocked_support_or_fluid() {
+        use ColumnSurface::{Blocked, Continue, Dry, Water};
+        assert_eq!(
+            column_surface("minecraft:empty", true, false, false),
+            Continue
+        );
+        assert_eq!(
+            column_surface("minecraft:empty", false, false, true),
+            Blocked
+        );
+        assert_eq!(column_surface("minecraft:empty", false, true, true), Dry);
+        assert_eq!(column_surface("minecraft:water", true, false, true), Water);
+        assert_eq!(
+            column_surface("minecraft:water", false, true, true),
+            Blocked
+        );
+        assert_eq!(
+            column_surface("minecraft:water", true, true, false),
+            Blocked
+        );
+        assert_eq!(
+            column_surface("minecraft:flowing_water", true, true, true),
+            Blocked
+        );
+        assert_eq!(column_surface("minecraft:lava", true, true, true), Blocked);
+    }
 
     #[test]
     fn landing_scores_the_whole_ring_and_prefers_dry_ground() {

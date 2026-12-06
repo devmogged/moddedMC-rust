@@ -291,82 +291,142 @@ fn mesh_number(value: &Value, limit: f64) -> bool {
 /// Only the bounded, data-only display-context subset of Java item models is
 /// accepted. Validate the entire tree before resolving any asset references.
 fn item_definition_models(definition: &Value) -> Option<Vec<&str>> {
-    fn visit<'a>(
-        node: &'a Value,
-        depth: usize,
-        nodes: &mut usize,
-        models: &mut Vec<&'a str>,
-    ) -> Option<()> {
-        *nodes += 1;
-        if depth > MAX_ITEM_DEFINITION_DEPTH || *nodes > MAX_ITEM_DEFINITION_NODES {
-            return None;
-        }
-        let object = node.as_object()?;
-        match object.get("type")?.as_str()? {
-            "minecraft:model" if object.len() == 2 => {
-                let id = object.get("model")?.as_str()?;
-                if id.is_empty() || id.len() > 256 || !valid_model(id) {
-                    return None;
-                }
-                models.push(id);
-            }
-            "minecraft:select"
-                if object.len() == 4
-                    && object.get("property")?.as_str()? == "minecraft:display_context" =>
-            {
-                let cases = object.get("cases")?.as_array()?;
-                if cases.is_empty() || cases.len() > 10 {
-                    return None;
-                }
-                let mut seen = HashSet::new();
-                for case in cases {
-                    let case = case.as_object()?;
-                    if case.len() != 2 {
-                        return None;
-                    }
-                    let when = case.get("when")?;
-                    let contexts = match when {
-                        Value::String(_) => std::slice::from_ref(when),
-                        Value::Array(contexts) if !contexts.is_empty() && contexts.len() <= 10 => {
-                            contexts.as_slice()
-                        }
-                        _ => return None,
-                    };
-                    for context in contexts {
-                        let context = context.as_str()?;
-                        if !matches!(
-                            context,
-                            "none"
-                                | "thirdperson_lefthand"
-                                | "thirdperson_righthand"
-                                | "firstperson_lefthand"
-                                | "firstperson_righthand"
-                                | "head"
-                                | "gui"
-                                | "ground"
-                                | "fixed"
-                                | "on_shelf"
-                        ) || !seen.insert(context)
-                        {
-                            return None;
-                        }
-                    }
-                    visit(case.get("model")?, depth + 1, nodes, models)?;
-                }
-                visit(object.get("fallback")?, depth + 1, nodes, models)?;
-            }
-            _ => return None,
-        }
-        Some(())
-    }
     let object = definition.as_object()?;
     if object.len() != 1 {
         return None;
     }
     let mut nodes = 0;
     let mut models = Vec::new();
-    visit(object.get("model")?, 0, &mut nodes, &mut models)?;
+    visit_item_definition(object.get("model")?, 0, &mut nodes, &mut models)?;
     Some(models)
+}
+
+fn visit_item_definition<'a>(
+    node: &'a Value,
+    depth: usize,
+    nodes: &mut usize,
+    models: &mut Vec<&'a str>,
+) -> Option<()> {
+    *nodes += 1;
+    if depth > MAX_ITEM_DEFINITION_DEPTH || *nodes > MAX_ITEM_DEFINITION_NODES {
+        return None;
+    }
+    let object = node.as_object()?;
+    match object.get("type")?.as_str()? {
+        "minecraft:model" if object.len() == 2 || object.len() == 3 => {
+            let id = object.get("model")?.as_str()?;
+            if id.is_empty() || id.len() > 256 || !valid_model(id) {
+                return None;
+            }
+            if object.len() == 3 {
+                let tints = object.get("tints")?.as_array()?;
+                if tints.len() != 1
+                    || tints[0].as_object()?.len() != 2
+                    || tints[0]["type"] != "minecraft:dye"
+                    || tints[0]["default"]
+                        .as_i64()
+                        .is_none_or(|n| i32::try_from(n).is_err())
+                {
+                    return None;
+                }
+            }
+            models.push(id);
+        }
+        "minecraft:condition" => {
+            match object.get("property")?.as_str()? {
+                "minecraft:using_item" if object.len() == 4 => (),
+                "minecraft:custom_model_data"
+                    if object.len() == 5 && object.get("index")?.as_u64()? < 64 => {}
+                _ => return None,
+            }
+            visit_item_definition(object.get("on_true")?, depth + 1, nodes, models)?;
+            visit_item_definition(object.get("on_false")?, depth + 1, nodes, models)?;
+        }
+        "minecraft:range_dispatch" => {
+            if object.len() != 5
+                || object.get("property")?.as_str()? != "minecraft:use_duration"
+                || !object.get("scale")?.as_f64()?.is_sign_positive()
+            {
+                return None;
+            }
+            let entries = object.get("entries")?.as_array()?;
+            if entries.is_empty() || entries.len() > 10 {
+                return None;
+            }
+            let mut previous = f64::NEG_INFINITY;
+            for entry in entries {
+                let entry = entry.as_object()?;
+                let threshold = entry.get("threshold")?.as_f64()?;
+                if entry.len() != 2 || threshold <= previous {
+                    return None;
+                }
+                previous = threshold;
+                visit_item_definition(entry.get("model")?, depth + 1, nodes, models)?;
+            }
+            visit_item_definition(object.get("fallback")?, depth + 1, nodes, models)?;
+        }
+        "minecraft:select" if object.len() == 4 => {
+            visit_item_definition_select(object, depth + 1, nodes, models)?;
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+fn visit_item_definition_select<'a>(
+    object: &'a serde_json::Map<String, Value>,
+    depth: usize,
+    nodes: &mut usize,
+    models: &mut Vec<&'a str>,
+) -> Option<()> {
+    let property = object.get("property")?.as_str()?;
+    let cases = object.get("cases")?.as_array()?;
+    if cases.is_empty() || cases.len() > 10 {
+        return None;
+    }
+    let mut seen = HashSet::new();
+    for case in cases {
+        let case = case.as_object()?;
+        if case.len() != 2 {
+            return None;
+        }
+        let when = case.get("when")?;
+        let contexts = match when {
+            Value::String(_) => std::slice::from_ref(when),
+            Value::Array(contexts) if !contexts.is_empty() && contexts.len() <= 10 => {
+                contexts.as_slice()
+            }
+            _ => return None,
+        };
+        for context in contexts {
+            let context = context.as_str()?;
+            let valid = match property {
+                "minecraft:charge_type" => {
+                    matches!(context, "none" | "arrow" | "rocket")
+                }
+                "minecraft:display_context" => matches!(
+                    context,
+                    "none"
+                        | "thirdperson_lefthand"
+                        | "thirdperson_righthand"
+                        | "firstperson_lefthand"
+                        | "firstperson_righthand"
+                        | "head"
+                        | "gui"
+                        | "ground"
+                        | "fixed"
+                        | "on_shelf"
+                ),
+                _ => false,
+            };
+            if !valid || !seen.insert(context) {
+                return None;
+            }
+        }
+        visit_item_definition(case.get("model")?, depth, nodes, models)?;
+    }
+    visit_item_definition(object.get("fallback")?, depth, nodes, models)?;
+    Some(())
 }
 
 fn mesh_vector(value: &Value, size: usize, limit: f64) -> bool {
@@ -1575,6 +1635,7 @@ impl Pack {
             self.screen_layouts(namespace)?;
             self.gliding_indicator(namespace);
             self.armor_assets(namespace)?;
+            self.local_equipment_assets(namespace);
             self.custom_particle_assets(namespace)?;
             self.local_client_assets(namespace);
             let path = format!("assets/{namespace}/moddedmc/creative.json");
@@ -1766,10 +1827,12 @@ impl Pack {
             return Ok(());
         };
         layouts.retain(|_, layout| {
-            let Some(texture) = layout.get("texture").and_then(Value::as_str) else {
+            let mut textures = Vec::new();
+            if let Some(texture) = layout.get("texture").and_then(Value::as_str) {
+                textures.push(texture);
+            } else if !layout.get("plot").is_some_and(Value::is_object) {
                 return false;
-            };
-            let mut textures = vec![texture];
+            }
             if let Some(atlases) = layout.get("atlases").and_then(Value::as_object) {
                 for atlas in atlases.values() {
                     let Some(texture) = atlas.get("texture").and_then(Value::as_str) else {
@@ -1896,6 +1959,67 @@ impl Pack {
             &translations.iter().map(String::as_str).collect(),
             true,
         );
+    }
+
+    /// Publish standard equipment layers declared by a native mod's pack.
+    fn local_equipment_assets(&mut self, namespace: &str) {
+        let manifest = format!("assets/{namespace}/moddedmc/local_equipment.json");
+        let Some(entries) = shipped_asset(&manifest)
+            .and_then(|file| read_shipped_asset(&file))
+            .and_then(|bytes| serde_json::from_slice::<BTreeSet<String>>(&bytes).ok())
+            .filter(|entries| entries.len() <= 256)
+        else {
+            return;
+        };
+        for id in entries {
+            if id.is_empty() || !valid_model(&format!("{namespace}:{id}")) {
+                continue;
+            }
+            let path = format!("assets/{namespace}/equipment/{id}.json");
+            let Some(bytes) = self.read_asset(namespace, &path) else {
+                continue;
+            };
+            let Ok(definition) = serde_json::from_slice::<Value>(&bytes) else {
+                continue;
+            };
+            let Some(layers) = definition["layers"]
+                .as_object()
+                .filter(|layers| layers.len() <= 16)
+            else {
+                continue;
+            };
+            let mut textures = BTreeMap::new();
+            let valid = layers.iter().all(|(kind, layers)| {
+                valid_model(&format!("{namespace}:{kind}"))
+                    && layers.as_array().is_some_and(|layers| {
+                        layers.len() <= 16
+                            && layers.iter().all(|layer| {
+                                let Some(id) =
+                                    layer["texture"].as_str().filter(|id| valid_model(id))
+                                else {
+                                    return false;
+                                };
+                                let (source, texture) =
+                                    id.split_once(':').unwrap_or(("minecraft", id));
+                                if source == "minecraft" {
+                                    return true;
+                                }
+                                let key = format!(
+                                    "assets/{source}/textures/entity/equipment/{kind}/{texture}.png"
+                                );
+                                let Some(bytes) = self.read_asset(source, &key) else {
+                                    return false;
+                                };
+                                textures.insert(key, bytes);
+                                true
+                            })
+                    })
+            });
+            if valid {
+                self.files.extend(textures);
+                self.files.insert(path, bytes);
+            }
+        }
     }
 
     /// Include the registered particle definitions and every sprite they reference.

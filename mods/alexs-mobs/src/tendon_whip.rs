@@ -77,7 +77,11 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     )
 }
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Segment::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Segment {
     tendon_segment_owner: [u8; 16],
     targets: Vec<[u8; 16]>,
@@ -156,7 +160,7 @@ pub(super) fn tick_players(world: World<'_>) {
             };
             if let Ok(data) = serde_json::to_vec(&segment)
                 && player.set_opaque_data(ACTIVE, &expires.to_le_bytes())
-                && !super::gust::spawn_sized_actor(world, from, 0.1, 0.1, false, &data)
+                && !super::gust::spawn_projectile(world, "alexsmobs:tendon_segment", from, &data)
             {
                 player.set_opaque_data(ACTIVE, &[]);
             }
