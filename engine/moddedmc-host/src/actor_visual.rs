@@ -37,6 +37,7 @@ struct Proxy {
     inner: Arc<dyn EntityBase>,
     owner: Weak<dyn EntityBase>,
     offset: Vector3<f64>,
+    face_down: Option<bool>,
 }
 
 static VISUALS: LazyLock<Mutex<HashMap<i32, Arc<Proxy>>>> = LazyLock::new(Mutex::default);
@@ -248,6 +249,29 @@ pub unsafe extern "C" fn show_sleeping(
     raw: abi::EntityRef,
     visual: *const abi::NativeEntityVisual,
 ) -> bool {
+    // SAFETY: forward the borrowed descriptor for the duration of this call.
+    unsafe { show_visual(raw, visual, None) }
+}
+
+pub unsafe extern "C" fn show_horizontal(
+    raw: abi::EntityRef,
+    visual: *const abi::NativeEntityVisual,
+    face_down: bool,
+) -> bool {
+    // SAFETY: forward the borrowed descriptor for the duration of this call.
+    unsafe { show_visual(raw, visual, Some(face_down)) }
+}
+
+pub fn horizontal_pose(entity: &dyn EntityBase) -> Option<&'static str> {
+    let down = entity.cast_any().downcast_ref::<Proxy>()?.face_down?;
+    Some(if down { "face_down" } else { "face_up" })
+}
+
+unsafe fn show_visual(
+    raw: abi::EntityRef,
+    visual: *const abi::NativeEntityVisual,
+    face_down: Option<bool>,
+) -> bool {
     // SAFETY: the actor and visual settings are live in the current mod callback.
     let (Some(owner), Some(visual)) = (unsafe { content::entity(raw) }, unsafe { visual.as_ref() })
     else {
@@ -299,6 +323,7 @@ pub unsafe extern "C" fn show_sleeping(
         }
         _ => return false,
     };
+    model.init_data_tracker();
     let entity = model.get_entity();
     entity.set_rotation(visual.yaw, 0.0);
     entity.body_yaw.store(visual.yaw);
@@ -328,9 +353,12 @@ pub unsafe extern "C" fn show_sleeping(
         inner: model,
         owner: Arc::downgrade(&owner_ref),
         offset,
+        face_down,
     });
-    proxy.init_data_tracker();
     world.spawn_entity_non_save(proxy.clone());
+    if let Some(pose) = horizontal_pose(proxy.as_ref()) {
+        crate::mob_presentation::set_actor_visual(&world, proxy.as_ref(), pose);
+    }
     lock(&VISUALS).insert(owner.entity_id, proxy);
     true
 }

@@ -1,0 +1,84 @@
+# The released closed models switch to the two moving panels and return after restart.
+seed 20261126
+area 1 146 2 25 158 26
+gamerules deterministic
+properties save-player-data=true
+start
+cmd time set noon
+cmd fill 1 151 3 25 155 25 minecraft:air
+cmd fill 1 150 3 25 150 25 minecraft:smooth_stone
+cmd setblock 4 151 8 create:andesite_door[facing=north,half=lower,hinge=left,open=false,powered=false,visible=true]
+cmd setblock 4 152 8 create:andesite_door[facing=north,half=upper,hinge=left,open=false,powered=false,visible=true]
+cmd setblock 8 151 8 create:copper_door[facing=south,half=lower,hinge=right,open=false,powered=false,visible=true]
+cmd setblock 8 152 8 create:copper_door[facing=south,half=upper,hinge=right,open=false,powered=false,visible=true]
+cmd setblock 12 151 8 create:brass_door[facing=east,half=lower,hinge=left,open=false,powered=false,visible=true]
+cmd setblock 12 152 8 create:brass_door[facing=east,half=upper,hinge=left,open=false,powered=false,visible=true]
+cmd setblock 16 151 8 create:framed_glass_door[facing=west,half=lower,hinge=right,open=false,powered=false,visible=true]
+cmd setblock 16 152 8 create:framed_glass_door[facing=west,half=upper,hinge=right,open=false,powered=false,visible=true]
+cmd setblock 20 151 8 create:train_door[facing=north,half=lower,hinge=right,open=false,powered=false,visible=true]
+cmd setblock 20 152 8 create:train_door[facing=north,half=upper,hinge=right,open=false,powered=false,visible=true]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[12.5,151,22.5],"yaw":180,"pitch":12}
+client assert_model {"pos":[4,151,8]}
+client assert_model {"pos":[8,151,8]}
+client assert_model {"pos":[12,151,8]}
+client assert_model {"pos":[16,151,8]}
+client assert_model {"pos":[20,151,8]}
+client screenshot {"name":"create-doors-closed","hide_hud":true}
+cmd setblock 4 150 8 minecraft:redstone_block
+cmd setblock 8 150 8 minecraft:redstone_block
+cmd setblock 12 150 8 minecraft:redstone_block
+cmd setblock 16 150 8 minecraft:redstone_block
+cmd setblock 20 150 8 minecraft:redstone_block
+tick 14
+client assert_item_displays {"pos":[3,151,8],"model":"create:moddedmc/parts/doors/andesite_door/fold_left","count":1}
+client assert_item_displays {"pos":[4,151,8],"model":"create:moddedmc/parts/doors/andesite_door/fold_right","count":1}
+client assert_item_displays {"pos":[7,151,8],"model":"create:moddedmc/parts/doors/copper_door/fold_right","count":1}
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/doors/copper_door/fold_left","count":1}
+client assert_item_displays {"pos":[12,151,7],"model":"create:moddedmc/parts/doors/brass_door/block_bottom","count":1}
+client assert_item_displays {"pos":[12,152,7],"model":"create:moddedmc/parts/doors/brass_door/block_top","count":1}
+client assert_item_displays {"pos":[16,151,7],"model":"create:moddedmc/parts/doors/framed_glass_door/block_bottom","count":1}
+client assert_item_displays {"pos":[16,152,7],"model":"create:moddedmc/parts/doors/framed_glass_door/block_top","count":1}
+client assert_item_displays {"pos":[21,151,8],"model":"create:moddedmc/parts/doors/train_door/block_bottom","count":1}
+client assert_item_displays {"pos":[21,152,8],"model":"create:moddedmc/parts/doors/train_door/block_top","count":1}
+client screenshot {"name":"create-doors-open","hide_hud":true}
+client camera {"pos":[6.5,151,12.5],"yaw":180,"pitch":7}
+client screenshot {"name":"create-folding-door-hinges","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[12.5,151,22.5],"yaw":180,"pitch":12}
+tick 10
+client assert_item_displays {"pos":[3,151,8],"model":"create:moddedmc/parts/doors/andesite_door/fold_left","count":1}
+client assert_item_displays {"pos":[4,151,8],"model":"create:moddedmc/parts/doors/andesite_door/fold_right","count":1}
+client assert_item_displays {"pos":[7,151,8],"model":"create:moddedmc/parts/doors/copper_door/fold_right","count":1}
+client assert_item_displays {"pos":[8,151,8],"model":"create:moddedmc/parts/doors/copper_door/fold_left","count":1}
+client assert_item_displays {"pos":[12,151,7],"model":"create:moddedmc/parts/doors/brass_door/block_bottom","count":1}
+client assert_item_displays {"pos":[12,152,7],"model":"create:moddedmc/parts/doors/brass_door/block_top","count":1}
+client assert_item_displays {"pos":[16,151,7],"model":"create:moddedmc/parts/doors/framed_glass_door/block_bottom","count":1}
+client assert_item_displays {"pos":[16,152,7],"model":"create:moddedmc/parts/doors/framed_glass_door/block_top","count":1}
+client assert_item_displays {"pos":[21,151,8],"model":"create:moddedmc/parts/doors/train_door/block_bottom","count":1}
+client assert_item_displays {"pos":[21,152,8],"model":"create:moddedmc/parts/doors/train_door/block_top","count":1}
+client screenshot {"name":"create-doors-reloaded","hide_hud":true}
+client camera {"pos":[3.9,151,11.5],"yaw":180,"pitch":20}
+client look_at {"pos":[3.9,151.6,8.85]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,151,8]}}
+cmd setblock 3 152 10 minecraft:stone
+client look_at {"pos":[3.9,151.6,8.85]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,152,10]}}
+cmd setblock 3 152 10 minecraft:air
+cmd setblock 4 150 8 minecraft:smooth_stone
+cmd setblock 8 150 8 minecraft:smooth_stone
+cmd setblock 12 150 8 minecraft:smooth_stone
+cmd setblock 16 150 8 minecraft:smooth_stone
+cmd setblock 20 150 8 minecraft:smooth_stone
+tick 14
+cmd execute if block 4 151 8 create:andesite_door[open=false,visible=true] if block 4 152 8 create:andesite_door[open=false,visible=true] if block 8 151 8 create:copper_door[open=false,visible=true] if block 8 152 8 create:copper_door[open=false,visible=true] if block 12 151 8 create:brass_door[open=false,visible=true] if block 12 152 8 create:brass_door[open=false,visible=true] if block 16 151 8 create:framed_glass_door[open=false,visible=true] if block 16 152 8 create:framed_glass_door[open=false,visible=true] if block 20 151 8 create:train_door[open=false,visible=true] if block 20 152 8 create:train_door[open=false,visible=true]
+expect ^Test passed$
+client assert_no_render_errors
+stop

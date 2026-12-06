@@ -319,13 +319,19 @@ for registered mob kinds only, with all referenced entity PNGs. Version 1
 preserves the Citadel pixel and radian coordinate convention; parts have
 `name`, optional `parent`, `pivot`, `rotation`, and `cubes`, each with
 `uv`, `origin`, `size`, `inflate`, and `mirror`. `keyframes` holds named
-animation sequences of tick durations and ordered move/rotate transforms.
+animation sequences of tick durations and ordered `move`, `rotate`, and
+`scale` transforms. A `scale` transform gives the part's absolute X, Y and Z
+factors from 0 to 16. Each part can have one scale transform per keyframe,
+and a missing scale transform uses `[1, 1, 1]`.
 Optional `scale`, `hidden` part names and `variant_textures` map the
-source renderer's fixed settings and alternate skins. The companion bakes
+source renderer's fixed settings and alternate skins. `variant_hidden` maps
+presentation variants to additional hidden part names. `hold_final_poses`
+lists animations whose last transform remains active until the pose changes.
+The companion bakes
 native model parts, replaces the carrier's body submission and suppresses
 carrier-specific render layers only when the exact live mob has a valid model.
 The normal carrier remains the fallback. Explicit keyframes interpolate using
-the synchronized pose age. Procedural locomotion, dynamic visibility, juvenile
+the synchronized pose age. Procedural locomotion, juvenile
 scaling and source-specific animation triggers remain to be ported.
 
 ### Native mob presentation state

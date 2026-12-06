@@ -1,0 +1,34 @@
+# Seed 12345. Hand gold to a Piglin and retain the resulting loot entity across a restart.
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd execute in minecraft:the_nether run tp survivor 197.5 178 325.5
+await 30 \[bot\] teleported to .*197\.5.*178\.0.*325\.5
+await-cmd 30 Test passed && execute in minecraft:the_nether if loaded 197 178 325
+cmd execute in minecraft:the_nether run fill 192 177 320 203 182 331 minecraft:glass hollow
+await 10 Successfully filled
+cmd item replace entity survivor armor.head with minecraft:golden_helmet
+cmd item replace entity survivor hotbar.0 with minecraft:gold_ingot
+await-cmd 10 Found 1 matching item && clear survivor minecraft:gold_ingot 0
+cmd execute in minecraft:the_nether run summon minecraft:piglin 199.5 178 325.5 {Tags:["barter_fixture"],IsBaby:0b,PersistenceRequired:1b}
+await-cmd 20 Test passed && execute in minecraft:the_nether if entity @e[type=minecraft:piglin,tag=barter_fixture]
+wait 0.5
+bot use-entity minecraft:piglin 199.5 178 325.5 main
+await 10 \[bot\] did: use-entity minecraft:piglin
+await-cmd 10 No items were found && clear survivor minecraft:gold_ingot 0
+cmd execute in minecraft:the_nether run tp survivor 197.5 183 325.5
+await-cmd 20 Test passed && execute in minecraft:the_nether positioned 199 178 325 if entity @e[type=minecraft:item,distance=..12]
+cmd execute in minecraft:the_nether positioned 199 178 325 run tag @e[type=minecraft:item,distance=..12,limit=1] add barter_output
+await 10 Added tag 'barter_output'
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+await-cmd 20 Test passed && execute in minecraft:the_nether positioned 199 178 325 if entity @e[type=minecraft:item,tag=barter_output,distance=..12]
+bot quit
+stop

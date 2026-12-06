@@ -80,10 +80,35 @@ fn old_commands(version: &str) -> Result<bool, String> {
 }
 
 #[cfg(windows)]
+use std::io;
+#[cfg(windows)]
 use std::os::windows::fs::{symlink_dir as link_dir, symlink_file as link_file};
 
 #[cfg(unix)]
 use std::os::unix::fs::{symlink as link_dir, symlink as link_file};
+
+#[cfg(windows)]
+const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+
+#[cfg(windows)]
+fn copy_subject_mod_if_unprivileged(
+    source: &Path,
+    output: &Path,
+    error: io::Error,
+) -> io::Result<()> {
+    if error.raw_os_error() != Some(ERROR_PRIVILEGE_NOT_HELD)
+        || !fs::symlink_metadata(source)?.is_file()
+    {
+        return Err(error);
+    }
+
+    let mut source = File::open(source)?;
+    let parent = output.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let mut copy = tempfile::NamedTempFile::new_in(parent)?;
+    io::copy(&mut source, copy.as_file_mut())?;
+    copy.persist_noclobber(output)?;
+    Ok(())
+}
 
 pub fn stage_subject_mods(source: &Path, dir: &Path) -> Result<(), String> {
     let target = dir.join("mods");
@@ -95,8 +120,11 @@ pub fn stage_subject_mods(source: &Path, dir: &Path) -> Result<(), String> {
         let path = entry.path();
         if path.extension().is_some_and(|ext| ext == "mmc") && path.is_file() {
             let output = target.join(name);
-            link_file(&path, &output)
-                .map_err(|error| format!("linking {}: {error}", path.display()))?;
+            let staged = link_file(&path, &output);
+            #[cfg(windows)]
+            let staged =
+                staged.or_else(|error| copy_subject_mod_if_unprivileged(&path, &output, error));
+            staged.map_err(|error| format!("linking {}: {error}", path.display()))?;
             count += 1;
         }
     }
@@ -143,6 +171,34 @@ pub fn rewrite(text: &str, ids: &BTreeMap<String, String>, to_reference: bool) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn subject_mod_copy_fallback_preserves_bytes_and_refuses_overwrite() -> io::Result<()> {
+        let scratch = tempfile::tempdir()?;
+        let source = scratch.path().join("source.mmc");
+        let output = scratch.path().join("staged.mmc");
+        let pack: &[u8] = b"PK\x03\x04\0\xff";
+        fs::write(&source, pack)?;
+
+        let access_denied = io::Error::from_raw_os_error(5);
+        let result = copy_subject_mod_if_unprivileged(&source, &output, access_denied);
+        assert_eq!(result.map_err(|error| error.raw_os_error()), Err(Some(5)));
+        assert!(!output.exists());
+
+        let missing_privilege = || io::Error::from_raw_os_error(ERROR_PRIVILEGE_NOT_HELD);
+        copy_subject_mod_if_unprivileged(&source, &output, missing_privilege())?;
+        assert_eq!(fs::read(&output)?, pack);
+
+        fs::write(&source, b"different pack")?;
+        let result = copy_subject_mod_if_unprivileged(&source, &output, missing_privilege());
+        assert_eq!(
+            result.map_err(|error| error.kind()),
+            Err(io::ErrorKind::AlreadyExists)
+        );
+        assert_eq!(fs::read(&output)?, pack);
+        Ok(())
+    }
 
     #[test]
     fn rewrites_only_whole_resource_ids_in_both_directions() {

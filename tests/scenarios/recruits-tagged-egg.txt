@@ -1,0 +1,74 @@
+# Operator egg copy, occupied-hand rejection, and restored recruit ownership.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+wait 2
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1023.5
+cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 1
+cmd clear alice minecraft:emerald 0
+await 5 Found 4 matching item
+bot hotbar 0
+bot use 1025 101 1025
+await 15 Recruited a recruits:recruit for 4 minecraft:emerald\b
+cmd clear alice minecraft:emerald 0
+await 5 No items were found on player alice
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd item replace entity alice hotbar.0 with minecraft:iron_chestplate
+wait 1
+cmd clear alice minecraft:iron_chestplate 0
+await 5 Found 1 matching item
+bot interact villager 1026.5 101 1025.5 main
+await 15 Equipped minecraft:iron_chestplate
+cmd clear alice minecraft:iron_chestplate 0
+await 5 No items were found on player alice
+bot cmd recruits admin debugManager writeSpawnEgg @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+await 15 Wrote recruit to spawn egg
+bot cmd recruits admin debugManager writeSpawnEgg @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+await 15 Select a nearby living recruit and empty your main hand
+# Verify the one egg still in the selected hotbar slot after the rejected write.
+cmd clear alice recruits:recruit_spawn_egg 0
+await 5 Found 1 matching item
+cmd data get entity alice Inventory[{Slot:0b}].id
+await 5 following entity data: "recruits:recruit_spawn_egg"$
+# OwnerUUID is Alice's deterministic offline UUID; Items uses the upstream
+# reversed equipment indices (chest = Slot:1b), not ArmorItems.
+cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".OwnerUUID
+await 5 following entity data: \[I; 1089854291, -1535495186, -1309222130, 551476948\]$
+cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".isOwned
+await 5 following entity data: 1b$
+cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".RecruitsType
+await 5 following entity data: "recruits:recruit"$
+cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".id
+await 5 following entity data: "minecraft:villager"$
+cmd data get entity alice Inventory[{Slot:0b}].components."minecraft:entity_data".Items[{Slot:1b,id:"minecraft:iron_chestplate"}].count
+await 5 following entity data: 1$
+bot cmd recruits admin debugManager spawnFromEgg 1
+await 15 Spawned 1 recruits from egg
+bot cmd recruits status
+await 15 Your 2 loaded recruits
+await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\} && execute positioned 1023.5 101 1023.5 run data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},distance=..1.5,limit=1] attributes
+# The upstream admin command copies without consuming the egg. Survival block
+# use must spawn another owned recruit and consume the remaining egg.
+cmd clear alice recruits:recruit_spawn_egg 0
+await 5 Found 1 matching item
+bot use 1021 100 1023
+wait 1
+bot cmd recruits status
+await 15 Your 3 loaded recruits
+cmd clear alice recruits:recruit_spawn_egg 0
+await 5 No items were found on player alice
+bot quit
+reject (?i)panic|panicked|duplicate.*uuid
+stop

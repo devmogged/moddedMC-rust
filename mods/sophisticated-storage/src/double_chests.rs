@@ -1,0 +1,381 @@
+use moddedmc_api::{
+    Pos,
+    abi::{ENTITY_SNEAKING, UNLOADED_STATE},
+    content::{EntitySnapshot, NeighborShape, Placement, ShapeBox, World},
+    interaction::BlockItemPlaced,
+    multi_entity_cas::{self, Participant},
+};
+
+use crate::{
+    API, View,
+    blocks::{Family, HORIZONTAL, Storage, horizontal_facing, storage},
+    inventory::Inventory,
+    packing,
+};
+
+const LEFT: &str = "left";
+const RIGHT: &str = "right";
+const SINGLE: &str = "single";
+const OFFSETS: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+const SHAPES: [[ShapeBox; 1]; 4] = [
+    [ShapeBox {
+        min: [1, 0, 0],
+        max: [15, 14, 15],
+    }],
+    [ShapeBox {
+        min: [1, 0, 1],
+        max: [16, 14, 15],
+    }],
+    [ShapeBox {
+        min: [1, 0, 1],
+        max: [15, 14, 16],
+    }],
+    [ShapeBox {
+        min: [0, 0, 1],
+        max: [15, 14, 15],
+    }],
+];
+
+#[derive(Clone, Copy)]
+struct Chest<'a> {
+    facing: usize,
+    half: &'a str,
+    wood: Option<&'a str>,
+    id: &'a str,
+    wet: &'a str,
+}
+
+impl<'a> Chest<'a> {
+    fn read(description: &'a str) -> Option<Self> {
+        let (id, properties) = description.strip_suffix(']')?.split_once('[')?;
+        let get = |key: &str| {
+            properties.split(',').find_map(|part| {
+                let (property, value) = part.split_once('=')?;
+                (property == key).then_some(value)
+            })
+        };
+        Some(Self {
+            id,
+            facing: HORIZONTAL
+                .iter()
+                .position(|(face, _)| Some(*face) == get("facing"))?,
+            half: get("type")?,
+            wet: get("waterlogged")?,
+            wood: get("wood"),
+        })
+    }
+
+    fn with_half(self, half: &str) -> Option<u32> {
+        let face = HORIZONTAL[self.facing].0;
+        let wood = self
+            .wood
+            .map_or_else(String::new, |wood| format!(",wood={wood}"));
+        API.get()?.content.state(&format!(
+            "{}[facing={face},type={half},waterlogged={}{}]",
+            self.id, self.wet, wood
+        ))
+    }
+
+    fn direction(self) -> usize {
+        (self.facing + if self.half == LEFT { 1 } else { 3 }) % 4
+    }
+
+    fn matches(self, other: Self) -> bool {
+        self.id == other.id
+            && self.facing == other.facing
+            && self.wood.unwrap_or("acacia") == other.wood.unwrap_or("acacia")
+    }
+}
+
+pub(crate) fn is_double(state: u32) -> bool {
+    API.get()
+        .and_then(|api| api.content.describe_state(state))
+        .is_some_and(|description| {
+            Chest::read(&description).is_some_and(|chest| chest.half != SINGLE)
+        })
+}
+
+pub(crate) fn shape(properties: &str) -> Option<&'static [ShapeBox]> {
+    let description = format!("chest[{properties}]");
+    let chest = Chest::read(&description)?;
+    (chest.half != SINGLE).then(|| SHAPES[chest.direction()].as_slice())
+}
+
+fn offset(pos: Pos, direction: usize) -> Pos {
+    let (x, z) = OFFSETS[direction];
+    Pos {
+        x: pos.x + x,
+        y: pos.y,
+        z: pos.z + z,
+    }
+}
+
+fn state(world: World<'_>, pos: Pos) -> Option<u32> {
+    let mut result = [UNLOADED_STATE];
+    (world.read(&[pos], &mut result) && result[0] != UNLOADED_STATE).then_some(result[0])
+}
+
+pub(crate) fn sneak_placement(p: &Placement<'_>, storage: &Storage, wet: bool) -> Option<u32> {
+    if !p.sneak {
+        return None;
+    }
+    let direction = match p.face {
+        2 => 0,
+        5 => 1,
+        3 => 2,
+        4 => 3,
+        _ => return None,
+    };
+    let api = API.get()?;
+    let neighbor = p.world.entity_snapshot(offset(p.position, direction))?;
+    let description = api.content.describe_state(neighbor.state)?;
+    let chest = Chest::read(&description)?;
+    if chest.id != storage.id
+        || chest.half != SINGLE
+        || chest.facing % 2 == direction % 2
+        || packing::is_packed_bytes(&neighbor.nbt)
+    {
+        return None;
+    }
+    let half = if (chest.facing + 1) % 4 == direction {
+        LEFT
+    } else {
+        RIGHT
+    };
+    Chest {
+        wet: if wet { "true" } else { "false" },
+        wood: None,
+        ..chest
+    }
+    .with_half(half)
+}
+
+pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
+    let world = event.world;
+    let pos = event.position;
+    let Some(api) = API.get() else { return };
+    let Some(current) = world.entity_snapshot(pos) else {
+        return;
+    };
+    let Some(description) = api.content.describe_state(current.state) else {
+        return;
+    };
+    let Some(chest) = Chest::read(&description) else {
+        return;
+    };
+    if packing::is_packed_bytes(&current.nbt) {
+        return;
+    }
+
+    let sides = if chest.half == SINGLE {
+        if event.player.flags() & ENTITY_SNEAKING != 0 {
+            return;
+        }
+        &[LEFT, RIGHT][..]
+    } else {
+        std::slice::from_ref(&chest.half)
+    };
+    for &half in sides {
+        let other_half = if half == LEFT { RIGHT } else { LEFT };
+        let other_pos = offset(pos, Chest { half, ..chest }.direction());
+        let Some(neighbor) = world.entity_snapshot(other_pos) else {
+            continue;
+        };
+        let Some(other_description) = api.content.describe_state(neighbor.state) else {
+            continue;
+        };
+        let Some(other) = Chest::read(&other_description) else {
+            continue;
+        };
+        if other.half != SINGLE || !chest.matches(other) || packing::is_packed_bytes(&neighbor.nbt)
+        {
+            continue;
+        }
+        let (Some(next), Some(next_other)) = (chest.with_half(half), other.with_half(other_half))
+        else {
+            continue;
+        };
+        if current.state != next && !world.compare_state(pos, current.state, next) {
+            return;
+        }
+        if world.compare_state(other_pos, neighbor.state, next_other) {
+            world.update_comparator_output(pos);
+            world.update_comparator_output(other_pos);
+            return;
+        }
+        if current.state != next {
+            world.compare_state(pos, next, current.state);
+        }
+    }
+    if chest.half != SINGLE {
+        let facing = event
+            .player
+            .view()
+            .map_or(chest.facing, |view| horizontal_facing(view.yaw));
+        if let Some(single) = (Chest { facing, ..chest }).with_half(SINGLE) {
+            world.compare_state(pos, current.state, single);
+        }
+    }
+}
+
+pub(crate) fn update_shape(event: NeighborShape<'_>) -> Option<u32> {
+    let api = API.get()?;
+    let description = api.content.describe_state(event.state)?;
+    let chest = Chest::read(&description)?;
+    if chest.half == SINGLE
+        || event.neighbor_position != offset(event.position, chest.direction())
+        || event.neighbor_state == UNLOADED_STATE
+    {
+        return None;
+    }
+    let neighbor_desc = api.content.describe_state(event.neighbor_state)?;
+    if Chest::read(&neighbor_desc).is_some_and(|other| chest.matches(other)) {
+        return None;
+    }
+    chest.with_half(SINGLE)
+}
+
+pub(crate) struct Container {
+    pub(crate) position: Pos,
+    pub(crate) snapshot: EntitySnapshot,
+    pub(crate) storage: &'static Storage,
+    pub(crate) other: Option<(Pos, EntitySnapshot)>,
+}
+
+impl Container {
+    pub(crate) fn load(world: World<'_>, pos: Pos) -> Option<Self> {
+        let snapshot = world.entity_snapshot(pos)?;
+        let storage = storage(snapshot.state)?;
+        let api = API.get()?;
+        if packing::is_packed_bytes(&snapshot.nbt) {
+            return None;
+        }
+        if storage.family == Family::Chest {
+            let description = api.content.describe_state(snapshot.state)?;
+            let chest = Chest::read(&description)?;
+            if chest.half != SINGLE {
+                let other_pos = offset(pos, chest.direction());
+                let other_state = state(world, other_pos)?;
+                let description = api.content.describe_state(other_state)?;
+                if Chest::read(&description).is_some_and(|other| {
+                    chest.matches(other)
+                        && ((chest.half == RIGHT && other.half == LEFT)
+                            || (chest.half == LEFT && other.half == RIGHT))
+                }) {
+                    let other = world.entity_snapshot(other_pos)?;
+                    if other.state != other_state || packing::is_packed_bytes(&other.nbt) {
+                        return None;
+                    }
+                    return Some(if chest.half == RIGHT {
+                        Self {
+                            position: pos,
+                            snapshot,
+                            storage,
+                            other: Some((other_pos, other)),
+                        }
+                    } else {
+                        Self {
+                            position: other_pos,
+                            snapshot: other,
+                            storage,
+                            other: Some((pos, snapshot)),
+                        }
+                    });
+                }
+            }
+        }
+        Some(Self {
+            position: pos,
+            snapshot,
+            storage,
+            other: None,
+        })
+    }
+
+    pub(crate) fn state_at(&self, pos: Pos) -> Option<u32> {
+        if self.position == pos {
+            Some(self.snapshot.state)
+        } else {
+            self.other
+                .as_ref()
+                .filter(|(other_pos, _)| *other_pos == pos)
+                .map(|(_, other)| other.state)
+        }
+    }
+
+    pub(crate) fn slots(&self) -> usize {
+        self.storage.slots * if self.other.is_some() { 2 } else { 1 }
+    }
+
+    pub(crate) fn inventory(&self) -> Option<Inventory> {
+        let mut inventory = Inventory::read(&self.snapshot.nbt, self.storage.slots)?;
+        if let Some((_, other)) = &self.other {
+            inventory.append(Inventory::read(&other.nbt, self.storage.slots)?);
+        }
+        Some(inventory)
+    }
+
+    pub(crate) fn view(&self, page: u8) -> View {
+        View {
+            position: self.position,
+            incarnation: self.snapshot.incarnation,
+            partner: self
+                .other
+                .as_ref()
+                .map_or(0, |(_, other)| other.incarnation),
+            page,
+            reject_shulkers: self.storage.family == Family::Shulker,
+            multiplier: self.storage.multiplier,
+        }
+    }
+
+    pub(crate) fn blocked(&self, world: World<'_>) -> bool {
+        self.storage.family == Family::Chest
+            && (world.chest_blocked(self.position) != Some(false)
+                || self
+                    .other
+                    .as_ref()
+                    .is_some_and(|(pos, _)| world.chest_blocked(*pos) != Some(false)))
+    }
+
+    pub(crate) fn commit(&self, world: World<'_>, mut inventory: Inventory) -> bool {
+        let right = self.position;
+        let Some((left, other)) = &self.other else {
+            return inventory
+                .encode()
+                .is_some_and(|saved| world.compare_entity(right, &self.snapshot, &saved));
+        };
+        let Some(mut left_inventory) = Inventory::read(&other.nbt, self.storage.slots) else {
+            return false;
+        };
+        left_inventory.take_tail(&mut inventory, self.storage.slots);
+        let (Some(right_nbt), Some(left_nbt)) = (inventory.encode(), left_inventory.encode())
+        else {
+            return false;
+        };
+        multi_entity_cas::require().is_ok_and(|cas| {
+            cas.compare(
+                world,
+                &[
+                    Participant {
+                        position: right,
+                        expected: &self.snapshot,
+                        replacement: &right_nbt,
+                    },
+                    Participant {
+                        position: *left,
+                        expected: other,
+                        replacement: &left_nbt,
+                    },
+                ],
+            )
+        })
+    }
+
+    pub(crate) fn update_comparators(&self, world: World<'_>) {
+        world.update_comparator_output(self.position);
+        if let Some((pos, _)) = &self.other {
+            world.update_comparator_output(*pos);
+        }
+    }
+}

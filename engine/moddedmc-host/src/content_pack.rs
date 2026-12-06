@@ -491,7 +491,7 @@ pub fn configure(
     fluids: &[FluidAssets<'_>],
 ) -> io::Result<HashMap<u32, OverlayModel>> {
     let mut pack = Pack::default();
-    pack.action_translations();
+    pack.action_assets();
     pack.mob_assets();
     pack.namespace_assets(blocks, items)?;
     let roots = ASSET_ROOTS
@@ -1358,7 +1358,20 @@ impl Pack {
         Ok(())
     }
 
-    fn action_translations(&mut self) {
+    fn action_assets(&mut self) {
+        for id in crate::player_actions::inventory_button_ids() {
+            if let Some((namespace, path)) = id.split_once(':') {
+                for suffix in ["", "_highlighted"] {
+                    let file = format!(
+                        "assets/{namespace}/textures/gui/sprites/inventory_button/{path}{suffix}.png"
+                    );
+                    if let Some(bytes) = self.asset(namespace, &file) {
+                        self.files.insert(file, bytes);
+                    }
+                }
+            }
+        }
+
         for namespace in crate::player_actions::namespaces() {
             for locale in ["en_us", "zh_cn"] {
                 let path = format!("assets/{namespace}/lang/{locale}.json");
@@ -1389,6 +1402,7 @@ impl Pack {
             self.display_parts(namespace)?;
             self.fluid_sprites(namespace);
             self.screen_layouts(namespace)?;
+            self.gliding_indicator(namespace);
             self.armor_assets(namespace)?;
             self.custom_particle_assets(namespace)?;
             let path = format!("assets/{namespace}/moddedmc/creative.json");
@@ -1620,6 +1634,45 @@ impl Pack {
         });
         self.files.insert(path, serde_json::to_vec(&layouts)?);
         Ok(())
+    }
+
+    /// Publish a gliding indicator and its GUI texture.
+    fn gliding_indicator(&mut self, namespace: &str) {
+        #[derive(serde::Deserialize)]
+        struct Indicator {
+            texture: String,
+            origin: [u16; 2],
+            atlas_size: [u16; 2],
+        }
+
+        let path = format!("assets/{namespace}/moddedmc/gliding_indicator.json");
+        let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
+            return;
+        };
+        let Ok(indicator) = serde_json::from_slice::<Indicator>(&bytes) else {
+            tracing::warn!("moddedmc: invalid gliding indicator {path}");
+            return;
+        };
+        let texture = &indicator.texture;
+        if !texture.starts_with("textures/gui/")
+            || texture.strip_suffix(".png").is_none()
+            || !valid_model(&format!("{namespace}:{texture}"))
+            || indicator
+                .origin
+                .into_iter()
+                .zip(indicator.atlas_size)
+                .any(|(origin, size)| origin.saturating_add(9) > size || size > 4096)
+        {
+            tracing::warn!("moddedmc: invalid gliding indicator {path}");
+            return;
+        }
+        let key = format!("assets/{namespace}/{texture}");
+        let Some(texture) = self.read_asset(namespace, &key) else {
+            tracing::warn!("moddedmc: missing gliding indicator texture {key}");
+            return;
+        };
+        self.files.insert(key, texture);
+        self.files.insert(path, bytes);
     }
 
     /// Include the registered particle definitions and every sprite they reference.
@@ -2260,14 +2313,20 @@ impl Pack {
                         continue;
                     }
                 }
+                let metadata_key = format!("{key}.mcmeta");
+                if !self.files.contains_key(&metadata_key)
+                    && self.visited.insert(metadata_key.clone())
+                    && let Some(metadata) = self.read_asset(namespace, &metadata_key)
+                {
+                    self.files.insert(metadata_key.clone(), metadata);
+                }
                 if !path.starts_with("block/") && (!path.starts_with("item/") || mixed) {
                     let alias = format!("block/moddedmc/atlas/{path}");
                     let alias_key = format!("assets/{namespace}/textures/{alias}.png");
                     if !self.files.contains_key(&alias_key) {
                         self.files
                             .insert(alias_key.clone(), self.files[&key].clone());
-                        if let Some(metadata) = self.read_asset(namespace, &format!("{key}.mcmeta"))
-                        {
+                        if let Some(metadata) = self.files.get(&metadata_key).cloned() {
                             self.files.insert(format!("{alias_key}.mcmeta"), metadata);
                         }
                     }
@@ -3504,6 +3563,7 @@ mod sound_volume_tests {
         let parent_path = format!("{prefix}/models/block/parent.json");
         let entity = format!("{prefix}/textures/entity/hat.png");
         let item = format!("{prefix}/textures/item/button.png");
+        let block = format!("{prefix}/textures/block/lamp.png");
         let alias = format!("{prefix}/textures/block/moddedmc/atlas/entity/hat.png");
         let metadata = br#"{"animation":{"frametime":3}}"#;
         for (path, bytes) in [
@@ -3518,12 +3578,18 @@ mod sound_volume_tests {
                 parent_path,
                 serde_json::to_vec(&super::json!({
                     "parent": "block/block",
-                    "textures": {"hat": format!("{namespace}:entity/hat"), "button": format!("{namespace}:item/button")}
+                    "textures": {
+                        "hat": format!("{namespace}:entity/hat"),
+                        "button": format!("{namespace}:item/button"),
+                        "lamp": format!("{namespace}:block/lamp")
+                    }
                 }))?,
             ),
             (entity.clone(), super::TRANSPARENT_PNG.to_vec()),
             (item.clone(), super::TRANSPARENT_PNG.to_vec()),
             (format!("{entity}.mcmeta"), metadata.to_vec()),
+            (block.clone(), super::TRANSPARENT_PNG.to_vec()),
+            (format!("{block}.mcmeta"), metadata.to_vec()),
         ] {
             let file = root.join(path);
             fs::create_dir_all(
@@ -3557,7 +3623,9 @@ mod sound_volume_tests {
         assert!(child.get("textures").is_none());
         assert_eq!(pack.files[&alias], pack.files[&entity]);
         assert_eq!(pack.files[&format!("{alias}.mcmeta")], metadata);
+        assert_eq!(pack.files[&format!("{block}.mcmeta")], metadata);
         assert!(pack.files.contains_key(&item));
+        assert!(!pack.files.contains_key(&format!("{item}.mcmeta")));
         assert!(!pack.missing);
         Ok(())
     }
@@ -3651,6 +3719,50 @@ mod sound_volume_tests {
             let actual: serde_json::Value = serde_json::from_slice(&pack.files[&path])?;
             assert_eq!(actual, serde_json::json!({"subtitle.test.click": label}));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn namespace_assets_include_the_gliding_indicator_and_its_texture() -> std::io::Result<()> {
+        let namespace = format!("gliding_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let prefix = format!("assets/{namespace}");
+        let config = format!("{prefix}/moddedmc/gliding_indicator.json");
+        let texture = format!("{prefix}/textures/gui/icon.png");
+        let config_bytes =
+            br#"{"texture":"textures/gui/icon.png","origin":[247,0],"atlas_size":[256,64]}"#;
+        fs::create_dir_all(root.join(format!("{prefix}/moddedmc")))?;
+        fs::create_dir_all(root.join(format!("{prefix}/textures/gui")))?;
+        fs::write(root.join(&config), config_bytes)?;
+        fs::write(root.join(&texture), b"atlas bytes")?;
+        add_asset_root(root.clone());
+
+        let mut pack = Pack::default();
+        let result = pack.namespace_assets(
+            &[],
+            &[ItemAssets {
+                id: format!("{namespace}:example"),
+                model: "minecraft:item/paper".into(),
+                gauge: None,
+            }],
+        );
+
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_file(root.join(&config))?;
+        fs::remove_file(root.join(&texture))?;
+        fs::remove_dir(root.join(format!("{prefix}/moddedmc")))?;
+        fs::remove_dir(root.join(format!("{prefix}/textures/gui")))?;
+        fs::remove_dir(root.join(format!("{prefix}/textures")))?;
+        fs::remove_dir(root.join(&prefix))?;
+        fs::remove_dir(root.join("assets"))?;
+        fs::remove_dir(&root)?;
+
+        result?;
+        assert_eq!(pack.files[&config], config_bytes);
+        assert_eq!(pack.files[&texture], b"atlas bytes");
         Ok(())
     }
 

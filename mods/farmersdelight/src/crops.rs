@@ -483,6 +483,12 @@ fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = crate::pot::use_block(args) {
+        return result;
+    }
+    if let Some(result) = crate::stove::use_block(args) {
+        return result;
+    }
     if let Some(result) = crate::board::use_block(args) {
         return result;
     }
@@ -540,6 +546,8 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
 
 fn check_support(world: World<'_>, _: u64, events: &[ContentEvent]) {
     crate::board::tick(world, events);
+    crate::pot::tick(world, events);
+    crate::stove::tick(world, events);
     let Some(ids) = states() else { return };
     for event in events {
         if event.reason == moddedmc_api::abi::STATE_CHANGED {

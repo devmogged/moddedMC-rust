@@ -6,6 +6,8 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum Ingredient {
+    Name(String),
+    Alternatives(Vec<Ingredient>),
     Item {
         item: String,
     },
@@ -17,6 +19,12 @@ pub enum Ingredient {
         kind: String,
         children: Vec<Ingredient>,
     },
+    Difference {
+        #[serde(rename = "type")]
+        kind: String,
+        base: Box<Ingredient>,
+        subtracted: Box<Ingredient>,
+    },
     ItemAbility {
         #[serde(rename = "type")]
         kind: String,
@@ -25,8 +33,10 @@ pub enum Ingredient {
 }
 
 impl Ingredient {
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         match self {
+            Self::Name(name) => !name.is_empty() && name != "#",
+            Self::Alternatives(items) => !items.is_empty() && items.iter().all(Self::valid),
             Self::Item { item } => !item.is_empty(),
             Self::Tag { tag } => !tag.is_empty(),
             Self::Compound { kind, children } => {
@@ -34,6 +44,11 @@ impl Ingredient {
                     && !children.is_empty()
                     && children.iter().all(Self::valid)
             }
+            Self::Difference {
+                kind,
+                base,
+                subtracted,
+            } => kind == "neoforge:difference" && base.valid() && subtracted.valid(),
             Self::ItemAbility { kind, action } => {
                 kind == "farmersdelight:item_ability" && !action.is_empty()
             }
@@ -48,11 +63,23 @@ impl Ingredient {
         has_ability: &impl Fn(&str, &str) -> bool,
     ) -> bool {
         match self {
+            Self::Name(name) => name
+                .strip_prefix('#')
+                .map_or(name == item_id, |tag| has_tag(item_id, tag)),
+            Self::Alternatives(items) => items
+                .iter()
+                .any(|item| item.matches(item_id, has_tag, has_ability)),
             Self::Item { item } => item == item_id,
             Self::Tag { tag } => has_tag(item_id, tag),
             Self::Compound { children, .. } => children
                 .iter()
                 .any(|child| child.matches(item_id, has_tag, has_ability)),
+            Self::Difference {
+                base, subtracted, ..
+            } => {
+                base.matches(item_id, has_tag, has_ability)
+                    && !subtracted.matches(item_id, has_tag, has_ability)
+            }
             Self::ItemAbility { action, .. } => has_ability(item_id, action),
         }
     }
@@ -69,6 +96,12 @@ pub struct ResultItem {
 
 /// Item.ABSOLUTE_MAX_STACK_SIZE: the count range ItemStack.CODEC accepts is 1..=99.
 const ABSOLUTE_MAX_STACK_SIZE: u32 = 99;
+
+impl ResultItem {
+    pub(crate) fn valid(&self) -> bool {
+        !self.id.is_empty() && (1..=ABSOLUTE_MAX_STACK_SIZE).contains(&self.count)
+    }
+}
 
 const fn one() -> u32 {
     1
@@ -135,9 +168,7 @@ impl CuttingBoardRecipe {
             || !(1..=4).contains(&recipe.result.len())
             || !recipe.ingredients.iter().all(Ingredient::valid)
             || !recipe.tool.iter().all(Ingredient::valid)
-            || !recipe.result.iter().all(|r| {
-                !r.item.id.is_empty() && (1..=ABSOLUTE_MAX_STACK_SIZE).contains(&r.item.count)
-            })
+            || !recipe.result.iter().all(|r| r.item.valid())
         {
             return Err(<serde_json::Error as serde::de::Error>::custom(
                 "invalid cutting recipe definition",

@@ -74,6 +74,7 @@ mod contraption_controls;
 mod crafter;
 mod creative_crate;
 mod crusher;
+mod cuckoo_clock;
 mod decor;
 mod deployer;
 mod depot;
@@ -275,6 +276,7 @@ impl Mod for Create {
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
         water_wheel::require()?;
+        press::require()?;
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::BestNeighborSignal)?;
@@ -338,6 +340,7 @@ impl Mod for Create {
         let effects = effects::require()?;
         effects.require_entity_sound()?;
         effects.require_entity_audio()?;
+        effects.require_block_explosion()?;
         let _ = EFFECTS.set(effects);
         let item_stacks = stacks::require()?;
         item_stacks.require_extension(stacks::StacksExtension::Component)?;
@@ -570,6 +573,7 @@ impl Mod for Create {
         goggles::register(registry)?;
         backtank::register(*content, registry)?;
         kinetic_gauge::register(*content, registry)?;
+        cuckoo_clock::register(*content, registry)?;
         // The SDK has one dynamic comparator callback per module. Register
         // every affected block together, after their content exists.
         let comparator_blocks: Vec<_> = [
@@ -1460,6 +1464,7 @@ fn states() -> Option<&'static StateIds> {
         chain_drive::add_states(content, &mut ids);
         deployer::add_states(content, &mut ids);
         kinetic_gauge::add_states(content, &mut ids);
+        cuckoo_clock::add_states(content, &mut ids);
         basin::add_states(content, &mut ids);
         ids.add(content, mixer::ID, "", Some(Kind::Mixer));
         fan::add_states(content, &mut ids);
@@ -1734,6 +1739,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         Some(Kind::Deployer { .. }) => return deployer::placed(&args, look, states, &ids),
         Some(Kind::Saw(_)) => return saw::placed(&args, look, states, &ids),
         Some(Kind::Gauge(gauge)) => return kinetic_gauge::placed(&args, gauge, look, states, &ids),
+        Some(Kind::CuckooClock(_, mysterious)) => {
+            return cuckoo_clock::place(states, &ids, args.yaw, mysterious);
+        }
         Some(Kind::HosePulley(_)) => {
             return fluids::hose_pulley::placed_state(&args, &ids, states);
         }
@@ -2345,7 +2353,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_port::tick(world, time, events);
     logistics_table::tick(world, time, events);
     potato_cannon::tick(world);
-    with_world(world, |kinetics| {
+    let surprises = with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
         for event in events {
@@ -2417,6 +2425,11 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 || matches!(states.kind(event.previous), Some(Kind::Gauge(_)))
             {
                 kinetics.kinetic_gauges.event(world, states, event);
+            }
+            if matches!(states.kind(event.state), Some(Kind::CuckooClock(..)))
+                || matches!(states.kind(event.previous), Some(Kind::CuckooClock(..)))
+            {
+                kinetics.cuckoo_clocks.event(world, states, event);
             }
             kinetics.brackets.event(world, states, event);
             fluids::runtime::event(world, kinetics, event);
@@ -2751,8 +2764,15 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut kinetic_gauges = std::mem::take(&mut kinetics.kinetic_gauges);
         kinetic_gauges.tick(world, kinetics, time);
         kinetics.kinetic_gauges = kinetic_gauges;
+        let mut clocks = std::mem::take(&mut kinetics.cuckoo_clocks);
+        let surprises = clocks.tick(world, kinetics, time);
+        kinetics.cuckoo_clocks = clocks;
         flush(world, kinetics);
+        surprises
     });
+    for pos in surprises {
+        cuckoo_clock::detonate(world, states, pos);
+    }
     goggles::tick(world, time);
 }
 

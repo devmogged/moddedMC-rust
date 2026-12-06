@@ -1,0 +1,39 @@
+# Upgrade a cherry copper chest in the real client and recover its last stack.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:copper_chest[minecraft:custom_data={"sophisticatedstorage:wood":"cherry"}]
+client hotbar_select {"slot":4}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/cherry_chest"}
+cmd data merge block 0 149 0 {Items:[{Slot:44b,id:"minecraft:diamond",count:5}]}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,0.5]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_to_iron_tier_upgrade
+client-step 12 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:iron_chest[facing=north,type=single,waterlogged=false,wood=cherry]
+expect Test passed
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/cherry_chest"}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Iron Chest"}
+client assert_result {"pointer":"/slots/44/count","equals":5}
+client screenshot {"name":"storage-in-place-iron-chest"}
+client close_screen
+client assert_no_render_errors
+stop

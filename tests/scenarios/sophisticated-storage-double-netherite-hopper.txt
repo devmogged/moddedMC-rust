@@ -1,0 +1,29 @@
+# Hoppers reach the last logical slot of a 264-slot double netherite chest.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1024 100 1024 if loaded 1031 100 1031
+botstart alice
+await 15 \[bot\] joined as alice
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd gamemode survival alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:netherite_chest 2
+bot hotbar 0
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:netherite_chest[facing=north,type=single,waterlogged=false]
+bot place 1026 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:netherite_chest[facing=north,type=left,waterlogged=false] if block 1026 100 1025 sophisticatedstorage:netherite_chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 1025 100 1025 {Items:[{Slot:-125b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{last:"left"}}}]}
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:-125b,id:"minecraft:diamond",count:4}]}
+cmd setblock 1026 99 1025 minecraft:hopper[facing=down]
+await-cmd 5 ^Test passed$ && execute if data block 1026 99 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{last:"left"}}}]}
+await-cmd 5 ^Found no elements matching Items\[0\]$ && data get block 1025 100 1025 Items[0]
+reject \[bot\] error:|panicked
+bot quit
+stop

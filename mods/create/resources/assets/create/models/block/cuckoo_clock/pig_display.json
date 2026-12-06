@@ -1,0 +1,6 @@
+{
+  "parent": "create:block/cuckoo_clock/pig",
+  "textures": {
+    "particle": "create:block/cuckoo_clock"
+  }
+}

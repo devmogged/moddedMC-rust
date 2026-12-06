@@ -1,0 +1,56 @@
+# Replace a filled copper chest in place, preserving the waterlogged state and exact contents.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+botstart alice
+await 15 \[bot\] joined as alice
+cmd difficulty peaceful
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+wait 3
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+await 5 Successfully filled
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd tp alice 1025.5 100 1023.5
+cmd gamemode survival alice
+cmd setblock 1025 100 1025 minecraft:water[level=0]
+cmd item replace entity alice hotbar.4 with sophisticatedstorage:copper_chest[minecraft:custom_data={"sophisticatedstorage:wood":"cherry"}]
+bot hotbar 4
+bot look 0 25
+wait 2
+bot place 1025 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:copper_chest[facing=north,type=single,waterlogged=true,wood=cherry]
+bot hotbar 0
+cmd data merge block 1025 100 1025 {Items:[{Slot:44b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{upgrade_test:5}}}]}
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:copper_to_iron_tier_upgrade 2
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:2}]
+wait 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:iron_chest[facing=north,type=single,waterlogged=true,wood=cherry]
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1}]
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {id:"sophisticatedstorage:iron_chest",Items:[{Slot:44b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{upgrade_test:5}}}]}
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:iron_chest[facing=north,type=single,waterlogged=true,wood=cherry]
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1}]
+bot hotbar 1
+wait 2
+bot use 1025 100 1025 north
+wait 4
+bot expect slot 44 minecraft:diamond 5
+await 5 expect inventory ok slot 44 diamond 5
+bot inventory-click 44 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity alice {Inventory:[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{upgrade_test:5}}}]}
+reject \[bot\] error:|panicked
+bot quit
+stop

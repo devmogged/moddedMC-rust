@@ -25,6 +25,24 @@ public final class MobPresentation {
     private static ClientLevel level;
 
     public record State(int entity, UUID uuid, Identifier kind, String pose, String variant, long age) {}
+    public record Horizontal(float yaw, boolean faceDown) {
+        public static Horizontal of(Entity entity, State state) {
+            if (state == null || !state.kind().equals(ACTOR_VISUAL)) return null;
+            return switch (state.pose()) {
+                case "face_down" -> new Horizontal(entity.getYRot(), true);
+                case "face_up" -> new Horizontal(entity.getYRot(), false);
+                default -> null;
+            };
+        }
+    }
+
+    public interface HorizontalHolder {
+        Horizontal moddedmc$horizontal();
+        void moddedmc$horizontal(Horizontal pose);
+    }
+
+    private static final Identifier ACTOR_VISUAL = Identifier.fromNamespaceAndPath("moddedmc", "actor_visual");
+
     private record Timed(State state, long received) {}
 
     static void register() {
