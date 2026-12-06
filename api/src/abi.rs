@@ -2373,6 +2373,13 @@ pub struct FluidWorldV1Native {
     pub definition: unsafe extern "C" fn(Str, *mut NativeFluidProperties, Sink) -> bool,
 }
 
+#[repr(C)]
+pub struct FluidWorldV1Contact {
+    pub base: FluidWorldV1Native,
+    pub source_outline: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
+    pub volume: unsafe extern "C" fn(WorldRef, Str, CollisionBox, *mut f64) -> bool,
+}
+
 #[test]
 fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, base), 0);
@@ -2390,6 +2397,13 @@ fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Native, register), 104);
     assert_eq!(std::mem::offset_of!(FluidWorldV1Native, definition), 112);
     assert_eq!(size_of::<FluidWorldV1Native>(), 120);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Contact, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(FluidWorldV1Contact, source_outline),
+        120
+    );
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Contact, volume), 128);
+    assert_eq!(size_of::<FluidWorldV1Contact>(), 136);
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";
