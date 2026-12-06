@@ -6,7 +6,7 @@ cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 botstart alice
 await 10 \[bot\] joined as alice
-cmd tp alice 1025.5 300 1024.5 0 30
+cmd tp alice 1025.5 300 1023.5 0 22
 cmd forceload add 1020 1020 1031 1031
 await-cmd 30 ^Test passed$ && execute if loaded 1020 300 1020 if loaded 1031 300 1031
 cmd fill 1023 300 1023 1028 304 1029 minecraft:air
@@ -35,7 +35,7 @@ await 10 moddedmc: loaded lootr
 botstart alice
 await 10 \[bot\] joined as alice
 await-cmd 25 following entity data: 1$ && data get entity alice equipment.offhand.components."minecraft:damage"
-await-cmd 12 ^Test passed$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..3]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..3]
 cmd kill @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..3]
 bot use 1025 300 1026 north off
 wait 6
