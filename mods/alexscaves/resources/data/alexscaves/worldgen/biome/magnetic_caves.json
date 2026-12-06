@@ -151,12 +151,15 @@
                          "minecraft:disk_sand",
                          "minecraft:disk_clay",
                          "minecraft:disk_gravel",
-                         "alexscaves:galena_iron_ore"
+                         "alexscaves:galena_iron_ore",
+                         "alexscaves:metal_swarf"
                      ],
                      [],
                      [
                          "minecraft:spring_water",
-                         "minecraft:spring_lava"
+                         "minecraft:spring_lava",
+                         "alexscaves:scarlet_magnetic_node",
+                         "alexscaves:azure_magnetic_node"
                      ],
                      [
                          "minecraft:glow_lichen",

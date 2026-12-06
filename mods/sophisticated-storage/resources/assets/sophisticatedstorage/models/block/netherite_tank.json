@@ -1,0 +1,6 @@
+{
+  "parent": "sophisticatedstorage:block/tank",
+  "textures": {
+    "frame": "minecraft:block/netherite_block"
+  }
+}

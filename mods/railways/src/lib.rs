@@ -1,4 +1,4 @@
-//! Standard track materials from Steam 'n' Rails 1.7.3.
+//! Track materials and railway building blocks from Steam 'n' Rails 1.7.3.
 use std::sync::OnceLock;
 
 use moddedmc_api::{
@@ -11,6 +11,7 @@ use moddedmc_api::{
 
 mod crossing;
 mod materials;
+mod palettes;
 
 static TRACKS: OnceLock<Tracks> = OnceLock::new();
 
@@ -58,6 +59,7 @@ impl Mod for Railways {
         content.on_replaced(registry, crossing::replaced)?;
         let items = items::require().map_err(unavailable)?;
         let physics = block_physics::require().map_err(unavailable)?;
+        palettes::register(content, physics, registry)?;
         tracks.register_mixed_crossing(
             registry,
             crossing::ID,
