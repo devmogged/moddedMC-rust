@@ -818,6 +818,7 @@ fn use_board(args: &UseBlock<'_>, facing: usize) -> Option<BlockUseResult> {
                 ("minecraft:block.wood.break", 1.0, 0.8)
             };
             play(host, args, sound, volume, pitch);
+            crate::advancements::fire(args.player, crate::advancements::CUTTING_BOARD);
             let remaining = next.stored().map_or(0, |stack| stack.count);
             if remaining == 0 {
                 args.action_bar("");
