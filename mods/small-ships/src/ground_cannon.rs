@@ -100,6 +100,10 @@ struct Live {
     uuid: [u8; 16],
     aim_until: i64,
     pointer_aim: bool,
+    driver: Option<i32>,
+    carriage_yaw: f32,
+    recentering: bool,
+    last_aim_press: Option<std::time::Instant>,
     seat_pitch: f32,
     display: Option<i32>,
     shown: Option<(u32, BlockDisplay)>,
@@ -197,6 +201,7 @@ pub fn loaded(api: &Interfaces, event: &Event<'_>) -> Option<bool> {
         Live {
             uuid: actor.uuid,
             seat_pitch: state.pitch,
+            carriage_yaw: state.yaw,
             ..Live::default()
         },
     );
@@ -446,15 +451,49 @@ fn auto_load_rider(
     }
 }
 
+// GroundCannonEntity.java:90-94,386-397.
+fn recenter(yaw: &mut f32, pitch: &mut f32, forward: f32) -> bool {
+    let difference = (forward - *yaw + 180.).rem_euclid(360.) - 180.;
+    *yaw = (*yaw + difference.clamp(-6., 6.) + 180.).rem_euclid(360.) - 180.;
+    *pitch -= pitch.clamp(-1.5, 1.5);
+    if difference.abs() <= 6.5 {
+        *yaw = forward;
+        return true;
+    }
+    false
+}
+
 fn drive(api: &Interfaces, world: World<'_>, actor: Entity<'_>, cannon: &mut Cannon) {
-    let Some(driver) = passenger(api, actor, 0) else {
-        return;
+    let driver = passenger(api, actor, 0);
+    let (aim_until, recenter_target) = {
+        let mut ground = GROUND.lock().unwrap();
+        let Some(live) = ground.get_mut(&actor.id()) else {
+            return;
+        };
+        if live.driver != driver {
+            live.driver = driver;
+            live.carriage_yaw = cannon.yaw;
+            live.recentering = false;
+            live.last_aim_press = None;
+            live.aim_until = 0;
+            live.pointer_aim = false;
+        }
+        (
+            live.aim_until,
+            live.recentering.then_some(live.carriage_yaw),
+        )
     };
-    let aim_until = GROUND
-        .lock()
-        .unwrap()
-        .get(&actor.id())
-        .map_or(0, |live| live.aim_until);
+    let Some(driver) = driver else { return };
+    if let Some(target) = recenter_target {
+        let done = recenter(&mut cannon.yaw, &mut cannon.pitch, target);
+        if serde_json::to_vec(cannon).is_ok_and(|bytes| api.actors.set_data(actor, &bytes)) {
+            set_yaw(actor, cannon.yaw);
+            if done && let Some(live) = GROUND.lock().unwrap().get_mut(&actor.id()) {
+                live.recentering = false;
+            }
+        }
+        return;
+    }
     if world.game_time().is_none_or(|now| now < aim_until) {
         return;
     }
@@ -475,6 +514,9 @@ fn drive(api: &Interfaces, world: World<'_>, actor: Entity<'_>, cannon: &mut Can
         cannon.yaw = (cannon.yaw + turning - 180.).rem_euclid(360.) - 180.;
         if serde_json::to_vec(cannon).is_ok_and(|bytes| api.actors.set_data(actor, &bytes)) {
             set_yaw(actor, cannon.yaw);
+            if let Some(live) = GROUND.lock().unwrap().get_mut(&actor.id()) {
+                live.carriage_yaw = cannon.yaw;
+            }
         }
     }
     let movement = f64::from(axis(PLAYER_INPUT_FORWARD, PLAYER_INPUT_BACKWARD)) * 0.0225;
@@ -482,6 +524,26 @@ fn drive(api: &Interfaces, world: World<'_>, actor: Entity<'_>, cannon: &mut Can
         let (sin, cos) = f64::from(cannon.yaw).to_radians().sin_cos();
         actor.move_by([-sin * movement, 0., cos * movement]);
     }
+}
+
+pub(crate) fn enter_barrel(api: &Interfaces, world: World<'_>, rider: Entity<'_>) {
+    let Some(id) = rider.vehicle() else { return };
+    let Some(uuid) = uuid(id) else { return };
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
+    api.entities.with_entity(world, id, |actor| {
+        if api.mobs.uuid(actor) == Some(uuid)
+            && actor.seat_occupant(0) == Some(rider.id())
+            && actor.seat_occupant(1).is_none()
+            && api
+                .actors
+                .data(actor)
+                .as_deref()
+                .and_then(Cannon::read)
+                .is_some_and(|cannon| cannon.health > 0. && cannon.charge.is_none())
+        {
+            actor.switch_seat(rider.id(), 1);
+        }
+    });
 }
 
 pub fn release(api: &Interfaces, world: World<'_>, player: Entity<'_>) {
@@ -526,9 +588,28 @@ pub fn action(
             return None;
         }
         if aim {
-            let pointer_aim = {
+            let (pointer_aim, recentering) = {
                 let mut ground = GROUND.lock().unwrap();
                 let live = ground.get_mut(&id)?;
+                if live.driver != Some(player.id()) {
+                    live.driver = Some(player.id());
+                    live.carriage_yaw = cannon.yaw;
+                    live.last_aim_press = None;
+                    live.recentering = false;
+                    live.aim_until = 0;
+                    live.pointer_aim = false;
+                }
+                if pointer.is_none() && !held {
+                    let pressed = std::time::Instant::now();
+                    if live.last_aim_press.is_some_and(|last| {
+                        pressed.duration_since(last) <= std::time::Duration::from_millis(400)
+                    }) {
+                        live.recentering = true;
+                        live.last_aim_press = None;
+                    } else if !live.recentering {
+                        live.last_aim_press = Some(pressed);
+                    }
+                }
                 if pointer.is_some() && now > live.aim_until {
                     return None;
                 }
@@ -541,9 +622,9 @@ pub fn action(
                 if pointer.is_none() {
                     live.aim_until = now.saturating_add(11);
                 }
-                live.pointer_aim
+                (live.pointer_aim, live.recentering)
             };
-            if let Some(pointer) = pointer {
+            if let Some(pointer) = pointer.filter(|_| !recentering) {
                 cannon.yaw =
                     (cannon.yaw + pointer.motion[0] * 0.0525 + 180.).rem_euclid(360.) - 180.;
                 cannon.pitch = (cannon.pitch + pointer.motion[1] * 0.0525).clamp(-30., 10.);
@@ -556,12 +637,12 @@ pub fn action(
                             .message(player, crate::ammo::preference_message(selected), true);
                     }
                 }
-            } else if held && !pointer_aim {
+            } else if held && !pointer_aim && !recentering {
                 let view = player.view()?;
                 cannon.yaw = view.yaw;
                 cannon.pitch = view.pitch.clamp(-30., 10.);
             }
-            if pointer.is_some() || held && !pointer_aim {
+            if !recentering && (pointer.is_some() || held && !pointer_aim) {
                 if !cannon.yaw.is_finite() || !cannon.pitch.is_finite() {
                     return None;
                 }
@@ -998,6 +1079,16 @@ pub const ROUTE: u64 = MENU_ROUTE_PLAYER_FALLBACK | 1;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recenter_uses_shortest_arc_and_limited_elevation() {
+        let (mut yaw, mut pitch) = (178., -3.);
+        assert!(!recenter(&mut yaw, &mut pitch, -173.));
+        assert_eq!((yaw, pitch), (-176., -1.5));
+        assert!(recenter(&mut yaw, &mut pitch, -173.));
+        assert_eq!((yaw, pitch), (-173., 0.));
+    }
+
     #[test]
     fn muzzle_uses_the_released_ground_carriage_pivot_and_pitch() {
         let (at, facing) = muzzle([2., 3., 4.], 0., 0.);

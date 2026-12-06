@@ -3012,6 +3012,13 @@ Providers needed by an addon register eagerly before worlds load.
 
 ### Mounted pointer input
 
+A player action may use the companion aliases `moddedmc:mounted_use`
+or `moddedmc:mounted_jump` to observe the player's current vanilla binding
+while mounted. These aliases do not register duplicate key mappings. The
+Use alias yields while either hand holds an animated usable item and
+suppresses repeated vanilla use when a mounted pointer lease is active.
+The callback still validates the player's mount and role.
+
 `PlayerActionsV1::add_mounted_pointer` appends at offset 32 (40-byte table on
 64-bit hosts). It registers an ordinary rebindable action plus a synchronous
 mouse and wheel callback. The server only dispatches pointer frames for a

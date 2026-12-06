@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 
 static ACTIONS: OnceLock<PlayerActions> = OnceLock::new();
 const TOGGLE: &str = "smallships:ship_sail";
+const BARREL: &str = "smallships:cannon_barrel_enter";
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = ACTIONS.set(player_actions::require()?);
@@ -28,15 +29,21 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ACTION_PRESSED,
         ),
         (
+            BARREL,
+            "key.smallships.cannon_barrel_enter",
+            "key.keyboard.f",
+            ACTION_PRESSED,
+        ),
+        (
             cannon_controls::AIM,
             "Aim ship cannon",
-            "key.keyboard.c",
+            "moddedmc:mounted_use",
             ACTION_PRESSED | ACTION_HELD,
         ),
         (
             cannon_controls::FIRE,
             "Fire ship cannon",
-            "key.keyboard.space",
+            "moddedmc:mounted_jump",
             ACTION_PRESSED | ACTION_HELD,
         ),
     ] {
@@ -73,6 +80,12 @@ fn pointer(world: World<'_>, player: Entity<'_>, id: &str, motion: [f32; 2], whe
 }
 
 fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
+    if id == BARREL && phase == ACTION_PRESSED {
+        if let Some(api) = API.get() {
+            crate::ground_cannon::enter_barrel(api, world, player);
+        }
+        return;
+    }
     if id == cannon_controls::AIM && phase == ACTION_RELEASED {
         if let Some(api) = API.get() {
             crate::ground_cannon::release(api, world, player);

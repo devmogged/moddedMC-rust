@@ -22,13 +22,13 @@ cmd execute as TestClient on vehicle if entity @s[type=minecraft:interaction,nam
 expect ^Test passed
 cmd item replace entity TestClient hotbar.1 with smallships:cannon_ball 2
 client assert_private_mesh {"key":"smallships:trajectory/10","count":0}
-client-step 12 key_press {"mapping":"Aim ship cannon","phase":"hold"}
+client-step 12 key_press {"mapping":"key.use","phase":"hold"}
 client assert_private_mesh {"key":"smallships:trajectory/10","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/white_concrete.png"}}}
 client screenshot {"name":"ground-cannon-aim"}
-client-step 12 key_press {"mapping":"Aim ship cannon","phase":"release"}
+client-step 12 key_press {"mapping":"key.use","phase":"release"}
 client assert_private_mesh {"key":"smallships:trajectory/10","count":0}
-client-step 12 key_press {"mapping":"Fire ship cannon","phase":"hold"}
-client-step 4 key_press {"mapping":"Fire ship cannon","phase":"release"}
+client-step 12 key_press {"mapping":"key.jump","phase":"hold"}
+client-step 4 key_press {"mapping":"key.jump","phase":"release"}
 cmd clear TestClient smallships:cannon_ball 0
 expect Found 1 matching item
 stop

@@ -97,6 +97,10 @@ public final class MountedView {
         return active.matches(vehicle) ? vehicle : null;
     }
 
+    public static boolean capturesUse(Minecraft client) {
+        return pointerMount(client) != null && PlayerActions.isMountedUse(active.action);
+    }
+
     public static boolean mouse(double x, double y) {
         if (pointerMount(Minecraft.getInstance()) == null || !Double.isFinite(x) || !Double.isFinite(y))
             return false;
