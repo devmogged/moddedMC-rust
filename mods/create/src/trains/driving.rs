@@ -489,6 +489,12 @@ impl TrainRuntime {
                 changed_blocks.push(train.id);
             }
         }
+        for train in trains
+            .iter()
+            .filter(|train| reload || moved.contains(&train.id))
+        {
+            train.move_operator(world);
+        }
         if !dirty.is_empty()
             && !station::save_running_trains(
                 world,
@@ -714,7 +720,7 @@ fn tick_driver(
     if distance == 0.0 {
         return false;
     }
-    let Some(moved) = train.advance(Some(world), graph, distance, steer, |edge, forward| {
+    let Some(moved) = train.advance(world, true, graph, distance, steer, |edge, forward| {
         select_edge(graph, edge, forward, steer, None)
     }) else {
         driver.speed = 0.0;
