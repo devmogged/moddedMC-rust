@@ -308,9 +308,9 @@ Do not report any tests run until their actual output is inspected.
    15-slot inventory can hold multiple tagged arrow stacks. To support them,
    expose a controlled projectile spawn that accepts the complete ammunition
    and firing-weapon stacks and applies vanilla projectile components and
-   enchantment effects without relinquishing mod-controlled flight. Add **mounted
-   entity/rider movement** for horsemen and siege operation. Controlled arrows
-   and friendly interception use the existing host interfaces.
+   enchantment effects without relinquishing mod-controlled flight. Exact
+   mounted combat movement, desert camel provisioning and siege-control
+   integration remain open.
 3. Expose **host-wide player damage and faction/party permissions** to
    enforce treaties on player-to-player damage and declare war on player
    victims. Recruit target acquisition, melee/controlled arrow damage and

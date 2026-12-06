@@ -460,12 +460,15 @@ containers and vehicles carrying passengers are not yet supported.
 The upstream mod has distinct combat classes, ranged projectiles, mounted
 horsemen, inventory/equipment screens, shields, siege devices, army
 affiliations, raids, payroll, recruitment camps and NPC social behavior.
-The current module provides a foundation and a **playable but partial**
-combat/recruitment subset. Bowman, Crossbowman and Nomad have ballistic
-projectiles and friendly interception. Unlimited ammunition matches the
-source default; configurable ammunition consumption, equipment durability,
-exact source damage/spread/range, crossbow loading animation and recoverable
-arrows remain unimplemented.
+Bowmen, crossbowmen and nomads use ballistic projectiles and friendly
+interception, with unlimited ammunition by default. Set
+`"RangedRecruitsNeedArrowsToShoot": true` in `config/recruits/server.json` to
+require ammunition. Arrows that consumed ammunition and lodge in terrain
+can be picked up again, including after a world reload. The pickup retains
+the ammunition's item components. Infinity shots cannot be picked up.
+Nobles can walk to free beds in loaded terrain at night and restock when
+they sleep. Full native weapon effects, charged crossbow animations and
+some combat behavior remain open.
 The native villager appearance and fletching-table crafting are deliberate
 stock-client substitutions. Exact source-level AI/combat parity cannot yet
 be claimed.
