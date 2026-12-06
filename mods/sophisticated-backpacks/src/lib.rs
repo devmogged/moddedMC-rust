@@ -6613,6 +6613,8 @@ impl Mod for Backpacks {
         moddedmc_api::stacks::require_inspection()?;
         interaction::require_consumable_finish()?;
         interaction::require_durable_consumable()?;
+        interaction::require_food_archive()?;
+        interaction::require_durable_potion()?;
         moddedmc_api::fluid_world::require_tick_control()?;
         moddedmc_api::services::fluid_handlers::require()?;
         moddedmc_api::commands::require()?;

@@ -118,6 +118,23 @@ pub fn write_potion_image(nbt: &mut NbtCompound, image: &NbtCompound) {
     }
 }
 
+pub fn vitals_image(nbt: &NbtCompound) -> NbtCompound {
+    let mut image = potion_image(nbt);
+    if let Some(cooldown) = nbt.get("invulnerable_time") {
+        image.put("invulnerable_time", cooldown.clone());
+    }
+    image
+}
+
+pub fn write_vitals_image(nbt: &mut NbtCompound, image: &NbtCompound) {
+    write_potion_image(nbt, image);
+    if let Some(cooldown) = image.get("invulnerable_time") {
+        nbt.put("invulnerable_time", cooldown.clone());
+    } else {
+        nbt.child_tags.remove("invulnerable_time");
+    }
+}
+
 /// Canonical food and inventory participant. Unrelated player NBT is preserved.
 pub fn food_image(id: uuid::Uuid, nbt: &NbtCompound) -> Option<Vec<u8>> {
     let mut image = NbtCompound::new();
@@ -179,12 +196,50 @@ pub fn consumption_image(nbt: &NbtCompound, food: bool) -> Option<NbtCompound> {
     Some(image)
 }
 
-fn consumption_bytes(nbt: &NbtCompound, food: bool) -> Option<Vec<u8>> {
-    Some(
-        Nbt::from(consumption_image(nbt, food)?)
-            .write_canonical()
-            .to_vec(),
-    )
+fn consumption_bytes(nbt: &NbtCompound, target: &Target) -> Option<Vec<u8>> {
+    let image = if matches!(target, Target::PlayerVitals(_)) {
+        vitals_image(nbt)
+    } else {
+        consumption_image(nbt, matches!(target, Target::PlayerConsumption(_)))?
+    };
+    Some(Nbt::from(image).write_canonical().to_vec())
+}
+
+const MEAL_LOCATION: [&str; 4] = ["Dimension", "Pos", "fall_distance", "RootVehicle"];
+
+pub fn meal_image(id: uuid::Uuid, nbt: &NbtCompound) -> Option<Vec<u8>> {
+    let mut image = NbtCompound::new();
+    put_bytes(&mut image, "food", &food_image(id, nbt)?);
+    image.put_compound("living", vitals_image(nbt));
+    for key in MEAL_LOCATION {
+        if let Some(value) = nbt.get(key) {
+            image.put(key, value.clone());
+        }
+    }
+    Some(Nbt::from(image).write_canonical().to_vec())
+}
+
+fn write_meal(id: uuid::Uuid, nbt: &mut NbtCompound, encoded: &[u8]) -> Option<()> {
+    let image = crate::content::read_nbt(encoded)?;
+    if image.get("Dimension") != nbt.get("Dimension") {
+        return None;
+    }
+    let [NbtTag::Double(x), NbtTag::Double(y), NbtTag::Double(z)] = image.get_list("Pos")? else {
+        return None;
+    };
+    if ![x, y, z].into_iter().all(|value| value.is_finite()) {
+        return None;
+    }
+    write_food(id, nbt, &bytes(&image, "food")?)?;
+    write_vitals_image(nbt, image.get_compound("living")?);
+    for key in MEAL_LOCATION {
+        if let Some(value) = image.get(key) {
+            nbt.put(key, value.clone());
+        } else {
+            nbt.child_tags.remove(key);
+        }
+    }
+    (meal_image(id, nbt)?.as_slice() == encoded).then_some(())
 }
 
 pub struct PlayerStorage<'a>(pub &'a ServerPlayerData);
@@ -194,23 +249,26 @@ impl PlayerStorage<'_> {
         &self,
         id: &uuid::Uuid,
         edit: &Edit,
-        food: bool,
     ) -> Result<(), ReplayError> {
         let mut nbt = self
             .0
             .load_persisted_data(id)
             .map_err(|_| ReplayError::Unavailable)?
             .ok_or(ReplayError::Stale)?;
-        if edit.before != consumption_bytes(&nbt, food) {
+        if edit.before != consumption_bytes(&nbt, &edit.target) {
             return Err(ReplayError::Stale);
         }
         let after = edit.after.as_deref().ok_or(ReplayError::Stale)?;
         let image = crate::content::read_nbt(after).ok_or(ReplayError::Stale)?;
-        if consumption_bytes(&image, food).as_deref() != Some(after) {
+        if consumption_bytes(&image, &edit.target).as_deref() != Some(after) {
             return Err(ReplayError::Stale);
         }
-        write_potion_image(&mut nbt, &image);
-        if food {
+        if matches!(edit.target, Target::PlayerVitals(_)) {
+            write_vitals_image(&mut nbt, &image);
+        } else {
+            write_potion_image(&mut nbt, &image);
+        }
+        if matches!(edit.target, Target::PlayerConsumption(_)) {
             for name in FOOD_FIELDS {
                 nbt.put(name, image.get(name).cloned().ok_or(ReplayError::Stale)?);
             }
@@ -219,7 +277,7 @@ impl PlayerStorage<'_> {
             .0
             .save_menu_snapshot(id, None, nbt)
             .map_err(|_| ReplayError::Unavailable)?;
-        (consumption_bytes(&saved, food).as_deref() == Some(after))
+        (consumption_bytes(&saved, &edit.target).as_deref() == Some(after))
             .then_some(())
             .ok_or(ReplayError::Unavailable)
     }
@@ -250,23 +308,27 @@ impl PlayerStorage<'_> {
 
 impl Storage for PlayerStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-        if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) = target {
-            let food = matches!(target, Target::PlayerConsumption(_));
+        if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) | Target::PlayerVitals(id) = target {
             return self
                 .0
                 .load_persisted_data(id)
                 .map_err(|_| ReplayError::Unavailable)
                 .map(|nbt| {
-                    nbt.map(|nbt| consumption_bytes(&nbt, food).ok_or(ReplayError::Stale))
+                    nbt.map(|nbt| consumption_bytes(&nbt, target).ok_or(ReplayError::Stale))
                         .transpose()
                 })?;
         }
-        if let Target::PlayerFood(id) = target {
+        if let Target::PlayerFood(id) | Target::PlayerMeal(id) = target {
+            let image = if matches!(target, Target::PlayerMeal(_)) {
+                meal_image
+            } else {
+                food_image
+            };
             return self
                 .0
                 .load_persisted_data(id)
                 .map_err(|_| ReplayError::Unavailable)?
-                .map(|nbt| food_image(*id, &nbt).ok_or(ReplayError::Stale))
+                .map(|nbt| image(*id, &nbt).ok_or(ReplayError::Stale))
                 .transpose();
         }
         if let Target::PlayerArrival(id) = target {
@@ -300,23 +362,27 @@ impl Storage for PlayerStorage<'_> {
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
-        if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) = &edit.target {
-            return self.apply_consumption(
-                id,
-                edit,
-                matches!(edit.target, Target::PlayerConsumption(_)),
-            );
+        if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) | Target::PlayerVitals(id) = &edit.target {
+            return self.apply_consumption(id, edit);
         }
-        if let Target::PlayerFood(id) = &edit.target {
+        if let Target::PlayerFood(id) | Target::PlayerMeal(id) = &edit.target {
+            let (image, write) = if matches!(&edit.target, Target::PlayerMeal(_)) {
+                (
+                    meal_image as fn(_, &_) -> _,
+                    write_meal as fn(_, &mut _, &_) -> _,
+                )
+            } else {
+                (food_image, write_food)
+            };
             let mut nbt = self
                 .0
                 .load_persisted_data(id)
                 .map_err(|_| ReplayError::Unavailable)?
                 .ok_or(ReplayError::Stale)?;
-            if food_image(*id, &nbt) != edit.before {
+            if image(*id, &nbt) != edit.before {
                 return Err(ReplayError::Stale);
             }
-            write_food(
+            write(
                 *id,
                 &mut nbt,
                 edit.after.as_deref().ok_or(ReplayError::Stale)?,
@@ -326,7 +392,7 @@ impl Storage for PlayerStorage<'_> {
                 .0
                 .save_menu_snapshot(id, None, nbt)
                 .map_err(|_| ReplayError::Unavailable)?;
-            return if food_image(*id, &saved) == edit.after {
+            return if image(*id, &saved) == edit.after {
                 Ok(())
             } else {
                 Err(ReplayError::Unavailable)

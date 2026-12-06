@@ -140,9 +140,9 @@ fn feed(
     filter: &filters::Filter,
 ) -> bool {
     let Some(host) = HOST.get() else { return false };
-    let (Ok(inspection), Ok(finish)) = (
+    let (Ok(inspection), Ok(archive)) = (
         moddedmc_api::stacks::require_inspection(),
-        interaction::require_consumable_finish(),
+        interaction::require_food_archive(),
     ) else {
         return false;
     };
@@ -159,8 +159,6 @@ fn feed(
     let Some((health, max_health)) = host.mobs.health(entity) else {
         return false;
     };
-    let durable = interaction::require_durable_consumable().ok();
-    let creative = host.mobs.game_mode(entity) == Some(1);
     let consumed = health > 0.0
         && host.mobs.game_mode(entity).is_some_and(|mode| mode != 3)
         && try_candidates(
@@ -184,95 +182,26 @@ fn feed(
                 )
             },
             |store, id, slot, _, remaining| {
-                let bag = store.bags.get(&id)?;
-                let consumed = processing::with_amount(bag.items.get(slot)?.as_deref()?, 1)?;
-                if let Some(finish) = durable
-                    && let Some(use_item) = finish.describe(&consumed)
-                    && (creative || bag.infinity() == 0)
-                {
-                    let key = *KEY.get()?;
-                    let before = host.transfers.read(world, key)??;
-                    let mut next = store.clone();
-                    let after = if creative {
-                        before.clone()
-                    } else {
-                        let trial = next.bags.get_mut(&id)?;
-                        trial.items[slot] = remaining.clone();
-                        if use_item.remainder.is_empty()
-                            || processing::insert(&mut trial.items, &use_item.remainder, |raw| {
-                                host.stacks.info(raw).map(|info| info.max_count)
-                            })
-                            .is_some()
-                        {
-                            next.encode()?
-                        } else {
-                            // Overflow still follows the native live remainder path below.
-                            Vec::new()
-                        }
-                    };
-                    if !after.is_empty() {
-                        let applied = finish.finish(
-                            world,
-                            entity,
-                            &consumed,
-                            creative,
-                            moddedmc_api::block_output::ArchiveEdit {
-                                key,
-                                expected: Some(&before),
-                                replacement: &after,
-                            },
-                        );
-                        if applied {
-                            *store = next;
-                        }
-                        return Some(applied);
-                    }
-                }
-                if let Ok(archive) = interaction::require_food_archive() {
-                    let key = *KEY.get()?;
-                    let expected = host.saved.read(&world, key)?;
-                    let original = store.bags.get(&id)?.items.clone();
-                    let revision = store.food_revision;
-                    let next_revision = revision.checked_add(1)?;
-                    let result = archive.finish(world, entity, &consumed, key, &expected, |rest| {
-                        let bag = store.bags.get_mut(&id)?;
-                        bag.items[slot].clone_from(&remaining);
-                        let give = !rest.is_empty() && !insert_remainder(bag, rest, host.stacks);
-                        store.food_revision = next_revision;
-                        Some((store.encode()?, give))
-                    });
-                    if result == FoodArchiveResult::Applied {
-                        return Some(true);
-                    }
-                    store.bags.get_mut(&id)?.items = original;
-                    store.food_revision = revision;
-                    match result {
-                        FoodArchiveResult::Rejected => return Some(false),
-                        FoodArchiveResult::SaveFailed => return None,
-                        FoodArchiveResult::Unsupported => (),
-                        FoodArchiveResult::Applied => return Some(true),
-                    }
-                }
-                let stack = &mut store.bags.get_mut(&id)?.items[slot];
-                let original = std::mem::replace(stack, remaining);
-                // Native effects outside the food checkpoint still use the
-                // legacy path, which commits the exact debit before use.
-                if !write(world, store) {
-                    store.bags.get_mut(&id)?.items[slot] = original;
-                    return None;
-                }
-                if let Some(remainder) = finish.finish(entity, &consumed) {
-                    if !remainder.is_empty() {
-                        place_remainder(world, entity, store, id, &remainder, host.stacks);
-                    }
+                let consumed =
+                    processing::with_amount(store.bags.get(&id)?.items[slot].as_deref()?, 1)?;
+                let key = *KEY.get()?;
+                let expected = host.saved.read(&world, key)?;
+                let original = store.bags.get(&id)?.items.clone();
+                let revision = store.food_revision;
+                let next_revision = revision.checked_add(1)?;
+                let result = archive.finish(world, entity, &consumed, key, &expected, |rest| {
+                    let bag = store.bags.get_mut(&id)?;
+                    bag.items[slot].clone_from(&remaining);
+                    let give = !rest.is_empty() && !insert_remainder(bag, rest, host.stacks);
+                    store.food_revision = next_revision;
+                    Some((store.encode()?, give))
+                });
+                if result == FoodArchiveResult::Applied {
                     return Some(true);
                 }
-                store.bags.get_mut(&id)?.items[slot] = original;
-                if !write(world, store) {
-                    moddedmc_api::error("Feeding upgrade could not restore rejected food debit");
-                    return None;
-                }
-                Some(false)
+                store.bags.get_mut(&id)?.items = original;
+                store.food_revision = revision;
+                (result != FoodArchiveResult::SaveFailed).then_some(false)
             },
         );
     let after = inspection
@@ -299,30 +228,6 @@ fn insert_remainder(
     }
     bag.items = items;
     true
-}
-
-fn place_remainder(
-    world: World<'_>,
-    entity: Entity<'_>,
-    store: &mut Store,
-    id: u64,
-    remainder: &[u8],
-    stacks: moddedmc_api::stacks::ItemStacks,
-) {
-    if let Some(bag) = store.bags.get_mut(&id) {
-        let previous = bag.items.clone();
-        if insert_remainder(bag, remainder, stacks) {
-            if write(world, store) {
-                return;
-            }
-            if let Some(bag) = store.bags.get_mut(&id) {
-                bag.items = previous;
-            }
-        }
-    }
-    if !interaction::require().is_ok_and(|interaction| interaction.give(entity, remainder)) {
-        moddedmc_api::error("Feeding upgrade could not deliver consumed item remainder");
-    }
 }
 
 fn in_range(body: moddedmc_api::abi::EntityBody, block: [i32; 3]) -> bool {

@@ -3542,13 +3542,6 @@ pub unsafe extern "C" fn finish_food_archive(
             .get_data_component::<SuspiciousStewEffectsImpl>()
             .is_some())
     .then_some(&stack);
-    if pending.is_some()
-        && !player
-            .living_entity
-            .supports_checkpointed_food_effects(player, &stack)
-    {
-        return -1;
-    }
     if crate::interaction::has_staged_hand_use(player)
         || saved_data::external_checkpoint().is_some()
         || player.get_entity().is_removed()
@@ -3560,7 +3553,16 @@ pub unsafe extern "C" fn finish_food_archive(
     {
         return -2;
     }
-    let remainder = LivingEntity::detached_use_remainder(&stack, player.is_creative());
+    let prepared = if pending.is_some() {
+        let Some(prepared) = player.living_entity.prepare_consumption(player, &stack) else {
+            return -1;
+        };
+        Some(prepared)
+    } else {
+        None
+    };
+    let creative = player.is_creative();
+    let remainder = LivingEntity::detached_use_remainder(&stack, creative);
     let bytes = remainder
         .to_nbt()
         .map_or_default(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical());
@@ -3582,20 +3584,24 @@ pub unsafe extern "C" fn finish_food_archive(
     }) else {
         return -2;
     };
-    let Some(edits) = commit_food_archive(
+    let Some((edits, feedback)) = commit_food_archive(
         world,
         player,
         archive,
-        (nutrition, food.saturation),
+        (nutrition, food.saturation, food.can_always_eat),
         (result == 2 && !remainder.is_empty()).then_some(&remainder),
-        pending,
-        food.can_always_eat,
+        prepared,
+        creative,
     ) else {
         return -2;
     };
     sync_give(player, Some(edits));
     player.send_health();
-    player.complete_checkpointed_food_effects();
+    if let Some(feedback) = feedback {
+        player
+            .living_entity
+            .publish_consumption_feedback(player, feedback);
+    }
     player
         .living_entity
         .publish_checkpointed_food(player, &stack);
@@ -3606,12 +3612,17 @@ fn commit_food_archive(
     world: &World,
     player: &Player,
     archive: TransferEdit,
-    nutrition: (u8, f32),
+    nutrition: (u8, f32, bool),
     remainder: Option<&ItemStack>,
-    pending: Option<&ItemStack>,
-    always_edible: bool,
-) -> Option<Vec<Edit>> {
-    use crate::menu_checkpoint::transfer::player::{PlayerStorage, food_image};
+    consumption: Option<pumpkin_core::entity::living::PreparedConsumption>,
+    creative: bool,
+) -> Option<(
+    Vec<Edit>,
+    Option<pumpkin_core::entity::living::ConsumptionFeedback>,
+)> {
+    use crate::menu_checkpoint::transfer::player::{
+        PlayerStorage, food_image, meal_image, vitals_image, write_vitals_image,
+    };
     use pumpkin_core::data::player_server::PENDING_FOOD_EFFECTS;
 
     let server = world.server.upgrade()?;
@@ -3620,6 +3631,7 @@ fn commit_food_archive(
         return None;
     }
     let id = player.gameprofile.id;
+    let (nutrition, saturation_modifier, always_edible) = nutrition;
     storage.with_transfer_save(player, |save| {
         let mut image = Image::from_nbt(id, &save.nbt)?;
         let (edits, publications) = match remainder {
@@ -3631,78 +3643,113 @@ fn commit_food_archive(
         } else {
             Some(world.try_entity_checkpoint()?)
         };
-        let mut effects_checkpoint = player.try_food_effects_checkpoint()?;
+        let effects_checkpoint = player.try_food_effects_checkpoint()?;
         if effects_checkpoint.is_some() || save.nbt.get(PENDING_FOOD_EFFECTS).is_some() {
             return None;
         }
-        let _mutation = player.get_entity().try_checkpoint_mutation()?;
-        let prepared = prepare(player.inventory(), &edits)?;
-        if !prepared.matches_image(&image)
-            || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
-            || !player.living_entity.is_alive()
-            || !player.can_eat(always_edible)
-            || pending.is_some_and(|item| {
-                !player
-                    .living_entity
-                    .supports_checkpointed_food_effects(player, item)
-            })
-            || player.get_entity().is_removed()
-            || !std::ptr::eq(world, player.world().as_ref())
-        {
-            return None;
-        }
-        let level = player.hunger_manager.level.load();
-        let saturation = player.hunger_manager.saturation.load();
-        if save.nbt.get_int("foodLevel")? != i32::from(level)
-            || save.nbt.get_float("foodSaturationLevel")?.to_bits() != saturation.to_bits()
-        {
-            return None;
-        }
-        let (next_level, next_saturation) =
-            food_balance(level, saturation, nutrition.0, nutrition.1);
-        let before = food_image(id, &save.nbt)?;
-        let mut nbt = save.nbt.clone();
-        apply_archive_slot_edits(&mut image, &edits)?;
-        image.revision = image.revision.checked_add(1)?;
-        image.write_nbt(&mut nbt)?;
-        nbt.put_int("foodLevel", i32::from(next_level));
-        nbt.put_float("foodSaturationLevel", next_saturation);
-        if let Some(stack) = pending {
-            nbt.put_compound(PENDING_FOOD_EFFECTS, stack.to_nbt()?);
-        }
-        let after = food_image(id, &nbt)?;
-        let metadata = menu_checkpoint::metadata(&nbt)?;
-        let persisted = storage
-            .save_menu_preimage(&id, save.before_order, save.nbt.clone())
-            .ok()?;
-        if food_image(id, &persisted)? != before {
-            return None;
-        }
-        let mut transfer = Transfer {
-            id: Uuid::new_v4(),
-            edits: vec![
-                archive,
-                TransferEdit {
-                    target: Target::PlayerFood(id),
-                    before: Some(before),
-                    after: Some(after),
-                },
-            ],
+        let settle = |living: Option<(
+            &pumpkin_nbt::compound::NbtCompound,
+            &pumpkin_nbt::compound::NbtCompound,
+        )>| {
+            let prepared = prepare(player.inventory(), &edits)?;
+            if !prepared.matches_image(&image)
+                || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
+                || !player.living_entity.is_alive()
+                || player.is_creative() != creative
+                || !player.can_eat(always_edible)
+                || player.get_entity().is_removed()
+                || !std::ptr::eq(world, player.world().as_ref())
+            {
+                return None;
+            }
+            let level = player.hunger_manager.level.load();
+            let saturation = player.hunger_manager.saturation.load();
+            if save.nbt.get_int("foodLevel")? != i32::from(level)
+                || save.nbt.get_float("foodSaturationLevel")?.to_bits() != saturation.to_bits()
+            {
+                return None;
+            }
+            let (next_level, next_saturation) =
+                food_balance(level, saturation, nutrition, saturation_modifier);
+            let image_for = if living.is_some() {
+                meal_image
+            } else {
+                food_image
+            };
+            let before = image_for(id, &save.nbt)?;
+            let mut nbt = save.nbt.clone();
+            apply_archive_slot_edits(&mut image, &edits)?;
+            image.revision = image.revision.checked_add(1)?;
+            image.write_nbt(&mut nbt)?;
+            nbt.put_int("foodLevel", i32::from(next_level));
+            nbt.put_float("foodSaturationLevel", next_saturation);
+            if let Some((before, after)) = living {
+                if vitals_image(&save.nbt) != vitals_image(before)
+                    || before
+                        .get("Pos")
+                        .is_some_and(|position| save.nbt.get("Pos") != Some(position))
+                {
+                    return None;
+                }
+                write_vitals_image(&mut nbt, &vitals_image(after));
+                for key in ["Pos", "fall_distance"] {
+                    if let Some(value) = after.get(key) {
+                        nbt.put(key, value.clone());
+                    }
+                }
+                if after.get_bool("moddedmc:dismount") == Some(true) {
+                    nbt.child_tags.remove("RootVehicle");
+                }
+            }
+            let after = image_for(id, &nbt)?;
+            let metadata = menu_checkpoint::metadata(&nbt)?;
+            let persisted = storage
+                .save_menu_preimage(&id, save.before_order, save.nbt.clone())
+                .ok()?;
+            if image_for(id, &persisted)? != before {
+                return None;
+            }
+            let mut transfer = Transfer {
+                id: Uuid::new_v4(),
+                edits: vec![
+                    archive,
+                    TransferEdit {
+                        target: if living.is_some() {
+                            Target::PlayerMeal(id)
+                        } else {
+                            Target::PlayerFood(id)
+                        },
+                        before: Some(before),
+                        after: Some(after),
+                    },
+                ],
+            };
+            transfer.edits.extend(publications);
+            complete_archive(commit_with_publications(
+                &saved_data::world_save_path(world),
+                &transfer,
+                world,
+                &server,
+                &mut PlayerStorage(storage),
+            ))?;
+            player.menu_checkpoint.store(metadata);
+            prepared.commit(&edits);
+            player.hunger_manager.set_level(next_level);
+            player.hunger_manager.set_saturation(next_saturation);
+            Some(())
         };
-        transfer.edits.extend(publications);
-        complete_archive(commit_with_publications(
-            &saved_data::world_save_path(world),
-            &transfer,
-            world,
-            &server,
-            &mut PlayerStorage(storage),
-        ))?;
-        player.menu_checkpoint.store(metadata);
-        prepared.commit(&edits);
-        player.hunger_manager.set_level(next_level);
-        player.hunger_manager.set_saturation(next_saturation);
-        *effects_checkpoint = pending.cloned();
-        Some(edits)
+        if let Some(consumption) = consumption {
+            let feedback = player.living_entity.with_consumption_checkpoint(
+                player,
+                consumption,
+                |before, after, _| settle(Some((before, after))).is_some(),
+            )?;
+            Some((edits, Some(feedback)))
+        } else {
+            let _mutation = player.get_entity().try_checkpoint_mutation()?;
+            settle(None)?;
+            Some((edits, None))
+        }
     })
 }
 
