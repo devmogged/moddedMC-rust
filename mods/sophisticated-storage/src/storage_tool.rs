@@ -118,8 +118,12 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     Ok(())
 }
 
-fn scroll(world: World<'_>, entity: Entity<'_>, action: &str, phase: u8) {
+pub(crate) fn scroll(world: World<'_>, entity: Entity<'_>, action: &str, phase: u8) {
     if phase != ACTION_PRESSED || entity.flags() & ENTITY_SNEAKING == 0 {
+        return;
+    }
+    if !matches!(action, NEXT | PREVIOUS) {
+        crate::tanks::held::cycle(world, entity, action);
         return;
     }
     let change = || {

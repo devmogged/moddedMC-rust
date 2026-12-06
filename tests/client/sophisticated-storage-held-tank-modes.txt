@@ -1,0 +1,39 @@
+# Shift-scroll cycles the held tank and transfers fluid into and out of placed storage.
+properties save-player-data=true
+seed 20261207
+area 1 147 1 16 158 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 157 15 minecraft:air
+cmd setblock 8 151 8 sophisticatedstorage:tank[facing=north]
+cmd setblock 9 151 8 sophisticatedstorage:copper_tank[facing=north]
+cmd data merge block 8 151 8 {tankFluid:{id:"minecraft:water",amount:4000}}
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:tank
+client hotbar_select {"slot":4}
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":23}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}]
+expect Test passed
+client look_at {"pos":[8.5,151.5,8.1]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 8 151 8 {tankFluid:{id:"minecraft:water",amount:3000}} if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}]
+expect Test passed
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client look_at {"pos":[9.5,151.5,8.1]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 9 151 8 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}]
+expect Test passed
+client screenshot {"name":"held-tank-transferred-water"}
+client assert_no_render_errors
+stop

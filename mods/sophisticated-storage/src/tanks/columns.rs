@@ -403,7 +403,7 @@ pub(super) fn buckets(
     if amount != BUCKET {
         return Some(BlockUseResult::Fail);
     }
-    if !exchange_buckets(event, before, held, &next, &edits)? {
+    if !exchange_hand(event, before, held, &next, &edits, event.creative)? {
         return Some(BlockUseResult::Fail);
     }
     for (pos, ..) in edits {
@@ -494,12 +494,13 @@ pub(super) fn upgrade(
     }
 }
 
-fn exchange_buckets(
+pub(super) fn exchange_hand(
     event: &UseBlock<'_>,
     before: &[u8],
     held: &Compound,
     next: &[u8],
     edits: &[Change],
+    keep_hand: bool,
 ) -> Option<bool> {
     let player = event.player?;
     let api = multi_entity_cas::require_player().ok()?;
@@ -515,7 +516,7 @@ fn exchange_buckets(
         return Some(false);
     }
     let slots = changes(edits);
-    if !event.creative && *count == 1 {
+    if !keep_hand && *count == 1 {
         return Some(api.compare_player(
             event.world,
             player,
@@ -543,16 +544,16 @@ fn exchange_buckets(
             };
             let existing = decode_stack(&expected)?;
             let count = matching_bucket(&item, existing)?;
-            if count as u32 >= maximum && !event.creative {
+            if count as u32 >= maximum && !keep_hand {
                 return None;
             }
             let taken = limited::remainder(&expected, count + 1)?;
             Some((slot, expected, taken))
         });
-    if event.creative && output.is_some() {
+    if keep_hand && output.is_some() {
         return Some(commit(event.world, edits));
     }
-    let remainder = if event.creative {
+    let remainder = if keep_hand {
         before.to_vec()
     } else {
         limited::remainder(before, count - 1)?
@@ -579,7 +580,7 @@ fn exchange_buckets(
             None,
         ));
     }
-    if event.creative {
+    if keep_hand {
         return Some(commit(event.world, edits));
     }
     let [(position, expected, replacement)] = edits else {
