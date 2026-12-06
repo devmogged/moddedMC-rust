@@ -781,7 +781,8 @@ mod layout {
         assert_eq!(offset_of!(EnchantmentsV1, snapshot), 8);
         assert_eq!(offset_of!(EnchantmentsV1, item_enchantability), 16);
         assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_support), 24);
-        assert_eq!(size_of::<EnchantmentsV1>(), 32);
+        assert_eq!(offset_of!(EnchantmentsV1, apply_tagged), 32);
+        assert_eq!(size_of::<EnchantmentsV1>(), 40);
         assert_eq!(offset_of!(EnchantmentMetadata, flags), 32);
         assert_eq!(size_of::<EnchantmentMetadata>(), 36);
 
@@ -5695,6 +5696,8 @@ pub struct EnchantmentsV1 {
     pub item_enchantability: unsafe extern "C" fn(Str) -> i32,
     /// During registration, add supported (and optionally primary) admission for an owned item.
     pub add_enchantment_support: unsafe extern "C" fn(Reg, Str, Str, bool) -> i32,
+    /// Generate a saved stack using the native cost-based enchantment selector and a tag.
+    pub apply_tagged: unsafe extern "C" fn(Str, Str, i32, Sink) -> bool,
 }
 
 /// Vanilla tags merged with every loaded datapack's, by id string so content mods' blocks and

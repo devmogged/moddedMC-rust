@@ -165,6 +165,26 @@ impl Enchantments {
         .then_some(Snapshot { entries })
     }
 
+    /// Generate a stack using the host's cost-based enchantment selector.
+    /// The input stack is untouched. None denotes an unavailable tag or host.
+    pub fn apply_tagged(self, stack: &[u8], tag: &str, cost: i32) -> Option<Vec<u8>> {
+        if !(1..=255).contains(&cost) || stack.is_empty() || stack.len() > abi::MAX_STACK_BYTES {
+            return None;
+        }
+        let api = self.0.upto(offset_of!(abi::EnchantmentsV1, apply_tagged))?;
+        let mut out = Vec::new();
+        // SAFETY: the size-checked field, inputs and output are live for the call.
+        unsafe {
+            ((&raw const (*api).apply_tagged).read())(
+                abi::Str::new(stack),
+                tag.into(),
+                cost,
+                crate::content::sink(&mut out),
+            )
+        }
+        .then_some(out)
+    }
+
     /// Default item enchantability. None means an unknown item ID.
     pub fn item_enchantability(self, item: &str) -> Option<i32> {
         // SAFETY: the host borrows the item ID only for this call.

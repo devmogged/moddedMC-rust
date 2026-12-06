@@ -215,7 +215,8 @@ fn spawn_backpack(
         return None;
     }
     let (_, loot, main, accent) = MOBS.iter().find(|(id, ..)| *id == kind)?;
-    let (first, weights) = tier_weights(config, equipment.regional_difficulty(world, mob)?);
+    let regional_difficulty = equipment.regional_difficulty(world, mob)?;
+    let (first, weights) = tier_weights(config, regional_difficulty);
     let tier = roll_index(&weights[first..], random)? + first;
     let difficulty = TIER_DIFFICULTY[tier];
     let carrier = format!("{NS}{}", TIERS[tier].0);
@@ -269,7 +270,7 @@ fn spawn_backpack(
         add_health(mob, difficulty);
     }
     if config.equip_with_armor {
-        add_armor(equipment, mob, tier, random);
+        add_armor(equipment, mob, tier, regional_difficulty, random);
     }
     Some(())
 }
@@ -522,7 +523,13 @@ fn add_effects(mob: Entity<'_>, minimum: u8, random: &mut SpawnRandom<'_>) {
     }
 }
 
-fn add_armor(equipment: Equipment, mob: Entity<'_>, tier: usize, random: &mut SpawnRandom<'_>) {
+fn add_armor(
+    equipment: Equipment,
+    mob: Entity<'_>,
+    tier: usize,
+    regional_difficulty: f32,
+    random: &mut SpawnRandom<'_>,
+) {
     const MATERIALS: [&str; 5] = ["netherite", "diamond", "golden", "iron", "leather"];
     const WEIGHTS: [u32; 5] = [1, 3, 9, 27, 81];
     const START: [usize; 6] = [3, 3, 2, 1, 0, 0];
@@ -543,7 +550,24 @@ fn add_armor(equipment: Equipment, mob: Entity<'_>, tier: usize, random: &mut Sp
         let Some(raw) = marker(&format!("minecraft:{}_{piece}", MATERIALS[first + index])) else {
             continue;
         };
-        equipment.set_living_equipment(mob, slot, Some(&raw), false);
+        let difficulty = u64::from(TIER_DIFFICULTY[tier]);
+        let enchanted = if random.next_u64().is_multiple_of(6 - difficulty) {
+            let special = ((regional_difficulty - 2.0) / 2.0).clamp(0.0, 1.0);
+            let power = (5.0 + special * 18.0 + difficulty as f32 * 6.0) as i32;
+            moddedmc_api::enchantments::require()
+                .ok()
+                .and_then(|registry| {
+                    registry.apply_tagged(&raw, "minecraft:on_mob_spawn_equipment", power)
+                })
+        } else {
+            None
+        };
+        equipment.set_living_equipment(
+            mob,
+            slot,
+            Some(enchanted.as_deref().unwrap_or(&raw)),
+            false,
+        );
     }
 }
 
