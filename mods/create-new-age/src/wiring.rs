@@ -23,7 +23,7 @@ use moddedmc_api::{
     mobs::{self, Mobs, MobsExtension},
     placement_presentation::{self, PlacementPresentation},
     player_transactions::{self, SlotEdit, Transactions},
-    private_mesh::{self, Mesh, PrivateMeshes},
+    private_mesh::{self, Mesh, PrivateMeshes, PrivateMeshesV3},
     stacks::{self, ItemStacks},
 };
 
@@ -157,11 +157,13 @@ static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 static PRIVATE_MESHES: OnceLock<PrivateMeshes> = OnceLock::new();
+static WIRE_MESHES: OnceLock<PrivateMeshesV3> = OnceLock::new();
 static PLACEMENT_PRESENTATION: OnceLock<PlacementPresentation> = OnceLock::new();
 #[derive(Clone, Copy, PartialEq)]
 struct PreviewInput {
     start: [f64; 3],
     end: [f64; 3],
+    hit_block: Option<Pos>,
     max: i32,
     wire: WireType,
 }
@@ -234,6 +236,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let effects = effects::require()?;
     let _ = EFFECTS.set(effects);
     let _ = PRIVATE_MESHES.set(private_mesh::require()?);
+    let _ = WIRE_MESHES.set(private_mesh::require_v3()?);
     let _ = PLACEMENT_PRESENTATION.set(placement_presentation::require()?);
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
@@ -939,7 +942,7 @@ fn held_previews(world: World<'_>, time: u64) {
         "create_new_age:held_wire_4",
     ];
     let (Some(&entities), Some(&meshes), Some(&mobs)) =
-        (ENTITIES.get(), PRIVATE_MESHES.get(), MOBS.get())
+        (ENTITIES.get(), WIRE_MESHES.get(), MOBS.get())
     else {
         return;
     };
@@ -1013,6 +1016,7 @@ fn held_previews(world: World<'_>, time: u64) {
         let Some((_, entity)) = world.raycast(eye, hit.location.0, Some(player)) else {
             continue;
         };
+        let hit_block = (entity.is_none() && hit.hit).then_some(hit.block);
         if entity.is_none() {
             let mut snapped = false;
             if hit.hit {
@@ -1052,6 +1056,7 @@ fn held_previews(world: World<'_>, time: u64) {
         let input = PreviewInput {
             start,
             end,
+            hit_block,
             max,
             wire,
         };
@@ -1065,26 +1070,48 @@ fn held_previews(world: World<'_>, time: u64) {
             next.insert(player, lease);
             continue;
         }
-        let Some((texture, quads)) = preview_mesh(start, end, max, wire) else {
+        let Some(mesh) = preview_mesh(start, end, max, wire) else {
             continue;
         };
-        let count = quads.len().div_ceil(128);
-        let sent = KEYS.iter().zip(quads.chunks(128)).all(|(key, chunk)| {
-            meshes.show(
-                world,
-                player,
-                key,
-                &Mesh {
-                    texture,
-                    origin: start,
-                    color: 0xffffffff,
-                    ttl: 30,
-                    first_person_only: true,
-                    quads: chunk,
-                },
-            )
+        let count = mesh.quads.len().div_ceil(128);
+        let previous_lease = previous.remove(&player);
+        // Snap across hit targets and teleports. The client also checks mesh topology.
+        let interpolate = previous_lease.is_some_and(|lease| {
+            lease.count == count
+                && lease.input.start == start
+                && lease.input.wire == wire
+                && lease.input.max == max
+                && lease.input.hit_block == hit_block
+                && lease
+                    .input
+                    .end
+                    .iter()
+                    .zip(end)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+                    <= 1.
         });
-        let old = previous.remove(&player).map_or(0, |lease| lease.count);
+        let sent = KEYS
+            .iter()
+            .zip(mesh.quads.chunks(128).zip(mesh.light_samples.chunks(128)))
+            .all(|(key, (chunk, samples))| {
+                meshes.show(
+                    world,
+                    player,
+                    key,
+                    &Mesh {
+                        texture: mesh.texture,
+                        origin: start,
+                        color: 0xffffffff,
+                        ttl: 30,
+                        first_person_only: true,
+                        quads: chunk,
+                    },
+                    samples,
+                    interpolate,
+                )
+            });
+        let old = previous_lease.map_or(0, |lease| lease.count);
         if !sent {
             for key in KEYS.iter().take(old.max(count)) {
                 meshes.clear(world, player, key);

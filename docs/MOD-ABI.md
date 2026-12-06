@@ -206,7 +206,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
-| [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2 | `show` |
+| [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -338,6 +338,14 @@ bit 3 samples paired strip endpoint midpoints instead of individual vertices
 (requires bit 1). Unknown flags are rejected. For crossed strips, vertices
 0/1 and 2/3 are the two endpoint pairs; strips sharing these centerlines receive
 identical light at each end. Missing chunks yield dark samples, not fullbright.
+
+Version 3 requires one origin-relative double-precision sample position per quad.
+All four vertices use that position's current client light. A pair of crossed quads
+can share a sample, for example when the released renderer uses the prior section's
+sag and the current section's endpoint. Sample coordinates may move with the
+geometry during continuous interpolation. Use `private_mesh::require_v3()` for
+this contract. The version 3 packet appends three doubles to each quad, leaving
+the version 1 and 2 packets unchanged.
 Interpolate only continuous updates with identical vertex ordering, UVs,
 texture and color. Omit interpolation for discrete placement, snapping to
 another target, or a topology change. The companion also snaps automatically

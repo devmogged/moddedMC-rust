@@ -105,6 +105,12 @@ fn section_light_sample(dir: Point, up: Point, offset: f64, preceding_sag: f64) 
     std::array::from_fn(|axis| dir[axis] * offset + up[axis] * preceding_sag)
 }
 
+pub(crate) struct PreviewMesh {
+    pub texture: &'static str,
+    pub quads: Vec<Quad>,
+    pub light_samples: Vec<Point>,
+}
+
 /// Released Wire.render crossed strips, using the default 10 sections/metre
 /// and 0.03 block thickness. At most five private leases (128 quads each)
 /// cover the complete default twice-length preview range.
@@ -113,7 +119,7 @@ pub(crate) fn preview_mesh(
     end: Point,
     max: i32,
     wire: WireType,
-) -> Option<(&'static str, Vec<Quad>)> {
+) -> Option<PreviewMesh> {
     let delta: Point = std::array::from_fn(|i| end[i] - start[i]);
     let distance = length(delta);
     let max_distance = f64::from(max);
@@ -160,6 +166,7 @@ pub(crate) fn preview_mesh(
             * up[1].abs()
     };
     let mut quads = Vec::with_capacity(sections * 2);
+    let mut light_samples = Vec::with_capacity(sections * 2);
     for section in 1..=sections {
         let offset = if section % 2 == 0 { 0.5 } else { 0. };
         let preceding_sag = sag(section - 1);
@@ -168,6 +175,7 @@ pub(crate) fn preview_mesh(
         let last: Point =
             std::array::from_fn(|axis| sample[axis] + up[axis] * (sag(section) - preceding_sag));
         for sign in [-1., 1.] {
+            light_samples.push(sample);
             let vertex = |center: Point, side: f64, u: f32, v: f32| {
                 let local: Point = std::array::from_fn(|axis| {
                     center[axis] + up[axis] * side * sign * 0.015 + right[axis] * side * 0.015
@@ -190,7 +198,11 @@ pub(crate) fn preview_mesh(
             });
         }
     }
-    Some((texture, quads))
+    Some(PreviewMesh {
+        texture,
+        quads,
+        light_samples,
+    })
 }
 
 pub(crate) fn view_direction(yaw: f32, pitch: f32) -> Point {
@@ -368,7 +380,8 @@ mod tests {
     #[test]
     fn preview_distance_colors_and_packet_budget() {
         let start = [0.0; 3];
-        let (texture, quads) = preview_mesh(start, [15.0, 0.0, 0.0], 16, WireType::Copper).unwrap();
+        let PreviewMesh { texture, quads, .. } =
+            preview_mesh(start, [15.0, 0.0, 0.0], 16, WireType::Copper).unwrap();
         assert_eq!(texture, "create_new_age:textures/wire/copper.png");
         assert_eq!(quads.len(), 300);
         assert_eq!(quads[0].vertices[0][0], 0.);
@@ -378,13 +391,13 @@ mod tests {
         assert_eq!(
             preview_mesh(start, [16.0, 0.0, 0.0], 16, WireType::Gold)
                 .unwrap()
-                .0,
+                .texture,
             "create_new_age:textures/wire/red.png"
         );
         assert_eq!(
             preview_mesh(start, [32.0, 0.0, 0.0], 16, WireType::Iron)
                 .unwrap()
-                .1
+                .quads
                 .len(),
             640
         );
@@ -401,13 +414,15 @@ mod tests {
             let t = section as f64 / 40.;
             ((2. * t - 1.).cosh() - 1.0_f64.cosh()) * 4. / 16. * f64::from(0.9_f32)
         };
-        let (_, quads) = preview_mesh(origin, [4.5, 100.1, 0.5], 16, WireType::Copper).unwrap();
+        let mesh = preview_mesh(origin, [4.5, 100.1, 0.5], 16, WireType::Copper).unwrap();
         let section = (1..=40)
             .find(|&s| origin[1] + sag(s - 1) >= 100. && origin[1] + sag(s) < 100.)
             .expect("released catenary crosses the integer Y boundary");
         let sample = section_light_sample(dir, up, section as f64 * 0.1, sag(section - 1));
         assert_eq!((origin[1] + sample[1]).floor(), 100.);
-        for quad in &quads[(section - 1) * 2..section * 2] {
+        let pair = (section - 1) * 2..section * 2;
+        assert_eq!(mesh.light_samples[pair.clone()], [sample, sample]);
+        for quad in &mesh.quads[pair] {
             let end_y = (f64::from(quad.vertices[2][1]) + f64::from(quad.vertices[3][1])) / 2.;
             assert_eq!((origin[1] + end_y).floor(), 99.);
             let start_y = (f64::from(quad.vertices[0][1]) + f64::from(quad.vertices[1][1])) / 2.;

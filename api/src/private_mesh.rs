@@ -119,3 +119,63 @@ impl PrivateMeshesV2 {
         )
     }
 }
+
+#[derive(Clone, Copy)]
+pub struct PrivateMeshesV3(&'static abi::PrivateMeshV3);
+
+pub fn require_v3() -> Result<PrivateMeshesV3, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:private_mesh v3.
+    unsafe { require_interface(abi::PRIVATE_MESH, 3) }.map(PrivateMeshesV3)
+}
+
+impl PrivateMeshesV3 {
+    /// Replace a mesh lease with one origin-relative light position per quad.
+    pub fn show(
+        self,
+        world: World<'_>,
+        player: i32,
+        key: &str,
+        mesh: &Mesh<'_>,
+        light_samples: &[[f64; 3]],
+        interpolate: bool,
+    ) -> bool {
+        if light_samples.len() != mesh.quads.len() {
+            return false;
+        }
+        let flags = u8::from(mesh.first_person_only) | (u8::from(interpolate) * INTERPOLATE);
+        // SAFETY: both arrays contain exactly count elements and are borrowed synchronously.
+        unsafe {
+            (self.0.show)(
+                world.raw(),
+                player,
+                key.into(),
+                mesh.texture.into(),
+                abi::Vec3(mesh.origin),
+                mesh.color,
+                mesh.ttl,
+                flags,
+                mesh.quads.as_ptr(),
+                light_samples.as_ptr(),
+                mesh.quads.len(),
+            )
+        }
+    }
+
+    pub fn clear(self, world: World<'_>, player: i32, key: &str) -> bool {
+        self.show(
+            world,
+            player,
+            key,
+            &Mesh {
+                texture: "",
+                origin: [0.; 3],
+                color: 0,
+                ttl: 0,
+                first_person_only: false,
+                quads: &[],
+            },
+            &[],
+            false,
+        )
+    }
+}
