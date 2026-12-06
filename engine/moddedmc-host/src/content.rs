@@ -2072,6 +2072,16 @@ pub fn has_complete_geometry(
 const STAIR_GEOMETRY_PROPERTIES: usize = 4;
 const WALL_GEOMETRY_PROPERTIES: usize = 6;
 
+fn shape_template(block: &RuntimeBlock) -> Option<(&'static dyn BlockBehaviour, usize)> {
+    if block.stairs {
+        Some((&StairBlock, STAIR_GEOMETRY_PROPERTIES))
+    } else if block.wall {
+        Some((&WallBlock, WALL_GEOMETRY_PROPERTIES))
+    } else {
+        None
+    }
+}
+
 fn apply_shape_template(
     block: &Block,
     state: BlockStateId,
@@ -7408,27 +7418,13 @@ impl BlockBehaviour for Behaviour {
         {
             return state;
         }
-        if block.stairs {
+        if let Some((behavior, properties)) = shape_template(block) {
             return apply_shape_template(
                 args.block,
                 args.state_id,
-                STAIR_GEOMETRY_PROPERTIES,
+                properties,
                 |block, state_id| {
-                    StairBlock.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {
-                        block,
-                        state_id,
-                        ..args
-                    })
-                },
-            );
-        }
-        if block.wall {
-            return apply_shape_template(
-                args.block,
-                args.state_id,
-                WALL_GEOMETRY_PROPERTIES,
-                |block, state_id| {
-                    WallBlock.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {
+                    behavior.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {
                         block,
                         state_id,
                         ..args
@@ -7530,21 +7526,10 @@ impl BlockBehaviour for Behaviour {
             if block.trapdoor {
                 return crate::content_trapdoors::on_place(&args);
             }
-            if block.stairs {
-                return apply_shape_template(
-                    args.block,
-                    default,
-                    STAIR_GEOMETRY_PROPERTIES,
-                    |block, _| StairBlock.on_place(OnPlaceArgs { block, ..args }),
-                );
-            }
-            if block.wall {
-                return apply_shape_template(
-                    args.block,
-                    default,
-                    WALL_GEOMETRY_PROPERTIES,
-                    |block, _| WallBlock.on_place(OnPlaceArgs { block, ..args }),
-                );
+            if let Some((behavior, properties)) = shape_template(block) {
+                return apply_shape_template(args.block, default, properties, |block, _| {
+                    behavior.on_place(OnPlaceArgs { block, ..args })
+                });
             }
             if block.pane {
                 return IronBarsBlock.on_place(args);
