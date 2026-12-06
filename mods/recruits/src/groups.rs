@@ -1076,7 +1076,8 @@ fn edit_group(
             let Some(source) = groups.get(owner, name).map(Selection::named) else {
                 return Err("Unknown owned group");
             };
-            let loaded = members(world, sender, owner, &source)?;
+            let loaded =
+                members(world, sender, owner, &source).ok_or("Could not read the nearby roster")?;
             for (uuid, entity) in loaded {
                 let key = crate::unit_counts::id(uuid);
                 let fresh = entities_member(world, entity);
