@@ -126,18 +126,16 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
                 return None;
             }
             let changed = entities.with_entity(world, id, |mob| {
-                let Some(mut state) = read_state(mob) else {
+                let Some((image, mut state)) = read_state_image(mob) else {
                     return false;
                 };
                 let previous = state.clone();
                 if mob.flags() & ENTITY_ALIVE == 0
                     || !state.transfer(owner, recipient_uuid)
-                    || !write_state(mob, &state)
+                    || !crate::unit_counts::commit_state_transition(
+                        world, mob, &image, &previous, &state,
+                    )
                 {
-                    return false;
-                }
-                if !crate::unit_counts::transition(world, mob, &state) {
-                    let _ = write_state(mob, &previous);
                     return false;
                 }
                 clear_movement_target(world, mob);
@@ -1222,17 +1220,21 @@ fn disband_with_faction(
     faction: Option<String>,
 ) -> bool {
     if state.original_villager.is_none() || faction.is_some() {
+        let Some((image, current)) = read_state_image(mob).filter(|(_, current)| current == state)
+        else {
+            return false;
+        };
         let mut dismissed = state.clone();
         let released = if faction.is_some() {
             dismissed.release(faction)
         } else {
             dismissed.dismiss()
         };
-        if !released || !write_state(mob, &dismissed) {
-            return false;
-        }
-        if !crate::unit_counts::transition(world, mob, &dismissed) {
-            let _ = write_state(mob, state);
+        if !released
+            || !crate::unit_counts::commit_state_transition(
+                world, mob, &image, &current, &dismissed,
+            )
+        {
             return false;
         }
         crate::factions::sync_recruit_team(world, mob, &dismissed);
@@ -1324,7 +1326,9 @@ pub(crate) fn tick_payment(
             crate::config::NoPaymentAction::DisbandKeepTeam => {
                 let faction = crate::factions::faction_of(world, owner);
                 removed = if faction.is_some() {
-                    disband_with_faction(world, mob, &state, faction)
+                    read_state(mob)
+                        .filter(|current| current.owner == Some(owner))
+                        .is_some_and(|current| disband_with_faction(world, mob, &current, faction))
                 } else {
                     read_state(mob)
                         .filter(|current| current.owner == Some(owner))

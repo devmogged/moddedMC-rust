@@ -20,6 +20,7 @@ mod eggs;
 pub mod factions;
 mod groups;
 mod inventory;
+mod maintenance;
 pub mod model;
 mod noble;
 mod orders;
@@ -136,6 +137,7 @@ impl Mod for Recruits {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
         mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
+        mobs.require_extension(MobsExtension::JournaledState)?;
         if !config::pillager_friendly_fire() {
             mobs.require_extension(MobsExtension::ProjectileImpacts)?;
             mobs.require_extension(MobsExtension::PetsSeats)?;
@@ -315,6 +317,7 @@ impl Mod for Recruits {
         interaction.on_pre_use_living(reg, factions::villager_embargo)?;
         content.on_tick(reg, |world, time, events| {
             siege::tick_supplies(world);
+            maintenance::tick(world);
             chunk_loading::sweep(moddedmc_api::tick_count());
             if config::arrow_cleaning()
                 && moddedmc_api::tick_count().is_multiple_of(100)

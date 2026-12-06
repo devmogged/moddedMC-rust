@@ -258,9 +258,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   The guard applies body, head and entity yaw for 40 idle goal ticks, pausing
   while navigation is active; rotation is transient and does not survive
   restart (Recruits 1.15.2, `CommandEvents.java:241–258`,
-  `AbstractRecruitEntity.java:192–198,260–267`). This covers the no-formation
-  branch; rotating selected formation layouts around their saved center and
-  rotating ships or siege weapons remain unsupported.
+  `AbstractRecruitEntity.java:192–198,260–267`). Formation face orders
+  rotate around their saved center. An admitted captain or siege engineer
+  also steers its vehicle during the face order.
 - `src/ranged.rs`: controlled arrow entities, source launch speeds and base
   elevation, gravity, drag, swept block/entity collision, friendly interception,
   shooter-attributed arrow damage and kill credit. Crossbows use transient
@@ -354,8 +354,9 @@ The focused bed and arrow scenarios passed on the server built from
    reserve supplies and prepaid wages use the same journal. Armor rendering,
    and charged crossbow visuals remain open.
 6. The save-global UUID ledger enforces the configured player and faction
-   population caps across unloaded chunks. Loaded-only bulk orders, unloaded
-   group splitting and crash-atomic cross-file roster updates remain open.
+   population caps across unloaded chunks. Hires, recruit transfers and
+   dismissals commit ownership with the ledger. Bulk orders and group
+   splitting still select loaded members.
 7. The current host storage API already rejects villagers with passengers or
    a vehicle and refuses UUID collisions during restore. Cross-dimensional
    capture policy and durable entity/player transfer recovery still need
@@ -708,8 +709,9 @@ The focused bed and arrow scenarios passed on the server built from
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
   native stack attributes, arbitrary spare inventory contents and native
-  equipment synchronization remain unavailable. The crash scenario verifies
-  an equipped item with a damage component can be returned intact after reloading.
+  equipment synchronization remain unavailable. The forced-crash scenario
+  checks that an equipped item with a damage component returns intact after
+  reloading and that a pre-commit crash preserves both stacks.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
   emerald deduction and armor 6 before `save-all flush`. It immediately
@@ -841,8 +843,8 @@ error outputs to prime rather than assuming absent gates are code failures.
   it waits for health recovery rather than immediately cycling back into
   combat. Commander-directed resupply uses the persistent army roster described
   below; enemy-army strength assessment remains incomplete.
-  Unloaded surfaces pause navigation; captain sailing, companion army control
-  and the original map rendering are separate gaps.
+  Unloaded surfaces pause navigation. Captain sailing along authored
+  waypoints, companion army control and the original map rendering remain open.
 
 ## Named groups (Recruits 1.15.2)
 

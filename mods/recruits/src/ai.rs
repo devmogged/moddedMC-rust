@@ -2659,33 +2659,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
-                && state.owner.is_some()
-                && crate::config::payment().enabled
-                && let Some(current) = self::state(mob)
-                && crate::units::tick_payment(world, mob, current, false)
+                && (state.class == Class::Noble
+                    || (state.owner.is_some() && crate::config::payment().enabled)
+                    || state.upkeep.is_some()
+                    || state.mission.is_some()
+                    || state.route.is_some())
             {
-                return false;
-            }
-            if phase == goal_phase::TICK && tick_count().is_multiple_of(20) {
-                crate::upkeep::advance(world, mob);
-                if state.route.is_some() {
-                    crate::routes::tick_resupply(world, mob);
-                }
-            }
-            if phase == goal_phase::TICK
-                && tick_count().is_multiple_of(20)
-                && state.mission.is_some()
-                && let Some(current) = self::state(mob)
-            {
-                crate::special::tick(world, mob, current);
-            }
-            if phase == goal_phase::TICK
-                && tick_count().is_multiple_of(20)
-                && state.class == Class::Noble
-                && state.owner.is_none()
-                && let Some(current) = self::state(mob)
-            {
-                crate::noble::tick(world, mob, current);
+                crate::maintenance::enqueue(world, mob, &state, true);
             }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
