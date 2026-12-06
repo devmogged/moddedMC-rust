@@ -147,7 +147,7 @@ impl Mod for Lootr {
         let block_outputs = moddedmc_api::block_output::require()?;
         block_outputs.require_break_drops()?;
         let loot = container_loot::require()?;
-        loot.require_explicit_rolls()?;
+        loot.require_first_stack()?;
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?.require_extended()?,
             private_containers: moddedmc_api::private_container::require()?,

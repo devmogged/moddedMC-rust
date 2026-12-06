@@ -214,6 +214,17 @@ impl ContainerLoot {
         unsafe { ((&raw const (*api).unlocks).read())(player.raw(), abi::Str::new(locks)) }
     }
 
+    /// Require first-stack rolls and the preceding table list and lock operations.
+    pub fn require_first_stack(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, first_stack))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:container_loot.first_stack",
+                version: 1,
+            })
+    }
+
     /// Roll a container table with player context and take its first output.
     pub fn first_stack(
         self,
