@@ -1,0 +1,29 @@
+# Seed 42 predicts the first desert pyramid at (-1376,-1760).
+# Stage tests/fixtures/compasses-imported-starts/*.mca under world/region and
+# explorerscompass.json under config. Use Anvil chunk storage and omit -Fresh.
+mods target\mods\compasses.mmc
+start
+expect moddedmc: loaded compasses
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with explorerscompass:explorerscompass
+bot hotbar 0
+wait 1
+bot use-item main
+await \[bot\] dialog: .*Explorer's Compass
+bot click-label Next page
+await \[bot\] dialog button: minecraft:desert_pyramid
+bot click-label minecraft:desert_pyramid
+await Compass search started
+await 90 Found minecraft:desert_pyramid at X -2944, Z -2368 in minecraft:overworld
+bot expect tracker 36 minecraft:overworld -2944 -2368
+bot quit
+stop
+
+start
+botstart tester
+await 15 \[bot\] joined as tester
+bot expect tracker 36 minecraft:overworld -2944 -2368
+bot quit
+stop

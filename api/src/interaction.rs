@@ -10,6 +10,23 @@ use crate::{
 
 pub use abi::MAX_STACK_DATA;
 
+/// Require the maximum opaque bytes and serialized NBT needed by a mod's stacks.
+pub fn require_stack_data_capacity(
+    mod_bytes: usize,
+    saved_stack_bytes: usize,
+) -> Result<(), InterfaceUnavailable> {
+    // SAFETY: this is the complete named capacity table.
+    let limits: &abi::StackDataCapacityV1 =
+        unsafe { crate::require_interface(abi::STACK_DATA_CAPACITY, 1) }?;
+    if limits.mod_bytes < mod_bytes || limits.saved_stack_bytes < saved_stack_bytes {
+        return Err(InterfaceUnavailable {
+            name: abi::STACK_DATA_CAPACITY,
+            version: 1,
+        });
+    }
+    Ok(())
+}
+
 /// Synchronous native food consumption (without consuming a held item).
 #[derive(Clone, Copy)]
 pub struct PlayerFood(&'static abi::PlayerFoodV1);
@@ -2519,6 +2536,21 @@ unsafe extern "C" fn pre_use_on_block(
     unsafe { dispatch_use(PRE_USE.get(), world, player, stack, context) }
 }
 
+/// Dispatch an unchanged interaction borrowed from another mod's synchronous callback.
+///
+/// # Safety
+/// All handles and the context must come from the current host item use callback.
+pub unsafe fn dispatch_borrowed_use(
+    callback: Use,
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    context: *const abi::UseOnBlock,
+) -> i32 {
+    // SAFETY: the caller supplies live host handles and a borrowed context.
+    unsafe { dispatch_use(Some(&callback), world, player, stack, context) }
+}
+
 unsafe fn dispatch_use(
     callback: Option<&Use>,
     world: abi::WorldRef,
@@ -2564,6 +2596,32 @@ unsafe fn dispatch_use(
 }
 
 impl UseOnBlock<'_> {
+    pub(crate) fn forward(&mut self, callback: abi::UseOnBlockFn) -> UseResult {
+        let context = abi::UseOnBlock {
+            item: self.item.into(),
+            position: self.position,
+            face: self.face,
+            hit: self.hit,
+            sneaking: self.sneaking,
+            creative: self.creative,
+        };
+        // SAFETY: the service borrows this live context and its handles for the call.
+        match unsafe {
+            callback(
+                self.world.as_raw(),
+                self.raw_player,
+                self.stack.raw(),
+                &raw const context,
+            )
+        } {
+            abi::USE_PASS => UseResult::Pass,
+            abi::USE_SUCCESS => UseResult::Success,
+            abi::USE_CONSUME => UseResult::Consume,
+            abi::USE_SKIP_BLOCK_USE => UseResult::SkipBlockUse,
+            _ => UseResult::Fail,
+        }
+    }
+
     /// Show a status message to this player. Older hosts omit the message.
     pub fn action_bar(&self, text: &str) {
         action_bar(self.api, self.raw_player, text);
@@ -2668,15 +2726,16 @@ impl Stack<'_> {
 
     /// The mod data stored on this stack, if any.
     pub fn data(&self) -> Option<Vec<u8>> {
-        let mut out = vec![0; MAX_STACK_DATA];
-        // SAFETY: the stack is live and `out` has the capacity passed.
-        let len = unsafe {
-            ((&raw const (*self.api.ptr).stack_data).read())(self.raw, out.as_mut_ptr(), out.len())
-        };
-        (len != usize::MAX && len <= out.len()).then(|| {
-            out.truncate(len);
-            out
-        })
+        // SAFETY: a null output queries the length of the borrowed stack data.
+        let read = unsafe { (&raw const (*self.api.ptr).stack_data).read() };
+        // SAFETY: the stack remains borrowed for both calls.
+        let len = unsafe { read(self.raw, std::ptr::null_mut(), 0) };
+        if len > MAX_STACK_DATA {
+            return None;
+        }
+        let mut out = vec![0; len];
+        // SAFETY: the stack and exactly len writable output bytes are borrowed.
+        (unsafe { read(self.raw, out.as_mut_ptr(), len) } == len).then_some(out)
     }
 
     /// Replace the stack's mod data; empty removes it.

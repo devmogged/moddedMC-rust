@@ -338,12 +338,30 @@ impl Container {
                     .is_some_and(|(pos, _)| world.chest_blocked(*pos) != Some(false)))
     }
 
-    pub(crate) fn commit(&self, world: World<'_>, mut inventory: Inventory) -> bool {
+    pub(crate) fn commit(&self, world: World<'_>, inventory: Inventory) -> bool {
+        self.commit_with(inventory, |participants| {
+            if let [single] = participants {
+                world.compare_entity(single.position, single.expected, single.replacement)
+            } else {
+                multi_entity_cas::require().is_ok_and(|cas| cas.compare(world, participants))
+            }
+        })
+    }
+
+    pub(crate) fn commit_with(
+        &self,
+        mut inventory: Inventory,
+        compare: impl FnOnce(&[Participant<'_>]) -> bool,
+    ) -> bool {
         let right = self.position;
         let Some((left, other)) = &self.other else {
-            return inventory
-                .encode()
-                .is_some_and(|saved| world.compare_entity(right, &self.snapshot, &saved));
+            return inventory.encode().is_some_and(|saved| {
+                compare(&[Participant {
+                    position: right,
+                    expected: &self.snapshot,
+                    replacement: &saved,
+                }])
+            });
         };
         let Some(mut left_inventory) = Inventory::read(&other.nbt, self.storage.slots) else {
             return false;
@@ -353,23 +371,18 @@ impl Container {
         else {
             return false;
         };
-        multi_entity_cas::require().is_ok_and(|cas| {
-            cas.compare(
-                world,
-                &[
-                    Participant {
-                        position: right,
-                        expected: &self.snapshot,
-                        replacement: &right_nbt,
-                    },
-                    Participant {
-                        position: *left,
-                        expected: other,
-                        replacement: &left_nbt,
-                    },
-                ],
-            )
-        })
+        compare(&[
+            Participant {
+                position: right,
+                expected: &self.snapshot,
+                replacement: &right_nbt,
+            },
+            Participant {
+                position: *left,
+                expected: other,
+                replacement: &left_nbt,
+            },
+        ])
     }
 
     pub(crate) fn update_comparators(&self, world: World<'_>) {

@@ -14,7 +14,7 @@ public record ScreenLayout(int version, String title, int width, int height, Str
     public record Position(int index, int x, int y, String hideWhen) {}
     public record Inventory(int x, int y, int hotbarY) {}
     public record Layer(int x, int y, int u, int v, int width, int height,
-                        String fill, String visibleWhen) {}
+                        String fill, String visibleWhen, boolean horizontal, Integer emptySlot) {}
     public record Button(int slot, int x, int y, int u, int v, int hoverV, int pressedV,
                          int width, int height, String enabledWhen, String label) {}
     public record Label(int x, int y, int color, String text) {}
@@ -53,7 +53,9 @@ public record ScreenLayout(int version, String title, int width, int height, Str
         for (var layer : layers) {
             if (!fits(layer.x, layer.y, layer.width, layer.height, width, height)
                     || !fits(layer.u, layer.v, layer.width, layer.height, textureWidth, textureHeight)
-                    || !key(layer.fill) || !key(layer.visibleWhen)) return false;
+                    || !key(layer.fill) || !key(layer.visibleWhen)
+                    || (layer.horizontal && layer.fill == null)
+                    || (layer.emptySlot != null && !used.contains(layer.emptySlot))) return false;
         }
         for (var button : buttons) {
             if (button.slot < 0 || button.slot >= containerSlots || !used.add(button.slot)

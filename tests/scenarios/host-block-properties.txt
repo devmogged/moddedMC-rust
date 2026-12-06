@@ -68,6 +68,13 @@ await-cmd 15 Test passed && execute if block 3007 301 3020 minecraft:fire
 cmd gamerule minecraft:random_tick_speed 3
 await-cmd 5 Test passed && execute if block 3013 301 3020 minecraft:air
 await-cmd 5 Test passed && execute if block 3013 300 3020 abi_properties:fireproof
+# Remove the support while frozen and let the scheduled fall resume after restart.
+cmd setblock 3009 306 3004 minecraft:stone
+cmd setblock 3009 307 3004 abi_properties:falling[stage=1]
+await-cmd 5 Test passed && execute if block 3009 307 3004 abi_properties:falling[stage=1]
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 3009 306 3004 minecraft:air
 stop
 start
 botstart tester
@@ -83,5 +90,6 @@ await-cmd 5 Test passed && execute if block 3008 300 3009 minecraft:fire
 await-cmd 5 Test passed && execute if block 3001 300 3009 abi_properties:fireproof
 cmd data get block 3001 300 3009
 await 5 The target block is not a block entity
+await-cmd 20 Test passed && execute if block 3009 300 3004 abi_properties:falling[stage=1] if block 3009 307 3004 minecraft:air
 reject (?i)panicked|trapped|failed to register
 stop

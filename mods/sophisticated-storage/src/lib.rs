@@ -1,9 +1,12 @@
 mod automation;
 mod blocks;
+mod controller;
 mod double_chests;
 mod inventory;
 mod limited;
 mod limited_visual;
+mod links;
+mod names;
 mod packing;
 mod pages;
 mod shulkers;
@@ -64,6 +67,7 @@ impl Mod for SophisticatedStorage {
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
         shulkers::require(content, interaction)?;
         packing::require(interaction)?;
+        moddedmc_api::text_localization::require()?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         moddedmc_api::block_displays::require()?;
         let stacks = stacks::require()?;
@@ -76,6 +80,8 @@ impl Mod for SophisticatedStorage {
         limited::require(content, interaction)?;
         limited_visual::require()?;
         pages::require()?;
+        controller::require(content)?;
+        links::require(interaction)?;
         let _ = API.set(Interfaces {
             content,
             interaction,
@@ -88,10 +94,13 @@ impl Mod for SophisticatedStorage {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(api.content, registry)?;
+        controller::register(api.content, registry)?;
+        links::register(api.content, api.interaction, registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
         packing::register(registry)?;
         tiers::register(registry)?;
         api.interaction.on_block_item_placed(registry, |event| {
+            names::placed(event);
             wood::placed(event);
             double_chests::placed(event);
         })?;
@@ -189,7 +198,7 @@ impl View {
 
 fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(storage) = storage(event.state) else {
-        return BlockUseResult::Pass;
+        return controller::use_block(event);
     };
     if !event.main_hand && !storage.is_limited() {
         return BlockUseResult::Pass;
@@ -269,7 +278,9 @@ fn open_view(world: World<'_>, player: &Player<'_>, view: View, container: &Cont
         controls: &controls,
         context: &view.encode(),
     };
-    let title = page.title(storage.name);
+    let name = names::menu_name(&container.snapshot.nbt);
+    let mut title = page.title(name.as_deref().unwrap_or(storage.name));
+    title.truncate(title.floor_char_boundary(256));
     let load = || page.stacks(&container.inventory()?);
     if storage.is_limited() {
         api.menus.open_capacity(

@@ -1,0 +1,265 @@
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::{LazyLock, Mutex},
+};
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{Block, BlockMaterial, Content, State, World, WorldExtension},
+    entities::{self, EntitiesExtension},
+    interaction::{BlockUseResult, UseBlock},
+    multi_entity_cas,
+    player_transactions::SlotEdit,
+    stacks::ItemStacks,
+};
+
+use crate::{
+    API, automation,
+    double_chests::Container,
+    inventory::{Compound, stack_limit},
+    links, shulkers,
+};
+
+pub(crate) const ID: &str = "sophisticatedstorage:controller";
+const RANGE: u32 = 15;
+const DOUBLE_CLICK_TICKS: i64 = 10;
+const OFF_HAND_SLOT: u32 = 40;
+const DIRECTIONS: [(i32, i32, i32); 6] = [
+    (0, -1, 0),
+    (0, 1, 0),
+    (0, 0, -1),
+    (0, 0, 1),
+    (-1, 0, 0),
+    (1, 0, 0),
+];
+
+type Deposits = HashMap<(usize, Pos, u64), i64>;
+static LAST_DEPOSIT: LazyLock<Mutex<Deposits>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_extension(WorldExtension::GameTime)?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+    multi_entity_cas::require_player().map(|_| ())
+}
+
+pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    const MODEL: &str = "sophisticatedstorage:block/controller";
+    content.add_block(
+        reg,
+        &Block {
+            id: ID,
+            display_name: "Storage Controller",
+            entity: ID,
+            item_model: MODEL,
+            states: &[State {
+                properties: "opaque=true",
+                physical: "minecraft:lodestone",
+                model: MODEL,
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                shape: &[],
+            }],
+        },
+        None,
+    )?;
+    content.set_block_material(
+        reg,
+        ID,
+        &BlockMaterial {
+            template: "minecraft:lodestone",
+            hardness: Some(3.0),
+            map_color: None,
+        },
+    )
+}
+
+pub(crate) fn is_controller(state: u32) -> bool {
+    API.get().and_then(|api| {
+        api.content
+            .state("sophisticatedstorage:controller[opaque=true]")
+    }) == Some(state)
+}
+
+pub(crate) fn relative(center: Pos, direction: usize) -> Pos {
+    let (dx, dy, dz) = DIRECTIONS[direction];
+    Pos {
+        x: center.x + dx,
+        y: center.y + dy,
+        z: center.z + dz,
+    }
+}
+
+pub(crate) fn in_range(origin: Pos, pos: Pos) -> bool {
+    pos.x.abs_diff(origin.x) <= RANGE
+        && pos.y.abs_diff(origin.y) <= RANGE
+        && pos.z.abs_diff(origin.z) <= RANGE
+}
+
+fn neighbors(center: Pos) -> impl Iterator<Item = (Pos, bool)> {
+    (0..DIRECTIONS.len()).map(move |direction| (relative(center, direction), true))
+}
+
+pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
+    // shortcut: adjacent storage has one controller per network until automatic ownership is persisted.
+    let mut seen = HashSet::from([origin]);
+    let mut queue = neighbors(origin).collect::<VecDeque<_>>();
+    queue.extend(links::seeds(world, origin, saved));
+    let mut stores = Vec::new();
+    while let Some((pos, walk)) = queue.pop_front() {
+        if !in_range(origin, pos) || !seen.insert(pos) {
+            continue;
+        }
+        let Some(container) = Container::load(world, pos) else {
+            continue;
+        };
+        let current_link = links::controller_of(&container.snapshot.nbt);
+        if current_link.is_some_and(|root| root != origin) {
+            continue;
+        }
+        let other = if pos != container.position {
+            Some(container.position)
+        } else {
+            container.other.as_ref().map(|(other, _)| *other)
+        };
+        let traverse = walk && current_link.is_none();
+        if traverse {
+            queue.extend(neighbors(pos));
+        }
+        if let Some(other) = other
+            && seen.insert(other)
+            && traverse
+        {
+            queue.extend(neighbors(other));
+        }
+        stores.push(container.position);
+    }
+    stores
+}
+
+pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
+    let result = || {
+        if !is_controller(event.state) {
+            return None;
+        }
+        let player = event.player?;
+        let snapshot = event.world.entity_snapshot(event.position)?;
+        let time = event.world.game_time()?;
+        let double = {
+            let mut last = LAST_DEPOSIT.lock().ok()?;
+            // The recent-use window belongs to the controller, as in the release.
+            last.retain(|(world, _, _), tick| *world != event.world.id() || recent(time, *tick));
+            last.insert(
+                (event.world.id(), event.position, snapshot.incarnation),
+                time,
+            )
+            .is_some()
+        };
+        let hand = if event.main_hand {
+            player.player_selected_slot()?
+        } else {
+            OFF_HAND_SLOT
+        };
+        let network = network(event.world, event.position, &snapshot.nbt);
+        if double {
+            for slot in 0..36 {
+                deposit(event.world, player, slot, &network);
+            }
+        } else if event.with_item {
+            deposit(event.world, player, hand, &network);
+        }
+        Some(BlockUseResult::Success)
+    };
+    result().unwrap_or(BlockUseResult::Pass)
+}
+
+fn recent(now: i64, previous: i64) -> bool {
+    (0..DOUBLE_CLICK_TICKS).contains(&now.saturating_sub(previous))
+}
+
+fn deposit(
+    world: World<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    slot: u32,
+    network: &[Pos],
+) -> Option<()> {
+    let mut stack = player.player_inventory_stack(slot)?;
+    let offered: Compound = fastnbt::from_bytes(&stack).ok()?;
+    let Value::String(item) = offered.get("id")? else {
+        return None;
+    };
+    let stacks = API.get()?.stacks;
+    let tx = multi_entity_cas::require_player().ok()?;
+    for existing_only in [true, false] {
+        for &position in network {
+            while let Some((container, inventory, target, replacement)) =
+                plan(world, position, stacks, item, &stack, existing_only)
+            {
+                let edit = SlotEdit {
+                    slot,
+                    expected: &stack,
+                    replacement: &replacement,
+                };
+                if !automation::persist_inventory(
+                    world,
+                    &container,
+                    inventory,
+                    target,
+                    |inventory| {
+                        container.commit_with(inventory, |participants| {
+                            tx.compare_player(
+                                world,
+                                player,
+                                std::slice::from_ref(&edit),
+                                participants,
+                                None,
+                            )
+                        })
+                    },
+                )? {
+                    return None;
+                }
+                if replacement.is_empty() {
+                    return Some(());
+                }
+                stack = replacement;
+            }
+        }
+    }
+    None
+}
+
+fn plan(
+    world: World<'_>,
+    position: Pos,
+    stacks: ItemStacks,
+    item: &str,
+    stack: &[u8],
+    existing_only: bool,
+) -> Option<(Container, crate::inventory::Inventory, usize, Vec<u8>)> {
+    let container = Container::load(world, position)?;
+    if !shulkers::accepts(container.storage, stack) {
+        return None;
+    }
+    let mut inventory = container.inventory()?;
+    if !inventory.has_item(item) {
+        return None;
+    }
+    let info = stacks.info(stack)?;
+    let limit = stack_limit(container.storage.multiplier, stack, info.max_count);
+    let (target, remaining) = (0..container.slots()).find_map(|target| {
+        inventory
+            .insert_slot(target, stack, limit, existing_only)
+            .map(|remaining| (target, remaining))
+    })?;
+    let replacement = if remaining == 0 {
+        Vec::new()
+    } else {
+        let mut remainder: Compound = fastnbt::from_bytes(stack).ok()?;
+        remainder.insert("count".into(), Value::Int(remaining));
+        fastnbt::to_bytes(&remainder).ok()?
+    };
+    Some((container, inventory, target, replacement))
+}

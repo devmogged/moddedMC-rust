@@ -1,5 +1,6 @@
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS,
     content::{EntitySnapshot, World},
     item_input::{self, Offer, OutputQuery, Take},
 };
@@ -7,8 +8,9 @@ use moddedmc_api::{
 use crate::{
     API, MENU, View,
     blocks::{Family, STORAGE, storage},
+    controller,
     double_chests::Container,
-    inventory::{Inventory, stack_limit},
+    inventory::{Compound, Inventory, stack_limit},
     pages::Page,
     shulkers,
 };
@@ -25,19 +27,23 @@ pub(crate) fn register(
     blocks: &[&str],
 ) -> Result<(), RegistrationError> {
     let input = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    input.register(registry, blocks, receive)?;
+    let mut routed_blocks = blocks.to_vec();
+    routed_blocks.push(controller::ID);
+    input.register(registry, &routed_blocks, receive)?;
     input.register_outputs(
         registry,
         STORAGE
             .iter()
-            .map(|storage| (storage.id, storage.slots as u32)),
+            .map(|storage| (storage.id, storage.slots as u32))
+            .chain([(controller::ID, 1)]),
         extract,
     )?;
-    input.register_output_candidates(registry, blocks, candidates)?;
+    input.register_output_candidates(registry, &routed_blocks, candidates)?;
     let chests: Vec<_> = STORAGE
         .iter()
         .filter(|storage| storage.family == Family::Chest)
         .map(|storage| storage.id)
+        .chain([controller::ID])
         .collect();
     input.register_output_view(registry, &chests, output_page, output_limit)
 }
@@ -48,6 +54,9 @@ fn container(world: World<'_>, pos: Pos, state: u32) -> Option<Container> {
 }
 
 fn receive(offer: Offer<'_>) -> u32 {
+    if controller::is_controller(offer.state) {
+        return controller_insert(offer);
+    }
     let accept = || {
         let api = API.get()?;
         let storage = storage(offer.state)?;
@@ -68,9 +77,13 @@ fn receive(offer: Offer<'_>) -> u32 {
 }
 
 fn extract(take: Take<'_>) -> Option<Vec<u8>> {
-    let container = container(take.world, take.position, take.state)?;
-    let mut inventory = container.inventory()?;
     let slot = usize::try_from(take.slot).ok()?;
+    let (container, slot) = if controller::is_controller(take.state) {
+        controller_slot(take.world, take.position, take.state, slot)?
+    } else {
+        (container(take.world, take.position, take.state)?, slot)
+    };
+    let mut inventory = container.inventory()?;
     let item = inventory.take_one(slot, take.expected)?;
     if take.expected.is_some() && !persist(take.world, &container, inventory, slot)? {
         return None;
@@ -79,6 +92,24 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
+    if controller::is_controller(query.state) {
+        let mut base = 0;
+        for container in controller_containers(query.world, query.position, query.state) {
+            if let Some(inventory) = container.inventory() {
+                for slot in inventory.occupied() {
+                    let relative = base + slot;
+                    if relative < MAX_SPARSE_ITEM_OUTPUT_SLOTS {
+                        emit(relative);
+                    }
+                }
+            }
+            base += container.slots() as u32;
+            if base >= MAX_SPARSE_ITEM_OUTPUT_SLOTS {
+                break;
+            }
+        }
+        return;
+    }
     if let Some(inventory) = container(query.world, query.position, query.state)
         .and_then(|container| container.inventory())
     {
@@ -92,6 +123,9 @@ fn output_page(
     max: u32,
     emit: &mut dyn FnMut(u32, &[u8]),
 ) -> Option<u32> {
+    if controller::is_controller(query.state) {
+        return controller_page(query, start, max, emit);
+    }
     let container = container(query.world, query.position, query.state)?;
     let slots = u32::try_from(container.slots()).ok()?;
     let start = start.min(slots);
@@ -110,10 +144,15 @@ fn output_page(
 }
 
 fn output_limit(query: OutputQuery<'_>, slot: u32) -> u32 {
-    let Some(container) = container(query.world, query.position, query.state) else {
+    let slot = slot as usize;
+    let resolved = if controller::is_controller(query.state) {
+        controller_slot(query.world, query.position, query.state, slot)
+    } else {
+        container(query.world, query.position, query.state).map(|container| (container, slot))
+    };
+    let Some((container, slot)) = resolved else {
         return 0;
     };
-    let slot = slot as usize;
     if slot >= container.slots() {
         return 0;
     }
@@ -124,31 +163,158 @@ fn output_limit(query: OutputQuery<'_>, slot: u32) -> u32 {
         .map_or(64, |info| info.max_count)
 }
 
+fn controller_containers(
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+) -> impl Iterator<Item = Container> {
+    let positions = world
+        .entity_snapshot(pos)
+        .filter(|root| root.state == state)
+        .map_or_else(Vec::new, |root| controller::network(world, pos, &root.nbt));
+    positions
+        .into_iter()
+        .filter_map(move |position| Container::load(world, position))
+}
+
+fn controller_slot(
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+    mut slot: usize,
+) -> Option<(Container, usize)> {
+    for container in controller_containers(world, pos, state) {
+        if slot < container.slots() {
+            return Some((container, slot));
+        }
+        slot -= container.slots();
+    }
+    None
+}
+
+fn controller_page(
+    query: OutputQuery<'_>,
+    start: u32,
+    max: u32,
+    emit: &mut dyn FnMut(u32, &[u8]),
+) -> Option<u32> {
+    let mut base = 0;
+    let end = start.saturating_add(max).min(MAX_SPARSE_ITEM_OUTPUT_SLOTS);
+    for container in controller_containers(query.world, query.position, query.state) {
+        let upper = base + container.slots() as u32;
+        let from = start.max(base);
+        let to = end.min(upper);
+        if from < to {
+            for (slot, stack) in (from..to).zip(
+                container
+                    .inventory()?
+                    .page_stacks((from - base) as usize..(to - base) as usize)?,
+            ) {
+                if let Some(stack) = stack {
+                    emit(slot, &stack);
+                }
+            }
+        }
+        base = upper;
+        if base >= MAX_SPARSE_ITEM_OUTPUT_SLOTS {
+            break;
+        }
+    }
+    Some(base.min(MAX_SPARSE_ITEM_OUTPUT_SLOTS))
+}
+
+fn controller_insert(offer: Offer<'_>) -> u32 {
+    let insert = || {
+        let stack: Compound = fastnbt::from_bytes(offer.stack).ok()?;
+        let fastnbt::Value::String(id) = stack.get("id")? else {
+            return None;
+        };
+        let info = API.get()?.stacks.info(offer.stack)?;
+        if info.count != 1 {
+            return None;
+        }
+        let mut best: Option<(u8, Container, Inventory, usize)> = None;
+        for container in controller_containers(offer.world, offer.position, offer.state) {
+            if !shulkers::accepts(container.storage, offer.stack) {
+                continue;
+            }
+            let Some(mut inventory) = container.inventory() else {
+                continue;
+            };
+            let priority = if inventory.has_stack(offer.stack) {
+                0
+            } else if inventory.has_item(id) {
+                1
+            } else {
+                2
+            };
+            if best
+                .as_ref()
+                .is_some_and(|(chosen, ..)| priority >= *chosen)
+            {
+                continue;
+            }
+            let limit = stack_limit(container.storage.multiplier, offer.stack, info.max_count);
+            let Some(slot) = inventory.insert(offer.stack, limit) else {
+                continue;
+            };
+            if offer.simulate {
+                return Some(());
+            }
+            best = Some((priority, container, inventory, slot));
+            if priority == 0 {
+                break;
+            }
+        }
+        let (_, container, inventory, slot) = best?;
+        persist(offer.world, &container, inventory, slot)?.then_some(())
+    };
+    u32::from(insert().is_some())
+}
+
 fn persist(
     world: World<'_>,
     container: &Container,
     inventory: Inventory,
     slot: usize,
 ) -> Option<bool> {
-    let pos = container.position;
-    let snapshot = &container.snapshot;
-    if container.storage.is_limited() {
-        return persist_with(world, pos, snapshot, inventory, slot, |saved| {
-            world.compare_entity(pos, snapshot, saved)
-        });
-    }
+    persist_inventory(world, container, inventory, slot, |inventory| {
+        container.commit(world, inventory)
+    })
+}
 
+pub(crate) fn persist_inventory(
+    world: World<'_>,
+    container: &Container,
+    inventory: Inventory,
+    slot: usize,
+    commit: impl FnOnce(Inventory) -> bool,
+) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
     let page = Page::containing(container.slots(), slot)?;
     let view = container.view(page.index);
     let stacks = page.stacks(&inventory)?;
-    let ok = api
-        .menus
-        .mutate(world, menu, view.menu_id(), &page.access(), &stacks, || {
-            container.commit(world, inventory)
-        });
+    let access = page.access();
+    let persist = || commit(inventory);
+    let ok = if container.storage.is_limited() {
+        api.menus.mutate_wide(
+            world,
+            menu,
+            view.menu_id(),
+            &access,
+            &stacks,
+            &page.limits(container.storage.multiplier),
+            persist,
+        )
+    } else {
+        api.menus
+            .mutate(world, menu, view.menu_id(), &access, &stacks, persist)
+    };
     if ok {
         container.update_comparators(world);
+        if container.storage.is_limited() {
+            crate::limited_visual::changed(world, container.position);
+        }
     }
     Some(ok)
 }

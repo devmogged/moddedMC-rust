@@ -369,6 +369,7 @@ impl Mod for Create {
         addon_kinetics::publish(registry)?;
         addon_mounted_energy::publish(registry)?;
         trains::schedule_conditions::publish(registry)?;
+        trains::track_service::publish(registry)?;
         addon_contraption::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;

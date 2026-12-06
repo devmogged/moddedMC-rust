@@ -101,6 +101,70 @@
       "source": "https://github.com/devmogged/moddedMC-rust/issues/1405#issuecomment-7418232283",
       "columns": ["Run", "Median sprint MSPT", "Window 1 mean MSPT", "Window 2 mean MSPT", "Window 1 p95 MSPT", "Window 2 p95 MSPT"],
       "rows": [["After", 2.85, 4.188, 3.869, 6.429, 5.764]]
+    },
+    {
+      "id": "waystones-corpse-compasses",
+      "title": "Waystones, Corpse and Compass gameplay",
+      "date": "2026-12-06",
+      "commit": "",
+      "setup": "Windows, seed 42, one Survival client, view and simulation distance 6, 240 live client ticks after the operations. Both sides placed and opened Waystones, opened both Compass catalogs, then died and recovered the Corpse inventory.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/34#issuecomment-7452817844",
+      "columns": [
+        "Server",
+        "Mean MSPT",
+        "p50 MSPT",
+        "p95 MSPT",
+        "p99 MSPT"
+      ],
+      "rows": [
+        [
+          "NeoForge 26.3",
+          3.9,
+          3.5,
+          4.8,
+          36.2
+        ],
+        [
+          "Rust pack",
+          20.06,
+          15.32,
+          65.16,
+          120.43
+        ]
+      ],
+      "baseline": "The last 100 live server ticks. A Rust phase probe measured 38.9 mean MSPT before mod use, then 12.74 after Waystones, 8.15 after both Compass menus and 8.39 after Corpse recovery."
+    },
+    {
+      "id": "waystones-corpse-compasses",
+      "title": "Waystones, Corpse and Compass gameplay",
+      "date": "2026-12-06",
+      "commit": "",
+      "setup": "Windows, seed 42, one Survival client, view and simulation distance 6, 500 warm-up ticks and 240 live client ticks after the operations. Both sides placed and opened Waystones, opened both Compass catalogs, then died and recovered the Corpse inventory.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/34#issuecomment-7452817844",
+      "columns": [
+        "Server",
+        "Mean MSPT",
+        "p50 MSPT",
+        "p95 MSPT",
+        "p99 MSPT"
+      ],
+      "rows": [
+        [
+          "NeoForge 26.3",
+          1.3,
+          1.2,
+          2.1,
+          2.5
+        ],
+        [
+          "Rust pack",
+          27.16,
+          20.65,
+          80.8,
+          84.38
+        ]
+      ],
+      "baseline": "The last 100 live server ticks. A Rust phase probe measured 38.9 mean MSPT before mod use, then 12.74 after Waystones, 8.15 after both Compass menus and 8.39 after Corpse recovery."
     }
   ]
 }
