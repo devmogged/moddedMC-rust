@@ -416,17 +416,13 @@ ticks. The spell windup currently produces its cues but does not
 simulate an unavoidable hit. A typed projectile API and the original
 30-tick shield disable are required for full encounter parity.
 
-### Thirteen original spawn eggs through ordinary block interactions
+### Spawn eggs
 
-The pinned 2.2.4 registered chorusling, ambusher, spike_bug, bomber,
-wandering_eye, warped_fungussus, fractured, flameborn_warrior,
-fractured_apostle, dune_sentinel, haunted_guard, haunted_knight and
-flameborn_guard spawn eggs. All thirteen original IDs
-now resolve through
-`src/eggs.rs` to their registered native creatures, with the exact original
-`spike_bug_spawn_egg` spelling despite the entity being `spiky_bug`. Spike Bug
-is the only Epic egg; the others have ordinary rarity. Each uses a vanilla egg
-carrier visible to stock Java clients, with original custom model paths.
+All 32 spawn egg items from 2.2.4 are registered. Thirteen eggs summon their
+native creatures. The other 19 retain their item IDs, stack count and model
+paths for saves and inventories while their creatures are being ported. Those
+eggs use a non-spawning carrier. Spike Bug is the only Epic egg and uses the
+release's `spike_bug_spawn_egg` ID.
 
 Right-clicking a block spawns the native, persistent mob in a loaded collision-
 free column. Chorusling reserves three empty block positions and Ambusher two;
@@ -435,8 +431,8 @@ consumes one egg; creative use does not. All spawned mobs carry their native ID
 and state through restarts. The dedicated
 `legendary-monsters-spawn-eggs.txt` scenario exercises blocked placement,
 consumption, creative use, Epic rarity, the original four wild species, and restart
-recovery. It awaits the shared runtime gate. Other unported creature eggs
-remain unregistered until their native mob types exist.
+recovery. `legendary-monsters-spawn-egg-catalog.txt` checks that the registered
+items and a spawned Dune Sentinel persist across restart.
 
 ### Ruined Pyramid Dune Sentinel encounter
 
