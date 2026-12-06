@@ -12,7 +12,9 @@ use std::{
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::World,
-    entities::{ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW},
+    entities::{
+        ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
+    },
     mob_ai::{Goal, MobAi, goal_control, goal_phase},
     tick_count,
 };
@@ -423,7 +425,11 @@ fn near(a: [f64; 3], b: [f64; 3], radius: f64) -> bool {
     distance_squared(a, b) <= radius * radius
 }
 
-fn mounted_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+fn with_cavalry_mount<T>(
+    world: World<'_>,
+    mob: Entity<'_>,
+    use_mount: impl FnOnce(Entity<'_>) -> Option<T>,
+) -> Option<T> {
     ENTITIES
         .get()?
         .with_entity(world, mob.vehicle()?, |mount| {
@@ -435,8 +441,32 @@ fn mounted_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
             {
                 return None;
             }
-            mount.view().map(|view| view.position)
+            use_mount(mount)
         })?
+}
+
+fn mounted_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    with_cavalry_mount(world, mob, |mount| mount.view().map(|view| view.position))
+}
+
+fn cavalry_momentum(world: World<'_>, rider: Entity<'_>) {
+    let Some(impulse) = rider.view().map(|view| view.motion) else {
+        return;
+    };
+    if impulse == [0.; 3] || !impulse.iter().all(|axis| axis.is_finite()) {
+        return;
+    }
+    // HorsemanEntity.aiStep and NomadEntity.aiStep carry twice the rider's
+    // movement into the horse, in addition to the mount's own navigation.
+    let _ = with_cavalry_mount(world, rider, |mount| {
+        let motion = mount.view()?.motion;
+        let combined = std::array::from_fn(|axis| motion[axis] + impulse[axis] * 2.);
+        Some(mount.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: combined,
+            ..Default::default()
+        }))
+    });
 }
 
 fn navigation_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
@@ -2690,6 +2720,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if key == GUARD_TARGET && phase == goal_phase::TICK {
         tick_dismount(mob, &state);
+        if matches!(state.class, Class::Horseman | Class::Nomad) && mob.vehicle().is_some() {
+            cavalry_momentum(world, mob);
+        }
         crate::chunk_loading::refresh(world, mob, state.class, tick_count());
         if mob.flags() & ENTITY_ALIVE != 0
             && tick_count()
