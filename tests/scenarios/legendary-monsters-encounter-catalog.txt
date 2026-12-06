@@ -1,0 +1,83 @@
+# Craft and keep the Eye of Air, then place and recover the Skeletosaurus Egg.
+mods target\mods\legendary-monsters.mmc
+start
+expect registered content block legendary_monsters:skeletosaurus_egg \(3 states\)
+botstart hunter
+wait 3
+expect \[bot\] joined as hunter
+cmd tp hunter 1025.5 105 1025.5
+cmd forceload add 1025 1025
+wait 3
+cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
+cmd fill 1022 105 1022 1030 110 1030 minecraft:air
+cmd gamemode survival hunter
+cmd setblock 1026 105 1025 minecraft:crafting_table
+cmd item replace entity hunter hotbar.0 with minecraft:feather 4
+cmd item replace entity hunter hotbar.1 with minecraft:ender_pearl
+wait 1
+bot use 1026 105 1025 up
+wait 1
+bot inventory-click 37 left
+bot inventory-click 2 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 8 right
+bot inventory-click 38 left
+bot inventory-click 5 left
+wait 0.5
+bot inventory-click 0 left
+bot inventory-click 39 left
+bot inventory-close
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:eye_of_air 0
+await-cmd 5 ^No items were found on player hunter$ && clear hunter minecraft:feather 0
+await-cmd 5 ^No items were found on player hunter$ && clear hunter minecraft:ender_pearl 0
+cmd item replace entity hunter hotbar.0 with minecraft:basalt 6
+cmd item replace entity hunter hotbar.1 with legendary_monsters:dinosaur_bone 2
+cmd item replace entity hunter hotbar.3 with minecraft:bone_block
+wait 1
+bot use 1026 105 1025 up
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 9 right
+bot inventory-click 38 left
+bot inventory-click 2 right
+bot inventory-click 8 right
+bot inventory-click 40 left
+bot inventory-click 5 left
+wait 0.5
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:skeletosaurus_egg 0
+bot hotbar 0
+bot use 1025 104 1027 up
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1027 legendary_monsters:skeletosaurus_egg[hatch=0]
+await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:skeletosaurus_egg 0
+bot quit
+stop
+start
+botstart hunter
+wait 3
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:eye_of_air 0
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1027 legendary_monsters:skeletosaurus_egg[hatch=0]
+bot look 0 0
+bot dig start 1025 105 1027 north
+wait 5
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1027 minecraft:air
+cmd tp hunter 1025.5 105 1027.5
+await-cmd 8 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:skeletosaurus_egg 0
+bot quit
+stop
+start
+botstart hunter
+wait 3
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:eye_of_air 0
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:skeletosaurus_egg 0
+bot quit
+stop
