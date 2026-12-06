@@ -1133,8 +1133,6 @@ fn actor_event(event: Event<'_>) -> bool {
                 };
                 let swept = sweep(motion, &vessels);
                 let mut allowed = swept.unwrap_or([0.; 3]);
-                let blocked =
-                    (allowed[0] - motion[0]).abs() > 1e-5 || (allowed[2] - motion[2]).abs() > 1e-5;
                 // Test propulsion separately from the external ram impulse,
                 // which can either mask or cause a clipped translation.
                 let drive_swept = if leashed || ship.speed == 0. {
@@ -1153,10 +1151,19 @@ fn actor_event(event: Event<'_>) -> bool {
                 } else {
                     0.
                 };
-                let after_entry = [at[0], at[1] + entry, at[2]];
-                allowed[1] = entry
-                    + placement::vertical(event.world, actor.entity, &ship, after_entry, motion[1])
-                        .unwrap_or(0.);
+                let [x, y, z] = view.position;
+                allowed[1] = motion[1];
+                allowed = placement::carrier_motion(
+                    event.world,
+                    actor.entity,
+                    &ship,
+                    [x, y + entry, z],
+                    allowed,
+                )
+                .unwrap_or([0.; 3]);
+                allowed[1] += entry;
+                let blocked =
+                    (allowed[0] - motion[0]).abs() > 1e-5 || (allowed[2] - motion[2]).abs() > 1e-5;
                 motion[1] += entry;
                 if swept.is_some() || (!leashed && ship.yaw != view.yaw) {
                     actor.entity.change(&EntityChange {

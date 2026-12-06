@@ -435,28 +435,42 @@ pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Opt
     Some(inspection.water_volume > 0.)
 }
 
-/// The release clips horizontal part movement and leaves Y to the native carrier.
-pub(crate) fn vertical(
+/// After multipart horizontal clipping, the released boat runs its ordinary
+/// carrier collision. This stage resolves Y before the horizontal axes.
+pub(crate) fn carrier_motion(
     world: World<'_>,
     entity: Entity<'_>,
     ship: &Ship,
     p: [f64; 3],
-    delta: f64,
-) -> Option<f64> {
-    if delta == 0. {
-        return Some(0.);
+    motion: [f64; 3],
+) -> Option<[f64; 3]> {
+    if motion == [0.; 3] {
+        return Some(motion);
     }
-    let body = immersion_bounds(ship.physical_carrier_width(), p, 0., HEIGHT);
+    let mut body = immersion_bounds(ship.physical_carrier_width(), p, 0., HEIGHT);
     let mut envelope = body;
-    envelope.min[1] += delta.min(0.);
-    envelope.max[1] += delta.max(0.);
+    for (axis, delta) in motion.into_iter().enumerate() {
+        envelope.min[axis] += delta.min(0.);
+        envelope.max[axis] += delta.max(0.);
+    }
     let terrain = API
         .get()?
         .movement_shapes
         .blocks(world, entity, envelope, ignored(ship))?;
-    Some(terrain.into_iter().fold(delta, |allowed, shape| {
-        clamp_against(body, shape, 1, allowed)
-    }))
+    let axes = if motion[0].abs() >= motion[2].abs() {
+        [1, 0, 2]
+    } else {
+        [1, 2, 0]
+    };
+    let mut allowed = motion;
+    for axis in axes {
+        allowed[axis] = terrain.iter().fold(allowed[axis], |delta, &shape| {
+            clamp_against(body, shape, axis, delta)
+        });
+        body.min[axis] += allowed[axis];
+        body.max[axis] += allowed[axis];
+    }
+    Some(allowed)
 }
 
 #[cfg(test)]

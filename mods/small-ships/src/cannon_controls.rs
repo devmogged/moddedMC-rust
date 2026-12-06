@@ -1,6 +1,6 @@
 //! Companion cannon controls and transactional broadside ignition.
 use crate::{
-    CANNON_DATA, Interfaces, LIVE, SHIP_ACTION_LOCK,
+    API, CANNON_DATA, Interfaces, LIVE, SHIP_ACTION_LOCK,
     ammo::{self, Aim, Ammo, AmmoSource, AmmoStock, CannonData, Charge},
     cargo, current_seats, dockyard, seats, ship, supplies,
 };
@@ -91,8 +91,9 @@ pub(crate) fn offer_aim(
     let mask = seats::gun_mask(guns);
     for &id in passengers {
         if driver == Some(id)
-            || actor
-                .passenger_seat(id)
+            || api
+                .actors
+                .passenger_seat(actor, id)
                 .and_then(|seat| seats::by_id(kind, seat))
                 .and_then(|seat| seat.gunner_slot(mask))
                 .is_some()

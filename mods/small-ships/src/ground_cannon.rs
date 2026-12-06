@@ -551,7 +551,7 @@ pub(crate) fn enter_barrel(api: &Interfaces, world: World<'_>, rider: Entity<'_>
                 .and_then(Cannon::read)
                 .is_some_and(|cannon| cannon.health > 0. && cannon.charge.is_none())
         {
-            actor.switch_seat(rider.id(), 1);
+            api.actors.switch_seat(actor, rider.id(), 1);
         }
     });
 }
