@@ -638,6 +638,19 @@ Additions SHA-256
 No new states or gameplay code needed. The original recipes already matched
 Create's current mechanical crafting runtime.
 
+The candidate real-client fixture
+`tests/client/createaddition-mechanical-crafting.txt` follows the exact
+four native grids, with 41 actual survival insertions, per-slot ID and
+inventory-debit assertions, two restarts, fixed-camera grid/merging
+captures, and exact output count and localized name in each actual
+barrel menu. Its v2 launch reached client graphics initialization but
+exceeded the extended 600-second readiness deadline (BLOCKED at start,
+692 NOT_RUN); no gameplay or visual verdict. Retained #2044 artifacts;
+report and logs `cache/ca-render-final/evidence/mechanical-crafting-client-v2/`,
+run `60a033250a5b9a1581f49fcce4f4dd75/run-000001a24658c61e-aebda5824ac94df0a044c5e1e2d67193`.
+Retry after client startup contention clears; do not infer a pass from
+the earlier headless regression.
+
 Vanilla cake filling: restored the exact release recipe and mapped the
 common milk tag to Create's internal minecraft:milk fluid identity.
 The full-package survival scenario `ws4-createaddition-cake-filling.txt`
@@ -2483,3 +2496,69 @@ Native v3 repeated the pass with retained log
 `run/additions-bioethanol-dfa2d069-v3/scenario.log`.
 This resolves the stale ABI test-artifact failure, not the 410/400 cap or
 shared native-fluid slope rendering limitation (#1907).
+Servo wrench orientation has a tracked 297-step client scenario covering six axial placements, four rolls per face, off-axis wrench rotations, and restart persistence. The 26.3 client run passed 297/297 assertions with no render errors. I inspected all six terrain-ready captures in `cache/ca-render-final/evidence/servo-wrench-v1/`. The run used cached pack and mod artifacts built on Dec 5; their SHA-256 values are recorded in the report. The test source was promoted unchanged from `cache/ca-render-final/createaddition-servo-wrench-client-v1.txt` to `tests/client/createaddition-servo-wrench.txt`.
+Fresh native food/fuel regressions on 2026-12-06 used Create SHA-256
+`15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A`,
+Additions `A236D26A3C13A061F6393691C5165C008BB233D811B4A9B9EE7841D08680D593`,
+and server pack `FC2893A18C4B8FEE23FB75DB9A4E662AF7AB333773C7838ADF8A333680C71CD0`
+(all built Dec 5). `ws4-createaddition-cakes.txt` passed fresh/restart:
+chocolate and honey bite states, hungry-only eating, 3 food/1.8 saturation,
+cake-slice statistics, comparator outputs, candle conversion, support removal,
+and the configured biomass block fuel value survived restart.
+`ws4-createaddition-biomass-fuel.txt` passed fresh/restart: the pellet gave a
+furnace 6400 burn ticks and a smoker 3200; each produced three expected outputs
+and consumed its pellet, all persisting across restart. Logs:
+`run/w1-cakes-refresh-20261206/scenario.log` and
+`run/w1-biomass-fuel-refresh-20261206/scenario.log` (ports 25840 and 25842).
+These runs validate the retained Dec 5 package set, not newly built binaries.
+The 57,600-tick fuel still serializes to `lit_total_time=-7936s` and the client
+flame indicator is tracked separately by #1779; no duration reduction or UI fix
+is included here.
+
+The fresh/restart barbed-wire movement scenario also passed on the same retained
+Dec 5 package set. A falling item remained near the wire while a control item
+fell clear; a pig that struck the wire lost two health points. The persisted
+wire and both movement probes passed again after restart. Log:
+`run/w1-barbed-movement-refresh-20261206/scenario.log` (port 25844).
+
+Release loot verification: `ws4-createaddition-release-loot.txt` now expects
+`Unknown item 'createaddition:liquid_blaze_burner'` when checking the burner’s
+itemless registration. The block correctly drops one Create blaze burner and
+one Additions straw; cakes still produce zero items. The corrected complete
+loot scenario passed through save/restart and all post-restart item checks on
+the retained Dec 5 artifacts above. Log
+`run/w1-release-loot-refresh-20261206-fixed/scenario.log` (port 25848),
+SHA-256 `2BB976EC78C3AFE85C81DFDCC1C099CE658AB16AC3BD2A78FCB56750F8D1E570`.
+The prior failed run used the same pack and exposed only the mistaken expected
+command response; it is retained at
+`run/w1-release-loot-refresh-20261206/scenario.log`.
+
+Release model parity: real-client resource reloads exposed missing biomass pellet
+block assets. Restored `models/block/biomass_pellet_block/{block,item}.json`,
+`models/item/biomass_pellet_block.json`, and the exact top/side/bottom textures
+from the pinned Create Crafts & Additions 1.7.2 release jar. The models parse as
+JSON and the Additions crate compiled and packaged successfully; artifact
+`target/mods/createaddition.mmc`, SHA-256 `5A10A601DF55F43C168A95A84D591FC803FA1229679B0CCDAADDCDCF1240A15C`.
+The first mechanical crafting client run reached and passed the first restart,
+then timed out on the next camera command after reconnect (line 510, 30000 ms
+default); that command now allows 60000 ms. The follow-up full client
+run was blocked before start because the machine-wide graphical slot was occupied.
+Await a free client slot, then rerun `tests/client/createaddition-mechanical-crafting.txt`
+against the rebuilt Additions package and inspect its screenshots and render-error
+assertion before marking client acceptance.
+Current-base follow-up: the mechanical-crafting branch is rebased on
+`origin/main` `53c2119a8` and pushed as PR #2084 head `65cf1096d`.
+`git diff --check origin/main...HEAD` passed and the worktree is clean.
+`cargo test -p createaddition` ran through the repository build gate and passed
+the crate's 111 tests; Cargo also ran tests for selected workspace dependencies.
+The generic `scripts/check.ps1 -Changed` classifier treats `tests/client/` as
+unclassified and falls back to all packages, so that broad run was stopped and
+not counted as validation. Fresh PR CI has lint and agent-budget checks passed;
+other checks remain queued. A full client rerun is still pending because the
+machine-wide client slot is occupied by unrelated survival and Waystones/CORPSE
+scenarios. The exact rebuilt package and server must be used for the rerun; the
+retained package hash above does not represent the rebased current-base branch.
+
+For the mechanical crafting client scenario, supply the original 1.7.2 JAR
+through `MODDEDMC_ASSET_JARS` alongside the Create release. The biomass
+pellet block uses its original models and textures from that local JAR.
