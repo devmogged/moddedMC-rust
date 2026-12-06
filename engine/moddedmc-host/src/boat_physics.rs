@@ -11,7 +11,7 @@ pub static BOAT_PHYSICS: BoatPhysicsV1 = BoatPhysicsV1 {
 };
 
 const EPSILON: f64 = 0.001;
-const AIR_DRAG: f64 = 0.9_f32 as f64;
+const AIR_DRAG: f64 = 0.9f32 as f64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Medium {
@@ -32,7 +32,7 @@ impl Medium {
             Self::Air => (AIR_DRAG, -0.04, 0.),
             Self::Ground(friction) => (f64::from(friction), -0.04, 0.),
             Self::Surface(depth) => (AIR_DRAG, -0.04, depth / height),
-            Self::Source => (f64::from(0.45_f32), -0.04, f64::from(0.01_f32)),
+            Self::Source => (f64::from(0.45f32), -0.04, f64::from(0.01f32)),
             Self::Flowing => (AIR_DRAG, -0.0007, 0.),
         };
         let vertical = velocity[1] + gravity;

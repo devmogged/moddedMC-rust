@@ -2412,6 +2412,7 @@ unsafe extern "C" fn debit_staged_actor_spawn(
         }],
         || Some(vec![output]),
         Some(hands),
+        None,
     )
     .is_none()
     {
@@ -2548,7 +2549,13 @@ fn player_spawn_transfer(
 ) -> Transfer {
     Transfer {
         id: Uuid::new_v4(),
-        edits,
+        edits: std::iter::once(TransferEdit {
+            target: Target::Player(player),
+            before: Some(before),
+            after: Some(after),
+        })
+        .chain(outputs)
+        .collect(),
     }
 }
 
