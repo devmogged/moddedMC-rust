@@ -443,6 +443,7 @@ impl Managed {
         )) else {
             return false;
         };
+        let api = api.cast::<abi::InventoryMenuV1ManagedView>();
         // SAFETY: the size-checked callback borrows the current world.
         unsafe { ((&raw const (*api).managed_view_open).read())(world.raw(), kind.0, inventory) }
     }
