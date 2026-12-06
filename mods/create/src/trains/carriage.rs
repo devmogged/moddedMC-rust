@@ -54,6 +54,10 @@ pub(super) struct Carriage {
     pub(super) wheels: Vec<[TravellingPoint; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     frame: Option<CarriageFrame>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    assembly_direction: Option<u8>,
+    #[serde(default)]
+    flywheel_angle: f32,
     #[serde(skip)]
     previous_dock_frame: Option<crate::collider::Frame>,
 }
@@ -179,6 +183,8 @@ impl Train {
                 blocks,
                 wheels: wheel_points[index..next].to_vec(),
                 frame: None,
+                assembly_direction: Some(direction),
+                flywheel_angle: 0.0,
                 previous_dock_frame: None,
             });
             index = next;
@@ -237,6 +243,7 @@ impl Train {
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
             carriage.wheels.clone_from(&moved.wheels);
             carriage.frame = moved.frame;
+            carriage.flywheel_angle = moved.flywheel_angle;
         }
     }
 
@@ -409,6 +416,9 @@ impl Train {
         for (carriage, (wheels, frame)) in self.carriages.iter_mut().zip(frames) {
             carriage.wheels = wheels;
             carriage.frame = Some(frame);
+            carriage.flywheel_angle = carriage.assembly_direction.map_or(0.0, |direction| {
+                flywheel_angle(carriage.flywheel_angle, direction, travelled)
+            });
         }
         self.stopped_at = None;
         Some(travelled)
@@ -641,6 +651,10 @@ impl CarriageDisplays {
 
     pub(super) fn show(&mut self, world: World<'_>, carriage: &Carriage) {
         let (frame, translation) = carriage.transform();
+        if let Some(direction) = carriage.assembly_direction {
+            self.blocks
+                .set_carriage_flywheel_angle(face_axis(direction), carriage.flywheel_angle);
+        }
         self.blocks
             .show_moving(world, &carriage.blocks, frame, translation);
         let bogeys = self.bogeys.get_or_insert_with(|| {
@@ -689,4 +703,14 @@ impl CarriageDisplays {
             }
         }
     }
+}
+
+fn flywheel_angle(angle: f32, direction: u8, distance: f64) -> f32 {
+    const WHEEL_RADIUS: f64 = 23.0 / 16.0;
+    let sign = if matches!(direction, 3 | 4) {
+        -1.0
+    } else {
+        1.0
+    };
+    (f64::from(angle) + sign * (distance / WHEEL_RADIUS).to_degrees()).rem_euclid(360.0) as f32
 }

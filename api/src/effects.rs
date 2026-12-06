@@ -195,6 +195,51 @@ impl Effects {
         Ok(())
     }
 
+    pub fn require_food_effects(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, set_food_exhaustion))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.food_effects",
+                version: 1,
+            })
+    }
+
+    /// Allow players with this effect to use ordinary food at full hunger.
+    /// The effect must have been registered in the same registration.
+    pub fn enable_full_hunger_food_use(
+        self,
+        registry: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, enable_full_hunger_food_use))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the prefix checks the field and the registration and ID are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).enable_full_hunger_food_use).read())(registry.reg, s(id))
+        })
+    }
+
+    /// Read the natural regeneration gamerule in a player's world.
+    pub fn natural_regeneration(self, player: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, natural_regeneration))?;
+        // SAFETY: the prefix checks the field and the entity is borrowed for the call.
+        Some(unsafe { ((&raw const (*api).natural_regeneration).read())(player.raw()) })
+    }
+
+    /// Set a player's exhaustion without creating an exhaustion event.
+    pub fn set_food_exhaustion(self, player: Entity<'_>, exhaustion: f32) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, set_food_exhaustion)) else {
+            return false;
+        };
+        // SAFETY: the prefix checks the field and the entity is borrowed for the call.
+        unsafe { ((&raw const (*api).set_food_exhaustion).read())(player.raw(), exhaustion) }
+    }
+
     /// Query either a vanilla or registered custom active effect.
     pub fn effect_instance(self, entity: Entity<'_>, id: &str) -> Option<EffectInstance> {
         let api = self.0.upto(offset_of!(abi::EffectsV1, effect_instance))?;

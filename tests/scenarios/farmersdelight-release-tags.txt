@@ -1,0 +1,37 @@
+# The release's aggregate, compatibility and mining tags resolve in a Survival world.
+# -Seed 1795489417605656088
+mods target\mods\farmersdelight.mmc
+start
+expect loaded farmersdelight
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 105 1026.5
+await-cmd 30 Test passed && execute if loaded 1024 99 1024 if loaded 1028 109 1028
+cmd fill 1024 100 1024 1028 109 1028 minecraft:air
+cmd fill 1024 99 1024 1028 99 1028 minecraft:stone
+cmd tp tester 1026.5 100 1026.5
+cmd setblock 1025 100 1025 farmersdelight:carrot_crate
+cmd setblock 1026 100 1025 farmersdelight:oak_cabinet
+cmd setblock 1027 100 1025 farmersdelight:straw_bale
+await-cmd 10 Test passed && execute if block 1025 100 1025 #c:storage_blocks if block 1026 100 1025 #farmersdelight:cabinets if block 1027 100 1025 #minecraft:mineable/hoe
+cmd item replace entity tester hotbar.0 with farmersdelight:chicken_soup 2
+await-cmd 8 Found 2 matching item && clear tester #c:foods/soup 0
+cmd item replace entity tester hotbar.1 with farmersdelight:skillet
+await-cmd 8 Found 1 matching item && clear tester #minecraft:enchantable/fire_aspect 0
+cmd item replace entity tester hotbar.2 with farmersdelight:rice 3
+await-cmd 8 Found 3 matching item && clear tester #c:crops 0
+bot quit
+stop
+start
+expect loaded farmersdelight
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 Test passed && execute if block 1025 100 1025 #c:storage_blocks if block 1026 100 1025 #farmersdelight:cabinets if block 1027 100 1025 #minecraft:mineable/hoe
+await-cmd 8 Found 2 matching item && clear tester #c:foods/soup 0
+await-cmd 8 Found 1 matching item && clear tester #minecraft:enchantable/fire_aspect 0
+await-cmd 8 Found 3 matching item && clear tester #c:crops 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

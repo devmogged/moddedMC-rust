@@ -182,6 +182,7 @@ impl BlockMovementChecks {
         if chassis::is_chassis(&entry.name)
             || crate::addon_mounted_energy::registered(&entry.name)
             || crate::addon_contraption::registered(&entry.name)
+            || crate::flywheel::moving_model(&entry.name).is_some()
             || crate::addon_mounted_energy::interface(&entry.name)
             || crate::portable_interface::is_interface(&entry.name)
             || entry.name == crate::contraption_controls::ID
@@ -1620,6 +1621,7 @@ pub struct ContraptionDisplays {
     clickable: HashSet<usize>,
     frame: Option<Frame>,
     shaped: Option<HashMap<usize, ShapedBlockDisplay>>,
+    carriage_flywheel: Option<(u8, f32)>,
     belts: Option<Vec<(Chain, BeltInventory)>>,
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
     brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
@@ -1729,6 +1731,7 @@ struct ShapedBlockDisplay {
     model: String,
     item: Vec<u8>,
     rotation: [f32; 4],
+    flywheel_axis: Option<u8>,
     display: ModelDisplay,
 }
 
@@ -1736,6 +1739,24 @@ impl ShapedBlockDisplay {
     fn new(entry: &PaletteEntry) -> Option<Self> {
         if entry.is_mounted_chest() {
             return Self::chest(entry);
+        }
+        if let Some(model) = crate::flywheel::moving_model(&entry.name) {
+            let axis = crate::AXES
+                .iter()
+                .position(|&axis| entry.properties.get("axis").is_some_and(|v| v == axis))?
+                as u8;
+            return Some(Self {
+                model: model.to_owned(),
+                item: fastnbt::to_bytes(&fastnbt::nbt!({
+                    "id": "minecraft:paper",
+                    "count": 1i32,
+                    "components": {"minecraft:item_model": model},
+                }))
+                .ok()?,
+                rotation: crate::relay_orientation(axis),
+                flywheel_axis: Some(axis),
+                display: ModelDisplay::default(),
+            });
         }
         let path = entry.name.strip_prefix("create:")?;
         if decor::is_display_pane(path) || decor::uses_bar_display(path) {
@@ -1760,6 +1781,7 @@ impl ShapedBlockDisplay {
                 model,
                 item: fastnbt::to_bytes(&stack).ok()?,
                 rotation: [0.0, 0.0, 0.0, 1.0],
+                flywheel_axis: None,
                 display: ModelDisplay::default(),
             });
         }
@@ -1784,6 +1806,7 @@ impl ShapedBlockDisplay {
             model,
             item: fastnbt::to_bytes(&stack).ok()?,
             rotation: [0.0, 0.0, 0.0, 1.0],
+            flywheel_axis: None,
             display: ModelDisplay::default(),
         })
     }
@@ -1809,12 +1832,17 @@ impl ShapedBlockDisplay {
             model,
             item,
             rotation: [0.0, sin, 0.0, cos],
+            flywheel_axis: None,
             display: ModelDisplay::default(),
         })
     }
 }
 
 impl ContraptionDisplays {
+    pub(crate) fn set_carriage_flywheel_angle(&mut self, axis: u8, angle: f32) {
+        self.carriage_flywheel = Some((axis, angle));
+    }
+
     pub(crate) fn has_doors(&mut self, blocks: &Blocks) -> bool {
         !self
             .door_panels
@@ -2320,9 +2348,18 @@ impl ContraptionDisplays {
         self.clickable.retain(|&index| index < self.blocks.len());
         for (i, (block, id)) in blocks.block_list.iter().zip(&mut self.blocks).enumerate() {
             if let Some(part) = shaped.get_mut(&i) {
+                let mut rotation = part.rotation;
+                if let (Some(axis), Some((assembly, angle))) =
+                    (part.flywheel_axis, self.carriage_flywheel)
+                    && axis != 1
+                    && axis != assembly
+                {
+                    let (sin, cos) = (angle.to_radians() / 2.0).sin_cos();
+                    rotation = crate::steam_engine::compose(rotation, [0.0, sin, 0.0, cos]);
+                }
                 let shown = ItemDisplay {
                     position: block.local_pos().map(|coord| f64::from(coord) + 0.5),
-                    rotation: part.rotation,
+                    rotation,
                     scale: 1.0,
                     context: 0,
                     interpolation: 1,

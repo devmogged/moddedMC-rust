@@ -181,6 +181,10 @@ impl CookingRecipe {
             .then_some(recipe)
     }
 
+    pub(crate) fn ingredients(&self) -> &[Ingredient] {
+        &self.ingredients
+    }
+
     pub(crate) fn matches<S>(
         &self,
         input: &[S],

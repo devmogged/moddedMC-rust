@@ -1,0 +1,50 @@
+# Confirm the real cooking pot menu shows ingredients delivered through the packager.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 108 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
+cmd setblock 0 100 -1 create:packager[facing=north,linked=false,powered=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.3],"yaw":0,"pitch":0}
+client wait_chunks
+client look_at {"pos":[0.5,100.5,-0.99]}
+cmd item replace entity TestClient hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_contents:[{slot:0,item:{id:"farmersdelight:rice",count:4}}]}}]
+client-step 10 use {"ticks":1}
+client-step 30 wait_ticks {"ticks":25}
+cmd data get block 0 100 0 Inventory.Items[{Slot:0L}].count
+expect block data: 4$
+client camera {"pos":[2.5,100,0.5],"yaw":90,"pitch":0}
+client look_at {"pos":[0.5,100.3,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Cooking Pot"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client screenshot {"name":"central-kitchen-packager-pot"}
+
+client close_screen
+cmd setblock -1 100 2 farmersdelight:apple_pie[facing=north,bites=2]
+cmd setblock 0 100 2 farmersdelight:roast_chicken_block[facing=north,servings=2]
+cmd setblock 1 100 2 create:depot
+cmd item replace entity TestClient hotbar.0 with create:mechanical_arm
+client camera {"pos":[2.25,100,-0.5],"yaw":0,"pitch":18}
+client-step 15 wait_ticks {"ticks":12}
+client look_at {"pos":[-0.5,100.22,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,100,2]}
+client-step 10 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".CreateArm.points[0].take
+expect following entity data: 1b
+client look_at {"pos":[0.5,100.3,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,2]}
+client-step 10 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".CreateArm.points[1].take
+expect following entity data: 1b
+client screenshot {"name":"central-kitchen-arm-portions","hide_hud":false}
+client assert_no_render_errors
+stop

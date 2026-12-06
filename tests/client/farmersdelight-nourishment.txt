@@ -1,0 +1,33 @@
+# Nourishment allows ordinary food at full hunger on a real survival client.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:bread 2
+client hotbar_select {"slot":0}
+client-step 40 use {"ticks":36}
+cmd clear TestClient minecraft:bread 0
+expect Found 2 matching item
+cmd effect give TestClient farmersdelight:nourishment 60 0 false
+client-step 25 wait_ticks {"ticks":25}
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"nourishment-inventory","hide_hud":false}
+client close_screen
+client-step 40 use {"ticks":36}
+cmd clear TestClient minecraft:bread 0
+expect Found 1 matching item
+cmd effect clear TestClient farmersdelight:nourishment
+client-step 25 wait_ticks {"ticks":25}
+client-step 40 use {"ticks":36}
+cmd clear TestClient minecraft:bread 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop
