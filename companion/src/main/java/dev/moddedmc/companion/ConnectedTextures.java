@@ -1,10 +1,13 @@
 package dev.moddedmc.companion;
 
+import java.util.function.BiPredicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.sprite.SpriteId;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 final class ConnectedTextures {
     private ConnectedTextures() {}
@@ -31,6 +34,28 @@ final class ConnectedTextures {
         float u = (UVPair.unpackU(packed) - source.getU0()) / (source.getU1() - source.getU0());
         float v = (UVPair.unpackV(packed) - source.getV0()) / (source.getV1() - source.getV0());
         return UVPair.pack(target.getU((u + tile % size) / size), target.getV((v + tile / size) / size));
+    }
+
+    static int omni(BlockPos pos, Direction face, BiPredicate<BlockPos, Direction> connects) {
+        Direction right = face.getAxis() == Direction.Axis.X ? Direction.SOUTH : Direction.WEST;
+        if (face.getAxisDirection() == Direction.AxisDirection.POSITIVE || face == Direction.DOWN) {
+            right = right.getOpposite();
+        }
+        Direction up = face.getAxis().isHorizontal() ? Direction.UP
+                : face == Direction.DOWN ? Direction.SOUTH : Direction.NORTH;
+        Direction left = right.getOpposite();
+        Direction down = up.getOpposite();
+        var above = pos.relative(up);
+        var below = pos.relative(down);
+        boolean u = connects.test(above, up);
+        boolean d = connects.test(below, down);
+        boolean l = connects.test(pos.relative(left), left);
+        boolean r = connects.test(pos.relative(right), right);
+        return omni(u, d, l, r,
+                u && l && connects.test(above.relative(left), left),
+                u && r && connects.test(above.relative(right), right),
+                d && l && connects.test(below.relative(left), left),
+                d && r && connects.test(below.relative(right), right));
     }
 
     static int omni(boolean up, boolean down, boolean left, boolean right,

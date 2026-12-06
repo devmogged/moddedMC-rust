@@ -49,6 +49,7 @@ public final class Companion implements ClientModInitializer {
         private volatile byte[] creativeCatalog;
         private volatile Map<BlockState, ScaffoldingCatalog.Entry> scaffolding = Map.of();
         private volatile TrapdoorCatalog trapdoors = TrapdoorCatalog.EMPTY;
+        private volatile Map<BlockState, Identifier> opaqueConnectedTextures = Map.of();
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
         private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
@@ -285,6 +286,11 @@ public final class Companion implements ClientModInitializer {
                 ? Set.of() : trapdoors.textures();
     }
 
+    public static Identifier opaqueConnectedSprite(BlockState state) {
+        var current = session;
+        return current == null ? null : current.opaqueConnectedTextures.get(state);
+    }
+
     public static boolean connectsTrapdoor(BlockState state, BlockState neighbor, Direction direction) {
         return TrapdoorCatalog.connects(state, neighbor, direction);
     }
@@ -317,6 +323,7 @@ public final class Companion implements ClientModInitializer {
         current.creativeCatalog = CreativeCatalog.load(local);
         current.scaffolding = ScaffoldingCatalog.load(local);
         current.trapdoors = TrapdoorCatalog.load(local);
+        current.opaqueConnectedTextures = OpaqueConnectedTextures.load(local);
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
         current.blockSounds = BlockSoundProfiles.load(local);

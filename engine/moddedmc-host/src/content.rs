@@ -5617,6 +5617,30 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut model_tint_carriers = HashMap::new();
     let mut definitions = Vec::with_capacity(blocks.len());
     let mut order: Vec<_> = (0..blocks.len()).collect();
+    let mut connected_sprites = HashMap::new();
+    let connected: HashSet<_> = blocks
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (_, block))| {
+            let [state] = block.states.as_slice() else {
+                return None;
+            };
+            if state.visual.model.is_empty()
+                || !state.visual.rotating_model.is_empty()
+                || !state.physical.is_solid_render()
+                || !state.shape.is_empty()
+            {
+                return None;
+            }
+            let (namespace, path) = block.id.split_once(':')?;
+            connected_sprites
+                .entry(namespace)
+                .or_insert_with(|| content_pack::opaque_connected_textures(namespace))
+                .contains_key(path)
+                .then_some(index)
+        })
+        .collect();
+    // Reserve unique wire identities for connected textures before assigning fallback models.
     // Keep explicit collision and outline shapes on full-cube carriers so the
     // client can apply the shape catalog even when ordinary models overflow.
     // The roof cubes can supply their carrier to a double slab with the same model.
@@ -5627,6 +5651,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 .states
                 .iter()
                 .all(|state| state.visual.beacon_color.is_none()),
+            !connected.contains(&index),
             block
                 .states
                 .iter()
@@ -5708,6 +5733,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             // A display-only state draws the empty model, a state with neither draws a note block.
             let look = (
                 visual.model.clone(),
+                connected.contains(&index).then(|| block.id.clone()),
                 visual.rotating_model.is_empty(),
                 visual.x.rem_euclid(360),
                 visual.y.rem_euclid(360),

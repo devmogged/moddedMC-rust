@@ -3,6 +3,7 @@ package dev.moddedmc.companion.mixin;
 import dev.moddedmc.companion.BlockEntityPresentation;
 import dev.moddedmc.companion.Companion;
 import dev.moddedmc.companion.NativeContainerPresentation;
+import dev.moddedmc.companion.OpaqueConnectedTextures;
 import dev.moddedmc.companion.ScaffoldingCatalog;
 import dev.moddedmc.companion.ScaffoldingConnectedTextures;
 import dev.moddedmc.companion.TrapdoorConnectedTextures;
@@ -29,6 +30,7 @@ abstract class ConnectedTexturesMixin {
     @Unique private ScaffoldingCatalog.Entry moddedmc$scaffold;
     @Unique private BlockEntityPresentation.SignStyle moddedmc$sign;
     @Unique private Set<Identifier> moddedmc$trapdoorTextures = Set.of();
+    @Unique private Identifier moddedmc$opaqueSprite;
     @Unique private final int[] moddedmc$tiles = new int[6];
 
     @Inject(method = "tesselateBlock", at = @At("HEAD"), cancellable = true)
@@ -43,7 +45,10 @@ abstract class ConnectedTexturesMixin {
                 || state.is(Blocks.SPRUCE_HANGING_SIGN) || state.is(Blocks.SPRUCE_WALL_HANGING_SIGN)
                 ? BlockEntityPresentation.sign(pos) : null;
         moddedmc$trapdoorTextures = Companion.trapdoorTextures(state);
-        if (moddedmc$scaffold != null || !moddedmc$trapdoorTextures.isEmpty()) Arrays.fill(moddedmc$tiles, -1);
+        moddedmc$opaqueSprite = Companion.opaqueConnectedSprite(state);
+        if (moddedmc$scaffold != null || !moddedmc$trapdoorTextures.isEmpty() || moddedmc$opaqueSprite != null) {
+            Arrays.fill(moddedmc$tiles, -1);
+        }
     }
 
     @ModifyVariable(method = "putQuadWithTint", at = @At("HEAD"), argsOnly = true)
@@ -63,6 +68,9 @@ abstract class ConnectedTexturesMixin {
         }
         if (moddedmc$scaffold != null) {
             return ScaffoldingConnectedTextures.apply(quad, level, pos, moddedmc$scaffold, moddedmc$tiles);
+        }
+        if (moddedmc$opaqueSprite != null) {
+            return OpaqueConnectedTextures.apply(quad, level, pos, state, moddedmc$opaqueSprite, moddedmc$tiles);
         }
         return moddedmc$trapdoorTextures.isEmpty() ? quad
                 : TrapdoorConnectedTextures.apply(quad, level, pos, state, moddedmc$trapdoorTextures, moddedmc$tiles);
