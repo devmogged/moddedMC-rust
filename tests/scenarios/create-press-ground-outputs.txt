@@ -1,0 +1,48 @@
+# A press replaces a one-item source and publishes the additional result in one decision.
+mods target/mods/create.mmc
+datapack tests/fixtures/create-press-ground-outputs press-ground-outputs
+start
+cmd forceload add 0 0
+await-cmd 30 ^Test passed && execute if loaded 8 151 8
+cmd fill 4 151 4 12 155 12 minecraft:air
+cmd fill 4 150 4 12 150 12 minecraft:smooth_stone
+cmd setblock 7 152 8 create:creative_motor[facing=east]
+cmd setblock 8 152 8 create:mechanical_press[facing=east]
+await-cmd 15 ^create:creative_motor.*Speed=16 && kinetics 7 152 8
+cmd kinetics 7 152 8 0
+await 10 ^create:creative_motor.*Speed=0
+cmd summon minecraft:item 8.5 151.02 8.5 {Tags:["press_input"],Item:{id:"minecraft:stick",count:1},PickupDelay:32767s}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=press_input,nbt={Item:{id:"minecraft:stick",count:1}}]
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+await-cmd 30 ^create:creative_motor.*Speed=0 && kinetics 7 152 8
+cmd kinetics 7 152 8 128
+await-crash 40
+expect injected process termination at host_before_transfer_commit
+start
+await-cmd 30 ^create:creative_motor.*Speed=0 && kinetics 7 152 8
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=press_input,nbt={Item:{id:"minecraft:stick",count:1}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb"}}]
+stop
+
+start-crash host_before_drop_entity_persist
+await-cmd 30 ^create:creative_motor.*Speed=0 && kinetics 7 152 8
+cmd kinetics 7 152 8 128
+await-crash 40
+expect injected process termination at host_before_drop_entity_persist
+start
+await-cmd 30 ^Test passed && execute if loaded 8 151 8
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=press_input,nbt={Item:{id:"minecraft:paper",count:2},PickupDelay:32767s}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:3}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stick"}}]
+stop
+
+start
+await-cmd 30 ^Test passed && execute if loaded 8 151 8
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=press_input,nbt={Item:{id:"minecraft:paper",count:2}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:3}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item]
+stop

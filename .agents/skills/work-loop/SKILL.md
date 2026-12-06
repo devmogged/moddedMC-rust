@@ -40,17 +40,20 @@ judging a subjective visual comparison that the real-client harness cannot decid
 
 ## While working
 
-- Keep one worktree and one target dir for all your jobs. Start each new job's branch from fresh
-  `origin/main` inside that worktree (`git fetch`, then `git switch -c <branch> origin/main` once
-  the previous branch is pushed and the tree is clean). Make a new worktree only when you have
-  none, or when the issue is assigned with a specific one. A new worktree or target rebuilds the
-  whole engine (20 to 35 GB written to the owner's SSD); switching branches in place rebuilds only
-  what changed.
-  Never edit `N:\git repos\moddedMC-rust` itself: that is the Create worker's checkout.
+- Keep one worktree and one target dir. Start each job's branch from fresh `origin/main` in it; a
+  new worktree, clone or target rebuilds the whole engine (20 to 35 GB). Never edit
+  `N:\git repos\moddedMC-rust` itself: that is the Create worker's checkout.
+- Builds: one profile per worktree (`--profile pack`; each extra profile recompiles the engine).
+  Iterate with `cargo check`; run every affected scenario on one build before rebuilding. Bump
+  `engine/pumpkin` only when main needs it, to the newest `moddedmc`.
 - Port from the exact release source (the "Latest" column of docs/BUJA.md). Read the Java class
   and every override it inherits before implementing a behavior, and match it. When a scenario
   and the source disagree, the scenario is wrong.
-- Make small, coherent commits on an owned feature branch. Fetch and rebase onto the current target before opening/updating a PR; never force-push `main` or the engine's `moddedmc`. Engine PRs go to `devmogged/mmc-engine` (base `moddedmc`), never the retired `devmogged/Pumpkin` fork. Locally run only `scripts\check.ps1 -Changed` through `.wt\build.ps1` (`-Fix` applies formatting); CI checks the full workspace. Merge your own PR (`gh pr merge --squash --delete-branch`) only after its required `Check` passes on the branch rebased onto current `origin/main`, plus your engine checks and scenario when the change touches them. Keep a PR to one mechanic or one coherent stage, so it can be reverted alone; split anything that grows past about 2,000 lines of code (data files excepted). A PR that doesn't compile on `main` stays a draft. Commit as the person you work for, with conventional commits that have a scope and no agent or tool attribution. Follow the repository's three-open-PR limit.
+- One mechanic per PR, about 2,000 code lines at most. Rebase on the target and never force-push
+  main or moddedmc. Use devmogged/mmc-engine for engine PRs. Run the changed-crate gate through
+  the build wrapper. Merge after required Check, engine checks and applicable scenarios pass.
+  Keep non-compiling changes in draft. Use scoped conventional commits under the owner's name.
+  Limit open PRs to three per worker. The GitHub account is shared.
 - Changes to shared code (`host/`, `api/`, `engine/pumpkin`, workspace `Cargo.toml`) stay
   generic, small and additive, and go in early so others build on them. The ABI is append-only.
   An engine pointer conflict means rebasing your engine commits onto the latest `moddedmc` and
@@ -66,7 +69,11 @@ judging a subjective visual comparison that the real-client harness cannot decid
   [docs/CLIENT-HARNESS.md](../../../docs/CLIENT-HARNESS.md). Use its single machine-wide graphical
   slot, offline isolated game directory and in-client input; never use the owner's launcher,
   account, saves or desktop focus. Inspect assertions and relevant framebuffer screenshots.
-  If the slot is busy, continue independent work. Missing capabilities are BLOCKED, not PASS.
+  Queue in the background with `MMC_CLIENT_WAIT=block`. Batch client checks per mod milestone.
+  Server-only slices may land on bot evidence. Missing capabilities are BLOCKED.
+- Generic append-only host/API/ABI work is pre-approved. Post the issue for coordination and
+  proceed. Breaking ABI, new dependencies, licensing and spending need approval. If a branch
+  dependency is pending, build on it or take the next item.
 - Spend your time on the port: no process docs about agents, no extra chats or workers, no
   repo re-audit every turn.
 - Append each benchmark run to `docs/perf.json` (same `id`); the progress page reads it.

@@ -1,0 +1,6 @@
+{
+  "parent": "alexscaves:block/heart_of_iron",
+  "textures": {
+    "missing": "#particle"
+  }
+}

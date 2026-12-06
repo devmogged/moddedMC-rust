@@ -34,19 +34,34 @@ pub(super) enum Reject {
     Obstructed,
 }
 
-pub(super) fn encode(selection: &ConnectingFrom) -> Result<Vec<u8>, String> {
-    fastnbt::to_bytes(selection).map_err(|e| e.to_string())
+#[derive(Serialize, Deserialize)]
+struct Selection {
+    dimension: String,
+    start: ConnectingFrom,
 }
 
-pub(super) fn decode(bytes: &[u8]) -> Option<ConnectingFrom> {
-    let from: ConnectingFrom = fastnbt::from_bytes(bytes).ok()?;
-    let finite = from
+fn encode(start: ConnectingFrom, dimension: &str) -> Result<Vec<u8>, fastnbt::error::Error> {
+    fastnbt::to_bytes(&Selection {
+        dimension: dimension.into(),
+        start,
+    })
+}
+
+fn decode(bytes: &[u8], dimension: &str) -> Option<ConnectingFrom> {
+    let Selection {
+        dimension: saved_dimension,
+        start,
+    } = fastnbt::from_bytes(bytes).ok()?;
+    if saved_dimension != dimension {
+        return None;
+    }
+    let finite = start
         .axis
         .iter()
-        .chain(from.normal.iter())
-        .chain(from.end.iter())
+        .chain(start.normal.iter())
+        .chain(start.end.iter())
         .all(|v| v.is_finite());
-    (finite && from.axis.iter().map(|v| v * v).sum::<f64>() > 1.0e-5).then_some(from)
+    (finite && start.axis.iter().map(|v| v * v).sum::<f64>() > 1.0e-5).then_some(start)
 }
 
 #[cfg(test)]
@@ -222,10 +237,13 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(player) = context.player else {
         return UseResult::Pass;
     };
+    let Some(dimension) = context.world.dimension_id() else {
+        return UseResult::Fail;
+    };
     let existing_data = context.stack.data().unwrap_or_default();
-    let saved = decode(&existing_data);
+    let saved = decode(&existing_data, dimension);
 
-    if saved.is_some() && context.sneaking {
+    if !existing_data.is_empty() && (context.sneaking || saved.is_none()) {
         return if context.stack.set_data(&[]) {
             UseResult::Success
         } else {
@@ -389,7 +407,7 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(start) = select(target, clicked_shape, look) else {
         return UseResult::Success;
     };
-    let Ok(data) = encode(&start) else {
+    let Ok(data) = encode(start, dimension) else {
         return UseResult::Fail;
     };
     if context.stack.set_data(&data) {
@@ -561,12 +579,15 @@ mod tests {
         assert_eq!(first.pos, [-14, 63, 27]);
         assert_eq!(first.axis, [1.0, 0.0, 0.0]);
         assert_eq!(first.end, [-13.0, 63.0, 27.5]);
-        let bytes = encode(&first).unwrap();
-        assert_eq!(decode(&bytes), Some(first));
-        assert!(decode(&[]).is_none());
+        let overworld = "minecraft:overworld";
+        let bytes = encode(first, overworld).unwrap();
+        assert_eq!(decode(&bytes, overworld), Some(first));
+        assert_eq!(decode(&bytes, "minecraft:the_nether"), None);
+        assert_eq!(decode(&fastnbt::to_bytes(&first).unwrap(), overworld), None);
+        assert!(decode(&[], overworld).is_none());
         let mut corrupt = first;
         corrupt.axis = [f64::NAN, 0.0, 0.0];
-        assert!(decode(&encode(&corrupt).unwrap()).is_none());
+        assert!(decode(&encode(corrupt, overworld).unwrap(), overworld).is_none());
     }
 
     #[test]

@@ -233,7 +233,7 @@ pub fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), Registra
                 id: kind.id(),
                 display_name: kind.title(),
                 entity: kind.id(),
-                item_model: "minecraft:item/barrel",
+                item_model: "minecraft:block/barrel",
                 states: &[State {
                     properties: "",
                     physical: "minecraft:barrel",

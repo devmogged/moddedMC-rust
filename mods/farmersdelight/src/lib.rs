@@ -3,12 +3,16 @@
 
 mod baking;
 mod board;
+mod comfort;
+mod cooking;
 mod crops;
 pub mod cutting;
 mod decor;
 mod drinks;
 pub mod food_values;
 mod knives;
+mod pot;
+mod stove;
 mod trades;
 
 use std::{collections::HashMap, sync::OnceLock};
@@ -17,7 +21,8 @@ use fastnbt::Value;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
-    content::{self, Block, Content, Placement, State},
+    content::{self, Block, Content, ContentEvent, Placement, State, World},
+    item_input::{self, Offer, Take},
     items::{self, Item, ItemDefaults, Items},
 };
 
@@ -29,10 +34,46 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
     let name = CONTENT.get()?.describe_state(context.state)?;
     match name.split('[').next()? {
         board::ID => board::place(context),
+        pot::ID => pot::place(context),
+        stove::ID => stove::place(context),
         crops::ropes::ID => crops::ropes::place(context),
         decor::RICE => decor::place_rice(context),
         decor::STRAW => decor::place_straw(context),
         _ => None,
+    }
+}
+
+fn replaced(world: World<'_>, event: &ContentEvent) {
+    board::replaced(world, event);
+    pot::replaced(world, event);
+    stove::replaced(world, event);
+}
+
+fn comparator(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> u8 {
+    pot::comparator(world, pos, state).unwrap_or_else(|| board::comparator(world, pos, state))
+}
+
+fn receive(offer: Offer<'_>) -> u32 {
+    if CONTENT
+        .get()
+        .and_then(|content| content.describe_state(offer.state))
+        .is_some_and(|state| state.starts_with(pot::ID))
+    {
+        pot::receive(offer)
+    } else {
+        board::receive(offer)
+    }
+}
+
+fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+    if CONTENT
+        .get()?
+        .describe_state(take.state)?
+        .starts_with(pot::ID)
+    {
+        pot::extract(take)
+    } else {
+        board::extract(take)
     }
 }
 
@@ -90,46 +131,60 @@ fn consume_effect(effect: &food_values::Effect) -> Result<Value, RegistrationErr
 
 fn food_components(
     profile: &food_values::FoodProfile,
-    bowl: bool,
+    container: Option<(&str, i32)>,
 ) -> Result<Value, RegistrationError> {
-    let nutrition = profile
-        .nutrition
-        .ok_or(RegistrationError::InvalidDefinition)?;
-    let modifier = profile
-        .saturation_modifier
-        .ok_or(RegistrationError::InvalidDefinition)?;
-    // The 1.21.1 builder stores saturation as twice nutrition times its modifier.
-    let food = Value::Compound(HashMap::from([
-        ("nutrition".into(), Value::Int(nutrition)),
-        (
-            "saturation".into(),
-            Value::Float(nutrition as f32 * modifier * 2.0),
-        ),
-    ]));
+    let drink = matches!(profile.name.as_str(), "APPLE_CIDER" | "BONE_BROTH");
     let consume_seconds = if profile.fast == Some(true) { 0.8 } else { 1.6 };
     let mut consumable = HashMap::from([
         ("consume_seconds".into(), Value::Float(consume_seconds)),
-        ("animation".into(), Value::String("eat".into())),
-        ("has_consume_particles".into(), Value::Byte(1)),
+        (
+            "animation".into(),
+            Value::String(if drink { "drink" } else { "eat" }.into()),
+        ),
+        (
+            "has_consume_particles".into(),
+            Value::Byte(i8::from(!drink)),
+        ),
     ]);
-    if !profile.effects.is_empty() {
-        let effects = profile
-            .effects
-            .iter()
-            .map(consume_effect)
-            .collect::<Result<Vec<_>, _>>()?;
+    if drink {
+        consumable.insert(
+            "sound".into(),
+            Value::String("minecraft:entity.generic.drink".into()),
+        );
+    }
+    let effects = profile
+        .effects
+        .iter()
+        .filter(|effect| effect.id.starts_with("minecraft:"))
+        .map(consume_effect)
+        .collect::<Result<Vec<_>, _>>()?;
+    if !effects.is_empty() {
         consumable.insert("on_consume_effects".into(), Value::List(effects));
     }
-    let mut components = HashMap::from([
-        ("minecraft:food".into(), food),
-        ("minecraft:consumable".into(), Value::Compound(consumable)),
-    ]);
-    if bowl {
-        components.insert("minecraft:max_stack_size".into(), Value::Int(16));
+    let mut components =
+        HashMap::from([("minecraft:consumable".into(), Value::Compound(consumable))]);
+    if let (Some(nutrition), Some(modifier)) = (profile.nutrition, profile.saturation_modifier) {
+        components.insert(
+            "minecraft:food".into(),
+            Value::Compound(HashMap::from([
+                ("nutrition".into(), Value::Int(nutrition)),
+                (
+                    "saturation".into(),
+                    Value::Float(nutrition as f32 * modifier * 2.0),
+                ),
+                (
+                    "can_always_eat".into(),
+                    Value::Byte(i8::from(profile.always_edible == Some(true))),
+                ),
+            ])),
+        );
+    }
+    if let Some((container, limit)) = container {
+        components.insert("minecraft:max_stack_size".into(), Value::Int(limit));
         components.insert(
             "minecraft:use_remainder".into(),
             Value::Compound(HashMap::from([
-                ("id".into(), Value::String("minecraft:bowl".into())),
+                ("id".into(), Value::String(container.into())),
                 ("count".into(), Value::Int(1)),
             ])),
         );
@@ -143,20 +198,21 @@ fn register_food(
     name: &str,
     display_name: &str,
     profile_name: &str,
-    bowl: bool,
+    container: Option<(&str, i32)>,
 ) -> Result<(), RegistrationError> {
     let profile = food_values::profile(profile_name).ok_or(RegistrationError::InvalidDefinition)?;
     let carrier = "minecraft:paper";
     let stack = Value::Compound(HashMap::from([
         ("id".into(), Value::String(carrier.into())),
-        ("components".into(), food_components(profile, bowl)?),
+        ("components".into(), food_components(profile, container)?),
     ]));
     let nbt = fastnbt::to_bytes(&stack).map_err(|_| RegistrationError::InvalidDefinition)?;
+    let id = format!("farmersdelight:{name}");
     defaults
         .add_item(
             registry,
             &Item {
-                id: &format!("farmersdelight:{name}"),
+                id: &id,
                 display_name,
                 carrier,
                 model: &format!("farmersdelight:item/{name}"),
@@ -167,7 +223,14 @@ fn register_food(
             moddedmc_api::error(&format!(
                 "Farmer's Delight could not register {name}: {err:?}"
             ))
-        })
+        })?;
+    if let Some((container, _)) = container {
+        ITEMS
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .crafting_remainder(registry, &id, container)?;
+    }
+    Ok(())
 }
 
 struct FarmersDelight;
@@ -176,10 +239,15 @@ impl Mod for FarmersDelight {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
         let _ = CONTENT.set(content);
-        let _ = ITEMS.set(items::require()?);
+        let items = items::require()?;
+        items.require_crafting_remainder()?;
+        let _ = ITEMS.set(items);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
         crops::start(content)?;
         board::start(content)?;
+        comfort::start()?;
+        pot::start()?;
+        stove::start(content)?;
         decor::start()?;
         drinks::start()?;
         baking::start()?;
@@ -255,7 +323,7 @@ impl Mod for FarmersDelight {
             ("pumpkin_pie_slice", "Slice of Pumpkin Pie", "PIE_SLICE"),
             ("kelp_roll_slice", "Kelp Roll Slice", "KELP_ROLL_SLICE"),
         ] {
-            register_food(defaults, registry, name, display_name, profile, false)?;
+            register_food(defaults, registry, name, display_name, profile, None)?;
         }
         register_food(
             defaults,
@@ -263,8 +331,9 @@ impl Mod for FarmersDelight {
             "nether_salad",
             "Nether Salad",
             "NETHER_SALAD",
-            true,
+            Some(("minecraft:bowl", 16)),
         )?;
+        cooking::register_foods(defaults, registry)?;
         for (name, display_name, physical) in STORAGE_BLOCKS {
             let id = format!("farmersdelight:{name}");
             let model = format!("farmersdelight:block/{name}");
@@ -294,6 +363,14 @@ impl Mod for FarmersDelight {
         drinks::register(defaults, registry)?;
         baking::register(registry)?;
         board::register(*content, registry)?;
+        comfort::register(registry)?;
+        pot::register(*content, registry)?;
+        stove::register(*content, registry)?;
+        content.on_replaced(registry, replaced)?;
+        content.on_comparator_output(registry, &[board::ID, pot::ID], comparator)?;
+        let automation = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        automation.register(registry, &[board::ID, pot::ID], receive)?;
+        automation.register_outputs(registry, [(board::ID, 1), (pot::ID, 9)], extract)?;
         crops::register(*content, registry)?;
         decor::register(*content, registry)?;
         trades::register(registry)
@@ -310,7 +387,8 @@ mod tests {
     fn nether_salad_encodes_the_released_nausea_effect() -> Result<(), RegistrationError> {
         let invalid = RegistrationError::InvalidDefinition;
         let profile = food_values::profile("NETHER_SALAD").ok_or(invalid)?;
-        let Value::Compound(components) = food_components(profile, true)? else {
+        let Value::Compound(components) = food_components(profile, Some(("minecraft:bowl", 16)))?
+        else {
             return Err(invalid);
         };
         let Some(Value::Compound(consumable)) = components.get("minecraft:consumable") else {

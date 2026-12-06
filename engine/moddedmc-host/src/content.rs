@@ -34,7 +34,7 @@ use pumpkin_core::{
             BlockEntity,
             content::{self as engine, Change, ContentBlockEntity},
         },
-        registry::{BlockActionResult, install_content_behaviour},
+        registry::{BlockActionResult, install_content_behaviour, install_native_upper_placement},
     },
     command::context::CommandContext,
     entity::{
@@ -110,6 +110,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_model_position_noise_tint,
     on_tick_with_external_nbt,
     on_clone_item,
+    set_block_entityless,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1899,6 +1900,7 @@ struct RuntimeBlock {
 
 #[derive(Clone, Copy)]
 struct NativePlacement {
+    upper: Option<abi::SelectUpperPlacementFn>,
     select: abi::SelectPlacementFn,
     replace: abi::CanReplaceFn,
     schedule_water: bool,
@@ -2900,12 +2902,61 @@ pub static BLOCK_FIRE: abi::BlockFireV1 = abi::BlockFireV1 {
     set: set_block_fire,
 };
 
-pub static BLOCK_PLACEMENT: abi::BlockPlacementV1 = abi::BlockPlacementV1 {
-    size: size_of::<abi::BlockPlacementV1>(),
-    set: set_native_placement,
-    set_face_support,
-    set_water_fill,
+pub static BLOCK_PLACEMENT: abi::BlockPlacementV2 = abi::BlockPlacementV2 {
+    v1: abi::BlockPlacementV1 {
+        size: size_of::<abi::BlockPlacementV2>(),
+        set: set_native_placement,
+        set_face_support,
+        set_water_fill,
+    },
+    set_double_height,
 };
+
+unsafe extern "C" fn set_double_height(
+    reg: Reg,
+    id: Str,
+    select: abi::SelectUpperPlacementFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and identifier are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(placement) = staging
+        .content
+        .iter_mut()
+        .find(|block| block.id == id)
+        .and_then(|block| block.native_placement.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if placement.upper.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    placement.upper = Some(select);
+    code::OK
+}
+
+fn select_upper_placement(
+    world: &World,
+    position: BlockPos,
+    lower: BlockStateId,
+    upper_before: Option<BlockStateId>,
+) -> Option<BlockStateId> {
+    let select = runtime_block(lower.to_block().id)?
+        .native_placement?
+        .upper?;
+    // SAFETY: the world and values are borrowed for this read-only query.
+    let upper = unsafe {
+        select(
+            ptr::from_ref(world).cast(),
+            abi_pos(position),
+            lower.as_u32(),
+            upper_before.map_or(abi::UNLOADED_STATE, BlockStateId::as_u32),
+        )
+    };
+    Some(BlockStateId::from_runtime_id(upper).unwrap_or(BlockStateId::AIR))
+}
 
 unsafe extern "C" fn set_native_placement(
     reg: Reg,
@@ -2926,6 +2977,7 @@ unsafe extern "C" fn set_native_placement(
         return code::DUPLICATE_ID;
     }
     block.native_placement = Some(NativePlacement {
+        upper: None,
         select,
         replace,
         schedule_water,
@@ -3114,6 +3166,25 @@ unsafe extern "C" fn set_block_material(
         hardness,
         map_color,
     });
+    code::OK
+}
+
+unsafe extern "C" fn set_block_entityless(reg: Reg, id: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the ID is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !block.default_entity {
+        return code::INVALID_DEFINITION;
+    }
+    if block.entity.is_empty() {
+        return code::DUPLICATE_ID;
+    }
+    block.entity.clear();
     code::OK
 }
 
@@ -5264,6 +5335,7 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
     if RUNTIME.set(runtime).is_err()
         || !install_content_behaviour(Arc::new(Behaviour))
+        || !install_native_upper_placement(select_upper_placement)
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
         || !crate::private_container::install()

@@ -1,0 +1,66 @@
+# Assemble and open a real paired folding door on a turning bearing.
+seed 20261126
+area 1 147 1 16 159 16
+gamerules deterministic
+properties save-player-data=true
+start
+cmd time set noon
+cmd fill 1 151 1 15 158 15 minecraft:air
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd setblock 8 150 8 create:creative_motor[facing=up]
+tick 5
+cmd kinetics 8 150 8 0
+expect ^create:creative_motor.*Speed=0
+cmd setblock 8 151 8 create:mechanical_bearing[facing=up]
+cmd setblock 9 151 8 minecraft:smooth_stone
+cmd setblock 8 152 8 create:andesite_door[facing=north,half=lower,hinge=left,open=false,powered=false,visible=true]
+cmd setblock 8 153 8 create:andesite_door[facing=north,half=upper,hinge=left,open=false,powered=false,visible=true]
+cmd setblock 9 152 8 create:andesite_door[facing=north,half=lower,hinge=right,open=false,powered=false,visible=true]
+cmd setblock 9 153 8 create:andesite_door[facing=north,half=upper,hinge=right,open=false,powered=false,visible=true]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[8.5,151,11.5],"yaw":180,"pitch":0}
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Super Glue"}
+client close_screen
+client look_at {"pos":[8.5,152.6,8.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,152,8]}
+client-step 5 use {"timeout_ms":30000}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+client look_at {"pos":[9.5,152.6,8.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,152,8]}
+client-step 5 use {"timeout_ms":30000}
+cmd execute if entity @e[type=minecraft:marker,x=9,y=152,z=8.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[8.5,152.6,8.9]}
+cmd kinetics 8 150 8 1
+tick 6
+cmd execute if block 8 152 8 minecraft:air if block 8 153 8 minecraft:air if block 9 152 8 minecraft:air if block 9 153 8 minecraft:air
+expect ^Test passed
+client screenshot {"name":"mounted-doors-closed","hide_hud":true}
+client-step 6 use {"timeout_ms":30000}
+client assert_sound {"id":"minecraft:block.iron_door.open","since_tick":0}
+tick 12
+client screenshot {"name":"mounted-doors-open","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 30 wait_ticks {"ticks":25}
+client camera {"pos":[8.5,151,11.5],"yaw":180,"pitch":0}
+cmd execute if block 8 152 8 minecraft:air if block 8 153 8 minecraft:air if block 9 152 8 minecraft:air if block 9 153 8 minecraft:air
+expect ^Test passed
+client assert_item_displays {"pos":[7,152,8],"model":"create:moddedmc/parts/doors/andesite_door/fold_left","count":1}
+client assert_item_displays {"pos":[10,152,8],"model":"create:moddedmc/parts/doors/andesite_door/fold_right","count":1}
+client screenshot {"name":"mounted-doors-reloaded","hide_hud":true}
+client assert_no_render_errors
+stop

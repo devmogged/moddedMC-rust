@@ -1,0 +1,47 @@
+# Seed 12345. Throw an Eye and activate the twelve frames of the generated stronghold.
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:spawner_blocks_work false
+cmd execute positioned 3 151 3 run locate structure minecraft:stronghold
+await 30 The nearest minecraft:stronghold is at \[-560, ~, -1648\]
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd tp survivor 3.5 151 3.5 0 -30
+await 20 \[bot\] teleported to .*3\.5.*151\.0.*3\.5
+await-cmd 30 Test passed && execute if loaded 3 150 3
+cmd setblock 3 150 3 minecraft:stone
+cmd item replace entity survivor hotbar.0 with minecraft:ender_eye 13
+await-cmd 10 Found 13 matching item && clear survivor minecraft:ender_eye 0
+bot use-item main
+await-cmd 10 Found 12 matching item && clear survivor minecraft:ender_eye 0
+cmd tp survivor -570.5 16 -1686.5
+await 30 \[bot\] teleported to .*-570\.5.*16\.0.*-1686\.5
+await-cmd 45 Test passed && execute if block -571 15 -1689 minecraft:end_portal_frame if block -571 15 -1685 minecraft:end_portal_frame
+bot use -572 15 -1689 up
+bot use -571 15 -1689 up
+bot use -570 15 -1689 up
+bot use -573 15 -1688 up
+bot use -573 15 -1687 up
+bot use -573 15 -1686 up
+bot use -569 15 -1688 up
+bot use -569 15 -1687 up
+bot use -569 15 -1686 up
+bot use -572 15 -1685 up
+bot use -571 15 -1685 up
+bot use -570 15 -1685 up
+await-cmd 20 Test passed && execute if block -571 15 -1687 minecraft:end_portal
+cmd tp survivor -570.5 15.1 -1686.5
+await-cmd 30 Test passed && execute in minecraft:the_end if entity @a[name=survivor,distance=0..]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+await-cmd 45 Test passed && execute in minecraft:the_end if entity @a[name=survivor,distance=0..]
+cmd execute in minecraft:overworld run forceload add -571 -1687
+await-cmd 45 Test passed && execute in minecraft:overworld if block -571 15 -1687 minecraft:end_portal
+bot quit
+stop

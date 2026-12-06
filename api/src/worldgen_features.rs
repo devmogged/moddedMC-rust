@@ -58,6 +58,31 @@ pub fn require() -> Result<Features, InterfaceUnavailable> {
 }
 
 impl Features {
+    pub fn require_pool_templates(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the named v1 extension uses the same table prefix.
+        unsafe { require_interface::<abi::WorldgenFeaturesV1Pools>(abi::WORLDGEN_FEATURES, 1) }
+            .map(|_| ())
+    }
+
+    /// Append one mod-provided template to an existing pool before worlds load.
+    pub fn add_pool_template(
+        self,
+        registry: &mut Registry<'_>,
+        pool: &str,
+        template: &str,
+        weight: u32,
+        prefer_once: bool,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the named v1 extension has the published table layout.
+        let api =
+            unsafe { require_interface::<abi::WorldgenFeaturesV1Pools>(abi::WORLDGEN_FEATURES, 1) }
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the registration and both IDs are borrowed for the synchronous call.
+        RegistrationError::from_code(unsafe {
+            (api.add_pool_template)(registry.reg, s(pool), s(template), weight, prefer_once)
+        })
+    }
+
     /// Register a feature and its callback pair. One pair per mod; dispatch on tag.
     /// The radius is a horizontal maximum extent in blocks (0..=128).
     /// Empty dimension/biome lists match all. Call require in Mod::start.
@@ -132,6 +157,17 @@ pub struct Region<'a> {
 }
 
 impl Region<'_> {
+    /// The first Y above the frozen ocean-floor worldgen heightmap.
+    pub fn ocean_floor_height(&self, x: i32, z: i32) -> Option<i32> {
+        // SAFETY: the named v1 extension uses the original table prefix.
+        let table =
+            unsafe { require_interface::<abi::WorldgenFeaturesV1Pools>(abi::WORLDGEN_FEATURES, 1) }
+                .ok()?;
+        // SAFETY: the region is live only for the synchronous callback.
+        let height = unsafe { (table.ocean_floor_height)(self.raw, x, z) };
+        (height != i32::MIN).then_some(height)
+    }
+
     pub fn read(&self, pos: Pos) -> Option<u32> {
         // SAFETY: the region is live only for the synchronous callback.
         let state = unsafe { (self.table.read)(self.raw, pos) };

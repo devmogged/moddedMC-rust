@@ -1152,6 +1152,32 @@ impl Content {
         }
     }
 
+    pub fn require_block_entityless(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_entityless))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_block_entityless",
+                version: 1,
+            })
+    }
+
+    /// Suppress the implicit entity of a block that has no per-position data.
+    pub fn set_block_entityless(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_entityless))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and the token and ID are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_block_entityless).read())(reg.reg, s(id))
+        })
+    }
+
     pub fn add_block(
         self,
         reg: &mut Registry<'_>,

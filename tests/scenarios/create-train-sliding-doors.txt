@@ -81,6 +81,7 @@ bot use 2451 100 2450
 await 5 \[bot\] dialog: .*Door Control
 bot click-label None
 await 5 Door Control: None
+await 10 \[bot\] sound: block.iron_door.close
 await-cmd 5 "NONE" && data get block 2451 100 2450 DoorControl
 cmd item replace entity tester hotbar.0 with minecraft:air
 wait 0.5

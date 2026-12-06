@@ -35,6 +35,8 @@ parent environment after spawn. Do not print it. A launcher exit before readines
 is BLOCKED with captured logs. Default startup deadline 180 seconds, configurable
 by the harness for cold downloads. B owns the slot even for reference runs;
 manual driving must acquire the same slot or coordinate before launching.
+With `MMC_CLIENT_WAIT=block` the harness waits for the slot instead of reporting
+BLOCKED; start such runs in the background and keep working while they queue.
 Normal shutdown requests `shutdown`, waits for exit, then terminates only owned
 PIDs if needed. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
 `RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
@@ -112,6 +114,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1), `phase` (`tap` default, `hold`, `release`) | actual action/ticks; through normal client input. Hold preserves the mapping across steps until release or disconnect. |
 | `hotbar_select` | `slot` (0–8) | selected slot |
 | `key_press` | `mapping` (translation key), optional `ticks` (default 1), `phase` as above | resolved mapping; real input |
+| `bind_key` | `mapping` (translation key), `key` (vanilla key ID), optional `expected` (previous key ID) | changes and saves the mapping in the isolated client. With `expected`, asserts the previous binding before changing it. Release held mappings first. |
 | `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
 | `close_screen` | none | screen=null |
 | `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `include_damage`, `include_experience` (booleans) | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack; `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. |

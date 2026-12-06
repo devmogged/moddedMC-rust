@@ -56,7 +56,8 @@ cmd data get entity TestClient equipment.offhand.components."minecraft:damage"
 expect following entity data: 11$
 cmd tp TestClient 0.5 100 -2.5
 client wait_chunks
-tick 620
+client-step 620 assert_particle {"id":"minecraft:large_smoke","since_tick":0,"timeout_ms":40000}
+client assert_result {"pointer":"/count","equals":11}
 cmd execute if loaded 0 100 0 unless entity @e[type=minecraft:interaction,x=0.5,y=100,z=0.5,distance=..2]
 expect ^Test passed$
 client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
