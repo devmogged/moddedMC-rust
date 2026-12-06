@@ -364,6 +364,9 @@ fn block_definition(id: &str) -> Option<&'static BlockDef> {
 }
 
 pub(super) fn place(args: &Placement<'_>, content: Content, id: &str) -> Option<u32> {
+    if id == super::semaphores::ID {
+        return super::semaphores::place(args, content);
+    }
     let block = block_definition(id)?;
     let face = if matches!(
         id,

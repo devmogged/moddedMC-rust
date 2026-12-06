@@ -4088,6 +4088,11 @@ The block entity saves PrimaryMaterial and SecondaryMaterial in the upstream
 axis order. Model locations are <prefix>/<material-path>/<track-shape>.
 Call Tracks::require_mixed_crossing before registering.
 
+The appended signal_aspect query borrows the world and a loaded signal position
+and returns Create's last graph aspect (invalid or absent = 0, red = 1,
+yellow = 2, green = 3). Call Tracks::require_signal_aspect to require it.
+It does not rebuild the graph or depend on the signal light display.
+
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
 gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with

@@ -22,7 +22,23 @@ static TABLE: Table = Table {
     bind_operator,
     dispatch_train,
     add_bogey_sizes,
+    signal_aspect,
 };
+
+unsafe extern "C" fn signal_aspect(raw: abi::WorldRef, position: moddedmc_api::Pos) -> u8 {
+    catch_unwind(|| {
+        // SAFETY: the caller supplies a world borrowed for this synchronous query.
+        unsafe {
+            services::with_borrowed_world(raw, |world| {
+                crate::with_world(world, |kinetics| {
+                    kinetics.signal_updates.aspect_at(position)
+                }) as u8
+            })
+        }
+        .unwrap_or(0)
+    })
+    .unwrap_or(0)
+}
 
 unsafe extern "C" fn bind_operator(
     raw: abi::WorldRef,

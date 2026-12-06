@@ -31,6 +31,7 @@ mod painting;
 mod palettes;
 mod release_hardware;
 mod release_items;
+mod semaphores;
 mod smokestacks;
 mod special_tracks;
 mod track_hardware;
@@ -96,6 +97,8 @@ impl Mod for Railways {
         tracks.require_mixed_crossing()?;
         tracks.require_gauges()?;
         tracks.require_bogey_sizes()?;
+        tracks.require_signal_aspect()?;
+        moddedmc_api::tags::require()?;
         let _ = TRACKS.set(tracks);
         let _ = ladders::SERVICE.set(create_ladders::require()?);
         let _ = animated_doors::SERVICE.set(create_doors::require()?);
@@ -137,6 +140,7 @@ impl Mod for Railways {
         hardware::register(content, physics, items, registry)?;
         casing::register(content, registry, *tracks)?;
         smokestacks::register(registry)?;
+        semaphores::register(content, registry)?;
         ladders::register(content, physics, registry)?;
         trapdoors::register(content, physics, registry)?;
         hinged_doors::register(content, physics, registry)?;
@@ -215,6 +219,7 @@ fn set_track_properties(
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     boilers::tick(world, events);
     smokestacks::events(world, events);
+    semaphores::events(world, time, events);
     if let Some(doors) = animated_doors::SERVICE.get() {
         doors.events(world, time, events);
     }
@@ -255,7 +260,8 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = casing::use_block(context).or_else(|| copycat::use_block(context)) {
         return result;
     }
-    if let Some(result) = smokestacks::use_block(context) {
+    if let Some(result) = smokestacks::use_block(context).or_else(|| semaphores::use_block(context))
+    {
         return result;
     }
     match track_hardware::wrench(context) {
