@@ -43,7 +43,11 @@ pub enum ModSpec {
 
 pub enum Kind {
     /// Built as a library and shipped as `<id>.mmc` in the server's `mods/`.
-    DropIn { package: String, lib: String },
+    DropIn {
+        package: String,
+        lib: String,
+        dependencies: Vec<String>,
+    },
     /// A `.mmc` someone else built.
     Prebuilt,
 }
@@ -116,9 +120,22 @@ fn safe_output_key(key: &str) -> bool {
         })
 }
 
-pub fn resolve(base: &Path, id: &str, spec: &ModSpec) -> Result<Resolved, String> {
+pub type ModDependencies = BTreeMap<String, Vec<String>>;
+
+pub fn load_dependencies(repo: &Path) -> Result<ModDependencies, String> {
+    let path = repo.join("scripts/mod-dependencies.json");
+    let bytes = fs::read(&path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+pub fn resolve(
+    base: &Path,
+    id: &str,
+    spec: &ModSpec,
+    declarations: &ModDependencies,
+) -> Result<Resolved, String> {
     match spec {
-        ModSpec::Path { path } => resolve_crate(id, &base.join(path)),
+        ModSpec::Path { path } => resolve_crate(id, &base.join(path), declarations),
         ModSpec::File { mmc } => {
             let path = base.join(mmc);
             let bytes =
@@ -142,7 +159,7 @@ pub fn resolve(base: &Path, id: &str, spec: &ModSpec) -> Result<Resolved, String
     }
 }
 
-fn resolve_crate(id: &str, dir: &Path) -> Result<Resolved, String> {
+fn resolve_crate(id: &str, dir: &Path, declarations: &ModDependencies) -> Result<Resolved, String> {
     let manifest = dir.join("Cargo.toml");
     let text = fs::read_to_string(&manifest)
         .map_err(|e| format!("{id}: can't read {}: {e}", manifest.display()))?;
@@ -181,9 +198,27 @@ fn resolve_crate(id: &str, dir: &Path) -> Result<Resolved, String> {
             manifest.display()
         ));
     }
+    let dependencies = declarations.get(name).cloned().unwrap_or_default();
+    if dependencies.len() > 32 {
+        return Err(format!("{id}: too many dependencies (maximum 32)"));
+    }
+    for (index, dep) in dependencies.iter().enumerate() {
+        if dep.is_empty()
+            || !dep.bytes().all(|c| {
+                c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-' | b'.')
+            })
+            || dep == id
+            || dependencies[..index].contains(dep)
+        {
+            return Err(format!(
+                "{id}: invalid, self or duplicate dependency: {dep}"
+            ));
+        }
+    }
     let kind = Kind::DropIn {
         package: name.to_string(),
         lib,
+        dependencies,
     };
     Ok(Resolved {
         id: id.to_string(),
