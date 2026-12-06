@@ -2590,7 +2590,7 @@ pub unsafe extern "C" fn discard_actor_drop(
     journal_discard(world, actor.get_entity(), None, |record| {
         (record
             .get_list("Passengers")
-            .is_none_or(|list| list.is_empty())
+            .is_none_or(<[_]>::is_empty)
             && crate::native_entity::checkpoint_matches(&record, expected))
         .then(|| DiscardPlan {
             stacks: vec![stack.to_vec()],
