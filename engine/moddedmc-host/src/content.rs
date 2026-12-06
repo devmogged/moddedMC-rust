@@ -1891,6 +1891,7 @@ pub struct Registration {
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
     hopper_transfer: Option<abi::HopperTransferFn>,
+    hopper_entity_output: Option<abi::HopperEntityOutputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
@@ -1975,6 +1976,7 @@ struct RuntimeBlock {
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     item_input: Option<abi::ItemInputFn>,
     hopper_transfer: Option<abi::HopperTransferFn>,
+    hopper_entity_output: Option<abi::HopperEntityOutputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
@@ -2491,6 +2493,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         tooltip: None,
         item_input: None,
         hopper_transfer: None,
+            hopper_entity_output: None,
         item_insert_plan: None,
         item_extract_plan: None,
         item_output: None,
@@ -2659,6 +2662,94 @@ unsafe extern "C" fn add_hopper_transfer(
     code::OK
 }
 
+fn transfer_into_hopper_entity(
+    args: &pumpkin_core::block::HopperTransferArgs<'_>,
+    cart: &dyn EntityBase,
+) -> bool {
+    use crate::menu_checkpoint::transfer::block::ContentEntitySettlement;
+    use pumpkin_core::world::BlockCellSnapshot;
+
+    let (Some(slot), Some(plan), Some((state, incarnation, snapshot))) = (
+        args.output_slot,
+        runtime_block(args.state.to_block().id).and_then(|entry| entry.hopper_entity_output),
+        args.world.content_entity_snapshot(&args.position),
+    ) else {
+        return false;
+    };
+    if state != args.state || args.item.item_count != 1 {
+        return false;
+    }
+    let Some(item) = args.item.to_nbt().map(|tag| Nbt::from(tag).write_canonical()) else {
+        return false;
+    };
+    if item.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    let before = Nbt::from(snapshot.clone()).write_canonical();
+    let request = abi::HopperEntityOutput {
+        position: abi_pos(args.position),
+        state: state.as_u32(),
+        incarnation,
+        face: args.face.to_index(),
+        slot,
+        item: Str::new(&item),
+        saved: Str::new(&before),
+        committed: false,
+    };
+    let mut returned = native::Returned::default();
+    let sink = native::sink(&mut returned);
+    // SAFETY: descriptor and sink remain live until the pure planner returns.
+    if !unsafe { plan(ptr::from_ref(args.world).cast(), &raw const request, sink) } {
+        return false;
+    }
+    let [(0, bytes)] = returned.as_slice() else {
+        return false;
+    };
+    let Some(Some(replacement)) = crate::block_output::optional_entity(Str::new(bytes)) else {
+        return false;
+    };
+    let source = ContentEntitySettlement {
+        position: args.position,
+        expected: BlockCellSnapshot {
+            state,
+            incarnation,
+            entity: Some(snapshot),
+        },
+        replacement,
+    };
+    let committed = crate::containers::mixed::into_hopper_entity(args, cart, source);
+    if committed {
+        let notification = abi::HopperEntityOutput {
+            committed: true,
+            ..request
+        };
+        let sink = native::sink(&mut returned);
+        // SAFETY: all borrows are live; the checkpoint locks have been released.
+        let _ = unsafe { plan(ptr::from_ref(args.world).cast(), &raw const notification, sink) };
+    }
+    committed
+}
+
+unsafe extern "C" fn add_hopper_entity_output(
+    reg: Reg,
+    block: Str,
+    callback: abi::HopperEntityOutputFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registry and identifier are borrowed during startup.
+    let (staging, block) = unsafe { (native::staging(reg), block.str()) };
+    let Some(definition) = staging.content.iter_mut().find(|entry| entry.id == block) else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.hopper_entity_output.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    definition.hopper_entity_output = Some(callback);
+    code::OK
+}
+
 pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     size: size_of::<abi::ItemInputV1>(),
     add: add_item_input,
@@ -2666,6 +2757,7 @@ pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     add_output_candidates: add_item_output_candidates,
     add_output_view: add_item_output_view,
     add_hopper_transfer,
+    add_hopper_entity_output,
 };
 
 unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _: Str) {
@@ -5716,6 +5808,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 tooltip: block.tooltip,
                 item_input: block.item_input,
                 hopper_transfer: block.hopper_transfer,
+                hopper_entity_output: block.hopper_entity_output,
                 item_insert_plan: block.item_insert_plan,
                 item_extract_plan: block.item_extract_plan,
                 item_output: block.item_output,
@@ -6293,7 +6386,16 @@ impl BlockBehaviour for Behaviour {
             .is_some()
     }
 
+    fn has_hopper_entity_transfer(&self, block: &Block) -> bool {
+        runtime_block(block.id)
+            .and_then(|entry| entry.hopper_entity_output)
+            .is_some()
+    }
+
     fn transfer_hopper(&self, args: pumpkin_core::block::HopperTransferArgs<'_>) -> bool {
+        if let Some(cart) = args.hopper_entity {
+            return transfer_into_hopper_entity(&args, cart);
+        }
         let Some(hopper_state) = args.world.get_block_state_id_if_loaded(&args.hopper) else {
             return false;
         };
@@ -11531,6 +11633,7 @@ mod tests {
             placement: None,
             item_input: None,
             hopper_transfer: None,
+            hopper_entity_output: None,
             item_insert_plan: None,
             item_extract_plan: None,
             item_output: None,
@@ -11894,6 +11997,7 @@ mod tests {
             native_placement: None,
             item_input: None,
             hopper_transfer: None,
+            hopper_entity_output: None,
             item_insert_plan: None,
             item_extract_plan: None,
             item_output: None,

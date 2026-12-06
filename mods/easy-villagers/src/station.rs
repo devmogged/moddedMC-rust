@@ -589,22 +589,24 @@ pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapsh
 /// Hoppers and droppers may insert any matching trade ingredient through the
 /// standard native item-input interface; simulation does not mutate world.
 pub fn plan_hopper(
-    snapshot: &EntitySnapshot,
-    transfer: &crate::HopperTransfer<'_>,
+    position: Pos,
+    saved: &[u8],
+    item: &[u8],
+    output: Option<u32>,
 ) -> Option<Vec<u8>> {
-    let mut station = Station::read(&snapshot.nbt)?;
-    if let Some(slot) = transfer.output_slot {
+    let mut station = Station::read(saved)?;
+    if let Some(slot) = output {
         crate::utility::take_automation_slot(
             station.machine.output.get_mut(slot as usize)?,
-            Some(transfer.item),
+            Some(item),
         )?;
     } else {
-        let maximum = RUNTIME.get()?.stacks?.info(transfer.item)?.max_count;
-        if station.machine.insert_input(transfer.item, maximum) != 1 {
+        let maximum = RUNTIME.get()?.stacks?.info(item)?.max_count;
+        if station.machine.insert_input(item, maximum) != 1 {
             return None;
         }
     }
-    station.write(transfer.position)
+    station.write(position)
 }
 
 pub fn receive(offer: Offer<'_>) -> u32 {

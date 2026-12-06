@@ -173,7 +173,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `capture_mob`, `start_held_block_use`, `capture_target_mob`, `restore_held_mob` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
-| `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view`, `add_hopper_transfer` |
+| `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view`, `add_hopper_transfer`, `add_hopper_entity_output` |
 | `moddedmc:item_inspection` | v1 | `food`, `hunger`, `tool`, `potion_effects` |
 | `moddedmc:item_stacks` | v1 | `entity_stack`, `set_entity_stack`, `spawn`, `info`, `component` |
 | `moddedmc:item_transfer_hooks` | v1 | `on_pickup`, `on_block_pick` |
@@ -5832,8 +5832,15 @@ native block transaction with a hopper or feeding dropper. The callback
 receives the loaded native state, physical slot, exact slot preimage and one
 item, plus the content position and direction. An output slot identifies a
 pull into the hopper. Use `MixedItemTransfer::compare_at` with the matching
-content snapshot and new NBT. False leaves both endpoints intact. Legacy
-callbacks still handle simulation and hopper minecart operations.
+content snapshot and new NBT. False leaves both endpoints intact.
+
+`ItemInput::register_hopper_entity_output` opts a content block into pulls
+by a native hopper minecart. The pure planner gets the saved block image,
+output slot, and exact stack. It returns the replacement block image.
+The host journals the content debit and exact minecart slot credit while
+holding both the loaded block and live entity checkpoints. It dispatches
+a completion notification with `committed` set after releasing both locks.
+The return value is ignored for that notification.
 
 ### Transactional merchant screen (`moddedmc:merchant_screen` v1)
 

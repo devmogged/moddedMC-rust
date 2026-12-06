@@ -2987,20 +2987,23 @@ pub(crate) fn withdraw_to_player(
 }
 
 pub fn plan_hopper(
-    snapshot: &EntitySnapshot,
-    transfer: &crate::HopperTransfer<'_>,
+    position: Pos,
+    state: u32,
+    saved: &[u8],
+    item: &[u8],
+    output: Option<u32>,
 ) -> Option<Vec<u8>> {
-    let mut machine = Machine::read(from_state(snapshot.state)?, &snapshot.nbt)?;
-    if let Some(slot) = transfer.output_slot {
-        machine.take_automation(slot as usize, Some(transfer.item))?;
+    let mut machine = Machine::read(from_state(state)?, saved)?;
+    if let Some(slot) = output {
+        machine.take_automation(slot as usize, Some(item))?;
     } else {
-        let maximum = RUNTIME.get()?.stacks?.info(transfer.item)?.max_count;
-        if machine.receive_automation(transfer.item, maximum) != 1 {
+        let maximum = RUNTIME.get()?.stacks?.info(item)?.max_count;
+        if machine.receive_automation(item, maximum) != 1 {
             return None;
         }
     }
     machine.invalidate_viewer();
-    machine.write(transfer.position)
+    machine.write(position)
 }
 
 pub fn receive(offer: Offer<'_>) -> u32 {

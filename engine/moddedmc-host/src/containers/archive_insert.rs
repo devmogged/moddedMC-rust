@@ -84,7 +84,24 @@ pub(super) fn insert_trial(
 ) -> Option<NbtCompound> {
     if !supported(before)
         || before.get_list("Items") != Some(items(current).as_slice())
-        || !current
+    {
+        return None;
+    }
+    fill_trial(handler, slot, expected, offered, current, trial)?;
+    let mut after = before.clone();
+    after.put("Items", NbtTag::List(items(trial)));
+    Some(after)
+}
+
+pub(super) fn fill_trial(
+    handler: &Handler,
+    slot: usize,
+    expected: &ItemStack,
+    offered: &ItemStack,
+    current: &[ItemStack],
+    trial: &mut [ItemStack],
+) -> Option<()> {
+    if !current
             .get(slot)
             .is_some_and(|stack| same_stack(stack, expected))
         || !handler
@@ -104,9 +121,7 @@ pub(super) fn insert_trial(
     } else {
         trial[slot].increment(offered.item_count);
     }
-    let mut after = before.clone();
-    after.put("Items", NbtTag::List(items(trial)));
-    Some(after)
+    Some(())
 }
 
 fn stacked_trial(

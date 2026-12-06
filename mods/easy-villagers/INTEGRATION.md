@@ -13,9 +13,9 @@
    release journals the real main-hand or offhand debit and the original
    villager's pending publication. Dispensers now use the same publication
    journal with the selected native inventory slot. Native hopper block
-   moves and dropper feeds use the mixed inventory/content journal. The
-   hopper minecart path still needs an equivalent. Validate unloaded UUID
-   conflicts and repeated crash recovery.
+   moves and dropper feeds use the mixed inventory/content journal. Hopper
+   minecarts use the saved root entity inventory and the same station output
+   planner. Validate unloaded UUID conflicts and repeated crash recovery.
 3. **Trader interaction.** Both traders resolve eligible workstation blocks
    and professions through the native POI registry. The rebindable C action
    rerolls offers in a live villager screen, using the source's XP and payment

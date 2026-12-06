@@ -23,7 +23,7 @@ use moddedmc_api::{
     entities::{self, ENTITY_ALIVE, Entities, EntitiesExtension},
     interaction::{self, Interaction, InteractionExtension, UseMob, UseOnBlock, UseResult},
     inventory_menu::{self, Managed},
-    item_input::{self, HopperTransfer, ItemInput},
+    item_input::{self, HopperEntityOutput, HopperTransfer, ItemInput},
     items::{self, Item, ItemDefaults},
     mobs::{self, Mobs, MobsExtension},
     player_actions::{self, ACTION_PRESSED, PlayerActions},
@@ -261,6 +261,19 @@ impl Mod for EasyVillagers {
             ],
             transfer_hopper,
         )?;
+        runtime.input.register_hopper_entity_output(
+            registry,
+            &[
+                station::BLOCK,
+                utility::BLOCKS[1],
+                utility::BLOCKS[2],
+                utility::BLOCKS[3],
+                utility::BLOCKS[4],
+                utility::BLOCKS[5],
+                utility::BLOCKS[6],
+            ],
+            plan_hopper_entity_output,
+        )?;
         runtime.input.register_outputs(
             registry,
             [
@@ -473,9 +486,20 @@ fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
         return false;
     };
     let replacement = if runtime.content.state(station::BLOCK) == Some(transfer.state) {
-        station::plan_hopper(&snapshot, &transfer)
+        station::plan_hopper(
+            transfer.position,
+            &snapshot.nbt,
+            transfer.item,
+            transfer.output_slot,
+        )
     } else {
-        utility::plan_hopper(&snapshot, &transfer)
+        utility::plan_hopper(
+            transfer.position,
+            snapshot.state,
+            &snapshot.nbt,
+            transfer.item,
+            transfer.output_slot,
+        )
     };
     let Some(replacement) = replacement else {
         return false;
@@ -504,6 +528,35 @@ fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
         );
     }
     committed
+}
+
+fn plan_hopper_entity_output(output: HopperEntityOutput<'_>) -> Option<Vec<u8>> {
+    if output.committed {
+        utility::banks::refresh(
+            output.world,
+            output.position,
+            output.state,
+            output.incarnation,
+        );
+        return None;
+    }
+    let runtime = RUNTIME.get()?;
+    if runtime.content.state(station::BLOCK) == Some(output.state) {
+        station::plan_hopper(
+            output.position,
+            output.saved,
+            output.item,
+            Some(output.slot),
+        )
+    } else {
+        utility::plan_hopper(
+            output.position,
+            output.state,
+            output.saved,
+            output.item,
+            Some(output.slot),
+        )
+    }
 }
 
 fn extract_station(take: item_input::Take<'_>) -> Option<Vec<u8>> {

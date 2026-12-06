@@ -5386,6 +5386,22 @@ pub struct HopperTransfer {
 
 pub type HopperTransferFn = unsafe extern "C" fn(WorldRef, *const HopperTransfer) -> bool;
 
+#[repr(C)]
+pub struct HopperEntityOutput {
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub face: u8,
+    pub slot: u32,
+    pub item: Str,
+    pub saved: Str,
+    /// The host sends a completion notification after releasing the checkpoints.
+    pub committed: bool,
+}
+
+pub type HopperEntityOutputFn =
+    unsafe extern "C" fn(WorldRef, *const HopperEntityOutput, Sink) -> bool;
+
 pub const BLOCK_PHYSICS: &str = "moddedmc:block_physics";
 
 pub const BLOCK_LIGHT: &str = "moddedmc:block_light";
@@ -5605,6 +5621,8 @@ pub struct ItemInputV1 {
     pub add_output_view: unsafe extern "C" fn(Reg, Str, ItemOutputPageFn, ItemOutputLimitFn) -> i32,
     /// Settle item transfers initiated by a hopper block through the mod's journal plan.
     pub add_hopper_transfer: unsafe extern "C" fn(Reg, Str, HopperTransferFn) -> i32,
+    /// Plan an output debit for a live hopper minecart transaction.
+    pub add_hopper_entity_output: unsafe extern "C" fn(Reg, Str, HopperEntityOutputFn) -> i32,
 }
 
 pub const TAGS: &str = "moddedmc:tags";
