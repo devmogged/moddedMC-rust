@@ -24,10 +24,11 @@ active tick, at the released height, spread and normal particle range. The port
 uses the shared small-flame substitute for the custom ember sprite.
 Java: `IgnivorusMagmaPillarEntity.java:146-177`. In-game verification remains pending.
 
-Volitans bite, gore, claw, breath, poison orb and burrow use the released
-moving-audio durations. Claw, breath and burrow retain their pitch variation,
-and breath release stops the loop before playing the end cue. Unit coverage
-checks the durations. In-game audio verification remains pending.
+Volitans renews the moving breath sound every 800 active ticks while the
+ability continues, for both AI and rider attacks. The existing one-shot cues
+use the shared audio durations. Unit coverage checks the renewal boundary.
+Java: `VolitansBreathLoopSound.java` and `VolitansBreathSoundController.java`.
+In-game audio verification remains pending.
 
 Dragon combat retains a player source and redirects to its outermost living
 mount through the passenger chain, refreshing when the player changes mounts

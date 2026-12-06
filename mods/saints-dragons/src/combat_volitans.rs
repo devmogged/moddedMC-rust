@@ -204,6 +204,7 @@ fn poison_allowed(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
 }
 
 const BREATH_STARTUP: u64 = 17;
+const BREATH_LOOP_TICKS: u32 = 800;
 const ORB_READY_TICKS: u64 = 13;
 // VolitansPoisonBallAbility.java:104-123 counts the shoot cue tick as release tick 1.
 const ORB_RELEASE_TICK_OFFSET: u64 = 7;
@@ -230,6 +231,11 @@ fn breath_duration() -> u64 {
     BREATH_STARTUP
         + (crate::dragon_config::extra("volitans", "breath_active_ticks_max", 240.0).round() as u64)
             .clamp(1, 1200)
+}
+
+fn breath_loop_due(age: u64) -> bool {
+    age.checked_sub(BREATH_STARTUP)
+        .is_some_and(|ticks| ticks.is_multiple_of(u64::from(BREATH_LOOP_TICKS)))
 }
 
 fn drain_breath(s: &mut Saved, drain: f32, _poison: bool) -> bool {
@@ -1364,14 +1370,6 @@ fn sound_cue(event: &str) -> (&str, Option<u32>) {
         "roar" => ("roar", Some(100)),
         "roar_air_water" => ("roar_air_water", Some(60)),
         "slamming" => ("slamming", Some(90)),
-        "bite" | "horn_gore" => (event, Some(30)),
-        "claws" => (event, Some(26)),
-        "breath_start" => (event, Some(20)),
-        "breath_end" => (event, Some(50)),
-        "poison_ball_ready" => (event, Some(25)),
-        "poison_ball_shoot" => (event, Some(52)),
-        "enter_burrow" => (event, Some(60)),
-        "burrow_exit" => (event, Some(100)),
         _ => (event, None),
     }
 }
@@ -1385,34 +1383,51 @@ fn sound(world: World<'_>, mob: Entity<'_>, event: &str, volume: f32) {
             "minecraft:entity.ender_dragon.growl".into()
         };
         if cfg!(feature = "original-assets") {
-            if event == "breath_end" {
-                e.stop_entity_audio(world, mob.id(), "saintsdragons:volitans_breathing");
-            }
             if let Some(duration) = tracked_duration {
-                let pitch = if matches!(
-                    event,
-                    "breath_start" | "breath_end" | "enter_burrow" | "burrow_exit" | "claws"
-                ) {
-                    0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08
-                } else {
-                    1.0
-                };
                 e.start_entity_audio(
                     world,
                     mob.id(),
                     &id,
                     SOUND_NEUTRAL,
                     volume,
-                    pitch,
+                    1.0,
                     duration,
                     false,
                 );
                 return;
             }
-            if event == "breathing" {
-                // VolitansBreathLoopSound's 800-tick segment, stopped on ability end.
-                e.start_entity_audio(world, mob.id(), &id, SOUND_NEUTRAL, 1.4, 1.0, 800, true);
-                return;
+            match event {
+                "breathing" => {
+                    // VolitansBreathLoopSound's 800-tick segment, stopped on ability end.
+                    e.start_entity_audio(
+                        world,
+                        mob.id(),
+                        &id,
+                        SOUND_NEUTRAL,
+                        1.4,
+                        1.0,
+                        BREATH_LOOP_TICKS,
+                        true,
+                    );
+                    return;
+                }
+                "breath_end" => {
+                    e.stop_entity_audio(world, mob.id(), "saintsdragons:volitans_breathing");
+                    // The same randomized moving cue as breath_start.
+                    let pitch = 0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08;
+                    crate::audio::moving(world, mob, &id, volume, pitch);
+                    return;
+                }
+                "breath_start" | "enter_burrow" | "burrow_exit" | "claws" => {
+                    let pitch = 0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08;
+                    crate::audio::moving(world, mob, &id, volume, pitch);
+                    return;
+                }
+                "bite" | "horn_gore" | "poison_ball_ready" | "poison_ball_shoot" => {
+                    crate::audio::moving(world, mob, &id, volume, 1.0);
+                    return;
+                }
+                _ => {}
             }
         }
         e.play_sound(world, v.position, &id, SOUND_NEUTRAL, volume, 1.0);
@@ -2556,7 +2571,6 @@ fn run_action(
                 if age == BREATH_STARTUP {
                     refresh_breath(&mut s, time, a.poison);
                     learning::release(mob);
-                    sound(world, mob, "breathing", 2.0);
                 }
                 let origin = breath_origin(mob, v, v.head_yaw, v.pitch);
                 let aim = learning::predict(mob, 1.0, 2.0)
@@ -2587,6 +2601,9 @@ fn run_action(
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
                     return false;
+                }
+                if breath_loop_due(age) {
+                    sound(world, mob, "breathing", 2.0);
                 }
                 touch_breath(&mut s, time, a.poison);
                 save(mob, &s);
@@ -3578,13 +3595,15 @@ fn run_rider_action(
                 let mut s = saved(mob);
                 if age == BREATH_STARTUP {
                     refresh_breath(&mut s, now(world), a.poison);
-                    sound(world, mob, "breathing", 2.0);
                 }
                 let can_continue = drain_breath(&mut s, breath_drain(), a.poison);
                 touch_breath(&mut s, now(world), a.poison);
                 save(mob, &s);
                 if !can_continue {
                     return false;
+                }
+                if breath_loop_due(age) {
+                    sound(world, mob, "breathing", 2.0);
                 }
                 if let Some(tick) = breath_emission_tick(mob.age(), tick_count()) {
                     rt.emit_breath(
@@ -4854,20 +4873,12 @@ mod tests {
     }
 
     #[test]
-    fn attack_cues_keep_the_released_moving_audio_lifetimes() {
-        for (event, duration) in [
-            ("bite", 30),
-            ("horn_gore", 30),
-            ("claws", 26),
-            ("breath_start", 20),
-            ("breath_end", 50),
-            ("poison_ball_ready", 25),
-            ("poison_ball_shoot", 52),
-            ("enter_burrow", 60),
-            ("burrow_exit", 100),
-        ] {
-            assert_eq!(sound_cue(event), (event, Some(duration)), "{event}");
-        }
+    fn breath_loop_renews_on_release_segment_boundaries() {
+        assert!(!breath_loop_due(16));
+        assert!(breath_loop_due(17));
+        assert!(!breath_loop_due(816));
+        assert!(breath_loop_due(817));
+        assert!(!breath_loop_due(818));
     }
 
     #[test]
