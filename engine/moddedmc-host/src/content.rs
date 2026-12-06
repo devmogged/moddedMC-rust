@@ -89,7 +89,7 @@ use crate::{
     load_mods, lock, native,
 };
 
-const MAX_STATES_PER_BLOCK: usize = 1_024;
+const MAX_STATES_PER_BLOCK: usize = 16_384;
 
 pub static WEATHERING_COPPER: abi::WeatheringCopperV1 = abi::WeatheringCopperV1 {
     size: size_of::<abi::WeatheringCopperV1>(),
@@ -2020,6 +2020,69 @@ pub struct RegisteredState {
     outline_shape: Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>>,
     collision_callback: Option<abi::ContentCollisionShape>,
     pub(crate) visual: content_pack::StateAssets,
+}
+
+/// Each combination of extra properties must supply every state of the template geometry.
+pub fn has_complete_geometry(
+    states: &[RegisteredState],
+    expected: usize,
+    shape: impl Fn(&RegisteredState) -> Option<Vec<pumpkin_data::Property>>,
+) -> bool {
+    if states.is_empty() || !states.len().is_multiple_of(expected) {
+        return false;
+    }
+    let mut groups = HashMap::<Vec<(&str, &str)>, HashSet<_>>::new();
+    for state in states {
+        let Some(shape) = shape(state) else {
+            return false;
+        };
+        if shape.iter().any(|property| {
+            state
+                .properties
+                .get(property.key_str())
+                .is_none_or(|value| value != property.value_str())
+        }) {
+            return false;
+        }
+        let extra = state
+            .properties
+            .iter()
+            .filter(|(key, _)| {
+                !shape
+                    .iter()
+                    .any(|property| property.key_str() == key.as_str())
+            })
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        if !groups.entry(extra).or_default().insert(shape) {
+            return false;
+        }
+    }
+    groups.values().all(|group| group.len() == expected)
+}
+
+const STAIR_GEOMETRY_PROPERTIES: usize = 4;
+const WALL_GEOMETRY_PROPERTIES: usize = 6;
+
+fn apply_shape_template(
+    block: &Block,
+    state: BlockStateId,
+    geometry_properties: usize,
+    update: impl FnOnce(&Block, BlockStateId) -> BlockStateId,
+) -> BlockStateId {
+    let Some(template) = content::state(state.as_u32())
+        .filter(|entry| entry.properties.len() > geometry_properties)
+        .map(|entry| entry.physical_state)
+    else {
+        return update(block, state);
+    };
+    let shaped = update(template.to_block(), template);
+    shaped
+        .to_block()
+        .property_values(shaped)
+        .fold(state, |current, property| {
+            block.with_property(current, property).unwrap_or(current)
+        })
 }
 
 #[cfg_attr(test, derive(Default))]
@@ -5686,7 +5749,9 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 }
             });
         let slab = crate::content_slab::template(&block.states);
-        let slab_carrier = slab.and_then(|_| slab_carriers.next());
+        let slab_carrier = slab
+            .filter(|template| block.states.len() == template.states.len())
+            .and_then(|_| slab_carriers.next());
         let pane = content_panes::has_pane_shape(&block.states);
         let pane_carrier = (pane && block.states[0].visual.rotating_model.is_empty())
             .then(|| pane_carriers.next())
@@ -5697,8 +5762,9 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 .states
                 .iter()
                 .all(|state| state.visual.rotating_model.is_empty());
-        let straights = stairs.then(|| straight_carriers.next()).flatten();
-        let corners = (stairs && crate::content_stairs::corners_share_models(&block.states))
+        let stock_stairs = stairs && block.states.len() == Block::STONE_STAIRS.states.len();
+        let straights = stock_stairs.then(|| straight_carriers.next()).flatten();
+        let corners = (stock_stairs && crate::content_stairs::corners_share_models(&block.states))
             .then(|| corner_carriers.next())
             .flatten();
         let sign_carrier = match block.entity.as_str() {
@@ -7202,10 +7268,32 @@ impl BlockBehaviour for Behaviour {
             return state;
         }
         if block.stairs {
-            return StairBlock.get_state_for_neighbor_update(args);
+            return apply_shape_template(
+                args.block,
+                args.state_id,
+                STAIR_GEOMETRY_PROPERTIES,
+                |block, state_id| {
+                    StairBlock.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {
+                        block,
+                        state_id,
+                        ..args
+                    })
+                },
+            );
         }
         if block.wall {
-            return WallBlock.get_state_for_neighbor_update(args);
+            return apply_shape_template(
+                args.block,
+                args.state_id,
+                WALL_GEOMETRY_PROPERTIES,
+                |block, state_id| {
+                    WallBlock.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {
+                        block,
+                        state_id,
+                        ..args
+                    })
+                },
+            );
         }
         if block.pane {
             return IronBarsBlock.get_state_for_neighbor_update(args);
@@ -7284,10 +7372,20 @@ impl BlockBehaviour for Behaviour {
                 return crate::content_trapdoors::on_place(&args);
             }
             if block.stairs {
-                return StairBlock.on_place(args);
+                return apply_shape_template(
+                    args.block,
+                    default,
+                    STAIR_GEOMETRY_PROPERTIES,
+                    |block, _| StairBlock.on_place(OnPlaceArgs { block, ..args }),
+                );
             }
             if block.wall {
-                return WallBlock.on_place(args);
+                return apply_shape_template(
+                    args.block,
+                    default,
+                    WALL_GEOMETRY_PROPERTIES,
+                    |block, _| WallBlock.on_place(OnPlaceArgs { block, ..args }),
+                );
             }
             if block.pane {
                 return IronBarsBlock.on_place(args);

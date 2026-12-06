@@ -10,8 +10,8 @@ use moddedmc_api::{
 
 use crate::{
     CONTENT,
-    catalog::{ABYSSMARINE, axis_variants},
-    galena::{Variant, register_block, whole_block},
+    catalog::{ABYSSMARINE, axis_variants, walls},
+    galena::{Variant, register_block, slabs, stair_variants, whole_block},
     neodymium::relative,
 };
 
@@ -21,6 +21,9 @@ const ALTAR: &str = "alexscaves:abyssal_altar";
 const BRICKS: &str = "abyssmarine_bricks";
 const TILES: &str = "abyssmarine_tiles";
 const PILLAR: &str = "abyssmarine_pillar";
+const SLAB: &str = "abyssmarine_brick_slab";
+const STAIRS: &str = "abyssmarine_brick_stairs";
+const WALL: &str = "abyssmarine_brick_wall";
 static TICKS: OnceLock<BlockTicks> = OnceLock::new();
 
 struct Abyssmarine;
@@ -30,22 +33,31 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-fn properties(active: bool, distance: u8, orientation: &str) -> String {
-    if orientation.is_empty() {
-        format!("active={active},distance={distance}")
-    } else {
-        format!("active={active},{orientation},distance={distance}")
+fn properties(active: bool, distance: u8, geometry: &str) -> String {
+    let mut result = format!("active={active},distance={distance}");
+    for property in geometry.split(',').filter(|property| {
+        !property.is_empty()
+            && !property.starts_with("active=")
+            && !property.starts_with("distance=")
+    }) {
+        result.push(',');
+        result.push_str(property);
     }
+    result
 }
 
-fn variants(path: &str, shapes: &[Variant]) -> Vec<Variant> {
+fn variants(shapes: &[Variant]) -> Vec<Variant> {
     let mut states = Vec::with_capacity(2 * usize::from(MAX_DISTANCE) * shapes.len());
     for shape in shapes {
+        let base = shape
+            .model
+            .strip_prefix("alexscaves:block/")
+            .unwrap_or(&shape.model);
         for active in [false, true] {
             let model = if active {
-                format!("{path}_glow")
+                format!("{base}_glow")
             } else {
-                path.to_owned()
+                base.to_owned()
             };
             for distance in (1..=MAX_DISTANCE).rev() {
                 let mut state = whole_block(&model, &shape.physical).with_properties(properties(
@@ -68,22 +80,33 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     let ticks = TICKS.get().ok_or(RegistrationError::InvalidDefinition)?;
     let place = placement::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for (path, label, shapes) in [
+    for (path, label, shapes, native_shape) in [
         (
             BRICKS,
             "Abyssmarine Bricks",
             vec![whole_block(BRICKS, "minecraft:stone")],
+            false,
         ),
         (
             TILES,
             "Abyssmarine Tiles",
             vec![whole_block(TILES, "minecraft:stone")],
+            false,
         ),
         (
             PILLAR,
             "Abyssmarine Pillar",
             axis_variants(PILLAR, PILLAR).into(),
+            false,
         ),
+        (SLAB, "Abyssmarine Brick Slab", slabs(SLAB, BRICKS), true),
+        (
+            STAIRS,
+            "Abyssmarine Brick Stairs",
+            stair_variants(STAIRS),
+            true,
+        ),
+        (WALL, "Abyssmarine Brick Wall", walls(WALL), true),
     ] {
         let id = format!("alexscaves:{path}");
         register_block(
@@ -91,19 +114,21 @@ pub(crate) fn register(
             physics,
             registry,
             (path, label),
-            &variants(path, &shapes),
+            &variants(&shapes),
             None,
             ABYSSMARINE,
         )?;
         content.set_block_entityless(registry, &id)?;
         ticks.register::<Abyssmarine>(registry, &id)?;
-        place.set(
-            registry,
-            &id,
-            crate::native_place,
-            crate::can_replace,
-            false,
-        )?;
+        if !native_shape {
+            place.set(
+                registry,
+                &id,
+                crate::native_place,
+                crate::can_replace,
+                false,
+            )?;
+        }
     }
     Ok(())
 }
@@ -111,12 +136,13 @@ pub(crate) fn register(
 fn describe(state: &str) -> Option<(&str, &str, u8)> {
     let (id, props) = state.strip_suffix(']')?.split_once('[')?;
     let path = id.strip_prefix("alexscaves:")?;
-    if !matches!(path, BRICKS | TILES | PILLAR) {
+    if !matches!(path, BRICKS | TILES | PILLAR | SLAB | STAIRS | WALL) {
         return None;
     }
-    let (props, distance) = props.rsplit_once(",distance=")?;
-    let orientation = props.split_once(',').map_or("", |(_, axis)| axis);
-    Some((id, orientation, distance.parse().ok()?))
+    let distance = props
+        .split(',')
+        .find_map(|value| value.strip_prefix("distance="))?;
+    Some((id, props, distance.parse().ok()?))
 }
 
 fn distance_at(content: Content, state: u32) -> u8 {
@@ -153,8 +179,8 @@ fn select_state(content: Content, id: &str, orientation: &str, distance: u8) -> 
 pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
     let content = *CONTENT.get()?;
     let state = content.describe_state(context.hit.default_state)?;
-    let (id, orientation, _) = describe(&state)?;
-    let orientation = if orientation.is_empty() {
+    let (id, properties, _) = describe(&state)?;
+    let orientation = if !properties.contains("axis=") {
         ""
     } else {
         *["axis=y", "axis=y", "axis=z", "axis=z", "axis=x", "axis=x"]
@@ -184,6 +210,8 @@ pub(crate) fn update_shape(query: &NeighborShape<'_>) {
 }
 
 impl ScheduledBlock for Abyssmarine {
+    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(Self::tick);
+
     fn tick(world: World<'_>, pos: Pos, state: u32) {
         let Some(&content) = CONTENT.get() else {
             return;

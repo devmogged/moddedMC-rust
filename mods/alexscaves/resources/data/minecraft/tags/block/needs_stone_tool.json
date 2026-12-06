@@ -43,6 +43,9 @@
     "alexscaves:copper_valve",
     "alexscaves:abyssmarine_bricks",
     "alexscaves:abyssmarine_pillar",
-    "alexscaves:abyssmarine_tiles"
+    "alexscaves:abyssmarine_tiles",
+    "alexscaves:abyssmarine_brick_stairs",
+    "alexscaves:abyssmarine_brick_slab",
+    "alexscaves:abyssmarine_brick_wall"
   ]
 }
