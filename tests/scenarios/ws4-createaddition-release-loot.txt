@@ -94,7 +94,7 @@ await-cmd 5 Test passed && execute if block 2319 100 2319 createaddition:liquid_
 cmd loot give tester mine 2319 100 2319 minecraft:diamond_pickaxe
 await-cmd 5 Found 1 matching item && clear tester create:blaze_burner 0
 await-cmd 5 Found 1 matching item && clear tester createaddition:straw 0
-await-cmd 5 No items were found && clear tester createaddition:liquid_blaze_burner 0
+await-cmd 5 Unknown item 'createaddition:liquid_blaze_burner' && clear tester createaddition:liquid_blaze_burner 0
 cmd save-all flush
 bot quit
 stop
@@ -120,7 +120,7 @@ await-cmd 5 Found 1 matching item && clear tester createaddition:small_light_con
 await-cmd 5 Found 1 matching item && clear tester createaddition:tesla_coil 0
 await-cmd 5 Found 1 matching item && clear tester create:blaze_burner 0
 await-cmd 5 Found 1 matching item && clear tester createaddition:straw 0
-await-cmd 5 No items were found && clear tester createaddition:liquid_blaze_burner 0
+await-cmd 5 Unknown item 'createaddition:liquid_blaze_burner' && clear tester createaddition:liquid_blaze_burner 0
 await-cmd 5 No items were found && clear tester createaddition:chocolate_cake 0
 await-cmd 5 No items were found && clear tester createaddition:honey_cake 0
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error

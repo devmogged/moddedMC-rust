@@ -305,6 +305,7 @@ pub(super) struct ManagedScreen {
     trial_player: Arc<PlayerInventory>,
     validity: Arc<ValidateMenu>,
     actions: Vec<(usize, MenuAction)>,
+    cursor_actions: u64,
     pending_action: Option<MenuAction>,
     persist: Arc<PersistManaged>,
     seen_wide: Mutex<Option<WideState>>,
@@ -397,6 +398,7 @@ impl ManagedScreen {
             trial_player,
             validity,
             actions,
+            cursor_actions: 0,
             pending_action: None,
             persist,
             seen_wide: Mutex::new(None),
@@ -406,6 +408,18 @@ impl ManagedScreen {
         };
         menu.refresh();
         Some(menu)
+    }
+
+    pub(super) fn accept_cursor_clicks(&mut self, slots: u64) -> bool {
+        let known = self
+            .actions
+            .iter()
+            .fold(0, |mask, (slot, _)| mask | (1u64 << slot));
+        if slots & !known != 0 {
+            return false;
+        }
+        self.cursor_actions = slots;
+        true
     }
 
     fn project(&self, state: &State) {
@@ -569,7 +583,8 @@ impl ScreenHandler for ManagedScreen {
         {
             if matches!(action, SlotActionType::Pickup)
                 && button == 0
-                && lock(&self.inner.behaviour.cursor_stack).is_empty()
+                && (self.cursor_actions & (1 << index) != 0
+                    || lock(&self.inner.behaviour.cursor_stack).is_empty())
             {
                 self.pending_action = Some(Arc::clone(callback));
             }
