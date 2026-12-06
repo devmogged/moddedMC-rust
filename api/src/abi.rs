@@ -4923,7 +4923,7 @@ pub const MAX_MULTI_ENTITY_CAS_PARTICIPANTS: usize = 8;
 #[repr(C)]
 pub struct MultiEntityCasV1 {
     pub size: usize,
-    /// Durably compare and replace 1â€“8 distinct loaded content block entities
+    /// Durably compare and replace 1–8 distinct loaded content block entities
     /// in one world. False means no decision committed. State and incarnation
     /// are preserved; expected and replacement are complete saved entity NBT.
     pub compare: unsafe extern "C" fn(
@@ -4938,7 +4938,7 @@ pub const MIXED_ITEM_TRANSFER: &str = "moddedmc:mixed_item_transfer";
 #[repr(C)]
 pub struct MixedItemTransferV1 {
     pub size: usize,
-    /// Commit an exact native logical slot transfer and 1â€“8 registered content
+    /// Commit an exact native logical slot transfer and 1–8 registered content
     /// entity edits in one world. Empty expected bytes mean an empty slot.
     /// The nonempty moved stack specifies the exact accepted count/components;
     /// partial acceptance is never silently substituted. False means rejected.
@@ -8762,7 +8762,7 @@ pub const BLOCK_ENTITY_PRESENTATION: &str = "moddedmc:block_entity_presentation"
 pub struct BlockEntityPresentationV1 {
     pub size: usize,
     /// Publish a public visual JSON object (up to 4096 bytes) for a live mod block entity.
-    /// The mod chooses its maximum viewing distance in blocks (1â€“128). Empty bytes clear it.
+    /// The mod chooses its maximum viewing distance in blocks (1–128). Empty bytes clear it.
     pub publish: unsafe extern "C" fn(WorldRef, Pos, u16, Str) -> bool,
 }
 
