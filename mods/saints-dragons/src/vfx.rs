@@ -191,6 +191,39 @@ fn arc_stack(delta: [f64; 3], blood: bool, lifetime: i32, seed: i32, scale: f32)
 type Active = HashMap<&'static str, Vec<(i32, u64)>>;
 static ARCS: LazyLock<Mutex<Active>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// DragonWaterSplashEntity: a fixed 12-tick, oriented four-frame water wake.
+pub(crate) fn water_wake(world: World<'_>, at: [f64; 3], yaw: f32, scale: f32) -> bool {
+    let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
+        return false;
+    };
+    let item = stack(
+        ARC,
+        HashMap::from([(
+            "moddedmc:water_wake".to_owned(),
+            Value::Compound(HashMap::from([
+                (
+                    "texture".to_owned(),
+                    Value::String(
+                        "saintsdragons:textures/particle/shared/water/watersplash/watersplash"
+                            .to_owned(),
+                    ),
+                ),
+                ("yaw".to_owned(), Value::Float(yaw)),
+                ("scale".to_owned(), Value::Float(scale)),
+            ])),
+        )]),
+    );
+    let Some(id) = displays.spawn_item(world, &item, &display(at, 0.0)) else {
+        return false;
+    };
+    ARCS.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(dimension)
+        .or_default()
+        .push((id, display_tick(world) + 12));
+    true
+}
+
 /// SonicRingData: a stationary, oriented textured quad with a 16-tick life.
 pub fn sonic_ring(world: World<'_>, origin: [f64; 3], yaw: f64, pitch: f64, scale: f64) -> bool {
     let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {

@@ -1,5 +1,11 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Dragon combat retains a player source and redirects to its outermost living
+mount through the passenger chain, refreshing when the player changes mounts
+or dismounts. Both source and mount must be valid enemies
+(`DragonEntity.java:2458-2494`, `DragonTargetingHelper.java:20-30`).
+Regression coverage added; live verification pending.
+
 Shared dragon combat target selection now excludes village defenders as well as
 trusted allies, including captive retention and Raevyx beam checks, following
 DragonEntity.canTarget and DragonTargetingHelper.isVillageDefender.

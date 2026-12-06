@@ -427,9 +427,11 @@ Do not report any tests run until their actual output is inspected.
   composition. Spawn checks avoid nearby loaded villagers as a proxy for
   village POIs and restrict spawning to the vanilla overworld. Native mobs
   are persistent and receive an initial navigation request and leader name;
-  vanilla patrol metadata, repeated pathing and equipment/target goal
-  modifications are not exposed by the host. The raid horn and player
+  native patrol metadata and repeated patrol pathing remain pending. The raid horn and player
   notification use the existing effects and message interfaces.
+  Scripted patrol members now run native spawn initialization with the patrol
+  reason. The scoped illager equipment hook runs on that route, and the
+  type-wide targeting goals apply after reload.
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
@@ -746,10 +748,10 @@ Do not report any tests run until their actual output is inspected.
   `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
   no separate bolt or firework projectile is fired. Bowmen/nomads can
   receive one special arrow in their persisted offhand slot. Controlled
-  shots snapshot the effects at launch; spectral arrows apply 200 ticks
-  of Glowing, and timed tipped effects apply at reduced arrow duration
-  after an accepted hostile hit. The controlled carrier remains a plain
-  arrow. Bowmen and nomads also read Power from the selected ammunition
+  shots now preserve the original ammunition and weapon stack in the native
+  arrow, including spectral entity selection and tipped-arrow color. After
+  an accepted hostile hit the host applies native ammunition effects.
+  Bowmen and nomads also read Power from the selected ammunition
   stack before consumption, adding 0.5 base damage per level as in
   `BowmanEntity.java:155–166`; the plain reserve and crossbow shots supply
   no ammunition Power bonus. Native Flame and full weapon enchantment
@@ -765,15 +767,11 @@ Do not report any tests run until their actual output is inspected.
   Crossbows and the unenchanted reserve have no ammunition Flame. The
   controlled flight does not model extinguishing the arrow in water or
   native pre-damage combustion and rollback.
-- Missing host operation: extend controlled arrow spawn to accept complete
-  ammunition stack NBT and weapon context, select the native arrow entity
-  type/appearance and retain the controlled lease; expose native arrow
-  post-hurt effects (including instantaneous effects, undead reversal,
-  source attribution, custom effect flags and duration rules) for the
-  original stack only after accepted damage. The host's existing
-  `potion_effects` inspection exposes only id, duration and amplifier;
-  instant effects are not emulated. Native projectile impacts must remain
-  suppressed until recruit friendly-fire filtering has accepted the hit.
+- The projectile-world v2 interface provides native stack context and
+  post-hurt effects, including instant effects, undead reversal, attribution
+  and custom potion flags. Native impacts remain suppressed; Recruits
+  applies effects only after its friendly-fire filter and damage acceptance.
+  Integrated gameplay and CI verification remain pending.
 
 Keep the module's Rust source and fixtures independent from unrelated
 workers; do not edit shared host code from this scope. Report exact Cargo
