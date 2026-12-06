@@ -2922,6 +2922,16 @@ pub const CARRIER_MARKER: u8 = 0;
 /// position, so clients draw a rider sitting there.
 pub const CARRIER_SEAT: u8 = 1;
 
+pub const NATIVE_MINECARTS: &str = "moddedmc:native_minecarts";
+
+/// Native rail vehicles carrying a registered variant identifier and a displayed block.
+#[repr(C)]
+pub struct NativeMinecartsV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+    pub place: unsafe extern "C" fn(WorldRef, EntityRef, Pos, Str, Str) -> bool,
+}
+
 /// Largest compound `EntitiesV1::set_data` accepts.
 pub const MAX_ENTITY_DATA_BYTES: usize = 64 << 10;
 /// Longest `EntitiesV1::data` key.

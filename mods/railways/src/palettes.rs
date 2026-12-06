@@ -282,6 +282,9 @@ pub(super) fn place(args: Placement<'_>) -> Option<u32> {
     let content = content::require().ok()?;
     let current = content.describe_state(args.state)?;
     let (block, state) = current.split_once('[')?;
+    if super::track_hardware::owns(block) {
+        return super::track_hardware::placed(args, content, block);
+    }
     if block.ends_with("_ladder") {
         return super::ladders::assisted_state(args.position);
     }

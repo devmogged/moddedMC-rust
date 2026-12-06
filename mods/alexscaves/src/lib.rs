@@ -1,8 +1,12 @@
 mod attached_plants;
 mod bone;
+mod candy_decor;
 mod catalog;
+mod cave_deposits;
+mod cave_supplies;
 mod discovery;
 mod discs;
+mod face_decor;
 mod galena;
 mod heart;
 mod magnet;
@@ -18,6 +22,8 @@ mod primordial_plants;
 mod spire;
 mod static_materials;
 mod sweets;
+mod toxic_materials;
+mod wood_fixtures;
 mod worldgen;
 
 use std::sync::OnceLock;
@@ -98,6 +104,11 @@ impl Mod for AlexsCaves {
         galena::register(content, physics, registry)?;
         ores::register(content, physics, registry)?;
         catalog::register(content, physics, light, items, registry)?;
+        candy_decor::register(content, physics, registry)?;
+        cave_deposits::register(content, physics, registry)?;
+        face_decor::register(content, physics, registry)?;
+        toxic_materials::register(content, physics, light, registry)?;
+        wood_fixtures::register(content, physics, registry)?;
         paintings::register(content, physics, registry)?;
         attached_plants::register(content, physics, registry)?;
         bone::register(content, physics, registry)?;
@@ -106,6 +117,7 @@ impl Mod for AlexsCaves {
         primordial_flora::register(content, physics, registry)?;
         discs::register(registry)?;
         static_materials::register(items, registry)?;
+        cave_supplies::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
@@ -153,6 +165,7 @@ fn place(placement: Placement<'_>) -> Option<u32> {
         spire::place(placement)
     } else {
         catalog::place_axis(&placement)
+            .or_else(|| toxic_materials::place(&placement))
             .or_else(|| paintings::place(&placement))
             .or_else(|| galena::place(placement))
     }
@@ -160,18 +173,23 @@ fn place(placement: Placement<'_>) -> Option<u32> {
 
 fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
     magnetic_light::select(&placement)
+        .or_else(|| candy_decor::select(&placement))
+        .or_else(|| plants::select(&placement))
+        .or_else(|| cave_deposits::select(&placement))
+        .or_else(|| face_decor::select(&placement))
         .or_else(|| attached_plants::select(&placement))
         .or_else(|| primordial_flora::select(&placement))
         .or_else(|| bone::select(&placement))
         .or_else(|| neodymium::place(placement))
 }
 
-fn cannot_replace(_: content::placement::Context<'_>) -> bool {
-    false
+fn can_replace(placement: content::placement::Context<'_>) -> bool {
+    cave_deposits::can_replace(&placement)
 }
 
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     magnetic_light::survive(world, pos, state)
+        .or_else(|| face_decor::survives(world, pos, state))
         .or_else(|| primordial_plants::survives(world, pos, state))
         .or_else(|| primordial_flora::survives(world, pos, state))
         .or_else(|| plants::survives(world, pos, state))
@@ -182,6 +200,8 @@ fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
 fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
     heart::update_shape(&update);
     neodymium::update(&update)
+        .or_else(|| candy_decor::update_shape(&update))
+        .or_else(|| face_decor::update_shape(&update))
         .or_else(|| magnetic_light::update(&update))
         .or_else(|| spire::update_shape(&update))
         .or_else(|| plants::update_shape(&update))
