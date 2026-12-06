@@ -22,6 +22,7 @@ mod ladders;
 mod leaf_carpets;
 mod map_washing;
 mod paper_decor;
+mod pistons_move_tile_entities;
 mod renewable_spore_blossoms;
 mod stone_palette;
 mod thatch_landing;
@@ -350,6 +351,7 @@ impl Mod for Quark {
         abacus::require()?;
         auto_walk::require()?;
         double_doors::require(content)?;
+        pistons_move_tile_entities::require(physics)?;
         gold_bars::require()?;
         vertical_slabs::require()?;
         leaf_carpets::require(content, physics)?;
@@ -418,6 +420,7 @@ impl Mod for Quark {
         back_key::register(registry)?;
         auto_walk::register(registry)?;
         double_doors::register(registry)?;
+        pistons_move_tile_entities::register(physics, registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }

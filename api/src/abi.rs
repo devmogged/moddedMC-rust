@@ -845,7 +845,11 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_connection_overrides), 32);
         assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 56);
+        assert_eq!(
+            offset_of!(BlockPhysicsV1, on_piston_block_entity_policy),
+            56
+        );
+        assert_eq!(size_of::<BlockPhysicsV1>(), 64);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -5249,7 +5253,12 @@ pub struct BlockPhysicsV1 {
     pub set_sound_profile: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str, Str, f32, f32) -> i32,
     /// Enable the vanilla scheduled falling-block behavior for a staged block.
     pub set_falling: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Register an opt-in policy for piston movement of otherwise movable block entities.
+    pub on_piston_block_entity_policy: unsafe extern "C" fn(Reg, PistonBlockEntityPolicyFn) -> i32,
 }
+
+/// Return true to let pistons move this exact runtime state with its block entity.
+pub type PistonBlockEntityPolicyFn = unsafe extern "C" fn(u32) -> bool;
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
 pub type ItemInputFn = unsafe extern "C" fn(

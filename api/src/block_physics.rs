@@ -1,5 +1,17 @@
 //! Override custom block physics, including native landing damage.
+use std::sync::OnceLock;
+
 use crate::{InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, s};
+
+static PISTON_BLOCK_ENTITY_POLICY: OnceLock<fn(u32) -> bool> = OnceLock::new();
+
+unsafe extern "C" fn piston_block_entity_policy(state: u32) -> bool {
+    crate::guard("piston block-entity policy", false, || {
+        PISTON_BLOCK_ENTITY_POLICY
+            .get()
+            .is_some_and(|policy| policy(state))
+    })
+}
 
 #[derive(Clone, Copy)]
 pub struct BlockPhysics(InterfacePrefix<abi::BlockPhysicsV1>);
@@ -74,6 +86,44 @@ impl BlockPhysics {
         // SAFETY: the appended field exists and the registry and id are borrowed for the call.
         RegistrationError::from_code(unsafe {
             ((&raw const (*table).set_falling).read())(registry.reg, s(block))
+        })
+    }
+
+    pub fn require_piston_block_entity_policy(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                on_piston_block_entity_policy
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:block_physics.on_piston_block_entity_policy",
+                version: 1,
+            })
+    }
+
+    /// Permit block-entity movement after the native piston checks succeed.
+    pub fn on_piston_block_entity_policy(
+        self,
+        registration: &mut Registry<'_>,
+        policy: fn(u32) -> bool,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                on_piston_block_entity_policy
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        PISTON_BLOCK_ENTITY_POLICY
+            .set(policy)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the appended field is size checked and the registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).on_piston_block_entity_policy).read())(
+                registration.reg,
+                piston_block_entity_policy,
+            )
         })
     }
 
