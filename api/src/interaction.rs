@@ -59,6 +59,72 @@ impl ConsumableFinish {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct FoodArchive(&'static abi::PlayerFoodV3);
+
+pub fn require_food_archive() -> Result<FoodArchive, InterfaceUnavailable> {
+    // SAFETY: this is the complete named food V3 table.
+    unsafe { crate::require_interface(abi::PLAYER_FOOD, 1) }.map(FoodArchive)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FoodArchiveResult {
+    Applied,
+    Rejected,
+    Unsupported,
+    SaveFailed,
+}
+
+impl FoodArchive {
+    /// The planner receives the exact native remainder. It returns the new
+    /// archive and true to route the remainder to the player's inventory
+    /// with overflow. The planner must leave live state and the archive untouched.
+    pub fn finish<F: FnMut(&[u8]) -> Option<(Vec<u8>, bool)>>(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        food: &[u8],
+        key: crate::saved_data::Key,
+        expected: &[u8],
+        mut plan: F,
+    ) -> FoodArchiveResult {
+        unsafe extern "C" fn call<F: FnMut(&[u8]) -> Option<(Vec<u8>, bool)>>(
+            ctx: *mut std::ffi::c_void,
+            remainder: abi::Str,
+            out: abi::Sink,
+        ) -> i32 {
+            guard("food archive planner", 0, || {
+                // SAFETY: ctx is the planner, and remainder is valid for this call.
+                let (plan, remainder) = unsafe { (&mut *ctx.cast::<F>(), remainder.bytes()) };
+                let Some((archive, give)) = plan(remainder) else {
+                    return 0;
+                };
+                // SAFETY: the new archive is live through this synchronous put.
+                unsafe { (out.put)(out.ctx, 0, abi::Str::new(&archive)) };
+                if give { 2 } else { 1 }
+            })
+        }
+        // SAFETY: all handles, byte slices and the plan live for this call.
+        let result = unsafe {
+            (self.0.finish_archive)(
+                world.raw(),
+                player.raw(),
+                abi::Str::new(food),
+                key.0,
+                abi::Str::new(expected),
+                (&raw mut plan).cast(),
+                call::<F>,
+            )
+        };
+        match result {
+            1 => FoodArchiveResult::Applied,
+            0 => FoodArchiveResult::Rejected,
+            -1 => FoodArchiveResult::Unsupported,
+            _ => FoodArchiveResult::SaveFailed,
+        }
+    }
+}
+
 impl PlayerFood {
     /// False leaves hunger, saturation and statistics unchanged. Native creative
     /// food acceptance applies. The caller owns block state and game-event policy.

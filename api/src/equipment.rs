@@ -57,22 +57,59 @@ unsafe extern "C" fn blocking_hit(hit: *const abi::BlockingHit, out: *mut abi::B
         ) else {
             return;
         };
-        let Some(defender) = Entity::borrowed(hit.defender) else {
+        if let Some(hit) = borrow_blocking_hit(hit) {
+            *out = handler(&hit);
+        }
+    });
+}
+
+fn borrow_blocking_hit(hit: &abi::BlockingHit) -> Option<BlockingHit<'_>> {
+    Some(BlockingHit {
+        defender: Entity::borrowed(hit.defender)?,
+        attacker: Entity::borrowed(hit.attacker),
+        direct: Entity::borrowed(hit.direct),
+        // SAFETY: both strings live for the synchronous callback.
+        item: unsafe { hit.item.str() },
+        // SAFETY: same lifetime as the blocking hit.
+        damage_type: unsafe { hit.damage_type.str() },
+        incoming: hit.incoming,
+        blocked: hit.blocked,
+        wear: hit.wear,
+        disable_ticks: hit.disable_ticks,
+        main_hand: hit.main_hand,
+    })
+}
+
+pub struct BlockingDamage {
+    pub block: abi::BlockingResolution,
+    pub secondary: Option<(&'static str, f32)>,
+}
+
+pub type BlockingDamageFn = fn(&BlockingHit<'_>) -> BlockingDamage;
+static BLOCKING_DAMAGE: OnceLock<BlockingDamageFn> = OnceLock::new();
+
+unsafe extern "C" fn blocking_damage(
+    hit: *const abi::BlockingHit,
+    out: *mut abi::BlockingResolutionWithDamage,
+) {
+    guard("equipment blocking damage", (), || {
+        // SAFETY: context and writable result are borrowed by the host.
+        let (Some(hit), Some(out), Some(handler)) = (
+            unsafe { hit.as_ref() },
+            unsafe { out.as_mut() },
+            BLOCKING_DAMAGE.get(),
+        ) else {
             return;
         };
-        *out = handler(&BlockingHit {
-            defender,
-            attacker: Entity::borrowed(hit.attacker),
-            direct: Entity::borrowed(hit.direct),
-            // SAFETY: both strings live for the synchronous callback.
-            item: unsafe { hit.item.str() },
-            damage_type: unsafe { hit.damage_type.str() },
-            incoming: hit.incoming,
-            blocked: hit.blocked,
-            wear: hit.wear,
-            disable_ticks: hit.disable_ticks,
-            main_hand: hit.main_hand,
-        });
+        if let Some(hit) = borrow_blocking_hit(hit) {
+            let result = handler(&hit);
+            let (key, amount) = result.secondary.unwrap_or(("", 0.0));
+            *out = abi::BlockingResolutionWithDamage {
+                block: result.block,
+                secondary_type: s(key),
+                secondary_amount: amount,
+            };
+        }
     });
 }
 
@@ -690,6 +727,45 @@ impl Equipment {
                 s(id),
                 defending_mob,
                 blocking_hit,
+            )
+        })
+    }
+
+    pub fn require_blocking_hit_with_damage(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                on_blocking_hit_with_damage
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_blocking_hit_with_damage",
+                version: 1,
+            })
+    }
+
+    /// Register an owned item's block policy with an optional source-less hit.
+    pub fn on_blocking_hit_with_damage(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: BlockingDamageFn,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            on_blocking_hit_with_damage
+        )) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !same(&BLOCKING_DAMAGE, handler, std::ptr::fn_addr_eq) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the checked table, registration context and item live for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_blocking_hit_with_damage).read())(
+                reg.reg,
+                s(item),
+                blocking_damage,
             )
         })
     }

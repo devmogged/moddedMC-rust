@@ -795,7 +795,10 @@ fn transfer_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> boo
 
 fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool {
     match target {
-        Target::Player(id) | Target::PlayerExperience(id) | Target::PlayerArrival(id) => {
+        Target::Player(id)
+        | Target::PlayerExperience(id)
+        | Target::PlayerArrival(id)
+        | Target::PlayerFood(id) => {
             !values.contains_key(&checkpoint_key(*id)) && transfer_available(values, target)
         }
         Target::Entity(id) | Target::Publication(id) => {
@@ -2987,6 +2990,99 @@ mod tests {
         assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
         assert_eq!(disk.writes, 3);
         saves().remove(&path);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn food_archive_replays_debit_and_player_food_once() -> std::io::Result<()> {
+        use crate::menu_checkpoint::{fixture_journal, transfer::player::food_image};
+        use pumpkin_core::data::player_server::PENDING_FOOD_EFFECTS;
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+        let root = std::env::temp_dir().join(format!("mmc-food-transfer-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player_path = root.join("players").join("data");
+        let player = Uuid::new_v4();
+        let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
+        let (journal, mut before) = fixture_journal(player, "fixture:food", b"new");
+        before.put_int("Unrelated", 42);
+        before.put_int("foodLevel", 12);
+        before.put_float("foodSaturationLevel", 2.0);
+        let mut after = before.clone();
+        Image::decode(player, &journal.pending.after)
+            .unwrap()
+            .write_nbt(&mut after)
+            .unwrap();
+        after.put_int("foodLevel", 17);
+        after.put_float("foodSaturationLevel", 8.0);
+        let consumed = ItemStack::new(1, &Item::GOLDEN_APPLE).to_nbt().unwrap();
+        after.put_compound(PENDING_FOOD_EFFECTS, consumed.clone());
+        storage
+            .save_menu_snapshot(&player, None, before.clone())
+            .unwrap();
+        let target = Target::PlayerFood(player);
+        let mut stale = before.clone();
+        stale.put_int("foodLevel", 11);
+        let mut transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Archive("fixture:food".into()),
+                    before: None,
+                    after: Some(vec![1]),
+                },
+                TransferEdit {
+                    target: target.clone(),
+                    before: food_image(player, &stale),
+                    after: food_image(player, &after),
+                },
+            ],
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut PlayerStorage(&storage)),
+            TransferOutcome::Rejected(ReplayError::Stale)
+        );
+        transfer.edits[1].before = food_image(player, &before);
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        assert!(!super::target_available(
+            &decode(&std::fs::read(&path)?).unwrap(),
+            &Target::Player(player)
+        ));
+        saves().remove(&path);
+        drop(storage);
+        let storage = ServerPlayerData::new(player_path, Duration::from_secs(60), true);
+        let mut adapter = PlayerStorage(&storage);
+        for _ in 0..2 {
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(adapter.read(&target), Ok(transfer.edits[1].after.clone()));
+            let values = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(values.get("fixture:food"), transfer.edits[0].after.as_ref());
+            assert!(!values.contains_key(&super::transfer_key(transfer.id)));
+            saves().remove(&path);
+        }
+        let saved = storage.load_persisted_data(&player).unwrap().unwrap();
+        assert_eq!(saved.get_int("Unrelated"), Some(42));
+        assert_eq!(saved.get_int("foodLevel"), Some(17));
+        assert_eq!(saved.get_float("foodSaturationLevel"), Some(8.0));
+        assert_eq!(saved.get_compound(PENDING_FOOD_EFFECTS), Some(&consumed));
+        assert_eq!(
+            Image::from_nbt(player, &saved).unwrap().encode().unwrap(),
+            journal.pending.after
+        );
         std::fs::remove_dir_all(root)?;
         Ok(())
     }

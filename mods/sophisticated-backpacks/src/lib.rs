@@ -469,6 +469,9 @@ impl Bag {
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Store {
     next: u64,
+    // Even an infinite source records a durable feed without changing its seed.
+    #[serde(default)]
+    food_revision: u64,
     bags: BTreeMap<u64, Bag>,
     // The durable placement adapter publishes this ledger with the physical
     // block/hand transition, never in a separate saved-data write.

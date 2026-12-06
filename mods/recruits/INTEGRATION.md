@@ -667,7 +667,8 @@ Do not report any tests run until their actual output is inspected.
   Committed spare replacements now play the equipped item's sound when present
   (AbstractRecruitEntity.java:1763–1786), including native shield replacements.
   Equippable sound IDs may be strings or explicit sound-event compounds.
-  Native shield breakage also restores a compatible spare on the following tick.
+  Native shield breakage restores a compatible spare as soon as wear is reconciled.
+  The same recruit record publishes both the exact replacement and reserve withdrawal.
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
   native stack attributes, arbitrary spare inventory contents and native
@@ -742,8 +743,8 @@ Do not report any tests run until their actual output is inspected.
   point of wear for an accepted block, in addition to the pre-hurt wear.
   The recruit's class cooldown starts only on an actual native disable.
   Threat checks read the target's live bow use time and crossbow charge.
-  Forced orders and replacement from spare inventory remain recruit
-  inventory and orders work. Live verification is pending.
+  Forced orders use the recruit's saved command state. A broken shield draws
+  one compatible stack from the saved reserve. Live verification is pending.
 - `BowmanEntity.java:155-163,216-224` passes the selected projectile stack
   to vanilla, inherited by nomads (`NomadEntity.java:36`).
   `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
