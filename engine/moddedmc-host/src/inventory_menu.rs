@@ -879,6 +879,7 @@ mod registration_tests {
             disabled_pack_items: Vec::new(),
             worldgen_features: Vec::new(),
             worldgen_pools: Vec::new(),
+            configured_features: crate::worldgen_configured_features::Types::new(),
             worldgen_biome_selectors: Vec::new(),
             worldgen_surface_rules: Vec::new(),
             structure_replacements: Vec::new(),
