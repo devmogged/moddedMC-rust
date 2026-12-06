@@ -269,7 +269,7 @@ unsafe extern "C" fn compare_hand(
                 let mut chunk = None;
                 shots
                     .iter()
-                    .zip(0_i32..)
+                    .zip(0i32..)
                     .map(|(shot, order)| {
                         let projectile = prepare(world, &mod_id, Some(owner), shot)?;
                         let position = projectile.get_entity().chunk_pos.load();
