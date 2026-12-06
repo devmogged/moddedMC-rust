@@ -38,6 +38,8 @@ cmd forceload remove 1020 1020 1036 1036
 await-cmd 45 Recruits are outside loaded chunks && execute unless entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run say Recruits are outside loaded chunks
 bot cmd recruits groups split scouts reserve
 await 15 Groups saved
+bot cmd recruits group scouts formation-follow line
+await 15 Formation line: updated 0, queued 1 for unloaded recruits
 bot cmd recruits group reserve disband
 await 15 Queued for 1 additional group members
 bot quit

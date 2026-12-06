@@ -372,8 +372,12 @@ The focused bed and arrow scenarios passed on the server built from
    dismissals commit ownership with the ledger. Saved group membership supports
    split and merge while a member is unloaded. Group movement, aggression,
    shield, ungroup, dismissal, entity protection, dismount and strategic-fire
-   orders can be queued for recorded members in the same dimension. Formation
-   and mount selection still require loaded entities.
+   and remount orders can be queued for recorded members in the same dimension.
+   Named and banner group formations assign slots across the loaded and saved
+   roster. The hold center uses loaded recruits when present, then the saved
+   formation center or the commander's position. Static posts still require
+   loaded terrain. Remount resolves the recruit's remembered UUID through
+   the normal mount goal, with its eligibility, proximity and retry checks.
 7. The current host storage API already rejects villagers with passengers or
    a vehicle and refuses UUID collisions during restore. Cross-dimensional
    capture policy and durable entity/player transfer recovery still need
@@ -957,7 +961,8 @@ claimed here.
 ## This branch's gameplay checks
 
 1. Use the unloaded-group scenario to split two saved members while both
-   chunks are unloaded. Queue a dismissal for the new group, restart, and
+   chunks are unloaded. Queue a formation for the original group and a
+   dismissal for the new group, restart, and
    check that the original group still has one member and no reserve member
    is owned.
 2. Open a worksite or unhired recruit with an empty hand. Check the price and

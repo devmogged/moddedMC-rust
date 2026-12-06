@@ -2617,6 +2617,26 @@ fn formation_member(
         && state.army_leader.is_none()
 }
 
+pub(crate) fn set_formation_post(
+    state: &mut Recruit,
+    anchor: [f64; 3],
+    follow: bool,
+    index: Option<u16>,
+) {
+    if follow {
+        state.route = None;
+        state.move_target = None;
+        state.order = Order::Follow;
+        state.formation = Some([anchor[0], anchor[2]]);
+        state.target_order = None;
+    } else {
+        set_hold_post(state, anchor);
+    }
+    if index.is_some() {
+        state.formation_index = index;
+    }
+}
+
 pub(crate) fn formation_command(
     command: moddedmc_api::Command<'_>,
     name: &str,
@@ -2662,6 +2682,7 @@ pub(crate) fn formation_command(
             for id in entities.entities_matching(world, min, max, -1, 0) {
                 if let Some((uuid, remembered, position, advance)) = entities
                     .with_entity(world, id, |mob| {
+                        crate::groups::reconcile(world, mob);
                         let state = read_state(mob)?;
                         if mob.flags() & ENTITY_ALIVE == 0
                             || !formation_member(&state, owner, group.as_ref())
@@ -2685,20 +2706,31 @@ pub(crate) fn formation_command(
                     })
                     .flatten()
                 {
-                    members.push((uuid, id, remembered, position));
+                    members.push((uuid, Some(id), remembered, Some(position)));
                     forward_distance = forward_distance.max(advance);
                 }
+            }
+            if let Some(group) = &group {
+                members.extend(
+                    crate::groups::formation_members(world, owner, group)?
+                        .into_iter()
+                        .map(|(uuid, remembered)| (uuid, None, remembered, None)),
+                );
             }
             // Use deterministic UUID order for the source's greedy free-slot
             // assignment; the remembered index survives changes to the roster.
             members.sort_unstable_by_key(|member| member.0);
             let count = members.len();
             if count == 0 {
-                return Some((0, 0));
+                return Some((0, 0, 0));
             }
             let median = || {
-                let positions: Vec<_> = members.iter().map(|member| member.3).collect();
-                geometric_median(&positions)
+                let positions: Vec<_> = members.iter().filter_map(|member| member.3).collect();
+                if positions.is_empty() {
+                    crate::groups::formation_center(world, owner).unwrap_or(player_position)
+                } else {
+                    geometric_median(&positions)
+                }
             };
             let saved = || crate::groups::formation_center(world, owner).unwrap_or_else(median);
             let mut center = match mode {
@@ -2749,6 +2781,7 @@ pub(crate) fn formation_command(
                 return None;
             }
             let mut updated = 0;
+            let mut deferred = Vec::new();
             let slots = formation.slots(center, if follow { 0. } else { view.yaw }, count, tight);
             let remembers = !matches!(formation, Formation::V);
             let mut free = vec![true; slots.len()];
@@ -2761,51 +2794,33 @@ pub(crate) fn formation_command(
                 if !valid_formation_point(slot) {
                     continue;
                 }
-                if follow {
-                    if entities
-                        .with_entity(world, id, |mob| {
-                            let Some(mut state) = read_state(mob) else {
-                                return false;
-                            };
-                            if mob.flags() & ENTITY_ALIVE == 0
-                                || mobs.uuid(mob) != Some(uuid)
-                                || !formation_member(&state, owner, group.as_ref())
-                            {
-                                return false;
-                            }
-                            state.route = None;
-                            state.move_target = None;
-                            state.order = Order::Follow;
-                            state.formation = Some([slot[0], slot[2]]);
-                            state.target_order = None;
-                            if remembers {
-                                state.formation_index = u16::try_from(index).ok();
-                            }
-                            if !write_state(mob, &state) {
-                                return false;
-                            }
-                            clear_movement_target(world, mob);
-                            true
-                        })
-                        .unwrap_or(false)
-                    {
-                        updated += 1;
-                    }
-                    continue;
-                }
-                // FormationUtils.java:681-694 checks three air blocks, then surface height.
-                let pos = Pos {
-                    x: slot[0] as i32,
-                    y: slot[1] as i32,
-                    z: slot[2] as i32,
-                };
-                let Some(y) = formation_height(world, air_states, pos) else {
-                    continue;
-                };
-                let anchor = if formation.block_aligned() {
-                    [f64::from(pos.x), f64::from(y), f64::from(pos.z)]
+                let anchor = if follow {
+                    slot
                 } else {
-                    [slot[0], f64::from(y), slot[2]]
+                    // FormationUtils.java:681-694 checks three air blocks, then surface height.
+                    let pos = Pos {
+                        x: slot[0] as i32,
+                        y: slot[1] as i32,
+                        z: slot[2] as i32,
+                    };
+                    let Some(y) = formation_height(world, air_states, pos) else {
+                        continue;
+                    };
+                    if formation.block_aligned() {
+                        [f64::from(pos.x), f64::from(y), f64::from(pos.z)]
+                    } else {
+                        [slot[0], f64::from(y), slot[2]]
+                    }
+                };
+                let order = crate::groups::ArmyOrder::Formation {
+                    anchor,
+                    follow,
+                    index: remembers.then(|| u16::try_from(index).ok()).flatten(),
+                    face: (mode == FormationMode::Face).then_some(view.yaw),
+                };
+                let Some(id) = id else {
+                    deferred.push((uuid, order));
+                    continue;
                 };
                 if entities
                     .with_entity(world, id, |mob| {
@@ -2818,34 +2833,33 @@ pub(crate) fn formation_command(
                         {
                             return false;
                         }
-                        set_hold_post(&mut state, anchor);
-                        if remembers {
-                            state.formation_index = u16::try_from(index).ok();
-                        }
-                        if !write_state(mob, &state) {
-                            return false;
-                        }
-                        if mode == FormationMode::Face {
-                            ai::request_face(world, mob, &state, view.yaw);
-                        }
-                        clear_movement_target(world, mob);
-                        true
+                        order.apply(world, mob, &mut state)
                     })
                     .unwrap_or(false)
                 {
                     updated += 1;
                 }
             }
-            Some((updated, count))
+            let queued = match group.as_ref() {
+                Some(group) => crate::groups::queue_formation(world, owner, group, &deferred)?,
+                None => 0,
+            };
+            Some((updated, queued, count))
         })
         .flatten();
-    let Some((updated, count)) = result else {
+    let Some((updated, queued, count)) = result else {
         command.reply("Cannot resolve your player UUID or current dimension");
         return 0;
     };
-    command.reply(&format!(
-        "Formation {name}: updated {updated}/{count} of your loaded recruits"
-    ));
+    if color.is_some() {
+        command.reply(&format!(
+            "Formation {name}: updated {updated}, queued {queued} for unloaded recruits ({count} selected)"
+        ));
+    } else {
+        command.reply(&format!(
+            "Formation {name}: updated {updated}/{count} of your loaded recruits"
+        ));
+    }
     1
 }
 

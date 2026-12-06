@@ -99,6 +99,8 @@ struct Member {
     orders: [Option<ArmyOrder>; 3],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     dismiss_keep_team: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    formation_index: Option<u16>,
 }
 
 impl Member {
@@ -111,6 +113,7 @@ impl Member {
             previous_group: None,
             orders: [None; 3],
             dismiss_keep_team: None,
+            formation_index: state.formation_index,
         })
     }
 
@@ -144,17 +147,33 @@ impl Member {
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) enum ArmyOrder {
-    Movement { kind: u8, center: [f64; 3] },
+    Movement {
+        kind: u8,
+        center: [f64; 3],
+    },
     Aggression(u8),
-    Advance { distance: f64, yaw: f32, pitch: f32 },
+    Advance {
+        distance: f64,
+        yaw: f32,
+        pitch: f32,
+    },
     Move([i32; 3]),
     Face(f32),
     Shield(bool),
     Ungroup,
-    Disband { keep_team: bool },
+    Disband {
+        keep_team: bool,
+    },
     Protect(Id),
     StrategicFire(Option<[i32; 3]>),
     Dismount,
+    Remount,
+    Formation {
+        anchor: [f64; 3],
+        follow: bool,
+        index: Option<u16>,
+        face: Option<f32>,
+    },
 }
 
 impl ArmyOrder {
@@ -273,6 +292,27 @@ impl ArmyOrder {
                 }
                 return Some(false);
             }
+            Self::Remount => {
+                if mob.vehicle().is_some() {
+                    return None;
+                }
+                let target = crate::orders::remembered_mount(state)?;
+                // The mount itself may load after the recruit. The mount goal
+                // validates its class, ownership and distance when it appears.
+                crate::orders::apply(
+                    state,
+                    crate::orders::TargetOrder::Mount(target, 10),
+                    mob.view()?.position,
+                );
+            }
+            Self::Formation {
+                anchor,
+                follow,
+                index,
+                ..
+            } => {
+                units::set_formation_post(state, anchor, follow, index);
+            }
             Self::Disband { .. } => return None,
             Self::Ungroup => {
                 state.group = None;
@@ -323,6 +363,15 @@ impl ArmyOrder {
     fn finish(self, world: World<'_>, mob: Entity<'_>, state: &Recruit, clear_target: bool) {
         if let Self::Face(yaw) = self {
             ai::request_face(world, mob, state, yaw);
+        }
+        if let Self::Formation {
+            face: Some(yaw), ..
+        } = self
+        {
+            ai::request_face(world, mob, state, yaw);
+        }
+        if matches!(self, Self::Remount) {
+            ai::cancel_dismount(mob.id());
         }
         if matches!(
             self,
@@ -493,6 +542,69 @@ pub(crate) fn queue_order(
     (queued == 0 || save(world, &groups)).then_some(queued)
 }
 
+pub(crate) fn formation_members(
+    world: World<'_>,
+    owner: Id,
+    selection: &Selection,
+) -> Option<Vec<(Id, Option<u16>)>> {
+    let dimension = world.dimension_id()?;
+    let mobs = MOBS.get()?;
+    Some(
+        load(world)?
+            .members
+            .into_iter()
+            .filter(|(_, member)| {
+                member.owner == owner
+                    && member.dimension == dimension
+                    && selection.contains(member.group)
+                    && member.dismiss_keep_team.is_none()
+            })
+            .filter_map(|(key, member)| {
+                let uuid = crate::unit_counts::parse_id(&key)?;
+                if mobs.by_uuid(world, &uuid).is_some() {
+                    return None;
+                }
+                let index = member
+                    .orders
+                    .iter()
+                    .flatten()
+                    .find_map(|order| match order {
+                        ArmyOrder::Formation { index, .. } => *index,
+                        _ => None,
+                    });
+                Some((uuid, index.or(member.formation_index)))
+            })
+            .collect(),
+    )
+}
+
+pub(crate) fn queue_formation(
+    world: World<'_>,
+    owner: Id,
+    selection: &Selection,
+    orders: &[(Id, ArmyOrder)],
+) -> Option<usize> {
+    if orders.is_empty() {
+        return Some(0);
+    }
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut groups = load(world)?;
+    let dimension = world.dimension_id()?;
+    let mut queued = 0;
+    for (uuid, order) in orders {
+        if let Some(member) = groups.members.get_mut(&crate::unit_counts::id(*uuid))
+            && member.owner == owner
+            && member.dimension == dimension
+            && selection.contains(member.group)
+            && member.dismiss_keep_team.is_none()
+        {
+            member.queue(*order);
+            queued += 1;
+        }
+    }
+    (queued == 0 || save(world, &groups)).then_some(queued)
+}
+
 pub(crate) fn needs_reconcile(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
     let Some(key) = member_key(mob) else {
         return false;
@@ -506,6 +618,7 @@ pub(crate) fn needs_reconcile(world: World<'_>, mob: Entity<'_>, state: &Recruit
             member.owner != owner
                 || member.group != group
                 || member.epoch != state.ownership_epoch
+                || member.formation_index != state.formation_index
                 || world.dimension_id() != Some(member.dimension.as_str())
                 || member.dismiss_keep_team.is_some()
                 || member.orders.iter().any(Option::is_some)
@@ -1031,6 +1144,7 @@ mod tests {
             previous_group: None,
             orders: [None, None, Some(ArmyOrder::Shield(true))],
             dismiss_keep_team: None,
+            formation_index: None,
         };
         member.queue(ArmyOrder::Movement {
             kind: Order::Follow.encode(),
@@ -1061,5 +1175,39 @@ mod tests {
             epoch: 8,
             ..original
         }));
+    }
+
+    #[test]
+    fn saved_formation_and_remount_orders_use_the_movement_slot() {
+        let mut member: Member = serde_json::from_str(
+            r#"{"owner":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"epoch":7,
+               "dimension":"minecraft:overworld","group":[2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],
+               "previous_group":null,"orders":[null,null,null]}"#,
+        )
+        .unwrap();
+        assert_eq!(member.formation_index, None);
+        let formation = ArmyOrder::Formation {
+            anchor: [5., 0., 8.],
+            follow: true,
+            index: Some(3),
+            face: None,
+        };
+        member.queue(ArmyOrder::Shield(true));
+        member.queue(formation);
+        let mut restored: Member =
+            serde_json::from_slice(&serde_json::to_vec(&member).unwrap()).unwrap();
+        assert_eq!(
+            restored.orders,
+            [Some(ArmyOrder::Shield(true)), Some(formation), None]
+        );
+        restored.queue(ArmyOrder::Remount);
+        assert_eq!(
+            restored.orders,
+            [
+                Some(ArmyOrder::Shield(true)),
+                Some(ArmyOrder::Remount),
+                None
+            ]
+        );
     }
 }

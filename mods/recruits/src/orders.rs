@@ -173,6 +173,13 @@ pub(crate) fn apply(state: &mut Recruit, target: TargetOrder, at: [f64; 3]) {
     state.target_order = Some(target);
 }
 
+pub(crate) fn remembered_mount(state: &Recruit) -> Option<[u8; 16]> {
+    state.remembered_mount.or(match state.target_order {
+        Some(TargetOrder::Mount(target, _)) => Some(target),
+        _ => None,
+    })
+}
+
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
     let (Some(player), Some(mobs), Some(entities), Some(ai_api)) =
         (command.player, MOBS.get(), ENTITIES.get(), MOB_AI.get())
@@ -317,10 +324,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                 return true;
                             }
                             let target = if index >= 9 {
-                                state.remembered_mount.or(match state.target_order {
-                                    Some(TargetOrder::Mount(target, _)) => Some(target),
-                                    _ => None,
-                                })
+                                remembered_mount(&state)
                             } else {
                                 target
                             };
@@ -372,6 +376,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                     1 => target.map(crate::groups::ArmyOrder::Protect),
                     4 => Some(crate::groups::ArmyOrder::Dismount),
                     6 | 8 => Some(crate::groups::ArmyOrder::StrategicFire(fire_pos)),
+                    10 => Some(crate::groups::ArmyOrder::Remount),
                     _ => None,
                 };
                 if let Some(directive) = directive {
