@@ -5094,9 +5094,33 @@ pub struct ArchiveDropsV2 {
     ) -> bool,
 }
 
+/// A borrowed block-use hand and its exact before and after saved stacks.
+#[repr(C)]
+pub struct OutputHeldEdit {
+    pub player: EntityRef,
+    pub stack: StackRef,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+#[repr(C)]
+pub struct ArchiveDropsV3 {
+    pub base: ArchiveDropsV2,
+    /// Checkpoint the source cell and settle held stack, archive and output together.
+    pub spawn_with_held: unsafe extern "C" fn(
+        WorldRef,
+        Vec3,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+        *const OutputCellGuard,
+        *const OutputHeldEdit,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
-fn archive_drops_v1_layout() {
+fn archive_drops_layout() {
     assert_eq!(std::mem::offset_of!(OutputCellGuard, incarnation), 16);
     assert_eq!(std::mem::offset_of!(OutputCellGuard, expected), 24);
     assert_eq!(size_of::<OutputCellGuard>(), 40);
@@ -5104,6 +5128,8 @@ fn archive_drops_v1_layout() {
     assert_eq!(size_of::<ArchiveDropsV1>(), 16);
     assert_eq!(std::mem::offset_of!(ArchiveDropsV2, discard), 16);
     assert_eq!(size_of::<ArchiveDropsV2>(), 24);
+    assert_eq!(std::mem::offset_of!(ArchiveDropsV3, spawn_with_held), 24);
+    assert_eq!(size_of::<ArchiveDropsV3>(), 32);
 }
 
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";

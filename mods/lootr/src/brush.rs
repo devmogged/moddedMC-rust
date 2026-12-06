@@ -246,7 +246,8 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
     };
     dust(runtime.api.effects, ctx, actor);
     if let Some(face) = ready {
-        let claimed = pot::claim(
+        let wear = (!ctx.creative).then_some((&mut ctx.stack, stack));
+        pot::claim(
             runtime,
             world,
             actor,
@@ -256,14 +257,9 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
                 incarnation: snapshot.incarnation,
                 face,
             },
+            wear,
         )?;
         PROGRESS.lock().ok()?.remove(&target);
-        if claimed
-            && !ctx.creative
-            && let Some(worn) = runtime.api.stacks.damage(stack, 1)
-        {
-            ctx.stack.write(&worn);
-        }
     }
     Some(())
 }

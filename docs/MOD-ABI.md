@@ -128,7 +128,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
-| [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
+| [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
@@ -2521,6 +2521,16 @@ The serial world tick must own a live, uniquely indexed root without
 passengers. The host journals the archive change, root removal and deferred
 drop records together; outputs cannot publish before source retirement.
 The planner must be pure, and the caller must account for every output.
+
+Version 3 preserves both prefixes and adds `spawn_with_held` at byte 24
+(32-byte table; SDK `block_output::require_held_archive_drops()`).
+`OutputHeldEdit` identifies the live borrowed block-use hand, the player
+and exact saved before and after stacks. An empty replacement represents
+a consumed or broken stack. The required source cell is compared and
+flushed without changing it. The host journals the player inventory,
+archive and one or more deferred item outputs together. The host also
+updates the borrowed stack after the durable decision so that the outer
+callback cannot overwrite the committed inventory.
 
 Native deferred container conversion on the engine revision supporting
 single-slot sources additionally admits unopened decorated pots and untouched

@@ -114,6 +114,82 @@ pub fn require_archive_discard() -> Result<ArchiveDiscard, InterfaceUnavailable>
     unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 2) }.map(ArchiveDiscard)
 }
 
+#[derive(Clone, Copy)]
+pub struct HeldArchiveDrops(&'static abi::ArchiveDropsV3);
+
+pub fn require_held_archive_drops() -> Result<HeldArchiveDrops, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:archive_drops v3.
+    unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 3) }.map(HeldArchiveDrops)
+}
+
+pub struct HeldEdit<'a, 'stack> {
+    pub player: crate::entities::Entity<'a>,
+    pub stack: &'a mut crate::interaction::Stack<'stack>,
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+impl HeldArchiveDrops {
+    /// Checkpoint the source and commit the archive, hand and deferred drops together.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        origin: [f64; 3],
+        stacks: &[&[u8]],
+        archive: ArchiveEdit<'_>,
+        source: (Pos, &crate::content::EntitySnapshot),
+        held: HeldEdit<'_, '_>,
+    ) -> bool {
+        if stacks.len() > abi::MAX_BLOCK_BREAK_DROPS {
+            return false;
+        }
+        let stacks = stacks
+            .iter()
+            .map(|bytes| abi::Str::new(bytes))
+            .collect::<Vec<_>>();
+        let archive = raw_archive(archive);
+        let source = raw_source(source);
+        let held = abi::OutputHeldEdit {
+            player: held.player.raw(),
+            stack: held.stack.raw(),
+            expected: abi::Str::new(held.expected),
+            replacement: abi::Str::new(held.replacement),
+        };
+        // SAFETY: the stack, source, hand and archive descriptors live for this call.
+        unsafe {
+            (self.0.spawn_with_held)(
+                world.raw(),
+                abi::Vec3(origin),
+                stacks.as_ptr(),
+                stacks.len(),
+                &raw const archive,
+                &raw const source,
+                &raw const held,
+            )
+        }
+    }
+}
+
+fn raw_archive(archive: ArchiveEdit<'_>) -> abi::OutputArchiveEdit {
+    abi::OutputArchiveEdit {
+        key: archive.key.0,
+        expected_present: archive.expected.is_some(),
+        expected: abi::Str::new(archive.expected.unwrap_or_default()),
+        replacement: abi::Str::new(archive.replacement),
+    }
+}
+
+fn raw_source(
+    (position, snapshot): (Pos, &crate::content::EntitySnapshot),
+) -> abi::OutputCellGuard {
+    abi::OutputCellGuard {
+        position,
+        state: snapshot.state,
+        incarnation: snapshot.incarnation,
+        expected: abi::Str::new(&snapshot.nbt),
+    }
+}
+
 impl ArchiveDiscard {
     /// Remove one root entity, replace its claim archive and queue exact drops
     /// from a single durable decision. The planner must not perform side effects.
@@ -195,18 +271,8 @@ impl ArchiveDrops {
             .iter()
             .map(|bytes| abi::Str::new(bytes))
             .collect::<Vec<_>>();
-        let archive = abi::OutputArchiveEdit {
-            key: archive.key.0,
-            expected_present: archive.expected.is_some(),
-            expected: abi::Str::new(archive.expected.unwrap_or_default()),
-            replacement: abi::Str::new(archive.replacement),
-        };
-        let source = source.map(|(position, snapshot)| abi::OutputCellGuard {
-            position,
-            state: snapshot.state,
-            incarnation: snapshot.incarnation,
-            expected: abi::Str::new(&snapshot.nbt),
-        });
+        let archive = raw_archive(archive);
+        let source = source.map(raw_source);
         // SAFETY: world, stack array, archive and the optional guard are borrowed for this call.
         unsafe {
             (self.0.spawn)(

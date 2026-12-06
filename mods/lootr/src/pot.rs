@@ -2,7 +2,10 @@
 use super::*;
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, block_output::ArchiveEdit, interaction::BlockAttackStart, mobs::ProjectileImpact,
+    Pos,
+    block_output::{ArchiveEdit, HeldEdit},
+    interaction::{BlockAttackStart, Stack},
+    mobs::ProjectileImpact,
 };
 
 #[derive(Clone, Copy)]
@@ -36,6 +39,7 @@ pub(super) fn used(runtime: Runtime, ctx: &UseBlock<'_>) -> BlockUseResult {
         ctx.position,
         ctx.state,
         ClaimSource::Interaction,
+        None,
     )
     .is_some()
     {
@@ -57,6 +61,7 @@ pub(super) fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
             ctx.position,
             ctx.state,
             ClaimSource::Interaction,
+            None,
         );
     }
     // The independent block permission callback controls actual destruction.
@@ -89,6 +94,7 @@ pub(super) fn projectile_hit(hit: ProjectileImpact<'_>) -> bool {
                     pos,
                     snapshot.state,
                     ClaimSource::Projectile(snapshot.incarnation),
+                    None,
                 );
             });
     }
@@ -102,6 +108,7 @@ pub(super) fn claim(
     pos: Pos,
     expected_state: u32,
     source: ClaimSource,
+    wear: Option<(&mut Stack<'_>, &[u8])>,
 ) -> Option<bool> {
     let player = entity.as_player()?;
     let config = POLICY.get()?;
@@ -230,17 +237,33 @@ pub(super) fn claim(
     // This host operation only checkpoints the unchanged source and saved
     // archive; it invokes no gameplay callbacks. Keep the archive lock until
     // the CAS finishes so another local writer cannot overwrite the decision.
-    if !runtime.api.archive_drops.spawn(
-        world,
-        origin,
-        &refs,
-        ArchiveEdit {
-            key: runtime.keys[index],
-            expected: Some(&before),
-            replacement: &replacement,
-        },
-        Some((pos, &snapshot)),
-    ) {
+    let archive = ArchiveEdit {
+        key: runtime.keys[index],
+        expected: Some(&before),
+        replacement: &replacement,
+    };
+    let committed = if let Some((stack, expected)) = wear.filter(|_| first && completed) {
+        let worn = runtime.api.stacks.damage(expected, 1)?;
+        runtime.api.held_archive_drops.spawn(
+            world,
+            origin,
+            &refs,
+            archive,
+            (pos, &snapshot),
+            HeldEdit {
+                player: entity,
+                stack,
+                expected,
+                replacement: &worn,
+            },
+        )
+    } else {
+        runtime
+            .api
+            .archive_drops
+            .spawn(world, origin, &refs, archive, Some((pos, &snapshot)))
+    };
+    if !committed {
         return None;
     }
     drop(guard);
