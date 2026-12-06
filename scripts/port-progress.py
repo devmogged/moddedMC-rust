@@ -163,6 +163,11 @@ def port_has(crate, mods=Path("mods")):
     recipes = {re.sub(r"^.*/recipes?/|\.json$", "", p.as_posix()) for p in root.glob("resources/data/*/recipe*/**/*.json")}
     tokens = set(re.findall(r"[a-z0-9_]+", src))
     ids = set(re.findall(r'\bid:\s*"([a-z0-9_]+)"', src))  # catalog entries
+    # JSON catalogs the crate embeds with include_str!, such as {"id": "cataclysm:abyss_eye"}.
+    embedded = {m.split(":")[-1] for p in root.glob("src/**/*.json")
+                for m in re.findall(r'"id"\s*:\s*"([a-z0-9_:]+)"', p.read_text(encoding="utf-8", errors="ignore"))}
+    tokens |= embedded
+    ids |= embedded
     # "smallships:{wood}_{kind}": fixed parts must match and every placeholder must be a word the port
     # uses. A format with no letters of its own ("{}_{}") only combines catalog entries.
     pats = set()

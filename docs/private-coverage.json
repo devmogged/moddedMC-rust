@@ -19,9 +19,9 @@
  },
  "L_Ender's Cataclysm": {
   "branch": "private/ws/cataclysm-private",
-  "commit": "0d5de3e18a",
+  "commit": "1956af8fd8",
   "measured": "2026-12-06",
-  "done": 272,
+  "done": 332,
   "total": 384,
   "kinds": {
    "block": [
@@ -29,11 +29,11 @@
     132
    ],
    "entity": [
-    48,
+    52,
     97
    ],
    "item": [
-    93,
+    149,
     155
    ]
   },
@@ -89,14 +89,6 @@
    [
     "entity",
     "cm_falling_block"
-   ],
-   [
-    "entity",
-    "coral_bardiche"
-   ],
-   [
-    "entity",
-    "coral_spear"
    ],
    [
     "entity",
@@ -180,10 +172,6 @@
    ],
    [
     "entity",
-    "scylla"
-   ],
-   [
-    "entity",
     "scylla_ceraunus"
    ],
    [
@@ -205,10 +193,6 @@
    [
     "entity",
     "void_howitzer"
-   ],
-   [
-    "entity",
-    "void_scatter_arrow"
    ],
    [
     "entity",
@@ -240,159 +224,11 @@
    ],
    [
     "item",
-    "abyss_eye"
-   ],
-   [
-    "item",
-    "ancient_spear"
-   ],
-   [
-    "item",
-    "astrape"
-   ],
-   [
-    "item",
-    "athame"
-   ],
-   [
-    "item",
-    "azure_sea_shield"
-   ],
-   [
-    "item",
-    "belt_of_beginner"
-   ],
-   [
-    "item",
-    "berserker_soul_amulet"
-   ],
-   [
-    "item",
-    "black_steel_targe"
-   ],
-   [
-    "item",
-    "blazing_grips"
-   ],
-   [
-    "item",
-    "bloom_stone_pauldrons"
-   ],
-   [
-    "item",
-    "bone_reptile_helmet"
-   ],
-   [
-    "item",
-    "brontes"
-   ],
-   [
-    "item",
-    "bulwark_of_the_flame"
-   ],
-   [
-    "item",
-    "ceraunus"
-   ],
-   [
-    "item",
-    "chitin_claw"
-   ],
-   [
-    "item",
-    "coral_bardiche"
-   ],
-   [
-    "item",
-    "coral_spear"
-   ],
-   [
-    "item",
-    "cursed_bow"
-   ],
-   [
-    "item",
-    "cursed_eye"
-   ],
-   [
-    "item",
-    "cursium_boots"
-   ],
-   [
-    "item",
-    "cursium_chestplate"
-   ],
-   [
-    "item",
-    "cursium_helmet"
-   ],
-   [
-    "item",
-    "cursium_leggings"
-   ],
-   [
-    "item",
     "final_fractal"
    ],
    [
     "item",
-    "flame_eye"
-   ],
-   [
-    "item",
-    "gauntlet_of_bulwark"
-   ],
-   [
-    "item",
-    "gauntlet_of_maelstrom"
-   ],
-   [
-    "item",
-    "ignitium_boots"
-   ],
-   [
-    "item",
-    "ignitium_chestplate"
-   ],
-   [
-    "item",
-    "ignitium_elytra_chestplate"
-   ],
-   [
-    "item",
-    "ignitium_helmet"
-   ],
-   [
-    "item",
-    "ignitium_leggings"
-   ],
-   [
-    "item",
-    "laser_gatling"
-   ],
-   [
-    "item",
-    "meat_shredder"
-   ],
-   [
-    "item",
-    "modern_remnant_bucket"
-   ],
-   [
-    "item",
-    "monstrous_helm"
-   ],
-   [
-    "item",
     "nameless_sorcerer_spawn_egg"
-   ],
-   [
-    "item",
-    "netherite_effigy"
-   ],
-   [
-    "item",
-    "netherite_ministrosity_bucket"
    ],
    [
     "item",
@@ -404,83 +240,7 @@
    ],
    [
     "item",
-    "ring_of_grudged"
-   ],
-   [
-    "item",
-    "scylla_spawn_egg"
-   ],
-   [
-    "item",
     "shift_desc"
-   ],
-   [
-    "item",
-    "soul_render"
-   ],
-   [
-    "item",
-    "sticky_gloves"
-   ],
-   [
-    "item",
-    "storm_eye"
-   ],
-   [
-    "item",
-    "strange_key"
-   ],
-   [
-    "item",
-    "sturdy_boots"
-   ],
-   [
-    "item",
-    "the_annihilator"
-   ],
-   [
-    "item",
-    "the_baby_leviathan_bucket"
-   ],
-   [
-    "item",
-    "the_immolator"
-   ],
-   [
-    "item",
-    "the_incinerator"
-   ],
-   [
-    "item",
-    "tidal_claws"
-   ],
-   [
-    "item",
-    "unbreakable_skull"
-   ],
-   [
-    "item",
-    "vitality_ankh"
-   ],
-   [
-    "item",
-    "void_assault_shoulder_weapon"
-   ],
-   [
-    "item",
-    "void_forge"
-   ],
-   [
-    "item",
-    "void_scatter_arrow"
-   ],
-   [
-    "item",
-    "wither_assault_shoulder_weapon"
-   ],
-   [
-    "item",
-    "wrath_of_the_desert"
    ],
    [
     "item",
