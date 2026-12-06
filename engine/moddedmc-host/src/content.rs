@@ -23,9 +23,12 @@ use pumpkin_core::{
         blocks::{
             candles::CandleBlock,
             falling::FallingBlock,
+            fence_gates::{FenceGateBlock, has_gate_properties},
             flower_pots::FlowerPotBlock,
             iron_bars::IronBarsBlock,
-            redstone::{block_receives_redstone_power, get_redstone_power},
+            redstone::{
+                block_receives_redstone_power, get_redstone_power, redstone_lamp::RedstoneLamp,
+            },
             slabs::SlabBlock,
             stairs::StairBlock,
             walls::WallBlock,
@@ -3580,7 +3583,11 @@ unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
         return code::INVALID_DEFINITION;
     };
     if block.states.iter().any(|state| {
-        state.physical.is_solid_render()
+        state
+            .predicates
+            .as_ref()
+            .and_then(|predicates| predicates.solid_render)
+            .unwrap_or_else(|| state.physical.is_solid_render())
             || state.physical.collision_shapes != Block::GLASS.default_state.collision_shapes
             || state.physical.outline_shapes != Block::GLASS.default_state.outline_shapes
             || !state.shape.is_empty()
@@ -5146,6 +5153,9 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 (bits(&state.shape), bits(outline))
             });
             let visual = &mut state.visual;
+            if has_gate_properties(state.physical.id.to_block()) {
+                visual.uvlock = true;
+            }
             // A display-only state draws the empty model, a state with neither draws a note block.
             let look = (
                 visual.model.clone(),
@@ -6006,6 +6016,11 @@ struct DefaultBlockBehaviour;
 
 impl BlockBehaviour for DefaultBlockBehaviour {}
 
+fn uses_redstone_lamp(block: &Block) -> bool {
+    content::state(block.default_state.id.as_u32())
+        .is_some_and(|state| state.physical_state.to_block() == &Block::REDSTONE_LAMP)
+}
+
 fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
     if let Some(multiplier) = multiplier {
         args.entity
@@ -6062,6 +6077,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
+        if has_gate_properties(state.id.to_block()) {
+            return FenceGateBlock.is_pathfindable(state, computation);
+        }
         let id = state.id.to_block().id;
         if content::flower_pot_plant(id).is_some() {
             return FlowerPotBlock.is_pathfindable(state, computation);
@@ -6356,6 +6374,9 @@ impl BlockBehaviour for Behaviour {
         if block.trapdoor {
             return crate::content_trapdoors::neighbor_shape(&args);
         }
+        if has_gate_properties(args.block) {
+            return FenceGateBlock.get_state_for_neighbor_update(args);
+        }
         block.slab.map_or(args.state_id, |slab| {
             crate::content_slab::neighbor_update(&args, slab)
         })
@@ -6395,6 +6416,12 @@ impl BlockBehaviour for Behaviour {
             return content_doors::on_place(&args);
         }
         let Some(callback) = block.placement else {
+            if uses_redstone_lamp(args.block) {
+                return RedstoneLamp.on_place(args);
+            }
+            if has_gate_properties(args.block) {
+                return FenceGateBlock.on_place(args);
+            }
             if block.scaffolding {
                 return crate::content_scaffolding::on_place(&args);
             }
@@ -6459,6 +6486,8 @@ impl BlockBehaviour for Behaviour {
             FallingBlock.on_scheduled_tick(args);
         } else if block.registered_door {
             content_doors::scheduled_tick(&args);
+        } else if uses_redstone_lamp(args.block) {
+            RedstoneLamp.on_scheduled_tick(args);
         }
     }
 
@@ -6654,6 +6683,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
+        if has_gate_properties(args.block) {
+            return FenceGateBlock.normal_use(args);
+        }
         if content::flower_pot_plant(args.block.id).is_some() {
             return FlowerPotBlock.normal_use(args);
         }
@@ -6710,20 +6742,20 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
+        let (world, position) = (args.world, *args.position);
         if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             content_doors::neighbor_update(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
             crate::content_trapdoors::neighbor_update(&args);
         }
-        let state = args.world.get_block_state_id(args.position);
-        queue(
-            args.world,
-            *args.position,
-            state,
-            state,
-            abi::NEIGHBOR_CHANGED,
-        );
+        if uses_redstone_lamp(args.block) {
+            RedstoneLamp.on_neighbor_update(args);
+        } else if has_gate_properties(args.block) {
+            FenceGateBlock.on_neighbor_update(args);
+        }
+        let state = world.get_block_state_id(&position);
+        queue(world, position, state, state, abi::NEIGHBOR_CHANGED);
     }
 }
 
