@@ -143,7 +143,8 @@ Unknown items fall back to emeralds.
 The six source `*StartEquipments` configuration keys accept lists of
 equipment sets (main hand, offhand, feet, legs, chest, head). Empty slots
 are represented by empty strings; unknown item IDs are skipped. Nobles
-share the Shieldman configuration. `MountWhitelist` replaces the source
+share the Shieldman configuration. The server rolls a set for each new
+recruit, even when several spawn in the same spot. `MountWhitelist` replaces the source
 default mount list; the legacy boat ID also matches current wood-specific
 boats and rafts.
 

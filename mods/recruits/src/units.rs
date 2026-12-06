@@ -1380,7 +1380,7 @@ pub(crate) fn convert_villager(
     let Some(location) = location else {
         return false;
     };
-    let mut state = Recruit::new(class, location);
+    let mut state = Recruit::new_in_world(class, location, world);
     state.original_villager = Some(source);
     if !state.hire(owner, location) {
         return false;
@@ -1524,7 +1524,7 @@ pub(crate) fn spawn_noble_hire(
     location: [f64; 3],
     group: NobleGroup,
 ) -> bool {
-    let mut state = Recruit::new(class, location);
+    let mut state = Recruit::new_in_world(class, location, world);
     if !state.hire(owner, location) {
         return false;
     }

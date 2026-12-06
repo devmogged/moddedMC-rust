@@ -448,9 +448,12 @@ Do not report any tests run until their actual output is inspected.
   infantry (wooden or stone sword), shieldmen (stone sword or wooden axe)
   and horsemen (stone or iron sword), with shields for the latter two
   (`RecruitsServerConfig.java:99–110`, `AbstractRecruitEntity.java:1046–1082`,
-  upstream d9df864d). Selection is deterministic from the spawn coordinates
-  rather than Java's per-entity random draw; custom starting equipment sets
-  remain unported.
+  upstream d9df864d). Worksite, noble hire, village and spawn egg creation
+  draw a fresh starter set and ammunition roll per unit from the host
+  gameplay RNG. Patrols use their own spawn RNG and still apply their
+  patrol-specific loadouts. Configured `*StartEquipments` sets use the same
+  draw. Hosts without world RNG retain coordinate-based defaults, and saved
+  recruits retain their original equipment and reserves.
 
 - Injured recruits regenerate 0.02 health per loaded guard tick when hunger
   is at least 70, including before hiring (AbstractRecruitEntity.java:205–224).
