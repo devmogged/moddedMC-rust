@@ -43,6 +43,8 @@
    forced-crash fixtures against the integrated build. The capture journal
    fixture covers capture and player release. The dropper fixture checks
    both decision boundaries and verifies a recovered item's components.
+   The Auto Trader menu fixture checks both directions, locked quotes and
+   live refresh after a dropper feed.
    Check the companion's rendering, sound and controls in game.
 
 
