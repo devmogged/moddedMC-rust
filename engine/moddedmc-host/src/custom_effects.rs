@@ -9,7 +9,10 @@ use std::{
 use moddedmc_api::abi::{self, Str, code};
 use pumpkin_core::entity::{
     EntityBase,
-    effect::{custom_effect_capacity, register_custom_effect, resolve_status_effect},
+    effect::{
+        custom_effect_capacity, enable_full_hunger_food_use, register_custom_effect,
+        resolve_status_effect,
+    },
     player::Player,
 };
 use pumpkin_core::{
@@ -39,6 +42,7 @@ pub struct Registration {
     color: u32,
     modifiers: Vec<Modifier>,
     tick: abi::CustomEffectTickFn,
+    allows_full_hunger_food: bool,
 }
 
 struct Modifier {
@@ -124,8 +128,53 @@ pub unsafe extern "C" fn register(
         color,
         modifiers: parsed,
         tick,
+        allows_full_hunger_food: false,
     });
     code::OK
+}
+
+pub unsafe extern "C" fn allow_full_hunger_food(reg: abi::Reg, id: Str) -> i32 {
+    if crate::native::SERVER.get().is_some() || id.len > 256 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and ID are borrowed for the call.
+    let (staging, id) = unsafe { (crate::native::staging(reg), id.str()) };
+    let Some(effect) = staging
+        .custom_effects
+        .iter_mut()
+        .find(|effect| effect.id == id)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    effect.allows_full_hunger_food = true;
+    code::OK
+}
+
+pub unsafe extern "C" fn natural_regeneration(raw: abi::EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(EntityBase::get_player)
+        .is_some_and(|player| {
+            player
+                .world()
+                .level_info
+                .load()
+                .game_rules
+                .natural_health_regeneration
+        })
+}
+
+pub unsafe extern "C" fn set_food_exhaustion(raw: abi::EntityRef, exhaustion: f32) -> bool {
+    if !exhaustion.is_finite() || exhaustion < 0.0 {
+        return false;
+    }
+    // SAFETY: the entity is borrowed for this call.
+    let Some(player) = unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    player.set_food_exhaustion(exhaustion);
+    true
 }
 
 pub fn available(entries: &[Registration]) -> bool {
@@ -164,7 +213,10 @@ pub fn commit(entries: Vec<Registration>) {
             fade_out_ticks: 0,
             fade_out_threshold_ticks: 0,
         };
-        if register_custom_effect(definition).is_some() {
+        if let Some(effect) = register_custom_effect(definition) {
+            if entry.allows_full_hunger_food {
+                enable_full_hunger_food_use(effect);
+            }
             callbacks.insert(entry.id, entry.tick);
         } else {
             tracing::error!(
@@ -257,6 +309,7 @@ fn send_projection(player: &Player) {
                 "ambient": effect.ambient,
                 "particles": effect.show_particles,
                 "icon": effect.show_icon,
+                "allowsFullHungerFood": pumpkin_core::entity::effect::allows_full_hunger_food_use(effect.effect_type),
             })
         })
         .collect();

@@ -1,0 +1,78 @@
+# A mechanical arm takes pie and feast portions and replaces the final one with a whole pie.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc target\mods\farmersdelight.mmc target\mods\create-central-kitchen.mmc
+start
+expect loaded create-central-kitchen
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2052.5 105 2012.5
+await-cmd 30 Test passed && execute if loaded 2045 99 2005 if loaded 2056 109 2020
+cmd fill 2045 100 2005 2056 109 2020 minecraft:air
+cmd fill 2045 99 2005 2056 99 2020 minecraft:stone
+cmd tp tester 2052.5 100 2012.5
+cmd gamemode survival tester
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2049 100 2013 create:depot
+cmd setblock 2051 100 2013 farmersdelight:apple_pie[facing=north,bites=2]
+cmd setblock 2051 100 2014 farmersdelight:roast_chicken_block[facing=north,servings=2]
+cmd kinetics 2049 99 2012 128
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2051 100 2013 up
+await 5 Take items here
+bot use 2051 100 2014 up
+await 5 Take items here
+bot use 2049 100 2013 up
+await 5 Take items here
+bot use 2049 100 2013 up
+await 5 Deposit items here
+bot use 2050 99 2012 up
+await-cmd 8 Test passed && execute if block 2050 100 2012 create:mechanical_arm
+await-cmd 30 block data: "farmersdelight:apple_pie_slice"$ && data get block 2049 100 2013 HeldItem.Item.id
+await-cmd 8 Test passed && execute if block 2051 100 2013 farmersdelight:apple_pie[bites=3]
+bot use 2049 100 2013 up
+await-cmd 10 Found 1 matching item && clear tester farmersdelight:apple_pie_slice 0
+await-cmd 30 block data: "farmersdelight:roast_chicken"$ && data get block 2049 100 2013 HeldItem.Item.id
+await-cmd 8 Test passed && execute if block 2051 100 2014 farmersdelight:roast_chicken_block[servings=1]
+bot hotbar 8
+wait 0.25
+bot use 2049 100 2013 up
+await-cmd 10 Found 1 matching item && clear tester farmersdelight:roast_chicken 0
+await-cmd 10 ^Found no elements matching HeldItem$ && data get block 2049 100 2013 HeldItem
+bot quit
+stop
+
+start
+expect loaded create-central-kitchen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Test passed && execute if block 2051 100 2013 farmersdelight:apple_pie[bites=3] if block 2051 100 2014 farmersdelight:roast_chicken_block[servings=1]
+await-cmd 8 ^Found no elements matching HeldItem$ && data get block 2049 100 2013 HeldItem
+bot hotbar 0
+cmd setblock 2050 100 2012 minecraft:air
+cmd setblock 2052 100 2014 create:depot
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2052 100 2014 up
+await 5 Take items here
+bot use 2051 100 2013 up
+await 5 Take items here
+bot use 2051 100 2013 up
+await 5 Deposit items here
+bot use 2049 100 2013 up
+await 5 Take items here
+bot use 2049 100 2013 up
+await 5 Deposit items here
+bot use 2050 99 2012 up
+await-cmd 8 Test passed && execute if block 2050 100 2012 create:mechanical_arm
+cmd item replace entity tester hotbar.0 with farmersdelight:apple_pie
+wait 0.5
+bot use 2052 100 2014 up
+await-cmd 35 Test passed && execute if block 2051 100 2013 farmersdelight:apple_pie[facing=north,bites=0]
+await-cmd 30 block data: "farmersdelight:apple_pie_slice"$ && data get block 2049 100 2013 HeldItem.Item.id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

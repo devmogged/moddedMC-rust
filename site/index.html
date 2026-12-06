@@ -12,6 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <script src="data.js" defer></script>
+  <script src="coverage.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -60,14 +61,19 @@
             <button type="button" role="radio" aria-checked="false" data-state="doing">In progress</button>
             <button type="button" role="radio" aria-checked="false" data-state="todo">Not started</button>
           </div>
-          <input type="search" id="port-search" placeholder="Find a mod" aria-label="Find a mod">
+          <div class="segmented" role="radiogroup" aria-label="Sort ports" id="port-sort">
+            <button type="button" role="radio" aria-checked="true" data-sort="left">Most left</button>
+            <button type="button" role="radio" aria-checked="false" data-sort="pct">Least done</button>
+            <button type="button" role="radio" aria-checked="false" data-sort="name">A–Z</button>
+          </div>
+          <input type="search" id="port-search" placeholder="Find a mod or an id" aria-label="Find a mod, or a missing block, item or mob">
         </div>
       </div>
-      <div class="table-wrap">
-        <table class="ledger-table" id="ports">
-          <thead><tr><th scope="col">Mod</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">What remains</th></tr></thead>
-          <tbody></tbody>
-        </table>
+      <div class="mods-wrap">
+        <div class="mods-head" aria-hidden="true">
+          <span>Mod</span><span>Status</span><span>Blocks, items and mobs ported</span><span class="num-col">Scenarios</span><span class="num-col">PRs</span><span></span>
+        </div>
+        <ul class="mods" id="ports"></ul>
         <p class="empty" id="ports-empty" hidden>No mod matches.</p>
       </div>
     </section>
@@ -99,7 +105,7 @@
   </main>
 
   <footer class="foot">
-    <p>Built every hour from <a id="src-backlog" href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/BACKLOG.md">docs/BACKLOG.md</a>, <a id="src-perf" href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/perf.json">docs/perf.json</a> and GitHub.</p>
+    <p>Built every hour from <a id="src-backlog" href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/BACKLOG.md">docs/BACKLOG.md</a>, <a id="src-perf" href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/perf.json">docs/perf.json</a>, each mod's released jar and GitHub.</p>
   </footer>
 </body>
 </html>

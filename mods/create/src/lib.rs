@@ -44,6 +44,7 @@ mod addon_pumps;
 mod addon_stationary_energy;
 mod addon_stationary_item_output;
 mod addon_transport;
+mod addon_unpack;
 mod addon_wrench;
 mod advancements;
 mod analog_lever;
@@ -393,6 +394,7 @@ impl Mod for Create {
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
         addon_arm::publish(registry)?;
+        addon_unpack::publish(registry)?;
         addon_arm_io::publish(registry)?;
         addon_fan::publish(registry)?;
         addon_recipe_conversion::publish(registry)?;
