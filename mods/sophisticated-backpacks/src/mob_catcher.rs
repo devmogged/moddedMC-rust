@@ -8,6 +8,15 @@ const VILLAGER: &str = "minecraft:villager";
 static STORAGE: OnceLock<mobs::MobStorage> = OnceLock::new();
 static CLONE: OnceLock<mobs::MobClone> = OnceLock::new();
 static CONFIG: OnceLock<Config> = OnceLock::new();
+static CAPTURES: LazyLock<Mutex<HashMap<(usize, i32), CaptureRequest>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+struct CaptureRequest {
+    owner: Owner,
+    carrier: (u64, u8),
+    target: i32,
+    uuid: [u8; 16],
+}
 
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -58,6 +67,7 @@ impl Catcher {
 pub(super) fn configure() -> Result<(), InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
     let _ = CLONE.set(mobs::require_clone()?);
+    entities::require()?.require_extension(entities::EntitiesExtension::JournaledDiscard)?;
     CONFIG.get_or_init(|| {
         std::fs::read(moddedmc_api::data_dir().join("mob_catcher.json"))
             .ok()
@@ -550,23 +560,40 @@ pub(super) fn capture_key(world: World<'_>, player: Entity<'_>, _: &str, phase: 
     if phase != player_actions::ACTION_PRESSED {
         return;
     }
-    let Some(host) = HOST.get() else {
+    let (Some(host), Some(owner), Some(carrier), Some(target)) = (
+        HOST.get(),
+        Owner::capture(player),
+        selected_carrier(player),
+        aimed_target(world, player),
+    ) else {
         return;
     };
-    let Some((id, tier)) = player
-        .player_selected_slot()
-        .and_then(|slot| player.player_inventory_stack(slot))
-        .as_deref()
-        .and_then(single_bag)
+    let Some(Some(uuid)) = host
+        .entities
+        .with_entity(world, target, |mob| host.mobs.uuid(mob))
     else {
         return;
     };
-    if !has_bag(player, id, tier) || closed_root(host, player, id) != Some(true) {
-        return;
+    if let Ok(mut pending) = CAPTURES.lock() {
+        pending.insert(
+            (world.id(), owner.entity),
+            CaptureRequest {
+                owner,
+                carrier,
+                target,
+                uuid,
+            },
+        );
     }
-    let (Some(view), Some(eye_height)) = (player.view(), player.eye_height()) else {
-        return;
-    };
+}
+
+fn selected_carrier(player: Entity<'_>) -> Option<(u64, u8)> {
+    single_bag(&player.player_inventory_stack(player.player_selected_slot()?)?)
+}
+
+fn aimed_target(world: World<'_>, player: Entity<'_>) -> Option<i32> {
+    let view = player.view()?;
+    let eye_height = player.eye_height()?;
     let mut from = view.position;
     from[1] += eye_height;
     let (yaw, pitch) = (
@@ -582,10 +609,71 @@ pub(super) fn capture_key(world: World<'_>, player: Entity<'_>, _: &str, phase: 
         from[1] - pitch.sin() * range,
         from[2] + yaw.cos() * pitch.cos() * range,
     ];
-    if let Some((_, Some(target))) = world.raycast(from, to, Some(player.id())) {
+    world.raycast(from, to, Some(player.id()))?.1
+}
+
+pub(super) fn tick_capture(world: World<'_>) {
+    let Some(host) = HOST.get() else { return };
+    let requests = {
+        let Ok(mut pending) = CAPTURES.lock() else {
+            return;
+        };
+        let keys: Vec<_> = pending
+            .keys()
+            .filter(|key| key.0 == world.id())
+            .copied()
+            .collect();
+        keys.into_iter()
+            .filter_map(|key| pending.remove(&key))
+            .collect::<Vec<_>>()
+    };
+    for request in requests {
         host.entities
-            .with_entity(world, target, |mob| capture(world, player, mob, id, tier));
+            .with_entity(world, request.owner.entity, |player| {
+                let (id, tier) = request.carrier;
+                if !request.owner.matches(player)
+                    || selected_carrier(player) != Some(request.carrier)
+                    || closed_root(host, player, id) != Some(true)
+                    || aimed_target(world, player) != Some(request.target)
+                {
+                    return;
+                }
+                host.entities.with_entity(world, request.target, |mob| {
+                    if host.mobs.uuid(mob) == Some(request.uuid) {
+                        capture(world, player, mob, id, tier);
+                    }
+                });
+            });
     }
+}
+
+fn capture_snapshot(
+    mut store: Store,
+    bag: u64,
+    mut saved: Captured,
+    nbt: &[u8],
+) -> Option<Vec<u8>> {
+    if nbt.len() > moddedmc_api::abi::MAX_STACK_BYTES {
+        return None;
+    }
+    let fields: HashMap<String, Value> = fastnbt::from_bytes(nbt).ok()?;
+    let Value::IntArray(uuid) = fields.get("UUID")? else {
+        return None;
+    };
+    if uuid.len() != 4
+        || !uuid
+            .iter()
+            .flat_map(|word| word.to_be_bytes())
+            .eq(saved.uuid)
+    {
+        return None;
+    }
+    if fields.contains_key("Passengers") {
+        return None;
+    }
+    saved.nbt = nbt.to_vec();
+    store.bags.get_mut(&bag)?.captured_mobs.push(saved);
+    store.encode()
 }
 
 fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier: u8) -> UseResult {
@@ -599,7 +687,13 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return UseResult::Fail;
     };
-    let Some(mut store) = read(world) else {
+    let Some(&key) = KEY.get() else {
+        return UseResult::Fail;
+    };
+    let Some(Some(before)) = host.transfers.read(world, key) else {
+        return UseResult::Fail;
+    };
+    let Some(store) = Store::decode(&before) else {
         return UseResult::Fail;
     };
     let Some(canonical) = available(&store, id, tier) else {
@@ -612,7 +706,21 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
         requester.action_bar("This mob cannot be captured by this mob catcher.");
         return UseResult::Fail;
     };
-    if ACTIVE.lock().map_or(true, |views| views.contains_key(&id)) {
+    if ACTIVE.lock().map_or(true, |views| {
+        views
+            .keys()
+            .any(|other| store.canonical(*other) == canonical)
+    }) {
+        return UseResult::Fail;
+    }
+    let Some(snapshot) = host.transfers.snapshot(player) else {
+        return UseResult::Fail;
+    };
+    if single_bag(&snapshot.slots[usize::from(snapshot.selected)]) != Some((id, tier))
+        || !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+        || !no_foreign_carrier(world, Some(player.id()), id)
+    {
         return UseResult::Fail;
     }
     let (Some((health, max)), Some(body), Some(uuid)) =
@@ -640,13 +748,14 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
         requester.action_bar("There is no empty rectangle for this mob.");
         return UseResult::Fail;
     };
-    let Some(nbt) = storage.save(mob) else {
+    // Storage admission rejects sleeping villagers and unsupported root kinds.
+    if storage.save(mob).is_none() {
         return UseResult::Fail;
-    };
+    }
     let saved = Captured {
         kind: kind.into(),
         uuid,
-        nbt,
+        nbt: Vec::new(),
         x,
         y,
         width,
@@ -654,22 +763,9 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
         cost,
         hostile,
     };
-    let before = store.clone();
-    store
-        .bags
-        .get_mut(&canonical)
-        .unwrap()
-        .captured_mobs
-        .push(saved);
-    // shortcut: needs host durable entity/archive transaction. Keep the full
-    // snapshot before discard, roll back on refusal; restore checks UUIDs.
-    if !write(world, &store) {
-        return UseResult::Fail;
-    }
-    if !mob.discard() {
-        if !write(world, &before) {
-            moddedmc_api::error("mob catcher capture rollback failed");
-        }
+    if !mob.discard_journaled(world, key, Some(&before), |nbt| {
+        capture_snapshot(store, canonical, saved, nbt)
+    }) {
         return UseResult::Fail;
     }
     requester.action_bar("Captured mob.");
@@ -811,6 +907,44 @@ pub(super) fn release(event: &mut UseOnBlock<'_>) -> UseResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn journal_plan_preserves_the_checkpointed_villager_and_checks_its_uuid() {
+        let uuid = [0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4];
+        let saved = Captured {
+            kind: VILLAGER.into(),
+            uuid,
+            nbt: Vec::new(),
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            cost: 1,
+            hostile: false,
+        };
+        let mut store = Store::default();
+        let id = store.reserve(0).unwrap();
+        store.bags.get_mut(&id).unwrap().upgrades[0] = marker(ADVANCED);
+        let mut record: HashMap<String, Value> = HashMap::from([
+            ("id".into(), Value::String(VILLAGER.into())),
+            (
+                "UUID".into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![1, 2, 3, 4])),
+            ),
+            ("Xp".into(), Value::Int(93)),
+        ]);
+        let nbt = fastnbt::to_bytes(&record).unwrap();
+        let updated = capture_snapshot(store.clone(), id, saved.clone(), &nbt).unwrap();
+        let loaded = Store::decode(&updated).unwrap();
+        assert_eq!(loaded.bags[&id].captured_mobs[0].nbt, nbt);
+        assert!(store.bags[&id].captured_mobs.is_empty());
+
+        record.insert(
+            "UUID".into(),
+            Value::IntArray(fastnbt::IntArray::new(vec![1, 2, 3, 5])),
+        );
+        assert!(capture_snapshot(store, id, saved, &fastnbt::to_bytes(&record).unwrap()).is_none());
+    }
 
     #[test]
     fn cost_uses_both_health_values_and_the_hard_limit() {
