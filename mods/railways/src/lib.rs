@@ -1,10 +1,10 @@
 //! Track materials and railway building blocks from Steam 'n' Rails 1.7.3.
-use std::sync::OnceLock;
+use std::{cell::RefCell, sync::OnceLock};
 
 use moddedmc_api::{
-    InterfaceUnavailable, Mod, RegistrationError, Registry, block_physics,
+    InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, block_physics,
     content::{self, BlockMaterial, ContentEvent, World},
-    interaction::{self, BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    interaction::{self, BlockUseResult, PlayerWillDestroy, UseBlock, UseOnBlock, UseResult},
     items::{self, Item},
     services::{
         create_doors, create_flywheels, create_ladders,
@@ -115,13 +115,10 @@ impl Mod for Railways {
         let interaction = interaction::require().map_err(unavailable)?;
         interaction.on_use_on_block(registry, use_on_block)?;
         interaction.on_use_block(registry, use_block)?;
-        interaction.on_player_will_destroy(registry, crossing::player_will_destroy)?;
+        interaction.on_player_will_destroy(registry, player_will_destroy)?;
         let content = content::require().map_err(unavailable)?;
         content.on_tick(registry, tick)?;
-        content.on_replaced(registry, |world, event| {
-            crossing::replaced(world, event);
-            fuel::replaced(world, event);
-        })?;
+        content.on_replaced(registry, replaced)?;
         content.on_neighbor_shape(registry, smokestacks::neighbor_shape)?;
         let items = items::require().map_err(unavailable)?;
         caps::register(
@@ -203,6 +200,54 @@ impl Mod for Railways {
         compat_tracks::register(registry, *tracks, items, content, physics)?;
         Ok(())
     }
+}
+
+struct SuppressedDrop {
+    dimension: String,
+    position: Pos,
+    tick: i64,
+}
+
+thread_local! {
+    static SUPPRESSED_DROP: RefCell<Option<SuppressedDrop>> = const { RefCell::new(None) };
+}
+
+fn suppress_drop(world: World<'_>, position: Pos) {
+    let suppression = world
+        .dimension_id()
+        .zip(world.game_time())
+        .map(|(dimension, tick)| SuppressedDrop {
+            dimension: dimension.to_owned(),
+            position,
+            tick,
+        });
+    SUPPRESSED_DROP.set(suppression);
+}
+
+fn suppressed(world: World<'_>, position: Pos) -> bool {
+    SUPPRESSED_DROP.with_borrow_mut(|current| {
+        if current.as_ref().is_some_and(|entry| {
+            entry.position == position
+                && world.dimension_id() == Some(entry.dimension.as_str())
+                && world.game_time() == Some(entry.tick)
+        }) {
+            current.take();
+            true
+        } else {
+            false
+        }
+    })
+}
+
+fn player_will_destroy(context: &PlayerWillDestroy<'_>) {
+    crossing::player_will_destroy(context);
+    copycat::player_will_destroy(context);
+}
+
+fn replaced(world: World<'_>, event: &ContentEvent) {
+    crossing::replaced(world, event);
+    fuel::replaced(world, event);
+    copycat::replaced(world, event);
 }
 
 fn set_track_properties(
