@@ -7835,6 +7835,7 @@ pub struct WorldgenProceduralStructuresV1 {
     pub next_int: unsafe extern "C" fn(*mut c_void, i32) -> i32,
 }
 
+/// Procedural structure callbacks with chunk biome-section writes.
 #[repr(C)]
 pub struct WorldgenProceduralStructuresV1BiomeSections {
     pub base: WorldgenProceduralStructuresV1,
