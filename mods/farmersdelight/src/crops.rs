@@ -501,6 +501,9 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = crate::pies::use_block(args) {
         return result;
     }
+    if let Some(result) = crate::feasts::use_block(args) {
+        return result;
+    }
     if let Some(result) = crate::soil::use_colony(args) {
         return result;
     }
