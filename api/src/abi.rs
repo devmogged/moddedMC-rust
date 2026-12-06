@@ -540,6 +540,27 @@ pub struct TravelArrivalParticipants {
     pub archive: *const OutputArchiveEdit,
 }
 
+pub const PORTAL_TRAVEL: &str = "moddedmc:portal_travel";
+
+/// Borrowed source contact and resolved exit. The mod owns the link and its lifetime.
+#[repr(C)]
+pub struct PortalContact {
+    pub world: WorldRef,
+    pub min: Vec3,
+    pub max: Vec3,
+    pub dimension: Str,
+    pub position: Vec3,
+}
+
+/// Ticketed travel through a mod-owned portal with native contact and cooldown checks.
+#[repr(C)]
+pub struct PortalTravelV1 {
+    pub size: usize,
+    /// Submit travel for a live entity intersecting the portal while off cooldown.
+    pub enter:
+        unsafe extern "C" fn(EntityRef, *const PortalContact, *mut c_void, ChunkCompletion) -> bool,
+}
+
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
 pub const SAVED_CHUNK_MAX_IN_FLIGHT: usize = 16;
 pub const SAVED_CHUNK_MAX_POSITIONS: usize = 256;
@@ -843,6 +864,11 @@ mod layout {
         assert_eq!(offset_of!(BlockPlacementV2, v1), 0);
         assert_eq!(offset_of!(BlockPlacementV2, set_double_height), 32);
         assert_eq!(size_of::<BlockPlacementV2>(), 40);
+        assert_eq!(offset_of!(DimensionDestinationsV1, destination), 8);
+        assert_eq!(offset_of!(DimensionDestinationsV1, personal_respawn), 16);
+        assert_eq!(size_of::<DimensionDestinationsV1>(), 24);
+        assert_eq!(offset_of!(DimensionDestinationInfo, border), 24);
+        assert_eq!(size_of::<DimensionDestinationInfo>(), 56);
 
         assert_eq!(offset_of!(CommandsV1, size), 0);
         assert_eq!(offset_of!(CommandsV1, add), 8);
@@ -917,9 +943,10 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
         assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
         assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
-        assert_eq!(offset_of!(CraftingV1, recipe_catalog), 160);
-        assert_eq!(offset_of!(CraftingV1, menu_context), 168);
-        assert!(size_of::<CraftingV1>() >= 176);
+        assert_eq!(offset_of!(CraftingV1, smithing_menu_ingredient), 160);
+        assert_eq!(offset_of!(CraftingV1, recipe_catalog), 168);
+        assert_eq!(offset_of!(CraftingV1, menu_context), 176);
+        assert!(size_of::<CraftingV1>() >= 184);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -1116,7 +1143,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, player_has_named_permission), 752);
         assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 760);
         assert_eq!(offset_of!(EntitiesV1, trace_motion), 768);
-        assert_eq!(size_of::<EntitiesV1>(), 776);
+        assert_eq!(offset_of!(EntitiesV1, seat_occupant), 776);
+        assert_eq!(offset_of!(EntitiesV1, controlling_passenger), 784);
+        assert_eq!(size_of::<EntitiesV1>(), 792);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2830,6 +2859,10 @@ pub struct EntitiesV1 {
         *mut u8,
         *mut i32,
     ) -> i32,
+    /// Direct rider occupying the stable seat index, or -1 when vacant or unavailable.
+    pub seat_occupant: unsafe extern "C" fn(EntityRef, usize) -> i32,
+    /// The vehicle's native controlling passenger, or -1 when absent.
+    pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -4373,6 +4406,8 @@ pub struct CraftingV1 {
         unsafe extern "C" fn(WorldRef, Str, u8, *const Str, Str, Str, Sink) -> bool,
     /// Register a finisher for an exact non-vanilla recipe in the mod's embedded datapack.
     pub finish_packaged_recipe: unsafe extern "C" fn(Reg, Str, CraftingFinishFn) -> i32,
+    /// Live server recipe admission when a menu's filter has no world handle.
+    pub smithing_menu_ingredient: unsafe extern "C" fn(u8, Str) -> bool,
     /// Snapshot active fixed-input crafting, smelting, blasting, smoking and
     /// smithing definitions. Key 0 starts a recipe with [kind, width, height, cells]
     /// followed by its UTF-8 ID. Kind 0 through 4 follows the order above.
@@ -6875,11 +6910,25 @@ pub struct StagedActorSpawnV1 {
         unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str, Str) -> bool,
 }
 
+/// Journal two actor publications with one exact staged item-use stack replacement.
+#[repr(C)]
+pub struct StagedActorSpawnV2 {
+    pub size: usize,
+    /// Journal one staged stack replacement and a pair of actor publications.
+    pub compare_spawn_pair:
+        unsafe extern "C" fn(*const [NativeEntitySpawn; 2], EntityRef, StackRef, Str, Str) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn staged_actor_spawn_v1_layout() {
     assert_eq!(std::mem::offset_of!(StagedActorSpawnV1, compare_spawn), 8);
     assert_eq!(size_of::<StagedActorSpawnV1>(), 16);
+    assert_eq!(
+        std::mem::offset_of!(StagedActorSpawnV2, compare_spawn_pair),
+        8
+    );
+    assert_eq!(size_of::<StagedActorSpawnV2>(), 16);
 }
 
 #[repr(C)]
@@ -7487,6 +7536,24 @@ pub struct InventoryMenuV1Ghost {
     ) -> bool,
 }
 
+/// Counts validated stock menu viewers at a live custom block entity.
+#[repr(C)]
+pub struct InventoryMenuV1Openers {
+    /// Previously published menu operations.
+    pub base: InventoryMenuV1Ghost,
+    /// Open a validated view anchored to the given block-entity incarnation.
+    pub open_tracked: unsafe extern "C" fn(
+        *const InventoryMenuOpen,
+        WorldRef,
+        Str,
+        InventoryMenuValidityCallback,
+        Pos,
+        u64,
+    ) -> bool,
+    /// Count distinct viewers of the current loaded block entity at this position.
+    pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -7534,6 +7601,9 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(size_of::<InventoryMenuV1JournalReplacement>(), 176);
     assert_eq!(offset_of!(InventoryMenuV1Ghost, open_ghost), 176);
     assert_eq!(size_of::<InventoryMenuV1Ghost>(), 184);
+    assert_eq!(offset_of!(InventoryMenuV1Openers, open_tracked), 184);
+    assert_eq!(offset_of!(InventoryMenuV1Openers, opener_count), 192);
+    assert_eq!(size_of::<InventoryMenuV1Openers>(), 200);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);
@@ -8507,3 +8577,24 @@ const _: () = {
     assert!(std::mem::offset_of!(TextLocalizationV1, resolve) == 8);
     assert!(size_of::<TextLocalizationV1>() == 16);
 };
+
+pub const DIMENSION_DESTINATIONS: &str = "moddedmc:dimension_destinations";
+
+/// Read destination metadata and a player's stored personal respawn point.
+#[repr(C)]
+pub struct DimensionDestinationsV1 {
+    pub size: usize,
+    pub destination: unsafe extern "C" fn(Str, *mut DimensionDestinationInfo) -> bool,
+    pub personal_respawn: unsafe extern "C" fn(PlayerRef, *mut Pos, Sink) -> bool,
+}
+
+/// Snapshot of a loaded dimension. Build height and border maxima are exclusive.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct DimensionDestinationInfo {
+    pub shared_spawn: Pos,
+    pub min_y: i32,
+    pub max_y: i32,
+    /// West, north, east and south in block coordinates.
+    pub border: [f64; 4],
+}

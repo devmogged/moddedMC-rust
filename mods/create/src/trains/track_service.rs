@@ -4,7 +4,7 @@ use moddedmc_api::{
     RegistrationError, Registry, abi, interaction,
     services::{
         self,
-        create_tracks::{NAME, StandardTrack, Table, VERSION},
+        create_tracks::{Gauge, NAME, StandardTrack, Table, VERSION},
     },
 };
 
@@ -15,6 +15,7 @@ static TABLE: Table = Table {
     use_item,
     register_without_collision,
     register_mixed_crossing,
+    register_gauged,
 };
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -32,7 +33,17 @@ unsafe extern "C" fn register(
     item_model: abi::Str,
 ) -> i32 {
     // SAFETY: forward all borrows unchanged from the caller.
-    unsafe { register_track(registry, id, name, material, model_prefix, item_model, true) }
+    unsafe {
+        register_track(
+            registry,
+            id,
+            name,
+            material,
+            model_prefix,
+            item_model,
+            (Gauge::Standard, true),
+        )
+    }
 }
 
 unsafe extern "C" fn register_without_collision(
@@ -52,7 +63,36 @@ unsafe extern "C" fn register_without_collision(
             material,
             model_prefix,
             item_model,
-            false,
+            (Gauge::Standard, false),
+        )
+    }
+}
+
+unsafe extern "C" fn register_gauged(
+    registry: abi::Reg,
+    id: abi::Str,
+    name: abi::Str,
+    material: abi::Str,
+    model_prefix: abi::Str,
+    item_model: abi::Str,
+    gauge: u8,
+    has_collision: bool,
+) -> i32 {
+    let gauge = match gauge {
+        1 => Gauge::Narrow,
+        2 => Gauge::Wide,
+        _ => return abi::code::INVALID_DEFINITION,
+    };
+    // SAFETY: forward the caller's registration and string borrows unchanged.
+    unsafe {
+        register_track(
+            registry,
+            id,
+            name,
+            material,
+            model_prefix,
+            item_model,
+            (gauge, has_collision),
         )
     }
 }
@@ -64,7 +104,7 @@ unsafe fn register_track(
     material: abi::Str,
     model_prefix: abi::Str,
     item_model: abi::Str,
-    has_collision: bool,
+    (gauge, has_collision): (Gauge, bool),
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
         let Some(&content) = crate::CONTENT.get() else {
@@ -87,7 +127,7 @@ unsafe fn register_track(
                 item_model: item_model.str(),
             };
             services::with_borrowed_registry(registry, |registry| {
-                super::runtime::register_addon(content, registry, &track, has_collision)
+                super::runtime::register_addon(content, registry, &track, gauge, has_collision)
             })
         };
         match result {

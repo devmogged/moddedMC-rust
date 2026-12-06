@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:external_storages",
+    "#c:dyes/white"
+  ],
+  "result": {
+    "id": "refinedstorage:white_external_storage",
+    "count": 1
+  }
+}

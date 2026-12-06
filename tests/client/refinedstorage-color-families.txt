@@ -1,0 +1,31 @@
+# Load and render color plates for the controller, cable, and representative network devices.
+seed 20261205
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 156 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd setblock -3 150 0 refinedstorage:black_controller
+cmd setblock -2 150 0 refinedstorage:green_grid
+cmd setblock -1 150 0 refinedstorage:red_cable
+cmd setblock 0 150 0 refinedstorage:blue_importer
+cmd setblock 1 150 0 refinedstorage:yellow_disk_interface
+cmd setblock 2 150 0 refinedstorage:purple_autocrafter
+cmd setblock 3 150 0 refinedstorage:orange_wireless_transmitter
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":14}
+client-step 32 wait_ticks {"ticks":24}
+client assert_model {"pos":[-3,150,0],"expected":"refinedstorage:block/black_controller"}
+client assert_model {"pos":[-2,150,0],"expected":"refinedstorage:block/green_grid"}
+client assert_model {"pos":[-1,150,0],"expected":"refinedstorage:block/red_cable"}
+client assert_model {"pos":[0,150,0],"expected":"refinedstorage:block/blue_importer"}
+client assert_model {"pos":[1,150,0],"expected":"refinedstorage:block/yellow_disk_interface"}
+client assert_model {"pos":[2,150,0],"expected":"refinedstorage:block/purple_autocrafter"}
+client assert_model {"pos":[3,150,0],"expected":"refinedstorage:block/orange_wireless_transmitter"}
+client screenshot {"name":"refinedstorage-device-colors"}
+client assert_no_render_errors
+stop

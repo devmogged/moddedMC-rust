@@ -1,0 +1,26 @@
+# See the Cave Painting materials and a sample of the 29 art variants.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -2 150 1 alexscaves:cave_painting_ambersol[facing=north]
+cmd setblock 0 150 1 alexscaves:cave_painting_footprints[facing=north]
+cmd setblock 2 150 1 alexscaves:cave_painting_tremorsaurus_friend[facing=north]
+cmd setblock 1 150 -1 alexscaves:cave_painting_mystery_9[facing=up]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":16}
+client wait_chunks
+client assert_model {"pos":[-2,150,1],"expected":"alexscaves:block/cave_painting_ambersol"}
+client assert_model {"pos":[0,150,1],"expected":"alexscaves:block/cave_painting_footprints"}
+client assert_model {"pos":[2,150,1],"expected":"alexscaves:block/cave_painting_tremorsaurus_friend"}
+client assert_model {"pos":[1,150,-1],"expected":"alexscaves:block/cave_painting_mystery_9"}
+client screenshot {"name":"primordial-cave-paintings","hide_hud":true}
+client assert_no_render_errors
+stop

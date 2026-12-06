@@ -1,0 +1,35 @@
+# Native Create honey and chocolate buckets, flow levels and restart.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd forceload add -8 -8 15 15
+await-cmd 30 ^Test passed && execute if loaded -2 150 -1 if loaded 6 150 6
+cmd fill -2 149 -1 6 149 6 minecraft:stone
+cmd fill -2 150 -1 6 150 -1 minecraft:stone
+cmd fill -2 150 1 6 150 1 minecraft:stone
+cmd fill 0 150 0 5 150 0 minecraft:air
+cmd setblock -1 150 0 minecraft:dispenser[facing=east]
+cmd item replace block -1 150 0 container.0 with create:honey_bucket
+cmd setblock -1 151 0 minecraft:redstone_block
+cmd fill -2 150 3 6 150 3 minecraft:stone
+cmd fill -2 150 5 6 150 5 minecraft:stone
+cmd fill 0 150 4 5 150 4 minecraft:air
+cmd setblock -1 150 4 minecraft:dispenser[facing=east]
+cmd item replace block -1 150 4 container.0 with create:chocolate_bucket
+cmd setblock -1 151 4 minecraft:redstone_block
+await-cmd 20 ^Test passed && execute if block 0 150 0 create:honey[level=0] if block 1 150 0 create:honey[level=2] if block 2 150 0 create:honey[level=4] if block 3 150 0 create:honey[level=6] if block 4 150 0 minecraft:air
+await-cmd 5 block data: "minecraft:bucket" && data get block -1 150 0 Items[0].id
+await-cmd 20 ^Test passed && execute if block 0 150 4 create:chocolate[level=0] if block 1 150 4 create:chocolate[level=2] if block 2 150 4 create:chocolate[level=4] if block 3 150 4 create:chocolate[level=6] if block 4 150 4 minecraft:air
+await-cmd 5 block data: "minecraft:bucket" && data get block -1 150 4 Items[0].id
+stop
+start
+await-cmd 15 ^Test passed && execute if block 0 150 0 create:honey[level=0] if block 3 150 0 create:honey[level=6]
+cmd setblock -1 151 0 minecraft:air
+cmd setblock -1 151 0 minecraft:redstone_block
+await-cmd 10 block data: "create:honey_bucket" && data get block -1 150 0 Items[0].id
+await-cmd 15 ^Test passed && execute if block 0 150 4 create:chocolate[level=0] if block 3 150 4 create:chocolate[level=6]
+cmd setblock -1 151 4 minecraft:air
+cmd setblock -1 151 4 minecraft:redstone_block
+await-cmd 10 block data: "create:chocolate_bucket" && data get block -1 150 4 Items[0].id
+reject (?i)panicked|trapped|failed to register
+stop

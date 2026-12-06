@@ -1,0 +1,49 @@
+# An eye-level full cube blocks melee. A bottom slab in the same cell
+# leaves sight above it and the nearby enemy can be attacked.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1058 1035
+wait 2
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd fill 1020 101 1020 1058 108 1035 minecraft:air
+cmd fill 1020 100 1020 1058 100 1035 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1025.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1}}
+wait 1
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await 15 Recruited a recruits:recruit for 4 emeralds
+cmd setblock 1027 101 1025 minecraft:air
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd setblock 1026 102 1025 minecraft:stone
+cmd summon minecraft:zombie 1027.5 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["cover_target"],Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0}]}
+await 15 Summoned new Zombie
+wait 3
+cmd data get entity @e[tag=cover_target,limit=1] Health
+await 15 has the following entity data: 40f$
+cmd setblock 1026 102 1025 minecraft:stone_slab[type=bottom]
+await-cmd 15 has the following entity data: [1-3][0-9](?:\.\d+)?f$ && data get entity @e[tag=cover_target,limit=1] Health
+# A wandering recruit can acquire a visible enemy 30 blocks away and
+# start melee pursuit inside its 32-block start range.
+cmd kill @e[tag=cover_target]
+cmd setblock 1026 102 1025 minecraft:air
+cmd summon minecraft:zombie 1055.5 101 1025.5 {NoAI:1b,PersistenceRequired:1b,Tags:["distant_target"],Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0}]}
+await 15 Summoned new Zombie
+bot cmd recruits wander
+await 15 Order wander: updated 1/1
+await-cmd 25 has the following entity data: [1-3][0-9](?:\.\d+)?f$ && data get entity @e[tag=distant_target,limit=1] Health
+bot quit
+reject (?i)panic|panicked
+stop

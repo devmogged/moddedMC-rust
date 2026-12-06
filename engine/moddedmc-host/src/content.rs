@@ -24,7 +24,6 @@ use pumpkin_core::{
             candles::CandleBlock,
             falling::FallingBlock,
             iron_bars::IronBarsBlock,
-            ladder::LadderBlock,
             redstone::{block_receives_redstone_power, get_redstone_power},
             slabs::SlabBlock,
             stairs::StairBlock,
@@ -4915,7 +4914,18 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut door_carriers = content_doors::CARRIERS
         .into_iter()
         .flat_map(|blocks| [(false, blocks), (true, blocks)]);
-    let mut trapdoor_carriers = [false, true].into_iter();
+    let trapdoors: Vec<_> = blocks
+        .iter()
+        .filter(|(_, block)| crate::content_trapdoors::has_trapdoor_shape(&block.states))
+        .collect();
+    let shared_trapdoors = trapdoors.len() > 2
+        || trapdoors
+            .iter()
+            .any(|(_, block)| block.states[0].properties.contains_key("windowed"));
+    let mut trapdoor_carriers =
+        [false, true]
+            .into_iter()
+            .take(if shared_trapdoors { 1 } else { 2 });
     let mut slab_carriers = crate::content_slab::CARRIERS.into_iter();
     let mut straight_carriers = crate::content_stairs::STRAIGHT_CARRIERS.into_iter();
     let mut corner_carriers = crate::content_stairs::corner_carriers();
@@ -4966,15 +4976,16 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         } else {
             None
         };
-        let trapdoor_carrier = if crate::content_trapdoors::has_trapdoor_shape(&block.states) {
-            Some(
-                trapdoor_carriers
-                    .next()
-                    .ok_or_else(|| io::Error::other("custom trapdoor carrier slots exhausted"))?,
-            )
-        } else {
-            None
-        };
+        let trapdoor_carrier =
+            crate::content_trapdoors::has_trapdoor_shape(&block.states).then(|| {
+                if block.states[0].properties.contains_key("windowed") {
+                    (true, true)
+                } else {
+                    trapdoor_carriers
+                        .next()
+                        .map_or((true, true), |slot| (slot, false))
+                }
+            });
         let slab = crate::content_slab::template(&block.states);
         let slab_carrier = slab.and_then(|_| slab_carriers.next());
         let pane = content_panes::has_pane_shape(&block.states);
@@ -5030,8 +5041,13 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 (carrier, replacement)
             } else if let Some((slot, blocks)) = door_carrier {
                 content_doors::allocate(state, slot, blocks)
-            } else if let Some(carrier) = trapdoor_carrier {
+            } else if let Some((carrier, shared)) = trapdoor_carrier {
                 visual.trapdoor = true;
+                if shared {
+                    visual.rotating_model = std::mem::take(&mut visual.model);
+                    visual.bounded = true;
+                    visual.orientation = content_pack::blockstate_orientation(visual.x, visual.y);
+                }
                 crate::content_trapdoors::allocate(state.physical.id, carrier)
             } else if pane {
                 visual.pane = true;
@@ -6083,7 +6099,7 @@ impl BlockBehaviour for Behaviour {
             return content_doors::can_place_at(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.ladder) {
-            return LadderBlock.can_place_at(args);
+            return crate::content_ladders::can_place_at(args);
         }
         true
     }
@@ -6177,7 +6193,7 @@ impl BlockBehaviour for Behaviour {
             return IronBarsBlock.get_state_for_neighbor_update(args);
         }
         if block.ladder {
-            return LadderBlock.get_state_for_neighbor_update(args);
+            return crate::content_ladders::neighbor_update(args);
         }
         if block.scaffolding {
             return crate::content_scaffolding::neighbor_update(&args);
@@ -6243,7 +6259,7 @@ impl BlockBehaviour for Behaviour {
                 return IronBarsBlock.on_place(args);
             }
             if block.ladder {
-                return LadderBlock.on_place(args);
+                return crate::content_ladders::on_place(args);
             }
             return block
                 .slab
@@ -6265,7 +6281,7 @@ impl BlockBehaviour for Behaviour {
             .filter(|id| id.to_block().id == args.block.id)
             .unwrap_or_else(|| {
                 if block.ladder {
-                    LadderBlock.on_place(args)
+                    crate::content_ladders::on_place(args)
                 } else {
                     default
                 }
@@ -6840,12 +6856,14 @@ fn remove_overlay(world: &World, overlay: &Overlay) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn overlay_display(
     world: &Arc<World>,
     pos: BlockPos,
     id: &str,
     orientation: [f32; 4],
     bounded: bool,
+    rescaled: bool,
     wall: Option<content_walls::WallSelector>,
     position_tint: bool,
 ) -> Arc<ItemDisplayEntity> {
@@ -6886,11 +6904,16 @@ fn overlay_display(
     }
     display.set_item(stack);
     display.display.set_right_rotation(orientation);
+    if rescaled {
+        // The model's Fixed transform restores the original geometry size.
+        display.set_item_display_mode(8);
+    }
     if bounded {
         // Java anchors its culling box at the entity's lower Y.
         display.display.set_translation(Vector3::new(0.0, 0.5, 0.0));
-        display.display.set_display_width(1.0);
-        display.display.set_display_height(1.0);
+        let extent = if rescaled { 6.0 } else { 1.0 };
+        display.display.set_display_width(extent);
+        display.display.set_display_height(extent);
         // New trackers receive the initial non-default metadata when they pair.
         display.get_entity().synched_data.clear_dirty();
     }
@@ -6939,12 +6962,21 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 &model.id,
                 model.orientation,
                 model.bounded,
+                model.rescaled,
                 model.wall,
                 model.position_tint,
             );
             let body = model.body.as_ref().map(|body| {
-                let display =
-                    overlay_display(world, pos, &body.id, body.orientation, true, None, false);
+                let display = overlay_display(
+                    world,
+                    pos,
+                    &body.id,
+                    body.orientation,
+                    true,
+                    body.rescaled,
+                    None,
+                    false,
+                );
                 world.spawn_entity_non_save(display.clone());
                 display
             });
@@ -8803,6 +8835,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     player_has_named_permission: crate::entities::player_has_named_permission,
     entity_vertical_collision,
     trace_motion,
+    seat_occupant: crate::entities::seat_occupant,
+    controlling_passenger: crate::entities::controlling_passenger,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

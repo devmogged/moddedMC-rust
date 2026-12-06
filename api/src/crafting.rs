@@ -1038,6 +1038,34 @@ impl Crafting {
         }
     }
 
+    /// Require live smithing role admission for context-only menu filters.
+    pub fn require_smithing_menu_ingredient(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, smithing_menu_ingredient))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.smithing_menu_ingredient",
+                version: 1,
+            })
+    }
+
+    /// Apply the server's current smithing role predicate without a world handle.
+    pub fn smithing_menu_ingredient(self, role: SmithingRole, stack: &[u8]) -> bool {
+        let Some(table) = self
+            .0
+            .upto(offset_of!(abi::CraftingV1, smithing_menu_ingredient))
+        else {
+            return false;
+        };
+        // SAFETY: the size check covers the field and the stack lives for the call.
+        unsafe {
+            ((&raw const (*table).smithing_menu_ingredient).read())(
+                role as u8,
+                abi::Str::new(stack),
+            )
+        }
+    }
+
     /// The stack returned to the grid when this ingredient is consumed, as saved NBT.
     pub fn remainder(self, stack: &[u8]) -> Option<Vec<u8>> {
         let mut data = Vec::new();

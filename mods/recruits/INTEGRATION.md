@@ -83,9 +83,11 @@ cost is 64 and its initial equipment follows the shieldman table.
   four recruit XP levels. Recruit XP levels grant nobles 20 trader progress;
   offer selection and purchase check the noble's team embargo. Nobles without
   a combat target sleep in nearby free beds at night using native bed occupancy.
-  A successful sleep restores 1–3 uses (deterministic within the source range),
-  capped by capacity, after a 60-second cooldown. The existing saved restock
-  countdown also drives that cooldown; sleep restarts the ten-minute timer.
+  A successful sleep rolls 1–3 uses per offer, capped by capacity, and starts
+  a 60-second sleep cooldown. Regular restocks also start the sleep cooldown.
+  Sleeping leaves the separate ten-minute countdown running. Both countdowns
+  persist, and older records infer their initial sleep cooldown from the
+  time left before the next regular restock.
   Long-range bed navigation is not implemented. Starting stock and
   capacity growth use deterministic values within the source's 2–4 range.
 
@@ -338,11 +340,13 @@ Do not report any tests run until their actual output is inspected.
 
 ## Integration audit: movement, combat and persistence
 
-- Melee uses the class base damage and the actual persisted main-hand
-  weapon's default vanilla modifier. Bows, crossbows and empty hands grant
+- Melee uses the class base damage and the actual persisted main-hand item's
+  effective damage and attack-speed modifiers, including component overrides.
+  The modifier calculation respects main-hand slot groups and native operation
+  order. Default bows, crossbows and empty hands grant
   no weapon bonus, including after a weapon breaks. The source delegates to
   native melee (AbstractRecruitEntity.java:1420–1430; RecruitEntity.java:49).
-  Custom item modifiers, enchantments, native knockback and the random
+  Other equipment slots, enchantments, native knockback and the random
   spawn attack modifier (AbstractRecruitEntity.java:332) remain approximations
   or unsupported; the host does not expose native equipped-stack combat.
 
@@ -448,9 +452,12 @@ Do not report any tests run until their actual output is inspected.
   infantry (wooden or stone sword), shieldmen (stone sword or wooden axe)
   and horsemen (stone or iron sword), with shields for the latter two
   (`RecruitsServerConfig.java:99–110`, `AbstractRecruitEntity.java:1046–1082`,
-  upstream d9df864d). Selection is deterministic from the spawn coordinates
-  rather than Java's per-entity random draw; custom starting equipment sets
-  remain unported.
+  upstream d9df864d). Worksite, noble hire, village and spawn egg creation
+  draw a fresh starter set and ammunition roll per unit from the host
+  gameplay RNG. Patrols use their own spawn RNG and still apply their
+  patrol-specific loadouts. Configured `*StartEquipments` sets use the same
+  draw. Hosts without world RNG retain coordinate-based defaults, and saved
+  recruits retain their original equipment and reserves.
 
 - Injured recruits regenerate 0.02 health per loaded guard tick when hunger
   is at least 70, including before hiring (AbstractRecruitEntity.java:205–224).
@@ -553,16 +560,20 @@ Do not report any tests run until their actual output is inspected.
   targets instead of pursuing them. The guard also rechecks retained targets
   every ten ticks, staggered by entity ID, and clears occluded targets even
   when no attack goal is active (`AbstractRecruitEntity.java:136–142,248–258`).
-  The schedule uses server ticks instead of entity age. The collision check remains a conservative
-  cell-based approximation to the source's ray, and targeting range and
-  deterministic closest-target selection differ from the source's area scan.
+  The schedule uses server ticks instead of entity age. Combat and scout
+  reports use native per-tick sensing and trace actual block shapes between
+  entity eye positions.
   Idle target searches run every 20 server ticks, staggered by entity ID
   (AbstractRecruitEntity.java:134–139,234–235,267–273). Recruits with a
   retained valid target rescan every 60 ticks, staggered by entity ID,
   keeping the current target if no candidate is found
   (upstream d9df864d, AbstractRecruitEntity.java:234–235,267–295).
-  Candidate selection still uses the port's deterministic priority and
-  range rather than the source's random choice among the ten nearest.
+  After retaliation and village defense checks, area scans pick randomly
+  among the ten closest eligible enemies using the host's gameplay RNG
+  (`AbstractRecruitEntity.searchForTargetsSync`). The scan inflates the
+  recruit's bounding box by 40 blocks on each axis, including during Protect.
+  Older hosts without the RNG stream pick the closest enemy. Visibility and
+  the hold-post leash still filter candidates before the draw.
   Dead, removed or otherwise ineligible retained targets are cleared every
   guard tick independently of the area scan schedule
   (AbstractRecruitEntity.java:238-239, upstream d9df864d). Target acquisition
@@ -599,7 +610,8 @@ Do not report any tests run until their actual output is inspected.
   within the source's 10-block search range, with a one-block step allowance.
   It checks sturdy ground, dry collision-free feet and head cells, and
   the navigator's zero-malus requirement. It ranks candidates using native
-  walk-target preference and probes the winning path before starting travel. Native water contact expands the search to 32 blocks
+  walk-target preference and tries them in order until the navigator finds a
+  reachable path. Native water contact expands the search to 32 blocks
   horizontally, samples elevations up to 16 blocks away and raises the
   leash to 150 blocks. If no dry candidate is reachable, the search permits
   water-filled cells over sturdy ground; collisions, lava and unknown cells
@@ -608,6 +620,8 @@ Do not report any tests run until their actual output is inspected.
   and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`);
   unsupported swimming destinations and captain
   sailing remain unimplemented.
+  The admin owner-teleport dismounts a recruit from its mount before relocation.
+  If the recruit carries riders, native mounted teleport repositions its passenger tree.
   Wander starts and continues only without a living loaded combat target or
   with one strictly within squared distance 300 of the recruit
   (`RecruitWanderGoal.java:31–55`).
@@ -618,7 +632,8 @@ Do not report any tests run until their actual output is inspected.
   saved hold position (`RecruitMeleeAttackGoal.java:134–143`); targets crossing
   that boundary are released. Return retains its separate 1.5-block tolerance.
   Ground melee pursuit uses the source's fixed navigation multiplier of 1.05
-  at every distance; only the path retry delay increases for distant targets
+  at every distance. The path retry draws a fresh 4–7-tick delay and
+  adds the source's distance backoff
   (`AbstractRecruitEntity.java:345`; `RecruitMeleeAttackGoal.java:121–129`).
   Melee goal starts require squared distance at most 1024 for ordinary
   recruits and 25 for bowmen, crossbowmen and nomads
@@ -626,11 +641,11 @@ Do not report any tests run until their actual output is inspected.
   `BowmanEntity.java:93–95`; `CrossBowmanEntity.java:173–175`).
   The port's separate target acquisition and retention limits still apply;
   the start range is not reapplied to an ongoing melee goal.
-  Melee swings set their next attack deadline using the weapon's default
-  vanilla attack speed and the source formula round(20 / speed) + 7
+  Melee swings set their next attack deadline using the effective main-hand
+  attack speed and the source formula round(20 / speed) + 7
   (`AttackUtil.java:19–28,43–48`). The deadline survives weapon changes
-  within loaded combat. Custom item attribute modifiers and the source's
-  swing animation/look gating remain approximations.
+  within loaded combat. The source's swing animation/look gating remains
+  an approximation.
   Melee combat (including the ranged unit's melee fallback) yields to an
   active move destination, so a nearby hostile cannot repeatedly interrupt
   the move goal. Melee becomes eligible again when the destination is cleared

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:pattern_grids",
+    "#c:dyes/light_blue"
+  ],
+  "result": {
+    "id": "refinedstorage:pattern_grid",
+    "count": 1
+  }
+}

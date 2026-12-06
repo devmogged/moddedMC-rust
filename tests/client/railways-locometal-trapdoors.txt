@@ -1,0 +1,27 @@
+# Distinguish solid and windowed trapdoors sharing a carrier.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 153 15 minecraft:air
+cmd setblock 5 151 8 railways:blue_locometal_trapdoor[facing=north,half=bottom,windowed=false]
+cmd setblock 8 151 8 railways:red_locometal_trapdoor[facing=north,half=bottom,windowed=true]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[6.5,151,11.5],"yaw":180,"pitch":16}
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[5,151,8],"model":"railways:moddedmc/display/blue_locometal_trapdoor/0","count":1}
+client assert_item_displays {"pos":[8,151,8],"model":"railways:moddedmc/display/red_locometal_trapdoor/1","count":1}
+client screenshot {"name":"locometal-trapdoors","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 5 151 8 railways:blue_locometal_trapdoor[windowed=false] if block 8 151 8 railways:red_locometal_trapdoor[windowed=true]
+expect ^Test passed
+client assert_no_render_errors
+stop

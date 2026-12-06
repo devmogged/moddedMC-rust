@@ -8,8 +8,10 @@ unmodified Java clients can connect.
 
 ## Survival controls
 
-Sneak-right-click a loaded living villager with an **empty main hand** to
-capture its validated full NBT in a non-stackable Villager item. Mounted
+Sneak-right-click a loaded living villager to capture its validated full NBT
+in a non-stackable Villager item. The capsule goes into the main hand if it
+is empty or into the first free inventory slot. A full inventory prevents
+capture when the hand is occupied. Mounted
 villagers and villagers carrying passengers are rejected before any snapshot
 or inventory mutation. The host also rejects sleeping vanilla villagers.
 Hold the item and right-click the top of a solid block to release at a
@@ -39,8 +41,9 @@ items, Farmer and Iron Farm expose outputs only, and Inventory Viewer exposes
 only its eight inventory slots. Hoppers take one item at a time.
 Exact player-slot and block-entity comparisons commit manual transfers together.
 If the entire withdrawal cannot fit in the player's inventory, it stays in the
-station. Creative commodity deposits retain the held item; unique villager
-capsules are always consumed.
+station. An Inventory Viewer drops its resident capsule at the station when
+the player's inventory is full. Creative commodity deposits retain the held
+item. Unique villager capsules are always consumed.
 
 | Station | Native behavior |
 | --- | --- |
@@ -59,8 +62,7 @@ capsules are always consumed.
 Sneak-extraction returns the resident, crop or workstation to the selected
 hotbar slot when the main hand is empty, or to available inventory space when
 it is occupied (`TraderBlockBase.java:68-93`, `FarmerBlock.java:81-106`,
-`InventoryViewerBlock.java:71-79`). A full inventory still leaves the item
-in the station for safe transactional withdrawal.
+`InventoryViewerBlock.java:71-79`).
 
 Farmer residents continue aging through adulthood even without a planted seed
 (`FarmerTileentity.java:104-115`, `VillagerTileentity.java:89-101`).
@@ -155,10 +157,9 @@ unspawned golem and lava damage. Both retain full stack components, respect
 item stack limits, and discard overflow before resetting their cycle.
 The mod rejects live riders and direct passengers using the entity/mob
 relationship APIs; the host also rejects these for vanilla villagers.
-The empty-hand restriction, preserved original UUID, single block state per
-station (eight total) are deliberate safety
-and stock-client compatibility deviations from the Java mod. Held-item
-pickup and exact GUI/rendering are not yet reproduced.
+Preserving the original UUID and using one block state per station are
+deliberate safety and stock-client compatibility deviations from the Java
+mod. Exact GUI and rendering remain pending.
 UUID lookup covers loaded entities,
 not an offline world-wide persistent UUID ledger. Captured-villager inventory
 transfers and entity removal span separate
