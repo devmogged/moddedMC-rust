@@ -1,0 +1,22 @@
+# A campfire on a straw bale emits signal smoke on the real client.
+seed 12345
+area -8 96 -8 8 111 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 108 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 farmersdelight:straw_bale
+cmd setblock 0 101 0 minecraft:campfire[lit=true,signal_fire=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-4.5],"yaw":0,"pitch":-6}
+client wait_chunks
+client-step 65 wait_ticks {"ticks":60}
+cmd execute if block 0 101 0 minecraft:campfire[lit=true,signal_fire=true]
+expect Test passed
+client assert_particle {"id":"minecraft:campfire_signal_smoke"}
+client screenshot {"name":"farmersdelight-straw-bale-signal-smoke","hide_hud":true}
+client assert_no_render_errors
+stop

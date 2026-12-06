@@ -1,6 +1,6 @@
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry, block_fire, block_physics,
-    content::{Block, Content, Placement, State},
+    InterfaceUnavailable, Pos, RegistrationError, Registry, block_fire, block_physics,
+    content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, State, World},
 };
 
 pub(super) const RICE: &str = "farmersdelight:rice_bale";
@@ -98,6 +98,49 @@ pub(super) fn register(
         None,
     )?;
     physics.set(registry, RUG, 0.2, 0.2, false, "minecraft:grass_block")
+}
+
+pub(super) fn update_signal_smoke(world: World<'_>, events: &[ContentEvent]) {
+    let Some(content) = crate::CONTENT.get() else {
+        return;
+    };
+    for event in events {
+        if event.reason == content::UNLOADED {
+            continue;
+        }
+        let above = Pos {
+            y: event.position.y + 1,
+            ..event.position
+        };
+        let mut states = [content::UNLOADED_STATE; 2];
+        world.read(&[event.position, above], &mut states);
+        if states[0] != event.state
+            || !content
+                .describe_state(states[0])
+                .is_some_and(|base| matches!(base.split('[').next(), Some(RICE | STRAW)))
+        {
+            continue;
+        }
+        let Some(campfire) = content.describe_state(states[1]) else {
+            continue;
+        };
+        let Some((kind, _)) = campfire.split_once('[') else {
+            continue;
+        };
+        if !matches!(kind, "minecraft:campfire" | "minecraft:soul_campfire")
+            || !campfire.contains("signal_fire=false")
+        {
+            continue;
+        }
+        let selector = campfire.replace("signal_fire=false", "signal_fire=true");
+        if let Some(state) = content.state(&selector) {
+            world.write(&[BlockUpdate {
+                position: above,
+                state,
+                flags: content::UPDATE_CLIENTS,
+            }]);
+        }
+    }
 }
 
 pub(super) fn place_straw(context: Placement<'_>) -> Option<u32> {
