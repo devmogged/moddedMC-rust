@@ -3794,6 +3794,8 @@ pub struct EffectsV1 {
     pub mounted_view: unsafe extern "C" fn(EntityRef, Str, *const MountedView) -> bool,
     /// Send one directional pack particle to this player only.
     pub private_custom_particle: unsafe extern "C" fn(EntityRef, Str, Vec3, Vec3) -> bool,
+    /// Briefly allow the current mount's action to capture the player's Use gesture.
+    pub offer_mounted_use: unsafe extern "C" fn(EntityRef, Str) -> bool,
 }
 
 #[repr(C)]
@@ -3949,7 +3951,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, private_custom_particle),
         projectile_prefix + 17 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 18 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, offer_mounted_use),
+        projectile_prefix + 18 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 19 * pointer);
     assert_eq!(size_of::<MountedView>(), 24);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);

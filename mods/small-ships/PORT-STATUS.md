@@ -187,8 +187,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   action, and a double aim press starts the 6-degree-per-tick return toward
   carriage heading. The companion reads the current Use and Jump bindings
   for aiming and firing, so vanilla rebindings apply. Held items with a use
-  animation get priority. Vanilla use is suppressed once the server grants
-  the aim lease, leaving the first packet before acknowledgement as a gap.
+  animation get priority. The server offers Use capture to the authorized
+  helm, gunner or cannon driver before the aim press. The offer expires and
+  is tied to the mounted entity ID and UUID.
   The Recruits captain branch uses the shared ship operator service for helm
   identification and controller-authorized sail changes, with native actor
   input frames for the rudder. Its broadside service ignites from the

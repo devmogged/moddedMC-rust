@@ -284,6 +284,16 @@ pub fn event(api: &Interfaces, event: Event<'_>) -> bool {
             if cannon.charge.is_none() && passenger(api, actor.entity, 1).is_none() {
                 auto_load_rider(api, event.world, actor);
             }
+            if event.world.game_time().is_some_and(|time| time % 4 == 0)
+                && let Some(driver) = passenger(api, actor.entity, 0)
+            {
+                api.entities.with_entity(event.world, driver, |rider| {
+                    if rider.as_player().is_some() && rider.vehicle() == Some(actor.entity.id()) {
+                        api.effects
+                            .offer_mounted_use(rider, crate::cannon_controls::AIM);
+                    }
+                });
+            }
             drive(api, event.world, actor.entity, &mut cannon);
             let _ = discharge(api, event.world, actor.entity, &mut cannon);
             draw(api, event.world, actor.entity, &cannon);

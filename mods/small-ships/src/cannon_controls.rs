@@ -79,6 +79,33 @@ fn control(
     })
 }
 
+pub(crate) fn offer_aim(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    kind: usize,
+    guns: &CannonData,
+    driver: Option<i32>,
+    passengers: &[i32],
+) {
+    let mask = seats::gun_mask(guns);
+    for &id in passengers {
+        if driver == Some(id)
+            || actor
+                .passenger_seat(id)
+                .and_then(|seat| seats::by_id(kind, seat))
+                .and_then(|seat| seat.gunner_slot(mask))
+                .is_some()
+        {
+            api.entities.with_entity(world, id, |rider| {
+                if rider.as_player().is_some() && rider.vehicle() == Some(actor.id()) {
+                    api.effects.offer_mounted_use(rider, AIM);
+                }
+            });
+        }
+    }
+}
+
 pub fn act(
     api: &Interfaces,
     world: World<'_>,

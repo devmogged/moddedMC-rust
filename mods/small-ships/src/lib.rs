@@ -1010,6 +1010,20 @@ fn actor_event(event: Event<'_>) -> bool {
                         seats::gun_mask(&data),
                         &passengers,
                     );
+                    if !locked
+                        && data.installed != 0
+                        && event.world.game_time().is_some_and(|time| time % 4 == 0)
+                    {
+                        cannon_controls::offer_aim(
+                            api,
+                            event.world,
+                            actor.entity,
+                            ship.kind,
+                            &data,
+                            driver,
+                            &passengers,
+                        );
+                    }
                     data.installed
                 });
             let view = actor.entity.view();

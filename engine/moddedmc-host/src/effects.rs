@@ -1332,6 +1332,36 @@ unsafe extern "C" fn mounted_view(
     true
 }
 
+unsafe extern "C" fn offer_mounted_use(raw: abi::EntityRef, action: Str) -> bool {
+    // SAFETY: the entity and action ID are borrowed for the call.
+    let (Some(player), action) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { action.str() },
+    ) else {
+        return false;
+    };
+    let Some(mount) = player.get_entity().get_vehicle() else {
+        return false;
+    };
+    let entity = mount.get_entity();
+    let Some(mut payload) = mounted_view_payload(
+        entity.entity_id,
+        entity.entity_uuid,
+        action,
+        abi::MountedView {
+            offset: [0.; 3],
+            yaw: 0.,
+            pitch: 0.,
+            forward: 0.,
+        },
+    ) else {
+        return false;
+    };
+    payload[0] = 3;
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:mounted_view", &payload));
+    true
+}
+
 #[test]
 fn mounted_view_rejects_unbounded_or_invalid_values() {
     let id = Uuid::from_bytes([0x12; 16]);
@@ -2059,6 +2089,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     boat_acceleration,
     mounted_view,
     private_custom_particle,
+    offer_mounted_use,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

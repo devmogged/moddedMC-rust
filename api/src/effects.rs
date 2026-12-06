@@ -586,6 +586,16 @@ impl Effects {
         unsafe { ((&raw const (*api).mounted_view).read())(player.raw(), action.into(), &pose) }
     }
 
+    /// Advertise an eligible mounted Use action before the player presses Use.
+    /// The companion still gives held items with a use animation priority.
+    pub fn offer_mounted_use(self, player: Entity<'_>, action: &str) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, offer_mounted_use)) else {
+            return false;
+        };
+        // SAFETY: the player and action are borrowed and the field is size-checked.
+        unsafe { ((&raw const (*api).offer_mounted_use).read())(player.raw(), action.into()) }
+    }
+
     pub fn require_boat_acceleration(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, boat_acceleration))
