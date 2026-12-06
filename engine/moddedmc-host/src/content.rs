@@ -28,6 +28,7 @@ use pumpkin_core::{
             fence_gates::{FenceGateBlock, has_gate_properties},
             fences::FenceBlock,
             flower_pots::FlowerPotBlock,
+            furnace::{FurnaceBlock, is_registered_furnace},
             iron_bars::IronBarsBlock,
             leaves::LeavesBlock,
             plant::sapling::SaplingBlock,
@@ -2505,6 +2506,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                     | "minecraft:hanging_sign"
                     | "minecraft:chest"
                     | "minecraft:trapped_chest"
+                    | "minecraft:furnace"
             )
             && !crate::valid_id(entity))
         || !content_pack::valid_model(item_model)
@@ -6699,6 +6701,13 @@ fn native_chest_behaviour(block: &Block) -> Option<&'static dyn BlockBehaviour> 
     }
 }
 
+fn native_container_behaviour(block: &Block) -> Option<&'static dyn BlockBehaviour> {
+    if is_registered_furnace(block) {
+        return Some(&FurnaceBlock);
+    }
+    native_chest_behaviour(block)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn placement_context(
     world: &World,
@@ -6842,7 +6851,7 @@ impl BlockBehaviour for Behaviour {
         &self,
         args: GetScreenHandlerFactoryArgs<'_>,
     ) -> Option<Box<dyn pumpkin_inventory::screen_handler::ScreenHandlerFactory>> {
-        native_chest_behaviour(args.block)?.get_screen_handler_factory(args)
+        native_container_behaviour(args.block)?.get_screen_handler_factory(args)
     }
 
     fn clone_item(
@@ -7416,8 +7425,8 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn placed(&self, args: PlacedArgs<'_>) {
-        if let Some(chest) = native_chest_behaviour(args.block) {
-            chest.placed(args);
+        if let Some(container) = native_container_behaviour(args.block) {
+            container.placed(args);
             return;
         }
         let Some(block) = runtime_block(args.block.id) else {
@@ -7565,8 +7574,8 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn get_comparator_output(&self, args: GetComparatorOutputArgs<'_>) -> Option<u8> {
-        if let Some(chest) = native_chest_behaviour(args.block) {
-            return chest.get_comparator_output(args);
+        if let Some(container) = native_container_behaviour(args.block) {
+            return container.get_comparator_output(args);
         }
         if let Some(callback) =
             runtime_block(args.block.id).and_then(|block| block.comparator_output)
@@ -7611,8 +7620,8 @@ impl BlockBehaviour for Behaviour {
     fn broken(&self, args: BrokenArgs<'_>) {
         let (world, position, state, player) = (args.world, args.position, args.state, args.player);
         let block = args.block;
-        if let Some(chest) = native_chest_behaviour(args.block) {
-            chest.broken(args);
+        if let Some(container) = native_container_behaviour(args.block) {
+            container.broken(args);
         }
         let Some(callback) = RUNTIME.get().and_then(|runtime| {
             let owner = runtime.blocks.get(&block.id.as_u16())?.owner;
@@ -7690,8 +7699,8 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
-        if let Some(chest) = native_chest_behaviour(args.block) {
-            return chest.normal_use(args);
+        if let Some(container) = native_container_behaviour(args.block) {
+            return container.normal_use(args);
         }
         if has_gate_properties(args.block) {
             return FenceGateBlock.normal_use(args);

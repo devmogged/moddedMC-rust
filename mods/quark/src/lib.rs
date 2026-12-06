@@ -43,6 +43,7 @@ mod stone_palette;
 mod thatch_landing;
 mod utility_items;
 mod variant_chests;
+mod variant_furnaces;
 mod vertical_planks;
 mod vertical_slabs;
 mod wood_controls;
@@ -415,6 +416,7 @@ impl Mod for Quark {
         wood_signs::require(content)?;
         cut_vine::require(content)?;
         redstone_randomizer::require(content)?;
+        variant_furnaces::require()?;
         Ok(())
     }
 
@@ -461,6 +463,7 @@ impl Mod for Quark {
         wood_logs::register(content, physics, registry)?;
         foliage::register(content, physics, registry)?;
         variant_chests::register(content, physics, registry)?;
+        variant_furnaces::register(content, physics, registry)?;
         catalog_items::register(registry)?;
         wooden_posts::register(content, physics, registry)?;
         wood_fences::register(content, physics, registry)?;
@@ -476,6 +479,7 @@ impl Mod for Quark {
             wooden_posts::neighbor_shape(&args)
                 .or_else(|| hedges::neighbor_shape(&args))
                 .or_else(|| cut_vine::neighbor_shape(&args))
+                .or_else(|| variant_furnaces::neighbor_shape(&args))
         })?;
         ladders::register(content, physics, registry)?;
         leaf_carpets::register(content, physics, registry)?;
@@ -746,6 +750,7 @@ fn place_block(placement: Placement<'_>) -> Option<u32> {
         .or_else(|| world_vegetation::place_ring(&placement))
         .or_else(|| iron_rod::place(&placement))
         .or_else(|| redstone_randomizer::place(&placement))
+        .or_else(|| variant_furnaces::place(&placement))
     {
         return Some(state);
     }
