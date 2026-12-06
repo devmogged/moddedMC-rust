@@ -3600,6 +3600,7 @@ pub struct EffectsV1 {
     pub block_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, Str) -> bool,
     /// Give the current vanilla boat driver a short-lived acceleration factor.
     pub boat_acceleration: unsafe extern "C" fn(EntityRef, f32) -> bool,
+    /// Publish a short camera pose for the player while the named action is held.
     pub mounted_view: unsafe extern "C" fn(EntityRef, Str, *const MountedView) -> bool,
 }
 
