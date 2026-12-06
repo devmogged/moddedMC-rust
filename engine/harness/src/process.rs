@@ -282,6 +282,16 @@ impl Server {
             .local_addr()
             .map_err(|error| error.to_string())?
             .port();
+        #[cfg(windows)]
+        if requested_port.is_some()
+            && matches!(program, ServerProgram::Pumpkin(_))
+            && scenario
+                .properties
+                .get("save-player-data")
+                .is_some_and(|value| value == "true")
+        {
+            check_client_player_save(&dir)?;
+        }
         fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let advertised_java = match program {
             ServerProgram::Vanilla(_) => Some("26.3"),
@@ -659,6 +669,35 @@ fn feedback(line: &str, vanilla: bool, legacy_console: bool) -> Option<&str> {
     }
 }
 
+#[cfg(windows)]
+fn check_client_player_save(server: &Path) -> Result<(), String> {
+    use std::{
+        os::windows::ffi::OsStrExt as _,
+        path::{Component, Prefix},
+    };
+
+    // Pumpkin passes a path relative to the server's working directory to MoveFileExW.
+    // That path is subject to MAX_PATH even when the harness can use extended paths.
+    const MAX_PATH_UNITS: usize = 259; // The terminating NUL takes the last unit.
+    let destination = server.join("world\\players\\data\\00000000-0000-0000-0000-000000000000.dat");
+    let prefix_units = match destination.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::VerbatimDisk(_) => 4,
+            Prefix::VerbatimUNC(_, _) => 6,
+            _ => 0,
+        },
+        _ => 0,
+    };
+    let units = destination.as_os_str().encode_wide().count() - prefix_units;
+    if units > MAX_PATH_UNITS {
+        return Err(format!(
+            "Windows player-save path is too long ({units} UTF-16 units, limit {MAX_PATH_UNITS}): {}. Use a shorter --run-root.",
+            destination.display()
+        ));
+    }
+    Ok(())
+}
+
 fn configure(
     scenario: &Scenario,
     dir: &Path,
@@ -736,6 +775,24 @@ fn upper_first(text: &str) -> String {
 mod tests {
     use super::{configure, feedback};
     use crate::scenario::parse_client;
+
+    #[cfg(windows)]
+    #[test]
+    fn client_player_save_preflight_checks_the_windows_path_limit()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use super::check_client_player_save;
+        use std::path::Path;
+
+        let parent = "x".repeat(192);
+        check_client_player_save(&Path::new(r"C:\").join(&parent).join("abc"))?;
+        let deep = Path::new(r"\\?\C:\").join(&parent).join("ab\u{1f331}");
+        let result = check_client_player_save(&deep);
+        assert!(matches!(result, Err(error)
+            if error.contains("260 UTF-16 units, limit 259")
+                && error.contains("00000000-0000-0000-0000-000000000000.dat")
+                && error.contains("--run-root")));
+        Ok(())
+    }
 
     #[test]
     fn isolated_player_save_config_preserves_default_and_honors_opt_in()
