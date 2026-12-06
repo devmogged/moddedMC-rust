@@ -1,0 +1,165 @@
+//! Native starts and bounded generation pieces in datapack structure sets.
+use std::{ffi::c_void, marker::PhantomData, sync::OnceLock};
+
+use crate::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi, guard, require_interface, s,
+};
+
+#[derive(Clone, Copy)]
+pub struct Structures(&'static abi::WorldgenProceduralStructuresV1);
+
+static TABLE: OnceLock<&'static abi::WorldgenProceduralStructuresV1> = OnceLock::new();
+static START: OnceLock<FindStart> = OnceLock::new();
+static PLACE: OnceLock<PlacePiece> = OnceLock::new();
+
+pub type FindStart = fn(&mut Start<'_>, abi::ProceduralStructureStart) -> Option<Pos>;
+pub type PlacePiece = fn(&mut Piece<'_>, PieceContext<'_>);
+
+pub fn require() -> Result<Structures, InterfaceUnavailable> {
+    // SAFETY: this named interface publishes the complete v1 table.
+    unsafe { require_interface(abi::WORLDGEN_PROCEDURAL_STRUCTURES, 1) }.map(Structures)
+}
+
+impl Structures {
+    /// Bind one staged handler to a configured datapack structure ID.
+    pub fn register(
+        self,
+        registry: &mut Registry<'_>,
+        id: &str,
+        tag: u64,
+        find: FindStart,
+        place: PlacePiece,
+    ) -> Result<(), RegistrationError> {
+        TABLE.get_or_init(|| self.0);
+        let registered = START.get_or_init(|| find);
+        let placer = PLACE.get_or_init(|| place);
+        if !std::ptr::fn_addr_eq(*registered, find) || !std::ptr::fn_addr_eq(*placer, place) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration and the ID are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(registry.reg, s(id), tag, find_start, place_piece)
+        })
+    }
+}
+
+unsafe extern "C" fn find_start(
+    raw: *mut c_void,
+    context: abi::ProceduralStructureStart,
+    output: *mut Pos,
+) -> bool {
+    guard("native structure start", false, || {
+        let Some((&table, callback)) = TABLE.get().zip(START.get()) else {
+            return false;
+        };
+        // SAFETY: the caller supplies writable storage for this synchronous dispatch.
+        let Some(output) = (unsafe { output.as_mut() }) else {
+            return false;
+        };
+        let Some(pos) = callback(
+            &mut Start {
+                raw,
+                table,
+                scope: PhantomData,
+            },
+            context,
+        ) else {
+            return false;
+        };
+        *output = pos;
+        true
+    })
+}
+
+unsafe extern "C" fn place_piece(raw: *mut c_void, context: abi::ProceduralStructurePiece) {
+    guard("native structure piece", (), || {
+        if let Some((&table, callback)) = TABLE.get().zip(PLACE.get()) {
+            callback(
+                &mut Piece {
+                    raw,
+                    table,
+                    scope: PhantomData,
+                },
+                PieceContext {
+                    seed: context.seed,
+                    bounds: context.bounds,
+                    chunk_bounds: context.chunk_bounds,
+                    tag: context.tag,
+                    // SAFETY: the engine owns these bytes throughout the callback.
+                    payload: unsafe { context.payload.bytes() },
+                },
+            );
+        }
+    });
+}
+
+pub struct Start<'a> {
+    raw: *mut c_void,
+    table: &'static abi::WorldgenProceduralStructuresV1,
+    scope: PhantomData<&'a mut c_void>,
+}
+
+impl Start<'_> {
+    /// Query a noise biome at quart coordinates.
+    pub fn biome(&mut self, quart: Pos) -> Option<&str> {
+        // SAFETY: the opaque borrow stays valid throughout start discovery.
+        let name = unsafe { (self.table.start_biome)(self.raw, quart).str() };
+        (!name.is_empty()).then_some(name)
+    }
+
+    pub fn ocean_floor(&mut self, x: i32, z: i32) -> Option<i32> {
+        // SAFETY: the opaque borrow stays valid throughout start discovery.
+        let y = unsafe { (self.table.start_ocean_floor)(self.raw, x, z) };
+        (y != i32::MIN).then_some(y)
+    }
+
+    pub fn next_int(&mut self, exclusive: i32) -> Option<i32> {
+        // SAFETY: the opaque borrow stays valid throughout start discovery.
+        let value = unsafe { (self.table.start_next_int)(self.raw, exclusive) };
+        (value >= 0).then_some(value)
+    }
+
+    /// Emit inclusive bounds and bytes copied for this piece.
+    pub fn add_piece(&mut self, min: Pos, max: Pos, payload: &[u8]) -> bool {
+        // SAFETY: the payload is borrowed through the call and the context is live.
+        unsafe { (self.table.add_piece)(self.raw, min, max, abi::Str::new(payload)) }
+    }
+}
+
+pub struct PieceContext<'a> {
+    pub seed: u64,
+    pub bounds: [Pos; 2],
+    pub chunk_bounds: [Pos; 2],
+    pub tag: u64,
+    pub payload: &'a [u8],
+}
+
+pub struct Piece<'a> {
+    raw: *mut c_void,
+    table: &'static abi::WorldgenProceduralStructuresV1,
+    scope: PhantomData<&'a mut c_void>,
+}
+
+impl Piece<'_> {
+    pub fn read(&self, pos: Pos) -> Option<u32> {
+        // SAFETY: the opaque borrow stays valid throughout piece placement.
+        let id = unsafe { (self.table.read)(self.raw, pos) };
+        (id != abi::UNLOADED_STATE).then_some(id)
+    }
+
+    pub fn replace(&mut self, pos: Pos, expected: u32, next: u32) -> bool {
+        // SAFETY: the opaque borrow stays valid throughout piece placement.
+        unsafe { (self.table.replace)(self.raw, pos, expected, next) }
+    }
+
+    pub fn has_fluid(&self, pos: Pos) -> bool {
+        // SAFETY: the opaque borrow stays valid throughout piece placement.
+        unsafe { (self.table.has_fluid)(self.raw, pos) }
+    }
+
+    pub fn next_int(&mut self, exclusive: i32) -> Option<i32> {
+        // SAFETY: the opaque borrow stays valid throughout piece placement.
+        let value = unsafe { (self.table.next_int)(self.raw, exclusive) };
+        (value >= 0).then_some(value)
+    }
+}

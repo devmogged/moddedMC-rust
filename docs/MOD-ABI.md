@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-110 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+111 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -232,6 +232,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
+| [moddedmc:worldgen_procedural_structures](#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1 | `register`, `start_biome`, `start_ocean_floor`, `start_next_int`, `add_piece`, `read`, `replace`, `has_fluid`, `next_int` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |
 | `moddedmc:worldgen_structures` | v1 | `structures`, `placements`, `spread_candidate`, `ring_chunks`, `structure_start` |
@@ -3502,6 +3503,23 @@ block-entity initialization.
 | `moddedmc:worldgen_configured_features` v1 | `register(reg, id, radius, tag, place)` | Startup-only registration of a configured feature type in the owning mod's namespace. Reference the registered ID in `data/<namespace>/worldgen/feature/*.json`. The vanilla placed-feature pipeline selects placement positions, applies biome and height filters, and supplies its random stream. The callback receives the origin, minimum Y, registration tag, and borrowed JSON configuration (up to 64 KiB). |
 | | `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height` | Synchronous decoration-region queries. The registered horizontal radius (0–128 blocks) and the engine's available generation neighborhood bound all access. Writes compare the exact state, affect only chunks still being decorated, preserve vanilla block entities, and create default native block entities where needed. Ocean floor returns the exclusive generation heightmap entry. |
 | | `next_int`, `next_float` | Consume the live placement random stream. Integer bounds must be positive and are exclusive. Floats are in [0, 1). Callbacks may run concurrently, so mod-side content state must be thread safe. SDK: `worldgen_configured_features::require()`. |
+
+### Native procedural structures (`moddedmc:worldgen_procedural_structures` v1)
+
+Register a configured datapack structure ID before worlds load. The engine uses
+the normal structure set, biome filter, generation step and locate pipeline.
+The start callback receives the seed, candidate chunk coordinates, height
+bounds, sea level and a registration tag. It can query quart-coordinate noise
+biomes and the generation heightmap, consume the start's random stream, and
+emit up to 2,048 pieces within eight chunks of the start.
+
+Each piece has inclusive block bounds and up to 4 KiB of opaque payload copied
+during discovery. The total payload limit is 256 KiB per start. The placement
+callback can read and compare-and-replace states within the intersection of
+the piece and the chunk under generation. It also receives the supplied
+generation random stream. Callbacks are synchronous and may run concurrently.
+The engine reconstructs procedural pieces from the seed and generator when
+needed. SDK: `worldgen_procedural_structures::require()`.
 
 ### Create standard tracks (`create:tracks` v1)
 
