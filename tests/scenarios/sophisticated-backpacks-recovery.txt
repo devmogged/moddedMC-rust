@@ -19,15 +19,18 @@ wait 1
 cmd setblock 1026 105 1024 minecraft:chest
 cmd item replace block 1026 105 1024 container.0 from entity tester hotbar.0
 cmd clear tester sophisticatedbackpacks:backpack
-await-cmd 8 Recovery requires an unclaimed archive && sophisticatedbackpacks give tester 1
+cmd sophisticatedbackpacks give tester 1
+await 8 Recovery requires an unclaimed archive
 cmd item replace entity tester hotbar.0 from block 1026 105 1024 container.0
 cmd item replace block 1026 105 1024 container.0 with minecraft:air
-# The same carrier in an item entity also prevents reissue.
-cmd summon minecraft:item 1026.5 105 1024.5 {Tags:["backpack_recovery_custody"],PickupDelay:32767s,Item:{id:"sophisticatedbackpacks:backpack",count:1}}
-cmd data modify entity @e[tag=backpack_recovery_custody,limit=1] Item set from entity tester SelectedItem
-cmd clear tester sophisticatedbackpacks:backpack
-await-cmd 8 Recovery requires an unclaimed archive && sophisticatedbackpacks give tester 1
-cmd kill @e[tag=backpack_recovery_custody]
+# Toss the physical carrier with the native drop action and keep it outside pickup range.
+bot hotbar 0
+bot drop-item
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}},limit=1]
+cmd tp tester 1032.5 105 1024.5
+cmd sophisticatedbackpacks give tester 1
+await 8 Recovery requires an unclaimed archive
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:backpack"}}]
 await-cmd 8 ^Recovered backpack 1 as 2 && sophisticatedbackpacks give tester 1
 bot quit
 stop
