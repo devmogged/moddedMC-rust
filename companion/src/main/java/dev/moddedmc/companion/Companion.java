@@ -29,6 +29,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -164,6 +165,12 @@ public final class Companion implements ClientModInitializer {
     public static VoxelShape slidingDoorShape(BlockState state) {
         var current = session;
         return current == null || !(state.getBlock() instanceof DoorBlock) ? null : current.slidingDoors.shapes().get(state);
+    }
+
+    public static VoxelShape slidingDoorShape(BlockState state, BlockGetter world, BlockPos pos) {
+        if (!(state.getBlock() instanceof DoorBlock)) return null;
+        var shape = LogicalBlockShapes.lookup(state, world, pos, true);
+        return shape == null ? slidingDoorShape(state) : shape;
     }
 
     public static VoxelShape carrierShape(BlockState state) {
