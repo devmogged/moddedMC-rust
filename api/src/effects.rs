@@ -75,6 +75,12 @@ pub use abi::{
     SOUND_AMBIENT, SOUND_BLOCKS, SOUND_MASTER, SOUND_NEUTRAL, SOUND_PLAYERS, SOUND_RECORDS,
 };
 
+pub mod boss_bar_flags {
+    pub const DARKEN_SKY: u8 = 1;
+    pub const DRAGON_MUSIC: u8 = 2;
+    pub const CREATE_FOG: u8 = 4;
+}
+
 #[derive(Clone, Copy)]
 pub struct Effects(InterfacePrefix<abi::EffectsV1>);
 
@@ -872,6 +878,48 @@ impl Effects {
         };
         // SAFETY: table prefix checked; all data is borrowed for this call.
         unsafe { ((&raw const (*api).remove_boss_bar).read())(world.raw(), player, s(id)) }
+    }
+
+    pub fn require_tracked_boss_bar(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, tracked_boss_bar))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.tracked_boss_bar",
+                version: 1,
+            })
+    }
+
+    /// Refresh each tick. A viewer sees the bar only while tracking the source.
+    /// The default title is a JSON text component. A native custom name overrides it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tracked_boss_bar(
+        self,
+        world: World<'_>,
+        source: Entity<'_>,
+        id: &str,
+        default_title: &str,
+        progress: f32,
+        color: u8,
+        style: u8,
+        flags: u8,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, tracked_boss_bar)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked; the source and text are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).tracked_boss_bar).read())(
+                world.raw(),
+                source.raw(),
+                s(id),
+                s(default_title),
+                progress,
+                color,
+                style,
+                flags,
+            )
+        }
     }
 
     #[allow(clippy::too_many_arguments)]

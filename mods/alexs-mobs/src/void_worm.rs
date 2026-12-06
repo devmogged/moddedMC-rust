@@ -502,50 +502,24 @@ fn boss_progress(health: f32, max: f32) -> f32 {
     }
 }
 
-fn boss_title(name: Option<&str>) -> String {
-    // Older hosts may only supply the untranslated fallback for a registered mob.
-    let name = match name {
-        None | Some("entity.alexsmobs.void_worm") => "Void Worm",
-        Some(name) => name,
-    };
-    serde_json::json!({ "text": name }).to_string()
-}
-
 fn refresh_boss_bar(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(m), Ok(es), Ok(fx), Some(v)) = (
-        mobs::require(),
-        entities::require(),
-        effects::require(),
-        mob.view(),
-    ) else {
+    let (Ok(m), Ok(fx)) = (mobs::require(), effects::require()) else {
         return;
     };
     let (Some(uuid), Some((health, max))) = (m.uuid(mob), m.health(mob)) else {
         return;
     };
     let id = format!("alexsmobs:void_worm/{:032x}", u128::from_be_bytes(uuid));
-    let title = boss_title(mob.display_name().as_deref());
-    // shortcut: approximate the native tracking set with a leased nearby-player display.
-    for player in es.entities_matching(
+    fx.tracked_boss_bar(
         world,
-        v.position.map(|x| x - 80.),
-        v.position.map(|x| x + 80.),
-        mob.id(),
+        mob,
+        &id,
+        r#"{"text":"Void Worm"}"#,
+        boss_progress(health, max),
+        1,
         0,
-    ) {
-        if es.with_entity(world, player, |e| e.type_id() == "minecraft:player") == Some(true) {
-            fx.boss_bar(
-                world,
-                player,
-                &id,
-                &title,
-                boss_progress(health, max),
-                1,
-                0,
-                20,
-            );
-        }
-    }
+        effects::boss_bar_flags::DARKEN_SKY,
+    );
 }
 
 fn random_portal_destination(world: World<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
@@ -595,18 +569,21 @@ fn create_portal(
     let desired = std::array::from_fn(|i| v.position[i] + direction[i] * 20.);
     let mut eye = v.position;
     eye[1] += mob.eye_height().unwrap_or(2.55);
-    let entry = match world.raycast(eye, desired, Some(mob.id())) {
-        Some((Some(block), _)) => {
-            // Use the near face of the collider; the ray ABI exposes the hit block, not its face.
-            let point = center(block);
-            std::array::from_fn(|i| point[i] - direction[i])
-        }
-        Some((None, _)) => desired,
-        None => return false,
+    let Some(hit) = world.clip_colliders(eye, desired) else {
+        return false;
+    };
+    let Some(entry) = portal_entry(hit) else {
+        return false;
     };
     let exit = center(pos(exit));
     if world.block_solid(pos(exit)).is_none()
-        || !super::void_portal::spawn_pair(world, entry, exit, direction, slam)
+        || !super::void_portal::spawn_pair(
+            world,
+            entry,
+            exit,
+            std::array::from_fn(|i| entry[i] - v.position[i]),
+            slam,
+        )
     {
         s.portal_cooldown = 50;
         return false;
@@ -619,6 +596,13 @@ fn create_portal(
     });
     s.portal_cooldown = if slam { 50 } else { 300 };
     true
+}
+
+fn portal_entry(hit: abi::OutlineHit) -> Option<[f64; 3]> {
+    let mut location = hit.location.0;
+    let axis = *[1, 2, 0].get(usize::from(hit.face / 2))?;
+    location[axis] += if hit.face.is_multiple_of(2) { -1. } else { 1. };
+    Some(location)
 }
 
 fn portal_tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
@@ -713,9 +697,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         if let Ok(health) = mobs::require_health() {
             health.set_death_animation_ticks(mob, if s.splitter { 20 } else { 80 });
         }
-        if mob.age().is_some_and(|age| age == 1 || age % 10 == 0) {
-            refresh_boss_bar(world, mob);
-        }
+        refresh_boss_bar(world, mob);
         contact(world, mob, &mut s, false);
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
@@ -736,11 +718,20 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut s = State::load(mob);
     if key == PORTAL {
         if phase == goal_phase::STOP {
+            if let Ok(physics) = mobs::require_physics() {
+                physics.set_no_physics(mob, false);
+            }
             return false;
         }
         let Some(plan) = s.portal else { return false };
+        if phase == goal_phase::TICK {
+            if let Ok(physics) = mobs::require_physics() {
+                physics.set_no_physics(mob, true);
+            }
+        }
         if phase == goal_phase::TICK && plan.transit == 0 {
             let mut delta: [f64; 3] = std::array::from_fn(|i| plan.entry[i] - v.position[i]);
+            delta[1] += (0.5 - HEIGHT) * 0.5;
             let length = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
             if length > 1. {
                 delta = delta.map(|d| d / length);
@@ -751,10 +742,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 motion,
                 ..Default::default()
             });
-            // Java disables collisions while entering a portal. The host has no noPhysics hook.
-            if mobs::require().is_ok_and(|m| m.movement_collided(mob) == Some(true)) {
-                mob.set_position(std::array::from_fn(|i| v.position[i] + delta[i] * 0.4));
-            }
         }
         return true;
     }
@@ -1030,8 +1017,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         .require_extension(moddedmc_api::content::WorldExtension::Surface)?;
     moddedmc_api::content::require()?
         .require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
+    moddedmc_api::content::require()?
+        .require_extension(moddedmc_api::content::WorldExtension::ClipColliders)?;
     stacks::require_ground_entities()?.require_item_tick()?;
-    effects::require()?.require_encounter_display()?;
+    effects::require()?.require_tracked_boss_bar()?;
     mobs::require_health()?.require_death_animation()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require()?.require_extension(MobsExtension::CriterionTriggers)?;
@@ -1144,6 +1133,29 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portal_entry_offsets_the_exact_hit_point_on_each_face() {
+        for (face, expected) in [
+            [3.25, 7.75, 1.5],
+            [3.25, 9.75, 1.5],
+            [3.25, 8.75, 0.5],
+            [3.25, 8.75, 2.5],
+            [2.25, 8.75, 1.5],
+            [4.25, 8.75, 1.5],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let hit = abi::OutlineHit {
+                location: abi::Vec3([3.25, 8.75, 1.5]),
+                face: face as u8,
+                hit: face.is_multiple_of(2),
+                ..Default::default()
+            };
+            assert_eq!(portal_entry(hit), Some(expected));
+        }
+    }
     #[test]
     fn boss_progress_uses_current_max_health() {
         assert!((boss_progress(40., 80.) - 0.5).abs() < 1e-6);
@@ -1151,18 +1163,6 @@ mod tests {
         assert_eq!(boss_progress(100., 80.), 1.);
         assert_eq!(boss_progress(1., 0.), 0.);
     }
-    #[test]
-    fn boss_title_uses_literal_custom_names_and_the_default_name() {
-        let name = r#"The "Named" Worm \ End"#;
-        let title: serde_json::Value = serde_json::from_str(&boss_title(Some(name))).unwrap();
-        assert_eq!(title["text"], name);
-        assert_eq!(boss_title(None), r#"{"text":"Void Worm"}"#);
-        assert_eq!(
-            boss_title(Some("entity.alexsmobs.void_worm")),
-            boss_title(None)
-        );
-    }
-
     #[test]
     fn ranged_attack_windows() {
         assert_eq!(shot_interval(160., 160., false), 40);

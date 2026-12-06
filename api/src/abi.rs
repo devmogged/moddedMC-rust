@@ -2073,6 +2073,7 @@ pub struct BlockWorldV1 {
     /// Harvest a loaded crop and reset it to another state of the same block.
     /// Uses the player's live hand, reserves one crop item and enforces block permissions.
     pub harvest_replant: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, u32, bool) -> bool,
+    pub clip_colliders: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2088,7 +2089,7 @@ pub struct StructureBounds {
     pub max: Pos,
 }
 
-/// Result of a block outline trace, including the endpoint on a miss.
+/// Result of a block outline or collider trace, including the endpoint on a miss.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct OutlineHit {
@@ -2210,7 +2211,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, harvest_replant) + size_of::<usize>()
+            offset_of!(BlockWorldV1, clip_colliders) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2255,6 +2256,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, center_support), 720);
         assert_eq!(offset_of!(BlockWorldV1, can_support_center), 728);
         assert_eq!(offset_of!(BlockWorldV1, harvest_replant), 736);
+        assert_eq!(offset_of!(BlockWorldV1, clip_colliders), 744);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -3679,6 +3681,8 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, i32) -> bool,
     /// Native source-less explosion with block drop decay and a damage type.
     pub block_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, Str) -> bool,
+    pub tracked_boss_bar:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, Str, f32, u8, u8, u8) -> bool,
 }
 
 #[repr(C)]
@@ -3822,7 +3826,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, block_explosion),
         projectile_prefix + 14 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 15 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, tracked_boss_bar),
+        projectile_prefix + 15 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 16 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);

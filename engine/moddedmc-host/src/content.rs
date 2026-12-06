@@ -267,6 +267,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     center_support,
     can_support_center,
     harvest_replant,
+    clip_colliders,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1310,33 +1311,15 @@ unsafe extern "C" fn raycast(
     block: *mut Pos,
     entity: *mut i32,
 ) -> i32 {
-    use pumpkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {
         return -1;
     };
-    let [x, y, z] = from.0;
-    let [a, b, c] = to.0;
-    if ![x, y, z, a, b, c]
-        .iter()
-        .all(|v| v.is_finite() && v.abs() <= 30_000_000.0)
-    {
+    let Some((from, hit)) = trace_colliders(world, from, to) else {
         return -1;
-    }
-    let from = Vector3::new(x, y, z);
-    let to = Vector3::new(a, b, c);
-    if (to - from).length() > 256.0 {
-        return -1;
-    }
-    let hit = world.clip(&ClipContext::new(
-        from,
-        to,
-        ClipBlock::Collider,
-        ClipFluid::None,
-    ));
-    let end = if hit.is_miss { to } else { hit.location };
+    };
     let id = world
-        .ray_trace_entities(from, end)
+        .ray_trace_entities(from, hit.location)
         .into_iter()
         .find(|(candidate, _, _)| {
             candidate.get_entity().entity_id != except && candidate.can_be_hit_by_projectile()
@@ -1354,6 +1337,60 @@ unsafe extern "C" fn raycast(
         *out = crate::native::pos(hit.block_pos);
     }
     1
+}
+
+fn trace_colliders(
+    world: &World,
+    from: abi::Vec3,
+    to: abi::Vec3,
+) -> Option<(Vector3<f64>, pumpkin_world::clip::BlockHitResult)> {
+    use pumpkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
+    let [x, y, z] = from.0;
+    let [a, b, c] = to.0;
+    if ![x, y, z, a, b, c]
+        .iter()
+        .all(|v| v.is_finite() && v.abs() <= 30_000_000.0)
+    {
+        return None;
+    }
+    let from = Vector3::new(x, y, z);
+    let to = Vector3::new(a, b, c);
+    if (to - from).length() > 256.0 {
+        return None;
+    }
+    Some((
+        from,
+        world.clip(&ClipContext::new(
+            from,
+            to,
+            ClipBlock::Collider,
+            ClipFluid::None,
+        )),
+    ))
+}
+
+unsafe extern "C" fn clip_colliders(
+    raw: WorldRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    out: *mut abi::OutlineHit,
+) -> bool {
+    // SAFETY: the world and output pointer are borrowed for this call.
+    let (Some(world), Some(out)) = (unsafe { world(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some((_, hit)) = trace_colliders(world, from, to) else {
+        return false;
+    };
+    *out = abi::OutlineHit {
+        location: abi::Vec3([hit.location.x, hit.location.y, hit.location.z]),
+        block: crate::native::pos(hit.block_pos),
+        face: hit.direction as u8,
+        hit: !hit.is_miss,
+        inside: hit.is_inside,
+        tagged: false,
+    };
+    true
 }
 
 unsafe extern "C" fn filtered_outline(

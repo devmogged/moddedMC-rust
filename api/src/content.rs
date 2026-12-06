@@ -657,6 +657,7 @@ pub enum WorldExtension {
     Random,
     SupportFaces,
     HarvestReplant,
+    ClipColliders,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -866,6 +867,10 @@ impl WorldExtension {
             Self::HarvestReplant => (
                 std::mem::offset_of!(abi::BlockWorldV1, harvest_replant),
                 "moddedmc:block_world.harvest_replant",
+            ),
+            Self::ClipColliders => (
+                std::mem::offset_of!(abi::BlockWorldV1, clip_colliders),
+                "moddedmc:block_world.clip_colliders",
             ),
             Self::LoadedSafeLandingNear => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_near_loaded),
@@ -3282,6 +3287,25 @@ impl World<'_> {
         // SAFETY: size-checked field, borrowed world and writable output.
         unsafe {
             ((&raw const (*api).outline).read())(
+                self.raw,
+                abi::Vec3(from),
+                abi::Vec3(to),
+                &raw mut out,
+            )
+        }
+        .then_some(out)
+    }
+
+    /// First collision-shape hit, ignoring fluids and entities, or the miss endpoint and face.
+    /// The trace never loads chunks and uses air for unloaded blocks.
+    pub fn clip_colliders(self, from: [f64; 3], to: [f64; 3]) -> Option<abi::OutlineHit> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, clip_colliders))?;
+        let mut out = abi::OutlineHit::default();
+        // SAFETY: size-checked field, borrowed world and writable output.
+        unsafe {
+            ((&raw const (*api).clip_colliders).read())(
                 self.raw,
                 abi::Vec3(from),
                 abi::Vec3(to),

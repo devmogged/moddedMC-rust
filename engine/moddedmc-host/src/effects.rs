@@ -16,6 +16,8 @@ use pumpkin_core::{
     server::Server,
     world::{
         World,
+        bossbar::BossbarFlags,
+        entity_tracker::TrackedEntity,
         explosion::{BlockInteraction, Explosion, ExplosionDamageCalculator},
     },
 };
@@ -72,11 +74,13 @@ impl Lease {
 
 struct Bar {
     lease: Lease,
+    tracker: Option<Weak<TrackedEntity>>,
     uuid: Uuid,
     title: TextComponent,
     progress: f32,
     color: u8,
     style: u8,
+    flags: u8,
 }
 
 type Key = (i32, String);
@@ -163,7 +167,13 @@ pub fn tick_display(time: u64) {
         let Some(player) = bar.lease.player.upgrade() else {
             return false;
         };
-        if bar.lease.expired(&player, time) {
+        if bar.lease.expired(&player, time)
+            || bar.tracker.as_ref().is_some_and(|tracker| {
+                !tracker
+                    .upgrade()
+                    .is_some_and(|tracked| tracked.is_seen_by(&player.gameprofile.id))
+            })
+        {
             remove_bar(&player, &bar.uuid);
             return false;
         }
@@ -347,26 +357,121 @@ unsafe extern "C" fn boss_bar(
     };
     let progress = progress.clamp(0.0, 1.0);
     let mut bars = crate::lock(&BARS);
-    let key = (player, id.to_owned());
+    upsert_boss_bar(
+        &mut bars,
+        &player_ref,
+        id,
+        &title,
+        progress,
+        color,
+        style,
+        0,
+        ttl,
+        None,
+    );
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn tracked_boss_bar(
+    raw: WorldRef,
+    source: abi::EntityRef,
+    id: Str,
+    default_title: Str,
+    progress: f32,
+    color: u8,
+    style: u8,
+    flags: u8,
+) -> bool {
+    // SAFETY: the world, entity and strings are borrowed for this call.
+    let (Some(world), Some(source), id, default_title) = (
+        unsafe { world(raw) },
+        unsafe { crate::content::entity(source) },
+        unsafe { id.str() },
+        unsafe { default_title.str() },
+    ) else {
+        return false;
+    };
+    if !valid_key(id)
+        || default_title.len() > 8192
+        || !progress.is_finite()
+        || color > 6
+        || style > 4
+        || BossbarFlags::from_bits(flags).is_none()
+    {
+        return false;
+    }
+    let source = source.get_entity();
+    let Some(tracked) = world.entity_tracker.get_tracked_entity(source.entity_id) else {
+        return false;
+    };
+    if tracked.entity.get_entity().entity_uuid != source.entity_uuid || !tracked.has_viewers() {
+        return false;
+    }
+    let title = source.custom_name.load();
+    let title = title
+        .as_ref()
+        .clone()
+        .or_else(|| serde_json::from_str::<TextComponent>(default_title).ok());
+    let Some(title) = title else {
+        return false;
+    };
+    let progress = progress.clamp(0.0, 1.0);
+    let players = world.players.load();
+    let mut bars = crate::lock(&BARS);
+    for player in players.iter() {
+        if tracked.is_seen_by(&player.gameprofile.id) {
+            upsert_boss_bar(
+                &mut bars,
+                player,
+                id,
+                &title,
+                progress,
+                color,
+                style,
+                flags,
+                2,
+                Some(Arc::downgrade(&tracked)),
+            );
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn upsert_boss_bar(
+    bars: &mut HashMap<Key, Bar>,
+    player: &Arc<Player>,
+    id: &str,
+    title: &TextComponent,
+    progress: f32,
+    color: u8,
+    style: u8,
+    flags: u8,
+    ttl: u32,
+    tracker: Option<Weak<TrackedEntity>>,
+) {
+    let key = (player.entity_id(), id.to_owned());
     if let Some(bar) = bars.get_mut(&key) {
-        if bar.lease.matches(&player_ref) {
-            bar.lease = Lease::new(&player_ref, ttl);
-            if bar.title != title {
-                player_ref.try_send_client_packet(&CBossEvent::new(
+        if bar.lease.matches(player) {
+            bar.lease = Lease::new(player, ttl);
+            bar.tracker = tracker;
+            if bar.title != *title {
+                player.try_send_client_packet(&CBossEvent::new(
                     &bar.uuid,
                     BosseventAction::UpdateTile(title.clone()),
                 ));
-                bar.title = title;
+                bar.title.clone_from(title);
             }
             if bar.progress != progress {
-                player_ref.try_send_client_packet(&CBossEvent::new(
+                player.try_send_client_packet(&CBossEvent::new(
                     &bar.uuid,
                     BosseventAction::UpdateHealth(progress),
                 ));
                 bar.progress = progress;
             }
             if bar.color != color || bar.style != style {
-                player_ref.try_send_client_packet(&CBossEvent::new(
+                player.try_send_client_packet(&CBossEvent::new(
                     &bar.uuid,
                     BosseventAction::UpdateStyle {
                         color: VarInt(i32::from(color)),
@@ -376,35 +481,43 @@ unsafe extern "C" fn boss_bar(
                 bar.color = color;
                 bar.style = style;
             }
-            return true;
+            if bar.flags != flags {
+                player.try_send_client_packet(&CBossEvent::new(
+                    &bar.uuid,
+                    BosseventAction::UpdateFlags(flags),
+                ));
+                bar.flags = flags;
+            }
+            return;
         }
         if let Some(old) = bar.lease.player.upgrade() {
             remove_bar(&old, &bar.uuid);
         }
     }
     let uuid = Uuid::new_v4();
-    player_ref.try_send_client_packet(&CBossEvent::new(
+    player.try_send_client_packet(&CBossEvent::new(
         &uuid,
         BosseventAction::Add {
             title: title.clone(),
             health: progress,
             color: VarInt(i32::from(color)),
             division: VarInt(i32::from(style)),
-            flags: 0,
+            flags,
         },
     ));
     bars.insert(
         key,
         Bar {
-            lease: Lease::new(&player_ref, ttl),
+            lease: Lease::new(player, ttl),
+            tracker,
             uuid,
-            title,
+            title: title.clone(),
             progress,
             color,
             style,
+            flags,
         },
     );
-    true
 }
 
 unsafe extern "C" fn remove_boss_bar(raw: WorldRef, player: i32, id: Str) -> bool {
@@ -1885,6 +1998,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     can_harm_player,
     item_stack_particles,
     block_explosion,
+    tracked_boss_bar,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
