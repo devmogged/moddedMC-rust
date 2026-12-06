@@ -1464,16 +1464,25 @@ mod tests {
         let mut entity = source.replacement.clone();
         entity.put_int("x", position.0.x);
         entity.put_int("count", 1);
-        settle_placement_plan(
-            &world,
-            &[source],
-            &[pumpkin_core::block::registry::JournaledPlacementCell {
-                position,
-                before: Block::AIR.default_state.id,
-                after: state,
-                entity: Some(entity.clone()),
-            }],
-        )
+        let sources = [source];
+        let destinations = [pumpkin_core::block::registry::JournaledPlacementCell {
+            position,
+            before: Block::AIR.default_state.id,
+            after: state,
+            entity: Some(entity.clone()),
+        }];
+        // The region writer can temporarily hold a checkpoint fence after a flush.
+        // Unavailable leaves the placement uncommitted, so retry it on the next tick.
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let result = settle_placement_plan(&world, &sources, &destinations);
+                if !matches!(result, Err(ReplayError::Unavailable)) {
+                    break result;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await?
         .unwrap();
         let (placed_state, identity, placed_entity) =
             world.content_entity_snapshot(&position).unwrap();

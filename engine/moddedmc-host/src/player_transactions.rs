@@ -2835,7 +2835,8 @@ fn staged_projectile_edit(
         return staged_spawn_edit(slot, expected, replacement, creative, false);
     }
     let expected = crate::stacks::read_exact_stack(expected)?;
-    (!creative && !expected.is_empty() && expected.item_count == 1).then_some(Edit {
+    let may_consume = expected.get_max_damage().is_none() || expected.next_damage_will_break();
+    (!creative && !expected.is_empty() && expected.item_count == 1 && may_consume).then_some(Edit {
         slot,
         expected,
         replacement: ItemStack::EMPTY.clone(),
