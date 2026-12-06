@@ -12,6 +12,7 @@ mod bamboo_mats;
 mod bookshelves;
 mod celebratory_lamps;
 mod compressed_properties;
+mod double_doors;
 mod endermosh;
 mod framed_glass;
 mod glass_shards;
@@ -347,6 +348,7 @@ impl Mod for Quark {
         endermosh::require()?;
         abacus::require()?;
         auto_walk::require()?;
+        double_doors::require(content)?;
         gold_bars::require()?;
         vertical_slabs::require()?;
         leaf_carpets::require(content, physics)?;
@@ -413,6 +415,7 @@ impl Mod for Quark {
         endermosh::register(registry)?;
         abacus::register(registry)?;
         auto_walk::register(registry)?;
+        double_doors::register(registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }

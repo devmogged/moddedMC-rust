@@ -1735,3 +1735,17 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
   and report `021DCA77CA2B04906CB02DF2A01B82D2A317BE5940D08B1F23A50724EB6AA29B`.
   The report and captures are under `cache/sol-quark-elytra-indicator-client-04`
   in the Sol Quark worktree.
+
+## Quark double door opening (issue #2092)
+
+- **[auto]** The [Java 26.3 scenario](../tests/client/quark/double-doors.txt)
+  passed 35/35 steps in survival. The player clicked the upper half of one oak
+  door and both doors opened. Both stayed open after restart. Clicking the
+  middle of three stacked gates opened the middle and bottom gates, preserving
+  the closed top gate. The client observed both opening sounds. Captures show
+  the open doors and the two open gates.
+- Tested Quark MMC SHA-256 `50C081A1C3C8D04093BC7095E9E4547704A95592D5158D214016FCAD5BF6A710`,
+  server `8C9D754CEA2E215184ADEA7A1A786C44775F2ED33669580964A5881217FEB583`,
+  and report `A0F3D60D2EB45DD3C8F6FC7954DA296F5A5F06C25C8DF39A46D47842B25D27AB`.
+  The report and captures are under `cache/sol-quark-double-doors-client-05`
+  in the Sol Quark worktree.
