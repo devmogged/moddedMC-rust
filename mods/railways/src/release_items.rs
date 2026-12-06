@@ -76,6 +76,9 @@ fn is_filled_pitcher(id: &str) -> bool {
 }
 
 fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
+    if context.item == super::handcar::ID {
+        return super::handcar::use_item(context);
+    }
     if !is_filled_pitcher(context.item) {
         return ItemUseResult::Pass;
     }

@@ -117,7 +117,6 @@ impl Mod for Railways {
         let unavailable = |_| RegistrationError::InvalidDefinition;
         let interaction = interaction::require().map_err(unavailable)?;
         interaction.on_use_on_block(registry, use_on_block)?;
-        interaction.on_item_use(registry, handcar::use_item)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_player_will_destroy(registry, crossing::player_will_destroy)?;
         let content = content::require().map_err(unavailable)?;

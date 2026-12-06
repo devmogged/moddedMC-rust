@@ -29,9 +29,6 @@ pub(super) fn register(tracks: Tracks) -> Result<(), RegistrationError> {
 }
 
 pub(super) fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
-    if context.item != ID {
-        return ItemUseResult::Pass;
-    }
     super::TRACKS.get().map_or(ItemUseResult::Pass, |tracks| {
         tracks.use_portable_in_air(context)
     })
