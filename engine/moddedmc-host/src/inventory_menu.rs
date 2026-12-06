@@ -549,6 +549,7 @@ fn ghost_action(
                 GhostClickKind::Pickup => abi::MENU_GHOST_PICKUP,
                 GhostClickKind::QuickMove => abi::MENU_GHOST_QUICK_MOVE,
                 GhostClickKind::Drag => abi::MENU_GHOST_DRAG,
+                GhostClickKind::SelectOne => return,
             },
             slot: click
                 .slot
