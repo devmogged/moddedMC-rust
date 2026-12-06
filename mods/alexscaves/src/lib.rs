@@ -2,6 +2,8 @@ mod discovery;
 mod galena;
 mod heart;
 mod magnet;
+mod magnetic_nodes;
+mod neodymium;
 mod spire;
 mod worldgen;
 
@@ -16,6 +18,7 @@ use moddedmc_api::{
     interaction::{self, InteractionExtension},
     items::{self, Items},
     worldgen_biomes::{self, Biomes},
+    worldgen_configured_features::{self, ConfiguredFeatures},
 };
 
 const WATER: &str = "minecraft:water";
@@ -26,6 +29,7 @@ static LIGHT: OnceLock<BlockLight> = OnceLock::new();
 static FLUIDS: OnceLock<FluidWorld> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static BIOMES: OnceLock<Biomes> = OnceLock::new();
+static CONFIGURED_FEATURES: OnceLock<ConfiguredFeatures> = OnceLock::new();
 
 struct AlexsCaves;
 
@@ -36,6 +40,7 @@ impl Mod for AlexsCaves {
         content.require_block_material()?;
         content.require_neighbor_shape()?;
         content.require_can_survive()?;
+        content::placement::require()?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
@@ -44,10 +49,14 @@ impl Mod for AlexsCaves {
         let _ = FLUIDS.set(fluid_world::require()?);
 
         let _ = CONTENT.set(content);
-        let _ = PHYSICS.set(block_physics::require()?);
+        let physics = block_physics::require()?;
+        physics.require_state_predicates()?;
+        physics.require_falling()?;
+        let _ = PHYSICS.set(physics);
         let _ = LIGHT.set(block_light::require()?);
         let _ = ITEMS.set(items::require()?);
         let _ = BIOMES.set(worldgen_biomes::require()?);
+        let _ = CONFIGURED_FEATURES.set(worldgen_configured_features::require()?);
         Ok(())
     }
 
@@ -61,6 +70,7 @@ impl Mod for AlexsCaves {
         galena::register_activator(content, physics, registry)?;
         magnet::register(content, physics, light, registry)?;
         heart::register(content, physics, registry)?;
+        neodymium::register(content, physics, light, registry)?;
         spire::register(content, physics, registry)?;
         discovery::register(items, registry)?;
         content.on_tick(registry, tick)?;
@@ -72,6 +82,10 @@ impl Mod for AlexsCaves {
                 galena::activator_connects,
             )?;
         content.on_neighbor_shape(registry, update_shape)?;
+        let features = *CONFIGURED_FEATURES
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        magnetic_nodes::register(features, registry)?;
         let biomes = *BIOMES.get().ok_or(RegistrationError::InvalidDefinition)?;
         worldgen::register(content, biomes, registry)
     }
@@ -96,7 +110,9 @@ fn place(placement: Placement<'_>) -> Option<u32> {
 
 fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
     heart::update_shape(&update);
-    spire::update_shape(&update).or_else(|| galena::update_pillar(update))
+    neodymium::update(&update)
+        .or_else(|| spire::update_shape(&update))
+        .or_else(|| galena::update_pillar(update))
 }
 
 moddedmc_api::export_mod!(AlexsCaves, id = "alexscaves");

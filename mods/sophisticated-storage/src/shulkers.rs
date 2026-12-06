@@ -267,7 +267,8 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
         return NativeBlockLootResult::Keep;
     };
     let Some(storage) = storage(drop.state) else {
-        return NativeBlockLootResult::Keep;
+        return crate::tanks::portable(drop.state, drop.stack, saved)
+            .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace);
     };
     let decorated = wood::decorate_drop(drop.state, storage, drop.stack);
     let named = names::decorate_item(decorated.as_deref().unwrap_or(drop.stack), saved);
