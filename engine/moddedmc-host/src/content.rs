@@ -3112,7 +3112,7 @@ unsafe extern "C" fn set_falling_with_entity(
     let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
         return code::INVALID_DEFINITION;
     };
-    if block.entity.is_empty() {
+    if block.entity.is_empty() || (enabled && block.scheduled_tick.is_some()) {
         return code::INVALID_DEFINITION;
     }
     if block.falling || block.falling_landing.is_some() {
@@ -5758,7 +5758,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.scaffolding = Some(bottom);
                 (carrier, replacement)
             } else if let Some((slot, blocks, shared)) = door_carrier {
-                if shared && visual.rotating_model.is_empty() {
+                if shared
+                    && visual.rotating_model.is_empty()
+                    && visual.model != "moddedmc:block/empty"
+                {
                     visual.rotating_model = std::mem::take(&mut visual.model);
                     visual.bounded = true;
                     visual.orientation = content_pack::blockstate_orientation(visual.x, visual.y);
@@ -11318,18 +11321,20 @@ mod tests {
             world.get_block_state_id(&BlockPos::new(8, 65, 8)),
             block.default_state.id
         );
-        let cart = AbstractMinecart::new(
+        let cart = Arc::new(AbstractMinecart::new(
             world.clone(),
             Vector3::new(8.5, 64.1, 8.5),
             MinecartType::Hopper,
-        );
+        ));
         let inventory = cart
             .get_container_inventory()
             .ok_or("missing minecart inventory")?;
-        cart.tick(&cart, &server);
+        super::lock(&world.forced_chunks).insert(Vector2::new(0, 0));
+        assert!(world.spawn_entity(cart.clone()));
+        world.tick(&server);
         assert_eq!(inventory.get_stack(0).item, &Item::GOLD_INGOT);
         assert_eq!(inventory.get_stack(0).item_count, 1);
-        cart.tick(&cart, &server);
+        world.tick(&server);
         assert_eq!(inventory.get_stack(0).item_count, 1);
         assert!((1..inventory.size()).all(|slot| inventory.get_stack(slot).is_empty()));
         assert_eq!(

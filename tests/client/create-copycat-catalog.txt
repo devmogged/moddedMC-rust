@@ -1,0 +1,35 @@
+# Released Create catalog blocks and items in the stock client.
+seed 20261206
+area -9 145 -9 9 156 9
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd fill -8 149 -8 8 155 8 minecraft:air
+cmd setblock -4 149 1 create:schematicannon
+cmd setblock -2 149 1 create:metal_girder
+cmd setblock 0 149 1 create:copycat_panel[facing=up]
+cmd setblock 2 149 1 create:copycat_step[facing=south,half=bottom]
+cmd setblock 4 149 1 create:refined_radiance_casing
+cmd fill 0 149 3 2 150 5 minecraft:stone
+cmd setblock 5 149 4 create:weighted_ejector[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-5.5],"yaw":0,"pitch":16}
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-2,149,1],"expected":"create:moddedmc/display/metal_girder/0"}
+client assert_model {"pos":[0,149,1],"expected":"create:block/copycat_base/panel"}
+client assert_model {"pos":[2,149,1],"expected":"create:moddedmc/parts/copycat_step/bottom"}
+client screenshot {"name":"create-catalog-blocks","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with create:cardboard_sword
+cmd item replace entity TestClient hotbar.1 with create:vertical_gearbox
+cmd item replace entity TestClient hotbar.2 with create:schematic_and_quill
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Vertical Gearbox"}
+client screenshot {"name":"create-catalog-items"}
+client close_screen
+client assert_no_render_errors
+stop

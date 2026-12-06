@@ -26,6 +26,10 @@
     "alexscaves:abyssmarine_slab",
     "alexscaves:abyssmarine_wall",
     "alexscaves:amber",
-    "alexscaves:waste_drum"
+    "alexscaves:waste_drum",
+    "alexscaves:primal_magma",
+    "alexscaves:tube_worm",
+    "alexscaves:fissure_primal_magma",
+    "alexscaves:volcanic_core"
   ]
 }

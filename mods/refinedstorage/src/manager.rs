@@ -399,7 +399,7 @@ pub(crate) fn changed(
 
 pub(crate) fn refresh_active(api: Runtime, world: World<'_>, site: Pos, state: u32) {
     let active = live_network(api, world, site).is_some();
-    if let Some(next) = release_catalog::manager_active(api.content, state, active)
+    if let Some(next) = release_catalog::active_state(api.content, state, active)
         && state != next
     {
         world.compare_state(site, state, next);
