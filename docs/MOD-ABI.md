@@ -1837,9 +1837,9 @@ The table then appends `accept_cursor` (88), `cursor` (96) and
 `replace_cursor` (104), for 112 bytes. `inventory_menu::require_cursor()`
 checks them. They act on the player's open view of a registered kind and
 inventory, and fail without one or from inside a change callback.
-`Cursor::accept` takes a bit mask of control slots that also fire on a left
-click while the cursor holds a stack; call it after each open, because a new
-view starts with none. In the action handler, `Cursor::get` returns the held
+`Cursor::accept` takes a bit mask of registered control slots that also fire on
+a left click while the cursor holds a stack. It supports legacy and managed
+views. Call it after each open because a new view starts with none. In the action handler, `Cursor::get` returns the held
 stack as saved bytes (empty for an empty cursor). The legacy `Cursor::replace`
 entry retains its ABI offset but rejects actual stack changes because it has
 no durable source or destination participant. An unchanged matching preimage
