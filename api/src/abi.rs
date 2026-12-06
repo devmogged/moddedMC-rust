@@ -5167,6 +5167,7 @@ pub const PLAYER_BREAK_DENIED: i32 = -1;
 pub type PlayerBreakOutputFn =
     unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool, bool, bool) -> i32;
 
+/// Journal extensions for completed player mining attempts.
 #[repr(C)]
 pub struct BlockOutputV1PlayerBreak {
     pub base: BlockOutputV1BreakDrops,
@@ -5540,6 +5541,7 @@ pub struct BlockPhysicsV1 {
 /// Without a successful commit, the actor can retry on a later tick.
 pub type FallingLandingFn = unsafe extern "C" fn(*const FallingLanding);
 
+/// Borrowed source and destination data for a durable falling-block landing.
 #[repr(C)]
 pub struct FallingLanding {
     pub world: WorldRef,
