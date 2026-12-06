@@ -838,10 +838,6 @@ The focused bed and arrow scenarios passed on the server built from
   flags, source attribution, and instant effects. The sweeping recruit arrow
   retains its lease until the hit is decided or terrain recovery embeds it.
 
-Keep the module's Rust source and fixtures independent from unrelated
-workers; do not edit shared host code from this scope. Report exact Cargo
-error outputs to prime rather than assuming absent gates are code failures.
-
 ## Authored routes (Recruits 1.15.2)
 
 - `RecruitsRoute.java` stores named routes, ordered coordinates and optional
@@ -874,7 +870,9 @@ error outputs to prime rather than assuming absent gates are code failures.
   Mounted captains can follow the same authored route, turn at loaded
   water waypoints, and use the source's squared arrival thresholds.
   A bounded surface search routes the hull around land and rejects unloaded
-  water. Companion army control and original map rendering remain open.
+  water. The captain looks for visible enemies within 100 blocks of the helm
+  and prioritizes the nearest occupied hostile Small Ships hull over land
+  targets. Companion army control and original map rendering remain open.
 
 ## Named groups (Recruits 1.15.2)
 
@@ -965,7 +963,10 @@ claimed here.
    dismissal for the new group, restart, and
    check that the original group still has one member and no reserve member
    is owned.
-2. Open a worksite or unhired recruit with an empty hand. Check the price and
+2. Run `tests/client/recruits-native-screens.txt` with the Recruits package in
+   the subject mods directory. It checks the worksite and faction dialog
+   titles and captures the actual screens. Open an unhired recruit with an
+   empty hand. Check the price and
    required nearby villager. Open a noble's offer dialog, select an in-stock
    class and buy it with the indicated currency. With a second account,
    request faction membership and approve it from the leader's faction screen.

@@ -1318,6 +1318,18 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     let _ = ai.set_target(world, mob, None);
                 },
             );
+            let helm = if state.class == Class::Captain && mob.vehicle().is_some() {
+                mob.vehicle()
+                    .filter(|_| crate::captain::mounted(world, mob, state))
+            } else {
+                None
+            };
+            let choose_target = || {
+                helm.map_or_else(
+                    || target_candidate(world, mob, state),
+                    |ship| crate::captain::target_candidate(world, mob, state, ship),
+                )
+            };
             if let Some(target) = existing {
                 let center = mob.view().map(|v| v.position);
                 let enemy = ENTITIES.get().and_then(|entities| {
@@ -1326,14 +1338,23 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         .flatten()
                 });
                 if center.zip(enemy).is_some_and(|(a, b)| {
-                    near(a, b, target_retention(state)) && within_melee_post(state, b)
+                    if helm.is_some() {
+                        near(a, b, crate::captain::CONTACT_RANGE)
+                    } else {
+                        near(a, b, target_retention(state)) && within_melee_post(state, b)
+                    }
                 }) {
                     if !retained_target_visible(tick_count(), mob.id(), || {
-                        visible_target(world, mob, state, target)
+                        helm.map_or_else(
+                            || visible_target(world, mob, state, target),
+                            |ship| {
+                                crate::captain::visible_contact(world, mob, ship, target).is_some()
+                            },
+                        )
                     }) {
                         let _ = ai.set_target(world, mob, None);
                     } else if engaged_target_scan_due(tick_count(), mob.id())
-                        && let Some(next) = target_candidate(world, mob, state)
+                        && let Some(next) = choose_target()
                         && next != target
                     {
                         let _ = ai.set_target(world, mob, Some(next));
@@ -1344,7 +1365,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             // Mob goal selector already ticks each frame: avoid an area
             // scan every tick across large armies; fast retaliation handled above.
             if idle_target_scan_due(tick_count(), mob.id()) {
-                let next = target_candidate(world, mob, state);
+                let next = choose_target();
                 if next != ai.target(mob) {
                     let _ = ai.set_target(world, mob, next);
                 }

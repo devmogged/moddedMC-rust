@@ -23,6 +23,7 @@ struct FireRequest {
 }
 
 static FIRE: Mutex<BTreeMap<(usize, i32), FireRequest>> = Mutex::new(BTreeMap::new());
+pub(crate) const CONTACT_RANGE: f64 = 100.;
 
 pub(crate) fn vessel(actor: Entity<'_>) -> Option<Vessel> {
     ship_operator::vessel(actor)
@@ -174,13 +175,23 @@ fn naval_target(
         return None;
     }
     let ai = MOB_AI.get()?;
-    let entities = ENTITIES.get()?;
     let target = ai.target(rider)?;
     if !crate::ai::can_attack(state, world, rider, target) {
         return None;
     }
+
+    visible_contact(world, rider, actor.id(), target).map(|(_, position)| position)
+}
+
+pub(crate) fn visible_contact(
+    world: World<'_>,
+    rider: Entity<'_>,
+    ship: i32,
+    target: i32,
+) -> Option<(bool, [f64; 3])> {
+    let (entities, ai) = (ENTITIES.get()?, MOB_AI.get()?);
     entities.with_entity(world, target, |enemy| {
-        if enemy.vehicle() == Some(actor.id())
+        if enemy.vehicle() == Some(ship)
             || enemy
                 .water_contact()
                 .is_some_and(|(_, submerged, _)| submerged)
@@ -196,11 +207,48 @@ fn naval_target(
                 })
                 .flatten()
         }) {
-            return Some(hull);
+            return Some((true, hull));
         }
         let [x, y, z] = enemy.view()?.position;
-        Some([x, y + enemy.eye_height().unwrap_or_default() / 2., z])
+        Some((
+            false,
+            [x, y + enemy.eye_height().unwrap_or_default() / 2., z],
+        ))
     })?
+}
+
+// AbstractLeaderEntity.checkForPotentialEnemies and
+// SmallShipsController.checkForNextTarget prioritize the closest enemy ship.
+pub(crate) fn target_candidate(
+    world: World<'_>,
+    rider: Entity<'_>,
+    state: &Recruit,
+    ship: i32,
+) -> Option<i32> {
+    let entities = ENTITIES.get()?;
+    let body = rider.body()?;
+    let origin = rider.view()?.position;
+    let factions = std::cell::OnceCell::new();
+    entities
+        .entities_in(
+            world,
+            body.min.map(|v| v - CONTACT_RANGE),
+            body.max.map(|v| v + CONTACT_RANGE),
+            rider.id(),
+        )
+        .into_iter()
+        .filter(|&id| crate::ai::target_allowed(state, world, rider, id, false, &factions))
+        .filter_map(|id| {
+            let (aboard_ship, position) = visible_contact(world, rider, ship, id)?;
+            let separation = distance(origin, position);
+            (separation <= CONTACT_RANGE).then_some((!aboard_ship, separation, id))
+        })
+        .min_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.total_cmp(&b.1))
+                .then(a.2.cmp(&b.2))
+        })
+        .map(|(_, _, id)| id)
 }
 
 pub(crate) fn tick_fire(world: World<'_>) {
