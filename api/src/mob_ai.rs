@@ -278,6 +278,8 @@ pub enum MobAiExtension {
     MountedMobControl,
     NavigationQueries,
     ImmediateTargetGoal,
+    NavigatorSelection,
+    BoundedRoutes,
 }
 
 #[derive(Clone, Copy)]
@@ -451,6 +453,14 @@ impl MobAi {
             MobAiExtension::ImmediateTargetGoal => (
                 std::mem::offset_of!(abi::MobAiV1, start_target_goal),
                 "moddedmc:mob_ai.start_target_goal",
+            ),
+            MobAiExtension::NavigatorSelection => (
+                std::mem::offset_of!(abi::MobAiV1, configure_navigator),
+                "moddedmc:mob_ai.navigator_selection",
+            ),
+            MobAiExtension::BoundedRoutes => (
+                std::mem::offset_of!(abi::MobAiV1, follow_navigation_route),
+                "moddedmc:mob_ai.bounded_routes",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -817,6 +827,68 @@ impl MobAi {
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).replace_goals).read())(reg.reg, s(kind))
         })
+    }
+
+    /// Choose the native path evaluator for this registered mob type on spawn and reload.
+    /// Its carrier continues to supply movement control and travel.
+    pub fn configure_navigator(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        navigator: abi::MobNavigator,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, configure_navigator))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: the sized table contains the function and both inputs are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).configure_navigator).read())(reg.reg, s(kind), navigator as u8)
+        })
+    }
+
+    /// Search for a nonempty route of at most `query.max_nodes`, including the starting node.
+    /// A partial route can qualify. Check the endpoint before following it.
+    pub fn navigation_route(
+        self,
+        mob: Entity<'_>,
+        query: abi::NavigationQuery,
+    ) -> Option<abi::NavigationRoute> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, navigation_route))?;
+        let mut route = abi::NavigationRoute::default();
+        // SAFETY: the sized table contains the function and the output is borrowed.
+        unsafe { ((&raw const (*api).navigation_route).read())(mob.raw(), query, &raw mut route) }
+            .then_some(route)
+    }
+
+    /// Start a fresh bounded route only if it ends at the previously approved endpoint.
+    /// A relevant terrain change ends the route rather than silently replanning it.
+    pub fn follow_navigation_route(
+        self,
+        mob: Entity<'_>,
+        query: abi::NavigationQuery,
+        endpoint: [f64; 3],
+        speed: f64,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, follow_navigation_route))
+        else {
+            return false;
+        };
+        // SAFETY: the sized table contains the function and the entity is borrowed.
+        unsafe {
+            ((&raw const (*api).follow_navigation_route).read())(
+                mob.raw(),
+                query,
+                Vec3(endpoint),
+                speed,
+            )
+        }
     }
 
     /// Native walk-target preference and path malus. Negative malus marks unsuitable cells.

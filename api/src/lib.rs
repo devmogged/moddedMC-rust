@@ -28,6 +28,7 @@ pub mod block_light;
 pub mod block_output;
 pub mod block_physics;
 pub mod block_tooltips;
+pub mod boat_physics;
 pub mod brewing;
 pub mod chunks;
 pub mod client_presentation;

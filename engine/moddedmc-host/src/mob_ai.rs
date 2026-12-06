@@ -14,7 +14,10 @@ use pumpkin_core::{
         EntityBase,
         ai::{
             goal::{Controls, Goal, breed::BreedGoal, tempt::TemptGoal},
-            pathfinder::{NavigatorGoal, pathfinding_context::PathfindingContext},
+            pathfinder::{
+                Navigator, NavigatorGoal, PathNavigationTrait, path::Path,
+                pathfinding_context::PathfindingContext,
+            },
         },
         mob::Mob,
     },
@@ -39,7 +42,7 @@ use pumpkin_data::{
     damage::DamageType, data_component_impl::IDSetContent, entity::EntityType, item::Item,
     tag::Taggable,
 };
-use pumpkin_util::math::vector3::Vector3;
+use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 
 /// Resolve dynamic damage types through their runtime registry, whose keys
 /// are distinct from death-message IDs. Vanilla IDs retain their static names.
@@ -166,6 +169,9 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     navigation_reaches,
     add_vanilla_avoid,
     start_target_goal,
+    configure_navigator,
+    navigation_route,
+    follow_navigation_route,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -734,6 +740,7 @@ pub struct TypeAi {
     replace: bool,
     goals: Vec<StagedGoal>,
     navigation: Vec<NavigationGoal>,
+    navigator: Option<abi::MobNavigator>,
     vanilla_tempt: Vec<VanillaTempt>,
     vanilla_avoid: Vec<VanillaAvoid>,
     breeding: Option<(u8, f64)>,
@@ -1943,6 +1950,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.replace |= ai.replace;
         entry.goals.extend(ai.goals);
         entry.navigation.extend(ai.navigation);
+        entry.navigator = entry.navigator.or(ai.navigator);
         entry.vanilla_tempt.extend(ai.vanilla_tempt);
         entry.vanilla_avoid.extend(ai.vanilla_avoid);
         entry.breeding = entry.breeding.or(ai.breeding);
@@ -2303,12 +2311,13 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     mobs::restore_sounds(entity.get_entity(), kind);
     mobs::restore_lifecycle(entity.as_ref(), kind);
     mobs::default_loot(me, kind);
-    let (replace, goals, navigation, breeding) = match types().get(kind) {
+    let (replace, goals, navigation, breeding, navigator) = match types().get(kind) {
         Some(ai) => (
             ai.replace,
             ai.goals.clone(),
             ai.navigation.clone(),
             ai.breeding,
+            ai.navigator,
         ),
         None => return,
     };
@@ -2319,6 +2328,9 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     if let Some((priority, speed)) = breeding {
         me.goals_selector.remove_goal::<BreedGoal>(mob);
         me.goals_selector.add_goal(priority, BreedGoal::new(speed));
+    }
+    if let Some(navigator) = navigator {
+        *me.navigator.lock().unwrap_or_else(PoisonError::into_inner) = native_navigator(navigator);
     }
     for navigation in navigation {
         navigation.install(&me.goals_selector);
@@ -2521,6 +2533,140 @@ fn actor_path_malus_without_actor_is_unavailable() {
 
 fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
     (x.is_finite() && y.is_finite() && z.is_finite()).then(|| Vector3::new(x, y, z))
+}
+
+fn native_navigator(profile: abi::MobNavigator) -> Navigator {
+    use abi::MobNavigator::*;
+    match profile {
+        Ground => Navigator::ground(),
+        Flying => Navigator::flying(),
+        Swimming => Navigator::water_bound(false),
+        BreachingSwimmer => Navigator::water_bound(true),
+        Amphibious => Navigator::amphibious(true),
+    }
+}
+
+unsafe extern "C" fn configure_navigator(reg: Reg, kind: Str, profile: u8) -> i32 {
+    use abi::MobNavigator::*;
+    let navigator = match profile {
+        0 => Ground,
+        1 => Flying,
+        2 => Swimming,
+        3 => Amphibious,
+        4 => BreachingSwimmer,
+        _ => return code::INVALID_DEFINITION,
+    };
+    // SAFETY: the registration and kind string are live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.navigator.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.navigator = Some(navigator);
+    code::OK
+}
+
+fn bounded_route(
+    navigator: &mut dyn PathNavigationTrait,
+    living: &pumpkin_core::entity::living::LivingEntity,
+    query: abi::NavigationQuery,
+) -> Option<(Path, abi::NavigationRoute)> {
+    let target = finite(query.target)?;
+    if query.max_nodes == 0
+        || [target.x, target.y, target.z]
+            .iter()
+            .any(|axis| axis.abs() > 30_000_000.)
+    {
+        return None;
+    }
+    let world = living.entity.world.load();
+    if !world.is_loaded(&BlockPos::floored_v(target)) {
+        return None;
+    }
+    let path = navigator.preview_path(living, target, 0, query.avoid_water)?;
+    let route = describe_bounded_path(&path, living.entity.width(), query.max_nodes)?;
+    let [x, y, z] = route.endpoint.0;
+    world
+        .is_loaded(&BlockPos::floored_v(Vector3::new(x, y, z)))
+        .then_some((path, route))
+}
+
+fn describe_bounded_path(path: &Path, width: f32, cap: u16) -> Option<abi::NavigationRoute> {
+    let nodes = u16::try_from(path.get_node_count()).ok()?;
+    if nodes == 0 || nodes > cap {
+        return None;
+    }
+    let endpoint = path.get_entity_pos_at_node(width, usize::from(nodes - 1))?;
+    Some(abi::NavigationRoute {
+        nodes,
+        endpoint: Vec3([endpoint.x, endpoint.y, endpoint.z]),
+    })
+}
+
+#[test]
+fn route_cap_counts_the_start_and_reports_the_actual_partial_endpoint() {
+    use pumpkin_core::entity::ai::pathfinder::node::Node;
+
+    let target = BlockPos::new(100, 64, 0);
+    let path = |nodes| {
+        Path::new(
+            (0..nodes)
+                .map(|x| Node::new(BlockPos::new(x, 64, 0)))
+                .collect(),
+            target,
+            false,
+        )
+    };
+    assert!(describe_bounded_path(&path(0), 2.0, 64).is_none());
+    assert!(describe_bounded_path(&path(65), 2.0, 64).is_none());
+    let route = describe_bounded_path(&path(64), 2.0, 64).unwrap();
+    assert_eq!(route.nodes, 64);
+    assert_eq!(route.endpoint.0, [64.5, 64.0, 1.5]);
+}
+
+unsafe extern "C" fn navigation_route(
+    raw: EntityRef,
+    query: abi::NavigationQuery,
+    out: *mut abi::NavigationRoute,
+) -> bool {
+    // SAFETY: the entity and output are borrowed for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let Some((_, route)) = bounded_route(&mut **steered.navigator(), living, query) else {
+        return false;
+    };
+    *out = route;
+    true
+}
+
+unsafe extern "C" fn follow_navigation_route(
+    raw: EntityRef,
+    query: abi::NavigationQuery,
+    endpoint: Vec3,
+    speed: f64,
+) -> bool {
+    // SAFETY: the entity is borrowed for this call.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    if !speed.is_finite() || speed <= 0.0 {
+        return false;
+    }
+    let steered = mob.get_mob_entity().steered();
+    let living = &steered.mob_entity().living_entity;
+    let mut navigator = steered.navigator();
+    let Some((mut path, route)) = bounded_route(&mut **navigator, living, query) else {
+        return false;
+    };
+    if route.endpoint != endpoint {
+        return false;
+    }
+    path.prevent_recompute();
+    navigator.move_to_path(Some(path), speed, living)
 }
 
 unsafe extern "C" fn navigation_score(
