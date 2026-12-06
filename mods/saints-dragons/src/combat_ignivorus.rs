@@ -918,12 +918,47 @@ fn ai_breath_shot(
         else {
             return Some((false, true, true));
         };
-        let blocked = length(sub(contact, origin)) > 0.0001
-            && !world
-                .raycast(origin, contact, Some(mob.id()))
-                .is_some_and(|(block, _)| block.is_none());
+        let blocked = !breath_line_clear(world, mob, origin, contact);
         Some((aligned && !blocked, blocked, false))
     })?
+}
+
+/// DragonCombatAim.clearLine allows a collider at the target contact itself.
+fn breath_line_clear(
+    world: World<'_>,
+    mob: Entity<'_>,
+    origin: [f64; 3],
+    contact: [f64; 3],
+) -> bool {
+    let offset = sub(contact, origin);
+    let distance_squared = crate::flight::length_squared(offset);
+    if distance_squared < 1.0e-8 {
+        return true;
+    }
+    let Some((block, _)) = world.raycast(origin, contact, Some(mob.id())) else {
+        return false;
+    };
+    let Some(block) = block else {
+        return true;
+    };
+    let distance = distance_squared.sqrt();
+    let direction = scale(offset, distance.recip());
+    let at = [block.x, block.y, block.z].map(f64::from);
+    world
+        .collision_shape(block)
+        .into_iter()
+        .flatten()
+        .filter_map(|shape| {
+            box_entry_distance(
+                origin,
+                direction,
+                add(at, shape.min),
+                add(at, shape.max),
+                distance,
+            )
+        })
+        .reduce(f64::min)
+        .is_some_and(|hit| hit * hit + 1.0e-6 >= distance_squared)
 }
 
 fn breath_shot_ready(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) -> bool {
@@ -957,11 +992,28 @@ fn fireball_entry(
         pitch + (desired_pitch - pitch).clamp(-55.0, 55.0),
     );
     let reach = range.min(distance + max[0] - min[0] + 1.0);
+    let near = box_entry_distance(
+        origin,
+        direction,
+        min.map(|v| v - 1.0),
+        max.map(|v| v + 1.0),
+        reach,
+    )?;
+    Some(add(origin, scale(direction, near)))
+}
+
+fn box_entry_distance(
+    origin: [f64; 3],
+    direction: [f64; 3],
+    min: [f64; 3],
+    max: [f64; 3],
+    reach: f64,
+) -> Option<f64> {
     let mut near: f64 = 0.0;
     let mut far = reach;
     for i in 0..3 {
-        let lo = min[i] - 1.0 - origin[i];
-        let hi = max[i] + 1.0 - origin[i];
+        let lo = min[i] - origin[i];
+        let hi = max[i] - origin[i];
         if direction[i].abs() < 1e-9 {
             if lo > 0.0 || hi < 0.0 {
                 return None;
@@ -976,7 +1028,7 @@ fn fireball_entry(
             }
         }
     }
-    Some(add(origin, scale(direction, near)))
+    Some(near)
 }
 
 fn fireball_shot_ready(world: World<'_>, mob: Entity<'_>, s: &State, target: i32) -> bool {
@@ -4207,6 +4259,20 @@ mod tests {
                 64.0
             )
             .is_none()
+        );
+    }
+    #[test]
+    fn breath_contact_can_coincide_with_the_collider_surface() {
+        let origin = [0.75, 0.25, 0.0];
+        let direction = [0.0, 0.0, 1.0];
+        let max = [1.0, 0.5, 11.0];
+        let endpoint = box_entry_distance(origin, direction, [0.0, 0.0, 10.0], max, 10.0).unwrap();
+        let early = box_entry_distance(origin, direction, [0.0, 0.0, 9.99], max, 10.0).unwrap();
+        assert!(endpoint * endpoint + 1.0e-6 >= 100.0);
+        assert!(early * early + 1.0e-6 < 100.0);
+        assert!(
+            box_entry_distance(origin, direction, [0.0, 0.5, 9.99], [1.0, 1.0, 11.0], 10.0)
+                .is_none()
         );
     }
     #[test]

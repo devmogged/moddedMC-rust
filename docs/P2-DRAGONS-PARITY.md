@@ -1224,8 +1224,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Explicit ability events drive breath, melee, leap impact, fireball and Skyfall collision clips.
    Breath impacts, movement clearance and bulldozing use an entity-attributed native block break.
    Breath aim now turns the head by the released rules and samples the mouth again before testing
-   the shot. Moving flyers keep their body's flight heading. Movement and interaction event timing,
-   exact flight effort, raycast endpoints, and general non-projectile part damage still need work.
+   the shot. Moving flyers keep their body's flight heading. The breath sight check accepts a
+   collider at the target's contact point and still rejects an earlier obstruction. Movement and
+   interaction event timing, exact flight effort and general non-projectile part damage still need work.
    The [breath](../tests/scenarios/p21-ignivorus-breath.txt) scenario confirmed retained aim,
    shared breath energy and close-range cancellation. The
    [multipart](../tests/scenarios/p21-multipart-pose.txt) scenario recorded 100 to 66.12 health
