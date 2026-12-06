@@ -584,7 +584,7 @@ impl Effects {
     }
 
     /// Accept a large native MOB blast durably. Retry with the same UUID after rejection.
-    /// Repeating an accepted request, including after restart, returns success once.
+    /// Repeating an accepted request acknowledges the same job without queuing it again.
     pub fn queue_mob_explosion(
         self,
         world: World<'_>,

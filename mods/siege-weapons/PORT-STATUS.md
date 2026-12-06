@@ -34,25 +34,24 @@ The local BUJA copy is 0.2.3 and is not treated as the parity reference. The exa
 - Server configuration reload replaces only a completely valid snapshot; existing weapon health is clamped to the new maximum and new shots capture the new damage settings.
 - Stock-client block-display assemblies for both weapons and their projectiles; displays are recreated on actor load and cleared on unload/removal.
 
-### Optional local audio
+### Optional local release resources
 
-The default package contains only independently authored vanilla sound aliases.
-Operators with permission from the relevant rights holders can stage the 23
-release sound definitions and their 28 Ogg samples from the hash-pinned local
-JAR. The script retains the native-only trebuchet alias and imports referenced
-subtitle translations without including purchase certificates, Java code,
-textures or unrelated resources. Do not commit the staged archive or redistribute
-the resulting package without permission.
+The default package uses independently authored resources. Operators with
+permission from the respective rights holders can stage the original sound
+definitions, 28 Ogg samples, models, textures and locales from the pinned
+release. The importer excludes Java classes and purchase certificates.
 
 ```powershell
-python scripts/stage-siege-weapons-assets.py cache/siegeweapons-1.20.1-0.2.5.jar target/siege-weapons-audio.zip --authorized
-scripts/pack-mod.ps1 -Crate siege-weapons -AssetPack target/siege-weapons-audio.zip -ReplaceSoundDefinitions assets/siegeweapons/sounds.json
+python scripts/stage-siege-weapons-assets.py cache/siegeweapons-1.20.1-0.2.5.jar target/siege-weapons-assets.zip --client-art --authorized
+scripts/pack-mod.ps1 -Crate siege-weapons -AssetPack target/siege-weapons-assets.zip -ReplaceSoundDefinitions assets/siegeweapons/sounds.json -Features release-assets
 ```
 
-The explicit replacement is required because the ordinary packer rejects
-duplicate resource paths. Without that opt-in the default build is unchanged.
-The staging tests use only synthetic audio fixtures. Authorized package loading
-and audible client verification remain coordinator work.
+The feature selects the release siege table model for the block and its
+inventory item. The other original item models use the Forge
+`builtin/entity` renderer. The 26.3 companion still draws its own vehicle
+and ammunition models and workshop layout. For audio and subtitle
+translations alone, omit `--client-art` and the Cargo feature. Keep the
+local ZIP and packaged mod private unless the rights holders allow distribution.
 
 ## Known parity work remaining
 
