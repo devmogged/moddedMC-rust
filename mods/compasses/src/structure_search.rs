@@ -56,8 +56,8 @@ pub struct Search {
     found: Option<Pos>,
     cursor: usize,
     samples: u32,
-    radius: i32,
-    radius_reached: i32,
+    last_distance_sq: i64,
+    furthest_distance_sq: i64,
     max_radius: i32,
     max_samples: u32,
 }
@@ -94,8 +94,8 @@ impl Search {
             found: None,
             cursor: 0,
             samples: 0,
-            radius: 0,
-            radius_reached: 0,
+            last_distance_sq: 0,
+            furthest_distance_sq: 0,
             max_radius,
             max_samples,
         }
@@ -113,18 +113,21 @@ impl Search {
         self.closest = None;
         self.cursor = 0;
         self.samples = 0;
-        self.radius = 0;
-        self.radius_reached = 0;
+        self.last_distance_sq = 0;
+        self.furthest_distance_sq = 0;
     }
 
     /// The source updates the held compass only when crossing a new radius threshold.
     pub fn progress(&self) -> (u32, Option<i32>) {
-        (self.samples, Some(self.radius_reached))
+        (
+            self.samples,
+            Some(distance_blocks(self.furthest_distance_sq)),
+        )
     }
 
     /// Exhaustion records the last scanned position, including for concentric rings.
     pub fn failure_progress(&self) -> (u32, Option<i32>) {
-        (self.samples, Some(self.radius))
+        (self.samples, Some(distance_blocks(self.last_distance_sq)))
     }
 
     pub fn advance(&mut self, resolver: &mut impl Resolver) -> Lookup<Pos> {
@@ -136,7 +139,7 @@ impl Search {
         };
         if self.max_radius <= 0
             || self.samples >= self.max_samples
-            || (spacing != 0 && self.radius >= self.max_radius)
+            || (spacing != 0 && distance_blocks(self.last_distance_sq) >= self.max_radius)
         {
             self.next_placement();
             return Lookup::Pending;
@@ -183,8 +186,8 @@ impl Search {
                 }
                 self.samples += 1;
                 self.cursor += 1;
-                self.radius = (distance as f32).sqrt() as i32;
-                self.radius_reached = self.radius_reached.max(self.radius);
+                self.last_distance_sq = distance;
+                self.furthest_distance_sq = self.furthest_distance_sq.max(distance);
                 if self.samples >= self.max_samples || self.cursor == chunks.len() {
                     if let Some((_, pos)) = self.closest {
                         self.found = Some(pos);
@@ -225,10 +228,9 @@ impl Search {
         };
         self.samples += 1;
         self.spread_candidate = None;
-        // StructureUtils.getHorizontalDistanceToLocation uses Mth.sqrt(float)
-        // followed by truncation to an integer.
-        self.radius = (distance_sq(self.origin, candidate) as f32).sqrt() as i32;
-        self.radius_reached = self.radius_reached.max(self.radius);
+        let distance = distance_sq(self.origin, candidate);
+        self.last_distance_sq = distance;
+        self.furthest_distance_sq = self.furthest_distance_sq.max(distance);
         self.ring.next();
         if let Some(pos) = found {
             self.found = Some(pos);
@@ -237,6 +239,12 @@ impl Search {
         }
         Lookup::Pending
     }
+}
+
+fn distance_blocks(distance_sq: i64) -> i32 {
+    // StructureUtils.getHorizontalDistanceToLocation uses Mth.sqrt(float)
+    // followed by truncation to an integer.
+    (distance_sq as f32).sqrt() as i32
 }
 
 fn distance_sq(origin: Pos, chunk: Pos) -> i64 {
@@ -586,7 +594,7 @@ mod tests {
         let mut search = Search::new(origin, vec![], vec![(0, 32)]);
         let mut resolver = Boundary(0);
         assert_eq!(search.advance(&mut resolver), Lookup::Pending);
-        assert_eq!(search.radius, MAX_RADIUS);
+        assert_eq!(search.failure_progress().1, Some(MAX_RADIUS));
         assert_eq!(search.advance(&mut resolver), Lookup::Pending);
         assert_eq!(search.advance(&mut resolver), Lookup::Absent);
         assert_eq!(search.progress(), (1, Some(MAX_RADIUS)));
