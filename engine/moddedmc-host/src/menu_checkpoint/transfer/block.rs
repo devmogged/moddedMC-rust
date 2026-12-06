@@ -288,15 +288,19 @@ pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1Archive = abi::MultiEntityCasV
     compare_archive: compare_entities_archive,
 };
 
-pub static MULTI_ENTITY_CAS_V2: abi::MultiEntityCasV2Placement = abi::MultiEntityCasV2Placement {
-    base: abi::MultiEntityCasV2 {
-        size: size_of::<abi::MultiEntityCasV2Placement>(),
-        compare: compare_entities,
-        compare_archive: compare_entities_archive,
-        compare_player: crate::player_transactions::compare_multi_cells,
-    },
-    place_player: crate::player_transactions::compare_player_placement,
-};
+pub static MULTI_ENTITY_CAS_V2: abi::MultiEntityCasV2Replacement =
+    abi::MultiEntityCasV2Replacement {
+        base: abi::MultiEntityCasV2Placement {
+            base: abi::MultiEntityCasV2 {
+                size: size_of::<abi::MultiEntityCasV2Replacement>(),
+                compare: compare_entities,
+                compare_archive: compare_entities_archive,
+                compare_player: crate::player_transactions::compare_multi_cells,
+            },
+            place_player: crate::player_transactions::compare_player_placement,
+        },
+        replace_player: crate::player_transactions::compare_player_replacement,
+    };
 
 pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
     if edit.incarnation == 0 {
@@ -440,10 +444,74 @@ struct MultiCellStorage<'a, 'b> {
 
 /// Exact persistent cell transition. The content-entity API maps its
 /// participants to this internal representation without changing their state.
-struct CellSettlement {
+pub struct CellSettlement {
     position: BlockPos,
     expected: BlockCellSnapshot,
     replacement: CellImage,
+}
+
+pub fn decode_replacement(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
+    let before = BlockStateId::from_runtime_id(edit.state)?;
+    let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
+    if edit.incarnation == 0 || before == after || before.is_vanilla() || after.is_vanilla() {
+        return None;
+    }
+    let original = crate::block_output::optional_entity(edit.expected)??;
+    let replacement = crate::block_output::optional_entity(edit.replacement)?;
+    Some(CellSettlement {
+        position: crate::content::block_pos(edit.position),
+        expected: BlockCellSnapshot {
+            state: before,
+            incarnation: edit.incarnation,
+            entity: Some(original),
+        },
+        replacement: CellImage {
+            state: after,
+            entity: replacement,
+        },
+    })
+}
+
+pub fn settle_replacements_with_player(
+    world: &World,
+    cells: &[CellSettlement],
+    archive: Option<Edit>,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    publish: impl FnOnce(),
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = archive.into_iter().collect::<Vec<_>>();
+    for (index, cell) in cells.iter().enumerate() {
+        if cells[..index]
+            .iter()
+            .any(|other| other.position == cell.position)
+        {
+            return Err(ReplayError::Stale);
+        }
+        let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
+        let before = CellImage {
+            state: cell.expected.state,
+            entity: cell.expected.entity.clone(),
+        };
+        edits.push(Edit {
+            target: Target::Cell {
+                dimension: dimension.clone(),
+                pos,
+            },
+            before: Some(before.encode(pos).ok_or(ReplayError::Stale)?),
+            after: Some(cell.replacement.encode(pos).ok_or(ReplayError::Stale)?),
+        });
+    }
+    settle_cells(
+        world,
+        &dimension,
+        cells,
+        edits,
+        false,
+        Some((player, checkpoint)),
+        publish,
+    )
 }
 
 impl MultiCellStorage<'_, '_> {
