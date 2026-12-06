@@ -44,6 +44,7 @@ struct State {
     speed: Option<f64>,
     portal: Option<PortalPlan>,
     portal_cooldown: u16,
+    entered_portal_cooldown: u16,
     idle_portal: Option<u16>,
     still_ticks: u16,
 }
@@ -601,6 +602,7 @@ fn portal_entry(hit: abi::OutlineHit) -> Option<[f64; 3]> {
 
 fn portal_tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
     s.portal_cooldown = s.portal_cooldown.saturating_sub(1);
+    s.entered_portal_cooldown = s.entered_portal_cooldown.saturating_sub(1);
     s.still_ticks = if mob.previous_position().is_some_and(|p| {
         p.into_iter()
             .zip(at)
@@ -632,6 +634,7 @@ fn portal_tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
             }
         } else if plan.age > 20 && dist2(at, plan.entry) < 9. {
             plan.transit = 10;
+            s.entered_portal_cooldown = 300;
             s.chain.begin_portal(world, at, plan.exit);
         } else if plan.age >= super::void_portal::LIFESPAN - 20 {
             s.portal = None;
@@ -674,6 +677,28 @@ fn portal_tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
     if let Some(exit) = exit {
         create_portal(world, mob, s, exit, false);
     }
+}
+
+pub(super) fn enter_portal(world: World<'_>, mob: Entity<'_>, exit: [f64; 3]) {
+    let Some(view) = mob.view() else { return };
+    let mut state = State::load(mob);
+    if mob.flags() & entities::ENTITY_ALIVE == 0
+        || state.entered_portal_cooldown != 0
+        || state.portal.is_some_and(|plan| plan.transit != 0)
+    {
+        return;
+    }
+    let entry = view.position;
+    state.portal = Some(PortalPlan {
+        entry,
+        exit,
+        age: 0,
+        transit: 10,
+    });
+    state.entered_portal_cooldown = 300;
+    state.still_ticks = 0;
+    state.chain.begin_portal(world, entry, exit);
+    state.save(mob);
 }
 
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {

@@ -322,7 +322,14 @@ fn transport(event: &Event<'_>, portal: &mut Portal, position: [f64; 3]) {
         event.actor.entity.id(),
         entities::ENTITY_SNEAKING | moddedmc_api::abi::ENTITY_PASSENGER,
     );
-    if nearby.is_empty() {
+    let worms_nearby = es.entities_matching(
+        event.world,
+        bounds[0].map(|value| value - 1.7),
+        bounds[1].map(|value| value + 1.7),
+        event.actor.entity.id(),
+        entities::ENTITY_SNEAKING | moddedmc_api::abi::ENTITY_PASSENGER,
+    );
+    if nearby.is_empty() && worms_nearby.is_empty() {
         return;
     }
     // Require the reciprocal actor after loading so stale links cannot teleport anyone.
@@ -336,7 +343,7 @@ fn transport(event: &Event<'_>, portal: &mut Portal, position: [f64; 3]) {
             .position
             .map(|coordinate| coordinate.floor() + 0.5);
         let destination = std::array::from_fn(|i| at[i] + 2.0 * f64::from(link.direction[i]));
-        Some((world.dimension_id()?, destination))
+        Some((world.dimension_id()?, destination, at))
     });
     let Some(result) = reciprocal else {
         if link.ticket_dimension.is_none() {
@@ -344,9 +351,16 @@ fn transport(event: &Event<'_>, portal: &mut Portal, position: [f64; 3]) {
         }
         return;
     };
-    let Some((dimension, exit)) = result else {
+    let Some((dimension, exit, peer_center)) = result else {
         return;
     };
+    for id in worms_nearby {
+        es.with_entity(event.world, id, |entity| {
+            if mobs.kind(entity) == Some(super::void_worm::KIND) {
+                super::void_worm::enter_portal(event.world, entity, peer_center);
+            }
+        });
+    }
     for id in nearby {
         es.with_entity(event.world, id, |entity| {
             let carrier = entity.type_id();
