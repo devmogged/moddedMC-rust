@@ -38,6 +38,13 @@ public final class MobModels {
         void moddedmc$mobFrame(Frame frame);
     }
 
+    public interface ProjectileHolder {
+        ProjectileFrame moddedmc$projectileFrame();
+        void moddedmc$projectileFrame(ProjectileFrame frame);
+    }
+
+    public record ProjectileFrame(Frame model, float yaw, float pitch) {}
+
     public record Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
                         Identifier kind, String variant) {}
@@ -84,6 +91,19 @@ public final class MobModels {
                 presentation.pose(), presentation.age() + delta,
                 state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
                 presentation.kind(), presentation.variant());
+    }
+
+    public static boolean hasProjectileModel(MobPresentation.State presentation) {
+        return definitions.containsKey(presentation.kind());
+    }
+
+    public static Frame projectileFrame(MobPresentation.State presentation, float delta) {
+        if (presentation == null || !Companion.negotiated()) return null;
+        var definition = definitions.get(presentation.kind());
+        if (definition == null) return null;
+        var texture = definition.variants().getOrDefault(presentation.variant(), definition.texture());
+        return new Frame(definition, texture, definition.overlays().get(presentation.overlay()), presentation.pose(), presentation.age() + delta,
+                0, 0, 0, 0, false, presentation.kind(), presentation.variant());
     }
 
     private static float finite(float value) {

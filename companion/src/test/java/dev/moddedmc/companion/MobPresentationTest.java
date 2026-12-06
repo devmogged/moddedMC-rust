@@ -28,6 +28,17 @@ class MobPresentationTest {
     }
 
     @Test
+    void decodesTheFallbackIdentityAndRejectsASelfLink() {
+        var extended = VALID.replace("\"age\":20", "\"age\":20,\"fallback\":[43,\"00000000-0000-0000-0000-000000000001\"]");
+        var state = decode(extended);
+        assertNotNull(state);
+        assertEquals(43, state.fallback().entity());
+        assertEquals("00000000-0000-0000-0000-000000000001", state.fallback().uuid().toString());
+        assertNull(decode(extended.replace("[43,", "[42,")));
+        assertNull(decode(VALID).fallback());
+    }
+
+    @Test
     void rejectsInvalidPayloads() {
         assertNull(decode(VALID.replace("\"version\":1", "\"version\":2")));
         assertNull(decode(VALID.replace("\"entity\":42", "\"entity\":-1")));

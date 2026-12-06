@@ -16,7 +16,9 @@ const REFRESH_TICKS: u64 = 20;
 #[derive(Default)]
 struct Presentation {
     entity: i32,
-    kind: &'static str,
+    kind: String,
+    projectile: bool,
+    fallback: Option<(i32, Uuid)>,
     pose: String,
     variant: String,
     overlay: String,
@@ -40,7 +42,7 @@ fn valid_name(name: &str) -> bool {
 }
 
 impl Presentation {
-    fn update(&mut self, id: i32, kind: &'static str, pose: &str, variant: &str) {
+    fn update(&mut self, id: i32, kind: &str, pose: &str, variant: &str) {
         if self.entity == id && self.kind == kind && self.pose == pose && self.variant == variant {
             return;
         }
@@ -48,7 +50,7 @@ impl Presentation {
             self.overlay.clear();
         }
         self.entity = id;
-        self.kind = kind;
+        kind.clone_into(&mut self.kind);
         pose.clone_into(&mut self.pose);
         variant.clone_into(&mut self.variant);
         self.since = None;
@@ -75,6 +77,7 @@ impl Presentation {
             "variant": self.variant,
             "overlay": self.overlay,
             "age": age.min(u64::from(u32::MAX)),
+            "fallback": self.fallback.map(|(id, uuid)| (id, uuid.to_string())),
         }))
         .ok()
     }
@@ -149,6 +152,62 @@ pub fn set_actor_visual(world: &World, visual: &dyn EntityBase, pose: &str) {
         .update(entity.entity_id, ACTOR_VISUAL, pose, "");
 }
 
+pub fn publish_projectile(projectile: &dyn EntityBase) {
+    record_projectile(projectile, "", None);
+}
+
+pub unsafe extern "C" fn set_projectile_presentation(
+    projectile: EntityRef,
+    variant: Str,
+    fallback: i32,
+) -> bool {
+    if variant.len > 64 || (variant.len != 0 && variant.ptr.is_null()) {
+        return false;
+    }
+    // SAFETY: the projectile and variant are borrowed for the call.
+    let (Some(projectile), variant) =
+        (unsafe { (crate::content::entity(projectile), variant.str()) })
+    else {
+        return false;
+    };
+    let entity = projectile.get_entity();
+    if !valid_name(variant) || entity.is_removed() || projectile.named_entity_type().is_none() {
+        return false;
+    }
+    let fallback = if fallback < 0 {
+        None
+    } else {
+        let Some(display) = entity.world.load().get_entity_by_id(fallback) else {
+            return false;
+        };
+        let display = display.get_entity();
+        if display.entity_type != &pumpkin_data::entity::EntityType::BLOCK_DISPLAY
+            || display.is_removed()
+        {
+            return false;
+        }
+        Some((fallback, display.entity_uuid))
+    };
+    record_projectile(projectile, variant, fallback);
+    true
+}
+
+fn record_projectile(projectile: &dyn EntityBase, variant: &str, fallback: Option<(i32, Uuid)>) {
+    let Some(kind) = projectile.named_entity_type() else {
+        return;
+    };
+    let entity = projectile.get_entity();
+    let world = entity.world.load();
+    let mut active = crate::lock(&ACTIVE);
+    let entry = active.entry((world.uuid, entity.entity_uuid)).or_default();
+    entry.update(entity.entity_id, kind, "flight", variant);
+    entry.projectile = true;
+    if entry.fallback != fallback {
+        entry.fallback = fallback;
+        entry.viewers.clear();
+    }
+}
+
 pub fn tick(server: &Server, time: u64) {
     let mut active = crate::lock(&ACTIVE);
     if active.is_empty() {
@@ -162,10 +221,12 @@ pub fn tick(server: &Server, time: u64) {
         let Some(entity) = world.get_entity_by_id(entry.entity) else {
             return false;
         };
-        let matches_kind = if entry.kind == ACTOR_VISUAL {
+        let matches_kind = if entry.projectile {
+            entity.named_entity_type() == Some(entry.kind.as_str())
+        } else if entry.kind == ACTOR_VISUAL {
             crate::actor_visual::horizontal_pose(entity.as_ref()) == Some(entry.pose.as_str())
         } else {
-            crate::mobs::registered_kind(entity.as_ref()) == Some(entry.kind)
+            crate::mobs::registered_kind(entity.as_ref()) == Some(entry.kind.as_str())
         };
         if entity.get_entity().entity_uuid != *uuid || !matches_kind {
             return false;

@@ -23,6 +23,101 @@ pub struct NamedProjectiles(&'static abi::NamedProjectilesV1);
 /// Produce a mod-owned payload for the named type's fresh ownerless spawn.
 pub trait ProjectileFactory {
     fn default_payload(kind: &str, position: [f64; 3]) -> Option<Vec<u8>>;
+
+    /// Translate the named type's release NBT into its own saved actor payload.
+    fn summon_payload(kind: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        Self::default_payload(kind, summon.position())
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Summon<'a>(&'a abi::ProjectileSummon);
+
+impl Summon<'_> {
+    pub fn position(self) -> [f64; 3] {
+        self.0.position.0
+    }
+
+    pub fn motion(self) -> [f64; 3] {
+        self.0.motion.0
+    }
+
+    /// Canonical binary NBT for types that need structured fields.
+    pub fn nbt(&self) -> &[u8] {
+        // SAFETY: the host borrows the canonical bytes for the callback.
+        unsafe { self.0.nbt.bytes() }
+    }
+
+    pub fn number(self, key: &str) -> Option<f64> {
+        let mut value = 0.;
+        // SAFETY: the context and output are borrowed for the synchronous call.
+        unsafe { (self.0.number)(self.0.nbt_context, s(key), &raw mut value) }.then_some(value)
+    }
+
+    pub fn uuid(self, key: &str) -> Option<[u8; 16]> {
+        let mut value = [0; 16];
+        // SAFETY: the context and output are borrowed for the synchronous call.
+        unsafe { (self.0.uuid)(self.0.nbt_context, s(key), &raw mut value) }.then_some(value)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct NamedProjectileCommands(&'static abi::NamedProjectilesV2);
+
+pub fn require_named_commands() -> Result<NamedProjectileCommands, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: this is the published version-two table.
+    unsafe { require_interface(abi::NAMED_PROJECTILES, 2) }.map(NamedProjectileCommands)
+}
+
+fn emit_factory_payload(payload: Option<Vec<u8>>, sink: abi::Sink) -> bool {
+    let Some(data) = payload else { return false };
+    if data.is_empty() || data.len() > abi::MAX_ENTITY_DATA_BYTES {
+        return false;
+    }
+    // SAFETY: the host's sink copies the payload synchronously.
+    unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&data)) };
+    true
+}
+
+impl NamedProjectileCommands {
+    /// Choose an optional pack model variant and identify its vanilla fallback display.
+    /// The companion hides the display only while it has the replacement model.
+    pub fn set_presentation(
+        self,
+        projectile: Entity<'_>,
+        variant: &str,
+        fallback: Option<i32>,
+    ) -> bool {
+        // SAFETY: the projectile and variant are borrowed for this call.
+        unsafe { (self.0.set_presentation)(projectile.raw(), s(variant), fallback.unwrap_or(-1)) }
+    }
+
+    /// Register the type with an additional factory for explicit command NBT.
+    pub fn register<F: ProjectileFactory>(
+        self,
+        registry: &mut Registry<'_>,
+        kind: &str,
+        width: f32,
+        height: f32,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn summon_payload<F: ProjectileFactory>(
+            kind: abi::Str,
+            summon: *const abi::ProjectileSummon,
+            sink: abi::Sink,
+        ) -> bool {
+            crate::guard("projectile summon factory", false, || {
+                // SAFETY: the host borrows all inputs for the callback.
+                let (kind, summon) = unsafe { (kind.str(), &*summon) };
+                emit_factory_payload(F::summon_payload(kind, Summon(summon)), sink)
+            })
+        }
+        NamedProjectiles(&self.0.base).register::<F>(registry, kind, width, height)?;
+        // SAFETY: registry and kind are borrowed for registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.on_summon)(registry.reg, s(kind), summon_payload::<F>)
+        })
+    }
 }
 
 pub fn require_named() -> Result<NamedProjectiles, InterfaceUnavailable> {
@@ -47,15 +142,7 @@ impl NamedProjectiles {
         ) -> bool {
             crate::guard("projectile factory", false, || {
                 // SAFETY: the host borrows the ID and sink for the call.
-                let Some(data) = F::default_payload(unsafe { kind.str() }, position.0) else {
-                    return false;
-                };
-                if data.is_empty() || data.len() > abi::MAX_ENTITY_DATA_BYTES {
-                    return false;
-                }
-                // SAFETY: the sink copies the payload synchronously.
-                unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&data)) };
-                true
+                emit_factory_payload(F::default_payload(unsafe { kind.str() }, position.0), sink)
             })
         }
         // SAFETY: registry and kind are borrowed for registration.

@@ -202,7 +202,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mob_target_veto` | v1 | `register`, `register_active_filter` |
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `tame_status`, `on_spawn_context`, `spawn_with_reason`, `configure_raider_patrol`, `raid_wave_leader`, `close_to_village`, `villager_poi`, `set_villager_alarm`, `raid_environment_allows_start`, `configure_raider_patrol_state`, `step_controlled_projectile_with_margin`, `controlled_projectile_block_callback`, `controlled_projectile_may_interact`, `previous_projectile_hit` |
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
-| [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1 | `register`, `spawn` |
+| [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2 | `on_summon`, `set_presentation` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
@@ -1389,8 +1389,31 @@ payload preserves launch-specific state. Both paths require a loaded
 chunk and use the registered geometry. The actor's owner, payload and
 named ID are persisted through the ordinary native actor save path.
 `/summon <id> [pos]` and `/execute summon <id>` use the ownerless factory
-default. Raw summon NBT, named-type selector predicates and custom
-client-side entity registry/rendering are not provided by this table.
+default. Positive and inverted `@e[type=<id>]` predicates resolve the logical
+type, including after a restart. A named projectile is excluded from the
+vanilla interaction type predicate.
+
+Version 2 appends `on_summon(reg, id, callback)` at byte 24. Register it once
+for a type staged by the same mod, or use `require_named_commands()` and
+`NamedProjectileCommands::register` to install both factories at once.
+An explicit `/summon <id> <pos> {nbt}` supplies a bounded canonical NBT compound,
+the resolved command position and validated base motion to
+`ProjectileFactory::summon_payload`. SDK helpers read root numbers and UUIDs
+during the callback. The mod interprets its release-specific tags and returns
+the full actor payload. A rejection prevents spawning. The server applies
+public carrier fields such as tags, name, rotation and UUID, while preserving
+the registered shape, host-owned data and the command position. For a v1
+factory only the public carrier fields are applied.
+
+Named projectiles publish their logical ID and the `flight` pose to tracking
+companions through `moddedmc:mob_presentation`. The companion looks for
+`assets/<namespace>/moddedmc/mob_models/<type-path>.json` and renders the
+pack-provided model on the interaction carrier. A version-two mod may call
+`set_presentation(projectile, variant, fallback_id)` (byte 32) to select a
+texture variant and link one live vanilla block-display fallback. The client
+hides that display only when both entity identities match and the projectile
+model is available. Server collision and persistence use the underlying actor.
+The v2 table is 40 bytes on 64-bit targets.
 
 The pre-world interface `moddedmc:block_physics` v1 appends
 `set_landing_damage_multiplier(reg, block_id, multiplier)` at byte 16 (table

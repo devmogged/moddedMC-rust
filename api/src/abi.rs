@@ -5701,6 +5701,26 @@ pub struct NamedProjectilesV1 {
     pub spawn: unsafe extern "C" fn(*const NamedProjectileSpawn) -> bool,
 }
 
+/// Borrowed command NBT and the position resolved by the summon command.
+#[repr(C)]
+pub struct ProjectileSummon {
+    pub position: Vec3,
+    pub motion: Vec3,
+    pub nbt: Str,
+    pub nbt_context: *const c_void,
+    pub number: unsafe extern "C" fn(*const c_void, Str, *mut f64) -> bool,
+    pub uuid: unsafe extern "C" fn(*const c_void, Str, *mut [u8; 16]) -> bool,
+}
+
+pub type ProjectileSummonFn = unsafe extern "C" fn(Str, *const ProjectileSummon, Sink) -> bool;
+
+#[repr(C)]
+pub struct NamedProjectilesV2 {
+    pub base: NamedProjectilesV1,
+    pub on_summon: unsafe extern "C" fn(Reg, Str, ProjectileSummonFn) -> i32,
+    pub set_presentation: unsafe extern "C" fn(EntityRef, Str, i32) -> bool,
+}
+
 /// The saved stack is borrowed for the callback; return the exact count consumed.
 pub type DispenseItemFn = unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> u8;
 
