@@ -551,7 +551,7 @@ mod tests {
             &rocket,
             r#"{predicates:{fireworks:{
             explosions:{contains:[{shape:"star",has_twinkle:true}]}
-        }}}}"#
+        }}}"#
         ));
         assert!(!matches(&rocket, "{predicates:{unknown:{}}}"));
         assert!(!matches(&rocket, "{predicates:{custom_name:{}}}"));
