@@ -442,6 +442,7 @@ pub enum EntitiesExtension {
     VerticalCollision,
     MotionTrace,
     CombatRandom,
+    DominantArm,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -985,6 +986,10 @@ impl Entities {
             EntitiesExtension::CombatRandom => (
                 std::mem::offset_of!(abi::EntitiesV1, combat_random_gaussian),
                 "moddedmc:entities.combat_random",
+            ),
+            EntitiesExtension::DominantArm => (
+                std::mem::offset_of!(abi::EntitiesV1, dominant_arm),
+                "moddedmc:entities.dominant_arm",
             ),
             EntitiesExtension::PlayerActivity => (
                 std::mem::offset_of!(abi::EntitiesV1, player_activity),
@@ -2207,6 +2212,19 @@ impl<'a> Entity<'a> {
         // SAFETY: the entity is borrowed for the active callback.
         let value = unsafe { ((&raw const (*api).combat_random_gaussian).read())(self.raw) };
         value.is_finite().then_some(value)
+    }
+
+    /// Whether the living entity's dominant arm is right. The other arm is left.
+    pub fn is_right_handed(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, dominant_arm))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).dominant_arm).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     pub fn projectile_owner(self) -> Option<i32> {

@@ -1064,7 +1064,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, combat_random_int), 776);
         assert_eq!(offset_of!(EntitiesV1, combat_random_float), 784);
         assert_eq!(offset_of!(EntitiesV1, combat_random_gaussian), 792);
-        assert_eq!(size_of::<EntitiesV1>(), 800);
+        assert_eq!(offset_of!(EntitiesV1, dominant_arm), 800);
+        assert_eq!(size_of::<EntitiesV1>(), 808);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2790,6 +2791,8 @@ pub struct EntitiesV1 {
     pub combat_random_float: unsafe extern "C" fn(EntityRef) -> f32,
     /// Native standard normal draw, with cached pair. NaN for an invalid handle.
     pub combat_random_gaussian: unsafe extern "C" fn(EntityRef) -> f64,
+    /// Living entity's main arm: 0 left, 1 right, -1 unavailable.
+    pub dominant_arm: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -3670,6 +3673,8 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, i32) -> bool,
     /// Native source-less explosion with block drop decay and a damage type.
     pub block_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, Str) -> bool,
+    /// Play the given runtime block state's material break sound at a precise position.
+    pub play_block_break_sound: unsafe extern "C" fn(WorldRef, Vec3, u32, u8, f32, f32) -> bool,
 }
 
 #[repr(C)]
@@ -3813,7 +3818,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, block_explosion),
         projectile_prefix + 14 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 15 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, play_block_break_sound),
+        projectile_prefix + 15 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 16 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);

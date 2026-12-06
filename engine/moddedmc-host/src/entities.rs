@@ -1434,6 +1434,20 @@ pub unsafe extern "C" fn combat_random_gaussian(raw: abi::EntityRef) -> f64 {
     unsafe { entity(raw) }.map_or(f64::NAN, |base| base.get_entity().next_combat_gaussian())
 }
 
+pub unsafe extern "C" fn dominant_arm(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for the active callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
+    if let Some(player) = base.get_player() {
+        return i32::from(player.config.load().main_hand == pumpkin_util::Hand::Right);
+    }
+    if let Some(mob) = base.get_mob() {
+        return i32::from(!mob.get_mob_entity().is_left_handed());
+    }
+    base.get_living_entity().map_or(-1, |_| 1)
+}
+
 fn native_previous_position(base: &dyn EntityBase) -> [f64; 3] {
     let p = base.get_entity().last_pos.load();
     [p.x, p.y, p.z]

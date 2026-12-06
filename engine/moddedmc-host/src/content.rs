@@ -8800,6 +8800,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     combat_random_int: crate::entities::combat_random_int,
     combat_random_float: crate::entities::combat_random_float,
     combat_random_gaussian: crate::entities::combat_random_gaussian,
+    dominant_arm: crate::entities::dominant_arm,
     on_item_explosion_immunity: crate::entities::on_item_explosion_immunity,
     entity_horizontal_collision,
     entity_in_wall,

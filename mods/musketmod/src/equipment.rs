@@ -37,7 +37,29 @@ fn gun_components(durability: u16, bayonet: bool, scoped: bool) -> Value {
     // one for ordinary guns, two for the scoped musket. All five are
     // ordinary items for mining speed, including the bayonet.
     let hit_wear = if scoped { 2 } else { 1 };
+    let config = crate::config::get();
     let mut components = HashMap::from([
+        (
+            "minecraft:custom_data".to_string(),
+            compound([
+                (
+                    "musketmod:loading_stages",
+                    Value::Int(i32::from(config.loading_stages)),
+                ),
+                (
+                    "musketmod:loading_stage_duration",
+                    Value::Float(config.loading_stage_duration),
+                ),
+                (
+                    "musketmod:quick_charge_reduction",
+                    Value::Float(config.reduction_per_quick_charge_level),
+                ),
+                (
+                    "musketmod:scope_zoom",
+                    Value::Float(config.scope_zoom as f32),
+                ),
+            ]),
+        ),
         (
             "minecraft:max_damage".to_string(),
             Value::Int(i32::from(durability)),
@@ -72,11 +94,8 @@ fn gun_components(durability: u16, bayonet: bool, scoped: bool) -> Value {
         components.insert(
             "minecraft:attribute_modifiers".into(),
             Value::List(vec![
-                modifier(
-                    "attack_damage",
-                    f64::from(crate::config::get().bayonet_damage) - 1.0,
-                ),
-                modifier("attack_speed", crate::config::get().bayonet_speed - 4.0),
+                modifier("attack_damage", f64::from(config.bayonet_damage) - 1.0),
+                modifier("attack_speed", config.bayonet_speed - 4.0),
             ]),
         );
     }

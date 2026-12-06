@@ -648,6 +648,35 @@ unsafe extern "C" fn play_sound(
     true
 }
 
+unsafe extern "C" fn play_block_break_sound(
+    raw: WorldRef,
+    position: abi::Vec3,
+    state: u32,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+) -> bool {
+    // SAFETY: the world is borrowed for the active callback.
+    let (Some(world), Some(position), Some(state), Some(&category)) = (
+        unsafe { world(raw) },
+        finite(position),
+        BlockStateId::from_runtime_id(state),
+        SOURCES.get(usize::from(source)),
+    ) else {
+        return false;
+    };
+    if !volume.is_finite() || !pitch.is_finite() {
+        return false;
+    }
+    let state = state.to_state();
+    let sound = state.custom_sound_profile().map_or_else(
+        || state.get_sound_type().break_sound,
+        |profile| profile.break_sound,
+    );
+    world.play_sound_fine(sound, category, &position, volume, pitch);
+    true
+}
+
 unsafe extern "C" fn play_entity_sound(
     raw: WorldRef,
     entity: i32,
@@ -1885,6 +1914,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     can_harm_player,
     item_stack_particles,
     block_explosion,
+    play_block_break_sound,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
