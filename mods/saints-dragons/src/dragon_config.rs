@@ -43,6 +43,55 @@ fn parse(bytes: &[u8]) -> Option<Value> {
         .filter(Value::is_object)
 }
 
+// Fabric migrates old server-local options into "extra" before loading the file.
+// Apply the same migration in memory so an old option can override a datapack default.
+fn migrate_local_booleans(mut profile: Value) -> Option<Value> {
+    let fields = profile.as_object_mut()?;
+    if let Some(legacy) = fields.remove("extra_booleans") {
+        let extra = fields
+            .entry("extra".to_owned())
+            .or_insert_with(|| serde_json::json!({}))
+            .as_object_mut()?;
+        for (key, value) in legacy.as_object()? {
+            extra.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+    }
+    Some(profile)
+}
+
+// DragonAttributeConfig.merge keeps numeric and boolean extras in independent maps.
+fn merge_profile(base: &mut Value, mut overlay: Value) -> Option<()> {
+    let overlay_fields = overlay.as_object_mut()?;
+    let mut booleans = base
+        .get("extra_booleans")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(extra) = overlay_fields.get_mut("extra") {
+        let extra = extra.as_object_mut()?;
+        extra.retain(|key, value| {
+            if value.is_boolean() {
+                booleans.insert(key.clone(), value.clone());
+            }
+            value.is_number()
+        });
+    }
+    if let Some(legacy) = overlay_fields.remove("extra_booleans") {
+        for (key, value) in legacy.as_object()? {
+            let enabled = match value {
+                Value::Bool(enabled) => *enabled,
+                Value::String(enabled) => enabled.eq_ignore_ascii_case("true"),
+                Value::Number(_) => false,
+                _ => return None,
+            };
+            booleans.entry(key.clone()).or_insert(Value::Bool(enabled));
+        }
+    }
+    merge(base, overlay);
+    base["extra_booleans"] = Value::Object(booleans);
+    Some(())
+}
+
 fn with_profile<T>(species: &str, f: impl FnOnce(Option<&Value>) -> T) -> T {
     let name = species.strip_prefix("saintsdragons:").unwrap_or(species);
     let Some(resources) = crate::RESOURCES.get() else {
@@ -53,19 +102,24 @@ fn with_profile<T>(species: &str, f: impl FnOnce(Option<&Value>) -> T) -> T {
     if cache.as_ref().is_none_or(|(old, _)| *old != generation) {
         let mut profiles = BTreeMap::new();
         for species in SPECIES {
-            let mut root = resources
+            let mut root = serde_json::json!({});
+            if let Some(datapack) = resources
                 .read(&format!("saintsdragons:dragon_attributes/{species}.json"))
                 .and_then(|b| parse(&b))
-                .unwrap_or_else(|| serde_json::json!({}));
+            {
+                let _ = merge_profile(&mut root, datapack);
+            }
             let path = moddedmc_api::data_dir()
                 .join("server")
                 .join("dragon_attributes")
                 .join(format!("{species}.json"));
             match std::fs::read(&path) {
                 Ok(bytes) => {
-                    if let Some(local) = parse(&bytes) {
-                        merge(&mut root, local);
-                    } else {
+                    if parse(&bytes)
+                        .and_then(migrate_local_booleans)
+                        .and_then(|local| merge_profile(&mut root, local))
+                        .is_none()
+                    {
                         moddedmc_api::warn(&format!("Saint's Dragons: invalid {}", path.display()));
                     }
                 }
@@ -133,7 +187,7 @@ pub fn wild_flight_multiplier(species: &str, mob: moddedmc_api::entities::Entity
 
 pub fn extra_bool(species: &str, key: &str, fallback: bool) -> bool {
     with_profile(species, |root| {
-        root.and_then(|r| r.get("extra")?.get(key))
+        root.and_then(|r| r.get("extra_booleans")?.get(key))
             .and_then(Value::as_bool)
             .unwrap_or(fallback)
     })
@@ -437,12 +491,69 @@ mod tests {
     fn local_override_keeps_unrelated_datapack_ability_fields() {
         let mut base =
             serde_json::json!({"max_health":80,"abilities":{"bite":{"damage":12,"enabled":true}}});
-        merge(
-            &mut base,
-            serde_json::json!({"abilities":{"bite":{"damage":25}}}),
+        assert!(
+            merge_profile(
+                &mut base,
+                serde_json::json!({"abilities":{"bite":{"damage":25}}}),
+            )
+            .is_some()
         );
         assert_eq!(base["max_health"], 80);
         assert_eq!(base["abilities"]["bite"]["damage"], 25);
         assert_eq!(base["abilities"]["bite"]["enabled"], true);
+    }
+
+    #[test]
+    fn profile_merge_keeps_extra_types_and_legacy_precedence() {
+        let mut base = serde_json::json!({});
+        assert!(
+            merge_profile(
+                &mut base,
+                serde_json::json!({
+                    "extra": {"dive_loop_enabled": false, "chance": 0.5},
+                    "extra_booleans": {"dive_loop_enabled": true, "legacy_taming": "TRUE"}
+                }),
+            )
+            .is_some()
+        );
+        assert!(
+            merge_profile(
+                &mut base,
+                serde_json::json!({
+                    "extra": {"dive_loop_enabled": 3, "chance": true, "legacy_taming": false},
+                    "extra_booleans": {"dive_loop_enabled": true, "legacy_taming": true}
+                }),
+            )
+            .is_some()
+        );
+        assert_eq!(base["extra"]["chance"], 0.5);
+        assert_eq!(base["extra_booleans"]["chance"], true);
+        assert_eq!(base["extra"]["dive_loop_enabled"], 3);
+        assert_eq!(base["extra_booleans"]["dive_loop_enabled"], false);
+        assert_eq!(base["extra_booleans"]["legacy_taming"], false);
+        assert!(
+            merge_profile(
+                &mut base,
+                serde_json::json!({"extra": {"chance": 1}, "extra_booleans": {"bad": []}}),
+            )
+            .is_none()
+        );
+        assert_eq!(base["extra"]["chance"], 0.5);
+    }
+
+    #[test]
+    fn legacy_local_booleans_override_datapack_defaults() {
+        let mut base = serde_json::json!({"extra_booleans": {"dive_loop_enabled": true}});
+        let local = migrate_local_booleans(serde_json::json!({
+            "extra": {"legacy_taming": false},
+            "extra_booleans": {"dive_loop_enabled": false, "legacy_taming": true}
+        }));
+        assert!(
+            local
+                .and_then(|local| merge_profile(&mut base, local))
+                .is_some()
+        );
+        assert_eq!(base["extra_booleans"]["dive_loop_enabled"], false);
+        assert_eq!(base["extra_booleans"]["legacy_taming"], false);
     }
 }

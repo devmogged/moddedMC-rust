@@ -218,6 +218,24 @@ pub enum Ammunition {
 }
 
 impl Ammunition {
+    pub const ALL: [Self; 5] = [
+        Self::Cobble,
+        Self::Cluster,
+        Self::FirePot,
+        Self::ExplosivePot,
+        Self::BallistaBolt,
+    ];
+
+    pub const fn projectile_id(self) -> &'static str {
+        match self {
+            Self::Cobble => "siegeweapons:catapult_projectile",
+            Self::Cluster => "siegeweapons:catapult_cluster_projectile",
+            Self::FirePot => "siegeweapons:catapult_fire_pot_projectile",
+            Self::ExplosivePot => "siegeweapons:catapult_explosion_pot_projectile",
+            Self::BallistaBolt => "siegeweapons:ballista_projectile",
+        }
+    }
+
     pub const fn projectile_size(self) -> f32 {
         if matches!(self, Self::Cluster) {
             0.5
@@ -988,11 +1006,43 @@ impl Projectile {
     }
 
     pub fn new_configured(shot: Shot, config: Config) -> Option<Self> {
+        if shot.owner == [0; 16] || shot.team_owner == [0; 16] {
+            return None;
+        }
+        Self::build(shot, config, false)
+    }
+
+    pub fn new_ownerless(
+        ammunition: Ammunition,
+        position: [f64; 3],
+        config: Config,
+    ) -> Option<Self> {
+        Self::build(
+            Shot {
+                ammunition,
+                origin: position,
+                velocity: [0.; 3],
+                owner: [0; 16],
+                team_owner: [0; 16],
+                pellet_index: 0,
+                pellet_count: 1,
+            },
+            config,
+            true,
+        )
+    }
+
+    fn build(shot: Shot, config: Config, ownerless: bool) -> Option<Self> {
+        let blast = if ownerless {
+            config.factory_blast(shot.ammunition)
+        } else {
+            config.blast(shot.ammunition)
+        };
         let projectile = Self {
             version: STATE_VERSION,
             ammunition: shot.ammunition,
             owner: shot.owner,
-            team_owner: Some(shot.team_owner),
+            team_owner: (!ownerless).then_some(shot.team_owner),
             source_machine: None,
             left_owner: false,
             splashed: false,
@@ -1001,10 +1051,10 @@ impl Projectile {
             velocity: shot.velocity,
             age: 0,
             damage: config.damage(shot.ammunition),
-            blast_power: config.blast(shot.ammunition),
+            blast_power: blast,
             fire_radius: config.fire_radius(shot.ammunition),
             configured_damage: Some(config.damage(shot.ammunition)),
-            configured_blast: Some(config.blast(shot.ammunition)),
+            configured_blast: Some(blast),
             configured_fire_radius: Some(config.fire_radius(shot.ammunition)),
             hit_count: 0,
             hit_entities: Vec::new(),
@@ -1052,7 +1102,8 @@ impl Projectile {
             _ => self.ammunition.blast_power(),
         };
         self.version == STATE_VERSION
-            && self.owner != [0; 16]
+            && (self.owner != [0; 16]
+                || (self.team_owner.is_none() && self.source_machine.is_none()))
             && self.team_owner.is_none_or(|owner| owner != [0; 16])
             && self.source_machine.is_none_or(|source| source != [0; 16])
             && self.position.iter().all(|v| v.is_finite())
@@ -1214,8 +1265,23 @@ impl Projectile {
         let base = (speed * f64::from(self.damage))
             .ceil()
             .clamp(0.0, f64::from(i32::MAX)) as i32;
+        if self.owner == [0; 16] {
+            return base as f32;
+        }
         let bonus = rand::random_range(0..base / 2 + 2);
         base.saturating_add(bonus) as f32
+    }
+
+    pub fn allows_pickup(&self) -> bool {
+        self.ammunition == Ammunition::BallistaBolt && self.owner != [0; 16]
+    }
+
+    pub fn entity_hit_limit(&self) -> u8 {
+        if self.ammunition == Ammunition::BallistaBolt {
+            if self.owner == [0; 16] { 1 } else { 2 }
+        } else {
+            64
+        }
     }
 
     pub fn damage_for_next_hit(&mut self) -> f32 {
