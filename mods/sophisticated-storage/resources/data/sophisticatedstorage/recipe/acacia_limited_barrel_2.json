@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PPP",
+    "SLS",
+    "PPP"
+  ],
+  "key": {
+    "L": "minecraft:lever",
+    "P": "minecraft:acacia_planks",
+    "S": "minecraft:acacia_slab"
+  },
+  "result": {
+    "id": "sophisticatedstorage:limited_barrel_2",
+    "count": 1
+  }
+}

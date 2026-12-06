@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CCC",
+    "CSC",
+    "CCC"
+  ],
+  "key": {
+    "C": "#c:ingots/copper",
+    "S": "sophisticatedstorage:limited_barrel_4"
+  },
+  "result": {
+    "id": "sophisticatedstorage:limited_copper_barrel_4",
+    "count": 1
+  }
+}
