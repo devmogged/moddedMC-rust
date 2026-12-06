@@ -378,6 +378,7 @@ impl Mod for Create {
         addon_mounted_energy::publish(registry)?;
         trains::schedule_conditions::publish(registry)?;
         trains::track_service::publish(registry)?;
+        metal_ladder::publish(registry)?;
         addon_contraption::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
@@ -1543,7 +1544,7 @@ fn states() -> Option<&'static StateIds> {
 
 /// Each block's `getStateForPlacement`.
 fn placed_state(args: Placement<'_>) -> Option<u32> {
-    if let Some(state) = metal_ladder::assisted_state(&args) {
+    if let Some(state) = metal_ladder::assisted_state(args.position) {
         return Some(state);
     }
     if usize::from(args.face) >= FACES.len() {

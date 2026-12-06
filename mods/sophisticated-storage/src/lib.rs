@@ -6,6 +6,7 @@ mod controller;
 mod double_chests;
 mod filter_menu;
 mod filters;
+mod hopper_menu;
 mod hopper_upgrades;
 mod inventory;
 mod limited;
