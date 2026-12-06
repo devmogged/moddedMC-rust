@@ -27,6 +27,7 @@ use crate::{lock, native, saved_data::Transaction, stacks};
 pub mod managed;
 pub mod openers;
 pub mod presentation;
+pub use presentation::TEXT_TABLE as NATIVE_SCREEN_TEXT;
 
 #[derive(Clone, Copy)]
 struct Kind {

@@ -42,6 +42,11 @@ pub static TABLE: abi::NativeScreenV1 = abi::NativeScreenV1 {
     context,
 };
 
+pub static TEXT_TABLE: abi::NativeScreenTextV1 = abi::NativeScreenTextV1 {
+    size: size_of::<abi::NativeScreenTextV1>(),
+    attach: attach_text,
+};
+
 unsafe extern "C" fn available(player: abi::PlayerRef) -> bool {
     open_player(player).is_some_and(|player| lock(&CLIENTS).contains(&player.entity_id()))
 }
@@ -76,6 +81,7 @@ pub(super) struct Presentation {
     cursor_controls: u64,
     status: Status,
     last_input: u32,
+    text: Option<(String, abi::NativeScreenTextFn)>,
 }
 
 impl Layout {
@@ -184,6 +190,7 @@ impl Presentation {
             cursor_controls,
             status,
             last_input: 0,
+            text: None,
         })
     }
 
@@ -194,6 +201,9 @@ impl Presentation {
         let mut message = serde_json::json!({
             "menu": sync_id, "token": self.token, "state": self.status,
         });
+        if let Some((initial, _)) = &self.text {
+            message["input"] = serde_json::json!(initial);
+        }
         if let Some(layout) = layout {
             message["layout"] = serde_json::json!(layout);
         }
@@ -321,6 +331,59 @@ unsafe extern "C" fn update(
     })
 }
 
+fn checked_text(bytes: &[u8]) -> Option<&str> {
+    if bytes.len() > 150 {
+        return None;
+    }
+    let text = std::str::from_utf8(bytes).ok()?;
+    (text.encode_utf16().count() <= 50 && !text.chars().any(char::is_control)).then_some(text)
+}
+
+unsafe extern "C" fn attach_text(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    token: u64,
+    initial: abi::Str,
+    submit: abi::NativeScreenTextFn,
+) -> bool {
+    let Some(player) = open_player(player) else {
+        return false;
+    };
+    if initial.len > 150 || (initial.len != 0 && initial.ptr.is_null()) {
+        return false;
+    }
+    // SAFETY: the mod borrows the bounded initial string for this call.
+    let Some(initial) = checked_text(unsafe { initial.bytes() }) else {
+        return false;
+    };
+    with_view(player, kind, inventory, |menu| {
+        let sync_id = menu.sync_id();
+        let Some(presentation) = &mut menu.presentation else {
+            return false;
+        };
+        if presentation.token != token || presentation.text.is_some() {
+            return false;
+        }
+        presentation.text = Some((initial.to_owned(), submit));
+        presentation.send(player, sync_id, None);
+        true
+    })
+}
+
+fn text_input(bytes: &[u8]) -> Option<(u64, u32, &str)> {
+    let [VERSION, 4, token @ ..] = bytes else {
+        return None;
+    };
+    let (token, rest) = token.split_at_checked(8)?;
+    let (sequence, text) = rest.split_at_checked(4)?;
+    Some((
+        u64::from_be_bytes(token.try_into().ok()?),
+        u32::from_be_bytes(sequence.try_into().ok()?),
+        checked_text(text)?,
+    ))
+}
+
 fn input(bytes: &[u8]) -> Option<(u64, u32, u8)> {
     let [VERSION, 2, token @ .., a, b, c, d, slot] = bytes else {
         return None;
@@ -345,6 +408,60 @@ pub fn attach(server: &Server) {
         .register_blocking::<PlayerLeaveEvent, _>(Arc::new(Leave), EventPriority::Normal, None);
 }
 
+async fn dispatch_text(
+    server: &Arc<Server>,
+    player: &Arc<Player>,
+    (token, sequence, text): (u64, u32, &str),
+) {
+    if !player.living_entity.is_alive()
+        || player.is_spectator()
+        || !lock(&CLIENTS).contains(&player.entity_id())
+    {
+        return;
+    }
+    let handler = lock(&player.current_screen_handler).clone();
+    let is_current = || Arc::ptr_eq(&handler, &lock(&player.current_screen_handler));
+    let (submit, context) = {
+        let mut screen = lock(&handler);
+        let Some(menu) = screen.as_any_mut().downcast_mut::<ManagedScreen>() else {
+            return;
+        };
+        if !menu.can_use(player.as_ref()) {
+            return;
+        }
+        let Some(presentation) = &mut menu.presentation else {
+            return;
+        };
+        let Some((_, submit)) = presentation.text else {
+            return;
+        };
+        if token != presentation.token || sequence <= presentation.last_input {
+            return;
+        }
+        presentation.last_input = sequence;
+        (submit, Arc::clone(&menu.context))
+    };
+    if is_current()
+        && !server
+            .plugin_manager
+            .fire(server, InventoryInteractEvent::new(player.clone()))
+            .await
+            .cancelled
+        && is_current()
+    {
+        player.update_last_action_time();
+        let world = player.world();
+        // SAFETY: the callback borrows the current world, context and validated input.
+        unsafe {
+            submit(
+                Arc::as_ptr(&world).cast(),
+                abi::Str::new(&context),
+                abi::Str::new(text.as_bytes()),
+            );
+        };
+    }
+}
+
 struct Payload;
 impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
     fn handle<'a>(
@@ -360,6 +477,10 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
             let bytes = event.data.as_ref();
             if bytes == [VERSION, 0] {
                 lock(&CLIENTS).insert(player.entity_id());
+                return;
+            }
+            if let Some(input) = text_input(bytes) {
+                dispatch_text(server, player, input).await;
                 return;
             }
             let Some((token, sequence, slot)) = input(bytes) else {
@@ -446,6 +567,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn text_input_uses_the_view_token_and_bounds_utf16() {
+        let mut data = vec![VERSION, 4];
+        data.extend_from_slice(&42u64.to_be_bytes());
+        data.extend_from_slice(&3u32.to_be_bytes());
+        data.extend_from_slice(b"Anvil");
+        assert_eq!(text_input(&data), Some((42, 3, "Anvil")));
+        assert_eq!(text_input(&data[..14]), Some((42, 3, "")));
+        data.push(b'\n');
+        assert_eq!(text_input(&data), None);
+        assert_eq!(checked_text("\u{1f7e2}".repeat(26).as_bytes()), None);
+        assert!(checked_text("\u{1f7e2}".repeat(25).as_bytes()).is_some());
+    }
+
+    #[test]
     fn input_has_fixed_length_version_and_no_replay() {
         let mut data = vec![VERSION, 2];
         data.extend_from_slice(&42u64.to_be_bytes());
@@ -467,6 +602,7 @@ mod tests {
                 disabled: 0,
             },
             last_input: 0,
+            text: None,
         };
         assert!(!presentation.claim_input(41, 3, 1));
         assert!(!presentation.claim_input(42, 3, 9));

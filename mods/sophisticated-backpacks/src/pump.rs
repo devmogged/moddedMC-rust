@@ -279,14 +279,20 @@ fn adjacent_transfer(
 fn fluid_trial(
     store: &Store,
     routes: &[u64],
-    fluid: &str,
+    fluid: &Fluid,
     amount: u32,
     input: bool,
 ) -> Option<(Store, u32)> {
     let mut trial = store.clone();
     let mut remaining = amount;
     for id in routes {
-        remaining -= tank::transfer_bag(trial.bags.get_mut(id)?, fluid, remaining, input)?;
+        remaining -= tank::transfer_resource(
+            trial.bags.get_mut(id)?,
+            &fluid.id,
+            &fluid.components,
+            remaining,
+            input,
+        )?;
         if remaining == 0 {
             break;
         }
@@ -307,7 +313,11 @@ fn exchange_external(
     mut transfer: impl FnMut(u32, bool, bool) -> u32,
     mut commit: impl FnMut(&Store) -> bool,
 ) -> bool {
-    let Some((_, local)) = fluid_trial(store, routes, fluid, limit, input) else {
+    let fluid = Fluid {
+        id: fluid.to_owned(),
+        components: Vec::new(),
+    };
+    let Some((_, local)) = fluid_trial(store, routes, &fluid, limit, input) else {
         return false;
     };
     if local == 0 {
@@ -322,7 +332,7 @@ fn exchange_external(
         if moved == 0 {
             return false;
         }
-        if let Some((trial, accepted)) = fluid_trial(store, routes, fluid, moved, true)
+        if let Some((trial, accepted)) = fluid_trial(store, routes, &fluid, moved, true)
             && accepted == moved
             && commit(&trial)
         {
@@ -335,7 +345,7 @@ fn exchange_external(
         }
         return false;
     }
-    let Some((reserved, accepted)) = fluid_trial(store, routes, fluid, quoted, false) else {
+    let Some((reserved, accepted)) = fluid_trial(store, routes, &fluid, quoted, false) else {
         return false;
     };
     if accepted != quoted || !commit(&reserved) {
@@ -346,7 +356,7 @@ fn exchange_external(
         *store = reserved;
         return true;
     }
-    if let Some((partial, accepted)) = fluid_trial(store, routes, fluid, moved, false)
+    if let Some((partial, accepted)) = fluid_trial(store, routes, &fluid, moved, false)
         && accepted == moved
         && commit(&partial)
     {
@@ -359,14 +369,64 @@ fn exchange_external(
     moved > 0
 }
 
+fn commit_provider(
+    world: World<'_>,
+    root: u64,
+    carrier: Option<(Entity<'_>, u8)>,
+    store: &Store,
+    destination: moddedmc_api::multi_entity_cas::Participant<'_>,
+) -> Option<bool> {
+    if let Some((entity, tier)) = carrier {
+        return PlayerPump::new(world, entity, Some((root, tier)))?.commit_cell(
+            store,
+            player_transactions::CellEdit {
+                position: destination.position,
+                state: destination.expected.state,
+                incarnation: destination.expected.incarnation,
+                expected: Some(&destination.expected.nbt),
+                replacement_state: destination.expected.state,
+                replacement: Some(destination.replacement),
+            },
+        );
+    }
+    let placement = store.placed.get(&root)?;
+    let (_, tier) = single_bag(&placement.stack)?;
+    let source =
+        placed_transfer::live_carrier_snapshot(world, store, root, tier, placement.position)?;
+    let [x, y, z] = placement.position;
+    let key = *KEY.get()?;
+    let before = HOST.get()?.transfers.read(world, key)??;
+    let after = store.encode()?;
+    Some(
+        moddedmc_api::multi_entity_cas::require_archive()
+            .ok()?
+            .compare_archive(
+                world,
+                &[
+                    moddedmc_api::multi_entity_cas::Participant {
+                        position: Pos { x, y, z },
+                        expected: &source,
+                        replacement: &source.nbt,
+                    },
+                    destination,
+                ],
+                moddedmc_api::block_output::ArchiveEdit {
+                    key,
+                    expected: Some(&before),
+                    replacement: &after,
+                },
+            ),
+    )
+}
+
 fn external_handlers(
     world: World<'_>,
     store: &mut Store,
-    id: u64,
+    (root, id): (u64, u64),
     members: &[u64],
     pos: [i32; 3],
     pump: &Pump,
-    mut commit: impl FnMut(&Store) -> bool,
+    carrier: Option<(Entity<'_>, u8)>,
 ) -> bool {
     if !pump.handlers {
         return false;
@@ -404,37 +464,117 @@ fn external_handlers(
         let Some(remote) = handlers.tanks(world, target, opposite) else {
             continue;
         };
-        let sources: Vec<(String, u32)> = if pump.input {
-            remote.into_iter().map(|t| (t.fluid, t.amount)).collect()
+        let source = world.entity_snapshot(target);
+        let sources: Vec<(Fluid, u32)> = if pump.input {
+            remote
+                .iter()
+                .flat_map(|tank| {
+                    let inferred = pump.filters.iter().enumerate().filter_map(|(index, id)| {
+                        (id.as_deref() == Some(tank.fluid.as_str()))
+                            .then(|| pump.filter_components.get(index))
+                            .flatten()
+                            .filter(|components| !components.is_empty())
+                    });
+                    std::iter::once(&[][..])
+                        .chain(inferred.map(Vec::as_slice))
+                        .map(|components| {
+                            (
+                                Fluid {
+                                    id: tank.fluid.clone(),
+                                    components: components.to_vec(),
+                                },
+                                tank.amount,
+                            )
+                        })
+                })
+                .collect()
         } else {
             routes
                 .iter()
                 .filter_map(|id| store.bags.get(id))
                 .flat_map(|bag| bag.upgrades.iter().flatten())
                 .filter_map(|raw| tank::Tank::decode(raw))
-                .filter(|t| t.components.is_empty())
-                .filter_map(|t| Some((t.fluid?, t.amount)))
+                .filter_map(|tank| {
+                    Some((
+                        Fluid {
+                            id: tank.fluid?,
+                            components: tank.components,
+                        },
+                        tank.amount,
+                    ))
+                })
                 .collect()
         };
         for (fluid, amount) in sources {
-            if amount == 0 || !pump.matches(&fluid) {
+            if amount == 0 || !pump.matches_resource(&fluid.id, &fluid.components) {
                 continue;
             }
-            if exchange_external(
-                store,
-                &routes,
-                &fluid,
-                max.min(amount),
-                pump.input,
-                |amount, insert, simulate| {
-                    if insert {
-                        handlers.insert(world, target, opposite, &fluid, amount, simulate)
-                    } else {
-                        handlers.extract(world, target, opposite, &fluid, amount, simulate)
-                    }
-                },
-                &mut commit,
-            ) {
+            if let Some(expected) = &source {
+                let limit = if pump.input {
+                    amount
+                } else {
+                    remote
+                        .iter()
+                        .filter(|tank| tank.fluid.is_empty() || tank.fluid == fluid.id)
+                        .map(|tank| tank.capacity.saturating_sub(tank.amount))
+                        .fold(0, u32::saturating_add)
+                        .min(amount)
+                };
+                let Some((trial, accepted)) =
+                    fluid_trial(store, &routes, &fluid, max.min(limit), pump.input)
+                        .filter(|(_, accepted)| *accepted != 0)
+                else {
+                    continue;
+                };
+                let Some(replacement) =
+                    fluid_world::require_provider_plans()
+                        .ok()
+                        .and_then(|plans| {
+                            plans.plan(
+                                world,
+                                (target, opposite, expected),
+                                &fluid,
+                                accepted,
+                                !pump.input,
+                            )
+                        })
+                else {
+                    continue;
+                };
+                if replacement != expected.nbt
+                    && commit_provider(
+                        world,
+                        root,
+                        carrier,
+                        &trial,
+                        moddedmc_api::multi_entity_cas::Participant {
+                            position: target,
+                            expected,
+                            replacement: &replacement,
+                        },
+                    ) == Some(true)
+                {
+                    *store = trial;
+                    return true;
+                }
+            } else if world.block_entity(target).is_none()
+                && fluid.components.is_empty()
+                && exchange_external(
+                    store,
+                    &routes,
+                    &fluid.id,
+                    max.min(amount),
+                    pump.input,
+                    |amount, insert, simulate| {
+                        if insert {
+                            handlers.insert(world, target, opposite, &fluid.id, amount, simulate)
+                        } else {
+                            handlers.extract(world, target, opposite, &fluid.id, amount, simulate)
+                        }
+                    },
+                    |candidate| commit_local(world, root, carrier, candidate),
+                )
+            {
                 return true;
             }
         }
@@ -449,7 +589,7 @@ fn handler_tick(
     members: &[u64],
     pos: [i32; 3],
     now: u64,
-    mut commit: impl FnMut(&Store) -> bool,
+    carrier: Option<(Entity<'_>, u8)>,
 ) -> bool {
     let Some(bag) = store.bags.get(&id) else {
         return false;
@@ -481,11 +621,11 @@ fn handler_tick(
                     && live_endpoint(world, store, other, placement)
             },
         );
-        let mut committed = moved && commit(&candidate);
+        let mut committed = moved && commit_local(world, root, carrier, &candidate);
         if committed {
             *store = candidate;
         } else if !moved {
-            committed = external_handlers(world, store, id, members, pos, &pump, &mut commit);
+            committed = external_handlers(world, store, (root, id), members, pos, &pump, carrier);
         }
         changed |= committed;
         next.insert(
@@ -541,15 +681,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
             continue;
         }
         for upgrade in inception::upgrade_bags(&members) {
-            handler_tick(
-                world,
-                &mut store,
-                (id, upgrade),
-                &members,
-                pos,
-                now,
-                |candidate| placed_commit(world, id, candidate),
-            );
+            handler_tick(world, &mut store, (id, upgrade), &members, pos, now, None);
             advanced_tick(world, &mut store, (id, upgrade), &members, pos, now, None);
         }
     }
@@ -1012,6 +1144,20 @@ fn world_plan(
     None
 }
 
+fn commit_local(
+    world: World<'_>,
+    root: u64,
+    carrier: Option<(Entity<'_>, u8)>,
+    store: &Store,
+) -> bool {
+    if let Some((entity, tier)) = carrier {
+        PlayerPump::new(world, entity, Some((root, tier)))
+            .is_some_and(|pump| pump.commit(store, &pump.snapshot.slots))
+    } else {
+        placed_commit(world, root, store)
+    }
+}
+
 struct PlayerPump<'a> {
     world: World<'a>,
     entity: Entity<'a>,
@@ -1075,12 +1221,8 @@ impl<'a> PlayerPump<'a> {
         false
     }
 
-    fn world(&self, store: &mut Store, routes: &[u64], pos: [i32; 3], pump: &Pump) -> Option<u64> {
-        if !self.entity.may_build() {
-            return None;
-        }
-        let (trial, edit) = world_plan(self.world, store, routes, pos, pump)?;
-        let bytes = trial.encode()?;
+    fn commit_cell(&self, store: &Store, cell: player_transactions::CellEdit<'_>) -> Option<bool> {
+        let bytes = store.encode()?;
         let slots: Vec<_> = self
             .snapshot
             .slots
@@ -1094,34 +1236,46 @@ impl<'a> PlayerPump<'a> {
             .collect();
         // The journal checks the exact loaded cell and player/archive preimages
         // together. A rejected mutation cannot mint or lose a bucket.
-        if !player_transactions::require_archive_cell_transfers()
-            .ok()?
-            .compare(
-                self.world,
-                self.entity,
-                player_transactions::ArchiveEdit {
-                    key: self.key,
-                    expected: Some(&self.before),
-                    replacement: &bytes,
-                    slots: &slots,
-                    selected: Some(self.snapshot.selected),
-                    selected_after: None,
-                    cursor: Some(player_transactions::StackEdit {
-                        expected: &self.snapshot.cursor,
-                        replacement: &self.snapshot.cursor,
-                    }),
-                    item: None,
-                },
-                player_transactions::CellEdit {
-                    position: edit.pos,
-                    state: edit.expected,
-                    incarnation: 0,
-                    expected: None,
-                    replacement_state: edit.replacement,
-                    replacement: None,
-                },
-            )
-        {
+        Some(
+            player_transactions::require_archive_cell_transfers()
+                .ok()?
+                .compare(
+                    self.world,
+                    self.entity,
+                    player_transactions::ArchiveEdit {
+                        key: self.key,
+                        expected: Some(&self.before),
+                        replacement: &bytes,
+                        slots: &slots,
+                        selected: Some(self.snapshot.selected),
+                        selected_after: None,
+                        cursor: Some(player_transactions::StackEdit {
+                            expected: &self.snapshot.cursor,
+                            replacement: &self.snapshot.cursor,
+                        }),
+                        item: None,
+                    },
+                    cell,
+                ),
+        )
+    }
+
+    fn world(&self, store: &mut Store, routes: &[u64], pos: [i32; 3], pump: &Pump) -> Option<u64> {
+        if !self.entity.may_build() {
+            return None;
+        }
+        let (trial, edit) = world_plan(self.world, store, routes, pos, pump)?;
+        if !self.commit_cell(
+            &trial,
+            player_transactions::CellEdit {
+                position: edit.pos,
+                state: edit.expected,
+                incarnation: 0,
+                expected: None,
+                replacement_state: edit.replacement,
+                replacement: None,
+            },
+        )? {
             return None;
         }
         *store = trial;
@@ -1247,25 +1401,12 @@ fn advanced_tick(
                                 && live_endpoint(world, store, other, placement)
                         },
                     );
-                let mut committed = moved
-                    && if let Some((entity, tier)) = carried {
-                        PlayerPump::new(world, entity, Some((root, tier)))
-                            .is_some_and(|p| p.commit(&trial, &p.snapshot.slots))
-                    } else {
-                        placed_commit(world, root, &trial)
-                    };
+                let mut committed = moved && commit_local(world, root, carried, &trial);
                 if committed {
                     *store = trial;
                 } else if permitted && !moved {
                     committed =
-                        external_handlers(world, store, id, members, pos, &pump, |candidate| {
-                            if let Some((entity, tier)) = carried {
-                                PlayerPump::new(world, entity, Some((root, tier)))
-                                    .is_some_and(|p| p.commit(candidate, &p.snapshot.slots))
-                            } else {
-                                placed_commit(world, root, candidate)
-                            }
-                        });
+                        external_handlers(world, store, (root, id), members, pos, &pump, carried);
                 }
                 if committed {
                     changed = true;
@@ -1311,7 +1452,6 @@ pub(super) fn tick(
     }
     let p = entity.as_player()?.position();
     let pos = [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32];
-    let mut expected = before.clone();
     let mut members = inception::held_members(&store, id, &snapshot);
     members.retain(|&member| member == id || no_foreign_carrier(world, None, member));
     let mut moved = false;
@@ -1323,28 +1463,7 @@ pub(super) fn tick(
             &members,
             pos,
             now,
-            |candidate| {
-                if transfers::commit(
-                    world,
-                    entity,
-                    host,
-                    key,
-                    Some(&expected),
-                    candidate,
-                    &snapshot,
-                    &snapshot.slots,
-                    None,
-                    None,
-                ) != Some(true)
-                {
-                    return false;
-                }
-                let Ok(bytes) = serde_json::to_vec(candidate) else {
-                    return false;
-                };
-                expected = bytes;
-                true
-            },
+            Some((entity, tier)),
         );
     }
     for upgrade in inception::upgrade_bags(&members) {

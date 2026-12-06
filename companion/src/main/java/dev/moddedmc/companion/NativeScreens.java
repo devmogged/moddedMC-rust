@@ -59,7 +59,7 @@ final class NativeScreens {
         }
     }
 
-    record Message(int menu, long token, Layout layout, State state) {}
+    record Message(int menu, long token, Layout layout, State state, String input) {}
 
     static Message decode(byte[] bytes) {
         if (bytes.length < 3 || bytes.length > MAX || bytes[0] != VERSION
@@ -67,6 +67,7 @@ final class NativeScreens {
         try {
             var message = GSON.fromJson(new String(bytes, 2, bytes.length - 2, StandardCharsets.UTF_8), Message.class);
             return message == null || message.menu <= 0 || message.menu > 255 || message.token <= 0
+                    || (message.input != null && (message.input.length() > 50 || message.input.chars().anyMatch(Character::isISOControl)))
                     || message.state == null || ((bytes[1] == 1) != (message.layout != null))
                     ? null : message;
         } catch (RuntimeException invalid) {
@@ -105,6 +106,16 @@ final class NativeScreens {
         if (connection == null || !Companion.negotiated()) return;
         byte[] bytes = ByteBuffer.allocate(15).put((byte) VERSION).put((byte) 2)
                 .putLong(token).putInt(sequence).put((byte) slot).array();
+        connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
+    }
+
+    static void submit(long token, int sequence, String text) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null || !Companion.negotiated()) return;
+        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+        if (utf8.length > 150) return;
+        byte[] bytes = ByteBuffer.allocate(14 + utf8.length).put((byte) VERSION).put((byte) 4)
+                .putLong(token).putInt(sequence).put(utf8).array();
         connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
     }
 

@@ -1319,6 +1319,96 @@ enum Destination {
     StoneTake(processing::OutputTarget),
     StoneRefill,
 }
+fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
+    let Ok(ctx) = serde_json::from_slice::<Context>(context) else {
+        return;
+    };
+    let (Some(host), Some(index), Some(&key)) =
+        (HOST.get(), processing::anvil_index(ctx.page), KEY.get())
+    else {
+        return;
+    };
+    if !processing::valid_anvil_name(name) {
+        return;
+    }
+    host.entities
+        .with_entity(world, ctx.owner.entity, |entity| {
+            if !ctx.owner.matches(entity) || !active(ctx) || !authorized_context(world, entity, ctx)
+            {
+                return None;
+            }
+            let snapshot = host.transfers.snapshot(entity)?;
+            let _lock = STORE_LOCK.try_lock().ok()?;
+            let before = host.transfers.read(world, key)??;
+            let mut store = Store::decode(&before)?;
+            if !store.valid_context(ctx) || !active(ctx) {
+                return None;
+            }
+            let raw = store.recipe_upgrade_mut(ctx, index)?;
+            let mut state = processing::Anvil::decode(raw)?;
+            state.slots[0].as_ref()?;
+            if state.name.as_deref() == Some(name) {
+                return None;
+            }
+            state.name = Some(name.to_owned());
+            *raw = state.encode(raw)?;
+            let applied = if let Some(session) = ctx.placed {
+                let (id, tier) = ctx.root();
+                let placement = store.placed.get(&id)?;
+                let cell = placed_transfer::live_carrier_snapshot(
+                    world,
+                    &store,
+                    id,
+                    tier,
+                    placement.position,
+                )?;
+                if !placed_transfer::live_session(world, &store, id, tier, session) {
+                    return None;
+                }
+                let [x, y, z] = placement.position;
+                world.compare_entity_archive(
+                    moddedmc_api::Pos { x, y, z },
+                    &cell,
+                    &cell.nbt,
+                    moddedmc_api::block_output::ArchiveEdit {
+                        key,
+                        expected: Some(&before),
+                        replacement: &store.encode()?,
+                    },
+                )
+            } else {
+                if !unique_carrier(snapshot.slots.iter().cloned(), ctx.root().0, ctx.root().1)
+                    || stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == ctx.root().0)
+                {
+                    return None;
+                }
+                transfers::commit(
+                    world,
+                    entity,
+                    host,
+                    key,
+                    Some(&before),
+                    &store,
+                    &snapshot,
+                    &snapshot.slots,
+                    None,
+                    None,
+                )?
+            };
+            if applied {
+                queue(
+                    world,
+                    ctx.owner,
+                    OpenRequest::From {
+                        context: ctx,
+                        destination: Destination::Page(ctx.page),
+                    },
+                );
+            }
+            Some(())
+        });
+}
+
 fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
         Destination::Page(page) => placed_page_supported(page),
@@ -4443,6 +4533,14 @@ fn open(
                 ..Default::default()
             },
         );
+        if let (Some(screen), Some(anvil)) = (screen, &anvil_state) {
+            moddedmc_api::native_screen::text_input(
+                &player,
+                screen,
+                anvil.name.as_deref().unwrap_or_default(),
+                rename_from_screen,
+            );
+        }
         if let Ok(mut active) = ACTIVE.lock()
             && let Some(view) = active.get_mut(&root_id).filter(|view| view.context == ctx)
         {

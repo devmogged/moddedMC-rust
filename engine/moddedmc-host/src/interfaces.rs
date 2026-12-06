@@ -171,6 +171,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MIXED_ITEM_TRANSFER, 2) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V2).cast()
         }
+        (abi::MIXED_FLUID_TRANSFER, 2) => {
+            ptr::from_ref(&crate::fluid_world::FLUID_PROVIDER_PLANS).cast()
+        }
         (abi::MIXED_FLUID_TRANSFER, 1) => {
             ptr::from_ref(&crate::fluid_world::MIXED_FLUID_TRANSFER).cast()
         }
@@ -302,6 +305,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
 
         (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
         (abi::CLIENT_PRESENTATION, 1) => ptr::from_ref(&crate::client_presentation::TABLE).cast(),
+        (abi::NATIVE_SCREEN_TEXT, 1) => {
+            ptr::from_ref(&crate::inventory_menu::NATIVE_SCREEN_TEXT).cast()
+        }
         (abi::NATIVE_SCREEN, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::TABLE).cast()
         }
@@ -426,8 +432,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&STACK_DATA_CAPACITY).cast()
         }
         (abi::PLAYER_STACK_DATA, 1) => ptr::from_ref(&crate::interaction::PLAYER_STACK_DATA).cast(),
-        (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
-        (abi::PLAYER_FOOD, 3) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
+        (abi::PLAYER_FOOD, 1 | 3) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
         (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
         (abi::PLAYER_FOOD, 5) => ptr::from_ref(&crate::interaction::PLAYER_FOOD_V5).cast(),
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),

@@ -183,3 +183,43 @@ impl Screens {
         }
     }
 }
+
+pub type TextSubmit = fn(crate::content::World<'_>, &[u8], &str);
+
+/// Attach a text field to a current presentation. The submit callback receives
+/// its exact opening context and the validated text for that view.
+pub fn text_input(player: &Player<'_>, view: View, initial: &str, submit: TextSubmit) -> bool {
+    static SUBMIT: std::sync::OnceLock<TextSubmit> = std::sync::OnceLock::new();
+    unsafe extern "C" fn dispatch(world: abi::WorldRef, context: abi::Str, input: abi::Str) {
+        crate::guard("native screen text", (), || {
+            let (Some(world), Some(submit)) =
+                (crate::content::World::borrowed(world), SUBMIT.get())
+            else {
+                return;
+            };
+            // SAFETY: the host lends both strings for this synchronous callback.
+            let (context, input) = unsafe { (context.bytes(), input.str()) };
+            submit(world, context, input);
+        });
+    }
+    // SAFETY: this is the published, complete text-input table.
+    let Ok(api) = (unsafe {
+        crate::require_interface::<abi::NativeScreenTextV1>(abi::NATIVE_SCREEN_TEXT, 1)
+    }) else {
+        return false;
+    };
+    if !std::ptr::fn_addr_eq(*SUBMIT.get_or_init(|| submit), submit) {
+        return false;
+    }
+    // SAFETY: the player and initial value are borrowed, and the trampoline is static.
+    unsafe {
+        (api.attach)(
+            player.raw,
+            view.kind.0,
+            view.inventory,
+            view.token.get(),
+            abi::Str::new(initial.as_bytes()),
+            dispatch,
+        )
+    }
+}

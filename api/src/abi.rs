@@ -5526,6 +5526,26 @@ pub struct MixedFluidTransferV1 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct FluidProviderEdit {
+    pub position: Pos,
+    pub face: u8,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Str,
+    pub fluid: Str,
+    pub components: Str,
+    pub amount: u32,
+    pub insert: bool,
+}
+
+#[repr(C)]
+pub struct MixedFluidTransferV2 {
+    pub base: MixedFluidTransferV1,
+    /// Emit a proposed replacement for the exact loaded provider snapshot.
+    pub plan: unsafe extern "C" fn(WorldRef, *const FluidProviderEdit, Sink) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn player_item_transaction_layout() {
@@ -10008,6 +10028,16 @@ const _: () = {
     assert!(std::mem::offset_of!(TextLocalizationV1, resolve) == 8);
     assert!(size_of::<TextLocalizationV1>() == 16);
 };
+
+pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
+pub type NativeScreenTextFn = unsafe extern "C" fn(WorldRef, Str, Str);
+
+#[repr(C)]
+pub struct NativeScreenTextV1 {
+    pub size: usize,
+    /// Attach one text input to an existing managed presentation token.
+    pub attach: unsafe extern "C" fn(PlayerRef, u64, u64, u64, Str, NativeScreenTextFn) -> bool,
+}
 
 pub const NATIVE_SCREEN: &str = "moddedmc:native_screen";
 

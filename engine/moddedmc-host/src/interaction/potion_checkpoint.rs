@@ -70,8 +70,8 @@ pub unsafe extern "C" fn describe(stack: Str, ticks: *mut u32, out: abi::Sink) -
     // SAFETY: the writable duration and synchronous sink are borrowed for this call.
     unsafe {
         ticks.write(duration);
-        (out.put)(out.ctx, 0, Str::new(&remainder));
-    }
+        (out.put)(out.ctx, 0, Str::new(&remainder))
+    };
     true
 }
 
@@ -216,7 +216,11 @@ fn commit_native_use(
     let world = content::shared(world)?;
     let mut record = prepare(&world, base, stack)?;
     if creative {
-        let splash = load_entity_from_nbt(&record, Default::default(), &world)?;
+        let splash = load_entity_from_nbt(
+            &record,
+            pumpkin_util::math::vector3::Vector3::default(),
+            &world,
+        )?;
         return world.spawn_entity(splash).then_some(());
     }
     record.put_bool(DURABLE_ENTITY_MARKER, true);

@@ -301,9 +301,9 @@ Placed Inception children now use their parent cell and exact child slot for adm
 
 1. Recovery checks live and saved world inventories, item entities and Ender chests before rekeying the archive. Verify conflict rejection and lost-carrier reissue across dimensions, after restart and during forced crash. Opaque foreign storage providers still need a custody contract.
 2. Exercise contact pickup and the open carried and placed magnet paths on the integrated server. Java NeoForge persistent prevention markers, simultaneous linked views and oversized fractional orb cases still need parity.
-3. Verify the exact anvil inputs, cursor and both shift-click routes, blocked destination, creative levels and crash replay. Native text entry and split delivery across two partially available destinations remain open.
+3. Verify the exact anvil inputs, cursor and both shift-click routes, blocked destination, creative levels and crash replay. The companion anvil now submits native text against the active view. Split delivery across two partially available destinations remains open.
 4. Exercise carried item, fluid and energy through an actual external consumer, including linked and Inception order and stale carriers. Active-menu capability access, general item containers and component-aware ghost filters remain open.
-5. Journal both owners in external deposit, restock, fluid and energy exchanges where the other provider has no native checkpoint. Exercise native container operations with competing players and a restart.
+5. Carried and placed pumps now journal their archive and an opted-in external fluid provider cell together, guarding the carried inventory or placed carrier. Providers with block inventory but no exact fluid plan cannot participate in that path. Legacy world-cell fluid exchanges, non-checkpointed deposit/restock and remaining provider verification are open.
 6. Verify refill and block pick across inventory, cursor, offhand and nested bags. Test the group primary and conflicting carrier cases.
 7. Exercise food and alchemy effects, hostile splash, ominous bottles, milk, curing and overflow. Several world-changing or overflow effects still rely on live settlement.
 8. Complete exact manual tool interaction predicates and configurable Java tool mappings. Verify mining and entity interaction with tools in nested storage.

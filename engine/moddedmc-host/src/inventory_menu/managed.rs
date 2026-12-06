@@ -820,6 +820,10 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "exercise both native menu kinds in one fixture"
+    )]
     fn cursor_lookup_requires_the_exact_legacy_or_managed_view() {
         use super::super::{INVENTORIES, LiveInventory, cursor_for_view, legacy_inventory};
         use super::{ManagedScreen, Rule, VIEWS, accept_cursor_clicks, view};
