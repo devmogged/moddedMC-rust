@@ -30,6 +30,9 @@ pub struct Ghost(&'static abi::InventoryMenuV1Ghost);
 pub struct Openers(&'static abi::InventoryMenuV1Openers);
 
 #[derive(Clone, Copy)]
+pub struct ComponentTitles(&'static abi::InventoryMenuV1ComponentTitle);
+
+#[derive(Clone, Copy)]
 pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
 /// The cursor stack of a player's open menu view, for controls that take a held item.
@@ -306,6 +309,13 @@ pub fn require_openers() -> Result<Openers, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: the size-checked table includes the opener tracking suffix.
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Openers)
+}
+
+/// Require native component titles for validated stock menus.
+pub fn require_component_titles() -> Result<ComponentTitles, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: the table size includes the published component title suffix.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(ComponentTitles)
 }
 
 pub fn require_managed() -> Result<Managed, InterfaceUnavailable> {
@@ -1175,6 +1185,48 @@ impl Openers {
                         dispatch_validity,
                         anchor.0,
                         anchor.1,
+                    )
+                }
+            },
+        )
+    }
+}
+
+impl ComponentTitles {
+    /// Open with bounded text component NBT, plus a plain-text fallback.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: (&str, &[u8]),
+        slots: ValiditySlots<'_>,
+        anchor: Option<(crate::Pos, u64)>,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        let (pos, incarnation) = anchor.unwrap_or((crate::Pos { x: 0, y: 0, z: 0 }, 0));
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title.0,
+            slots.access,
+            load,
+            |request| {
+                // SAFETY: the host borrows the request, context and component for this call.
+                unsafe {
+                    (self.0.open_component_title)(
+                        request,
+                        slots.world.raw(),
+                        abi::Str::new(slots.context),
+                        dispatch_validity,
+                        pos,
+                        incarnation,
+                        abi::Str::new(title.1),
                     )
                 }
             },

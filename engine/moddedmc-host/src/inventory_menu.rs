@@ -79,7 +79,8 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1Openers>(),
+                                                size: size_of::<abi::InventoryMenuV1ComponentTitle>(
+                                                ),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,
@@ -115,11 +116,15 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
     open_ghost,
 };
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Openers = abi::InventoryMenuV1Openers {
-    base: GHOST_MENU,
-    open_tracked,
-    opener_count: openers::count,
-};
+pub static INVENTORY_MENU: abi::InventoryMenuV1ComponentTitle =
+    abi::InventoryMenuV1ComponentTitle {
+        base: abi::InventoryMenuV1Openers {
+            base: GHOST_MENU,
+            open_tracked,
+            opener_count: openers::count,
+        },
+        open_component_title,
+    };
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
     player
@@ -233,7 +238,7 @@ const fn decode_access(access: u8) -> Option<SlotAccess> {
 unsafe extern "C" fn open(request: *const abi::InventoryMenuOpen) -> bool {
     // SAFETY: the caller borrows the request for the duration of this call.
     unsafe { request.as_ref() }
-        .is_some_and(|request| open_menu(request, None, &[], None, None, None))
+        .is_some_and(|request| open_menu(request, None, &[], None, None, None, None))
 }
 
 unsafe extern "C" fn open_with_actions(
@@ -253,7 +258,7 @@ unsafe extern "C" fn open_with_actions(
     };
     // SAFETY: the caller borrows the request for the duration of this call.
     unsafe { request.as_ref() }
-        .is_some_and(|request| open_menu(request, Some(world), controls, None, None, None))
+        .is_some_and(|request| open_menu(request, Some(world), controls, None, None, None, None))
 }
 
 unsafe extern "C" fn open_validated(
@@ -262,7 +267,7 @@ unsafe extern "C" fn open_validated(
     context: Str,
     callback: abi::InventoryMenuValidityCallback,
 ) -> bool {
-    open_with_validation(request, world, context, callback, None)
+    open_with_validation(request, world, context, callback, None, None)
 }
 
 unsafe extern "C" fn open_tracked(
@@ -273,7 +278,37 @@ unsafe extern "C" fn open_tracked(
     pos: abi::Pos,
     incarnation: u64,
 ) -> bool {
-    open_with_validation(request, world, context, callback, Some((pos, incarnation)))
+    open_with_validation(
+        request,
+        world,
+        context,
+        callback,
+        Some((pos, incarnation)),
+        None,
+    )
+}
+
+unsafe extern "C" fn open_component_title(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    context: Str,
+    callback: abi::InventoryMenuValidityCallback,
+    pos: abi::Pos,
+    incarnation: u64,
+    title: Str,
+) -> bool {
+    if title.len > abi::MAX_MENU_VALIDITY_CONTEXT || (title.len > 0 && title.ptr.is_null()) {
+        return false;
+    }
+    let title = if title.len == 0 {
+        None
+    } else {
+        // SAFETY: bounded NBT bytes are borrowed until this call returns.
+        crate::content::read_nbt(unsafe { title.bytes() })
+            .and_then(|nbt| nbt.get("title").map(TextComponent::from_nbt))
+    };
+    let anchor = (incarnation != 0).then_some((pos, incarnation));
+    open_with_validation(request, world, context, callback, anchor, title)
 }
 
 fn open_with_validation(
@@ -282,6 +317,7 @@ fn open_with_validation(
     context: Str,
     callback: abi::InventoryMenuValidityCallback,
     anchor: Option<(abi::Pos, u64)>,
+    title: Option<TextComponent>,
 ) -> bool {
     if world.is_null() || context.len > abi::MAX_MENU_VALIDITY_CONTEXT || IN_CALLBACK.get() {
         return false;
@@ -299,6 +335,7 @@ fn open_with_validation(
         Some((context, callback)),
         None,
         anchor,
+        title,
     )
 }
 
@@ -336,6 +373,7 @@ unsafe extern "C" fn open_ghost(
             callback,
         }),
         None,
+        None,
     )
 }
 
@@ -347,6 +385,7 @@ fn open_menu(
     validation: Option<(Vec<u8>, abi::InventoryMenuValidityCallback)>,
     ghost: Option<GhostOptions>,
     anchor: Option<(abi::Pos, u64)>,
+    title: Option<TextComponent>,
 ) -> bool {
     if IN_CALLBACK.get() {
         return false;
@@ -484,8 +523,10 @@ fn open_menu(
             return false;
         }
     }
-    // SAFETY: the title bytes are borrowed from the caller through this call.
-    let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
+    let title = title.unwrap_or_else(|| {
+        // SAFETY: the fallback title bytes are borrowed through this call.
+        TextComponent::text(unsafe { request.title.str() }.to_owned())
+    });
     carry_cursor(player);
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true

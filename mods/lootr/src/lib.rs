@@ -48,6 +48,7 @@ struct Interfaces {
     physics: moddedmc_api::block_physics::BlockPhysics,
     interaction: Interaction,
     menus: Validated,
+    component_titles: inventory_menu::ComponentTitles,
     openers: Openers,
     admin_menus: inventory_menu::Managed,
     entities: entities::Entities,
@@ -158,6 +159,7 @@ impl Mod for Lootr {
             physics,
             interaction,
             menus: inventory_menu::require_validity()?,
+            component_titles: inventory_menu::require_component_titles()?,
             openers: inventory_menu::require_openers()?,
             admin_menus: inventory_menu::require_managed()?,
             entities,
@@ -1065,7 +1067,7 @@ struct ChestData {
     table: Option<String>,
     #[serde(rename = "LootTableSeed", default)]
     seed: i64,
-    #[serde(rename = "CustomName", default)]
+    #[serde(rename = "CustomName", alias = "custom_name", default)]
     name: Option<fastnbt::Value>,
     #[serde(rename = "lock", default)]
     lock: Option<fastnbt::Value>,
@@ -1124,6 +1126,19 @@ impl ChestData {
         // Avoid reserving a claim which cannot be shown due to its title.
         text.filter(|text| !text.is_empty() && text.len() <= 256)
             .map_or_else(|| default.into(), |text| text.clone())
+    }
+
+    fn title_component(&self) -> Vec<u8> {
+        self.name
+            .as_ref()
+            .filter(|name| match name {
+                fastnbt::Value::String(text) => !text.is_empty(),
+                fastnbt::Value::Compound(_) | fastnbt::Value::List(_) => true,
+                _ => false,
+            })
+            .and_then(|name| fastnbt::to_bytes(&HashMap::from([("title", name)])).ok())
+            .filter(|bytes| bytes.len() <= moddedmc_api::abi::MAX_MENU_VALIDITY_CONTEXT)
+            .unwrap_or_default()
     }
 
     fn reference_slots(&self) -> Option<Vec<Option<Vec<u8>>>> {
@@ -1615,7 +1630,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         if !chest.unlocks(runtime.api.loot, entity) {
             return BlockUseResult::Success;
         }
-        let title = chest.title(kind);
+        let title = (chest.title(kind), chest.title_component());
         let tracked = kind.trapped() || (policy.custom_trapped && chest.reference == 1);
         let Some(index) = shards::shard_for(&chest.id) else {
             return failed("invalid shard prefix");
@@ -1811,22 +1826,15 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let record = shard.archive.get(id, owner)?;
         site_matches(world, record).then(|| record.slots())
     };
-    let opened = if tracked {
-        runtime.api.openers.open(
-            &player,
-            runtime.menu,
-            inventory,
-            &title,
-            slots,
-            (pos, incarnation),
-            load,
-        )
-    } else {
-        runtime
-            .api
-            .menus
-            .open(&player, runtime.menu, inventory, &title, slots, load)
-    };
+    let opened = runtime.api.component_titles.open(
+        &player,
+        runtime.menu,
+        inventory,
+        (&title.0, &title.1),
+        slots,
+        tracked.then_some((pos, incarnation)),
+        load,
+    );
     if opened {
         if kind.shulker() {
             runtime.api.mobs.award_stat(
@@ -2175,6 +2183,23 @@ mod tests {
         assert_eq!(data.title(variants::VARIANTS[2]), "Barrel");
         data.name = Some(Value::String("é".repeat(128)));
         assert_eq!(data.title(variants::VARIANTS[2]).len(), 256);
+    }
+
+    #[test]
+    fn native_title_preserves_translation_and_style() {
+        use fastnbt::Value;
+        let name = Value::Compound(HashMap::from([
+            ("translate".into(), Value::String("container.chest".into())),
+            ("color".into(), Value::String("gold".into())),
+        ]));
+        let mut data = ChestData {
+            name: Some(name.clone()),
+            ..ChestData::default()
+        };
+        let title: HashMap<String, Value> = fastnbt::from_bytes(&data.title_component()).unwrap();
+        assert_eq!(title.get("title"), Some(&name));
+        data.name = Some(Value::String("x".repeat(4096)));
+        assert!(data.title_component().is_empty());
     }
 
     #[test]

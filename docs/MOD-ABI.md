@@ -1984,6 +1984,13 @@ Replacing the entity starts at zero. The host queues neighbor updates for the
 anchor and the block beneath when the viewer count changes. The SDK exposes
 `inventory_menu::require_openers`, `Openers::open` and `Openers::count`.
 
+The component title extension appends `open_component_title` at byte 200
+(208 bytes total). Use `inventory_menu::require_component_titles()` to open
+a validated stock menu with an optional 4096-byte named-root NBT compound
+containing a `title` text component. Empty or undecodable NBT uses the
+plain request title. A nonzero anchor incarnation enables opener tracking
+through the same entity fence as `open_tracked`.
+
 The ghost editor extension appends `open_ghost` at byte 176 (184 bytes total).
 Call `inventory_menu::require_ghost()` during startup and bind a validity and
 click callback with `Ghost::bind`. Open using a registered legacy menu kind,

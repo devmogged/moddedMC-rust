@@ -792,8 +792,8 @@ table prefixes.
    and the self-support setting. Verify per-viewer
    tracking and invisibility after successful claims.
 6. **Locks and names.** Extend native lock checks to the remaining item
-   subpredicates and support styled or translated menu titles. Deferred
-   conversion preserves existing locks on chests, barrels and shulkers.
+   subpredicates. Deferred conversion preserves locks on chests, barrels and
+   shulkers, and menus accept native styled or translated custom titles.
 7. **Break options.** Cover fake-player break overrides.
 8. **Team screens and saving.** Run the simultaneous team-viewer scenario.
    Port release save modes and section-local storage. Verify the frozen v1
