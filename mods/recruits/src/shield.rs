@@ -153,7 +153,7 @@ fn wear_offhand(state: &mut Recruit, damage: impl FnOnce(&[u8], i32) -> Option<V
     true
 }
 
-fn persist(mob: Entity<'_>, state: &Recruit, shield: Option<Vec<u8>>) -> bool {
+fn persist(world: World<'_>, mob: Entity<'_>, state: &Recruit, shield: Option<Vec<u8>>) -> bool {
     if state.equipment[1] != shield {
         let mut updated = state.clone();
         updated.equipment[1].clone_from(&shield);
@@ -165,6 +165,11 @@ fn persist(mob: Entity<'_>, state: &Recruit, shield: Option<Vec<u8>>) -> bool {
             .is_some_and(|mobs| mobs.set_state(mob, &updated.encode()))
         {
             return false;
+        }
+        if shield.is_none()
+            && let Some(stack) = updated.equipment[1].as_deref()
+        {
+            crate::units::play_equipment_sound(world, mob, stack);
         }
     }
     shields().entry(mob.id()).or_default().saved = shield;
@@ -294,7 +299,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
         let native = equipment
             .living_held_stack(mob, false)
             .filter(|stack| is_shield(stack));
-        if native.as_deref() != saved && !persist(mob, state, native.clone()) {
+        if native.as_deref() != saved && !persist(world, mob, state, native.clone()) {
             return;
         }
         shield.saved = native;
@@ -435,7 +440,7 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
             if updated.equipment[1].is_none() {
                 crate::units::play_recruit_sound(world, mob, "minecraft:item.shield.break", 0.8);
             }
-            let _ = persist(mob, &state, updated.equipment[1].take());
+            let _ = persist(world, mob, &state, updated.equipment[1].take());
         }
     }
     true

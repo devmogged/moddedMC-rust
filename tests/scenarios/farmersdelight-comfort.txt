@@ -1,0 +1,36 @@
+# Deprecated Comfort remains available to saved worlds and command users in 1.3.4.
+mods target\mods\farmersdelight.mmc
+start
+expect loaded farmersdelight 1\.3\.4
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5
+wait 2
+cmd fill 1024 299 1024 1029 299 1029 minecraft:stone
+cmd damage tester 6 minecraft:generic
+await-cmd 5 tester has the following entity data: 14f$ && data get entity tester Health
+cmd item replace entity tester hotbar.0 with minecraft:paper[minecraft:consumable={consume_seconds:0.1f,animation:"eat",has_consume_particles:0b,on_consume_effects:[{type:"apply_effects",probability:1.0f,effects:[{id:"farmersdelight:comfort",duration:2400,amplifier:3,ambient:0b,show_particles:0b,show_icon:0b}]}]}]
+bot hotbar 0
+bot use-item main
+await-cmd 5 farmersdelight:comfort && data get entity tester active_effects
+wait 5
+await-cmd 5 tester has the following entity data: 14f$ && data get entity tester Health
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 15 tester has the following entity data: 0f$ && data get entity tester foodSaturationLevel
+cmd effect clear tester minecraft:hunger
+await-cmd 18 tester has the following entity data: 15f$ && data get entity tester Health
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 farmersdelight:comfort && data get entity tester active_effects
+await-cmd 8 tester has the following entity data: 1[6-9]f$ && data get entity tester Health
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

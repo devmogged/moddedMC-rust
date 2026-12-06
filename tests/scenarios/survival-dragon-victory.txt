@@ -1,0 +1,52 @@
+# Finish the naturally spawned dragon with a player-attributed hit and exercise both restarts.
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_end run forceload add 0 0
+await-cmd 50 ^Test passed$ && execute in minecraft:the_end if loaded 0 85 0
+cmd execute in minecraft:the_end run setblock 0 85 0 minecraft:end_stone
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd execute in minecraft:the_end run tp survivor 100.5 49 0.5
+await 30 \[bot\] teleported to .*100\.5.*49\.0.*0\.5
+await-cmd 90 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
+cmd execute in minecraft:the_end run kill @e[type=minecraft:end_crystal]
+await-cmd 30 ^Test passed$ && execute in minecraft:the_end unless entity @e[type=minecraft:end_crystal]
+cmd execute in minecraft:the_end run tag @e[type=minecraft:ender_dragon,limit=1] add combat_fixture
+cmd execute in minecraft:the_end run tp @e[type=minecraft:ender_dragon,tag=combat_fixture,limit=1] 0.5 94 0.5
+cmd execute in minecraft:the_end run data merge entity @e[type=minecraft:ender_dragon,tag=combat_fixture,limit=1] {Health:8.0f,DragonPhase:0}
+cmd execute in minecraft:the_end run damage @e[type=minecraft:ender_dragon,tag=combat_fixture,limit=1] 40 minecraft:player_attack by survivor
+await-cmd 20 entity data: [1-9][0-9]*$ && execute in minecraft:the_end run data get entity @e[type=minecraft:ender_dragon,tag=combat_fixture,limit=1] DragonDeathTime
+cmd tick freeze
+await 10 The game is frozen
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+await-cmd 90 ^Test passed$ && execute in minecraft:the_end if block 2 85 0 minecraft:end_portal
+await-cmd 15 ^Test passed$ && execute in minecraft:the_end if block 0 89 0 minecraft:dragon_egg
+await-cmd 20 ^Test passed\. Count: [1-9][0-9]*$ && execute in minecraft:the_end if entity @e[type=minecraft:experience_orb]
+await-cmd 10 ^Test passed$ && execute in minecraft:the_end unless entity @e[type=minecraft:ender_dragon]
+cmd execute in minecraft:the_end run tp survivor 2.5 85.1 0.5
+await-cmd 25 ^Test passed\. Count: 1$ && execute in minecraft:overworld if entity @a[name=survivor,distance=0..]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+cmd execute in minecraft:the_end run tp survivor 5.5 90 0.5
+await-cmd 45 ^Test passed$ && execute in minecraft:the_end if block 2 85 0 minecraft:end_portal
+await-cmd 15 ^Test passed$ && execute in minecraft:the_end if block 0 89 0 minecraft:dragon_egg
+await-cmd 15 ^Test passed$ && execute in minecraft:the_end unless entity @e[type=minecraft:ender_dragon]
+cmd execute in minecraft:the_end run summon minecraft:ender_dragon 5.5 95 0.5 {Tags:["command_kill_fixture"],DragonPhase:10}
+await-cmd 15 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon,tag=command_kill_fixture]
+cmd execute in minecraft:the_end run kill @e[type=minecraft:ender_dragon,tag=command_kill_fixture]
+await-cmd 15 ^Test passed$ && execute in minecraft:the_end unless entity @e[type=minecraft:ender_dragon,tag=command_kill_fixture]
+bot quit
+stop

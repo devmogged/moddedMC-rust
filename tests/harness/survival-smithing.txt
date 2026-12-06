@@ -1,0 +1,26 @@
+# Upgrade a worn enchanted tool through the smithing menu.
+seed 12345
+area 0 150 0 6 155 6
+start
+cmd fill 0 150 0 6 150 6 minecraft:stone
+cmd setblock 2 151 3 minecraft:smithing_table
+bot join survivor
+cmd tp survivor 2.5 151 1.5 0 0
+bot survivor await-teleport
+cmd item replace entity survivor hotbar.0 with minecraft:netherite_upgrade_smithing_template
+cmd item replace entity survivor hotbar.1 with minecraft:diamond_pickaxe[minecraft:damage=50,minecraft:enchantments={"minecraft:efficiency":2}]
+cmd item replace entity survivor hotbar.2 with minecraft:netherite_ingot
+bot survivor use 2 151 3 north
+bot survivor expect slot 31 minecraft:netherite_upgrade_smithing_template 1
+bot survivor inventory-click 31 shift-left
+bot survivor inventory-click 32 shift-left
+bot survivor inventory-click 33 shift-left
+bot survivor expect slot 3 minecraft:netherite_pickaxe 1
+bot survivor inventory-click 3 shift-left
+bot survivor expect slot 3 minecraft:air 0
+bot survivor inventory-close
+probe data get entity survivor Inventory[{id:"minecraft:netherite_pickaxe"}].components."minecraft:damage"
+expect entity data: 50$
+probe data get entity survivor Inventory[{id:"minecraft:netherite_pickaxe"}].components."minecraft:enchantments"."minecraft:efficiency"
+expect entity data: 2$
+stop

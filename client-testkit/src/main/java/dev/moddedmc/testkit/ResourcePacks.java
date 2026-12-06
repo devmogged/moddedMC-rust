@@ -31,7 +31,9 @@ public final class ResourcePacks {
         }
         Collections.sort(active);
         boolean matched = expected == null ? !active.isEmpty() : active.contains(expected.toString());
+        // The loading overlay still blocks gameplay input after the reload callback.
+        boolean inputReady = mc.gui.overlay() == null;
         return Wire.object("loaded", complete && matched, "pack_ids", active,
-            "reload_completed", complete, "satisfied", complete && (matched || (!required && expected == null)));
+            "reload_completed", complete, "satisfied", complete && inputReady && (matched || (!required && expected == null)));
     }
 }

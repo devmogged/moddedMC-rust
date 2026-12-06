@@ -1,11 +1,13 @@
 //! Vanilla-derived families from MoreStoneVariantsModule (Quark 4.1-489).
 //! Zeta's variants copy the brick's properties and inherit vanilla shape behavior.
 
+use std::{fs, io::ErrorKind};
+
 use moddedmc_api::{
     RegistrationError, Registry, block_fire,
     block_physics::BlockPhysics,
     content::{Block, Content, State},
-    items,
+    items, villager_trades,
 };
 
 use crate::{BlockSpec, IDENTITY, configure_block, place_block, register_pillar, register_solid};
@@ -834,6 +836,58 @@ pub(crate) fn register(
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register(registry, "quark:thatch", 0.65)?;
     register_solid(content, physics, registry, &STURDY_STONE)?;
+    register_mason_trades(registry)
+}
+
+fn register_mason_trades(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let enabled = match fs::read_to_string(moddedmc_api::data_dir().join("new-stone-types.json")) {
+        Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|value| {
+                value
+                    .as_object()?
+                    .get("addNewStonesToMasonTrades")
+                    .map_or(Some(true), serde_json::Value::as_bool)
+            })
+            .unwrap_or_else(|| {
+                moddedmc_api::error("quark: invalid new-stone-types.json");
+                true
+            }),
+        Err(error) if error.kind() == ErrorKind::NotFound => true,
+        Err(error) => {
+            moddedmc_api::error(&format!("quark: cannot read new-stone-types.json: {error}"));
+            true
+        }
+    };
+    if !enabled {
+        return Ok(());
+    }
+
+    const EMERALD: &str = "minecraft:emerald";
+    let trades = villager_trades::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (raw, polished, _) in &NATIVE_EXPANSIONS {
+        let raw = format!("quark:{}", raw.path);
+        let polished = format!("quark:{}", polished.path);
+        for (cost, cost_count, result, result_count, xp) in [
+            (EMERALD, 1, raw.as_str(), 4, 10),
+            (polished.as_str(), 16, EMERALD, 1, 20),
+        ] {
+            trades.register(
+                registry,
+                &villager_trades::Trade {
+                    profession: "mason",
+                    level: 3,
+                    cost,
+                    cost_count,
+                    result,
+                    result_count,
+                    max_uses: 16,
+                    xp,
+                    price_multiplier: 0.05,
+                },
+            )?;
+        }
+    }
     Ok(())
 }
 

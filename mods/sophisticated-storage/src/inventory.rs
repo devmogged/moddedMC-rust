@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, ops::Range};
 
 use fastnbt::Value;
 
@@ -26,6 +26,7 @@ impl Inventory {
                 return None;
             };
             let slot = slots.get_mut(usize::from(slot.cast_unsigned()))?;
+            normalize(&mut stack);
             if slot.replace(stack).is_some() {
                 return None;
             }
@@ -34,7 +35,12 @@ impl Inventory {
     }
 
     pub(crate) fn stacks(&self) -> Option<Vec<Option<Vec<u8>>>> {
+        self.page_stacks(0..self.slots.len())
+    }
+
+    pub(crate) fn page_stacks(&self, range: Range<usize>) -> Option<Vec<Option<Vec<u8>>>> {
         self.slots
+            .get(range)?
             .iter()
             .map(|slot| match slot {
                 Some(stack) => fastnbt::to_bytes(stack).ok().map(Some),
@@ -43,35 +49,63 @@ impl Inventory {
             .collect()
     }
 
-    pub(crate) fn matches<'a>(
+    pub(crate) fn matches_page<'a>(
         &self,
+        range: Range<usize>,
         before: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
     ) -> bool {
-        before.len() == self.slots.len()
-            && self
-                .slots
-                .iter()
-                .zip(before)
-                .all(|(saved, before)| match (saved, before) {
-                    (None, None) => true,
-                    (Some(saved), Some(before)) => fastnbt::from_bytes::<Compound>(before)
-                        .as_ref()
-                        .is_ok_and(|before| before == saved),
-                    _ => false,
-                })
+        self.slots.get(range).is_some_and(|slots| {
+            before.len() == slots.len()
+                && slots
+                    .iter()
+                    .zip(before)
+                    .all(|(saved, before)| match (saved, before) {
+                        (None, None) => true,
+                        (Some(saved), Some(before)) => decode_stack(before)
+                            .as_ref()
+                            .is_some_and(|before| before == saved),
+                        _ => false,
+                    })
+        })
     }
 
-    pub(crate) fn replace<'a>(
+    pub(crate) fn replace_page<'a>(
         &mut self,
-        slots: impl Iterator<Item = Option<&'a [u8]>>,
-    ) -> Option<Vec<u8>> {
-        self.slots = slots
-            .map(|stack| match stack {
-                Some(stack) => fastnbt::from_bytes(stack).ok().map(Some),
-                None => Some(None),
-            })
-            .collect::<Option<_>>()?;
+        range: Range<usize>,
+        slots: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
+    ) -> Option<()> {
+        let page = self.slots.get_mut(range)?;
+        if slots.len() != page.len() {
+            return None;
+        }
+        for (slot, stack) in page.iter_mut().zip(slots) {
+            *slot = match stack {
+                Some(stack) => Some(decode_stack(stack)?),
+                None => None,
+            };
+        }
+        Some(())
+    }
+
+    pub(crate) fn append(&mut self, other: Self) {
+        self.slots.extend(other.slots);
+    }
+
+    pub(crate) fn grow(&mut self, capacity: usize) {
+        self.slots.resize_with(capacity, || None);
+    }
+
+    pub(crate) fn encode_at(&mut self, id: &str, position: moddedmc_api::Pos) -> Option<Vec<u8>> {
+        self.entity
+            .insert("id".into(), Value::String(id.to_owned()));
+        self.entity.insert("x".into(), Value::Int(position.x));
+        self.entity.insert("y".into(), Value::Int(position.y));
+        self.entity.insert("z".into(), Value::Int(position.z));
         self.encode()
+    }
+
+    pub(crate) fn take_tail(&mut self, other: &mut Self, start: usize) {
+        self.slots = other.slots.split_off(start);
     }
 
     pub(crate) fn encode(&mut self) -> Option<Vec<u8>> {
@@ -90,54 +124,112 @@ impl Inventory {
         fastnbt::to_bytes(&self.entity).ok()
     }
 
-    pub(crate) fn insert_one(&mut self, bytes: &[u8], limit: u32) -> Option<()> {
-        if limit == 0 {
+    /// Insert one legal stack, returning the last slot used if the whole stack fits.
+    pub(crate) fn insert(&mut self, bytes: &[u8], limit: u32) -> Option<usize> {
+        let limit = i32::try_from(limit).ok()?;
+        let mut offered = decode_stack(bytes)?;
+        let Value::Int(mut remaining) = *offered.get("count")? else {
+            return None;
+        };
+        if !(1..=limit).contains(&remaining) {
             return None;
         }
-        let mut offered: Compound = fastnbt::from_bytes(bytes).ok()?;
-        if offered.get("count") != Some(&Value::Int(1)) {
-            return None;
-        }
-        if let Some((stack, count)) = self.slots.iter_mut().flatten().find_map(|stack| {
-            let Value::Int(count) = *stack.get("count")? else {
-                return None;
+        for (index, stack) in self.slots.iter_mut().enumerate() {
+            let Some(stack) = stack else { continue };
+            let Some(Value::Int(count)) = stack.get("count") else {
+                continue;
             };
-            if count < 1 || count as u32 >= limit {
-                return None;
+            let count = *count;
+            if !(1..limit).contains(&count) {
+                continue;
             }
             offered.insert("count".into(), Value::Int(count));
-            (*stack == offered).then_some((stack, count))
-        }) {
-            stack.insert("count".into(), Value::Int(count + 1));
-        } else {
-            offered.insert("count".into(), Value::Int(1));
-            *self.slots.iter_mut().find(|slot| slot.is_none())? = Some(offered);
+            if *stack != offered {
+                continue;
+            }
+            let transfer = remaining.min(limit - count);
+            stack.insert("count".into(), Value::Int(count + transfer));
+            remaining -= transfer;
+            if remaining == 0 {
+                return Some(index);
+            }
         }
-        Some(())
+        let index = self.slots.iter().position(Option::is_none)?;
+        offered.insert("count".into(), Value::Int(remaining));
+        self.slots[index] = Some(offered);
+        Some(index)
     }
 
     pub(crate) fn take_one(&mut self, index: usize, expected: Option<&[u8]>) -> Option<Vec<u8>> {
+        self.take(index, 1, expected)
+    }
+
+    pub(crate) fn take(
+        &mut self,
+        index: usize,
+        amount: u32,
+        expected: Option<&[u8]>,
+    ) -> Option<Vec<u8>> {
         let slot = self.slots.get_mut(index)?;
         let mut stack = slot.clone()?;
-        let Some(Value::Int(count)) = stack.insert("count".into(), Value::Int(1)) else {
+        let Some(Value::Int(count)) = stack.get("count") else {
             return None;
         };
-        if count < 1 {
+        let count = *count;
+        let amount = i32::try_from(amount).ok()?.min(count);
+        if amount < 1 {
             return None;
         }
+        stack.insert("count".into(), Value::Int(amount));
         let item = fastnbt::to_bytes(&stack).ok()?;
         if let Some(expected) = expected {
-            if fastnbt::from_bytes::<Compound>(expected).ok()? != stack {
+            if decode_stack(expected)? != stack {
                 return None;
             }
-            *slot = if count == 1 {
+            *slot = if count == amount {
                 None
             } else {
-                stack.insert("count".into(), Value::Int(count - 1));
+                stack.insert("count".into(), Value::Int(count - amount));
                 Some(stack)
             };
         }
         Some(item)
+    }
+
+    pub(crate) fn insert_slot(
+        &mut self,
+        index: usize,
+        bytes: &[u8],
+        limit: u32,
+        existing_only: bool,
+    ) -> Option<i32> {
+        let slot = self.slots.get_mut(index)?;
+        let mut item = decode_stack(bytes)?;
+        let Value::Int(count) = *item.get("count")? else {
+            return None;
+        };
+        let limit = i32::try_from(limit).ok()?;
+        let occupied = if let Some(stored) = slot {
+            let Value::Int(occupied) = *stored.get("count")? else {
+                return None;
+            };
+            item.insert("count".into(), Value::Int(occupied));
+            if *stored != item {
+                return None;
+            }
+            occupied
+        } else if existing_only {
+            return None;
+        } else {
+            0
+        };
+        if count < 1 || !(0..limit).contains(&occupied) {
+            return None;
+        }
+        let moved = count.min(limit - occupied);
+        item.insert("count".into(), Value::Int(occupied + moved));
+        *slot = Some(item);
+        Some(count - moved)
     }
 
     pub(crate) fn occupied(&self) -> impl Iterator<Item = u32> {
@@ -145,6 +237,60 @@ impl Inventory {
             .iter()
             .enumerate()
             .filter_map(|(index, slot)| slot.as_ref().map(|_| index as u32))
+    }
+
+    pub(crate) fn batches(&self) -> impl Iterator<Item = (u32, Vec<u8>)> {
+        self.slots.iter().flatten().filter_map(item_batch)
+    }
+
+    pub(crate) fn preview(&self, slot: usize) -> Option<(u32, Vec<u8>)> {
+        item_batch(self.slots.get(slot)?.as_ref()?)
+    }
+
+    pub(crate) fn entity_data(&self) -> &Compound {
+        &self.entity
+    }
+}
+
+fn item_batch(stack: &Compound) -> Option<(u32, Vec<u8>)> {
+    let Value::Int(count) = *stack.get("count")? else {
+        return None;
+    };
+    let count = u32::try_from(count).ok().filter(|count| *count > 0)?;
+    let mut template = stack.clone();
+    template.insert("count".into(), Value::Int(1));
+    Some((count, fastnbt::to_bytes(&template).ok()?))
+}
+
+pub(crate) fn stack_limit(multiplier: u32, template: &[u8], native: u32) -> u32 {
+    if multiplier == 1 {
+        return native;
+    }
+    let unstackable = fastnbt::from_bytes::<Compound>(template).ok().is_some_and(|item| {
+        matches!(item.get("id"), Some(Value::String(id))
+            if id == "minecraft:bundle" || (id.starts_with("minecraft:") && id.ends_with("shulker_box")))
+    });
+    if unstackable {
+        native
+    } else {
+        native.saturating_mul(multiplier)
+    }
+}
+
+fn decode_stack(bytes: &[u8]) -> Option<Compound> {
+    let mut stack = fastnbt::from_bytes(bytes).ok()?;
+    normalize(&mut stack);
+    Some(stack)
+}
+
+fn normalize(stack: &mut Compound) {
+    // The host may save a default stack with an explicit empty component patch.
+    if matches!(stack.get("components"), Some(Value::Compound(components)) if components.is_empty())
+    {
+        stack.remove("components");
+    }
+    if !stack.contains_key("count") {
+        stack.insert("count".into(), Value::Int(1));
     }
 }
 
@@ -160,6 +306,20 @@ pub(crate) fn signal(fill: f64, slots: usize) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_default_component_patch_matches_an_omitted_patch() {
+        let id = Value::String("minecraft:diamond".into());
+        let mut stack = Compound::from([("id".into(), id.clone())]);
+        let canonical = Compound::from([
+            ("id".into(), id),
+            ("count".into(), Value::Int(1)),
+            ("components".into(), Value::Compound(Compound::new())),
+        ]);
+        let bytes = fastnbt::to_bytes(&canonical).expect("serialize canonical stack");
+        normalize(&mut stack);
+        assert_eq!(decode_stack(&bytes), Some(stack));
+    }
 
     #[test]
     fn occupied_slot_keeps_item_components_and_rejects_a_stale_preimage() {
@@ -179,15 +339,61 @@ mod tests {
         let stack_bytes = fastnbt::to_bytes(&stack).expect("serialize exact stack");
         let bytes = fastnbt::to_bytes(&original).expect("serialize empty barrel");
         let mut empty = Inventory::read(&bytes, 27).expect("read empty barrel");
-        let updated = empty
-            .replace((0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice())))
+        empty
+            .replace_page(
+                0..27,
+                (0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice())),
+            )
             .expect("write barrel");
+        let updated = empty.encode().expect("save barrel");
         let restored = Inventory::read(&updated, 27).expect("read updated barrel");
 
-        assert!(
-            restored.matches((0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice())))
-        );
-        assert!(!restored.matches((0..27).map(|_| None)));
+        assert!(restored.matches_page(
+            0..27,
+            (0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice()))
+        ));
+        assert!(!restored.matches_page(0..27, (0..27).map(|_| None)));
         assert!(Inventory::read(&updated, 26).is_none());
+    }
+
+    #[test]
+    fn split_double_chest_keeps_both_high_slots_and_block_entity_metadata() {
+        let cell = |x| {
+            fastnbt::to_bytes(&Compound::from([("x".into(), Value::Int(x))]))
+                .expect("save a block entity at its own position")
+        };
+        let mut right = Inventory::read(&cell(12), 132).expect("read right chest");
+        let mut left = Inventory::read(&cell(11), 132).expect("read left chest");
+        let diamonds = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:diamond".into())),
+            ("count".into(), Value::Int(13)),
+        ]))
+        .expect("write diamonds");
+        let gold = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:gold_ingot".into())),
+            ("count".into(), Value::Int(7)),
+        ]))
+        .expect("write gold");
+        right.append(Inventory::read(&cell(11), 132).expect("read left slots"));
+        right
+            .replace_page(131..132, std::iter::once(Some(diamonds.as_slice())))
+            .expect("write to right half");
+        right
+            .replace_page(263..264, std::iter::once(Some(gold.as_slice())))
+            .expect("write to left half");
+        left.take_tail(&mut right, 132);
+
+        let restored = |inventory: &mut Inventory| {
+            let data = inventory
+                .encode()
+                .expect("save one half with byte-indexed slots");
+            Inventory::read(&data, 132).expect("restore one half")
+        };
+        let right = restored(&mut right);
+        let left = restored(&mut left);
+        assert_eq!(right.entity_data().get("x"), Some(&Value::Int(12)));
+        assert_eq!(left.entity_data().get("x"), Some(&Value::Int(11)));
+        assert!(right.matches_page(131..132, std::iter::once(Some(diamonds.as_slice()))));
+        assert!(left.matches_page(131..132, std::iter::once(Some(gold.as_slice()))));
     }
 }

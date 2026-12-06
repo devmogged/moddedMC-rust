@@ -640,6 +640,15 @@ pub enum WorldExtension {
     JournaledBlockItemPlacement,
     JournaledBlockItemPlacementPlan,
     DimensionMinimumY,
+    LoadedSafeLandingNear,
+}
+
+/// The result of checking an already loaded column for a nearby landing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SafeLanding {
+    Unavailable,
+    Unsafe,
+    StandingAt(i32),
 }
 
 /// The world's current Minecraft difficulty.
@@ -837,6 +846,10 @@ impl WorldExtension {
             Self::SafeLanding => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
                 "moddedmc:block_world.safe_landing_y",
+            ),
+            Self::LoadedSafeLandingNear => (
+                std::mem::offset_of!(abi::BlockWorldV1, safe_landing_near_loaded),
+                "moddedmc:block_world.safe_landing_near_loaded",
             ),
             Self::LoadedSafeLanding => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y_loaded),
@@ -1137,6 +1150,32 @@ impl Content {
                 version: 1,
             })
         }
+    }
+
+    pub fn require_block_entityless(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_entityless))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_block_entityless",
+                version: 1,
+            })
+    }
+
+    /// Suppress the implicit entity of a block that has no per-position data.
+    pub fn set_block_entityless(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_block_entityless))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and the token and ID are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_block_entityless).read())(reg.reg, s(id))
+        })
     }
 
     pub fn add_block(
@@ -3149,6 +3188,24 @@ impl World<'_> {
         // SAFETY: the field is size-checked and the world is borrowed.
         let y = unsafe { ((&raw const (*api).safe_landing_y_loaded).read())(self.raw, x, z) };
         (y != i32::MIN).then_some(y)
+    }
+
+    /// Find the nearest safe standing Y to a height hint without loading chunks.
+    pub fn safe_landing_near_loaded(self, x: i32, z: i32, y_hint: i32) -> SafeLanding {
+        let Some(api) = self.api.upto(std::mem::offset_of!(
+            abi::BlockWorldV1,
+            safe_landing_near_loaded
+        )) else {
+            return SafeLanding::Unavailable;
+        };
+        // SAFETY: the optional field is size-checked and the world is borrowed.
+        match unsafe {
+            ((&raw const (*api).safe_landing_near_loaded).read())(self.raw, x, z, y_hint)
+        } {
+            i32::MIN => SafeLanding::Unavailable,
+            i32::MAX => SafeLanding::Unsafe,
+            y => SafeLanding::StandingAt(y),
+        }
     }
 
     /// Whether the biome at `pos` is `biomes`, a biome id or a `#tag`; `None` when unloaded.

@@ -35,6 +35,14 @@ green foliage and red fruit are visible on the port's block carrier.
   returns an empty bottle in Survival.
 - Pie Crust uses three wheat and either bucketed or bottled milk, returning
   the milk container. Eating it restores 2 hunger and 0.8 saturation.
+- The cake recipe accepts a mixture of milk buckets and bottled milk. Each
+  spent ingredient returns its own bucket or glass bottle.
+- Rice and straw bales follow the clicked face. Both reduce landing damage
+  to one fifth, matching the source. Canvas rugs use the released flat model
+  and craft two rugs from one canvas.
+- Novice and apprentice farmers can buy the four cultivated crops. Wandering
+  traders can sell cabbage seeds, tomato seeds, rice or onions. These are the
+  released default offers in the native merchants' sampled pools.
 - Plant onions and cabbage seeds in farmland, rice in source water over soil,
   and tomato seeds in farmland. The crops use scheduled random ticks and raw
   light, with rice forming a second block and budding tomatoes becoming a
@@ -63,19 +71,19 @@ crops and unpack to nine. `enableVanillaCropCrates` defaults to true in
 the vanilla 26.3 datapack reader does not implement NeoForge conditions. The
 configuration toggle is not yet ported.
 
-## Cutting-board recipe evaluator (preparatory, not active gameplay)
+## Cutting board
 
-`src/cutting.rs` ports the original `CuttingBoardRecipe` input/tool-matching
-rules and `ChanceResult.rollOutput` semantics. Its 72 source-backed JSON
-fixtures live under `tests/fixtures/cutting/` (official 1.3.4 release,
-revision `dd8b9b0`, MIT); the fixture test parses every recipe, including
-item-ability alternatives, chance outputs, and optional sound identifiers.
-Five targeted tests cover Java float-to-double probability promotion,
-per-unit draw consumption, fortune chances, invalid definitions, and exact
-tool alternatives. Production board block registration and callbacks are not
-wired up yet: tool wear, item-ability queries, and block inventory capability
-need the generic host interfaces requested in `WS-1-03`. Compiling this recipe
-layer does **not** mean the cutting board works in Survival yet.
+The board loads the release's 72 cutting and 33 salvaging recipes through the
+merged datapack resource API. It matches tool tags, consumes one ingredient per
+cut, applies native durability wear and rolls each output independently using
+the tool's Fortune level. The inventory and carved flag use the release's NBT
+keys. Hoppers use the same inventory through the native item input and output
+callbacks.
+
+The optional Silent Gear recipe needs its dependency and older NeoForge recipe
+format. NeoForge item abilities and dispenser-driven cuts still need runtime
+integration. The Survival and graphical scenarios are both named
+`farmersdelight-cutting-board.txt` in their respective test suites.
 
 ## Source-verified food values (reference only)
 

@@ -1,0 +1,37 @@
+# The 26.3 client can open a barrel, seal it, and see the used tape in its hotbar.
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=up]
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:5}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:packing_tape
+client-step 12 use {"ticks":1}
+cmd data get block 0 149 0 packed
+expect has the following block data: 1b
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":1}}]
+expect Test passed
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+client screenshot {"name":"storage-packed-barrel"}
+client assert_no_render_errors
+stop

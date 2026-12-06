@@ -68,46 +68,57 @@ type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
 static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1DamageRegion = abi::NativeEntitiesV1DamageRegion {
-    base: abi::NativeEntitiesV1Riding {
-        base: abi::NativeEntitiesV1ItemSpawn {
-            base: abi::NativeEntitiesV1JournaledSpawn {
-                base: abi::NativeEntitiesV1JournaledData {
-                    base: abi::NativeEntitiesV1DamageDetails {
-                        base: abi::NativeEntitiesV1Combat {
-                            base: abi::NativeEntitiesV1Seats {
-                                visual: abi::NativeEntitiesV1Visual {
-                                    base: abi::NativeEntitiesV1 {
-                                        size: size_of::<abi::NativeEntitiesV1DamageRegion>(),
-                                        register: stage,
-                                        spawn,
-                                        data,
-                                        set_data,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1HorizontalVisual =
+    abi::NativeEntitiesV1HorizontalVisual {
+        base: abi::NativeEntitiesV1PlayerSpawn {
+            base: abi::NativeEntitiesV1DamageRegion {
+                base: abi::NativeEntitiesV1Riding {
+                    base: abi::NativeEntitiesV1ItemSpawn {
+                        base: abi::NativeEntitiesV1JournaledSpawn {
+                            base: abi::NativeEntitiesV1JournaledData {
+                                base: abi::NativeEntitiesV1DamageDetails {
+                                    base: abi::NativeEntitiesV1Combat {
+                                        base: abi::NativeEntitiesV1Seats {
+                                            visual: abi::NativeEntitiesV1Visual {
+                                                base: abi::NativeEntitiesV1 {
+                                                    size: size_of::<
+                                                        abi::NativeEntitiesV1HorizontalVisual,
+                                                    >(
+                                                    ),
+                                                    register: stage,
+                                                    spawn,
+                                                    data,
+                                                    set_data,
+                                                },
+                                                player_profile: crate::actor_visual::player_profile,
+                                                show_sleeping: crate::actor_visual::show_sleeping,
+                                            },
+                                            configure_seats,
+                                            mount_seat,
+                                            passenger_seat,
+                                            switch_seat,
+                                            seat_dismounts,
+                                            clicked_hit,
+                                        },
+                                        on_damage,
                                     },
-                                    player_profile: crate::actor_visual::player_profile,
-                                    show_sleeping: crate::actor_visual::show_sleeping,
+                                    on_damage_details,
                                 },
-                                configure_seats,
-                                mount_seat,
-                                passenger_seat,
-                                switch_seat,
-                                seat_dismounts,
-                                clicked_hit,
+                                set_data_journaled:
+                                    crate::player_transactions::set_actor_data_journaled,
                             },
-                            on_damage,
+                            spawn_journaled: crate::player_transactions::spawn_journaled,
                         },
-                        on_damage_details,
+                        on_item_spawn,
                     },
-                    set_data_journaled: crate::player_transactions::set_actor_data_journaled,
+                    seat_policies,
                 },
-                spawn_journaled: crate::player_transactions::spawn_journaled,
+                on_damage_region,
             },
-            on_item_spawn,
+            spawn_player_journaled: crate::player_transactions::spawn_player_journaled,
         },
-        seat_policies,
-    },
-    on_damage_region,
-};
+        show_horizontal: crate::actor_visual::show_horizontal,
+    };
 
 unsafe extern "C" fn seat_policies(
     raw: abi::EntityRef,

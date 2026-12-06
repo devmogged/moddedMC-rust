@@ -30,6 +30,7 @@ pub struct Options {
     pub radius: i32,
     pub step: i32,
     pub display_coordinates: bool,
+    pub allow_teleport: bool,
     pub costs: SearchCosts,
 }
 
@@ -159,7 +160,7 @@ impl Options {
         nature: bool,
         durable_state: bool,
     ) -> Result<Self, &'static str> {
-        Self::parse_with_capabilities(raw, nature, durable_state, false)
+        Self::parse_with_capabilities(raw, nature, durable_state, false, false)
     }
 
     fn parse_with_capabilities(
@@ -167,8 +168,9 @@ impl Options {
         nature: bool,
         durable_state: bool,
         atomic_xp: bool,
+        teleport: bool,
     ) -> Result<Self, &'static str> {
-        if raw.allow_teleport == Some(true) {
+        if raw.allow_teleport == Some(true) && !teleport {
             return Err("allowTeleport=true requires permission-checked teleport support");
         }
         let costs = SearchCosts::parse(&raw, nature)?;
@@ -222,6 +224,7 @@ impl Options {
             radius,
             step: step * 4,
             display_coordinates: raw.display_coordinates.unwrap_or(true),
+            allow_teleport: teleport && raw.allow_teleport.unwrap_or(true),
             costs,
         })
     }
@@ -231,6 +234,7 @@ impl Options {
         nature: bool,
         durable_state: bool,
         atomic_xp: bool,
+        teleport: bool,
     ) -> Result<Self, String> {
         let path = dir.join(if nature {
             "naturescompass.json"
@@ -244,7 +248,7 @@ impl Options {
             Err(e) if e.kind() == ErrorKind::NotFound => FileOptions::default(),
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
-        Self::parse_with_capabilities(raw, nature, durable_state, atomic_xp)
+        Self::parse_with_capabilities(raw, nature, durable_state, atomic_xp, teleport)
             .map_err(|e| format!("{}: {e}", path.display()))
     }
 
@@ -447,17 +451,18 @@ mod tests {
             );
             let raw: FileOptions = serde_json::from_str(&json).unwrap();
             assert_eq!(
-                Options::parse_with_capabilities(raw, nature, true, false).err(),
+                Options::parse_with_capabilities(raw, nature, true, false, false).err(),
                 Some("nonzero defaultXpLevels requires atomic XP charging")
             );
             let raw: FileOptions = serde_json::from_str(&json).unwrap();
-            let supported = Options::parse_with_capabilities(raw, nature, true, true).unwrap();
+            let supported =
+                Options::parse_with_capabilities(raw, nature, true, true, false).unwrap();
             assert_eq!(supported.costs.durability, 4);
             assert_eq!(supported.costs.xp_for("test:paid"), 3);
             assert_eq!(supported.costs.xp_for("test:free"), 0);
             let raw: FileOptions = serde_json::from_str(&json).unwrap();
             assert_eq!(
-                Options::parse_with_capabilities(raw, nature, false, true).err(),
+                Options::parse_with_capabilities(raw, nature, false, true, false).err(),
                 Some("nonzero compassDurability requires player mode and atomic stack state")
             );
         }

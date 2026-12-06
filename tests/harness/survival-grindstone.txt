@@ -1,0 +1,24 @@
+# A grindstone strips Efficiency and preserves Curse of Vanishing and item damage.
+seed 12345
+area 0 150 0 6 155 6
+start
+cmd fill 0 150 0 6 150 6 minecraft:stone
+cmd setblock 2 151 3 minecraft:grindstone[face=floor,facing=north]
+bot join survivor
+cmd tp survivor 2.5 151 1.5 0 0
+bot survivor await-teleport
+cmd item replace entity survivor hotbar.0 with minecraft:diamond_pickaxe[minecraft:damage=50,minecraft:enchantments={"minecraft:efficiency":2,"minecraft:vanishing_curse":1}]
+bot survivor use 2 151 3 north
+bot survivor expect slot 30 minecraft:diamond_pickaxe 1
+bot survivor inventory-click 30 shift-left
+bot survivor expect slot 2 minecraft:diamond_pickaxe 1
+bot survivor inventory-click 2 shift-left
+bot survivor expect slot 2 minecraft:air 0
+bot survivor inventory-close
+probe data get entity survivor Inventory[{id:"minecraft:diamond_pickaxe"}].components."minecraft:damage"
+expect entity data: 50$
+probe data get entity survivor Inventory[{id:"minecraft:diamond_pickaxe"}].components."minecraft:enchantments"."minecraft:vanishing_curse"
+expect entity data: 1$
+probe data get entity survivor Inventory[{id:"minecraft:diamond_pickaxe"}].components."minecraft:enchantments"."minecraft:efficiency"
+expect Found no elements matching
+stop

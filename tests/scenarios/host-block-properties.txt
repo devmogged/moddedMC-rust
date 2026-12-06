@@ -35,6 +35,10 @@ cmd setblock 3002 299 3009 abi_properties:eternal
 cmd setblock 3002 300 3009 minecraft:fire
 cmd setblock 3003 300 3009 abi_properties:fuel
 cmd setblock 3001 300 3009 abi_properties:fireproof
+cmd data get block 3001 300 3009
+await 5 The target block is not a block entity
+cmd data get block 3000 299 3000 id
+await 5 block data: .*abi_properties:lamp
 cmd setblock 3008 299 3009 minecraft:netherrack
 cmd setblock 3008 300 3009 minecraft:fire
 cmd setblock 3008 299 3005 minecraft:netherrack
@@ -77,5 +81,7 @@ await-cmd 5 block data: 16000s?$ && data get block 3003 300 3005 lit_total_time
 await-cmd 5 Test passed && execute if block 3002 300 3009 minecraft:fire
 await-cmd 5 Test passed && execute if block 3008 300 3009 minecraft:fire
 await-cmd 5 Test passed && execute if block 3001 300 3009 abi_properties:fireproof
+cmd data get block 3001 300 3009
+await 5 The target block is not a block entity
 reject (?i)panicked|trapped|failed to register
 stop

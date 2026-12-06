@@ -835,6 +835,7 @@ mod registration_tests {
         let registry = crate::Registry::default();
         let mut staging = crate::Staging {
             registry: &registry,
+            package: None,
             mod_idx: 0,
             entity_types: Vec::new(),
             blocks: Vec::new(),
@@ -877,6 +878,9 @@ mod registration_tests {
             disabled_structure_sets: Vec::new(),
             disabled_pack_items: Vec::new(),
             worldgen_features: Vec::new(),
+            worldgen_pools: Vec::new(),
+            worldgen_biome_selectors: Vec::new(),
+            worldgen_surface_rules: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,

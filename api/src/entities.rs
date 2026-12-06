@@ -85,6 +85,208 @@ impl DimensionTravel {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct GuardedLocalTravel(&'static abi::DimensionTravelV2);
+
+pub fn require_guarded_local_travel() -> Result<GuardedLocalTravel, InterfaceUnavailable> {
+    // SAFETY: request the entire appended table before using its new field.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(GuardedLocalTravel)
+}
+
+impl GuardedLocalTravel {
+    /// Move a player within the current world and deduct exact spendable points.
+    /// The validation callback may be called after native plugins accept the teleport.
+    /// It must only read live state and must never call experience APIs. A false
+    /// result changes neither the player's position nor their points.
+    #[allow(clippy::too_many_arguments)]
+    pub fn teleport<F: FnOnce() -> bool>(
+        self,
+        player: &crate::Player<'_>,
+        position: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        expected_points: i32,
+        cost: i32,
+        validate: F,
+    ) -> bool {
+        let mut callback = Some(validate);
+        // SAFETY: player and callback are borrowed while the synchronous request runs.
+        unsafe {
+            (self.0.guarded_local)(
+                player.raw,
+                abi::Vec3(position),
+                yaw,
+                pitch,
+                expected_points,
+                cost,
+                (&raw mut callback).cast(),
+                validate_travel::<F>,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct GuardedHandTravel(&'static abi::DimensionTravelV3);
+
+pub fn require_guarded_hand_travel() -> Result<GuardedHandTravel, InterfaceUnavailable> {
+    // SAFETY: request the entire appended table before using its new field.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(GuardedHandTravel)
+}
+
+/// The current hand and its exact saved-NBT change. Empty replacement clears the hand.
+pub struct TravelHandEdit<'a> {
+    pub main_hand: bool,
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+impl GuardedHandTravel {
+    /// Apply a local move, exact XP debit and held stack change in one live step.
+    /// Validation runs after native teleport admission and may only read live world data.
+    #[allow(clippy::too_many_arguments)]
+    pub fn teleport<F: FnOnce() -> bool>(
+        self,
+        player: &crate::Player<'_>,
+        position: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        expected_points: i32,
+        cost: i32,
+        hand: TravelHandEdit<'_>,
+        validate: F,
+    ) -> bool {
+        let edit = abi::TravelHandEdit {
+            main_hand: hand.main_hand,
+            expected: abi::Str::new(hand.expected),
+            replacement: abi::Str::new(hand.replacement),
+        };
+        let mut callback = Some(validate);
+        // SAFETY: player, edit and callback are borrowed for the synchronous request.
+        unsafe {
+            (self.0.guarded_local_hand)(
+                player.raw,
+                abi::Vec3(position),
+                yaw,
+                pitch,
+                expected_points,
+                cost,
+                &edit,
+                (&raw mut callback).cast(),
+                validate_travel::<F>,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct GuardedDimensionTravel(&'static abi::DimensionTravelV4);
+
+pub fn require_guarded_dimension_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable> {
+    // SAFETY: request the entire appended table before using its new field.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(GuardedDimensionTravel)
+}
+
+pub struct DimensionTravelRequest<'a> {
+    pub dimension: &'a str,
+    pub position: [f64; 3],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub expected_points: i32,
+    pub cost: i32,
+    pub hand: Option<TravelHandEdit<'a>>,
+}
+
+impl GuardedDimensionTravel {
+    /// Submit a validated cross-dimension transfer. A successful submission returns ownership
+    /// of the callbacks asynchronously, with one completion for the durable-in-memory decision.
+    pub fn teleport<V, C>(
+        self,
+        player: &crate::Player<'_>,
+        request: DimensionTravelRequest<'_>,
+        validate: V,
+        complete: C,
+    ) -> bool
+    where
+        V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
+        C: FnOnce(bool) + Send + 'static,
+    {
+        struct Pending<V, C> {
+            validate: Option<V>,
+            complete: C,
+        }
+        unsafe extern "C" fn validate_pending<V, C>(
+            ctx: *mut c_void,
+            player: abi::PlayerRef,
+            source: abi::WorldRef,
+            destination: abi::WorldRef,
+        ) -> bool
+        where
+            V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
+        {
+            guard("dimension travel validation", false, || {
+                // SAFETY: the host invokes validation once before returning the live context.
+                let pending = unsafe { &mut *ctx.cast::<Pending<V, C>>() };
+                let (Some(validate), Some(source), Some(destination)) = (
+                    pending.validate.take(),
+                    World::borrowed(source),
+                    World::borrowed(destination),
+                ) else {
+                    return false;
+                };
+                crate::Player::new(player)
+                    .is_some_and(|player| validate(player, source, destination))
+            })
+        }
+        unsafe extern "C" fn finish_pending<V, C: FnOnce(bool)>(ctx: *mut c_void, result: bool) {
+            // SAFETY: the accepted request returns its owned context exactly once.
+            let pending = unsafe { Box::from_raw(ctx.cast::<Pending<V, C>>()) };
+            guard("dimension travel completion", (), || {
+                (pending.complete)(result)
+            });
+        }
+        let edit = request.hand.map(|hand| abi::TravelHandEdit {
+            main_hand: hand.main_hand,
+            expected: abi::Str::new(hand.expected),
+            replacement: abi::Str::new(hand.replacement),
+        });
+        let pending = Box::into_raw(Box::new(Pending {
+            validate: Some(validate),
+            complete,
+        }));
+        // SAFETY: the request borrows the descriptor only for submission.
+        let accepted = unsafe {
+            (self.0.guarded_dimension)(
+                player.raw,
+                crate::s(request.dimension),
+                abi::Vec3(request.position),
+                request.yaw,
+                request.pitch,
+                request.expected_points,
+                request.cost,
+                edit.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                pending.cast(),
+                validate_pending::<V, C>,
+                finish_pending::<V, C>,
+            )
+        };
+        if !accepted {
+            // SAFETY: a rejected request never retains or returns the context.
+            drop(unsafe { Box::from_raw(pending) });
+        }
+        accepted
+    }
+}
+
+unsafe extern "C" fn validate_travel<F: FnOnce() -> bool>(ctx: *mut c_void) -> bool {
+    guard("guarded local travel", false, || {
+        // SAFETY: the host invokes the borrowed callback synchronously.
+        unsafe { &mut *ctx.cast::<Option<F>>() }
+            .take()
+            .is_some_and(|f| f())
+    })
+}
+
 /// Entity functions added after the first ABI 1 release. Require the ones a mod uses in
 /// `Mod::start`, so an older server skips the mod instead of running it without them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -409,6 +611,7 @@ impl Entities {
         })
     }
 
+    /// Observe accepted damage to a registered mob kind or `minecraft:player`.
     pub fn on_damage_accepted(
         self,
         reg: &mut Registry<'_>,
@@ -1606,6 +1809,22 @@ impl crate::Player<'_> {
         ))?;
         // SAFETY: checked field and callback-scoped player.
         match unsafe { ((&raw const (*api).player_is_listed_operator).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Resolve the player's current named permission, including explicit server grants.
+    pub fn has_named_permission(&self, name: &str) -> Option<bool> {
+        let api = TABLE.get()?.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            player_has_named_permission
+        ))?;
+        // SAFETY: checked field, callback-scoped player and borrowed name.
+        match unsafe {
+            ((&raw const (*api).player_has_named_permission).read())(self.raw, abi::Str::from(name))
+        } {
             0 => Some(false),
             1 => Some(true),
             _ => None,

@@ -85,11 +85,25 @@ impl Harvest for WorldHarvest<'_> {
 
 fn seed_allowed(id: &str) -> bool {
     RUNTIME.get().is_some_and(|runtime| {
-        runtime
-            .tags
-            .contains("item", "minecraft:villager_plantable_seeds", id)
-            && runtime.loot.item_block_state(id).is_some()
+        valid_crop(
+            id,
+            &crate::config::get(),
+            |tag, item| runtime.tags.contains("item", tag, item),
+            |item| runtime.loot.item_block_state(item).is_some(),
+        )
     })
+}
+
+fn valid_crop(
+    id: &str,
+    settings: &crate::config::Settings,
+    in_tag: impl Fn(&str, &str) -> bool,
+    is_block_item: impl Fn(&str) -> bool,
+) -> bool {
+    // FarmerTileentity.getSeedCrop requires all three conditions.
+    is_block_item(id)
+        && in_tag("minecraft:villager_plantable_seeds", id)
+        && settings.crop_allowed(id, in_tag)
 }
 
 const RECORD: &str = "EasyVillagersUtility";
@@ -219,7 +233,7 @@ pub fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), Registra
                 id: kind.id(),
                 display_name: kind.title(),
                 entity: kind.id(),
-                item_model: "minecraft:item/barrel",
+                item_model: "minecraft:block/barrel",
                 states: &[State {
                     properties: "",
                     physical: "minecraft:barrel",
@@ -421,23 +435,42 @@ fn nutrition(id: &str) -> i32 {
     }
 }
 
+fn effective_component(stack: &[u8], fields: &Compound, id: &str) -> Option<Value> {
+    if let Some(runtime) = RUNTIME.get() {
+        let saved = runtime.stacks?.component(stack, id)?;
+        let mut component: Compound = fastnbt::from_bytes(&saved).ok()?;
+        return component.remove("value");
+    }
+    // Pure state-machine tests have no native registry.
+    let Some(Value::Compound(components)) = fields.get("components") else {
+        return None;
+    };
+    if components.contains_key(&format!("!{id}")) {
+        return None;
+    }
+    components.get(id).cloned()
+}
+
 fn food_value(stack: &[u8]) -> i32 {
     let Some((fields, id, _)) = stack_info(stack) else {
         return 0;
     };
-    if let Some(Value::Compound(components)) = fields.get("components") {
-        // BreederTileentity.canBreed and removeBreedingItems read the
-        // effective VILLAGER_FOOD component, including explicit removal.
-        if components.contains_key("!minecraft:villager_food") {
-            return 0;
-        }
-        if let Some(Value::Compound(food)) = components.get("minecraft:villager_food")
-            && let Some(Value::Int(value)) = food.get("nutrition")
+    // BreederTileentity.canBreed and removeBreedingItems read the effective
+    // VILLAGER_FOOD, including native defaults and explicit removals.
+    match effective_component(stack, &fields, "minecraft:villager_food") {
+        Some(Value::Int(value)) => value.clamp(0, 24),
+        Some(Value::Compound(food)) => match food.get("nutrition") {
+            Some(Value::Int(value)) => (*value).clamp(0, 24),
+            _ => 0,
+        },
+        None if RUNTIME.get().is_none()
+            && !matches!(fields.get("components"), Some(Value::Compound(components)) if components.contains_key("!minecraft:villager_food")) =>
         {
-            return (*value).clamp(0, 24);
+            // Standalone tests use the vanilla defaults without a registry.
+            nutrition(&id)
         }
+        _ => 0,
     }
-    nutrition(&id)
 }
 
 fn is_weakness(bytes: &[u8]) -> bool {
@@ -450,13 +483,12 @@ fn is_weakness(bytes: &[u8]) -> bool {
     if id == capsule::ITEM {
         return false;
     }
-    let Some(Value::Compound(components)) = fields.get("components") else {
+    let Some(Value::Compound(contents)) =
+        effective_component(bytes, &fields, "minecraft:potion_contents")
+    else {
         return false;
     };
-    let Some(Value::Compound(contents)) = components.get("minecraft:potion_contents") else {
-        return false;
-    };
-    matches!(contents.get("potion"), Some(Value::String(p)) if matches!(p.as_str(), "minecraft:weakness" | "minecraft:long_weakness"))
+    matches!(contents.get("potion"), Some(Value::String(p)) if matches!(p.strip_prefix("minecraft:").unwrap_or(p), "weakness" | "long_weakness"))
 }
 
 fn take_one(bank: &mut Bank, index: usize) -> bool {
@@ -1445,7 +1477,7 @@ impl Machine {
         &mut self,
         saved: &[u8],
         limit: u32,
-        plantable: impl Fn(&str) -> bool,
+        allowed_crop: impl Fn(&str) -> bool,
     ) -> u32 {
         if limit == 0 {
             return 0;
@@ -1497,16 +1529,7 @@ impl Machine {
                 insert(&mut self.input, saved, limit)
             }
             Kind::Farmer if id == capsule::ITEM => self.install_single(saved),
-            Kind::Farmer
-                if self.seed.is_none()
-                    && count >= 1
-                    && plantable(&id)
-                    && crate::config::get().crop_allowed(&id, |tag, item| {
-                        RUNTIME
-                            .get()
-                            .is_some_and(|runtime| runtime.tags.contains("item", tag, item))
-                    }) =>
-            {
+            Kind::Farmer if self.seed.is_none() && count >= 1 && allowed_crop(&id) => {
                 self.seed = Some(id);
                 self.crop_age = 0;
                 1
@@ -2380,7 +2403,23 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             if !ctx.world.compare_entity(ctx.position, &snapshot, &next) {
                 return BlockUseResult::Fail;
             }
-            ctx.action_bar("Trader: selected next trade");
+            let player = ctx
+                .player
+                .and_then(|player| runtime.mobs.and_then(|mobs| mobs.uuid(player)));
+            let hero = ctx.player.and_then(|player| {
+                runtime
+                    .effects
+                    .effect_instance(player, "minecraft:hero_of_the_village")
+                    .map(|effect| effect.amplifier)
+            });
+            let feedback = machine.villagers[0].as_deref().and_then(|villager| {
+                crate::trading::offer_feedback(villager, machine.selected, true, player, hero)
+            });
+            ctx.action_bar(
+                feedback
+                    .as_deref()
+                    .unwrap_or("Trader has no available offer"),
+            );
             return BlockUseResult::Success;
         }
         let maximum = runtime
@@ -2461,8 +2500,8 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 .effect_instance(player, "minecraft:hero_of_the_village")
                 .map(|effect| effect.amplifier)
         });
-        if let Ok(result) = machine.trade_once(player_uuid, hero_amplifier, ctx.world, ctx.position)
-        {
+        let trade = machine.trade_once(player_uuid, hero_amplifier, ctx.world, ctx.position);
+        if let Ok(result) = trade {
             let Some(next) = machine.write(ctx.position) else {
                 return BlockUseResult::Fail;
             };
@@ -2474,6 +2513,24 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 result.index + 1,
                 result.uses
             ));
+            return BlockUseResult::Success;
+        }
+        if let Some(feedback) = machine.villagers[0].as_deref().and_then(|villager| {
+            crate::trading::offer_feedback(
+                villager,
+                machine.selected,
+                true,
+                player_uuid,
+                hero_amplifier,
+            )
+        }) {
+            let reason = match trade {
+                Err(crate::trading::TradeError::MissingInputs) => "Missing inputs",
+                Err(crate::trading::TradeError::OutOfStock) => "Out of stock",
+                Err(crate::trading::TradeError::FullOutputs) => "Output full",
+                _ => "Trade unavailable",
+            };
+            ctx.action_bar(&format!("{reason}: {feedback}"));
             return BlockUseResult::Success;
         }
     }
@@ -2737,14 +2794,13 @@ pub(crate) fn withdraw_to_player(
     let inventory: Vec<_> = (0..36)
         .map(|slot| player.player_inventory_stack(slot))
         .collect();
-    // InventoryViewerBlock.java:71-79 returns the resident to an empty hand
-    // before falling back to the player's inventory when the hand is occupied.
-    let preferred_empty_slot =
-        if ctx.main_hand && from_state(snapshot.state) == Some(Kind::InventoryViewer) {
-            player.player_selected_slot().filter(|slot| *slot < 9)
-        } else {
-            None
-        };
+    // Source station sneak-removal returns the resident, crop or jobsite
+    // directly to an empty hand, before considering other inventory slots.
+    let preferred_empty_slot = if ctx.main_hand && ctx.sneaking {
+        player.player_selected_slot().filter(|slot| *slot < 9)
+    } else {
+        None
+    };
     let Some(edits) = plan_receive(&inventory, item, maximum, preferred_empty_slot) else {
         ctx.action_bar("Make room in your inventory before extracting");
         return BlockUseResult::Success;
@@ -3118,6 +3174,33 @@ mod tests {
             capsule::decode_item(recovered.output[0].as_deref().unwrap()).unwrap(),
             third
         );
+    }
+
+    #[test]
+    fn breeder_reads_scalar_and_compound_food_components_after_reload() {
+        let mut machine = Machine::empty(Kind::Breeder);
+        let custom_food = |value| {
+            fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String("minecraft:apple".into())),
+                ("count".into(), Value::Int(2)),
+                (
+                    "components".into(),
+                    Value::Compound(Compound::from([("minecraft:villager_food".into(), value)])),
+                ),
+            ]))
+            .unwrap()
+        };
+        let scalar = custom_food(Value::Int(7));
+        let compound = custom_food(Value::Compound(Compound::from([(
+            "nutrition".into(),
+            Value::Int(6),
+        )])));
+        assert_eq!(machine.receive(&scalar, 64), 2);
+        assert_eq!(machine.receive_automation(&compound, 64), 2);
+        let mut reloaded = Machine::read(Kind::Breeder, &machine.write(POS).unwrap()).unwrap();
+        assert!(take_breeding_food(&mut reloaded.input));
+        assert!(reloaded.input.iter().all(Option::is_none));
+        assert!(!take_breeding_food(&mut reloaded.input));
     }
 
     #[test]
@@ -3631,11 +3714,36 @@ mod tests {
         assert!(farmer_profession(&villager));
         farmer.villagers[0] = Some(villager);
         let seed = make_stack("test:seed", 1).unwrap();
-        assert_eq!(farmer.receive_with_seed(&seed, 64, |_| false), 0);
-        assert_eq!(
-            farmer.receive_with_seed(&seed, 64, |id| id == "test:seed"),
-            1
-        );
+        let settings = crate::config::Settings {
+            crop_blacklist: vec!["test:blocked".into(), "#test:invalid".into()],
+            ..Default::default()
+        };
+        let allowed_crop = |id: &str| {
+            valid_crop(
+                id,
+                &settings,
+                |tag, item| match tag {
+                    "minecraft:villager_plantable_seeds" => item != "test:untagged",
+                    "test:invalid" => item == "test:tagged_blocked",
+                    _ => false,
+                },
+                |item| item != "test:not_a_block",
+            )
+        };
+        let before = farmer.write(POS).unwrap();
+        for rejected in [
+            "test:blocked",
+            "test:tagged_blocked",
+            "test:untagged",
+            "test:not_a_block",
+        ] {
+            assert_eq!(
+                farmer.receive_with_seed(&make_stack(rejected, 1).unwrap(), 64, allowed_crop),
+                0
+            );
+            assert_same_nbt(&farmer.write(POS).unwrap(), &before);
+        }
+        assert_eq!(farmer.receive_with_seed(&seed, 64, allowed_crop), 1);
         farmer.crop_age = 12;
         let mut farmer = Machine::read(Kind::Farmer, &farmer.write(POS).unwrap()).unwrap();
         let now = (1..1000)

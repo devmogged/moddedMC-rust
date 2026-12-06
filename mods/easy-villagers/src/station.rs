@@ -335,7 +335,7 @@ pub fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), Registra
             id: BLOCK,
             display_name: "Auto Trader",
             entity: BLOCK,
-            item_model: "minecraft:item/barrel",
+            item_model: "minecraft:block/barrel",
             states: &[State {
                 properties: "",
                 physical: "minecraft:barrel",
@@ -403,14 +403,26 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             })
             .unwrap_or(0);
         if count == 0 {
-            return BlockUseResult::Fail;
+            ctx.action_bar("Auto Trader has no available offers");
+            return BlockUseResult::Success;
         }
         station.machine.selected = (station.machine.selected + 1) % count;
         let Some(bytes) = station.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
         return if ctx.world.compare_entity(ctx.position, &snapshot, &bytes) {
-            ctx.action_bar("Selected next villager trade");
+            let feedback = crate::trading::offer_feedback(
+                &station.machine.villager,
+                station.machine.selected,
+                false,
+                None,
+                None,
+            );
+            ctx.action_bar(
+                feedback
+                    .as_deref()
+                    .unwrap_or("Auto Trader has no available offer"),
+            );
             BlockUseResult::Success
         } else {
             BlockUseResult::Fail
@@ -481,7 +493,18 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let had_villager = !station.machine.villager.is_empty();
     let item = station.extract(ctx.sneaking);
     let Some(item) = item else {
-        ctx.action_bar("Auto Trader: insert a villager and trade ingredients");
+        let feedback = crate::trading::offer_feedback(
+            &station.machine.villager,
+            station.machine.selected,
+            false,
+            None,
+            None,
+        );
+        ctx.action_bar(
+            feedback
+                .as_deref()
+                .unwrap_or("Auto Trader: insert a villager and trade ingredients"),
+        );
         return BlockUseResult::Success;
     };
     let Some(bytes) = station.write(ctx.position) else {

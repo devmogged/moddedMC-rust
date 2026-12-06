@@ -28,13 +28,14 @@ cmd kinetics 2601 105 2602
 await 5 create:shaft.*at 2601 105 2602
 cmd item replace entity tester hotbar.0 with create:belt_connector
 await 5 Replaced a slot on tester with .*Mechanical Belt
-wait 0.25
+await-cmd 10 ^create:shaft.*at 2601 105 2600 && kinetics 2601 105 2600
+await-cmd 10 ^create:shaft.*at 2601 105 2602 && kinetics 2601 105 2602
 bot use 2601 105 2600
-wait 1
+await-cmd 10 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 6t
+await 10 \[bot\].*commands.tick.sprint.report
 bot use 2601 105 2602
-wait 1
-cmd execute if block 2601 105 2601 create:belt[part=middle,slope=horizontal]
-await 5 Test passed
+await-cmd 10 ^Test passed && execute if block 2601 105 2601 create:belt[part=middle,slope=horizontal]
 cmd summon minecraft:item 2601.5 106 2601.5 {Item:{id:"minecraft:iron_ingot",count:3},PickupDelay:32767s}
 wait 0.5
 cmd kinetics 2602 105 2600 0
@@ -80,11 +81,14 @@ cmd setblock 2631 104 2630 create:shaft[axis=z,waterlogged=false]
 cmd setblock 2633 106 2630 create:shaft[axis=z,waterlogged=false]
 cmd item replace entity tester hotbar.0 with create:belt_connector
 await 5 Replaced a slot on tester with .*Mechanical Belt
-wait 0.25
+await-cmd 10 ^create:shaft.*at 2631 104 2630 && kinetics 2631 104 2630
+await-cmd 10 ^create:shaft.*at 2633 106 2630 && kinetics 2633 106 2630
 bot use 2631 104 2630
-wait 1
+await-cmd 10 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 6t
+await 10 \[bot\].*commands.tick.sprint.report
 bot use 2633 106 2630
-wait 1
+await-cmd 10 ^Test passed && execute if block 2632 105 2630 create:belt[part=middle]
 cmd kinetics 2629 103 2630 15
 wait 0.6
 bot expect block 2631 103 2630 minecraft:slime_block

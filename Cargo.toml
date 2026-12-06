@@ -20,6 +20,14 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# Local builds and scenario runs: release speed without fat LTO, and incremental.
+# scripts/pack-mod.ps1 uses it unless -Release is passed.
+[profile.pack]
+inherits = "release"
+lto = false
+codegen-units = 256
+incremental = true
+
 [profile.release]
 lto = true
 codegen-units = 1

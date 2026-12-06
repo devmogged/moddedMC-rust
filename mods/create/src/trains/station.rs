@@ -17,7 +17,7 @@ use moddedmc_api::{
     saved_data::{Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
+use std::{collections::HashSet, sync::OnceLock};
 
 pub(crate) const ID: &str = "create:track_station";
 const SHAPE: &[ShapeBox] = &[
@@ -943,35 +943,50 @@ pub(crate) fn tick(
 ) -> bool {
     sync_mail(world, events, time);
     let moved = trains.tick(world, content, time, events);
-    let removed: Vec<_> = events
-        .iter()
-        .filter_map(|event| {
-            (matches!(
-                event.reason,
-                content::STATE_CHANGED | content::MOVED_STATE_CHANGED
-            ) && is_station(content, event.previous))
-            .then_some(event.position)
-        })
-        .filter(|&pos| state_at(world, pos).is_some_and(|state| !is_station(content, state)))
-        .collect();
-    if removed.is_empty() {
+    let pending = &mut trains.pending_station_removals;
+    pending.extend(events.iter().filter_map(|event| {
+        (matches!(
+            event.reason,
+            content::STATE_CHANGED | content::MOVED_STATE_CHANGED
+        ) && is_station(content, event.previous)
+            && !is_station(content, event.state))
+        .then_some(event.position)
+    }));
+    pending.retain(|&pos| state_at(world, pos).is_none_or(|state| !is_station(content, state)));
+    if pending.is_empty() {
         return moved;
     }
-    let (Some(dimension), Some(mut stations)) = (world.dimension_id(), read(world)) else {
+    let (Some(dimension), Some(stations)) = (world.dimension_id(), read(world)) else {
         return moved;
     };
-    let count = stations.stations.len();
-    stations.stations.retain(|station| {
-        station.dimension != dimension || !removed.contains(&pos(station.position))
-    });
-    if stations.stations.len() != count {
-        if write(world, &stations) {
-            trains.refresh(world);
-        } else {
+    match settle_removals(pending, dimension, stations, |stations| {
+        write(world, stations)
+    }) {
+        Ok(true) => trains.refresh(world),
+        Err(()) if time.is_multiple_of(20) => {
             moddedmc_api::warn("Could not save the updated train stations");
         }
+        _ => {}
     }
     moved
+}
+
+fn settle_removals(
+    pending: &mut HashSet<Pos>,
+    dimension: &str,
+    mut stations: Stations,
+    save: impl FnOnce(&Stations) -> bool,
+) -> Result<bool, ()> {
+    let count = stations.stations.len();
+    stations.stations.retain(|station| {
+        station.dimension != dimension || !pending.contains(&pos(station.position))
+    });
+    let changed = stations.stations.len() != count;
+    if changed && !save(&stations) {
+        return Err(());
+    }
+    pending.clear();
+    Ok(changed)
 }
 
 pub(crate) fn describe(world: World<'_>, content: Content, position: Pos) -> Option<String> {
@@ -1035,8 +1050,48 @@ pub(crate) fn describe(world: World<'_>, content: Content, position: Pos) -> Opt
 }
 
 #[cfg(test)]
-mod display_fixture_tests {
+mod tests {
     use super::*;
+
+    #[test]
+    fn station_removal_retries_against_new_save_without_touching_other_dimensions() {
+        let overworld = "minecraft:overworld";
+        let nether = "minecraft:the_nether";
+        let location = [8, 65, 9];
+        let station = |dimension: &str, name: &str| Station {
+            dimension: dimension.into(),
+            position: location,
+            target: [8, 65, 10],
+            front: true,
+            name: name.into(),
+            last_disassembled_train_name: None,
+        };
+        let mut pending = HashSet::from([pos(location)]);
+        let previous = Stations {
+            stations: vec![station(overworld, "Home"), station(nether, "Exchange")],
+            ..Stations::default()
+        };
+        assert_eq!(
+            settle_removals(&mut pending, overworld, previous, |_| false),
+            Err(())
+        );
+        assert!(pending.contains(&pos(location)));
+
+        let latest = Stations {
+            stations: vec![station(overworld, "Home"), station(nether, "Renamed")],
+            ..Stations::default()
+        };
+        assert_eq!(
+            settle_removals(&mut pending, overworld, latest, |saved| {
+                let [remaining] = saved.stations.as_slice() else {
+                    return false;
+                };
+                remaining.dimension == nether && remaining.name == "Renamed"
+            }),
+            Ok(true)
+        );
+        assert!(pending.is_empty());
+    }
 
     #[test]
     fn legacy_client_fixture_preserves_id_and_name_on_roundtrip() {

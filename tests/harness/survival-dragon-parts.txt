@@ -1,0 +1,39 @@
+# Stand in melee range of a hovering dragon's body and then its head.
+seed 12345
+area 0 150 0 18 156 16
+properties gamemode=survival
+start
+cmd fill 0 150 0 18 150 16 minecraft:obsidian
+cmd gamerule minecraft:spawn_mobs false
+bot join survivor
+bot survivor physics manual
+cmd item replace entity survivor hotbar.0 with minecraft:diamond_sword
+cmd tp survivor 17.5 151 8.5 90 0
+bot survivor await-teleport
+bot survivor physics-tick 2
+tick 20
+cmd summon minecraft:ender_dragon 8.5 152 8.5 {Tags:["combat_fixture"],DragonPhase:10}
+tick 1
+# This is close to the main box but beyond the body's reach.
+bot survivor attack-dragon-part 3 8.5 152 8.5
+cmd data get entity @e[type=minecraft:ender_dragon,tag=combat_fixture,limit=1] Health
+expect entity data: 200(?:\.0)?f$
+cmd tp survivor 8.5 151 11.5 180 0
+bot survivor await-teleport
+bot survivor physics-tick 2
+tick 14
+# The body takes a quarter of a sword hit plus one.
+bot survivor attack-dragon-part 3 8.5 152 8.5
+probe data get entity @e[type=minecraft:ender_dragon,tag=combat_fixture,limit=1] Health
+expect entity data: 197\.25f$
+cmd tp survivor 5.5 151 7.5 0 0
+bot survivor await-teleport
+bot survivor physics-tick 2
+tick 14
+# A freshly spawned dragon faces north, placing its head six and a half blocks from its body.
+cmd summon minecraft:ender_dragon 5.5 152 13.5 {Tags:["head_fixture"],DragonPhase:10,Rotation:[0.0f,0.0f]}
+tick 1
+bot survivor attack-dragon-part 1 5.5 152 13.5
+cmd data get entity @e[type=minecraft:ender_dragon,tag=head_fixture,limit=1] Health
+expect entity data: 193(?:\.0)?f$
+stop

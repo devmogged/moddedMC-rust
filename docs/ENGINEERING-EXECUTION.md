@@ -102,7 +102,9 @@ For inventories, menus, storage networks, corpse recovery, Lootr and world drops
 
 ## 7. Commit, PR and merge discipline
 
-The repository's `CONTRIBUTING.md` remains authoritative. In particular, feature/ABI/architecture/dependency changes require maintainer approval through an issue first; one problem per PR; a maximum of three open PRs; engine changes follow the Pumpkin-fork workflow.
+[CONTRIBUTING.md](../CONTRIBUTING.md) governs PRs. Generic append-only host and ABI work is
+pre-approved after filing an issue. For breaking ABI, dependencies or licensing, ask the owner.
+Keep one change per PR and at most three open PRs per worker.
 
 For each deliverable:
 
