@@ -20,6 +20,7 @@ pub(super) struct Chain {
     pub parts: Vec<Uuid>,
     tail_count: usize,
     complete: bool,
+    summoned: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -33,6 +34,8 @@ struct Part {
     missing_ticks: u8,
     #[serde(default)]
     portal: Option<PartPortal>,
+    #[serde(default)]
+    emerge_ticks: u16,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -114,6 +117,13 @@ fn configure_part(mob: Entity<'_>, part: &Part, void: bool) -> bool {
 }
 
 impl Chain {
+    pub(super) fn summoned() -> Self {
+        Self {
+            summoned: true,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn ensure(&mut self, world: World<'_>, head: Entity<'_>, kind: &str) {
         if self.complete {
             return;
@@ -162,8 +172,14 @@ impl Chain {
                 offset_y,
                 missing_ticks: 0,
                 portal: None,
+                emerge_ticks: if self.summoned { 2 * index as u16 } else { 0 },
             };
-            position = behind(position, view.yaw, radius(&part, void), offset_y);
+            let origin = if self.summoned {
+                view.position
+            } else {
+                position
+            };
+            position = behind(origin, view.yaw, radius(&part, void), offset_y);
             let Some(id) = m.spawn(world, kind, position) else {
                 break;
             };
@@ -190,6 +206,9 @@ impl Chain {
             parent = uuid;
         }
         self.complete = self.parts.len() == self.count;
+        if self.complete {
+            self.summoned = false;
+        }
     }
 
     // The original and splitter both retain their existing surviving parts.
@@ -208,6 +227,7 @@ impl Chain {
             parts: tail,
             tail_count: self.tail_count,
             complete: true,
+            summoned: false,
         })
     }
 
@@ -232,6 +252,7 @@ impl Chain {
                             offset_y,
                             missing_ticks: 0,
                             portal: None,
+                            emerge_ticks: 0,
                         },
                         true,
                     );
@@ -313,6 +334,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if part.missing_ticks != 0 {
         part.missing_ticks = 0;
         write_part(mob, &part);
+    }
+    if part.emerge_ticks > 0 {
+        part.emerge_ticks -= 1;
+        write_part(mob, &part);
+        if part.emerge_ticks > 0 {
+            return;
+        }
     }
     let r = radius(&part, void);
     let distance = if void {
@@ -470,6 +498,7 @@ mod tests {
             parts: (0..7).map(|i| [i; 16]).collect(),
             tail_count: 3,
             complete: true,
+            ..Chain::default()
         };
         let split = chain.split([3; 16]).unwrap();
         assert_eq!(chain.parts, vec![[0; 16], [1; 16], [2; 16]]);

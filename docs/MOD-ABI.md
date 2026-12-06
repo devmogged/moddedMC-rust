@@ -167,7 +167,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
 | `moddedmc:ground_archive_spawn` | v1 | `spawn` |
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
-| `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void` |
+| `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_item_tick` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
@@ -2061,6 +2061,17 @@ Register `GroundEntities::on_void` to receive a borrowed live item at the
 native void-removal threshold, before the stack-only loss veto. Returning
 true skips removal for that tick. No engine hook is installed without a
 successful registration; the callback may inspect the item or move it.
+
+`GroundEntities::require_item_tick` checks the appended `on_item_tick` field
+(byte 40 on 64-bit hosts). Register once for an item already declared in the
+same mod registration. The observer receives the live world, the item entity,
+its position and its optional thrower UUID before native movement, aging or
+void removal. It runs once per native tick while the item is below the
+exclusive Y limit. Pass `f64::INFINITY` for every height. The callback may
+inspect the stack through the existing stack API and discard the whole entity
+through `Entity::discard`. Item and world handles are borrowed for one call.
+The observer runs without the stack lock, and a discarded item skips the rest
+of its native tick. This is a live hook with no crash-atomic guarantees.
 
 `ItemStacksV1Portable` appends `portable_block_entity`. Require it at startup
 with `ItemStacks::require_portable_block_entity`. It attaches full saved

@@ -908,7 +908,11 @@ mod layout {
             offset_of!(GroundEntitiesV1, on_void),
             4 * size_of::<usize>()
         );
-        assert_eq!(size_of::<GroundEntitiesV1>(), 5 * size_of::<usize>());
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, on_item_tick),
+            5 * size_of::<usize>()
+        );
+        assert_eq!(size_of::<GroundEntitiesV1>(), 6 * size_of::<usize>());
         assert_eq!(offset_of!(JournaledGroundTakeV1Archive, base), 0);
         assert_eq!(
             offset_of!(JournaledGroundTakeV1Archive, compare_archive),
@@ -3839,9 +3843,14 @@ pub struct GroundEntitiesV1 {
     pub take_items: unsafe extern "C" fn(EntityRef, Str, u32, bool) -> bool,
     /// Called before native void removal. True vetoes removal for this tick.
     pub on_void: unsafe extern "C" fn(Reg, GroundVoidFn) -> i32,
+    /// Register a pre-tick observer for a staged item below an exclusive Y limit.
+    pub on_item_tick: unsafe extern "C" fn(Reg, Str, f64, GroundItemTickFn) -> i32,
 }
 
 pub type GroundVoidFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
+
+/// Live world and item, item registry key, position and nullable thrower UUID.
+pub type GroundItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Vec3, *const [u8; 16]);
 
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
