@@ -1442,6 +1442,13 @@ A real block contact can embed the arrow and return it to native simulation
 with survival pickup enabled. Border and entity contacts leave it controlled.
 The mod stops driving or discarding an arrow after an embedded result.
 
+`arrow_recovery::require_typed()` requires the appended spawn and effect
+entries. The spawn entry takes a serialized vanilla arrow stack and a bow or
+crossbow, chooses its native carrier and keeps it under a controlled lease.
+Empty ammunition selects a plain arrow. Call the effect entry after the mod
+accepts and commits damage. Pumpkin handles the original stack's potion or
+spectral effects and uses the arrow's native owner as the source.
+
 ## Arrow ammunition (`moddedmc:arrow_ammo` v1)
 
 `bind(reg, item, velocity_multiplier, water_inertia, after_hurt)` makes an item

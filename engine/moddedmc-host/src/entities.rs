@@ -933,10 +933,121 @@ pub unsafe extern "C" fn step_controlled_projectile_contact(
     }
 }
 
-pub static ARROW_RECOVERY: abi::ArrowRecoveryV1 = abi::ArrowRecoveryV1 {
-    size: std::mem::size_of::<abi::ArrowRecoveryV1>(),
-    step_recoverable_arrow,
+pub static ARROW_RECOVERY: abi::ArrowRecoveryV1Typed = abi::ArrowRecoveryV1Typed {
+    base: abi::ArrowRecoveryV1 {
+        size: std::mem::size_of::<abi::ArrowRecoveryV1Typed>(),
+        step_recoverable_arrow,
+    },
+    spawn_typed_arrow,
+    apply_arrow_effects,
 };
+
+unsafe extern "C" fn spawn_typed_arrow(
+    raw: WorldRef,
+    shooter: abi::EntityRef,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+    ammunition: Str,
+    weapon: Str,
+) -> i32 {
+    use pumpkin_core::entity::projectile::arrow::{ArrowEntity, ArrowPickup};
+    use pumpkin_data::{item::Item, item_stack::ItemStack};
+    // SAFETY: the world and shooter are borrowed for the synchronous launch.
+    let (Some(world), Some(shooter), Some(position), Some(velocity)) = (
+        unsafe { world(raw) }.and_then(shared),
+        unsafe { entity(shooter) }.map(EntityBase::get_entity),
+        finite(position),
+        finite(velocity),
+    ) else {
+        return -1;
+    };
+    if !shooter.is_alive()
+        || !Arc::ptr_eq(&world, &shooter.world.load())
+        || world
+            .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
+            .is_none()
+    {
+        return -1;
+    }
+    let stack = if ammunition.len == 0 {
+        ItemStack::new(1, &Item::ARROW)
+    } else {
+        let Some(stack) = crate::stacks::read_exact_stack(ammunition) else {
+            return -1;
+        };
+        if stack.is_empty()
+            || ![
+                Item::ARROW.id,
+                Item::TIPPED_ARROW.id,
+                Item::SPECTRAL_ARROW.id,
+            ]
+            .contains(&stack.item.id)
+        {
+            return -1;
+        }
+        stack
+    };
+    let Some(weapon) = crate::stacks::read_exact_stack(weapon).filter(|stack| {
+        !stack.is_empty() && [Item::BOW.id, Item::CROSSBOW.id].contains(&stack.item.id)
+    }) else {
+        return -1;
+    };
+    let arrow = ArrowEntity::new_with_item(
+        Entity::new(
+            world.clone(),
+            position,
+            ArrowEntity::entity_type_for_item(stack.item),
+        ),
+        Some(shooter),
+        &stack,
+        ArrowPickup::Disallowed,
+    );
+    let base = arrow.get_entity();
+    base.set_rotation(
+        velocity.x.atan2(velocity.z).to_degrees() as f32,
+        velocity.y.atan2(velocity.x.hypot(velocity.z)).to_degrees() as f32,
+    );
+    base.set_velocity(velocity);
+    base.controlled_projectile_lease.store(3, Ordering::Relaxed);
+    base.set_has_no_gravity(true);
+    let id = base.entity_id;
+    *arrow
+        .weapon
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(weapon.copy_with_count(1));
+    arrow.apply_on_projectile_spawned(&stack);
+    if world.spawn_entity(Arc::new(arrow)) {
+        id
+    } else {
+        -1
+    }
+}
+
+unsafe extern "C" fn apply_arrow_effects(raw: abi::EntityRef, victim: abi::EntityRef) -> bool {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    // SAFETY: both entity handles are borrowed for this effect callback.
+    let (Some(arrow), Some(victim)) = (unsafe { (entity(raw), entity(victim)) }) else {
+        return false;
+    };
+    let (Some(arrow), Some(living)) = (
+        arrow.cast_any().downcast_ref::<ArrowEntity>(),
+        victim.get_living_entity(),
+    ) else {
+        return false;
+    };
+    if arrow
+        .entity
+        .controlled_projectile_lease
+        .load(Ordering::Relaxed)
+        == 0
+        || !living.entity.is_alive()
+        || !Arc::ptr_eq(&arrow.entity.world.load(), &living.entity.world.load())
+    {
+        return false;
+    }
+    arrow.do_post_hurt_effects(living, victim);
+    true
+}
 
 unsafe extern "C" fn step_recoverable_arrow(
     raw: abi::EntityRef,

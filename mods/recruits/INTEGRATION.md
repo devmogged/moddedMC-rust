@@ -335,9 +335,10 @@ The focused bed and arrow scenarios passed on the server built from
    Recruits reserve component-bearing and spectral or tipped ammunition
    in their general inventory alongside the legacy plain-arrow counter.
    Bows recover exactly one consumed arrow, including its components.
-   Full weapon-stack enchantment and native impact effects still need a
-   controlled spawn with complete ammunition and firing-weapon context. Exact
-   charge momentum remains open. A mounted engineer can reload owned siege
+   The typed controlled spawn retains the ammunition and weapon stacks and
+   runs native post-hit effects after recruit-friendly-fire admission.
+   Exact vanilla weapon damage modifiers and charge momentum remain open.
+   A mounted engineer can reload owned siege
    weapons and repair them using supplies from the committed reserve.
 3. Player incoming damage and recruit combat enforce saved treaties and team
    permissions. Significant allowed hits can declare war. Vanilla village
@@ -782,20 +783,19 @@ The focused bed and arrow scenarios passed on the server built from
 - `BowmanEntity.java:155-163,216-224` passes the selected projectile stack
   to vanilla, inherited by nomads (`NomadEntity.java:36`).
   `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
-  no separate bolt or firework projectile is fired. Bowmen/nomads can
-  receive one special arrow in their persisted offhand slot. Controlled
-  shots snapshot the effects at launch; spectral arrows apply 200 ticks
-  of Glowing, and timed tipped effects apply at reduced arrow duration
-  after an accepted hostile hit. The controlled carrier remains a plain
-  arrow. Bowmen and nomads also read Power from the selected ammunition
+  the crossbow fires the plain arrow carrier. Bowmen and nomads can
+  select typed reserve ammunition or an offhand arrow. Controlled shots
+  carry the complete stack and firing weapon. Spectral and tipped effects
+  use Pumpkin's native post-hit path after accepted hostile damage.
+  Bowmen and nomads also read Power from the selected ammunition
   stack before consumption, adding 0.5 base damage per level as in
   `BowmanEntity.java:155–166`; the plain reserve and crossbow shots supply
-  no ammunition Power bonus. Native Flame and full weapon enchantment
-  effects remain unsupported.
+  no ammunition Power bonus. Controlled damage uses the recruit's own
+  ballistic damage calculation.
   `AbstractInventoryEntity.java:375-392` consumes the first stack
   tagged as arrows. With required ammunition, the port debits the single
-  offhand arrow before its plain reserve (except with Infinity); full
-  inventory selection and multiple typed stacks still need inventory support.
+  offhand arrow or a matching reserve stack, then uses its legacy plain
+  reserve. Infinity applies the same consumption exception as before.
 - Bowmen and nomads snapshot Flame from the selected ammunition before
   consumption (`BowmanEntity.java:155–169,211–226`; `NomadEntity.java:36`).
   A Flame shot ignites its carrier for 2,000 ticks and surviving hostile
@@ -803,15 +803,9 @@ The focused bed and arrow scenarios passed on the server built from
   Crossbows and the unenchanted reserve have no ammunition Flame. The
   controlled flight does not model extinguishing the arrow in water or
   native pre-damage combustion and rollback.
-- Missing host operation: extend controlled arrow spawn to accept complete
-  ammunition stack NBT and weapon context, select the native arrow entity
-  type/appearance and retain the controlled lease; expose native arrow
-  post-hurt effects (including instantaneous effects, undead reversal,
-  source attribution, custom effect flags and duration rules) for the
-  original stack only after accepted damage. The host's existing
-  `potion_effects` inspection exposes only id, duration and amplifier;
-  instant effects are not emulated. Native projectile impacts must remain
-  suppressed until recruit friendly-fire filtering has accepted the hit.
+- The host's appended typed arrow interface uses native duration, effect
+  flags, source attribution, and instant effects. The sweeping recruit arrow
+  retains its lease until the hit is decided or terrain recovery embeds it.
 
 Keep the module's Rust source and fixtures independent from unrelated
 workers; do not edit shared host code from this scope. Report exact Cargo

@@ -6225,6 +6225,15 @@ pub struct ArrowRecoveryV1 {
     ) -> i32,
 }
 
+#[repr(C)]
+pub struct ArrowRecoveryV1Typed {
+    pub base: ArrowRecoveryV1,
+    /// Spawn a native controlled arrow with sampled ammunition and weapon data.
+    pub spawn_typed_arrow: unsafe extern "C" fn(WorldRef, EntityRef, Vec3, Vec3, Str, Str) -> i32,
+    /// Apply native effects after the caller's filtered damage was accepted.
+    pub apply_arrow_effects: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(ArrowRecoveryV1, step_recoverable_arrow) == size_of::<usize>());
     assert!(size_of::<ArrowRecoveryV1>() == 2 * size_of::<usize>());

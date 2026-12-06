@@ -1,10 +1,51 @@
 //! Native recovery of controlled arrows after a swept terrain impact.
 use std::ffi::c_void;
 
-use crate::{InterfaceUnavailable, Pos, abi, entities::Entity, require_interface};
+use crate::{InterfaceUnavailable, Pos, abi, content::World, entities::Entity, require_interface};
 
 #[derive(Clone, Copy)]
 pub struct ArrowRecovery(&'static abi::ArrowRecoveryV1);
+
+#[derive(Clone, Copy)]
+pub struct TypedArrows(&'static abi::ArrowRecoveryV1Typed);
+
+pub fn require_typed() -> Result<TypedArrows, InterfaceUnavailable> {
+    // SAFETY: request the complete append-only table, including the typed arrow calls.
+    unsafe { require_interface(abi::ARROW_RECOVERY, 1) }.map(TypedArrows)
+}
+
+impl TypedArrows {
+    /// Spawn a controlled arrow with its stack components and firing weapon.
+    /// Empty ammunition means a plain arrow. The caller owns sweep and damage.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        shooter: Entity<'_>,
+        position: [f64; 3],
+        velocity: [f64; 3],
+        ammunition: &[u8],
+        weapon: &[u8],
+    ) -> Option<i32> {
+        // SAFETY: the world, shooter and stack bytes are borrowed for this call.
+        let id = unsafe {
+            (self.0.spawn_typed_arrow)(
+                world.raw(),
+                shooter.raw(),
+                abi::Vec3(position),
+                abi::Vec3(velocity),
+                abi::Str::new(ammunition),
+                abi::Str::new(weapon),
+            )
+        };
+        (id >= 0).then_some(id)
+    }
+
+    /// Apply native post-hit effects after an accepted controlled arrow hit.
+    pub fn apply_effects(self, arrow: Entity<'_>, victim: Entity<'_>) -> bool {
+        // SAFETY: both borrowed entities are live for this call.
+        unsafe { (self.0.apply_arrow_effects)(arrow.raw(), victim.raw()) }
+    }
+}
 
 pub fn require() -> Result<ArrowRecovery, InterfaceUnavailable> {
     // SAFETY: this is the published arrow recovery v1 table.
