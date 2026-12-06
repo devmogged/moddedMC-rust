@@ -137,14 +137,6 @@ const DIRECTIONS: [[i32; 3]; 6] = [
     [1, 0, 0],
 ];
 
-pub(super) fn loaded_placement(world: World<'_>, placement: &PlacedCarrier) -> bool {
-    let [x, y, z] = placement.position;
-    let mut state = [content::UNLOADED_STATE];
-    world.read(&[moddedmc_api::Pos { x, y, z }], &mut state)
-        && state[0] != content::UNLOADED_STATE
-        && content::require().ok().and_then(|c| c.block_item(state[0])) == item_id(&placement.stack)
-}
-
 pub(super) fn live_placement(
     world: World<'_>,
     store: &Store,
@@ -655,8 +647,10 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         .placed
         .iter()
         .filter_map(|(&id, p)| {
-            (p.dimension == dimension && store.canonical(id) == id && loaded_placement(world, p))
-                .then_some((id, p.position))
+            (p.dimension == dimension
+                && store.canonical(id) == id
+                && placed_transfer::loaded_placement(world, p))
+            .then_some((id, p.position))
         })
         .collect();
     for (id, pos) in candidates {

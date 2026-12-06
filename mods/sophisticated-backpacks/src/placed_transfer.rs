@@ -75,6 +75,19 @@ pub(super) fn live_session(
     })
 }
 
+pub(super) fn loaded_placement(world: World<'_>, placement: &PlacedCarrier) -> bool {
+    let Some(expected) = (|| {
+        let (_, tier) = single_bag(&placement.stack)?;
+        let selector = state_selector(tier, placement.facing, placement.waterlogged)?;
+        content::require().ok()?.state(&selector)
+    })() else {
+        return false;
+    };
+    let [x, y, z] = placement.position;
+    let mut actual = [content::UNLOADED_STATE];
+    world.read(&[Pos { x, y, z }], &mut actual) && actual[0] == expected
+}
+
 pub(super) fn live_carrier_snapshot(
     world: World<'_>,
     store: &Store,
