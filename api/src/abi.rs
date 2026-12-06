@@ -5790,6 +5790,26 @@ pub struct MobsV1 {
     pub on_spawn_context: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
     /// Spawn and initialize a mob for an explicit fresh-spawn reason.
     pub spawn_with_reason: unsafe extern "C" fn(WorldRef, Str, Vec3, u32) -> i32,
+    /// Configure an out-of-raid native raider's patrol target and leadership.
+    pub configure_raider_patrol: unsafe extern "C" fn(EntityRef, Pos, bool, bool) -> bool,
+    /// Whether this raider is the recorded leader of its current active raid wave.
+    pub raid_wave_leader: unsafe extern "C" fn(EntityRef) -> bool,
+    /// 1 in range of an occupied village POI, 0 outside, -1 unavailable.
+    pub close_to_village: unsafe extern "C" fn(WorldRef, Pos, u32) -> i32,
+    /// Read a live villager's same-dimension POI memory.
+    pub villager_poi: unsafe extern "C" fn(EntityRef, u8, *mut Pos) -> bool,
+    /// Start a villager hiding or return it to the native meeting activity.
+    pub set_villager_alarm: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// Whether the native environment at a loaded position allows a raid to start.
+    pub raid_environment_allows_start: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Configure native patrol state while preserving the raider's equipment.
+    pub configure_raider_patrol_state: unsafe extern "C" fn(EntityRef, Pos, bool, bool) -> bool,
+}
+
+pub mod villager_poi_kind {
+    pub const HOME: u8 = 0;
+    pub const JOB_SITE: u8 = 1;
+    pub const MEETING_POINT: u8 = 2;
 }
 
 #[repr(C)]
@@ -6371,9 +6391,41 @@ mod mobs_layout {
             offset_of!(MobsV1, spawn_with_reason),
             offset_of!(MobsV1, on_spawn_context) + size_of::<usize>()
         );
+        assert_eq!(offset_of!(MobsV1, ready_for_shearing), 744);
+        assert_eq!(offset_of!(MobsV1, on_spawn_context), 752);
+        assert_eq!(offset_of!(MobsV1, spawn_with_reason), 760);
+        assert_eq!(offset_of!(MobsV1, configure_raider_patrol), 768);
+        assert_eq!(
+            offset_of!(MobsV1, configure_raider_patrol),
+            offset_of!(MobsV1, spawn_with_reason) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, raid_wave_leader),
+            offset_of!(MobsV1, configure_raider_patrol) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, close_to_village),
+            offset_of!(MobsV1, raid_wave_leader) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, villager_poi),
+            offset_of!(MobsV1, close_to_village) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, set_villager_alarm),
+            offset_of!(MobsV1, villager_poi) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, raid_environment_allows_start),
+            offset_of!(MobsV1, set_villager_alarm) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, configure_raider_patrol_state),
+            offset_of!(MobsV1, raid_environment_allows_start) + size_of::<usize>()
+        );
         assert_eq!(
             size_of::<MobsV1>(),
-            offset_of!(MobsV1, spawn_with_reason) + size_of::<usize>()
+            offset_of!(MobsV1, configure_raider_patrol_state) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
