@@ -1,0 +1,48 @@
+# Place all four canvas sign mounts in Survival and verify their saved text after restart.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:red_canvas_sign
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 12 Test passed && execute if loaded 1028 104 1029
+cmd fill 1024 104 1024 1032 104 1032 minecraft:stone
+cmd setblock 1028 105 1029 minecraft:stone
+cmd setblock 1024 107 1028 minecraft:stone
+cmd setblock 1027 106 1029 minecraft:stone
+await-cmd 8 Test passed && execute if block 1027 106 1029 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 105 1026.5 0 0
+await 8 \[bot\] teleported to .*1026\.5
+cmd item replace entity tester hotbar.0 with farmersdelight:red_canvas_sign 2
+await 8 Replaced a slot on tester with \[Red Canvas Sign\]
+bot use 1026 104 1028 up
+await-cmd 8 Test passed && execute if block 1026 105 1028 farmersdelight:red_canvas_sign
+bot use 1028 105 1029 north
+await-cmd 8 Test passed && execute if block 1028 105 1028 farmersdelight:red_canvas_wall_sign
+cmd item replace entity tester hotbar.0 with farmersdelight:blue_hanging_canvas_sign 2
+await 8 Replaced a slot on tester with \[Blue Hanging Canvas Sign\]
+bot use 1024 107 1028 down
+await-cmd 8 Test passed && execute if block 1024 106 1028 farmersdelight:blue_hanging_canvas_sign
+bot use 1027 106 1029 north
+await-cmd 8 Test passed && execute if block 1027 106 1028 farmersdelight:blue_wall_hanging_canvas_sign
+cmd data merge block 1026 105 1028 {front_text:{messages:["Front canvas","","",""]},back_text:{messages:["Back canvas","","",""]}}
+await-cmd 8 Front canvas && data get block 1026 105 1028 front_text.messages[0]
+cmd item replace entity tester hotbar.0 with minecraft:honeycomb
+await 8 Replaced a slot on tester with \[Honeycomb\]
+bot use 1026 105 1028 north
+await-cmd 8 has the following block data: 1b$ && data get block 1026 105 1028 is_waxed
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 8 Front canvas && data get block 1026 105 1028 front_text.messages[0]
+await-cmd 8 Back canvas && data get block 1026 105 1028 back_text.messages[0]
+await-cmd 8 has the following block data: 1b$ && data get block 1026 105 1028 is_waxed
+await-cmd 8 Test passed && execute if block 1028 105 1028 farmersdelight:red_canvas_wall_sign if block 1024 106 1028 farmersdelight:blue_hanging_canvas_sign if block 1027 106 1028 farmersdelight:blue_wall_hanging_canvas_sign
+cmd setblock 1028 105 1029 minecraft:air
+await-cmd 8 Test passed && execute if block 1028 105 1028 minecraft:air
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

@@ -6,6 +6,60 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 pub use abi::{FurnaceHeat, NO_FACE};
 
 #[derive(Clone, Copy)]
+pub struct NativeContainerWithdraw(&'static abi::NativeContainerWithdrawV1);
+
+pub fn require_native_container_withdraw() -> Result<NativeContainerWithdraw, InterfaceUnavailable>
+{
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::NATIVE_CONTAINER_WITHDRAW, 1) }
+        .map(NativeContainerWithdraw)
+}
+
+pub struct NativeSlotDebit<'a> {
+    pub position: Pos,
+    pub state: u32,
+    pub slot: u32,
+    pub face: u8,
+    pub count: u8,
+    pub expected: &'a [u8],
+}
+
+impl NativeContainerWithdraw {
+    /// Commit a sided source debit with cursor credit or player inventory and overflow.
+    /// Pass the complete clicked cursor image, including empty bytes for an empty cursor.
+    pub fn withdraw(
+        self,
+        world: World<'_>,
+        player: &crate::Player<'_>,
+        menu: (crate::inventory_menu::MenuKind, u64),
+        debit: NativeSlotDebit<'_>,
+        expected_cursor: &[u8],
+        into_inventory: bool,
+    ) -> bool {
+        let debit = abi::NativeContainerDebit {
+            position: debit.position,
+            state: debit.state,
+            slot: debit.slot,
+            face: debit.face,
+            count: debit.count,
+            expected: abi::Str::new(debit.expected),
+        };
+        // SAFETY: the world, player, debit and stack bytes are borrowed for the call.
+        unsafe {
+            (self.0.withdraw)(
+                world.raw(),
+                player.raw,
+                menu.0.0,
+                menu.1,
+                &raw const debit,
+                abi::Str::new(expected_cursor),
+                into_inventory,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MixedItemTransfer(abi::MixedItemCompare);
 
 pub fn require_mixed_item_transfer() -> Result<MixedItemTransfer, InterfaceUnavailable> {
@@ -292,6 +346,47 @@ unsafe extern "C" fn plan_extract(
 /// Atomically move a ground stack into a native or opted-in mod container.
 #[derive(Clone, Copy)]
 pub struct GroundInsert(&'static abi::GroundContainerInsertV1);
+
+#[derive(Clone, Copy)]
+pub struct GroundBlockEntityInsert(&'static abi::GroundContainerInsertV1BlockEntity);
+
+pub fn require_ground_block_entity_insert() -> Result<GroundBlockEntityInsert, InterfaceUnavailable>
+{
+    // SAFETY: require the complete table including the appended block-entity callback.
+    unsafe { crate::require_interface(abi::GROUND_CONTAINER_INSERT, 1) }
+        .map(GroundBlockEntityInsert)
+}
+
+impl GroundBlockEntityInsert {
+    /// Settle the exact ground debit and replacement of an owned custom block entity.
+    /// Call from its mod's world tick. The caller must account for the credited items.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        source: crate::entities::Entity<'_>,
+        expected_stack: &[u8],
+        amount: u32,
+        block: crate::player_transactions::BlockEntityEdit<'_>,
+    ) -> bool {
+        let edit = abi::ContentEntityEdit {
+            position: block.position,
+            state: block.expected.state,
+            incarnation: block.expected.incarnation,
+            expected: abi::Str::new(&block.expected.nbt),
+            replacement: abi::Str::new(block.replacement),
+        };
+        // SAFETY: handles, descriptor and byte slices are borrowed for this call.
+        unsafe {
+            (self.0.block_entity)(
+                world.raw(),
+                source.raw(),
+                abi::Str::new(expected_stack),
+                amount,
+                &raw const edit,
+            )
+        }
+    }
+}
 
 pub fn require_ground_insert() -> Result<GroundInsert, InterfaceUnavailable> {
     // SAFETY: this is the published complete v1 table.

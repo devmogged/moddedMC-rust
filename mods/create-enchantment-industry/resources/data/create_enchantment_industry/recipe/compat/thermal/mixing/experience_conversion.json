@@ -1,0 +1,22 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "item": "create_enchantment_industry:experience_rotor"
+    },
+    {
+      "type": "neoforge:single",
+      "fluid": "cofh_core:experience",
+      "amount": 250
+    }
+  ],
+  "results": [
+    {
+      "id": "create_enchantment_industry:experience_rotor"
+    },
+    {
+      "id": "create_enchantment_industry:experience",
+      "amount": 10
+    }
+  ]
+}
