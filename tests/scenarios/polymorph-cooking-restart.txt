@@ -20,21 +20,21 @@ bot use 1024 100 1025 north
 wait 1
 bot cmd polymorph recipes
 wait 1
-bot click-label minecraft:emerald
+bot click-label minecraft:emerald (polymorph_test:smelting_2)
 wait 1
 bot inventory-close
 bot use 1025 100 1025 north
 wait 1
 bot cmd polymorph recipes
 wait 1
-bot click-label minecraft:emerald
+bot click-label minecraft:emerald (polymorph_test:blasting_2)
 wait 1
 bot inventory-close
 bot use 1026 100 1025 north
 wait 1
 bot cmd polymorph recipes
 wait 1
-bot click-label minecraft:emerald
+bot click-label minecraft:emerald (polymorph_test:smoking_2)
 wait 1
 bot inventory-close
 bot quit

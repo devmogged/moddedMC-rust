@@ -1,0 +1,55 @@
+# Keep one honey bottle in the grid so a successful craft has to publish
+# its glass bottle remainder outside the full inventory.
+mods target/mods/polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
+start
+expect moddedmc: loaded polymorph
+cmd datapack enable "file/conflicts" last
+await 5 Loaded datapack 'conflicts'
+stop
+start
+botstart alice
+await 25 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1023.5
+wait 2
+cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1030 minecraft:air
+cmd setblock 1025 100 1025 minecraft:crafting_table
+cmd item replace entity alice hotbar.0 with minecraft:honey_bottle 2
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 left
+cmd give alice minecraft:dirt 2304
+bot cmd polymorph recipes
+wait 1
+bot click-label minecraft:iron_ingot (polymorph_test:honey_iron)
+wait 1
+bot inventory-click 0 shift-left
+wait 1
+bot expect slot 0 minecraft:iron_ingot 1
+bot expect slot 1 minecraft:honey_bottle 2
+await-cmd 5 Test failed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}]
+bot inventory-click 0 left
+wait 1
+bot expect slot 1 minecraft:honey_bottle 1
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle",count:1}}]
+cmd item replace entity alice hotbar.0 with minecraft:air
+bot inventory-click 37 left
+wait 1
+await-cmd 5 Found 1 matching item && clear alice minecraft:iron_ingot 0
+bot inventory-close
+bot quit
+wait 1
+cmd save-all flush
+await 15 Saved the game
+crash
+start
+botstart alice
+await 25 \[bot\] joined as alice
+await-cmd 5 Found 1 matching item && clear alice minecraft:iron_ingot 0
+await-cmd 5 No items were found && clear alice minecraft:sugar 0
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

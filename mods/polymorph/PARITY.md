@@ -97,8 +97,12 @@ source mod's original graphical button/arrow model in a graphical client.
 - Integrations with other mods` recipe handlers are separate from the vanilla
   Crafter path. Stonecutting and merchant selection are outside the checked
   1.1.0 release handlers.
-- Additional full-inventory, remainder-overflow, and forced-crash scenarios
-  remain open.
+- `polymorph-full-inventory-crash.txt` covers refusing a shift-click when
+  inventory is full, dropping a remainder when the grid slot stays occupied,
+  and recovering the saved result after a forced stop following a flush.
+  These are staged assertions and do not establish crash-atomic crafting.
+- `polymorph-smithing-restart.txt` stages selection of an alternate result
+  before restart and consumption of exactly one of each input afterward.
 - Real-client check: in player crafting, a table, Crafter, smithing table and
   each furnace type, open a conflict and use the recipe button. Verify that
   the chooser returns to the original menu with the selected result or starts
