@@ -1,0 +1,25 @@
+{
+  "replace": false,
+  "values": [
+    "alexscaves:galena",
+    "alexscaves:galena_bricks",
+    "alexscaves:packed_galena",
+    "alexscaves:galena_slab",
+    "alexscaves:galena_stairs",
+    "alexscaves:heart_of_iron",
+    "alexscaves:galena_iron_ore",
+    "alexscaves:galena_brick_slab",
+    "alexscaves:galena_brick_stairs",
+    "alexscaves:galena_pillar",
+    "alexscaves:energized_galena_neutral",
+    "alexscaves:energized_galena_scarlet",
+    "alexscaves:energized_galena_azure",
+    "alexscaves:block_of_scarlet_neodymium",
+    "alexscaves:block_of_azure_neodymium",
+    "alexscaves:scrap_metal",
+    "alexscaves:scrap_metal_plate",
+    "alexscaves:magnetic_activator",
+    "alexscaves:azure_magnet",
+    "alexscaves:scarlet_magnet"
+  ]
+}

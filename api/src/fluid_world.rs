@@ -5,6 +5,71 @@ use crate::{InterfaceUnavailable, Pos, abi, content::World, require_interface};
 pub use abi::{FluidHeights, NativeFluidProperties};
 
 #[derive(Clone, Copy)]
+pub struct MixedFluidTransfer(&'static abi::MixedFluidTransferV1);
+
+pub fn require_mixed_transfer() -> Result<MixedFluidTransfer, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 1) }.map(MixedFluidTransfer)
+}
+
+impl MixedFluidTransfer {
+    /// Transfer an exact quantity with the supplied digital entity edits.
+    /// For world fluids and cauldrons use None for the provider and empty
+    /// components. Opted-in tanks require their complete entity snapshot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        world: World<'_>,
+        position: Pos,
+        face: u8,
+        expected_state: u32,
+        provider: Option<&crate::content::EntitySnapshot>,
+        fluid: &str,
+        components: &[u8],
+        amount: u32,
+        insert: bool,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        let max = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - usize::from(provider.is_some());
+        if face >= 6
+            || fluid.is_empty()
+            || amount == 0
+            || !(1..=max).contains(&participants.len())
+            || provider.is_some_and(|snapshot| snapshot.state != expected_state)
+        {
+            return false;
+        }
+        let edits: Vec<_> = participants
+            .iter()
+            .map(|participant| abi::ContentEntityEdit {
+                position: participant.position,
+                state: participant.expected.state,
+                incarnation: participant.expected.incarnation,
+                expected: abi::Str::new(&participant.expected.nbt),
+                replacement: abi::Str::new(participant.replacement),
+            })
+            .collect();
+        // SAFETY: the descriptors, world and images are borrowed for this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                position,
+                face,
+                expected_state,
+                provider.map_or(0, |snapshot| snapshot.incarnation),
+                abi::Str::new(provider.map_or(&[], |snapshot| snapshot.nbt.as_slice())),
+                fluid.into(),
+                abi::Str::new(components),
+                amount,
+                insert,
+                edits.as_ptr(),
+                edits.len(),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct NativeFluids(&'static abi::FluidWorldV1Native);
 
 pub struct NativeFluidDefinition<'a> {

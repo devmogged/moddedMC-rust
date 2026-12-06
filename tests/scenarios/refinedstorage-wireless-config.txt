@@ -38,6 +38,8 @@ wait 1
 bot use-item main
 wait 1
 expect controller unavailable or outside powered transmitter range
+bot expect slot 0 minecraft:air 0
+bot inventory-close
 cmd tp tester 1025.5 101 1023.5
 await Teleported tester
 wait 1
@@ -61,6 +63,8 @@ wait 1
 bot use-item main
 wait 1
 expect controller unavailable or outside powered transmitter range
+bot expect slot 0 minecraft:air 0
+bot inventory-close
 bot quit
 stop
 start
@@ -80,6 +84,8 @@ wait 1
 bot use-item main
 wait 1
 expect controller unavailable or outside powered transmitter range
+bot expect slot 0 minecraft:air 0
+bot inventory-close
 reject (?i)panicked|invalid range configuration|\[bot\] error:
 bot quit
 stop

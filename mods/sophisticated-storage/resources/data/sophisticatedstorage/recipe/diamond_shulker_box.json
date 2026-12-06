@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MMM",
+    "MSM",
+    "MMM"
+  ],
+  "key": {
+    "M": "#c:gems/diamond",
+    "S": "sophisticatedstorage:gold_shulker_box"
+  },
+  "result": {
+    "id": "sophisticatedstorage:diamond_shulker_box",
+    "count": 1
+  }
+}

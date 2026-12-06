@@ -22,6 +22,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "alexscaves"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
+]
+
+[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -209,6 +217,7 @@ dependencies = [
  "fastnbt",
  "moddedmc-api",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1615,6 +1624,14 @@ dependencies = [
  "moddedmc-api",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "sophisticated-storage"
+version = "0.1.0"
+dependencies = [
+ "fastnbt",
+ "moddedmc-api",
 ]
 
 [[package]]

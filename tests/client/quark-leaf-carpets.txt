@@ -1,0 +1,66 @@
+# Release assets, production leaf carpet models and representative tints.
+seed 12345
+area -4 145 -12 15 161 7
+properties gamemode=survival
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd weather clear
+cmd fill -4 150 -12 15 158 7 minecraft:air
+cmd fill -4 149 -12 15 149 7 minecraft:smooth_stone
+cmd setblock 0 150 0 quark:oak_leaf_carpet
+cmd setblock 1 150 0 quark:spruce_leaf_carpet
+cmd setblock 2 150 0 quark:birch_leaf_carpet
+cmd setblock 3 150 0 quark:jungle_leaf_carpet
+cmd setblock 4 150 0 quark:acacia_leaf_carpet
+cmd setblock 5 150 0 quark:dark_oak_leaf_carpet
+cmd setblock 6 150 0 quark:mangrove_leaf_carpet
+cmd setblock 7 150 0 quark:cherry_leaf_carpet
+cmd setblock 8 150 0 quark:azalea_leaf_carpet
+cmd setblock 9 150 0 quark:flowering_azalea_leaf_carpet
+client join
+client wait_resource_pack
+client camera {"pos":[5.5,150,-5.5],"yaw":0,"pitch":12}
+client wait_chunks
+client assert_model {"pos":[0,150,0],"expected":"quark:block/oak_leaf_carpet"}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/spruce_leaf_carpet","expected_rgb":6396257}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/birch_leaf_carpet","expected_rgb":8431445}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/jungle_leaf_carpet"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/acacia_leaf_carpet"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/dark_oak_leaf_carpet"}
+client assert_model {"pos":[6,150,0],"expected":"quark:block/mangrove_leaf_carpet"}
+client assert_model {"pos":[7,150,0],"expected":"quark:block/cherry_leaf_carpet"}
+client assert_model {"pos":[8,150,0],"expected":"quark:block/azalea_leaf_carpet"}
+client assert_model {"pos":[9,150,0],"expected":"quark:block/flowering_azalea_leaf_carpet"}
+cmd item replace entity TestClient hotbar.0 with quark:mangrove_leaf_carpet
+client hotbar_select {"slot":0}
+client-step 15 wait_ticks {"ticks":15}
+client assert_item_tint {"expected_rgb":9619016}
+client screenshot {"name":"quark-vanilla-leaf-carpets","hide_hud":true}
+cmd setblock 1 150 2 minecraft:stone
+client camera {"pos":[1.5,150,-1.5],"yaw":0,"pitch":0}
+client wait_chunks
+client look_at {"pos":[1.5,150.55,2.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[1,150,2]}}
+client look_at {"pos":[1.5,150.03125,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1,150,0],"face":"up"}}
+client-step 24 move {"direction":"forward","ticks":20}
+cmd execute if entity @a[name=TestClient,x=1.5,y=150,z=1.1,distance=..0.8]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[5.5,150,-5.5],"yaw":0,"pitch":12}
+client wait_chunks
+client assert_model {"pos":[1,150,0],"expected":"quark:block/spruce_leaf_carpet","expected_rgb":6396257}
+client assert_model {"pos":[9,150,0],"expected":"quark:block/flowering_azalea_leaf_carpet"}
+client screenshot {"name":"quark-vanilla-leaf-carpets-restart","hide_hud":true}
+client camera {"pos":[1.5,150,-1.5],"yaw":0,"pitch":0}
+client wait_chunks
+client look_at {"pos":[1.5,150.55,2.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[1,150,2]}}
+client look_at {"pos":[1.5,150.03125,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1,150,0],"face":"up"}}
+client assert_no_render_errors
+stop

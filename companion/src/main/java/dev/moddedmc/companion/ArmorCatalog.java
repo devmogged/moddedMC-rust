@@ -27,6 +27,7 @@ import java.util.*;
 public final class ArmorCatalog {
     private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
     private static Map<Identifier, Definition> definitions = Map.of();
+    private static Set<Identifier> airPoweredTools = Set.of();
     private static final Map<HumanoidRenderState, WeakReference<LivingEntity>> wearers = new WeakHashMap<>();
     private record Flap(WeakReference<LivingEntity> wearer, long sequence, int tick) {}
     private static final Map<LivingEntity, Flap> flaps = new WeakHashMap<>();
@@ -39,7 +40,17 @@ public final class ArmorCatalog {
 
     public record AirBar(String dataKey, int base, int perLevel, Identifier enchantment, int color) {
         public int width(ItemStack stack) {
-            int air = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getIntOr(dataKey, 0);
+            int maximum = maximum(stack);
+            return airWidth(air(stack, maximum), maximum);
+        }
+
+        private int air(ItemStack stack, int maximum) {
+            int saved = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
+                    .copyTag().getIntOr(dataKey, 0);
+            return Mth.clamp(saved, 0, maximum);
+        }
+
+        private int maximum(ItemStack stack) {
             int maximum = base;
             if (enchantment != null) {
                 var enchantments = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
@@ -50,9 +61,15 @@ public final class ArmorCatalog {
                     }
                 }
             }
-            return Math.round(13.0f * Mth.clamp(air / (float) maximum, 0.0f, 1.0f));
+            return maximum;
         }
     }
+
+    private static int airWidth(int air, int maximum) {
+        return Math.round(13.0f * (air / (float) maximum));
+    }
+
+    public record ToolAirBar(int width, int color) {}
 
     public record Definition(List<Identifier> items, List<Identifier> textures, Identifier innerTexture,
                              int frameMs, Identifier geometry, Identifier animations, String headBone,
@@ -82,11 +99,19 @@ public final class ArmorCatalog {
 
     private static void reload(ResourceManager resources) {
         var next = new HashMap<Identifier, Definition>();
+        var poweredTools = new HashSet<Identifier>();
         for (var resource : resources.listResources("moddedmc", id -> id.getPath().equals("moddedmc/armor.json")).entrySet()) {
             try (var reader = resource.getValue().openAsReader()) {
                 for (var entry : JsonParser.parseReader(reader).getAsJsonObject().entrySet()) {
                     try {
-                        var definition = parse(entry.getValue().getAsJsonObject(), resources);
+                        var json = entry.getValue().getAsJsonObject();
+                        var definition = parse(json, resources);
+                        if (json.has("powered_tools")) {
+                            var ids = ids(json, "powered_tools");
+                            if (definition.airBar() == null || ids.size() > 64 || ids.contains(EMPTY_SLOT))
+                                throw new IllegalArgumentException("invalid air-powered tools");
+                            poweredTools.addAll(ids);
+                        }
                         for (var item : definition.items()) {
                             if (!EMPTY_SLOT.equals(item)) next.put(item, definition);
                         }
@@ -99,6 +124,7 @@ public final class ArmorCatalog {
             }
         }
         definitions = Map.copyOf(next);
+        airPoweredTools = Set.copyOf(poweredTools);
         flaps.clear();
     }
 
@@ -198,6 +224,28 @@ public final class ArmorCatalog {
         var item = stack.get(DataComponents.ITEM_MODEL);
         var definition = item == null ? null : definitions.get(item);
         return definition == null ? null : definition.airBar();
+    }
+
+    public static ToolAirBar toolAirBar(ItemStack stack) {
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        var player = Minecraft.getInstance().player;
+        if (id == null || !airPoweredTools.contains(id) || player == null) return null;
+        int width = 0, count = 0, leastAir = Integer.MAX_VALUE, color = 0;
+        for (int i = SLOTS.length - 1; i >= 0; --i) {
+            var tank = player.getItemBySlot(SLOTS[i]);
+            var bar = airBar(tank);
+            if (bar == null) continue;
+            int maximum = bar.maximum(tank);
+            int air = bar.air(tank, maximum);
+            if (air <= 0) continue;
+            width += airWidth(air, maximum);
+            ++count;
+            if (air < leastAir) {
+                leastAir = air;
+                color = bar.color();
+            }
+        }
+        return count == 0 ? null : new ToolAirBar(Math.round((float) width / count), color);
     }
 
     public static Definition get(ItemStack stack, EquipmentSlot slot) {

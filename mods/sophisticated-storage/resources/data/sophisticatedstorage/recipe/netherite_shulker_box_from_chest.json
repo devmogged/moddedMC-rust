@@ -1,0 +1,16 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    "S",
+                    "C",
+                    "S"
+                ],
+    "key":  {
+                "S":  "minecraft:shulker_shell",
+                "C":  "sophisticatedstorage:netherite_chest"
+            },
+    "result":  {
+                   "id":  "sophisticatedstorage:netherite_shulker_box"
+               }
+}

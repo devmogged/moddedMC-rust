@@ -1,0 +1,37 @@
+# Automatically unlocked Quark recipes in a real survival player's recipe book.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd setblock -5 100 0 minecraft:crafting_table
+client join
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client-step 30 wait_ticks {"ticks":30}
+cmd execute if entity @a[name=TestClient,advancements={quark:recipes/food/tweaks/crafting/utility/bent/bread=true,quark:recipes/misc/tweaks/crafting/utility/misc/easy_sticks=true}]
+expect ^Test passed
+client look_at {"pos":[-4.5,100.5,0.01]}
+client-step 16 use {"ticks":4}
+client screen_click {"dx":-72,"dy":-39}
+client assert_result {"pointer":"/handled","equals":true}
+client screenshot {"name":"quark-utility-recipe-book"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client-step 30 wait_ticks {"ticks":30}
+cmd execute if entity @a[name=TestClient,advancements={quark:recipes/food/tweaks/crafting/utility/bent/bread=true,quark:recipes/misc/tweaks/crafting/utility/misc/easy_sticks=true}]
+expect ^Test passed
+client assert_no_render_errors
+stop

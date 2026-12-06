@@ -169,6 +169,14 @@ pub struct ItemGauge<'a> {
     pub unit: &'a str,
 }
 
+/// Display an unsigned little-endian wear value from synchronized custom data.
+pub struct ItemWearGauge<'a> {
+    pub data_key: &'a str,
+    pub prefix: &'a str,
+    pub capacity: i32,
+    pub offset: u16,
+}
+
 impl Item<'_> {
     fn definition(&self) -> abi::ContentItemDefinition {
         abi::ContentItemDefinition {
@@ -246,6 +254,35 @@ impl Items {
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).item_gauge).read())(reg.reg, s(item), &definition)
         })
+    }
+
+    /// Register a native-style visual wear bar backed by a versioned byte array.
+    pub fn item_wear_gauge(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        gauge: &ItemWearGauge<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_wear_gauge))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let definition = abi::ItemWearGaugeDefinition {
+            data_key: s(gauge.data_key),
+            prefix: s(gauge.prefix),
+            capacity: gauge.capacity,
+            offset: gauge.offset,
+        };
+        // SAFETY: the field is size-checked and the definition is borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).item_wear_gauge).read())(reg.reg, s(item), &definition)
+        })
+    }
+
+    pub fn supports_item_wear_gauge(self) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_wear_gauge))
+            .is_some()
     }
 
     pub fn require_crafting_remainder(self) -> Result<(), InterfaceUnavailable> {

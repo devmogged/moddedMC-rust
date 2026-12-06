@@ -21,7 +21,7 @@ from pathlib import Path
 # BACKLOG name, Modrinth slug (None when not on Modrinth),
 # version from docs/BUJA.md (None: latest), mod id, crate in mods/ (None: no crate yet)
 PORTS = [
-    ("Alex's Caves", "alexs-caves", "2.0.2", "alexscaves", None),
+    ("Alex's Caves", "alexs-caves", "2.0.2", "alexscaves", "alexscaves"),
     ("Alex's Mobs", "alexs-mobs", "1.22.9", "alexsmobs", "alexs-mobs"),
     ("Chunky", "chunky", "1.5.66", "chunky", "chunky"),
     ("Corpse", "corpse", "neoforge-1.1.22+26.3", "corpse", "corpse"),
@@ -51,7 +51,7 @@ PORTS = [
     ("Simple Storage Network", "simple-storage-network", "26.1.2-1.13.2", "storagenetwork", None),
     ("Small Ships", "small-ships", "2.0.2-fabric-1.20.1", "smallships", "small-ships"),
     ("Sophisticated Backpacks", "sophisticated-backpacks", None, "sophisticatedbackpacks", "sophisticated-backpacks"),
-    ("Sophisticated Storage", "sophisticated-storage", "1.20.1-1.5.19.2243", "sophisticatedstorage", None),
+    ("Sophisticated Storage", "sophisticated-storage", "26.3-1.5.137.2257", "sophisticatedstorage", "sophisticated-storage"),
     ("Steam 'n' Rails", "create-steam-n-rails", "1.7.3+forge-mc1.20.1", "railways", None),
     ("Waystones", "waystones", "26.3.0.3+neoforge-26.3", "waystones", None),
     ("Saints Dragons", "saints-dragons", "0.9.88", "saintsdragons", "saints-dragons"),
@@ -118,7 +118,8 @@ def port_has(crate):
 
 def statuses():
     text = Path("docs/BACKLOG.md").read_text(encoding="utf-8")
-    rows = {m[1].strip(): m[2].strip().split()[0] for m in re.finditer(r"^\|([^|]+)\|[^|]+\|([^|]+)\|", text, re.M)}
+    # The status cell is prose ("doing (#34)", "in progress"): anything not done or todo is doing.
+    rows = {m[1].strip(): next((s for s in ("done", "todo") if m[2].strip().startswith(s)), "doing") for m in re.finditer(r"^\|([^|]+)\|[^|]+\|([^|]+)\|", text, re.M)}
     rows["Saints Dragons"] = re.search(r"^Saints Dragons \(.*?\): [^,]+, (\w+)", text, re.M)[1]
     return rows
 

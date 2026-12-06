@@ -1,7 +1,7 @@
 use std::{collections::hash_map::RandomState, hash::BuildHasher};
 
 use fastnbt::ByteArray;
-use moddedmc_api::player_death::Death;
+use moddedmc_api::{abi::MAX_BLOCK_BREAK_DROPS, player_death::Death};
 use serde::{Deserialize, Serialize};
 
 use crate::settings::{now_millis, settings};
@@ -93,6 +93,55 @@ pub struct OverflowPage {
 }
 
 impl Grave {
+    #[allow(clippy::too_many_arguments)]
+    pub fn mob(
+        id: i64,
+        dimension: &str,
+        uuid: [u8; 16],
+        name: String,
+        position: [f64; 3],
+        yaw: f32,
+        items: Vec<SavedStack>,
+        overflow: Vec<ByteArray>,
+    ) -> Option<Self> {
+        let profile = fastnbt::to_bytes(&std::collections::HashMap::from([
+            (
+                "id",
+                fastnbt::Value::IntArray(fastnbt::IntArray::new(
+                    uuid.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|part| i32::from_be_bytes(*part))
+                        .collect(),
+                )),
+            ),
+            ("name", fastnbt::Value::String("Recruit".into())),
+        ]))
+        .ok()?;
+        let mut grave = Self {
+            id,
+            actor_uuid: blob(&new_actor_uuid()),
+            player_uuid: blob(&uuid),
+            owner: name,
+            dimension: dimension.to_owned(),
+            position,
+            body_position: position,
+            yaw,
+            created_at: now_millis(),
+            recorded: false,
+            profile: blob(&profile),
+            pending: true,
+            present: true,
+            original: items.clone(),
+            items,
+            overflow: Vec::new(),
+            next_page: 0,
+            pages: Vec::new(),
+        };
+        grave.append_overflow(overflow)?;
+        Some(grave)
+    }
+
     pub fn new(id: i64, dimension: &str, death: &Death<'_>, profile: Vec<u8>) -> Self {
         let items: Vec<_> = death
             .drops()
@@ -124,14 +173,16 @@ impl Grave {
         unblob(&self.actor_uuid).try_into().ok()
     }
 
+    pub fn owner_uuid(&self) -> Option<[u8; 16]> {
+        Some(
+            <[i8; 16]>::try_from(&self.player_uuid[..])
+                .ok()?
+                .map(i8::cast_unsigned),
+        )
+    }
+
     pub fn owns(&self, uuid: &[u8; 16]) -> bool {
-        self.player_uuid.len() == uuid.len()
-            && self
-                .player_uuid
-                .iter()
-                .copied()
-                .map(i8::cast_unsigned)
-                .eq(uuid.iter().copied())
+        self.owner_uuid().as_ref() == Some(uuid)
     }
 
     pub fn profile(&self) -> Vec<u8> {
@@ -155,6 +206,48 @@ impl Grave {
                 self.profile = ByteArray::new(Vec::new());
             }
         }
+    }
+
+    /// Debit one host-sized batch, keeping overflow page slot numbers stable.
+    pub fn take_expiry_drops(&mut self) -> Vec<Vec<u8>> {
+        let mut stacks = Vec::new();
+        self.items.retain(|stack| {
+            if stacks.len() == MAX_BLOCK_BREAK_DROPS {
+                return true;
+            }
+            stacks.push(stack.bytes());
+            false
+        });
+        self.overflow.retain(|stack| {
+            if stacks.len() == MAX_BLOCK_BREAK_DROPS {
+                return true;
+            }
+            if !stack.is_empty() {
+                stacks.push(unblob(stack));
+            }
+            false
+        });
+        for stack in self.pages.iter_mut().flat_map(|page| &mut page.slots) {
+            if stacks.len() == MAX_BLOCK_BREAK_DROPS {
+                break;
+            }
+            if !stack.is_empty() {
+                stacks.push(unblob(stack));
+                *stack = blob(&[]);
+            }
+        }
+        self.pages
+            .retain(|page| page.slots.iter().any(|slot| !slot.is_empty()));
+        stacks
+    }
+
+    pub fn finish_spill(&mut self, position: [f64; 3]) {
+        self.items.clear();
+        self.pages.clear();
+        self.overflow.clear();
+        self.present = false;
+        self.pending = false;
+        self.body_position = position;
     }
 
     pub fn migrate_overflow(&mut self) -> Option<()> {
@@ -231,12 +324,7 @@ impl Archive {
         let Some(grave) = self.get_mut(id).filter(|grave| grave.present) else {
             return false;
         };
-        grave.items.clear();
-        grave.pages.clear();
-        grave.overflow.clear();
-        grave.present = false;
-        grave.pending = false;
-        grave.body_position = position;
+        grave.finish_spill(position);
         commit(self).unwrap_or(true)
     }
 
@@ -330,6 +418,38 @@ mod tests {
         assert_eq!(grave.body_position, [1.0; 3]);
         assert_eq!(grave.original[0].bytes(), vec![1, 2]);
         assert!(!saved.claim_spill(1, [1.0; 3], |_| panic!("must not replay a claim")));
+    }
+
+    #[test]
+    fn expiry_preserves_unpublished_page_slots_and_history() {
+        let mut current = fixture();
+        let grave = current.get_mut(1).unwrap();
+        // Consume one ordinary stack and one legacy stack, then 62 slots
+        // over two valid pages. The last page has a surviving side slot.
+        grave.pages[0].slots = vec![blob(&[4]); PAGE_SLOTS];
+        let mut slots = vec![blob(&[5]); 17];
+        slots.push(blob(&[]));
+        slots.push(blob(&[6]));
+        grave.pages.push(OverflowPage { id: 2, slots });
+
+        let batch = grave.take_expiry_drops();
+        assert_eq!(batch.len(), MAX_BLOCK_BREAK_DROPS);
+        assert_eq!(batch[0], [1, 2]);
+        assert_eq!(batch[1], [3]);
+        assert_eq!(batch[2..47], vec![vec![4]; PAGE_SLOTS]);
+        assert_eq!(batch[47..], vec![vec![5]; 17]);
+        assert!(grave.present);
+        assert_eq!(grave.pages.len(), 1);
+        assert_eq!(grave.pages[0].id, 2);
+        assert_eq!(grave.pages[0].slots.len(), 19);
+        assert_eq!(unblob(&grave.pages[0].slots[18]), [6]);
+
+        assert_eq!(grave.take_expiry_drops(), [vec![6]]);
+        assert!(grave.is_empty());
+        grave.finish_spill([1.0; 3]);
+        assert!(!grave.present);
+        assert!(!grave.pending);
+        assert_eq!(grave.original[0].bytes(), [1, 2]);
     }
 
     #[test]

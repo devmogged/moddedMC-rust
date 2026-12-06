@@ -158,6 +158,24 @@ restoration; the redstone fixture used an axial body. This does not prove
 full-package coexistence, negative-angle nonaxial rotation, client settings
 and visuals, or cross-chunk crash atomicity.
 
+Real-client `tests/client/createaddition-servo.txt` v2 passed 88/88 on
+retained full #2044 artifacts. Opposite redstone inputs set exactly +90
+and -90 degrees, assemble the axial body and settle it intact. An actual
+survival empty-hand click captures the nonaxial cobblestone, which is
+absent as a stationary block before and after reconnect; a second click
+restores it. All five screenshots inspected: textured servo and floor,
+rotated axial cobblestone/slime, visible captured nonaxial body before
+and after restart, and restored stationary body. Exact disc rendering,
+other axes, settings boards, collision and sound still need acceptance.
+V1 stopped at a numeric formatting mismatch (90f versus 90.0f); v2
+accepts either spelling of the same exact target.
+Server SHA-256 BC49111FEA7B9C43706E3A7A2721E3677C105B00FB395D8F7389F952B4204DDF;
+Create 15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A;
+Additions 524A36B229695FF46CCF8E10737F68005EDE722002B0F68BC56F397A575C8536;
+harness 7E6331B92873FD54ED843FAC80322C4E5422A0552411230378070A2AF85924F1.
+Evidence `cache/ca-render-final/evidence/servo-client-v2/`;
+run `b28d0d356124f82bdaaeaed3eb5ae0e9/run-000001a245d5d961-a54d4bcb35a449469ed6c226055983aa`.
+
 Digital adapter checkpoint: one released state brings the total to 338/400.
 Registered the block, item, block entity, pickaxe tag and original loot table.
 The release's crafting recipe requires ComputerCraft; it is not loaded in the
@@ -945,7 +963,24 @@ Base 7823e56ea, shared server e6d9a52e2b2c, port 25610, seed 20261126.
 Create SHA-256 8AEDABB0CCB0F781A518409E487230467D6DC54A21B387E01EEDBBA20D42AA59;
 Additions SHA-256 70CFDACEF9D11647EB5628CCD505DA3DC64387FDFD38376064DCEDB1A9FBF0C5.
 Log `run/ca-threshold-v1/scenario.log`. Full workspace gate passed; no new
-states. Real-client controls and display rendering remain checks.
+states.
+
+Real-client `tests/client/createaddition-accumulator-threshold.txt` passed
+113/113 steps on retained #2044 artifacts. Actual survival Display Link
+binding, fill-percent selection, and wrench adjustment from 64% to 65%
+passed. The switch powers at 100%, stays powered at 75% after reconnect,
+and clears at 65%; the saved Nixie text updates at every tested level.
+The inspected wrench frame visibly reads "25% / 100% | On at 100%, off
+at 65%". Both Nixie frames, however, show only an empty cube outline
+despite correct text and zero render diagnostics; Nixie geometry/glyph
+rendering remains open under #71. This is functional, not visual acceptance.
+Server SHA-256 BC49111FEA7B9C43706E3A7A2721E3677C105B00FB395D8F7389F952B4204DDF;
+Create 15FEFA154084768384DB9D422D2F2783EBE56072C05C7B09256706E72BBF095A;
+Additions 524A36B229695FF46CCF8E10737F68005EDE722002B0F68BC56F397A575C8536;
+harness 7E6331B92873FD54ED843FAC80322C4E5422A0552411230378070A2AF85924F1.
+Report and all three inspected captures:
+`cache/ca-render-final/evidence/accumulator-threshold-v1/`; run
+`9b15219b0cdf8a42bd2473101bbbe258/run-000001a245cdd2c0-74ff8510f7314081807e44ac6ba06536`.
 
 Liquid burner goggles: exact release interaction is reusable decoration,
 not a consumed item. Fresh/restart `ws4-createaddition-liquid-goggles.txt`

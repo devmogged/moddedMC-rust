@@ -65,10 +65,7 @@ cmd setblock 2174 100 2172 minecraft:stone
 cmd setblock 2175 100 2172 minecraft:stone
 cmd setblock 2176 101 2172 minecraft:stone
 cmd summon minecraft:item 2174.5 101.1 2172.5 {Item:{id:"minecraft:sand",count:1},NoGravity:1b,PickupDelay:32767s}
-wait 4
-cmd data get entity @e[type=minecraft:item,x=2174,y=101,z=2172,distance=..3,limit=1] data.create.CreateData.Processing.Time
-wait 0.5
-expect following entity data: [5-9][0-9]$
+await-cmd 12 following entity data: [5-9][0-9]$ && data get entity @e[type=minecraft:item,x=2174,y=101,z=2172,distance=..3,limit=1] data.create.CreateData.Processing.Time
 cmd save-all flush
 wait 0.5
 stop

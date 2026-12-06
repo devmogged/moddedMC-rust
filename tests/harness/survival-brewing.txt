@@ -1,0 +1,42 @@
+# Brew and drink extended Fire Resistance using the real stand inventory.
+seed 12345
+area 0 150 0 6 155 6
+start
+cmd fill 0 150 0 6 150 6 minecraft:stone
+cmd setblock 2 151 3 minecraft:brewing_stand
+bot join survivor
+cmd tp survivor 2.5 151 1.5 0 0
+bot survivor await-teleport
+cmd item replace entity survivor hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water"}]
+cmd item replace entity survivor hotbar.1 with minecraft:nether_wart
+cmd item replace entity survivor hotbar.2 with minecraft:blaze_powder
+cmd item replace entity survivor hotbar.3 with minecraft:magma_cream
+cmd item replace entity survivor hotbar.4 with minecraft:redstone
+bot survivor use 2 151 3 north
+bot survivor expect slot 32 minecraft:potion 1
+bot survivor inventory-click 32 shift-left
+bot survivor inventory-click 33 shift-left
+bot survivor inventory-click 34 shift-left
+tick 410
+probe data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
+expect block data: "minecraft:awkward"$
+bot survivor inventory-click 35 shift-left
+tick 410
+probe data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
+expect block data: "minecraft:fire_resistance"$
+bot survivor inventory-click 36 shift-left
+tick 410
+probe data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".potion
+expect block data: "minecraft:long_fire_resistance"$
+bot survivor expect slot 0 minecraft:potion 1
+bot survivor inventory-click 0 left
+bot survivor inventory-click 32 left
+bot survivor expect slot 0 minecraft:air 0
+bot survivor inventory-close
+bot survivor look 0 -70
+bot survivor use-item main
+tick 45
+bot survivor expect slot 36 minecraft:glass_bottle 1
+cmd execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:fire_resistance"}]}]
+expect Test passed
+stop

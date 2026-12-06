@@ -28,6 +28,7 @@ struct Settings {
     disable_chunk_loading: bool,
     disable_pillager_friendly_fire: bool,
     disable_arrow_cleaning: bool,
+    disable_corpse_compat: bool,
     no_damage_immunity: bool,
     accepted_damage_immunity: Option<Vec<String>>,
     claims: crate::claims::ClaimConfig,
@@ -316,6 +317,10 @@ fn parse(text: &str) -> Option<Settings> {
             Some(value) => !value.as_bool()?,
             None => false,
         },
+        disable_corpse_compat: match object.get("CompatCorpseMod") {
+            Some(value) => !value.as_bool()?,
+            None => false,
+        },
         no_damage_immunity: match object.get("NoDamageImmunity") {
             Some(value) => value.as_bool()?,
             None => false,
@@ -483,10 +488,6 @@ pub(crate) fn load() {
                             "NeoForge's update checker is not available for native mods",
                         ),
                         (
-                            "CompatCorpseMod",
-                            "the native Corpse port does not yet accept recruit inventories",
-                        ),
-                        (
                             "UseAsyncPathfinding",
                             "the native host owns path scheduling",
                         ),
@@ -546,6 +547,10 @@ pub(crate) fn pillagers() -> crate::pillagers::Rules {
 
 pub(crate) fn arrow_cleaning() -> bool {
     SETTINGS.get().is_none_or(|s| !s.disable_arrow_cleaning)
+}
+
+pub(crate) fn corpse_compat() -> bool {
+    SETTINGS.get().is_none_or(|s| !s.disable_corpse_compat)
 }
 
 pub(crate) fn release_job_site() -> bool {
@@ -716,6 +721,8 @@ mod tests {
     fn upstream_compatibility_keys_validate_without_changing_gameplay_defaults() {
         let settings = parse(r#"{"UpdateCheckerServerside":false,"PillagerSpawn":true,"CompatCorpseMod":false,"UseAsyncPathfinding":false,"AsyncPathfindingThreadsCount":2,"MaxAssassinCount":64,"FogOfWarEnabled":false}"#).unwrap();
         assert_eq!(settings.payment, PaymentRules::default());
+        assert!(settings.disable_corpse_compat);
+        assert!(!parse("{}").unwrap().disable_corpse_compat);
         assert!(parse(r#"{"MaxAssassinCount":65}"#).is_none());
         assert!(parse(r#"{"AsyncPathfindingThreadsCount":0}"#).is_none());
         assert!(parse(r#"{"CompatCorpseMod":1}"#).is_none());

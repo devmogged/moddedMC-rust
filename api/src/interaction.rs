@@ -173,6 +173,29 @@ impl PlayerExperienceArchive {
     }
 }
 
+/// A synchronous award with repeated equipped-item Mending before point credit.
+#[derive(Clone, Copy)]
+pub struct PlayerExperienceAward(&'static abi::PlayerExperienceV4);
+
+pub fn require_player_experience_award() -> Result<PlayerExperienceAward, InterfaceUnavailable> {
+    // SAFETY: the complete appended table is required before accessing award.
+    unsafe { crate::require_interface(abi::PLAYER_EXPERIENCE, 1) }.map(PlayerExperienceAward)
+}
+
+impl PlayerExperienceAward {
+    /// Repair randomly selected damaged Mending equipment at two durability
+    /// per point (floor rounding, at least one point per repair), then credit
+    /// any remainder directly. Zero is a no-op. False leaves live state and
+    /// any staged block-use hand replacement unchanged.
+    pub fn award(self, player: &crate::Player<'_>, points: i32) -> bool {
+        if points < 0 {
+            return false;
+        }
+        // SAFETY: the player is borrowed for this synchronous call.
+        unsafe { (self.0.award)(player.raw, points) }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct PlayerStackData(&'static abi::PlayerStackDataV1);
 
@@ -382,6 +405,7 @@ pub enum InteractionExtension {
     /// Global player start-dig and direct attack observers.
     PreActions,
     HandBlockTransaction,
+    HandBlockStateTransaction,
     HandEntityTransaction,
     HandArchiveTransaction,
     /// `Interaction::on_use_living`.
@@ -1325,13 +1349,7 @@ impl UseBlock<'_> {
         {
             return false;
         }
-        let cell = abi::ContentEntityEdit {
-            position: self.position,
-            state: expected_entity.state,
-            incarnation: expected_entity.incarnation,
-            expected: abi::Str::new(&expected_entity.nbt),
-            replacement: abi::Str::new(replacement_entity),
-        };
+        let cell = self.block_edit(expected_entity, replacement_entity);
         // SAFETY: the appended field is size checked and all arguments are borrowed for this call.
         unsafe {
             ((&raw const (*self.api.ptr).compare_hand_block).read())(
@@ -1341,6 +1359,52 @@ impl UseBlock<'_> {
                 abi::Str::new(replacement_hand),
                 &cell,
             )
+        }
+    }
+
+    /// Journal a held-stack change and replace the clicked custom block and entity together.
+    /// Pass the full destination entity NBT, including its ID and coordinates.
+    pub fn compare_hand_block_state(
+        &self,
+        expected_hand: &[u8],
+        replacement_hand: &[u8],
+        expected_entity: &crate::content::EntitySnapshot,
+        destination: u32,
+        replacement_entity: &[u8],
+    ) -> bool {
+        if !self.with_item
+            || destination == expected_entity.state
+            || self.api.size
+                < std::mem::offset_of!(abi::InteractionV1, compare_hand_block_state)
+                    + size_of::<usize>()
+        {
+            return false;
+        }
+        let cell = self.block_edit(expected_entity, replacement_entity);
+        // SAFETY: the appended field is size checked and all arguments are borrowed for this call.
+        unsafe {
+            ((&raw const (*self.api.ptr).compare_hand_block_state).read())(
+                self.raw_player,
+                self.stack.raw,
+                abi::Str::new(expected_hand),
+                abi::Str::new(replacement_hand),
+                &cell,
+                destination,
+            )
+        }
+    }
+
+    fn block_edit(
+        &self,
+        expected_entity: &crate::content::EntitySnapshot,
+        replacement_entity: &[u8],
+    ) -> abi::ContentEntityEdit {
+        abi::ContentEntityEdit {
+            position: self.position,
+            state: expected_entity.state,
+            incarnation: expected_entity.incarnation,
+            expected: abi::Str::new(&expected_entity.nbt),
+            replacement: abi::Str::new(replacement_entity),
         }
     }
 
@@ -1786,6 +1850,10 @@ impl Interaction {
             InteractionExtension::HandBlockTransaction => (
                 std::mem::offset_of!(abi::InteractionV1, compare_hand_block),
                 "moddedmc:interaction.compare_hand_block",
+            ),
+            InteractionExtension::HandBlockStateTransaction => (
+                std::mem::offset_of!(abi::InteractionV1, compare_hand_block_state),
+                "moddedmc:interaction.compare_hand_block_state",
             ),
             InteractionExtension::HandEntityTransaction => (
                 std::mem::offset_of!(abi::InteractionV1, compare_hand_entity),

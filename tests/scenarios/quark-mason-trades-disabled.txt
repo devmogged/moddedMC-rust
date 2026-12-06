@@ -1,0 +1,21 @@
+# Pre-create config/quark/new-stone-types.json with addNewStonesToMasonTrades false.
+mods target/mods/quark.mmc
+datapack tests/client/fixtures/quark-mason-trades quark-mason-trades
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 105 1028.5
+wait 2
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:smooth_stone
+cmd summon minecraft:villager 1028.5 105 1030.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:mason",level:3},Tags:["quark_mason"]}
+wait 1
+bot use-entity villager 1028.5 105 1030.5 main
+await-cmd 10 ^Test passed && execute if data entity @e[tag=quark_mason,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[1]
+await 5 ^Found no elements matching Offers\.Recipes\[1\]$
+bot inventory-close
+bot quit
+stop

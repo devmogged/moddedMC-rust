@@ -1,0 +1,53 @@
+# A survival player inserts a normal torch into a real furnace menu as fuel.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd setblock -5 100 0 minecraft:furnace[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_iron 1
+cmd item replace entity TestClient hotbar.1 with minecraft:torch 1
+client look_at {"pos":[-4.5,100.5,0.01]}
+client-step 8 use {"ticks":1}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"pickup"}
+client-step 5 slot_click {"slot":1,"button":0,"mode":"pickup"}
+tick 10
+cmd data get block -5 100 0 lit_total_time
+expect following block data: 400s?$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_iron"}
+client screenshot {"name":"torch-fueled-furnace"}
+tick 210
+client-step 5 wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+client-step 40 wait_ticks {"ticks":40}
+cmd data get block -5 100 0 Items[{Slot:2b}].id
+expect following block data: "minecraft:iron_ingot"$
+client look_at {"pos":[-4.5,100.5,0.01]}
+client-step 20 use {"ticks":4}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client screenshot {"name":"torch-furnace-output-after-restart"}
+client close_screen
+client assert_no_render_errors
+stop

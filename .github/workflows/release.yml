@@ -128,7 +128,7 @@ jobs:
 
       - name: Pack the smoke-test mod
         shell: pwsh
-        run: ./scripts/pack-mod.ps1 -Crate counter
+        run: ./scripts/pack-mod.ps1 -Crate counter -Release
 
       - name: Smoke-test the release server
         shell: python

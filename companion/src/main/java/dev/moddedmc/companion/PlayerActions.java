@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import dev.moddedmc.companion.mixin.OptionsAccessor;
+import dev.moddedmc.companion.mixin.InventoryWidgetPosition;
 import dev.moddedmc.companion.mixin.KeyMappingAccessor;
 import dev.moddedmc.companion.mixin.KeyCategoryAccessor;
 import dev.moddedmc.companion.rig.DisplayRigs;
@@ -25,6 +26,12 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.gui.components.ImageButton;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.WidgetSprites;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.core.component.DataComponents;
@@ -49,6 +56,8 @@ public final class PlayerActions {
     private static final String ATTACK = "moddedmc:mounted_attack", USE = "moddedmc:mounted_use";
     private static final String INVENTORY = "moddedmc:mounted_inventory";
     private static final String[] DIRECTIONS = {"forward", "back", "left", "right"};
+    private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
+    private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
     private static final String BUILTIN_KEY = "moddedmc:mounted";
     private static final MountedInput mountedInput = new MountedInput();
     private static int queriedVehicle;
@@ -139,6 +148,63 @@ public final class PlayerActions {
 
     private record Definition(String id, String translation, String key, int phases, boolean targeted) {}
 
+    private record InventoryButton(Definition action, int x, int y, int creativeX, int creativeY) {
+        static InventoryButton parse(Definition action) {
+            if (action.targeted || action.phases != PRESSED) return null;
+            String[] fields = action.key.substring(INVENTORY_BUTTON.length()).split("/", -1);
+            if (fields.length != 4) return null;
+            var offsets = new int[4];
+            for (int i = 0; i < offsets.length; i++) {
+                try {
+                    offsets[i] = Integer.parseInt(fields[i]);
+                } catch (NumberFormatException e) {
+                    return null;
+                }
+                if (offsets[i] < -1024 || offsets[i] > 1024) return null;
+            }
+            return new InventoryButton(action, offsets[0], offsets[1], offsets[2], offsets[3]);
+        }
+    }
+
+    public static List<InventoryWidget> inventoryWidgets(Screen screen) {
+        if (!enabled || !(screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen)) {
+            return List.of();
+        }
+        var container = (AbstractContainerScreen<?>) screen;
+        return inventoryButtons.stream().map(definition -> new InventoryWidget(container, definition)).toList();
+    }
+
+    public static final class InventoryWidget extends ImageButton {
+        private final AbstractContainerScreen<?> screen;
+        private final InventoryButton definition;
+
+        private InventoryWidget(AbstractContainerScreen<?> screen, InventoryButton definition) {
+            this(screen, definition, Identifier.parse(definition.action.id).withPrefix("inventory_button/"));
+        }
+
+        private InventoryWidget(AbstractContainerScreen<?> screen, InventoryButton definition, Identifier sprite) {
+            super(0, 0, 16, 16, new WidgetSprites(sprite, sprite.withSuffix("_highlighted")), widget -> {
+                var client = Minecraft.getInstance();
+                if (enabled && client.getConnection() != null && client.gui.screen() == screen
+                        && inventoryButtons.contains(definition)) {
+                    send(client, definition.action, PRESSED);
+                }
+            }, Component.translatable(definition.action.translation));
+            this.screen = screen;
+            this.definition = definition;
+            setTooltip(Tooltip.create(getMessage()));
+            updatePosition();
+        }
+
+        public void updatePosition() {
+            boolean creative = screen instanceof CreativeModeInventoryScreen;
+            visible = !creative || ((CreativeModeInventoryScreen) screen).isInventoryOpen();
+            var position = (InventoryWidgetPosition) screen;
+            setX(position.moddedmc$left() + (creative ? definition.creativeX : definition.x));
+            setY(position.moddedmc$top() + (creative ? definition.creativeY : definition.y));
+        }
+    }
+
     private record SneakAction(Entity vehicle, int tick, String id) {}
 
     private static List<Definition> decode(byte[] bytes) {
@@ -174,6 +240,11 @@ public final class PlayerActions {
         resetMounted();
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         for (var action : definitions) {
+            if (action.key.startsWith(INVENTORY_BUTTON)) {
+                var button = InventoryButton.parse(action);
+                if (button != null) inventoryButtons.add(button);
+                continue;
+            }
             if (action.key.equals(BUILTIN_KEY)) {
                 if (action.id.equals(ATTACK) || action.id.equals(USE) || action.id.equals(INVENTORY)
                         || Arrays.stream(DIRECTIONS).anyMatch(dir -> action.id.equals("moddedmc:double_tap/" + dir))) {
@@ -186,15 +257,23 @@ public final class PlayerActions {
             String keyName = ctrl ? action.key.substring(5) : alt ? action.key.substring(4) : action.key;
             var mapping = keys.add(action.id, action.translation, keyName, saved, mappings);
             if (mapping == null) continue;
-            active.put(action.id, new Binding(action, mapping, ctrl, alt));
+            if (action.id.equals(AutoWalk.ACTION)) AutoWalk.bind(mapping, saved);
+            else active.put(action.id, new Binding(action, mapping, ctrl, alt));
         }
         ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
         KeyMapping.resetMapping();
+        var screen = client.gui.screen();
+        if (!inventoryButtons.isEmpty()
+                && (screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen)) {
+            screen.resize(screen.width, screen.height);
+        }
     }
 
     private static void clearBindings(Minecraft client) {
         persist();
+        AutoWalk.clear(client);
         active.clear();
+        inventoryButtons.clear();
         if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         keys.clear(mappings, KeyMappingAccessor.moddedmc$getAll(), KeyCategoryAccessor.moddedmc$getSortOrder());

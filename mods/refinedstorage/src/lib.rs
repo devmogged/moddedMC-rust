@@ -44,7 +44,7 @@ use moddedmc_api::{
     crafting::{self, Crafting, RecipeMatch},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
-    fluid_world::{self, FluidRegistry},
+    fluid_world::{self, FluidRegistration, FluidRegistry, FluidWorld, MixedFluidTransfer},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, ItemUse, ItemUsePhase,
         ItemUseResult, PlayerWillDestroy, UseBlock,
@@ -55,7 +55,7 @@ use moddedmc_api::{
     },
     items::{self, Item, Items},
     mobs::{self, Mobs, MobsExtension},
-    multi_entity_cas::{self, MultiEntityCas},
+    multi_entity_cas::{self, MultiEntityCas, MultiEntityPlayerCas},
     player_transactions::{self, DurableBlockOverflowGive, Transactions},
     stacks::{self, ItemStacks, StacksExtension},
     tags::{self, Tags},
@@ -86,6 +86,7 @@ const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
 const CRAFT_STACK: u64 = 509;
 const DESTRUCTOR_PICKUP: u64 = 510;
+const DESTRUCTOR_RESOURCE: u64 = 522;
 const DETECTOR_MODE: u64 = 511;
 const DETECTOR_FUZZY: u64 = 518;
 const DETECTOR_RESOURCE: u64 = 521;
@@ -147,6 +148,7 @@ struct Runtime {
     containers: Containers,
     transfers: Transfers,
     multi_entity_cas: MultiEntityCas,
+    multi_entity_player: MultiEntityPlayerCas,
     player_transactions: Transactions,
     block_overflow_give: DurableBlockOverflowGive,
     crafting: Crafting,
@@ -154,6 +156,9 @@ struct Runtime {
     cursor: Cursor,
     stacks: ItemStacks,
     fluid_registry: FluidRegistry,
+    fluid_registration: FluidRegistration,
+    fluid_world: FluidWorld,
+    mixed_fluid: MixedFluidTransfer,
     /// Missing on a host without tag memberships; ingredients then take only their input.
     tags: Option<Tags>,
     kind: MenuKind,
@@ -183,6 +188,7 @@ struct Early {
     containers: Containers,
     transfers: Transfers,
     multi_entity_cas: MultiEntityCas,
+    multi_entity_player: MultiEntityPlayerCas,
     player_transactions: Transactions,
     block_overflow_give: DurableBlockOverflowGive,
     crafting: Crafting,
@@ -191,6 +197,9 @@ struct Early {
     cursor: Cursor,
     stacks: ItemStacks,
     fluid_registry: FluidRegistry,
+    fluid_registration: FluidRegistration,
+    fluid_world: FluidWorld,
+    mixed_fluid: MixedFluidTransfer,
     items: Items,
     item_defaults: items::ItemDefaults,
     managed: Managed,
@@ -379,12 +388,15 @@ impl Mod for RefinedStorage {
         crafting.require_selected_placement()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        let effects = effects::require()?;
+        effects.require_game_events()?;
         let _ = EARLY.set(Early {
             content,
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
             player_transactions: player_transactions::require()?,
             multi_entity_cas: multi_entity_cas::require()?,
+            multi_entity_player: multi_entity_cas::require_player()?,
             block_overflow_give: player_transactions::require_durable_block_overflow_give()?,
             crafting,
             interaction,
@@ -392,12 +404,15 @@ impl Mod for RefinedStorage {
             cursor: inventory_menu::require_cursor()?,
             stacks,
             fluid_registry: fluid_world::require_registry()?,
+            fluid_registration: fluid_world::require_registration()?,
+            fluid_world: fluid_world::require()?,
+            mixed_fluid: fluid_world::require_mixed_transfer()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             managed: inventory_menu::require_managed()?,
             entities,
             mobs,
-            effects: effects::require()?,
+            effects,
         });
         Ok(())
     }
@@ -712,12 +727,16 @@ impl Mod for RefinedStorage {
                 transfers: early.transfers,
                 player_transactions: early.player_transactions,
                 multi_entity_cas: early.multi_entity_cas,
+                multi_entity_player: early.multi_entity_player,
                 block_overflow_give: early.block_overflow_give,
                 crafting: early.crafting,
                 menus: early.menus,
                 cursor: early.cursor,
                 stacks: early.stacks,
                 fluid_registry: early.fluid_registry,
+                fluid_registration: early.fluid_registration,
+                fluid_world: early.fluid_world,
+                mixed_fluid: early.mixed_fluid,
                 tags: tags::require().ok(),
                 kind,
                 interaction: early.interaction,
@@ -1068,7 +1087,7 @@ fn graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network:
     energy::usable(api, world, raw_graph(api, world, start)?, start)
 }
 
-fn wireless_access(api: Runtime, world: World<'_>, player: &Player<'_>, root: Pos) -> bool {
+fn wireless_reachable(api: Runtime, world: World<'_>, player: &Player<'_>, root: Pos) -> bool {
     if world.dimension_id() != Some(player.dimension())
         || !current_block(api, world, root, Role::Controller)
     {
@@ -1078,9 +1097,6 @@ fn wireless_access(api: Runtime, world: World<'_>, player: &Player<'_>, root: Po
         return false;
     };
     if net.controller != root {
-        return false;
-    }
-    if !security_manager::allowed(api, world, root, player, security_manager::Permission::Open) {
         return false;
     }
     let position = player.position();
@@ -1093,6 +1109,11 @@ fn wireless_access(api: Runtime, world: World<'_>, player: &Player<'_>, root: Po
             )
         })
     })
+}
+
+fn wireless_access(api: Runtime, world: World<'_>, player: &Player<'_>, root: Pos) -> bool {
+    wireless_reachable(api, world, player, root)
+        && security_manager::allowed(api, world, root, player, security_manager::Permission::Open)
 }
 /// Match each physical container at most once, even if two external storage
 /// interfaces face the same barrel.
@@ -1703,7 +1724,16 @@ fn show_view(
                 return false;
             };
             for (index, item) in config.filters.iter().enumerate() {
-                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
+                slots[index] = if let Some(fluid) = &config.fluid_filters[index] {
+                    let label = format!("Fluid: {}", fluid.id);
+                    let native = api.fluid_registration.by_fluid(&fluid.id);
+                    let icon = fluid_storage::bucket_item(fluid)
+                        .or_else(|| native.as_ref().map(|identity| identity.bucket.as_str()))
+                        .unwrap_or("minecraft:bucket");
+                    Stack::of(icon).and_then(|item| decorated(&item, Some(&label), &[], false))
+                } else {
+                    item.as_ref().and_then(|item| item.with_count(1))
+                };
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -1728,6 +1758,23 @@ fn show_view(
                 "minecraft:gray_dye"
             });
             slots[49] = indicator(config.redstone.icon());
+            slots[51] = Stack::of(if config.fluid_edit {
+                "minecraft:water_bucket"
+            } else {
+                "minecraft:iron_ingot"
+            })
+            .and_then(|item| {
+                decorated(
+                    &item,
+                    Some(if config.fluid_edit {
+                        "Filter resource: Fluid"
+                    } else {
+                        "Filter resource: Item"
+                    }),
+                    &[],
+                    false,
+                )
+            });
             slots[53] = indicator("minecraft:barrier");
             controls.extend([
                 Control {
@@ -1741,6 +1788,10 @@ fn show_view(
                 Control {
                     slot: 49,
                     tag: PORT_POWER,
+                },
+                Control {
+                    slot: 51,
+                    tag: DESTRUCTOR_RESOURCE,
                 },
                 Control {
                     slot: 53,
@@ -3115,6 +3166,38 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     }
 }
 
+/// An unresolved network has no resource or task authority. Do not register
+/// a live network session or expose any actionable slots for this view.
+fn show_inactive_wireless(
+    api: Runtime,
+    player: &Player<'_>,
+    world: World<'_>,
+    opened: Opened,
+) -> bool {
+    let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
+    if !api.menus.open(
+        player,
+        api.kind,
+        id,
+        opened.label(),
+        ActionSlots {
+            world,
+            access: &[Access {
+                take: false,
+                insert: false,
+            }; MENU_SLOTS],
+            controls: &[],
+        },
+        || Some(vec![None; MENU_SLOTS]),
+    ) {
+        return false;
+    }
+    if let Ok(mut sessions) = SESSIONS.lock() {
+        sessions.retain(|_, session| session.owner != player.name());
+    }
+    true
+}
+
 fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     if ctx.phase != ItemUsePhase::Start
         || Opened::item(ctx.item, wireless_energy::Remote::default()).is_none()
@@ -3127,23 +3210,9 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let Some(player) = entity.as_player() else {
         return ItemUseResult::Handled;
     };
-    let Some((dimension, root)) = ctx.stack.data().as_deref().and_then(wireless::bound) else {
-        moddedmc_api::info("refinedstorage: use the wireless item on a Controller to bind it");
-        return ItemUseResult::Handled;
-    };
-    if player.dimension() != dimension || ctx.world.dimension_id() != Some(dimension.as_str()) {
-        moddedmc_api::info("refinedstorage: wireless item bound to a different dimension");
-        return ItemUseResult::Handled;
-    }
     let Some(api) = RUNTIME.get().copied() else {
         return ItemUseResult::Handled;
     };
-    if !wireless_access(api, ctx.world, &player, root) {
-        moddedmc_api::info(
-            "refinedstorage: controller unavailable or outside powered transmitter range",
-        );
-        return ItemUseResult::Handled;
-    }
     let slot = if ctx.main_hand {
         let Some(slot) = entity.player_selected_slot().filter(|slot| *slot < 9) else {
             return ItemUseResult::Handled;
@@ -3156,18 +3225,49 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let Some(opened) = Opened::item(ctx.item, remote) else {
         return ItemUseResult::Handled;
     };
+    let root = match ctx.stack.data().as_deref().and_then(wireless::bound) {
+        None => {
+            moddedmc_api::info("refinedstorage: use the wireless item on a Controller to bind it");
+            None
+        }
+        Some((dimension, _))
+            if player.dimension() != dimension
+                || ctx.world.dimension_id() != Some(dimension.as_str()) =>
+        {
+            moddedmc_api::info("refinedstorage: wireless item bound to a different dimension");
+            None
+        }
+        Some((_, root)) if !wireless_reachable(api, ctx.world, &player, root) => {
+            moddedmc_api::info(
+                "refinedstorage: controller unavailable or outside powered transmitter range",
+            );
+            None
+        }
+        Some((_, root)) => {
+            if !security_manager::can_open(api, ctx.world, root, Role::Controller, &player) {
+                player.action_bar("No permission to open this network device");
+                return ItemUseResult::Handled;
+            }
+            Some(root)
+        }
+    };
     let Some(before) = ctx.stack.read() else {
         return ItemUseResult::Handled;
     };
-    let Some(after) = wireless_energy::begin(&before, ctx.item, remote, energy::required()) else {
-        ctx.action_bar("Wireless item has no energy");
+    let Some(after) = wireless_energy::begin(&before, ctx.item, remote) else {
         return ItemUseResult::Handled;
     };
     let active = wireless_energy::active(&after, ctx.item, energy::required());
-    if ctx.stack.write(&after)
-        && !remote.opening(active, || show(&player, ctx.world, root, 0, opened))
-    {
-        let _ = ctx.stack.write(&before);
+    if ctx.stack.write(&after) {
+        let shown = match root {
+            Some(root) if active || opened.monitor() => {
+                remote.opening(active, || show(&player, ctx.world, root, 0, opened))
+            }
+            _ => show_inactive_wireless(api, &player, ctx.world, opened),
+        };
+        if !shown {
+            let _ = ctx.stack.write(&before);
+        }
     }
     ItemUseResult::Handled
 }
@@ -4515,21 +4615,29 @@ fn action(ctx: Action<'_>) {
                     config.pickup = !config.pickup;
                     true
                 }),
+                DESTRUCTOR_RESOURCE => destructor::update(ctx.world, session.site, |config| {
+                    config.fluid_edit = !config.fluid_edit;
+                    true
+                }),
                 PORT_POWER => destructor::update(ctx.world, session.site, |config| {
                     config.redstone = config.redstone.next();
                     true
                 }),
-                PORT_CLEAR => destructor::update(ctx.world, session.site, |config| {
-                    std::mem::take(&mut config.filters)
-                        .iter()
-                        .any(Option::is_some)
-                }),
+                PORT_CLEAR => destructor::update(
+                    ctx.world,
+                    session.site,
+                    destructor::Destructor::clear_filters,
+                ),
                 tag if (REMOVE_FILTER..REMOVE_FILTER + destructor::FILTER_SLOTS as u64)
                     .contains(&tag) =>
                 {
                     cursor_ghost(&api, &ctx).is_some_and(|held| {
                         destructor::update(ctx.world, session.site, |config| {
-                            config.set_filter((tag - REMOVE_FILTER) as usize, held.as_ref())
+                            config.set_ghost(
+                                (tag - REMOVE_FILTER) as usize,
+                                held.as_ref(),
+                                Some(api.fluid_registration),
+                            )
                         })
                     })
                 }

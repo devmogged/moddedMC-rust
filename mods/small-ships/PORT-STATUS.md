@@ -41,6 +41,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   crew damage, decaying shove and the shared rearm distance. The two ship
   records are written independently and this path needs runtime verification. This
   approximates vanilla boat immersion; exact friction remains unavailable.
+  Waterline contact and settling now use the released, axis-aligned carrier
+  footprint (one block for Cog/Dhow, 3.5 for the other hulls), rather than the
+  rotated multipart envelope. Propulsion, swim audio and wake particles share
+  that contact check. The existing surface-settling approximation remains;
+  vanilla buoyancy, gravity and land friction still need native support.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
   Ship leads use named NBT compounds and store fence coordinates. The vanilla
@@ -96,8 +101,24 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   main-inventory slot independently, including different component-bearing
   stacks, and aggregates repeated uses of the same slot into one exact debit.
   An expired service lease remains reserved while its yard is unloaded or
-  still holds the matching unfinished job. Sail banner rendering
-  and cross-mod shield registration remain unavailable.
+  still holds the matching unfinished job. Sail banner rendering remains
+  unavailable. Shield fitting now uses the reloadable item tag
+  `smallships:mountable_shields`, which includes the released Epic Knights
+  shield IDs as optional entries; addons can extend the tag. Both field and
+  dockyard installation use it. A previously fitted shield remains removable
+  if its tag membership changes. Shield rendering remains outstanding.
+  Field fitting also permits unlocked wrecks as in Ship.java:1225-1238.
+  The next actor tick compares the saved shield record and physical hand
+  slot together through the actor transaction, rejecting a changed slot,
+  invalid player identity, full hull or newly reserved dockyard job.
+  Paid shield work retains its admitted fitting across tag reloads, following
+  DockyardBlockEntity.java:588-596, instead of rechecking admission at
+  completion. Staff and sail banner jobs validate their saved stack before
+  changing either slot; regression coverage checks distinct components and
+  exact sail removal after both the job and ship are reloaded.
+  A loaded ship that becomes sunken during paid service can finish its
+  existing job without becoming afloat; new service still excludes wrecks.
+  This follows DockyardBlockEntity.java:215-221,570-574,743-756.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.
@@ -159,7 +180,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   passenger seats never acquire control. The policy uses registered mob IDs
   where available. Without a controlling player, living non-player entities
   overlapping the carrier or hull (excluding masts) can board vacant seats;
-  configured NPC drivers may take the helm. Native pre-mount policy, exact
+  configured NPC drivers may take the helm. New automatic and explicit
+  boarding compare rider width with the released carrier width (1 or 3.5
+  blocks), not the multipart hull width, as required by Ship.java:713.
+  Native pre-mount policy, exact
   pushability and modded aquatic classification remain incomplete.
   Vanilla boat slowdown still needs a native boat acceleration/turn hook.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
@@ -1230,3 +1254,31 @@ post and snaps an overlong rope once that post loads, even if the host
 cannot recreate a knot beyond its attachment range. An unloaded post
 still preserves its saved rope. Knot removal versus unload remains a
 host limitation.
+Successful fence-knot restoration also restarts the ten-tick cast-off
+delay, as `Leashable.java:85-92,189-199,295-298` does. Rejected
+attachments retain the prior saved mooring.
+Cast-off now requires the resolved native holder to be a knot at the
+same saved post, as `Leashable.java:290-300` requires. A saved rope
+awaiting restoration or a stale holder is not detached by a fence click.
+
+### Partial hull contact
+
+`Ship.java:250-254,2190-2203` treats a contact as a propulsion impact
+only below one quarter of the intended horizontal travel (a squared
+movement ratio of 0.0625). The existing swept-part query now uses that
+threshold for both directions; side-sliding retains propulsion.
+The drive-only query excludes external ram impulses and vertical settling.
+Unavailable collision data remains fail-closed without inventing an
+impact. Native buoyancy, friction, and exact host-level collision physics
+remain outside this change.
+
+### Service target destruction
+
+`DockyardBlockEntity.java:570-574,743-747,807-851` finishes the timer
+without applying work or issuing removal refunds when the ship is gone.
+An explicit native destruction event now marks the exact unfinished yard
+job, and the loaded yard runs out its timer without publishing unearned
+refunds. Already completed refund intent is untouched. Unload alone is
+not proof of destruction; recording this event with an unloaded or
+contended yard, and crash-atomic destruction plus yard cancellation, still
+require a host-level durable removal record.

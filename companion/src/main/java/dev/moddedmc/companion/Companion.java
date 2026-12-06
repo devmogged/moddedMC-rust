@@ -88,6 +88,7 @@ public final class Companion implements ClientModInitializer {
         dev.moddedmc.companion.rig.ShipCamera.register();
         ArmorCatalog.register();
         SoundVolumes.register();
+        GlidingIndicator.register();
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
@@ -148,6 +149,17 @@ public final class Companion implements ClientModInitializer {
     public static VoxelShape carrierShape(BlockState state) {
         var current = session;
         return current == null ? null : current.carrierShapes.shapes().get(state);
+    }
+
+    public static VoxelShape carrierOutline(BlockState state) {
+        var current = session;
+        return current == null ? null : current.carrierShapes.outlines().getOrDefault(state,
+                current.carrierShapes.shapes().get(state));
+    }
+
+    public static boolean nonOccludingCarrier(BlockState state) {
+        var current = session;
+        return current != null && current.carrierShapes.nonOccluding(state);
     }
 
     public static ChunkSectionLayer glassLayer(BlockState state) {

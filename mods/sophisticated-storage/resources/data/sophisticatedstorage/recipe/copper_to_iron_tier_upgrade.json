@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " I ",
+    "ILI",
+    " I "
+  ],
+  "key": {
+    "I": "#c:ingots/iron",
+    "L": "minecraft:lever"
+  },
+  "result": {
+    "id": "sophisticatedstorage:copper_to_iron_tier_upgrade"
+  }
+}

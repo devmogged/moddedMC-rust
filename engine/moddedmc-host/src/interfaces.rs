@@ -18,6 +18,7 @@ use pumpkin_core::{
                 float::FloatArgumentType, integer::IntegerArgumentType, string::StringArgumentType,
             },
             entity::EntityArgumentType,
+            uuid::UuidArgumentType,
         },
         context::{CommandContext, command_source::CommandSource},
         node::detached::DetachedNode,
@@ -54,9 +55,18 @@ static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
     release: release_ticket,
     count: ticket_count,
 };
-static DIMENSION_TRAVEL: abi::DimensionTravelV1 = abi::DimensionTravelV1 {
-    size: size_of::<abi::DimensionTravelV1>(),
-    teleport: dimension_teleport,
+static DIMENSION_TRAVEL: abi::DimensionTravelV4 = abi::DimensionTravelV4 {
+    v3: abi::DimensionTravelV3 {
+        v2: abi::DimensionTravelV2 {
+            v1: abi::DimensionTravelV1 {
+                size: size_of::<abi::DimensionTravelV4>(),
+                teleport: dimension_teleport,
+            },
+            guarded_local: guarded_local_travel,
+        },
+        guarded_local_hand: guarded_local_hand_travel,
+    },
+    guarded_dimension: guarded_dimension_teleport,
 };
 
 struct OwnedTicket {
@@ -78,6 +88,8 @@ static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
     failure,
     add_branches,
     float,
+    add_tree,
+    uuid,
 };
 static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     size: size_of::<abi::LifecycleV1>(),
@@ -134,6 +146,12 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MULTI_ENTITY_CAS, 2) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V2).cast()
         }
+        (abi::MIXED_ITEM_TRANSFER, 1) => {
+            ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
+        }
+        (abi::MIXED_FLUID_TRANSFER, 1) => {
+            ptr::from_ref(&crate::fluid_world::MIXED_FLUID_TRANSFER).cast()
+        }
         (abi::BLOCK_PHYSICS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_PHYSICS).cast()
@@ -172,6 +190,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::JOURNALED_GROUND_TAKE, 1) => ptr::from_ref(&crate::stacks::JOURNALED_TAKE).cast(),
         (abi::GROUND_ARCHIVE_SPAWN, 1) => ptr::from_ref(&crate::stacks::ARCHIVE_SPAWN).cast(),
+        (abi::GROUND_ITEM_OUTPUTS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_OUTPUTS).cast(),
         (abi::ITEM_TRANSFER_HOOKS, 1) => {
             ptr::from_ref(&crate::player_transactions::TRANSFER_HOOKS).cast()
         }
@@ -317,6 +336,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
         (abi::WORLD_POINTS, 1) => ptr::from_ref(&crate::world_points::API).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),
+        (abi::WORLDGEN_BIOMES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_biomes::TABLE).cast()
+        }
         (abi::WORLDGEN_FEATURES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_features::TABLE).cast()
@@ -374,6 +397,177 @@ unsafe extern "C" fn ensure_generated(
 
 // Closing the admission gate and submitting a tracked task must be ordered at shutdown.
 pub static STOP: Mutex<Option<Vec<StopCallback>>> = Mutex::new(Some(Vec::new()));
+
+unsafe extern "C" fn guarded_local_travel(
+    raw: abi::PlayerRef,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(*mut c_void) -> bool,
+) -> bool {
+    // SAFETY: the caller supplies a borrowed player for this synchronous request.
+    let Some(player) = (unsafe { native::player(raw) }) else {
+        return false;
+    };
+    player.teleport_with_points(
+        pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        yaw,
+        pitch,
+        expected_points,
+        cost,
+        || {
+            // SAFETY: the validation callback and its context remain live until return.
+            unsafe { validate(ctx) }
+        },
+    )
+}
+
+unsafe extern "C" fn guarded_local_hand_travel(
+    raw: abi::PlayerRef,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    edit: *const abi::TravelHandEdit,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(*mut c_void) -> bool,
+) -> bool {
+    // SAFETY: the player and descriptor remain live through the synchronous request.
+    let (Some(player), Some(edit)) = (unsafe { (native::player(raw), edit.as_ref()) }) else {
+        return false;
+    };
+    let Some(change) = crate::player_transactions::TravelHandChange::read(edit) else {
+        return false;
+    };
+    let mut committed = None;
+    let moved = player.teleport_with_points(
+        pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        yaw,
+        pitch,
+        expected_points,
+        cost,
+        || {
+            // SAFETY: the validation callback and its context remain live until return.
+            if !unsafe { validate(ctx) } {
+                return false;
+            }
+            committed = change.commit(player);
+            committed.is_some()
+        },
+    );
+    if let Some((slot, stack)) = committed {
+        player.sync_hand_slot(slot, stack);
+    }
+    moved
+}
+
+unsafe extern "C" fn guarded_dimension_teleport(
+    raw: abi::PlayerRef,
+    dimension: Str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    edit: *const abi::TravelHandEdit,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::PlayerRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the player, dimension, and optional edit are borrowed during submission.
+    let (Some(player), dimension) = (unsafe { native::player(raw) }, unsafe { dimension.str() })
+    else {
+        return false;
+    };
+    if cost < 0
+        || expected_points < cost
+        || ![x, y, z]
+            .into_iter()
+            .all(|v| v.is_finite() && v.abs() < 30_000_000.0)
+        || !yaw.is_finite()
+        || !pitch.is_finite()
+    {
+        return false;
+    }
+    // SAFETY: a non-null edit is borrowed from the caller for this submission.
+    let change = if let Some(edit) = unsafe { edit.as_ref() } {
+        let Some(change) = crate::player_transactions::TravelHandChange::read(edit) else {
+            return false;
+        };
+        Some(change)
+    } else {
+        None
+    };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    let source = player.world();
+    let Some(live) = source
+        .get_player_by_uuid(player.gameprofile.id)
+        .filter(|current| std::ptr::eq(current.as_ref(), player))
+    else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let mut matches = worlds
+        .iter()
+        .filter(|world| world.dimension.minecraft_name == dimension);
+    let Some(destination) = matches.next() else {
+        return false;
+    };
+    if matches.next().is_some() || Arc::ptr_eq(&source, destination) {
+        return false;
+    }
+    let request = pumpkin_core::server::GuardedDimensionTeleport {
+        source,
+        destination: destination.clone(),
+        position: pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        yaw,
+        pitch,
+        expected_points,
+        cost,
+    };
+    let address = ctx.expose_provenance();
+    let completion = PendingCompletion {
+        ctx,
+        completed,
+        generated: false,
+    };
+    server.request_guarded_dimension_teleport(
+        live,
+        request,
+        move |player, source, destination| {
+            // SAFETY: validation borrows the callback context before the single completion.
+            unsafe {
+                validate(
+                    ptr::with_exposed_provenance_mut(address),
+                    abi::PlayerRef(ptr::from_ref(player).cast()),
+                    ptr::from_ref(source).cast(),
+                    ptr::from_ref(destination).cast(),
+                )
+            }
+        },
+        move |player| change.is_none_or(|change| change.commit(player).is_some()),
+        move |moved| {
+            let mut pending = completion;
+            pending.generated = moved;
+        },
+    );
+    true
+}
 
 unsafe extern "C" fn dimension_teleport(
     raw: abi::EntityRef,
@@ -698,6 +892,7 @@ pub struct CommandTree {
     name: String,
     description: String,
     level: PermissionLvl,
+    root_tag: Option<u64>,
     nodes: Vec<TreeNode>,
 }
 
@@ -712,7 +907,11 @@ struct TreeNode {
 
 // Bound registration and packet construction while allowing larger mod
 // command trees (e.g. Recruits orders, formations, routes and administration).
-const MAX_COMMAND_NODES: usize = 256;
+const MAX_COMMAND_NODES: usize = 320;
+
+const fn valid_command_node_count(count: usize, root_executable: bool) -> bool {
+    count <= MAX_COMMAND_NODES && (count != 0 || root_executable)
+}
 
 fn valid_word(name: &str) -> bool {
     !name.is_empty() && !name.contains(char::is_whitespace)
@@ -743,7 +942,7 @@ unsafe extern "C" fn add_command(
     count: usize,
 ) -> i32 {
     // Bound packet construction and the recursive command-tree walk.
-    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
+    if !valid_command_node_count(count, false) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: all definitions are borrowed for the call.
@@ -754,13 +953,19 @@ unsafe extern "C" fn add_command(
             std::slice::from_raw_parts(nodes, count),
         )
     };
-    if nodes.iter().any(|node| node.kind == abi::COMMAND_FLOAT) {
+    if nodes.iter().any(|node| {
+        matches!(
+            node.kind,
+            abi::COMMAND_FLOAT | abi::COMMAND_WORD | abi::COMMAND_UUID
+        )
+    }) {
         return code::INVALID_DEFINITION;
     }
     let tree = match command_tree(
         name,
         description,
         op_level,
+        None,
         nodes.iter().map(|node| (node, 0)),
     ) {
         Ok(tree) => tree,
@@ -779,22 +984,49 @@ unsafe extern "C" fn add_branches(
     nodes: *const abi::CommandBranch,
     count: usize,
 ) -> i32 {
-    if !(1..=MAX_COMMAND_NODES).contains(&count) || nodes.is_null() {
+    if !valid_command_node_count(count, false) || nodes.is_null() {
         return code::INVALID_DEFINITION;
     }
-    // SAFETY: all definitions are borrowed for the call.
-    let (name, description, nodes) = unsafe {
-        (
-            text(name),
-            text(description),
-            std::slice::from_raw_parts(nodes, count),
-        )
+    // SAFETY: definitions are borrowed for the call, with validated count and non-null pointer.
+    if unsafe { std::slice::from_raw_parts(nodes, count) }
+        .iter()
+        .any(|branch| matches!(branch.node.kind, abi::COMMAND_WORD | abi::COMMAND_UUID))
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: preserves the borrowed definitions and count validated above.
+    unsafe { add_tree(reg, name, description, op_level, false, 0, nodes, count) }
+}
+
+unsafe extern "C" fn add_tree(
+    reg: Reg,
+    name: Str,
+    description: Str,
+    op_level: u8,
+    root_executable: bool,
+    root_tag: u64,
+    nodes: *const abi::CommandBranch,
+    count: usize,
+) -> i32 {
+    if !valid_command_node_count(count, root_executable) || (count != 0 && nodes.is_null()) {
+        return code::INVALID_DEFINITION;
+    }
+    let branches: &[abi::CommandBranch] = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the definitions are borrowed for this call and pointer/count are valid.
+        unsafe { std::slice::from_raw_parts(nodes, count) }
     };
+    // SAFETY: name and description are borrowed for this call.
+    let (name, description) = unsafe { (text(name), text(description)) };
     let tree = match command_tree(
         name,
         description,
         op_level,
-        nodes.iter().map(|branch| (&branch.node, branch.op_level)),
+        root_executable.then_some(root_tag),
+        branches
+            .iter()
+            .map(|branch| (&branch.node, branch.op_level)),
     ) {
         Ok(tree) => tree,
         Err(error) => return error,
@@ -808,6 +1040,7 @@ fn command_tree<'a>(
     name: String,
     description: String,
     op_level: u8,
+    root_tag: Option<u64>,
     nodes: impl ExactSizeIterator<Item = (&'a abi::CommandNode, u8)>,
 ) -> Result<CommandTree, i32> {
     let level = permission_level(op_level).ok_or(code::INVALID_DEFINITION)?;
@@ -827,6 +1060,8 @@ fn command_tree<'a>(
         match node.kind {
             abi::COMMAND_LITERAL
             | abi::COMMAND_STRING
+            | abi::COMMAND_WORD
+            | abi::COMMAND_UUID
             | abi::COMMAND_ENTITY
             | abi::COMMAND_ENTITIES
             | abi::COMMAND_PLAYER
@@ -859,6 +1094,7 @@ fn command_tree<'a>(
         name,
         description,
         level,
+        root_tag,
         nodes: tree,
     })
 }
@@ -881,6 +1117,9 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
         return;
     }
     let mut root = command(tree.name.clone(), tree.description).requires(permission);
+    if let Some(tag) = tree.root_tag {
+        root = root.executes(Forward { module, tag });
+    }
     let mut children = vec![Vec::new(); tree.nodes.len()];
     for (index, node) in tree.nodes.into_iter().enumerate().rev() {
         let descendants = std::mem::take(&mut children[index]);
@@ -916,6 +1155,8 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
                 build!(argument(node.name, FloatArgumentType::new(min, max)))
             }
             abi::COMMAND_STRING => build!(argument(node.name, StringArgumentType::QuotablePhrase)),
+            abi::COMMAND_WORD => build!(argument(node.name, StringArgumentType::SingleWord)),
+            abi::COMMAND_UUID => build!(argument(node.name, UuidArgumentType)),
             abi::COMMAND_ENTITY => build!(argument(node.name, EntityArgumentType::Entity)),
             abi::COMMAND_ENTITIES => build!(argument(node.name, EntityArgumentType::Entities)),
             abi::COMMAND_PLAYER => build!(argument(node.name, EntityArgumentType::Player)),
@@ -944,6 +1185,20 @@ unsafe extern "C" fn integer(source: *const c_void, name: Str, out: *mut i32) ->
             && let Some(out) = out.as_mut()
         {
             *out = value;
+            return true;
+        }
+    }
+    false
+}
+
+unsafe extern "C" fn uuid(source: *const c_void, name: Str, out: *mut [u8; 16]) -> bool {
+    // SAFETY: source and name live throughout the call; out is null or writable for 16 bytes.
+    unsafe {
+        if let Some(context) = source.cast::<CommandContext<'_>>().as_ref()
+            && let Ok(value) = UuidArgumentType::get(context, name.str())
+            && let Some(out) = out.as_mut()
+        {
+            *out = value.into_bytes();
             return true;
         }
     }
@@ -1084,6 +1339,17 @@ mod command_tests {
     use super::*;
 
     #[test]
+    fn validates_command_node_count() {
+        // Recruits 1.15.2 registers 316 child nodes under one root.
+        assert!(valid_command_node_count(316, false));
+        assert!(valid_command_node_count(320, false));
+        assert!(!valid_command_node_count(321, false));
+        assert!(!valid_command_node_count(321, true));
+        assert!(!valid_command_node_count(0, false));
+        assert!(valid_command_node_count(0, true));
+    }
+
+    #[test]
     fn validates_numeric_bounds_and_permissions() -> Result<(), i32> {
         let bits = |value: f32| value.to_bits() as i32;
         assert_eq!(float_bounds(bits(-0.5), bits(1.25)), Some((-0.5, 1.25)));
@@ -1112,13 +1378,26 @@ mod command_tests {
                 tag: 7,
             },
         ];
-        let tree = command_tree("test".into(), String::new(), 0, nodes.iter().zip([2, 0]))?;
+        let tree = command_tree(
+            "test".into(),
+            String::new(),
+            0,
+            Some(0),
+            nodes.iter().zip([2, 0]),
+        )?;
+        assert_eq!(tree.root_tag, Some(0));
         assert_eq!(tree.level, PermissionLvl::Zero);
         assert_eq!(tree.nodes[0].level, PermissionLvl::Two);
         assert_eq!(tree.nodes[1].parent, Some(0));
         assert_eq!(tree.nodes[1].tag, Some(7));
         assert!(matches!(
-            command_tree("test".into(), String::new(), 0, nodes.iter().zip([5, 0])),
+            command_tree(
+                "test".into(),
+                String::new(),
+                0,
+                None,
+                nodes.iter().zip([5, 0])
+            ),
             Err(code::INVALID_DEFINITION)
         ));
         Ok(())

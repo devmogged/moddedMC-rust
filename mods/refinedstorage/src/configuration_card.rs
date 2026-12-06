@@ -63,7 +63,11 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
             }
             state.encode(&mut config)?;
         }
-        Role::Destructor => Destructor::decode(root)?.encode(&mut config)?,
+        Role::Destructor => {
+            let mut state = Destructor::decode(root)?;
+            state.fluid_edit = false;
+            state.encode(&mut config)?;
+        }
         Role::Wireless => Transmitter::decode(root)?.encode(&mut config)?,
         Role::NetworkTransmitter => {
             crate::bridge::Transmitter::copy_configuration(root, &mut config)?;
@@ -154,7 +158,9 @@ fn apply(
         Role::Destructor => {
             let mut state = Destructor::decode(config)?;
             let desired = std::mem::take(&mut state.upgrades);
-            state.upgrades = Destructor::decode(root)?.upgrades;
+            let current = Destructor::decode(root)?;
+            state.fluid_edit = current.fluid_edit;
+            state.upgrades = current.upgrades;
             for item in desired {
                 pay(&item, &mut |stack| state.install_item(stack));
             }

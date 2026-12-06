@@ -7,19 +7,24 @@
 use std::sync::OnceLock;
 
 mod abacus;
+mod auto_walk;
 mod bamboo_mats;
 mod bookshelves;
 mod celebratory_lamps;
 mod compressed_properties;
+mod double_doors;
 mod endermosh;
 mod framed_glass;
 mod glass_shards;
 mod gold_bars;
+mod ladders;
+mod leaf_carpets;
 mod map_washing;
 mod paper_decor;
 mod renewable_spore_blossoms;
 mod stone_palette;
 mod thatch_landing;
+mod utility_items;
 mod vertical_planks;
 mod vertical_slabs;
 
@@ -325,10 +330,13 @@ impl Mod for Quark {
         content.require_extension(content::WorldExtension::FluidId)?;
         content.require_extension(content::WorldExtension::Destroy)?;
         let physics = block_physics::require()?;
+        physics.require_sound_profile()?;
         let items = items::require()?;
         items::require_defaults()?;
+        items::require_vanilla_overrides()?;
         moddedmc_api::block_fire::require()?;
         moddedmc_api::items::require_compostability()?;
+        moddedmc_api::villager_trades::require()?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);
@@ -337,9 +345,13 @@ impl Mod for Quark {
         thatch_landing::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
+        endermosh::require()?;
         abacus::require()?;
+        auto_walk::require()?;
+        double_doors::require(content)?;
         gold_bars::require()?;
         vertical_slabs::require()?;
+        leaf_carpets::require(content, physics)?;
         Ok(())
     }
 
@@ -378,8 +390,11 @@ impl Mod for Quark {
             }
         }
         compressed_properties::register(registry)?;
+        utility_items::register(registry)?;
         vertical_planks::register(content, registry)?;
         stone_palette::register(content, physics, registry)?;
+        ladders::register(content, physics, registry)?;
+        leaf_carpets::register(content, physics, registry)?;
         vertical_slabs::register(content, registry)?;
         thatch_landing::register(registry)?;
         paper_decor::register(content, physics, registry)?;
@@ -399,6 +414,8 @@ impl Mod for Quark {
         renewable_spore_blossoms::register(registry)?;
         endermosh::register(registry)?;
         abacus::register(registry)?;
+        auto_walk::register(registry)?;
+        double_doors::register(registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "G",
+    "G"
+  ],
+  "key": {
+    "G": "alexscaves:galena_brick_slab"
+  },
+  "result": {
+    "id": "alexscaves:galena_bricks",
+    "count": 1
+  }
+}

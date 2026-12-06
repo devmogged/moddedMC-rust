@@ -1,0 +1,38 @@
+# With two cannons equipped, alternate muzzles and plant potatoes on top of farmland.
+mods target/mods/create.mmc
+start
+cmd tick freeze
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd forceload add 0 0 16 32
+await-cmd 20 ^Test passed && execute if loaded 8 150 19
+cmd fill 1 149 1 15 157 30 minecraft:air
+cmd fill 1 149 1 15 149 30 minecraft:smooth_stone
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd gamemode survival Gunner
+cmd tp Gunner 8.5 150 4.5 0 45
+cmd fill 6 149 5 10 149 9 minecraft:farmland[moisture=7]
+cmd item replace entity Gunner hotbar.0 with create:potato_cannon
+cmd item replace entity Gunner weapon.offhand with create:potato_cannon
+cmd item replace entity Gunner hotbar.1 with minecraft:potato 3
+wait 0.5
+bot use-item main
+wait 0.2
+cmd tick step 3
+await-cmd 15 data: 2$ && data get entity Gunner Inventory[{Slot:1b}].count
+cmd tick step 16
+wait 1.25
+await-cmd 5 ^Test passed && execute if block 7 150 5 minecraft:potatoes
+await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:0b}].components."minecraft:damage"
+bot use-item main
+wait 0.2
+cmd tick step 3
+await-cmd 15 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
+cmd tick step 16
+wait 1.25
+await-cmd 5 ^Test passed && execute if block 9 150 5 minecraft:potatoes
+await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:-106b}].components."minecraft:damage"
+stop

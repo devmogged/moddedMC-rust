@@ -5,6 +5,7 @@ mod menus;
 mod records;
 pub mod rules;
 mod settings;
+mod smoke;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -16,8 +17,12 @@ use std::{
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
+    block_output::{self, ArchiveDiscard, ArchiveDrops, ArchiveEdit},
+    commands::{self, Argument, Branch, Commands, Node},
     content::{self, Content, ContentEvent, World},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, EntityChange, SET_MOTION},
+    fluid_world::{self, FluidGeometry},
     inventory_menu::{self, Actions, MenuKind},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, Actor, ActorKind, Actors, Event, Model, Phase, SleepingVisual, Spawn},
@@ -25,6 +30,7 @@ use moddedmc_api::{
     player_death::{self, Death, PlayerDeaths},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
+    tags::{self, Tags},
 };
 use serde::Deserialize;
 
@@ -33,6 +39,12 @@ use records::{Archive, Grave, SavedStack, unblob};
 use rules::Lifetime;
 use settings::{now_millis, settings};
 
+const MODERATOR_LEVEL: u8 = 1;
+const ADMIN_LEVEL: u8 = 3;
+const RECOVER_COMMAND: u64 = 0;
+const PERSONAL_HISTORY: u64 = 1;
+const PLAYER_HISTORY: u64 = 2;
+const UUID_HISTORY: u64 = 3;
 const NEVER_EMPTY: u32 = u32::MAX;
 const DEATH_HISTORY_ACTION: &str = "corpse:death_history";
 /// History is trimmed past this, leaving room in the saved-data key for the new death itself.
@@ -43,12 +55,17 @@ struct Interfaces {
     content: Content,
     actors: Actors,
     entities: Entities,
+    effects: Effects,
     mobs: Mobs,
     menus: Actions,
     player_actions: Option<PlayerActions>,
+    commands: Option<Commands>,
     death: PlayerDeaths,
     saved: SavedData,
     stacks: ItemStacks,
+    archive_drops: ArchiveDrops,
+    archive_discard: ArchiveDiscard,
+    fire: Option<FireDamage>,
 }
 
 #[derive(Clone, Copy)]
@@ -64,6 +81,20 @@ static INTERFACES: OnceLock<Interfaces> = OnceLock::new();
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static ARCHIVE_LOCK: Mutex<()> = Mutex::new(());
 static SPILLING: LazyLock<Mutex<HashSet<[u8; 16]>>> = LazyLock::new(Mutex::default);
+#[derive(Clone, Copy)]
+struct Removal {
+    id: i64,
+    forced: bool,
+}
+
+#[derive(Clone, Copy)]
+struct FireDamage {
+    tags: Tags,
+    fluid: FluidGeometry,
+}
+
+type Expiring = HashMap<usize, HashMap<[u8; 16], Removal>>;
+static EXPIRING: LazyLock<Mutex<Expiring>> = LazyLock::new(Mutex::default);
 static INVENTORY_REVISION: AtomicU64 = AtomicU64::new(0);
 type EmptyCache = HashMap<[u8; 16], (u64, bool)>;
 static EMPTY: LazyLock<Mutex<EmptyCache>> = LazyLock::new(Mutex::default);
@@ -75,22 +106,40 @@ impl Mod for Corpse {
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Movement)?;
+        entities.require_extension(EntitiesExtension::Players)?;
+        let effects = effects::require()?;
+        effects.require_particle_options()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         let actors = native_entity::require()?;
-        actors.require_visual()?;
+        actors.require_horizontal_visual()?;
+        let fire = if settings().lava_damage {
+            actors.require_damage_details()?;
+            Some(FireDamage {
+                tags: tags::require()?,
+                fluid: fluid_world::require_geometry()?,
+            })
+        } else {
+            None
+        };
         let _ = INTERFACES.set(Interfaces {
             content: content::require()?,
             actors,
             entities,
+            effects,
             mobs,
             menus: inventory_menu::require_actions()?,
             player_actions: player_actions::require().ok(),
+            commands: commands::require()
+                .ok()
+                .filter(|commands| commands.require_tree().is_ok()),
             death: player_death::require()?,
             saved: saved_data::require()?,
             stacks: stacks::require()?,
+            archive_drops: block_output::require_archive_drops()?,
+            archive_discard: block_output::require_archive_discard()?,
+            fire,
         });
-        settings();
         Ok(())
     }
 
@@ -101,6 +150,9 @@ impl Mod for Corpse {
         let key = interfaces.saved.register(registry, "deaths")?;
         let preview_key = interfaces.saved.register(registry, "history_preview")?;
         let actor = interfaces.actors.register(registry, actor_event)?;
+        if interfaces.fire.is_some() {
+            interfaces.actors.on_damage(registry, on_damage)?;
+        }
         let menu = interfaces
             .menus
             .menus()
@@ -111,9 +163,39 @@ impl Mod for Corpse {
         registry.add_command(
             "corpse_recover",
             "Recover your saved items at a missing corpse",
-            0,
+            RECOVER_COMMAND,
         )?;
-        registry.add_command("deathhistory", "Open your death history", 1)?;
+        if let Some(commands) = interfaces.commands {
+            commands.add_tree(
+                registry,
+                "deathhistory",
+                "Open death history",
+                0,
+                Some(PERSONAL_HISTORY),
+                &[
+                    Branch {
+                        node: Node {
+                            parent: None,
+                            name: "player",
+                            argument: Argument::Player,
+                            tag: Some(PLAYER_HISTORY),
+                        },
+                        op_level: MODERATOR_LEVEL,
+                    },
+                    Branch {
+                        node: Node {
+                            parent: None,
+                            name: "player_uuid",
+                            argument: Argument::Uuid,
+                            tag: Some(UUID_HISTORY),
+                        },
+                        op_level: MODERATOR_LEVEL,
+                    },
+                ],
+            )?;
+        } else {
+            registry.add_command("deathhistory", "Open your death history", PERSONAL_HISTORY)?;
+        }
         if let Some(actions) = interfaces.player_actions {
             actions.add(
                 registry,
@@ -131,6 +213,7 @@ impl Mod for Corpse {
             actor,
             menu,
         });
+        moddedmc_api::services::corpse::publish(registry, capture_mob)?;
         Ok(())
     }
 
@@ -138,16 +221,16 @@ impl Mod for Corpse {
         let (Some(&runtime), Some(player)) = (RUNTIME.get(), command.player) else {
             return 0;
         };
-        if tag == 1 {
+        if tag == PERSONAL_HISTORY {
             return i32::from(
                 player.with_entity_context(|world, _| history::personal(runtime, world, &player))
                     == Some(true),
             );
         }
-        let Some(profile) = runtime.interfaces.actors.player_profile(&player) else {
-            return 0;
-        };
-        let Some(uuid) = profile_uuid(&profile) else {
+        if matches!(tag, PLAYER_HISTORY | UUID_HISTORY) {
+            return i32::from(history::moderated(runtime, player, tag, &command));
+        }
+        let Some(uuid) = player_uuid(runtime, &player).filter(|_| tag == RECOVER_COMMAND) else {
             return 0;
         };
         i32::from(
@@ -252,13 +335,73 @@ fn capture(mut death: Death<'_>) {
     }
 }
 
-fn retry_pending(world: World<'_>, tick: u64, _: &[ContentEvent]) {
-    if !tick.is_multiple_of(20) {
-        return;
+fn capture_mob(
+    world: World<'_>,
+    entity: moddedmc_api::entities::Entity<'_>,
+    drops: &[(i32, &[u8])],
+) -> bool {
+    let Some(&runtime) = RUNTIME.get() else {
+        return false;
+    };
+    let (Some(dimension), Some(view), Some(uuid)) = (
+        world.dimension_id(),
+        entity.view(),
+        runtime.interfaces.mobs.uuid(entity),
+    ) else {
+        return false;
+    };
+    let mut items = Vec::new();
+    let mut overflow = Vec::new();
+    for &(slot, stack) in drops {
+        if runtime.interfaces.stacks.info(stack).is_none() {
+            return false;
+        }
+        if (0..=40).contains(&slot) && !items.iter().any(|item: &SavedStack| item.slot == slot) {
+            items.push(SavedStack::new(slot, stack));
+        } else {
+            overflow.push(records::blob(stack));
+        }
     }
+    let name = entity.display_name().unwrap_or_else(|| "Recruit".into());
+    let saved = archive(runtime, world, |current| {
+        let id = i64::from(u32::try_from(current.next_id.checked_add(1)?).ok()?);
+        let grave = Grave::mob(
+            id,
+            dimension,
+            uuid,
+            name,
+            view.position,
+            view.yaw,
+            items,
+            overflow,
+        )?;
+        current.compact(grave.created_at, ARCHIVE_BUDGET);
+        current.next_id = id;
+        current.deaths.push(grave.clone());
+        let bytes = fastnbt::to_bytes(current).ok()?;
+        runtime
+            .interfaces
+            .saved
+            .write(&world, runtime.key, &bytes)
+            .then_some(grave)
+    })
+    .flatten();
+    if let Some(grave) = saved {
+        spawn(runtime, world, &grave);
+        true
+    } else {
+        false
+    }
+}
+
+fn retry_pending(world: World<'_>, tick: u64, _: &[ContentEvent]) {
     let Some(&runtime) = RUNTIME.get() else {
         return;
     };
+    expire_queued(runtime, world);
+    if !tick.is_multiple_of(20) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -380,8 +523,13 @@ fn actor_event(event: Event<'_>) -> bool {
             remember_position(runtime, &event, id);
         }
         Phase::Tick => {
-            if advance_motion(event.actor, event.world) {
-                event.actor.entity.discard();
+            if runtime
+                .interfaces
+                .fire
+                .is_some_and(|fire| fire.touches_lava(event.world, event.actor.entity))
+                || advance_motion(event.actor, event.world)
+            {
+                queue_removal(event.world, event.actor.uuid, Removal { id, forced: true });
                 return true;
             }
             let was_skeleton = life.age_ticks >= policy.skeleton_after;
@@ -391,8 +539,10 @@ fn actor_event(event: Event<'_>) -> bool {
             let result = life.tick(empty, policy);
             event.actor.set_data(&actor_data(id, life));
             if result.remove {
-                event.actor.entity.discard();
-            } else if result.is_skeleton != was_skeleton {
+                // Archive discard is admitted only during the serial content tick.
+                queue_removal(event.world, event.actor.uuid, Removal { id, forced: false });
+            }
+            if result.is_skeleton != was_skeleton {
                 let grave =
                     archive(runtime, event.world, |current| current.get(id).cloned()).flatten();
                 if let Some(grave) = grave {
@@ -401,10 +551,26 @@ fn actor_event(event: Event<'_>) -> bool {
             }
         }
         Phase::Used => {
-            return event
-                .player
-                .as_ref()
-                .is_some_and(|player| open_inventory(runtime, event.world, player, id));
+            let Some(player) = event.player else {
+                return false;
+            };
+            let access = settings().access;
+            if access.only_owner {
+                let is_owner = player_uuid(runtime, &player).is_some_and(|uuid| {
+                    archive(runtime, event.world, |current| {
+                        current.get(id).is_some_and(|grave| {
+                            grave.uuid() == Some(event.actor.uuid) && grave.owns(&uuid)
+                        })
+                    }) == Some(true)
+                });
+                let is_admin = player
+                    .permission_level()
+                    .is_some_and(|level| level >= ADMIN_LEVEL);
+                if !access.permits(is_owner, is_admin, life.age_ticks >= policy.skeleton_after) {
+                    return true;
+                }
+            }
+            return open_inventory(runtime, event.world, &player, id);
         }
         Phase::Removed => spill(runtime, event, id),
         Phase::Unloaded => {
@@ -473,6 +639,10 @@ fn distance_squared(left: [f64; 3], right: [f64; 3]) -> f64 {
         .zip(right)
         .map(|(left, right)| (left - right).powi(2))
         .sum()
+}
+
+fn player_uuid(runtime: Runtime, player: &Player<'_>) -> Option<[u8; 16]> {
+    profile_uuid(&runtime.interfaces.actors.player_profile(player)?)
 }
 
 fn profile_uuid(profile: &[u8]) -> Option<[u8; 16]> {
@@ -544,12 +714,7 @@ fn advance_motion(actor: Actor<'_>, world: World<'_>) -> bool {
 }
 
 fn min_height(world: World<'_>) -> Option<f64> {
-    // shortcut: clamp only vanilla dimensions until the world interface exposes build height.
-    match world.dimension_id()? {
-        "minecraft:overworld" => Some(-64.0),
-        "minecraft:the_nether" | "minecraft:the_end" => Some(0.0),
-        _ => None,
-    }
+    world.min_y().map(f64::from)
 }
 
 #[derive(Deserialize)]
@@ -573,19 +738,20 @@ fn render(actor: Actor<'_>, grave: &Grave, skeleton: bool) -> bool {
             .find(|stack| stack.slot == key)
             .map(SavedStack::bytes)
     });
-    let yaw = grave.yaw + 90.0;
-    let direction = f64::from(yaw).to_radians();
-    actor.show_sleeping(&SleepingVisual {
-        model: if skeleton {
-            Model::Skeleton
-        } else {
-            Model::Player
+    actor.show_horizontal(
+        &SleepingVisual {
+            model: if skeleton {
+                Model::Skeleton
+            } else {
+                Model::Player
+            },
+            yaw: grave.yaw,
+            offset: [0.0; 3],
+            profile: Some(&profile),
+            equipment: std::array::from_fn(|index| equipment[index].as_deref()),
         },
-        yaw,
-        offset: [0.85 * direction.cos(), 0.0, 0.85 * direction.sin()],
-        profile: Some(&profile),
-        equipment: std::array::from_fn(|index| equipment[index].as_deref()),
-    })
+        settings().lie_on_face,
+    )
 }
 
 fn available(grave: &Grave, dimension: &str) -> bool {
@@ -601,6 +767,16 @@ fn available(grave: &Grave, dimension: &str) -> bool {
 
 struct Spill([u8; 16]);
 
+impl Spill {
+    fn claim(uuid: [u8; 16]) -> Option<Self> {
+        SPILLING
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(uuid)
+            .then(|| Self(uuid))
+    }
+}
+
 impl Drop for Spill {
     fn drop(&mut self) {
         SPILLING
@@ -610,11 +786,203 @@ impl Drop for Spill {
     }
 }
 
+fn queue_removal(world: World<'_>, uuid: [u8; 16], removal: Removal) {
+    EXPIRING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(world.id())
+        .or_default()
+        .entry(uuid)
+        .and_modify(|existing| existing.forced |= removal.forced)
+        .or_insert(removal);
+}
+
+fn on_damage(event: native_entity::DamageEvent<'_>) -> bool {
+    let Some(runtime) = RUNTIME.get() else {
+        return false;
+    };
+    let Some(fire) = runtime.interfaces.fire else {
+        return false;
+    };
+    if event.amount < 2.0
+        || !event
+            .registry_key
+            .is_some_and(|kind| fire.tags.contains("damage_type", "minecraft:is_fire", kind))
+    {
+        return false;
+    }
+    let (Some(uuid), Some(data)) = (
+        runtime.interfaces.mobs.uuid(event.actor),
+        runtime.interfaces.actors.data(event.actor),
+    ) else {
+        return false;
+    };
+    let Some(id) = data
+        .get(..8)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(i64::from_le_bytes)
+    else {
+        return false;
+    };
+    queue_removal(event.world, uuid, Removal { id, forced: true });
+    true
+}
+
+impl FireDamage {
+    fn touches_lava(self, world: World<'_>, entity: entities::Entity<'_>) -> bool {
+        let Some(body) = entity.body() else {
+            return false;
+        };
+        let min = body.min.map(|value| value + 0.001);
+        let max = body.max.map(|value| value - 0.001);
+        for x in min[0].floor() as i32..max[0].ceil() as i32 {
+            for y in min[1].floor() as i32..max[1].ceil() as i32 {
+                for z in min[2].floor() as i32..max[2].ceil() as i32 {
+                    let pos = Pos { x, y, z };
+                    if world
+                        .fluid_id(pos)
+                        .is_some_and(|id| self.tags.contains("fluid", "minecraft:lava", &id))
+                        && self
+                            .fluid
+                            .heights(world, pos)
+                            .is_some_and(|height| f64::from(y) + f64::from(height.height) >= min[1])
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+}
+
+fn expire_queued(runtime: Runtime, world: World<'_>) {
+    let queued = EXPIRING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&world.id());
+    let (Some(queued), Some(dimension)) = (queued, world.dimension_id()) else {
+        return;
+    };
+    for (uuid, removal) in queued {
+        let Some(entity_id) = runtime.interfaces.mobs.by_uuid(world, &uuid) else {
+            continue;
+        };
+        runtime
+            .interfaces
+            .entities
+            .with_entity(world, entity_id, |entity| {
+                let retired = expire(runtime, world, dimension, entity, uuid, removal);
+                if removal.forced && retired != Some(true) {
+                    queue_removal(world, uuid, removal);
+                }
+            });
+    }
+}
+
+fn expire(
+    runtime: Runtime,
+    world: World<'_>,
+    dimension: &str,
+    entity: entities::Entity<'_>,
+    uuid: [u8; 16],
+    removal: Removal,
+) -> Option<bool> {
+    if runtime.interfaces.mobs.uuid(entity)? != uuid {
+        return None;
+    }
+    let position = entity.view()?.position;
+    let _archive = ARCHIVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let saved = runtime.interfaces.saved;
+    let expected = saved.read(&world, runtime.key)?;
+    let mut replacement: Archive = fastnbt::from_bytes(&expected).ok()?;
+    let grave = replacement.get_mut(removal.id).filter(|grave| {
+        grave.present && grave.dimension == dimension && grave.uuid() == Some(uuid)
+    })?;
+    // An empty timer can be queued right before a player refills the corpse.
+    // Only a still-active force timer may release items from that corpse.
+    if !grave.is_empty() && !removal.forced && !force_expiry(runtime, entity) {
+        return None;
+    }
+    let yaw = grave.yaw;
+    let stacks = grave.take_expiry_drops();
+    let retire = grave.is_empty();
+    if retire {
+        grave.finish_spill(position);
+        grave.prune_history(now_millis());
+    }
+    let replacement = fastnbt::to_bytes(&replacement).ok()?;
+    let _spill = Spill::claim(uuid)?;
+    // Loading and unloading can stage a position-only change in memory.
+    // Persist the exact preimage under the same lock as all Corpse writers.
+    if saved.commit(&world, runtime.key, &expected) != Some(true) {
+        return None;
+    }
+    let applied = if retire {
+        runtime.interfaces.archive_discard.discard(
+            world,
+            entity,
+            runtime.key,
+            Some(&expected),
+            |_| Some((replacement, stacks)),
+        )
+    } else {
+        // Each published batch debits these exact slots. The live carrier
+        // keeps the remainder until it can be retired in a later tick.
+        let stacks: Vec<_> = stacks.iter().map(Vec::as_slice).collect();
+        runtime.interfaces.archive_drops.spawn(
+            world,
+            position,
+            &stacks,
+            ArchiveEdit {
+                key: runtime.key,
+                expected: Some(&expected),
+                replacement: &replacement,
+            },
+            None,
+        )
+    };
+    if applied {
+        INVENTORY_REVISION.fetch_add(1, Ordering::Release);
+    }
+    drop(_archive);
+    if applied && retire {
+        smoke::emit(
+            runtime.interfaces.effects,
+            runtime.interfaces.entities,
+            world,
+            position,
+            yaw,
+        );
+    }
+    applied.then_some(retire)
+}
+
+fn force_expiry(runtime: Runtime, entity: entities::Entity<'_>) -> bool {
+    let Some(limit) = settings().life.force_despawn_after else {
+        return false;
+    };
+    runtime
+        .interfaces
+        .actors
+        .data(entity)
+        .and_then(|data| Some(u32::from_le_bytes(data.get(8..12)?.try_into().ok()?)))
+        .is_some_and(|age| age > limit)
+}
+
 fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
     EMPTY
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&event.actor.uuid);
+    // The journaled removal calls Removed synchronously under ARCHIVE_LOCK.
+    if SPILLING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(&event.actor.uuid)
+    {
+        return;
+    }
     let Some(view) = event.actor.entity.view() else {
         return;
     };
@@ -627,14 +995,7 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
         if !grave.can_restore_spill() {
             return None;
         }
-        if !SPILLING
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(event.actor.uuid)
-        {
-            return None;
-        }
-        let spill = Spill(event.actor.uuid);
+        let spill = Spill::claim(event.actor.uuid)?;
         if !current.claim_spill(id, view.position, |claimed| {
             let Ok(bytes) = fastnbt::to_bytes(claimed) else {
                 return Some(false);
@@ -653,6 +1014,7 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
     let Some((_spill, mut grave)) = started else {
         return;
     };
+    let yaw = grave.yaw;
     let failed = |bytes: &[u8]| {
         runtime
             .interfaces
@@ -700,6 +1062,13 @@ fn spill(runtime: Runtime, event: Event<'_>, id: i64) {
             }
         }
     });
+    smoke::emit(
+        runtime.interfaces.effects,
+        runtime.interfaces.entities,
+        event.world,
+        view.position,
+        yaw,
+    );
 }
 
 moddedmc_api::export_mod!(Corpse);

@@ -1,1 +1,6 @@
-{"values":["create:capacity"]}
+{
+  "values": [
+    "create:capacity",
+    "create:potato_recovery"
+  ]
+}

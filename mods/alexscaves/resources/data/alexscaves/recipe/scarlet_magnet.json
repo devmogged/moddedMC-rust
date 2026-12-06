@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "I I",
+    "N N",
+    "NNN"
+  ],
+  "key": {
+    "I": "#c:ingots/iron",
+    "N": "alexscaves:scarlet_neodymium_ingot"
+  },
+  "result": {
+    "id": "alexscaves:scarlet_magnet"
+  }
+}

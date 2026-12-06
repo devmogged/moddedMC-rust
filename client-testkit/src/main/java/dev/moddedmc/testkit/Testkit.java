@@ -43,7 +43,7 @@ import java.util.*;
 public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
-        "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "open_screen",
+        "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "assert_item_context", "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
@@ -191,7 +191,7 @@ public final class Testkit implements FabricClientGameTest {
                 throw blocked("UNSUPPORTED", "Pinned pack-manager observation unavailable");
             }
             if (result.get("satisfied").getAsBoolean()) { result.remove("satisfied"); return result; }
-            if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Required resource pack not active after reload");
+            if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Resource pack or loading overlay still pending");
             tick();
         }
     }
@@ -272,6 +272,11 @@ public final class Testkit implements FabricClientGameTest {
             ctx.getInput().lookAt((float)(yaw % 360), (float)pitch);
         }
     }
+    private static KeyMapping mapping(Minecraft client, String name) {
+        return Arrays.stream(client.options.keyMappings).filter(key -> key.getName().equals(name))
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown mapping " + name));
+    }
+
     private void hold(Wire.Request r, KeyMapping key, int duration) {
         ctx.getInput().holdKey(key);
         try { waitTicks(r, duration); }
@@ -331,6 +336,11 @@ public final class Testkit implements FabricClientGameTest {
             JsonObject info = Wire.object("class", screen == null ? null : screen.getClass().getName(),
                 "title", screen == null ? null : screen.getTitle().getString(),
                 "container_id", null, "slots", null, "cursor", null);
+            if (a.has("include_experience") && a.get("include_experience").getAsBoolean()) {
+                if (mc.player == null) throw blocked("PREREQUISITE", "No local player");
+                info.add("experience", Wire.object("level", mc.player.experienceLevel,
+                    "progress", mc.player.experienceProgress));
+            }
             if (screen instanceof AdvancementsScreen && a.has("advancement")) {
                 var advancements = mc.getConnection().getAdvancements();
                 var entry = advancements.get(Identifier.parse(Wire.string(a, "advancement")));
@@ -345,6 +355,8 @@ public final class Testkit implements FabricClientGameTest {
                 for (var slot : menu.slots) {
                     ItemStack value = slot.getItem();
                     JsonObject item = stack(value);
+                    if (a.has("include_damage") && a.get("include_damage").getAsBoolean())
+                        item.addProperty("damage", value.getDamageValue());
                     if (barSlot == slot.index) {
                         item.add("bar", Wire.object("visible", value.isBarVisible(),
                             "width", value.getBarWidth(), "color", value.getBarColor()));
@@ -1029,6 +1041,24 @@ public final class Testkit implements FabricClientGameTest {
             case "look_at" -> { look(a); waitTicks(r, 1); yield camera(); }
             case "camera" -> fixedCamera(r);
             case "wait_chunks" -> waitChunks(r);
+            case "bind_key" -> {
+                requireConnected();
+                if (!heldKeys.isEmpty()) throw new IllegalArgumentException("Release held mappings before rebinding");
+                String name = Wire.string(a, "mapping");
+                String expected = a.has("expected") ? Wire.string(a, "expected") : null;
+                var key = InputConstants.getKey(Wire.string(a, "key"));
+                yield ctx.computeOnClient(mc -> {
+                    var mapping = mapping(mc, name);
+                    String previous = mapping.saveString();
+                    if (expected != null && !previous.equals(expected)) {
+                        throw fail("ASSERTION", "Expected " + expected + " for " + name + ", got " + previous);
+                    }
+                    mapping.setKey(key);
+                    KeyMapping.resetMapping();
+                    mc.options.save();
+                    return Wire.object("mapping", name, "previous", previous, "key", mapping.saveString());
+                });
+            }
             case "move", "jump", "sneak", "use", "attack", "key_press" -> {
                 requireConnected();
                 KeyMapping key = ctx.computeOnClient(mc -> switch (r.command()) {
@@ -1043,8 +1073,7 @@ public final class Testkit implements FabricClientGameTest {
                     case "sneak" -> mc.options.keyShift;
                     case "use" -> mc.options.keyUse;
                     case "attack" -> mc.options.keyAttack;
-                    default -> Arrays.stream(mc.options.keyMappings).filter(k -> k.getName().equals(Wire.string(a, "mapping")))
-                        .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown mapping"));
+                    default -> mapping(mc, Wire.string(a, "mapping"));
                 });
                 int duration = integer(a, "ticks", 1, 100000, 1);
                 String phase = a.has("phase") ? Wire.string(a, "phase") : "tap";

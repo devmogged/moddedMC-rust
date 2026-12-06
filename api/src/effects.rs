@@ -551,6 +551,41 @@ impl Effects {
         }
     }
 
+    /// Require native block explosions with an explicit damage type.
+    pub fn require_block_explosion(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, block_explosion))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.block_explosion",
+                version: 1,
+            })
+    }
+
+    /// Request a source-less block explosion with a registered damage type.
+    pub fn block_explosion(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        power: f32,
+        fire: bool,
+        damage_type: &str,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, block_explosion)) else {
+            return false;
+        };
+        // SAFETY: checked table prefix; world and damage type are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).block_explosion).read())(
+                world.raw(),
+                abi::Vec3(position),
+                power,
+                fire,
+                crate::s(damage_type),
+            )
+        }
+    }
+
     pub fn teams_allow_damage(self, world: World<'_>, owner: i32, target: i32) -> bool {
         let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, teams_allow_damage)) else {
             return false;

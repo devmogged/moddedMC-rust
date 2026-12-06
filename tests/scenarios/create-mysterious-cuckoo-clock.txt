@@ -1,0 +1,33 @@
+# The mysterious variant destroys itself at the released frame while its neighbor is safe.
+mods target/mods/create.mmc
+start
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:block_explosion_drop_decay false
+cmd gamerule minecraft:tnt_explosion_drop_decay true
+cmd tick freeze
+cmd time set 6170
+cmd forceload add 0 0 16 32
+await-cmd 20 ^Test passed && execute if loaded 8 151 20
+cmd fill 3 149 3 13 156 23 minecraft:air
+cmd fill 3 149 3 13 149 23 minecraft:smooth_stone
+cmd setblock 7 151 8 create:creative_motor[facing=east]
+cmd setblock 8 151 8 create:mysterious_cuckoo_clock[facing=east]
+cmd setblock 9 151 8 minecraft:white_wool
+cmd setblock 7 151 20 create:creative_motor[facing=east]
+cmd setblock 8 151 20 create:cuckoo_clock[facing=east]
+cmd tick step 8
+await-cmd 8 ^create:mysterious_cuckoo_clock.* Speed=16 Stress=16 && kinetics 8 151 8
+cmd time set 6000
+cmd tick step 50
+wait 3
+await-cmd 4 ^Test passed && execute if block 8 151 8 create:mysterious_cuckoo_clock[facing=east]
+cmd tick step 1
+await-cmd 6 ^Test passed && execute if block 8 151 8 minecraft:air if block 9 151 8 minecraft:air
+await-cmd 6 ^Test passed && execute positioned 8.5 151.5 8.5 if entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:white_wool"}}] unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"create:mysterious_cuckoo_clock"}}]
+await-cmd 6 ^Test passed && execute if block 8 151 20 create:cuckoo_clock[facing=east]
+stop
+start
+cmd tick freeze
+await-cmd 20 ^Test passed && execute if loaded 8 151 8
+await-cmd 6 ^Test passed && execute if block 8 151 8 minecraft:air if block 9 151 8 minecraft:air if block 8 151 20 create:cuckoo_clock[facing=east]
+stop

@@ -1,0 +1,28 @@
+# Inspect the released bale variants and the rug from a fixed camera.
+seed 12345
+area -8 96 -8 8 110 8
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock -2 100 1 farmersdelight:rice_bale[facing=up]
+cmd setblock -1 100 1 farmersdelight:rice_bale[facing=east]
+cmd setblock 1 100 1 farmersdelight:straw_bale[axis=z]
+cmd setblock 2 100 1 farmersdelight:straw_bale[axis=y]
+cmd setblock 0 100 0 farmersdelight:canvas_rug
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":18}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client assert_model {"pos":[-2,100,1],"expected":"farmersdelight:block/rice_bale"}
+client assert_model {"pos":[-1,100,1],"expected":"farmersdelight:block/rice_bale"}
+client assert_model {"pos":[1,100,1],"expected":"farmersdelight:block/straw_bale_horizontal"}
+client assert_model {"pos":[2,100,1],"expected":"farmersdelight:block/straw_bale"}
+client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/canvas_rug"}
+client screenshot {"name":"bales-and-canvas-rug","hide_hud":true}
+client assert_no_render_errors
+stop

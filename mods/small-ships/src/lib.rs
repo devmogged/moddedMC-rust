@@ -65,6 +65,7 @@ struct Interfaces {
     controls: native_entity::Controls,
     stacks: ItemStacks,
     block_outputs: moddedmc_api::block_output::BlockOutputs,
+    saved_data: moddedmc_api::saved_data::SavedData,
     displays: BlockDisplays,
     item_displays: stacks::Displays,
     effects: Effects,
@@ -90,6 +91,7 @@ struct Live {
     cargo_fills: Vec<f64>,
     displayed_sail_color: u8,
     repair: Option<damage::RepairRequest>,
+    shield_mount: Option<shields::MountRequest>,
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
 static SHOTS: LazyLock<Mutex<HashMap<i32, Shot>>> = LazyLock::new(Mutex::default);
@@ -142,6 +144,7 @@ impl Mod for SmallShips {
         wind::start()?;
         cargo::start()?;
         construction::start()?;
+        shields::start()?;
         let content = content::require()?;
         content.require_block_material()?;
         let interaction = interaction::require()?;
@@ -158,6 +161,7 @@ impl Mod for SmallShips {
             WorldExtension::Raycast,
             WorldExtension::BiomeWaterColor,
             WorldExtension::ContentEntityTransaction,
+            WorldExtension::ContentEntityArchiveTransaction,
             WorldExtension::CompareTransition,
             WorldExtension::DescribeState,
         ] {
@@ -213,6 +217,7 @@ impl Mod for SmallShips {
             controls: native_entity::require_controls()?,
             stacks: stacks::require()?,
             block_outputs: moddedmc_api::block_output::require()?,
+            saved_data: moddedmc_api::saved_data::require()?,
             displays: block_displays::require()?,
             item_displays: stacks::require_displays()?,
             effects,
@@ -469,6 +474,13 @@ fn resolve_turn(
     [-yaw.sin() * ship.speed, 0., yaw.cos() * ship.speed]
 }
 
+// Ship.java:250-254,2190-2203: a quay scrape is not an impact
+// if at least one quarter of the intended horizontal drive survives.
+fn drive_obstructed(wanted: [f64; 3], allowed: [f64; 3]) -> bool {
+    let length_squared = |v: [f64; 3]| v[0].powi(2) + v[2].powi(2);
+    length_squared(allowed) < length_squared(wanted) * 0.0625
+}
+
 // Missing terrain data is not evidence of a solid impact.
 fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
     placement::clear(world, ship, p) == Some(false)
@@ -603,6 +615,9 @@ fn actor_event(event: Event<'_>) -> bool {
     let actor = event.actor;
     let id = actor.entity.id();
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
+        if matches!(event.phase, Phase::Removed) {
+            let _ = dockyard::target_removed(event.world, actor.entity, actor.uuid);
+        }
         let live = LIVE.lock().unwrap().remove(&id);
         if let Some(mut live) = live {
             if should_drop_cargo(event.phase, live.discard_without_drops, || {
@@ -659,6 +674,7 @@ fn actor_event(event: Event<'_>) -> bool {
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
     if matches!(event.phase, Phase::Tick) {
         damage::finish_hand_repair(api, event.world, actor.entity, actor.uuid);
+        shields::finish_mount(api, event.world, actor.entity, actor.uuid);
     }
     let Some(mut ship) = actor
         .data()
@@ -736,6 +752,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     cargo_fills,
                     displayed_sail_color: ship.sail_color,
                     repair: None,
+                    shield_mount: None,
                 },
             );
             damage::publish_regions(api, actor.entity, &ship);
@@ -770,6 +787,15 @@ fn actor_event(event: Event<'_>) -> bool {
                     let mounted = rider.vehicle() == Some(id);
                     if mounted != passengers.contains(&rider.id())
                         || (!mounted && rider.vehicle().is_some())
+                        || (!mounted
+                            && !rider.body().is_some_and(|body| {
+                                admit_mob(
+                                    rider.type_id(),
+                                    body.max[0] - body.min[0],
+                                    ship.kind,
+                                    &config::get(),
+                                )
+                            }))
                         || api
                             .mobs
                             .player_input(rider)
@@ -946,6 +972,7 @@ fn actor_event(event: Event<'_>) -> bool {
                                 .any(|v| placement::touches(candidate, view.position, v))
                     })
                 };
+                let drive_motion = motion;
                 motion[0] += impulse[0];
                 motion[2] += impulse[1];
                 let next = std::array::from_fn(|i| view.position[i] + motion[i]);
@@ -969,6 +996,15 @@ fn actor_event(event: Event<'_>) -> bool {
                 let mut allowed = swept.unwrap_or([0.; 3]);
                 let blocked =
                     (allowed[0] - motion[0]).abs() > 1e-5 || (allowed[2] - motion[2]).abs() > 1e-5;
+                // Test propulsion separately from the external ram impulse,
+                // which can either mask or cause a clipped translation.
+                let drive_swept = if leashed || ship.speed == 0. {
+                    None
+                } else if impulse == [0.; 2] {
+                    swept
+                } else {
+                    placement::horizontal(event.world, &ship, view.position, drive_motion, &vessels)
+                };
                 let at = std::array::from_fn(|i| view.position[i] + allowed[i]);
                 motion[1] += placement::vertical(event.world, &ship, at).unwrap_or(0.);
                 let vertical_at = [at[0], at[1] + motion[1], at[2]];
@@ -986,29 +1022,35 @@ fn actor_event(event: Event<'_>) -> bool {
                     actor.entity.move_by(allowed);
                     hull_motion = allowed;
                 }
-                if blocked {
-                    if leashed {
-                        ship.yaw = view.yaw;
-                    }
-                    // A rejected turn or tow is not a propulsion impact.
-                    if !leashed && ship.speed != 0. {
-                        let impact_speed = ship.speed;
-                        if ship.stop_against_obstacle()
-                            && swept.is_some()
-                            && solid_hull_obstacle(event.world, &ship, next)
-                        {
-                            damage::grounding_hit(
-                                api,
-                                event.world,
-                                actor.entity,
-                                &mut ship,
-                                impact_speed,
-                                view.position,
-                            );
+                if blocked && leashed {
+                    ship.yaw = view.yaw;
+                    ship.speed = 0.;
+                    ship.rudder = 0.;
+                } else if !leashed && ship.speed != 0. {
+                    match drive_swept {
+                        Some(clipped) if drive_obstructed(drive_motion, clipped) => {
+                            let impact_speed = ship.speed;
+                            let drive_next =
+                                std::array::from_fn(|i| view.position[i] + drive_motion[i]);
+                            if ship.stop_against_obstacle()
+                                && solid_hull_obstacle(event.world, &ship, drive_next)
+                            {
+                                damage::grounding_hit(
+                                    api,
+                                    event.world,
+                                    actor.entity,
+                                    &mut ship,
+                                    impact_speed,
+                                    view.position,
+                                );
+                            }
                         }
-                    } else {
-                        ship.speed = 0.;
-                        ship.rudder = 0.;
+                        None => {
+                            // Missing collision data cannot establish an impact.
+                            ship.speed = 0.;
+                            ship.rudder = 0.;
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -1034,19 +1076,6 @@ fn actor_event(event: Event<'_>) -> bool {
                     driver,
                     hull_motion,
                 );
-                if let Some(view) = actor.entity.view() {
-                    let [x, y, z] = view.position;
-                    if cruising_swim(ship.speed, water(event.world, [x, y - 0.25, z])) {
-                        api.effects.play_sound(
-                            event.world,
-                            view.position,
-                            "minecraft:entity.generic.swim",
-                            SOUND_NEUTRAL,
-                            0.05,
-                            rand::random_range(0.8..1.2),
-                        );
-                    }
-                }
                 discharge(api, event.world, actor.entity, &ship);
             }
         }
@@ -1054,15 +1083,26 @@ fn actor_event(event: Event<'_>) -> bool {
     }
     if let Some(view) = actor.entity.view() {
         if matches!(event.phase, Phase::Tick) {
+            // Both effects observe the same post-movement water contact.
+            // Idle and wrecked hulls need neither another volume query nor
+            // a second identical query for the wake.
+            let wet = ship.wreck.afloat()
+                && ship.speed.abs() > 0.085
+                && placement::in_water(event.world, &ship, view.position) == Some(true);
+            if cruising_swim(ship.speed, wet) {
+                api.effects.play_sound(
+                    event.world,
+                    view.position,
+                    "minecraft:entity.generic.swim",
+                    SOUND_NEUTRAL,
+                    0.05,
+                    rand::random_range(0.8..1.2),
+                );
+            }
             wake_particles(
                 &ship,
                 view.position,
-                || {
-                    water(
-                        event.world,
-                        [view.position[0], view.position[1] - 0.25, view.position[2]],
-                    )
-                },
+                || wet,
                 || rand::random_range(0.0..0.7),
                 |particle, position| {
                     api.effects
@@ -1217,12 +1257,7 @@ fn auto_board(
                 return;
             };
             if rider_view.kind & ENTITY_LIVING == 0
-                || !admit_mob(
-                    kind,
-                    body.max[0] - body.min[0],
-                    f64::from(pr.width),
-                    &config,
-                )
+                || !admit_mob(kind, body.max[0] - body.min[0], ship.kind, &config)
                 || !placement::intersects_boarding(
                     &boxes,
                     moddedmc_api::abi::CollisionBox {
@@ -1318,8 +1353,11 @@ fn current_seats(
     Some((seats, driver))
 }
 
-fn admit_mob(kind: &str, width: f64, hull_width: f64, config: &config::Config) -> bool {
-    width < hull_width && config.may_board(kind) && !water_mobs::water_animal(kind)
+fn admit_mob(kind: &str, width: f64, hull_kind: usize, config: &config::Config) -> bool {
+    // Ship.java:712-713 compares entity widths, not the hull's multipart span.
+    ship::carrier_width(hull_kind).is_some_and(|limit| width >= 0. && width < limit)
+        && config.may_board(kind)
+        && !water_mobs::water_animal(kind)
 }
 
 // Cannonable.java:220-242: installing a cannon dismounts the carriage occupant.
@@ -2073,6 +2111,24 @@ mod content_tests {
     }
 
     #[test]
+    fn obstacle_stop_requires_less_than_a_quarter_of_horizontal_drive() {
+        for direction in [-1., 1.] {
+            let wanted = [direction, 0., 0.];
+            assert!(drive_obstructed(wanted, [0.; 3]));
+            assert!(drive_obstructed(wanted, [direction * 0.249, 0., 0.]));
+            assert!(!drive_obstructed(wanted, [direction * 0.25, 0., 0.]));
+            assert!(!drive_obstructed(wanted, [direction * 0.99, 0., 0.]));
+            assert!(!drive_obstructed(
+                [direction, 0., direction],
+                [0., 0., direction],
+            ));
+            // Vertical settling cannot mask blocked horizontal drive.
+            assert!(drive_obstructed(wanted, [0., 1., 0.]));
+        }
+        assert!(!drive_obstructed([0.; 3], [0.; 3]));
+    }
+
+    #[test]
     fn cruising_swim_requires_water_and_speed_in_either_direction() {
         let threshold = f64::from(0.085_f32);
         for direction in [-1., 1.] {
@@ -2516,10 +2572,13 @@ moddedmc_api::export_mod!(SmallShips);
 #[test]
 fn automatic_boarding_respects_release_width_and_rider_exclusions() {
     let cfg = config::Config::default();
-    assert!(admit_mob("minecraft:villager", 0.6, 2., &cfg));
-    assert!(!admit_mob("minecraft:villager", 2., 2., &cfg));
-    assert!(!admit_mob("minecraft:ravager", 1., 2., &cfg));
-    assert!(!admit_mob("minecraft:salmon", 0.7, 2., &cfg));
+    for (kind, limit) in [1., 3.5, 3.5, 1., 3.5, 3.5, 3.5].into_iter().enumerate() {
+        assert!(admit_mob("minecraft:villager", 0.6, kind, &cfg));
+        assert!(admit_mob("minecraft:villager", limit - 0.01, kind, &cfg));
+        assert!(!admit_mob("minecraft:villager", limit, kind, &cfg));
+        assert!(!admit_mob("minecraft:ravager", 0.5, kind, &cfg));
+        assert!(!admit_mob("minecraft:salmon", 0.7, kind, &cfg));
+    }
     assert!(
         cfg.driver_entities
             .iter()

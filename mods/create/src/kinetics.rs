@@ -111,6 +111,8 @@ pub enum Kind {
     Crafter(crate::crafter::CrafterBlock),
     DisplayBoard(u8),
     Gearbox(u8),
+    Gauge(crate::kinetic_gauge::Gauge),
+    CuckooClock(u8, bool),
     SpeedController(u8),
     ChainDrive(Drive),
     ChainConveyor,
@@ -285,8 +287,9 @@ impl Kind {
                 along_first,
             } => directional_shaft_axis(facing, along_first),
             Self::Pump(facing) => face_axis(facing),
-            Self::DisplayBoard(facing) => face_axis(facing),
+            Self::DisplayBoard(facing) | Self::CuckooClock(facing, _) => face_axis(facing),
             Self::Saw(block) => block.axis(),
+            Self::Gauge(gauge) => gauge.axis(),
             Self::Crafter(crafter) => face_axis(crafter.facing),
             Self::HosePulley(facing) => face_axis(crate::fluids::hose_pulley::shaft_side(facing)),
             Self::Motor(facing)
@@ -334,7 +337,8 @@ impl Kind {
             | Self::Bearing(facing)
             | Self::Windmill(facing)
             | Self::Drill(facing)
-            | Self::Clockwork(facing) => facing ^ 1 == face,
+            | Self::Clockwork(facing)
+            | Self::CuckooClock(facing, _) => facing ^ 1 == face,
             Self::Saw(block) if block.horizontal() => block.facing ^ 1 == face,
             Self::Gearbox(axis) => face_axis(face) != axis,
             Self::Turntable | Self::Millstone => face == DOWN,
@@ -388,7 +392,7 @@ impl Kind {
             | Self::Elevator(_) => 4.0,
             Self::Press(_) | Self::Wheel(_) => 8.0,
             Self::Fan(_) | Self::Crafter(_) | Self::Arm(_) => 2.0,
-            Self::ChainConveyor => 1.0,
+            Self::ChainConveyor | Self::CuckooClock(..) => 1.0,
             _ => 0.0,
         }
     }
@@ -828,6 +832,8 @@ pub struct Kinetics {
     pub(crate) steam_displays: HashMap<Pos, crate::steam_engine::SteamDisplays>,
     pub(crate) steam_whistles: HashMap<Pos, crate::steam_whistle::Whistle>,
     pub(crate) backtanks: crate::backtank::Runtime,
+    pub(crate) kinetic_gauges: crate::kinetic_gauge_visual::Visuals,
+    pub(crate) cuckoo_clocks: crate::cuckoo_clock::Clocks,
     pub chutes: crate::chute::Chutes,
     pub funnels: crate::funnel::Funnels,
     pub(crate) tunnels: HashMap<Pos, crate::belt_tunnel::Tunnel>,
@@ -2042,11 +2048,14 @@ impl Kinetics {
             network.sources.insert(pos, (be.serial, capacity));
         }
         network.unloaded_stress -= be.last_stress_applied * be.speed.abs();
+        let size_before = network.size();
         let stress = be.calculate_stress_applied();
         network.members.insert(pos, (be.serial, stress));
         network.unloaded_members = (network.unloaded_members - 1).max(0);
         network.unloaded_capacity = network.unloaded_capacity.max(0.0);
         network.unloaded_stress = network.unloaded_stress.max(0.0);
+        let size = network.size();
+        be.network_dirty |= size != size_before || size != be.network_size;
     }
 
     fn network_add(&mut self, id: i64, pos: Pos) {
@@ -2166,11 +2175,10 @@ impl Kinetics {
         let stress = self.calculate_stress(id);
         let capacity = self.calculate_capacity(id);
         let network = self.networks.entry(id).or_default();
-        if network.current_stress != stress || network.current_capacity != capacity {
-            network.current_stress = stress;
-            network.current_capacity = capacity;
-            self.sync(id);
-        }
+        network.current_stress = stress;
+        network.current_capacity = capacity;
+        // A dirty network can have new members even at the same stress and capacity.
+        self.sync(id);
     }
 
     fn calculate_capacity(&mut self, id: i64) -> f32 {
@@ -2432,6 +2440,31 @@ mod tests {
         fn speed(&self, at: Pos) -> f32 {
             self.kinetics.get(at).map_or(f32::NAN, Be::get_speed)
         }
+    }
+
+    #[test]
+    fn network_reports_zero_stress_members_joining_and_leaving() {
+        let mut rig = Rig::new();
+        let motor = pos(0, 0, 0);
+        let east = pos(1, 0, 0);
+        rig.motor(motor, 16, EAST);
+        rig.place(&[(east, Kind::Shaft(X))]);
+        rig.ticks(3);
+        let size = |rig: &Rig, at| rig.kinetics.get(at).unwrap().network_size;
+        assert_eq!(size(&rig, motor), 2);
+        assert_eq!(size(&rig, east), 2);
+
+        let extension = pos(2, 0, 0);
+        rig.place(&[(extension, Kind::Shaft(X))]);
+        rig.ticks(3);
+        assert_eq!(size(&rig, motor), 3);
+        assert_eq!(size(&rig, east), 3);
+        assert_eq!(size(&rig, extension), 3);
+
+        rig.kinetics.remove(&mut rig.level, extension);
+        rig.ticks(3);
+        assert_eq!(size(&rig, motor), 2);
+        assert_eq!(size(&rig, east), 2);
     }
 
     #[test]

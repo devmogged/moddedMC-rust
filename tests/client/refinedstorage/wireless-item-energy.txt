@@ -101,7 +101,10 @@ client close_screen
 client-step 10 use {"ticks":1}
 client-step 10 wait_ticks {"ticks":10}
 client read_screen
-client assert_result {"pointer":"/class","equals":null}
+client assert_result {"pointer":"/title","equals":"Wireless Grid"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client close_screen
 client open_screen {"screen":"inventory"}
 client read_screen {"bar_slot":45,"tooltip_slot":45}
 client assert_result {"pointer":"/slots/45/count","equals":1}

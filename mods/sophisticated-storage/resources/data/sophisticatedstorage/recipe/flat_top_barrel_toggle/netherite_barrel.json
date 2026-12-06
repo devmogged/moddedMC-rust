@@ -1,0 +1,11 @@
+{
+    "type":  "minecraft:crafting_shapeless",
+    "category":  "misc",
+    "ingredients":  [
+                        "sophisticatedstorage:netherite_barrel"
+                    ],
+    "result":  {
+                   "id":  "sophisticatedstorage:netherite_barrel",
+                   "count":  1
+               }
+}

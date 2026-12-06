@@ -74,6 +74,7 @@ mod contraption_controls;
 mod crafter;
 mod creative_crate;
 mod crusher;
+mod cuckoo_clock;
 mod decor;
 mod deployer;
 mod depot;
@@ -112,6 +113,8 @@ mod glue;
 mod goggles;
 mod hand_crank;
 mod harvester;
+mod kinetic_gauge;
+mod kinetic_gauge_visual;
 mod kinetics;
 mod large_water_wheel;
 mod list_filter;
@@ -140,6 +143,7 @@ mod piston;
 mod plough;
 mod portable_interface;
 mod portable_storage;
+mod potato_cannon;
 mod press;
 mod processing_recipes;
 mod pulley;
@@ -272,6 +276,7 @@ impl Mod for Create {
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
         water_wheel::require()?;
+        press::require()?;
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_extension(WorldExtension::GameTime)?;
         content.require_extension(WorldExtension::BestNeighborSignal)?;
@@ -303,6 +308,7 @@ impl Mod for Create {
         toolbox::require()?;
         logistics_package::require()?;
         logistics_package_entity::require()?;
+        potato_cannon::require()?;
         moddedmc_api::player_transactions::require_durable_block_overflow_give()?;
         logistics_config::require()?;
         trains::schedule_mail::require()?;
@@ -334,6 +340,7 @@ impl Mod for Create {
         let effects = effects::require()?;
         effects.require_entity_sound()?;
         effects.require_entity_audio()?;
+        effects.require_block_explosion()?;
         let _ = EFFECTS.set(effects);
         let item_stacks = stacks::require()?;
         item_stacks.require_extension(stacks::StacksExtension::Component)?;
@@ -565,11 +572,15 @@ impl Mod for Create {
         glue::register(registry)?;
         goggles::register(registry)?;
         backtank::register(*content, registry)?;
+        kinetic_gauge::register(*content, registry)?;
+        cuckoo_clock::register(*content, registry)?;
         // The SDK has one dynamic comparator callback per module. Register
         // every affected block together, after their content exists.
         let comparator_blocks: Vec<_> = [
             backtank::COPPER,
             backtank::NETHERITE,
+            kinetic_gauge::SPEED,
+            kinetic_gauge::STRESS,
             logistics_stock::REQUESTER,
             logistics_packager::PACKAGER,
             logistics_packager::REPACKAGER,
@@ -578,10 +589,10 @@ impl Mod for Create {
         .chain(logistics_port::blocks())
         .collect();
         content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
-            if states().and_then(|ids| ids.kind(state)) == Some(Kind::Backtank) {
-                backtank::comparator_output(world, pos, state)
-            } else {
-                logistics_stock::logistics_comparator(world, pos, state)
+            match states().and_then(|ids| ids.kind(state)) {
+                Some(Kind::Backtank) => backtank::comparator_output(world, pos, state),
+                Some(Kind::Gauge(_)) => kinetic_gauge::comparator_output(world, pos),
+                _ => logistics_stock::logistics_comparator(world, pos, state),
             }
         })?;
         seat::register(*content, registry)?;
@@ -630,6 +641,7 @@ impl Mod for Create {
         attribute_filter::register(registry)?;
         logistics_package::register(registry)?;
         logistics_package_entity::register(registry)?;
+        potato_cannon::register(registry)?;
         interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;
@@ -1451,6 +1463,8 @@ fn states() -> Option<&'static StateIds> {
         encased_cogwheel::add_states(content, &mut ids);
         chain_drive::add_states(content, &mut ids);
         deployer::add_states(content, &mut ids);
+        kinetic_gauge::add_states(content, &mut ids);
+        cuckoo_clock::add_states(content, &mut ids);
         basin::add_states(content, &mut ids);
         ids.add(content, mixer::ID, "", Some(Kind::Mixer));
         fan::add_states(content, &mut ids);
@@ -1724,6 +1738,10 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         }
         Some(Kind::Deployer { .. }) => return deployer::placed(&args, look, states, &ids),
         Some(Kind::Saw(_)) => return saw::placed(&args, look, states, &ids),
+        Some(Kind::Gauge(gauge)) => return kinetic_gauge::placed(&args, gauge, look, states, &ids),
+        Some(Kind::CuckooClock(_, mysterious)) => {
+            return cuckoo_clock::place(states, &ids, args.yaw, mysterious);
+        }
         Some(Kind::HosePulley(_)) => {
             return fluids::hose_pulley::placed_state(&args, &ids, states);
         }
@@ -2334,7 +2352,8 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_packager::tick(world, time, events);
     logistics_port::tick(world, time, events);
     logistics_table::tick(world, time, events);
-    with_world(world, |kinetics| {
+    potato_cannon::tick(world);
+    let surprises = with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
         for event in events {
@@ -2401,6 +2420,16 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 || states.backtanks.contains_key(&event.previous)
             {
                 kinetics.backtanks.event(world, states, event);
+            }
+            if matches!(states.kind(event.state), Some(Kind::Gauge(_)))
+                || matches!(states.kind(event.previous), Some(Kind::Gauge(_)))
+            {
+                kinetics.kinetic_gauges.event(world, states, event);
+            }
+            if matches!(states.kind(event.state), Some(Kind::CuckooClock(..)))
+                || matches!(states.kind(event.previous), Some(Kind::CuckooClock(..)))
+            {
+                kinetics.cuckoo_clocks.event(world, states, event);
             }
             kinetics.brackets.event(world, states, event);
             fluids::runtime::event(world, kinetics, event);
@@ -2732,8 +2761,18 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut basin_visuals = std::mem::take(&mut kinetics.basin_visuals);
         basin_visuals.tick(world, kinetics, time);
         kinetics.basin_visuals = basin_visuals;
+        let mut kinetic_gauges = std::mem::take(&mut kinetics.kinetic_gauges);
+        kinetic_gauges.tick(world, kinetics, time);
+        kinetics.kinetic_gauges = kinetic_gauges;
+        let mut clocks = std::mem::take(&mut kinetics.cuckoo_clocks);
+        let surprises = clocks.tick(world, kinetics, time);
+        kinetics.cuckoo_clocks = clocks;
         flush(world, kinetics);
+        surprises
     });
+    for pos in surprises {
+        cuckoo_clock::detonate(world, states, pos);
+    }
     goggles::tick(world, time);
 }
 
@@ -2950,6 +2989,7 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
         return trains::observer::use_item(context, content);
     }
     match context.item {
+        potato_cannon::ID => potato_cannon::use_item(context),
         linked_controller::ID => linked_controller::use_item(context),
         clipboard::ID => clipboard::use_item(context),
         list_filter::ID => list_filter::use_item(context),
@@ -3504,6 +3544,8 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
             display_board::save_kinetics(world, pos, &data)
         } else if be.kind == Kind::Backtank {
             backtank::save_kinetics(world, pos, &data)
+        } else if let Kind::Gauge(gauge) = be.kind {
+            kinetic_gauge::save_kinetics(world, pos, gauge, &be, &data)
         } else {
             fastnbt::to_bytes(&data).is_ok_and(|bytes| world.set_entity(pos, &bytes))
         };

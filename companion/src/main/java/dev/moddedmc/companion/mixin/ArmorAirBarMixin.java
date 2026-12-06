@@ -20,7 +20,7 @@ abstract class ArmorAirBarMixin {
     @Inject(method = "isBarVisible", at = @At("HEAD"), cancellable = true)
     private void moddedmc$airBarVisible(CallbackInfoReturnable<Boolean> result) {
         ItemStack stack = (ItemStack) (Object) this;
-        if (ArmorCatalog.airBar(stack) != null) {
+        if (ArmorCatalog.airBar(stack) != null || ArmorCatalog.toolAirBar(stack) != null) {
             result.setReturnValue(true);
         } else {
             var gauge = Companion.itemGauge(stack);
@@ -32,8 +32,11 @@ abstract class ArmorAirBarMixin {
     private void moddedmc$airBarWidth(CallbackInfoReturnable<Integer> result) {
         ItemStack stack = (ItemStack) (Object) this;
         var bar = ArmorCatalog.airBar(stack);
+        var tool = ArmorCatalog.toolAirBar(stack);
         if (bar != null) {
             result.setReturnValue(bar.width(stack));
+        } else if (tool != null) {
+            result.setReturnValue(tool.width());
         } else {
             var gauge = Companion.itemGauge(stack);
             if (gauge != null) result.setReturnValue(gauge.width(gauge.amount(stack)));
@@ -44,11 +47,14 @@ abstract class ArmorAirBarMixin {
     private void moddedmc$airBarColor(CallbackInfoReturnable<Integer> result) {
         ItemStack stack = (ItemStack) (Object) this;
         var bar = ArmorCatalog.airBar(stack);
+        var tool = ArmorCatalog.toolAirBar(stack);
         if (bar != null) {
             result.setReturnValue(bar.color());
+        } else if (tool != null) {
+            result.setReturnValue(tool.color());
         } else {
             var gauge = Companion.itemGauge(stack);
-            if (gauge != null) result.setReturnValue(gauge.barColor());
+            if (gauge != null) result.setReturnValue(gauge.color(gauge.amount(stack)));
         }
     }
 
@@ -57,6 +63,6 @@ abstract class ArmorAirBarMixin {
             Player player, TooltipFlag flag, Consumer<Component> tooltip, CallbackInfo ci) {
         ItemStack stack = (ItemStack) (Object) this;
         var gauge = Companion.itemGauge(stack);
-        if (gauge != null) tooltip.accept(gauge.tooltip(gauge.amount(stack)));
+        if (gauge != null && gauge.wear() == null) tooltip.accept(gauge.tooltip(gauge.amount(stack)));
     }
 }

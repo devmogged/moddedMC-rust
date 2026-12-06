@@ -68,6 +68,7 @@ mod tags;
 mod text_localization;
 mod trade_compost;
 mod world_points;
+mod worldgen_biomes;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
@@ -141,6 +142,7 @@ const MAX_STATE_BYTES: usize = 64 * 1024;
 
 struct ContentMod {
     module: Native,
+    package: Option<std::path::PathBuf>,
     /// Registration has started, so it is never run twice.
     registered: bool,
     /// Registration committed; a failed mod stays listed so indices hold but gets no events.
@@ -177,6 +179,7 @@ impl Registry {
 /// Definitions a mod adds during its `register` call, committed only if it succeeds.
 pub struct Staging<'a> {
     registry: &'a Registry,
+    package: Option<&'a std::path::Path>,
     mod_idx: usize,
     entity_types: Vec<EntityType>,
     blocks: Vec<BlockType>,
@@ -220,11 +223,14 @@ pub struct Staging<'a> {
     disabled_structure_sets: Vec<String>,
     disabled_pack_items: Vec<String>,
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
+    worldgen_pools: Vec<pumpkin_world::generation::structure::structures::jigsaw::PoolAddition>,
+    worldgen_biome_selectors: Vec<pumpkin_world::generation::native_biomes::Selector>,
+    worldgen_surface_rules: Vec<pumpkin_world::generation::native_biomes::SurfaceRule>,
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
-    crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
+    crafting_finishers: Vec<crafting::FinisherRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
     trade_compost: trade_compost::Registration,
     enchantment_support: Vec<enchantments::Support>,
@@ -272,13 +278,14 @@ pub fn load_mods() {
     static LOAD: Once = Once::new();
     LOAD.call_once(|| {
         let started = Instant::now();
-        let count = native::load_all(std::path::Path::new("mods"), |module, provider| {
+        let count = native::load_all(std::path::Path::new("mods"), |module, provider, package| {
             let eager = module.pre_world || provider;
             let index = {
                 let mut mods = lock(&HOST.mods);
                 let index = mods.len();
                 mods.push(ContentMod {
                     module,
+                    package: package.map(std::path::Path::to_path_buf),
                     registered: eager,
                     active: false,
                 });
@@ -287,6 +294,7 @@ pub fn load_mods() {
             !eager || register_mod(index, module)
         });
         worldgen_features::install();
+        worldgen_biomes::install();
         if count != 0 {
             HAS_MODS.store(true, Ordering::Relaxed);
             tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
@@ -581,8 +589,14 @@ fn valid_mod_id(id: &str) -> bool {
 
 /// `namespace:path`, lowercase resource-location characters, and not the vanilla namespace.
 fn valid_id(id: &str) -> bool {
+    !id.starts_with("minecraft:") && valid_resource_id(id)
+}
+
+/// Resource reference syntax, including the vanilla namespace.
+fn valid_resource_id(id: &str) -> bool {
     id.split_once(':').is_some_and(|(namespace, path)| {
-        valid_namespace(namespace)
+        !namespace.is_empty()
+            && namespace.chars().all(ns_char)
             && !path.is_empty()
             && path.chars().all(|c| ns_char(c) || c == '/')
     })
@@ -662,6 +676,9 @@ fn register_legacy_mods(server: &Server) {
 
 #[allow(clippy::too_many_lines)]
 fn register_mod(mod_idx: usize, module: Native) -> bool {
+    let package = lock(&HOST.mods)
+        .get(mod_idx)
+        .and_then(|entry| entry.package.clone());
     let (
         result,
         entity_types,
@@ -705,6 +722,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         disabled_structure_sets,
         disabled_pack_items,
         worldgen_features,
+        worldgen_pools,
+        worldgen_biome_selectors,
+        worldgen_surface_rules,
         structure_replacements,
         loot_pools,
         loot_tables,
@@ -717,6 +737,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
             registry: &registry,
+            package: package.as_deref(),
             mod_idx,
             entity_types: Vec::new(),
             blocks: Vec::new(),
@@ -759,6 +780,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             disabled_structure_sets: Vec::new(),
             disabled_pack_items: Vec::new(),
             worldgen_features: Vec::new(),
+            worldgen_pools: Vec::new(),
+            worldgen_biome_selectors: Vec::new(),
+            worldgen_surface_rules: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,
@@ -812,6 +836,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.disabled_structure_sets,
             staging.disabled_pack_items,
             staging.worldgen_features,
+            staging.worldgen_pools,
+            staging.worldgen_biome_selectors,
+            staging.worldgen_surface_rules,
             staging.structure_replacements,
             staging.loot_pools,
             staging.loot_tables,
@@ -892,7 +919,8 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
     resources::commit_pack_item_filter(module.id, disabled_pack_items);
-    worldgen_features::commit(worldgen_features);
+    worldgen_features::commit(worldgen_features, worldgen_pools);
+    worldgen_biomes::commit(worldgen_biome_selectors, worldgen_surface_rules);
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);

@@ -36,7 +36,14 @@ impl ClientSlot {
             .write(true)
             .open(path)
             .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
-        match file.try_lock() {
+        // MMC_CLIENT_WAIT=block queues for the slot instead of reporting it busy, so a run
+        // started in the background takes the slot as soon as the previous one releases it.
+        let locked = if std::env::var_os("MMC_CLIENT_WAIT").is_some_and(|wait| wait == "block") {
+            file.lock().map_err(TryLockError::Error)
+        } else {
+            file.try_lock()
+        };
+        match locked {
             Ok(()) => Ok(Self { _file: file }),
             Err(TryLockError::WouldBlock) => Err("graphical client slot is occupied".into()),
             Err(TryLockError::Error(error)) => {

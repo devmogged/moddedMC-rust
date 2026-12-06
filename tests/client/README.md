@@ -8,15 +8,17 @@ Never use the owner's game directory, launcher, account or global input.
 ## First acceptance slice
 
 These scenarios target the merged part A protocol and part B runner.
-This delivered subset covers pack delivery, Create machinery and restart,
-and the deliberate model regression. Inventory interaction and custom mob
-rendering remain open under #1038; their drafts are preserved separately.
-The probe alone does not establish port or reference visual parity.
+The delivered subset covers pack delivery, Create machinery and restart,
+Toolbox inventory interaction and the deliberate model regression. Full-port
+custom mob rendering remains open under #1038. The isolated rattlesnake
+presentation fixture (#1511) proves the rendering capability, not the full
+Alex's Mobs port or reference visual parity.
 
 | Scenario | Subject mods | Required observation |
 | --- | --- | --- |
 | `pack/quark-join.txt` | Quark with 4.1-489 release assets | Pack reload and custom charcoal model, plus vanilla coal control |
 | `create/shaft-cogwheel.txt` | Create with 6.0.10 release assets | Effective shaft/cogwheel display models and changing render transforms |
+| `create/toolbox-inventory.txt` | Create with 6.0.10 release assets | Actual menu deposit/withdrawal of five ingots and exact inventory conservation |
 | `create/shaft-restart.txt` | Create with 6.0.10 release assets | Same model and moving shaft after server restart/rejoin |
 | `pack/model-probe.txt` | Model probe, good and broken variants separately | Same model assertion succeeds with valid assets and fails with broken assets |
 
@@ -27,11 +29,19 @@ reports, screenshots and reference goldens in ignored directories. The real-clie
 scenarios require the actual client and its observations; the older
 headless scenarios remain useful server-side checks only.
 
-The unmerged Toolbox, Refined Storage, Alex's Mobs and Nether Salad drafts are
+The Toolbox scenario merged in #1969 after a 52/52 real-client PASS, including
+the inspected five-ingot compartment screenshot. The released radial UI and
+restart coverage are separate checks.
+
+The remaining first-slice Alex's Mobs drafts are
 preserved in [the pending scenario branch](https://github.com/devmogged/moddedMC-rust/tree/feat/client-first-scenarios-pending-1038/tests/client).
-They must be validated independently before delivery. #1517 tracks the durable
-player transfer prerequisite, #1433 the Refined Storage disk installation
-failure, and #207 the Alex's Mobs registration failure.
+They must be validated independently before delivery. #207 tracks the full
+Alex's Mobs registration failure.
+
+The [Nether Salad scenario](farmersdelight/nether-salad.txt) verifies survival
+crafting, consumption, exact hunger/saturation and bowl conservation. Its
+113/113 passing run and remaining observations are recorded in
+[CLIENT-CHECKS.md](../../docs/CLIENT-CHECKS.md).
 
 The subject-only command confirmed by part B is:
 

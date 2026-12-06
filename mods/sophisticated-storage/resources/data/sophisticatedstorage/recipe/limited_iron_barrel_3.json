@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "III",
+    "ISI",
+    "III"
+  ],
+  "key": {
+    "I": "#c:ingots/iron",
+    "S": "sophisticatedstorage:limited_barrel_3"
+  },
+  "result": {
+    "id": "sophisticatedstorage:limited_iron_barrel_3",
+    "count": 1
+  }
+}

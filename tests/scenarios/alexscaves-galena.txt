@@ -1,0 +1,238 @@
+# Alex's Caves 2.0.2. Provision Galena as terrain until biome generation is available.
+mods target\mods\alexscaves.mmc
+start
+await 20 registered content block alexscaves:packed_galena
+await 20 Loaded built-in datapack 'mod/alexscaves'
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart miner
+await 30 \[bot\] joined as miner
+cmd gamemode creative miner
+bot physics manual
+cmd tp miner 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd forceload add 1020 1020 1031 1035
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1035
+cmd fill 1020 104 1020 1031 104 1035 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1035 minecraft:air
+cmd setblock 1025 105 1024 alexscaves:galena
+cmd fill 1024 105 1026 1026 105 1031 alexscaves:galena
+cmd setblock 1024 105 1023 minecraft:crafting_table
+cmd setblock 1024 105 1022 minecraft:furnace
+cmd setblock 1026 105 1022 minecraft:blast_furnace
+cmd setblock 1020 105 1024 alexscaves:galena
+await-cmd 10 Test passed && execute if block 1025 105 1024 alexscaves:galena if block 1024 105 1026 alexscaves:galena if block 1026 105 1031 alexscaves:galena
+cmd gamemode survival miner
+cmd clear miner
+wait 1
+bot physics-tick 3
+bot dig start 1025 105 1024 north
+# A bare hand takes 350 ticks on a grounded player.
+wait 20
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1024 minecraft:air
+cmd tp miner 1025.5 105 1024.5
+wait 2
+cmd clear miner alexscaves:galena 0
+await 5 No items were found on player miner
+
+# A wooden pickaxe is sufficient. Mine the entire 18-block seam for both recipes.
+cmd item replace entity miner hotbar.2 with minecraft:wooden_pickaxe
+bot hotbar 2
+wait 1
+bot physics-tick 3
+bot dig start 1025 105 1026 north
+wait 4
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1026 minecraft:air
+cmd item replace entity miner hotbar.2 with minecraft:diamond_pickaxe
+wait 1
+bot dig start 1024 105 1026 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1024 105 1026 minecraft:air
+bot dig start 1026 105 1026 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 105 1026 minecraft:air
+cmd tp miner 1024.5 105 1026.5
+wait 1
+cmd tp miner 1026.5 105 1026.5
+wait 1
+cmd tp miner 1025.5 105 1026.5
+wait 2
+await-cmd 10 Found 3 matching item && clear miner alexscaves:galena 0
+
+bot physics-tick 3
+bot dig start 1024 105 1027 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1024 105 1027 minecraft:air
+bot dig start 1025 105 1027 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1027 minecraft:air
+bot dig start 1026 105 1027 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 105 1027 minecraft:air
+cmd tp miner 1024.5 105 1027.5
+wait 1
+cmd tp miner 1026.5 105 1027.5
+wait 1
+cmd tp miner 1025.5 105 1027.5
+wait 2
+await-cmd 10 Found 6 matching item && clear miner alexscaves:galena 0
+
+bot physics-tick 3
+bot dig start 1024 105 1028 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1024 105 1028 minecraft:air
+bot dig start 1025 105 1028 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1028 minecraft:air
+bot dig start 1026 105 1028 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 105 1028 minecraft:air
+cmd tp miner 1024.5 105 1028.5
+wait 1
+cmd tp miner 1026.5 105 1028.5
+wait 1
+cmd tp miner 1025.5 105 1028.5
+wait 2
+await-cmd 10 Found 9 matching item && clear miner alexscaves:galena 0
+
+bot physics-tick 3
+bot dig start 1024 105 1029 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1024 105 1029 minecraft:air
+bot dig start 1025 105 1029 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1029 minecraft:air
+bot dig start 1026 105 1029 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 105 1029 minecraft:air
+cmd tp miner 1024.5 105 1029.5
+wait 1
+cmd tp miner 1026.5 105 1029.5
+wait 1
+cmd tp miner 1025.5 105 1029.5
+wait 2
+await-cmd 10 Found 12 matching item && clear miner alexscaves:galena 0
+
+bot physics-tick 3
+bot dig start 1024 105 1030 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1024 105 1030 minecraft:air
+bot dig start 1025 105 1030 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1030 minecraft:air
+bot dig start 1026 105 1030 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 105 1030 minecraft:air
+cmd tp miner 1024.5 105 1030.5
+wait 1
+cmd tp miner 1026.5 105 1030.5
+wait 1
+cmd tp miner 1025.5 105 1030.5
+wait 2
+await-cmd 10 Found 15 matching item && clear miner alexscaves:galena 0
+
+bot physics-tick 3
+bot dig start 1024 105 1031 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1024 105 1031 minecraft:air
+bot dig start 1025 105 1031 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1031 minecraft:air
+bot dig start 1026 105 1031 north
+wait 2
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 105 1031 minecraft:air
+cmd tp miner 1024.5 105 1031.5
+wait 1
+cmd tp miner 1026.5 105 1031.5
+wait 1
+cmd tp miner 1025.5 105 1031.5
+wait 2
+await-cmd 10 Found 18 matching item && clear miner alexscaves:galena 0
+
+# Distribute two Galena into each slot and craft both Packed Galena.
+cmd tp miner 1025.5 105 1023.5
+wait 1
+bot use 1024 105 1023 east
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 4 right
+bot inventory-click 5 right
+bot inventory-click 5 right
+bot inventory-click 6 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+bot inventory-click 9 right
+wait 1
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 2 matching item && clear miner alexscaves:packed_galena 0
+cmd clear miner alexscaves:galena 0
+await 5 No items were found on player miner
+bot quit
+stop
+
+start
+botstart miner
+await 30 \[bot\] joined as miner
+await-cmd 15 Test passed && execute if block 1020 105 1024 alexscaves:galena
+await-cmd 15 Found 2 matching item && clear miner alexscaves:packed_galena 0
+cmd item replace entity miner hotbar.1 with minecraft:coal 2
+bot use 1024 105 1022 south
+wait 1
+bot inventory-click 30 right
+bot inventory-click 0 left
+bot inventory-click 31 right
+bot inventory-click 1 left
+await-cmd 30 block data: 1$ && data get block 1024 105 1022 Items[{Slot:2b}].count
+bot expect slot 2 minecraft:iron_nugget 1
+bot inventory-click 2 shift-left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear miner minecraft:iron_nugget 0
+
+bot use 1026 105 1022 south
+wait 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+await-cmd 20 block data: 1$ && data get block 1026 105 1022 Items[{Slot:2b}].count
+bot expect slot 2 minecraft:iron_nugget 1
+bot inventory-click 2 shift-left
+bot inventory-close
+await-cmd 10 Found 2 matching item && clear miner minecraft:iron_nugget 0
+cmd clear miner alexscaves:packed_galena 0
+await 5 No items were found on player miner
+reject \[bot\] error:|panicked
+bot quit
+stop
