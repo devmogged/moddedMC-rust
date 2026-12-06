@@ -26,6 +26,7 @@ const LOVE_TICKS: u64 = 600;
 const COOLDOWN_TICKS: u64 = 6000;
 const FEED_COOLDOWN: u64 = 61;
 const MAX_ATTEMPT_TICKS: u64 = 300;
+const AQUATIC_AND_LIVE_BIRTH_TICKS: u8 = 60;
 // DragonBreedBehaviour.java:39-40, 199-203.
 const MIN_RETRY_TICKS: u64 = 40;
 const MAX_RETRY_TICKS: u64 = 80;
@@ -83,11 +84,8 @@ const BREEDERS: [Breeder; 8] = [
 ];
 
 impl Breeder {
-    fn courtship_ticks(&self) -> u64 {
-        match self.name {
-            "volitans" | "nulljaw" => 60,
-            _ => 60 + random(50),
-        }
+    fn breeds_off_ground(&self) -> bool {
+        matches!(self.name, "volitans" | "nulljaw")
     }
 
     fn feed_ticks(&self) -> u64 {
@@ -101,10 +99,29 @@ impl Breeder {
 }
 
 #[derive(Clone, Copy)]
+enum CourtshipTimer {
+    Coordinated(u64),
+    WaitingForPartner,
+    ActiveTicks(u8),
+}
+
+impl CourtshipTimer {
+    fn tick(&mut self, now: u64) -> bool {
+        match self {
+            Self::Coordinated(egg_at) => now >= *egg_at,
+            Self::WaitingForPartner => false,
+            Self::ActiveTicks(ticks) => {
+                *ticks = ticks.saturating_add(1).min(AQUATIC_AND_LIVE_BIRTH_TICKS);
+                *ticks == AQUATIC_AND_LIVE_BIRTH_TICKS
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 struct Courtship {
     partner: i32,
-    /// When the coordinator lays the egg; never for the other dragon.
-    egg_at: u64,
+    timer: CourtshipTimer,
     ends: u64,
 }
 
@@ -483,24 +500,29 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(partner) = find_mate(world, mob, breeder) else {
                 return false;
             };
-            let Some(mobs) = MOBS.get() else {
-                return false;
-            };
-            let Some(first_uuid) = mobs.uuid(mob) else {
-                return false;
-            };
-            let Some(Some(second_uuid)) = ENTITIES.get().and_then(|entities| {
-                entities.with_entity(world, partner, |other| mobs.uuid(other))
-            }) else {
-                return false;
-            };
-            // `start`: the dragon with the lower Java UUID coordinates the pair.
-            let egg_at = now + breeder.courtship_ticks();
             let ends = now + MAX_ATTEMPT_TICKS;
-            let (first, second) = if coordinates(first_uuid, second_uuid) {
-                (egg_at, u64::MAX)
+            let [first, second] = if breeder.breeds_off_ground() {
+                // Nulljaw and Volitans count their own active goal ticks. Either parent can finish.
+                [CourtshipTimer::ActiveTicks(0); 2]
             } else {
-                (u64::MAX, egg_at)
+                let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
+                    return false;
+                };
+                let Some(first_uuid) = mobs.uuid(mob) else {
+                    return false;
+                };
+                let Some(Some(second_uuid)) =
+                    entities.with_entity(world, partner, |other| mobs.uuid(other))
+                else {
+                    return false;
+                };
+                // `start`: the dragon with the lower Java UUID coordinates a ground pair.
+                let timer = CourtshipTimer::Coordinated(now + 60 + random(50));
+                if coordinates(first_uuid, second_uuid) {
+                    [timer, CourtshipTimer::WaitingForPartner]
+                } else {
+                    [CourtshipTimer::WaitingForPartner, timer]
+                }
             };
             with(|state| {
                 release(state, mob.id());
@@ -509,7 +531,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     mob.id(),
                     Courtship {
                         partner,
-                        egg_at: first,
+                        timer: first,
                         ends,
                     },
                 );
@@ -517,7 +539,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     partner,
                     Courtship {
                         partner: mob.id(),
-                        egg_at: second,
+                        timer: second,
                         ends,
                     },
                 );
@@ -629,12 +651,17 @@ fn tick(world: World<'_>, mob: Entity<'_>, breeder: &Breeder, now: u64) {
     } else if (now + mob.id() as u64).is_multiple_of(10) {
         ai.walk_to(mob, other, ground_courtship_speed(1.0));
     }
-    if close && now >= court.egg_at {
+    let ready_to_lay = with(|state| {
+        state
+            .courting
+            .get_mut(&mob.id())
+            .is_some_and(|court| court.timer.tick(now))
+    });
+    if close && ready_to_lay {
         entities.with_entity(world, court.partner, |partner| {
             // DragonBreedBehaviour.java:216-224 rejects aerial egg laying;
             // the underwater/live-birth behaviours override that requirement.
-            if matches!(breeder.name, "volitans" | "nulljaw") || (!aerial(mob) && !aerial(partner))
-            {
+            if breeder.breeds_off_ground() || (!aerial(mob) && !aerial(partner)) {
                 lay(world, mob, partner, breeder);
             }
         });
@@ -882,7 +909,7 @@ mod tests {
         let mut state = State::default();
         let court = |partner| Courtship {
             partner,
-            egg_at: 0,
+            timer: CourtshipTimer::Coordinated(0),
             ends: 0,
         };
         state.courting.insert(1, court(2));
@@ -901,7 +928,7 @@ mod tests {
         let mut state = State::default();
         let court = |partner| Courtship {
             partner,
-            egg_at: 160,
+            timer: CourtshipTimer::Coordinated(160),
             ends: 400,
         };
         state.courting.insert(1, court(2));
@@ -933,9 +960,21 @@ mod tests {
         {
             let b = BREEDERS.iter().find(|b| b.name == name).unwrap();
             assert_eq!(
-                (b.range, b.distance_sqr, b.feed_ticks(), b.courtship_ticks()),
-                (range, distance, feed, 60)
+                (
+                    b.range,
+                    b.distance_sqr,
+                    b.feed_ticks(),
+                    b.breeds_off_ground()
+                ),
+                (range, distance, feed, true)
             );
         }
+        let mut laid = CourtshipTimer::ActiveTicks(0);
+        let mut idle_partner = laid;
+        for world_tick in 900..959 {
+            assert!(!laid.tick(world_tick));
+        }
+        assert!(laid.tick(974));
+        assert!(!idle_partner.tick(975));
     }
 }

@@ -1,0 +1,23 @@
+{
+  "criteria": {
+    "bred": {
+      "trigger": "minecraft:bred_animals",
+      "conditions": {
+        "parent": {
+          "type": "saintsdragons:nulljaw",
+          "distance": {
+            "absolute": {
+              "min": 200
+            }
+          }
+        },
+        "child": {
+          "type": "saintsdragons:nulljaw",
+          "flags": {
+            "is_baby": true
+          }
+        }
+      }
+    }
+  }
+}

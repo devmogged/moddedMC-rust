@@ -285,8 +285,8 @@ fn natural_density(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
     spawn.chunk_generation || density(world, spawn.kind, spawn.position)
 }
 
-/// `DragonSpawnRules.passesNearbyDragonDensityCheck` for a natural spawn: wild dragons of the
-/// same species, and wild dragons of any species, in cubes around it.
+/// `DragonSpawnRules.passesNearbyDragonDensityCheck` for a natural spawn: same-species
+/// dragons and wild dragons of any species in cubes around it.
 pub fn density(world: World<'_>, kind: &str, pos: Pos) -> bool {
     let cindervane = kind == "saintsdragons:cindervane";
     let (same_radius, any_radius, same_limit, total_limit) = if cindervane {
@@ -364,7 +364,7 @@ mod tests {
             let expected = match spawn.kind {
                 "saintsdragons:stegonaut" | "saintsdragons:nulljaw" => SpawnLocation::Unrestricted,
                 "saintsdragons:moop" => SpawnLocation::InWater,
-                _ => SpawnLocation::OnGround,
+                _ => SpawnLocation::OnGroundDefaultMob,
             };
             assert_eq!(
                 std::mem::discriminant(&spawn.location),
