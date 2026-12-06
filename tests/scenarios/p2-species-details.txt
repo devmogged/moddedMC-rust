@@ -1,4 +1,4 @@
-# Wild Stegonauts ignore one another's attacks and receive 30% fall damage.
+# Check wild Stegonaut damage, Nulljaw's direct projectile immunity and Volitans' pufferfish immunity.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
@@ -33,6 +33,50 @@ cmd damage @e[tag=stego_a,limit=1] 10 minecraft:fall
 await 5 Applied 10 damage
 cmd data get entity @e[tag=stego_a,limit=1] Health
 await 5 has the following entity data: 97(\.0)?f
+cmd difficulty normal
+cmd saintsdragons spawn nulljaw 1027 105 1025
+await 10 saintsdragons:nulljaw: spawned
+cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] add nulljaw_damage_probe
+await 5 Added tag
+await-cmd 15 has the following entity data: 70(\.0)?f$ && data get entity @e[tag=nulljaw_damage_probe,limit=1] Health
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:shulker 1033.5 105 1025.5 {NoAI:1b,Tags:["nulljaw_damage_shooter"]}
+await 5 Summoned new Shulker
+cmd summon minecraft:shulker_bullet 1033.5 108 1025.5 {Tags:["nulljaw_damage_bullet"]}
+await 5 Summoned new Shulker Bullet
+cmd damage @e[tag=nulljaw_damage_probe,limit=1] 4 minecraft:mob_projectile by @e[tag=nulljaw_damage_bullet,limit=1] from @e[tag=nulljaw_damage_shooter,limit=1]
+await 5 Target is invulnerable to the given damage type
+await-cmd 5 has the following entity data: 70(\.0)?f$ && data get entity @e[tag=nulljaw_damage_probe,limit=1] Health
+cmd summon minecraft:arrow 1033.5 108 1026.5 {Tags:["nulljaw_damage_arrow"]}
+await 5 Summoned new Arrow
+cmd damage @e[tag=nulljaw_damage_probe,limit=1] 4 minecraft:mob_projectile by @e[tag=nulljaw_damage_arrow,limit=1] from @e[tag=nulljaw_damage_shooter,limit=1]
+await 5 Applied 4 damage
+await-cmd 5 has the following entity data: 66\.32f$ && data get entity @e[tag=nulljaw_damage_probe,limit=1] Health
+cmd saintsdragons spawn volitans 1029 105 1025
+await 10 saintsdragons:volitans: spawned
+cmd tag @e[nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1] add volitans_damage_probe
+await 5 Added tag
+cmd summon minecraft:pufferfish 1033.5 108 1027.5 {Tags:["volitans_damage_pufferfish"]}
+await 5 Summoned new Pufferfish
+cmd damage @e[tag=volitans_damage_probe,limit=1] 1 minecraft:mob_attack by @e[tag=volitans_damage_pufferfish,limit=1]
+await 5 Target is invulnerable to the given damage type
+await-cmd 5 has the following entity data: 160(\.0)?f$ && data get entity @e[tag=volitans_damage_probe,limit=1] Health
+# At the same decay counter, a controlling player costs two ticks while an empty seat costs one.
+cmd data merge entity @e[tag=nulljaw_damage_probe,limit=1] {data:{"saintsdragons:hunger":{Hunger:100,HungerDecayTicks:4798}}}
+await 5 Modified entity data of Spider
+cmd tick step 1t
+await 5 Stepping 1 tick\(s\)
+await-cmd 5 has the following entity data: 4799$ && data get entity @e[tag=nulljaw_damage_probe,limit=1] data."saintsdragons:hunger".HungerDecayTicks
+cmd ride tester mount @e[tag=nulljaw_damage_probe,limit=1]
+await 5 now riding|started riding
+cmd data merge entity @e[tag=nulljaw_damage_probe,limit=1] {data:{"saintsdragons:hunger":{Hunger:100,HungerDecayTicks:4798}}}
+await 5 Modified entity data of Spider
+cmd tick step 1t
+await 5 Stepping 1 tick\(s\)
+await-cmd 5 has the following entity data: 99$ && data get entity @e[tag=nulljaw_damage_probe,limit=1] data."saintsdragons:hunger".Hunger
+cmd ride tester dismount
+cmd tick unfreeze
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

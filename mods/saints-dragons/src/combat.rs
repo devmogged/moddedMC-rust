@@ -660,13 +660,14 @@ fn species_source_immune(world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let is_type = |id, name| {
-        id >= 0 && entities.with_entity(world, id, |e| e.type_id() == name) == Some(true)
+        id >= 0
+            && entities.with_entity(world, id, |e| {
+                e.type_id().trim_start_matches("minecraft:") == name
+            }) == Some(true)
     };
     match kind {
-        "saintsdragons:nulljaw" => is_type(direct, "minecraft:shulker_bullet"),
-        "saintsdragons:volitans" => {
-            is_type(causing, "minecraft:pufferfish") || is_type(direct, "minecraft:pufferfish")
-        }
+        "saintsdragons:nulljaw" => is_type(direct, "shulker_bullet"),
+        "saintsdragons:volitans" => is_type(causing, "pufferfish") || is_type(direct, "pufferfish"),
         "saintsdragons:stegonaut" if !crate::taming::is_tamed(mob) => {
             entities.with_entity(world, causing, |e| {
                 mobs.kind(e) == Some(kind) && !crate::taming::is_tamed(e)
