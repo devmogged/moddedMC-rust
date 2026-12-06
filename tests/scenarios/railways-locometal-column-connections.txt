@@ -1,0 +1,46 @@
+# Column sides join only matching material and orientation, including after reload.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1029.5 101 1029.5 0 22
+await-cmd 20 ^Test passed && execute if loaded 1029 100 1029
+cmd fill 1027 100 1027 1037 100 1037 minecraft:smooth_stone
+cmd fill 1027 101 1027 1037 106 1037 minecraft:air
+cmd item replace entity tester weapon.mainhand with railways:red_locometal_pillar
+await 8 Replaced a slot on tester
+bot place 1029 100 1032 up
+await-cmd 8 ^Test passed && execute if block 1029 101 1032 railways:red_locometal_pillar[axis=y]
+await-cmd 8 No items were found && clear tester railways:red_locometal_pillar 0
+cmd setblock 1029 102 1032 railways:red_locometal_pillar[axis=y]
+cmd setblock 1029 103 1032 railways:red_locometal_pillar[axis=y]
+cmd setblock 1029 104 1032 railways:red_locometal_pillar[axis=x]
+await-cmd 8 ^Test passed && execute if block 1029 101 1032 railways:red_locometal_pillar[joined=up] if block 1029 102 1032 railways:red_locometal_pillar[joined=both] if block 1029 103 1032 railways:red_locometal_pillar[joined=down]
+cmd setblock 1034 102 1032 railways:blue_copper_wrapped_locometal_smokebox[facing=east]
+cmd setblock 1035 102 1032 railways:blue_copper_wrapped_locometal_smokebox[facing=east]
+cmd setblock 1036 102 1032 railways:red_copper_wrapped_locometal_smokebox[facing=east]
+await-cmd 8 ^Test passed && execute if block 1034 102 1032 railways:blue_copper_wrapped_locometal_smokebox[joined=up] if block 1035 102 1032 railways:blue_copper_wrapped_locometal_smokebox[joined=down]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 ^Test passed && execute if block 1029 102 1032 railways:red_locometal_pillar[joined=both] if block 1034 102 1032 railways:blue_copper_wrapped_locometal_smokebox[joined=up]
+cmd item replace entity tester weapon.mainhand with minecraft:diamond_pickaxe
+await 8 Replaced a slot on tester
+bot dig start 1029 102 1032 north
+wait 1.5
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 1029 102 1032 minecraft:air unless block 1029 101 1032 railways:red_locometal_pillar[joined=up] unless block 1029 103 1032 railways:red_locometal_pillar[joined=down]
+cmd tp tester 1029.5 101 1032.5
+await-cmd 8 Found 1 matching item && clear tester railways:red_locometal_pillar 0
+cmd setblock 1035 102 1032 railways:blue_copper_wrapped_locometal_smokebox[facing=west]
+await-cmd 8 ^Test passed && execute unless block 1034 102 1032 railways:blue_copper_wrapped_locometal_smokebox[joined=up]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
