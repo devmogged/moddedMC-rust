@@ -44,6 +44,45 @@ pub(crate) fn kind(id: &str) -> Option<Hopper> {
     }
 }
 
+impl Hopper {
+    pub(crate) fn is_advanced(self) -> bool {
+        self.limit > 1
+    }
+
+    pub(crate) fn filter_slots(self) -> usize {
+        if self.is_advanced() { 4 } else { 2 }
+    }
+
+    pub(crate) fn title(self) -> &'static str {
+        if self.is_advanced() {
+            "Advanced Hopper Upgrade"
+        } else {
+            "Hopper Upgrade"
+        }
+    }
+}
+
+pub(crate) const PULL_FACES: &str = "pull_directions";
+pub(crate) const PUSH_FACES: &str = "push_directions";
+pub(crate) const INPUT_FILTER: &str = "input_filter";
+pub(crate) const OUTPUT_FILTER: &str = "output_filter";
+
+pub(crate) fn faces(settings: &Compound, key: &str, default: u8) -> Vec<u8> {
+    match settings.get(key) {
+        Some(Value::List(directions)) => directions
+            .iter()
+            .take(6)
+            .filter_map(|direction| {
+                let Value::Byte(face) = direction else {
+                    return None;
+                };
+                u8::try_from(*face).ok().filter(|face| *face < 6)
+            })
+            .collect(),
+        _ => vec![default],
+    }
+}
+
 struct Capabilities {
     containers: Containers,
     transfer: MixedItemTransfer,
@@ -183,33 +222,35 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
         return false;
     };
     let (bottom, top) = direction.bottom_top();
+    let default = Compound::new();
+    let settings = filters::settings(&stack).unwrap_or(&default);
     let positions = std::iter::once(position).chain(container.other.as_ref().map(|(pos, _)| *pos));
-    for pos in positions.clone() {
-        if let Some(target) = adjacent(pos, bottom)
-            && transfer(
-                world,
-                position,
-                target,
-                bottom ^ 1,
-                upgrade.hopper.limit,
-                true,
-            )
-        {
-            break;
-        }
-    }
-    for pos in positions {
-        if let Some(source) = adjacent(pos, top)
-            && transfer(
-                world,
-                position,
-                source,
-                top ^ 1,
-                upgrade.hopper.limit,
-                false,
-            )
-        {
-            break;
+    for (push, sides, default_face, filter) in [
+        (true, PUSH_FACES, bottom, OUTPUT_FILTER),
+        (false, PULL_FACES, top, INPUT_FILTER),
+    ] {
+        let sides = if upgrade.hopper.is_advanced() {
+            faces(settings, sides, default_face)
+        } else {
+            vec![default_face]
+        };
+        let config = filters::compound(settings, filter);
+        for face in sides {
+            if positions.clone().any(|position_on_side| {
+                adjacent(position_on_side, face).is_some_and(|target| {
+                    transfer(
+                        world,
+                        position,
+                        target,
+                        face ^ 1,
+                        upgrade.hopper,
+                        push,
+                        config,
+                    )
+                })
+            }) {
+                break;
+            }
         }
     }
     true
@@ -237,8 +278,9 @@ fn transfer(
     storage: Pos,
     vanilla: Pos,
     face: u8,
-    limit: u32,
+    hopper: Hopper,
     push: bool,
+    config: Option<&Compound>,
 ) -> bool {
     let Some(api) = CAPABILITIES.get() else {
         return false;
@@ -257,9 +299,9 @@ fn transfer(
         return false;
     }
     let Some(transfer) = (if push {
-        plan_push(&target, &inventory, limit)
+        plan_push(&target, &inventory, hopper, config)
     } else {
-        plan_pull(&target, container.storage, &inventory, limit)
+        plan_pull(&target, container.storage, &inventory, hopper, config)
     }) else {
         return false;
     };
@@ -295,13 +337,31 @@ struct Transfer {
 fn plan_push(
     target: &containers::Container<'_>,
     inventory: &Inventory,
-    limit: u32,
+    hopper: Hopper,
+    config: Option<&Compound>,
 ) -> Option<Transfer> {
     let stack_api = API.get()?.stacks;
     let slots = target.slots()?;
     for source in inventory.occupied() {
         let (count, template) = inventory.preview(source as usize)?;
-        let offered = count.min(limit);
+        if let Some(config) = config {
+            let stack = crate::inventory::decode_stack(&template)?;
+            let id = filters::item_id(&stack)?;
+            let allowed = if filters::flag(config, "filter_by_storage") {
+                (0..slots).any(|slot| {
+                    target
+                        .stack(slot)
+                        .and_then(|item| crate::inventory::decode_stack(&item))
+                        .is_some_and(|sample| filters::matches_sample(config, &stack, id, &sample))
+                })
+            } else {
+                filters::matches_filter(hopper.filter_slots(), config, inventory, &stack, id)
+            };
+            if !allowed {
+                continue;
+            }
+        }
+        let offered = count.min(hopper.limit);
         let bytes = limited::remainder(&template, offered as i32)?;
         for slot in 0..slots {
             let Some(remainder) = target.insert(slot, &bytes, true) else {
@@ -340,7 +400,8 @@ fn plan_pull(
     source: &containers::Container<'_>,
     storage: &Storage,
     inventory: &Inventory,
-    limit: u32,
+    hopper: Hopper,
+    config: Option<&Compound>,
 ) -> Option<Transfer> {
     let stack_api = API.get()?.stacks;
     let base = stack_upgrades::base_limit(storage, inventory.entity_data());
@@ -348,7 +409,7 @@ fn plan_pull(
         let Some(expected) = source.stack(slot) else {
             continue;
         };
-        let Some(offered) = source.extract(slot, limit, true) else {
+        let Some(offered) = source.extract(slot, hopper.limit, true) else {
             continue;
         };
         let Some(info) = stack_api.info(&offered) else {
@@ -357,8 +418,15 @@ fn plan_pull(
         if !shulkers::accepts(storage, &offered) {
             continue;
         }
+        if let Some(config) = config {
+            let stack = crate::inventory::decode_stack(&offered)?;
+            let id = filters::item_id(&stack)?;
+            if !filters::matches_filter(hopper.filter_slots(), config, inventory, &stack, id) {
+                continue;
+            }
+        }
         let max = stack_limit(base, &offered, info.max_count);
-        for count in (1..=info.count.min(limit)).rev() {
+        for count in (1..=info.count.min(hopper.limit)).rev() {
             let moved = limited::remainder(&offered, count as i32)?;
             let mut shadow = inventory.clone();
             if let Some(storage_slot) = shadow.insert(&moved, max) {
