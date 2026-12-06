@@ -2465,6 +2465,12 @@ UUIDs through the durable drop journal. It never consumes the reference item;
 other viewers retain their own claim. An invalid or stale source fails without
 publishing outputs. Do not publish the same drops separately.
 
+`spawn_cart(world, pos, yaw, owner, table, seed)` is the appended byte 32
+operation (40-byte table on 64-bit hosts). It accepts a registered private
+container provider and an active loot table, reserves the table before the
+chest cart is published, and fails if the spawn position is unloaded or
+native spawn admission rejects it.
+
 ### `moddedmc:archive_drops`
 
 SDK `block_output::require_archive_drops()` exposes `spawn` at byte 8 in

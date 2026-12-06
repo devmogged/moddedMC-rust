@@ -8107,12 +8107,25 @@ pub struct PrivateContainersV1 {
     ) -> bool,
 }
 
+/// Optional append-only private cart creation operation.
+#[repr(C)]
+pub struct PrivateContainersV1Spawn {
+    pub base: PrivateContainersV1,
+    /// Create and reserve a native chest minecart before it becomes visible.
+    pub spawn_cart: unsafe extern "C" fn(WorldRef, Pos, f32, Str, Str, i64) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 mod private_container_layout {
     use super::*;
     #[test]
     fn native_container_table_layout() {
         assert_eq!(size_of::<PrivateContainersV1>(), 32);
+        assert_eq!(size_of::<PrivateContainersV1Spawn>(), 40);
+        assert_eq!(
+            std::mem::offset_of!(PrivateContainersV1Spawn, spawn_cart),
+            32
+        );
         assert_eq!(std::mem::offset_of!(PrivateContainersV1, inspect), 16);
         assert_eq!(std::mem::offset_of!(PrivateContainersV1, claim_drops), 24);
         assert_eq!(std::mem::offset_of!(PrivateContainerEvent, uuid), 24);

@@ -19,11 +19,19 @@ struct FrameSource {
     item: std::collections::HashMap<String, fastnbt::Value>,
 }
 
-fn frame_stack(runtime: Runtime, source: &[u8]) -> Option<Vec<u8>> {
+fn frame_stack(runtime: Runtime, source: &[u8]) -> Option<(String, Vec<u8>)> {
     let source: FrameSource = fastnbt::from_bytes(source).ok()?;
+    let Some(fastnbt::Value::String(id)) = source.item.get("id") else {
+        return None;
+    };
+    let item = if id.contains(':') {
+        id.clone()
+    } else {
+        format!("minecraft:{id}")
+    };
     let stack = fastnbt::to_bytes(&source.item).ok()?;
     let info = runtime.api.stacks.info(&stack)?;
-    (info.count == 1 && info.max_count >= 1).then_some(stack)
+    (info.count == 1 && info.max_count >= 1).then_some((item, stack))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -153,12 +161,23 @@ pub(super) fn event(event: Event<'_>) -> bool {
         }
         (Phase::Propose, Family::Frame) => {
             !policy.disable_conversion
+                && policy.convert_structure_item_frames
                 && event.structure
+                && runtime.api.tags.contains(
+                    "entity_type",
+                    "lootr:convert/item_frames",
+                    event.entity.type_id(),
+                )
                 && event
                     .world
                     .dimension_id()
                     .is_some_and(|dimension| !policy.restrictions.dimension_blocked(dimension))
-                && frame_stack(runtime, event.nbt).is_some()
+                && frame_stack(runtime, event.nbt).is_some_and(|(item, _)| {
+                    !runtime
+                        .api
+                        .tags
+                        .contains("item", "lootr:convert/item_frame_blacklist", &item)
+                })
         }
         (Phase::View, Family::Frame) => frame_visible(runtime, policy, &event).unwrap_or(false),
         (Phase::Use, Family::Frame) => {
@@ -202,7 +221,7 @@ fn frame_visible(runtime: Runtime, policy: &lifecycle::Config, event: &Event<'_>
 fn claim_frame(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> Option<()> {
     let actor = event.player?;
     let owner = inventory_owner(runtime.api.mobs, actor, policy.team_loot)?;
-    let stack = frame_stack(runtime, event.nbt)?;
+    let (_, stack) = frame_stack(runtime, event.nbt)?;
     let native = native_site(event.uuid, Family::Frame);
     let container = native.container();
     let index = shards::shard_for(&container)?;

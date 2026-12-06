@@ -10,6 +10,8 @@ const CREATE_BASE: u64 = 100;
 const FORCE_CHUNK: u64 = 12;
 const FORCE_RADIUS: u64 = 13;
 const FORCE_ALL: u64 = 14;
+const CREATE_CART: u64 = 15;
+const CREATE_CART_EXPLICIT: u64 = 16;
 
 pub(super) fn add_conversion_nodes(nodes: &mut Vec<Node<'static>>) {
     for (name, tag) in [("force_chunk", FORCE_CHUNK), ("force_all", FORCE_ALL)] {
@@ -94,6 +96,19 @@ pub(super) fn force_conversion(tag: u64, command: &Command<'_>) -> i32 {
 }
 
 pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {
+    let parent = nodes.len() as u32;
+    nodes.push(Node {
+        parent: None,
+        name: "cart",
+        argument: Argument::Literal,
+        tag: Some(CREATE_CART),
+    });
+    nodes.push(Node {
+        parent: Some(parent),
+        name: "table",
+        argument: Argument::String,
+        tag: Some(CREATE_CART_EXPLICIT),
+    });
     for (index, variant) in variants::VARIANTS.iter().enumerate() {
         let parent = nodes.len() as u32;
         let tag = CREATE_BASE + index as u64 * 2;
@@ -113,7 +128,8 @@ pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {
 }
 
 pub(super) fn is_creation_tag(tag: u64) -> bool {
-    (CREATE_BASE..CREATE_BASE + 2 * variants::VARIANTS.len() as u64).contains(&tag)
+    matches!(tag, CREATE_CART | CREATE_CART_EXPLICIT)
+        || (CREATE_BASE..CREATE_BASE + 2 * variants::VARIANTS.len() as u64).contains(&tag)
 }
 
 fn table_id(value: &str) -> Option<String> {
@@ -160,14 +176,14 @@ pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
     let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
         return 0;
     };
-    let offset = tag - CREATE_BASE;
-    let Some(variant) = variants::VARIANTS.get((offset / 2) as usize).copied() else {
-        return 0;
-    };
     let Some(world) = runtime.api.content.command_world(command) else {
         return 0;
     };
-    let explicit = !offset.is_multiple_of(2);
+    let explicit = if tag < CREATE_BASE {
+        tag == CREATE_CART_EXPLICIT
+    } else {
+        !(tag - CREATE_BASE).is_multiple_of(2)
+    };
     let Some(table) = creation_table(runtime, world, commands, command, explicit) else {
         commands.failure(
             command,
@@ -183,6 +199,29 @@ pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
         return 0;
     };
     let Some(pos) = source_block(point) else {
+        return 0;
+    };
+    if matches!(tag, CREATE_CART | CREATE_CART_EXPLICIT) {
+        return if runtime.api.private_containers.spawn_cart(
+            world,
+            pos,
+            yaw,
+            "lootr",
+            &table,
+            rand::random(),
+        ) {
+            command.reply(&format!("Created Lootr minecart with loot table {table}."));
+            1
+        } else {
+            commands.failure(
+                command,
+                "Could not create a Lootr minecart at the command source.",
+            );
+            0
+        };
+    }
+    let index = ((tag - CREATE_BASE) / 2) as usize;
+    let Some(variant) = variants::VARIANTS.get(index).copied() else {
         return 0;
     };
     let Some(state) = variants::creation_state(runtime.api.content, variant, yaw, pitch) else {

@@ -64,6 +64,7 @@ pub(crate) struct Config {
     pub disable_conversion: bool,
     pub brushables_self_support: bool,
     pub check_world_border: bool,
+    pub convert_structure_item_frames: bool,
     pub power_comparators: bool,
     pub team_loot: bool,
     pub blast_resistance: ResistanceMode,
@@ -87,6 +88,7 @@ impl Default for Config {
             disable_conversion: false,
             brushables_self_support: false,
             check_world_border: true,
+            convert_structure_item_frames: true,
             power_comparators: true,
             team_loot: false,
             blast_resistance: ResistanceMode::None,
@@ -209,6 +211,10 @@ impl Config {
             }
             if key == "disable" {
                 config.disable_conversion = parse_bool(value)?;
+                continue;
+            }
+            if key == "convert_structure_item_frames" {
+                config.convert_structure_item_frames = parse_bool(value)?;
                 continue;
             }
             if key == "check_world_border" {

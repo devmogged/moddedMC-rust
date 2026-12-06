@@ -744,8 +744,10 @@ table prefixes. Creation uses the resolved command origin and rotation, includin
   bound to the entity UUID and loaded identity. Structure item frames
   reserve the reference item, hide it for owners who already claimed it,
   and checkpoint the source before committing private drops and the claim.
-  Native creation commands, refresh/decay of moving entities and client
-  verification remain outstanding.
+  `/lootr cart [table]` creates a native chest cart with its table already
+  reserved. Structure frames respect `convert_structure_item_frames`, the
+  released entity type tag and the item blacklist, which excludes maps.
+  Moving cart refresh/decay and special end-ship conversions remain open.
 - Fake-player break overrides, source client-local settings and visual
   markers remain host gaps. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
