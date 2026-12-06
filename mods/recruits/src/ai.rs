@@ -2679,7 +2679,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             crate::maintenance::enqueue_groups(world, mob, &state);
         }
         let _ = crate::units::sync_equipment_attributes(mob, &state);
-        crate::shield::sync_armor(mob, &state);
+        crate::shield::sync_armor(world, mob, &state);
         let charged = state.class == Class::Crossbowman && crossbow_charged(mob.id());
         crate::shield::sync_main_hand(mob, &state, charged);
         if state.owner.is_some() {

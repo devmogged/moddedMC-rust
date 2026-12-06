@@ -21,6 +21,7 @@ use crate::{
 
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static EQUIPMENT: OnceLock<Equipment> = OnceLock::new();
+static PRESENTATION: OnceLock<moddedmc_api::mobs::MobPresentation> = OnceLock::new();
 static SHIELDS: OnceLock<Mutex<HashMap<i32, ActiveShield>>> = OnceLock::new();
 
 #[derive(Default, Clone)]
@@ -80,7 +81,7 @@ fn loaded_crossbow(stack: &[u8]) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&Value::Compound(root)).ok()
 }
 
-pub(crate) fn sync_armor(mob: Entity<'_>, state: &Recruit) {
+pub(crate) fn sync_armor(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
     let Some(equipment) = EQUIPMENT.get() else {
         return;
     };
@@ -89,6 +90,9 @@ pub(crate) fn sync_armor(mob: Entity<'_>, state: &Recruit) {
         .zip(&state.equipment[2..])
     {
         let _ = equipment.set_living_equipment(mob, slot, stack.as_deref(), true);
+    }
+    if let Some(presentation) = PRESENTATION.get() {
+        let _ = presentation.set(world, mob, "recruit_equipment", "");
     }
 }
 
@@ -115,6 +119,9 @@ pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     equipment.require_blocking_hit()?;
     let _ = STACKS.set(stacks);
     let _ = EQUIPMENT.set(equipment);
+    if let Ok(presentation) = moddedmc_api::mobs::require_presentation() {
+        let _ = PRESENTATION.set(presentation);
+    }
     Ok(())
 }
 
