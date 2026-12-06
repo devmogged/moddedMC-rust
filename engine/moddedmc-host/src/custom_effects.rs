@@ -1,7 +1,7 @@
 //! Native server-only status effects. Registration is staged with the mod;
 //! the engine owns application, stacking, expiration, saving and attributes.
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     ptr,
     sync::{LazyLock, RwLock},
 };
@@ -10,6 +10,14 @@ use moddedmc_api::abi::{self, Str, code};
 use pumpkin_core::entity::{
     EntityBase,
     effect::{custom_effect_capacity, register_custom_effect, resolve_status_effect},
+    player::Player,
+};
+use pumpkin_core::{
+    plugin::{
+        BoxFuture, EventPriority, EventRwHandler,
+        player::{player_custom_payload::PlayerCustomPayloadEvent, player_leave::PlayerLeaveEvent},
+    },
+    server::Server,
 };
 use pumpkin_data::{
     attributes::Attributes,
@@ -17,6 +25,13 @@ use pumpkin_data::{
     effect::{MobEffectCategory, Modifiers, StatusEffect},
     potion::Effect,
 };
+use pumpkin_protocol::java::client::play::CCustomPayload;
+use std::sync::{Arc, Mutex};
+
+const PROJECTION_CHANNEL: &str = "moddedmc:custom_effects";
+const PROJECTION_VERSION: u8 = 1;
+static PROJECTION_CLIENTS: LazyLock<Mutex<HashSet<uuid::Uuid>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
 
 pub struct Registration {
     id: String,
@@ -186,6 +201,98 @@ pub fn tick(entity: &dyn EntityBase, effect: &Effect) -> bool {
             Str::new(effect.effect_type.minecraft_name.as_bytes()),
             view(effect),
         )
+    }
+}
+
+pub fn registered_ids() -> Vec<String> {
+    crate::read(&CALLBACKS).keys().cloned().collect()
+}
+
+pub fn attach(server: &Server) {
+    server
+        .plugin_manager
+        .register_blocking::<PlayerCustomPayloadEvent, _>(
+            Arc::new(ProjectionRequest),
+            EventPriority::Normal,
+            None,
+        );
+    server
+        .plugin_manager
+        .register_blocking::<PlayerLeaveEvent, _>(
+            Arc::new(ProjectionLeave),
+            EventPriority::Normal,
+            None,
+        );
+}
+
+pub fn project(server: &Server, tick: u64) {
+    if !tick.is_multiple_of(20) {
+        return;
+    }
+    let clients = crate::lock(&PROJECTION_CLIENTS).clone();
+    if clients.is_empty() {
+        return;
+    }
+    for world in server.worlds.load().iter() {
+        for player in world.players.load().iter() {
+            if clients.contains(&player.gameprofile.id) {
+                send_projection(player);
+            }
+        }
+    }
+}
+
+fn send_projection(player: &Player) {
+    let Ok(effects) = player.living_entity.active_effects.try_lock() else {
+        return;
+    };
+    let entries: Vec<_> = effects
+        .values()
+        .filter(|effect| pumpkin_core::entity::effect::is_custom_effect(effect.effect_type))
+        .map(|effect| {
+            serde_json::json!({
+                "id": effect.effect_type.minecraft_name,
+                "duration": effect.duration,
+                "amplifier": effect.amplifier,
+                "ambient": effect.ambient,
+                "particles": effect.show_particles,
+                "icon": effect.show_icon,
+            })
+        })
+        .collect();
+    let bytes = serde_json::json!({"version": PROJECTION_VERSION, "effects": entries})
+        .to_string()
+        .into_bytes();
+    player.try_send_client_packet(&CCustomPayload::new(PROJECTION_CHANNEL, &bytes));
+}
+
+struct ProjectionRequest;
+impl EventRwHandler<PlayerCustomPayloadEvent> for ProjectionRequest {
+    fn handle<'a>(
+        &'a self,
+        _: &'a Arc<Server>,
+        event: &'a mut PlayerCustomPayloadEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.channel == PROJECTION_CHANNEL && event.data.as_ref() == [PROJECTION_VERSION, 0]
+            {
+                crate::lock(&PROJECTION_CLIENTS).insert(event.player.gameprofile.id);
+                send_projection(&event.player);
+            }
+        })
+    }
+}
+
+struct ProjectionLeave;
+impl EventRwHandler<PlayerLeaveEvent> for ProjectionLeave {
+    fn handle<'a>(
+        &'a self,
+        _: &'a Arc<Server>,
+        event: &'a mut PlayerLeaveEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            crate::lock(&PROJECTION_CLIENTS).remove(&event.player.gameprofile.id);
+        })
     }
 }
 
