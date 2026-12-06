@@ -8321,6 +8321,14 @@ fn player_damage_v1_layout() {
 }
 
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
+pub const NATIVE_ACTOR_IDENTITY: &str = "moddedmc:native_actor_identity";
+
+/// Bind a registered entity ID to a persistent native actor.
+#[repr(C)]
+pub struct NativeActorIdentityV1 {
+    pub size: usize,
+    pub bind: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
+}
 
 pub mod native_entity_phase {
     pub const LOADED: u8 = 0;
