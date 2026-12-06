@@ -140,7 +140,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   CrossbowWeapon.java:159. Native `/recruits` commands
   offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
   aggression choices, forward/backward and optional `<color>` group order, each entity checked
-  against the invoking player's server UUID. No global unloaded army claim.
+  against the invoking player's server UUID. Group orders also use the
+  saved roster for previously observed recruits.
   `/recruits group <color> ungroup` clears the selected nearby owned units'
   group UUID and banner color without changing ownership or orders
   (MessageApplyNoGroup.java:41–48). The port retains its loaded 96-block
@@ -148,13 +149,13 @@ cost is 64 and its initial equipment follows the shieldman table.
   `/recruits group <color> assign` assigns all nearby owned units to the
   destination banner group, regardless of previous membership, preserving
   their orders (MessageAssignNearbyRecruitsInGroup.java:39–43,50–60).
-  `/recruits group <color> disband` dismisses only the selected nearby owned
-  members through the existing individual dismissal path
+  `/recruits group <color> disband` dismisses the selected owned members
+  through the individual dismissal path
   (MessageDisbandGroup.java:44–55; AbstractRecruitEntity.java:2046–2047).
   The `disband-keep-team` variant preserves the current faction through
   the same retained-faction state as payroll dismissal. Dead units are
-  excluded before applying group orders. Persistent disband contexts
-  for unloaded members remain unsupported.
+  excluded before applying group orders. Unloaded members consume the
+  dismissal request when their chunk returns and their ownership still matches.
   Entering Raid through an army aggression command or direct interaction
   switches to Wander and cancels active movement, preserving the saved hold
   post (`AbstractRecruitEntity.java:948–961,977–984`; `CommandEvents.java:319–345`).
@@ -362,15 +363,16 @@ The focused bed and arrow scenarios passed on the server built from
    reserve supplies and prepaid wages use the same journal. The guarded
    equipment sync sends all four armor slots and shows a charged projectile on
    the main-hand mirror while the crossbow aims. Only the persisted recruit
-   inventory supplies drops and ammunition. Villager-carrier armor layers and
-   both visuals still need verification with the companion installed.
+   inventory supplies drops and ammunition. The companion adds a native
+   humanoid armor layer to registered recruit carriers. Armor fit and bow
+   and crossbow presentation still need an in-game check.
 6. The save-global UUID ledger enforces the configured player and faction
    population caps across unloaded chunks. Hires, recruit transfers and
    dismissals commit ownership with the ledger. Saved group membership supports
    split and merge while a member is unloaded. Group movement, aggression,
-   shield and ungroup orders can be queued for recorded members in the same
-   dimension. Formation, targeted mount/protect and group dismissal still
-   require loaded entities.
+   shield, ungroup, dismissal, entity protection, dismount and strategic-fire
+   orders can be queued for recorded members in the same dimension. Formation
+   and mount selection still require loaded entities.
 7. The current host storage API already rejects villagers with passengers or
    a vehicle and refuses UUID collisions during restore. Cross-dimensional
    capture policy and durable entity/player transfer recovery still need
@@ -384,10 +386,9 @@ The focused bed and arrow scenarios passed on the server built from
   order. Default bows, crossbows and empty hands grant
   no weapon bonus, including after a weapon breaks. The source delegates to
   native melee (AbstractRecruitEntity.java:1420–1430; RecruitEntity.java:49).
-  Other equipment slots, enchantments, native knockback and the random
-  spawn attack modifier (AbstractRecruitEntity.java:332) remain approximations
-  or unsupported. Native melee now supplies the equipped-stack enchantment
-  modifiers and post-hit effects.
+  Native melee supplies equipped-stack enchantment modifiers and post-hit
+  effects. Other equipment slots, native knockback and the random spawn
+  attack modifier (AbstractRecruitEntity.java:332) still differ.
 
 - Melee attempts grant one XP even when damage is refused. Confirmed melee
   and controlled-arrow kills grant five XP and one morale point, with source
@@ -727,8 +728,7 @@ The focused bed and arrow scenarios passed on the server built from
   Native shield breakage also restores a compatible spare on the following tick.
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
-  native stack attributes, arbitrary spare inventory contents and native
-  equipment synchronization remain unavailable. The forced-crash scenario
+  native stack attributes and arbitrary spare inventory contents remain open. The forced-crash scenario
   checks that an equipped item with a damage component returns intact after
   reloading and that a pre-commit crash preserves both stacks.
 - Reproduction of the generic save barrier issue: on the integration base
@@ -764,16 +764,16 @@ The focused bed and arrow scenarios passed on the server built from
 - Bowmen and nomads now wait a full 20 ticks before their first shot and
   after each distance-dependent cooldown (`RecruitRangedBowAttackGoal.java:98–105,140–156`,
   `NomadAttackAI.java:126–137`). The draw is transient and cancelled on
-  goal stop, target changes, melee fallback or lost ammunition. Native bow
-  draw animation still requires synchronized hand-stack/item-use support;
-  crossbows now wait through a 40-tick reload and separate aim/shoot stages
+  goal stop, target changes, melee fallback or lost ammunition. Native
+  hand-stack and item-use synchronization drives the bow draw. Crossbows
+  wait through a 40-tick reload and separate aim/shoot stages
   before the first and subsequent shots (CrossbowWeapon.java:44–46;
   RecruitRangedCrossbowAttackGoal.java:102–105,173–231). The visibility counter
   accumulates during reload, so continuous sight permits shooting on the tick
   after aiming. Losing ammunition, switching targets, leaving ranged combat
   or stopping the goal cancels transient charge. The source load-completion
-  sound plays when the charge becomes loaded. Native charged item state and
-  loading animation remain unsupported. Strategic fire uses the stock
+  sound plays when the charge becomes loaded, and the native hand mirror
+  carries its charged component until firing or cancellation. Strategic fire uses the stock
   `strategic-fire` and `strategic-fire-off` commands, the source's distance
   bands and high-arc launch calculation, a 20-tick draw and distance-dependent
   cooldown (RecruitStrategicFire.java:33–139; BowmanEntity.java:208–244).

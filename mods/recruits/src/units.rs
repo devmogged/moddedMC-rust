@@ -312,15 +312,16 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         // MessageDisbandGroup.java:44-55 and AbstractRecruitEntity.java:2046-2047
                         // dismiss group members. Apply the existing dismissal to loaded units.
                         if matches!(requested, "disband" | "disband-keep-team") {
-                            return Some((
-                                class,
-                                disband_with_faction(
-                                    world,
-                                    mob,
-                                    &recruit,
-                                    retained_faction.clone(),
-                                ),
-                            ));
+                            let changed = disband_with_faction(
+                                world,
+                                mob,
+                                &recruit,
+                                retained_faction.clone(),
+                            );
+                            if changed {
+                                crate::groups::forget(world, mob);
+                            }
+                            return Some((class, changed));
                         }
                         if requested == "ungroup" {
                             clear_banner_group(&mut recruit);
@@ -1168,10 +1169,14 @@ pub(crate) fn eligible_villager(
 }
 
 fn disband(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
-    disband_with_faction(world, mob, state, None)
+    if !disband_with_faction(world, mob, state, None) {
+        return false;
+    }
+    crate::groups::forget(world, mob);
+    true
 }
 
-fn disband_with_faction(
+pub(crate) fn disband_with_faction(
     world: World<'_>,
     mob: Entity<'_>,
     state: &Recruit,

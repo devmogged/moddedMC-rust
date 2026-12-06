@@ -161,7 +161,7 @@ pub(crate) fn mount_position(
         .flatten()
 }
 
-fn apply(state: &mut Recruit, target: TargetOrder, at: [f64; 3]) {
+pub(crate) fn apply(state: &mut Recruit, target: TargetOrder, at: [f64; 3]) {
     if let TargetOrder::Mount(mount, _) = target {
         state.remembered_mount = Some(mount);
     }
@@ -250,10 +250,12 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 None
             };
             let mut updated = 0;
+            let mut seen = Vec::new();
             for id in nearby {
                 updated += usize::from(
                     entities
                         .with_entity(world, id, |mob| {
+                            crate::groups::reconcile(world, mob);
                             let Some(mut state) = ai::state(mob) else {
                                 return false;
                             };
@@ -267,6 +269,9 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                 || (index == 2 && mobs.uuid(mob) != selected)
                             {
                                 return false;
+                            }
+                            if let Some(id) = mobs.uuid(mob) {
+                                seen.push(id);
                             }
                             if matches!(index, 3 | 4) {
                                 let riding = mob.vehicle().is_some();
@@ -362,12 +367,31 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         .unwrap_or(false),
                 );
             }
-            Some(updated)
+            let queued = if let Some(group) = group {
+                let directive = match index {
+                    1 => target.map(crate::groups::ArmyOrder::Protect),
+                    4 => Some(crate::groups::ArmyOrder::Dismount),
+                    6 | 8 => Some(crate::groups::ArmyOrder::StrategicFire(fire_pos)),
+                    _ => None,
+                };
+                if let Some(directive) = directive {
+                    crate::groups::queue_order(world, owner, &group, directive, &seen)?
+                } else {
+                    0
+                }
+            } else {
+                0
+            };
+            Some((updated, queued))
         })
         .flatten()
-        .unwrap_or(0);
+        .unwrap_or_default();
+    let (updated, queued) = updated;
+    if queued != 0 {
+        command.reply(&format!("Queued for {queued} additional group members"));
+    }
     command.reply(&format!("Updated {updated} owned recruits"));
-    i32::from(updated != 0)
+    i32::from(updated != 0 || queued != 0)
 }
 
 #[cfg(test)]

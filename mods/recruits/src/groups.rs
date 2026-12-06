@@ -97,6 +97,8 @@ struct Member {
     // The chunk can still contain this group after a split or a merge.
     previous_group: Option<Id>,
     orders: [Option<ArmyOrder>; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dismiss_keep_team: Option<bool>,
 }
 
 impl Member {
@@ -108,6 +110,7 @@ impl Member {
             group: state.group?,
             previous_group: None,
             orders: [None; 3],
+            dismiss_keep_team: None,
         })
     }
 
@@ -134,6 +137,10 @@ pub(crate) enum ArmyOrder {
     Face(f32),
     Shield(bool),
     Ungroup,
+    Disband { keep_team: bool },
+    Protect(Id),
+    StrategicFire(Option<[i32; 3]>),
+    Dismount,
 }
 
 impl ArmyOrder {
@@ -156,6 +163,9 @@ impl ArmyOrder {
     ) -> Option<Self> {
         match requested {
             "ungroup" => Some(Self::Ungroup),
+            "disband" | "disband-keep-team" => Some(Self::Disband {
+                keep_team: requested == "disband-keep-team",
+            }),
             "face" if yaw.is_finite() => Some(Self::Face(yaw)),
             "shields-up" | "shields-down" => Some(Self::Shield(requested == "shields-up")),
             _ => {
@@ -203,6 +213,53 @@ impl ArmyOrder {
             }
             Self::Aggression(kind) => return Some(state.set_aggression(Aggression::decode(kind)?)),
             Self::Move(target) => state.move_to(target),
+            Self::Protect(target) => {
+                if MOBS.get()?.uuid(mob) == Some(target) {
+                    return None;
+                }
+                crate::orders::apply(
+                    state,
+                    crate::orders::TargetOrder::Protect(target),
+                    mob.view()?.position,
+                );
+            }
+            Self::StrategicFire(Some(target)) => {
+                if !(crate::orders::can_fire(state)
+                    || crate::captain::mounted(world, mob, state)
+                    || crate::siege::mounted(world, mob, state))
+                {
+                    return None;
+                }
+                crate::orders::apply(
+                    state,
+                    crate::orders::TargetOrder::Fire(target),
+                    mob.view()?.position,
+                );
+                return Some(false);
+            }
+            Self::StrategicFire(None) => {
+                if !matches!(
+                    state.target_order,
+                    Some(crate::orders::TargetOrder::Fire(_))
+                ) {
+                    return None;
+                }
+                state.target_order = None;
+                return Some(false);
+            }
+            Self::Dismount => {
+                if mob.vehicle().is_none() {
+                    state.remembered_mount = None;
+                }
+                if matches!(
+                    state.target_order,
+                    Some(crate::orders::TargetOrder::Mount(..))
+                ) {
+                    state.target_order = None;
+                }
+                return Some(false);
+            }
+            Self::Disband { .. } => return None,
             Self::Ungroup => {
                 state.group = None;
                 state.color = 0;
@@ -252,6 +309,16 @@ impl ArmyOrder {
     fn finish(self, world: World<'_>, mob: Entity<'_>, state: &Recruit, clear_target: bool) {
         if let Self::Face(yaw) = self {
             ai::request_face(world, mob, state, yaw);
+        }
+        if matches!(
+            self,
+            Self::Protect(_) | Self::StrategicFire(_) | Self::Dismount
+        ) && let Some(ai) = crate::MOB_AI.get()
+        {
+            ai.stop(mob);
+        }
+        if matches!(self, Self::Dismount) && mob.vehicle().is_some() && mob.stop_riding() {
+            ai::begin_dismount(mob.id(), state);
         }
         if clear_target {
             units::clear_movement_target(world, mob);
@@ -405,7 +472,11 @@ pub(crate) fn queue_order(
             if nearby.contains(uuid) {
                 continue;
             }
-            member.orders[order.slot()] = Some(order);
+            if let ArmyOrder::Disband { keep_team } = order {
+                member.dismiss_keep_team = Some(keep_team);
+            } else {
+                member.orders[order.slot()] = Some(order);
+            }
             queued += 1;
         }
     }
@@ -426,6 +497,7 @@ pub(crate) fn needs_reconcile(world: World<'_>, mob: Entity<'_>, state: &Recruit
                 || member.group != group
                 || member.epoch != state.ownership_epoch
                 || world.dimension_id() != Some(member.dimension.as_str())
+                || member.dismiss_keep_team.is_some()
                 || member.orders.iter().any(Option::is_some)
         }
         (None, None) => false,
@@ -502,6 +574,28 @@ pub(crate) fn reconcile(world: World<'_>, mob: Entity<'_>) {
         }
         return;
     };
+    if let Some(keep_team) = pending.dismiss_keep_team
+        && current
+            .as_ref()
+            .is_some_and(|member| member.dimension == pending.dimension)
+    {
+        if crate::special::delivering(&state) {
+            return;
+        }
+        let faction = if keep_team {
+            let Some(factions) = crate::factions::load(world) else {
+                return;
+            };
+            factions.team_of(pending.owner).map(str::to_owned)
+        } else {
+            None
+        };
+        if units::disband_with_faction(world, mob, &state, faction) {
+            record(&mut groups, uuid, None);
+            let _ = save(world, &groups);
+        }
+        return;
+    }
     let Some(expected) = mobs.state(mob) else {
         return;
     };
@@ -926,6 +1020,7 @@ mod tests {
             group: [2; 16],
             previous_group: None,
             orders: [None, None, Some(ArmyOrder::Shield(true))],
+            dismiss_keep_team: None,
         };
         let original = member.clone();
         member.move_to([3; 16]);
