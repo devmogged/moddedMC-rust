@@ -341,7 +341,8 @@ pub async fn send_framed_packet<P: ClientPacket + MultiVersionJavaPacket, W: Asy
 )]
 async fn download_pack(mut payload: &[u8], host: &str) -> Result<Uuid, String> {
     use sha1::{Digest, Sha1};
-    const MAX_PACK: u64 = 32 * 1024 * 1024;
+    // Matches DownloadedPackSource's download limit in the Java client.
+    const MAX_PACK_SIZE_BYTES: u64 = 250 * 1024 * 1024;
     let uuid = payload.get_uuid().map_err(|e| e.to_string())?;
     let address = payload
         .get_str_bounded_borrowed(512)
@@ -374,10 +375,13 @@ async fn download_pack(mut payload: &[u8], host: &str) -> Result<Uuid, String> {
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(|e| e.to_string())?;
-    if response.content_length().is_none_or(|size| size > MAX_PACK) {
+    if response
+        .content_length()
+        .is_none_or(|size| size > MAX_PACK_SIZE_BYTES)
+    {
         return Err("invalid content resource-pack size".into());
     }
-    let mut remaining = MAX_PACK;
+    let mut remaining = MAX_PACK_SIZE_BYTES;
     let mut digest = Sha1::new();
     while let Some(bytes) = response.chunk().await.map_err(|e| e.to_string())? {
         remaining = remaining
