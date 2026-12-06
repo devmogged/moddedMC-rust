@@ -11,6 +11,11 @@ Dust particle with the original asset pack. Asset-free packs retain vanilla
 clouds. Java: `VolitansBurrowAbility.java:277-316,458-486`. Tests cover the
 exit particle counts, placement and motion. In-game verification remains pending.
 
+Ignivorus magma pillars now send a burst of 64 directional embers on the first
+active tick, at the released height, spread and normal particle range. The port
+uses the shared small-flame substitute for the custom ember sprite.
+Java: `IgnivorusMagmaPillarEntity.java:146-177`. In-game verification remains pending.
+
 Dragon combat retains a player source and redirects to its outermost living
 mount through the passenger chain, refreshing when the player changes mounts
 or dismounts. Both source and mount must be valid enemies
