@@ -1276,11 +1276,12 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Native ammunition and friendly-hit ordering are implemented. The
    [venom and friendly attacks scenario](../tests/scenarios/p21-ivy-final.txt) passed
    the damage-veto assertions and confirmed that the venom arrow embeds and releases with the wall.
-   The separate
-   [species and Ivy](../tests/scenarios/p20-species-ivy.txt) and
-   [recruited recovery](../tests/scenarios/p19-ivy-recovery-venom.txt) scenarios did not pass.
-   In the species run, Volitans rejected an ordinary poison effect and Ivy never applied both
-   expected effects to the pillager. The recovery run failed during dialogue and taming setup.
+   The [species and Ivy scenario](../tests/scenarios/p20-species-ivy.txt) now passes after
+   waiting for the test chunk to load and keeping the bot in its interaction position.
+   Volitans rejected magic damage while poisoned and took it after poison was cleared.
+   Wild Ivy's arrow applied Poison II and Blindness to the pillager.
+   The [recruited recovery scenario](../tests/scenarios/p19-ivy-recovery-venom.txt) separately
+   covers milk and limited ammunition after recruitment.
    Check the venom rig, impact clip, carrier suppression, chatter and dodge in game.
 7. **Species abilities** ([#196](https://github.com/devmogged/moddedMC-rust/issues/196)).
    The port has a procedural head position fallback, oriented sonic rings, concurrent Volitans animation layers,
