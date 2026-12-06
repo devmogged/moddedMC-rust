@@ -237,6 +237,10 @@ from unloaded regions or entity readiness races. The `utility-multiplayer-crash`
 fixture saves both deposits first, forcibly kills its server, then checks the
 persisted contents and their one-shot withdrawal after restart.
 
+Fixtures that used a two-second startup delay before their first `fill` now
+wait for all four chunks to load. A focused console run confirmed that the
+readiness condition completed before the 169-block setup fill.
+
 ## Generic host gaps for prime
 
 - **Entity capture journal available.** The fenced entity image supplies the
