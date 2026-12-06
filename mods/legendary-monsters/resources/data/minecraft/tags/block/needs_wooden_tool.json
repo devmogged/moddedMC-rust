@@ -32,6 +32,8 @@
     "legendary_monsters:cobbled_enderstone_stairs",
     "legendary_monsters:cobbled_enderstone_wall",
     "legendary_monsters:enderstone_stairs",
-    "legendary_monsters:enderstone_wall"
+    "legendary_monsters:enderstone_wall",
+    "legendary_monsters:small_spike_trap_block",
+    "legendary_monsters:big_spike_trap_block"
   ]
 }

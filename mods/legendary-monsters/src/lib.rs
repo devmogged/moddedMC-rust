@@ -43,6 +43,22 @@ static EFFECTS: OnceLock<moddedmc_api::effects::Effects> = OnceLock::new();
 
 struct LegendaryMonsters;
 
+// The released eye constructors keep default item properties. Eye of Air adds fire resistance.
+const ENCOUNTER_EYES: &[(&str, &str)] = &[
+    ("eye_of_air", "Eye of Air"),
+    ("eye_of_annihilation", "Eye of Annihilation"),
+    ("eye_of_bones", "Eye of Bones"),
+    ("eye_of_chorus", "Eye of Chorus"),
+    ("eye_of_frost", "Eye of Frost"),
+    ("eye_of_ghost", "Eye of Ghost"),
+    ("eye_of_magma", "Eye of Magma"),
+    ("eye_of_many_ribs", "Eye of Many Ribs"),
+    ("eye_of_moss", "Eye of Moss"),
+    ("eye_of_sandstorm", "Eye of Sandstorm"),
+    ("eye_of_shulker", "Eye of Shulker"),
+    ("eye_of_soul", "Eye of Soul"),
+];
+
 // Pumpkin's generated EntityType::resource_name is a bare vanilla path.
 // Accept the explicit vanilla namespace as well, without accepting other namespaces.
 fn vanilla_type_path(id: &str) -> &str {
@@ -234,6 +250,21 @@ impl Mod for LegendaryMonsters {
             )?;
         }
         let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
+        for &(id, name) in ENCOUNTER_EYES {
+            let components = if id == "eye_of_air" {
+                equipment::compound([("minecraft:damage_resistant", equipment::fire_resistance())])
+            } else {
+                equipment::compound([])
+            };
+            equipment::register_item(
+                *defaults,
+                registry,
+                id,
+                name,
+                "minecraft:amethyst_shard",
+                components,
+            )?;
+        }
         flavor::register(*defaults, registry)?;
         annihilation_bottle::register(*defaults, registry)?;
         wilds::register_effects(registry)?;
