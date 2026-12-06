@@ -906,6 +906,10 @@ pub(super) fn komodo_poison(world: World<'_>, victim: Entity<'_>) {
     victim.add_effect("minecraft:poison", duration, 0, false, true);
 }
 
+fn komodo_tames(count: u32, roll: u64) -> bool {
+    u64::from(count) > 58 + roll
+}
+
 fn hawk_tames(feedings: u32, roll: u64) -> bool {
     feedings > 25 || (feedings >= 15 && roll == 0)
 }
