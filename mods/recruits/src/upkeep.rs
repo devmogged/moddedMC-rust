@@ -17,7 +17,7 @@ use crate::{
     units,
 };
 
-const FIRST: u64 = 1270;
+const FIRST: u64 = 1290;
 const COOLDOWN: u16 = 3000;
 const FORCED_FLAG: u16 = 1 << 15;
 static CONTAINERS: OnceLock<Containers> = OnceLock::new();
