@@ -806,8 +806,9 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_model_position_noise_tint), 152);
         assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
         assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
-        assert_eq!(offset_of!(ContentV1, on_active_entity_tick_end), 176);
-        assert_eq!(size_of::<ContentV1>(), 184);
+        assert_eq!(offset_of!(ContentV1, set_block_entityless), 176);
+        assert_eq!(offset_of!(ContentV1, on_active_entity_tick_end), 184);
+        assert_eq!(size_of::<ContentV1>(), 192);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1656,6 +1657,8 @@ pub struct ContentV1 {
     pub on_tick_with_external_nbt: unsafe extern "C" fn(reg: Reg, callback: ContentTick) -> i32,
     /// Override the clone stack of a block owned by this mod.
     pub on_clone_item: unsafe extern "C" fn(reg: Reg, callback: ContentCloneItem) -> i32,
+    /// Suppress the implicit block entity for a staged block.
+    pub set_block_entityless: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
     /// Opt a staged content block entity into serial ticks after world simulation.
     pub on_active_entity_tick_end:
         unsafe extern "C" fn(reg: Reg, block: Str, callback: ContentActiveEntityTickEnd) -> i32,
@@ -3552,6 +3555,8 @@ pub struct EffectsV1 {
     /// Viewer -1 broadcasts; otherwise only the specified live player receives it.
     pub item_stack_particles:
         unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, i32) -> bool,
+    /// Native source-less explosion with block drop decay and a damage type.
+    pub block_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, Str) -> bool,
 }
 
 #[repr(C)]
@@ -3691,7 +3696,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, item_stack_particles),
         projectile_prefix + 13 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 14 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, block_explosion),
+        projectile_prefix + 14 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 15 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
@@ -6916,6 +6925,13 @@ pub type NativeEntityDamageRegionFn = unsafe extern "C" fn(*const NativeEntityDa
 pub struct NativeEntitiesV1DamageRegion {
     pub base: NativeEntitiesV1Riding,
     pub on_damage_region: unsafe extern "C" fn(Reg, NativeEntityDamageRegionFn) -> i32,
+}
+
+#[repr(C)]
+pub struct NativeEntitiesV1HorizontalVisual {
+    pub base: NativeEntitiesV1PlayerSpawn,
+    /// Show a horizontal actor model with its face down or up.
+    pub show_horizontal: unsafe extern "C" fn(EntityRef, *const NativeEntityVisual, bool) -> bool,
 }
 
 #[test]

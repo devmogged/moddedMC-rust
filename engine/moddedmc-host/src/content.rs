@@ -114,6 +114,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_model_position_noise_tint,
     on_tick_with_external_nbt,
     on_clone_item,
+    set_block_entityless,
     on_active_entity_tick_end,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
@@ -3258,6 +3259,25 @@ unsafe extern "C" fn set_block_material(
         hardness,
         map_color,
     });
+    code::OK
+}
+
+unsafe extern "C" fn set_block_entityless(reg: Reg, id: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the ID is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !block.default_entity {
+        return code::INVALID_DEFINITION;
+    }
+    if block.entity.is_empty() {
+        return code::DUPLICATE_ID;
+    }
+    block.entity.clear();
     code::OK
 }
 
