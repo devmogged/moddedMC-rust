@@ -38,3 +38,4 @@ pub(crate) mod tank_runtime;
 pub mod transport;
 pub(crate) mod valve;
 pub mod vanilla_targets;
+pub(crate) mod world_liquids;

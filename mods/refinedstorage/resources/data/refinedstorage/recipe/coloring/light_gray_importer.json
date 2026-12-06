@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:importers",
+    "#c:dyes/light_gray"
+  ],
+  "result": {
+    "id": "refinedstorage:light_gray_importer",
+    "count": 1
+  }
+}

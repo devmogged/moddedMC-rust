@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:wireless_transmitters",
+    "#c:dyes/purple"
+  ],
+  "result": {
+    "id": "refinedstorage:purple_wireless_transmitter",
+    "count": 1
+  }
+}

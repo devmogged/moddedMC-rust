@@ -861,7 +861,10 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
         assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
         assert_eq!(offset_of!(ContentV1, set_block_entityless), 176);
-        assert_eq!(size_of::<ContentV1>(), 184);
+        assert_eq!(offset_of!(ContentV1, set_potted_plant), 184);
+        assert_eq!(offset_of!(ContentV1, set_state_map_color), 192);
+        assert_eq!(offset_of!(ContentV1, set_axe_stripped), 200);
+        assert_eq!(size_of::<ContentV1>(), 208);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -872,7 +875,8 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
         assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 64);
+        assert_eq!(offset_of!(BlockPhysicsV1, set_mining_experience), 64);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 72);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -1737,6 +1741,12 @@ pub struct ContentV1 {
     pub on_clone_item: unsafe extern "C" fn(reg: Reg, callback: ContentCloneItem) -> i32,
     /// Suppress the implicit block entity for a staged block.
     pub set_block_entityless: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
+    /// Bind an itemless custom flower pot to the plant held by the player.
+    pub set_potted_plant: unsafe extern "C" fn(reg: Reg, block: Str, plant: Str) -> i32,
+    /// Override the map color of one staged block state.
+    pub set_state_map_color: unsafe extern "C" fn(reg: Reg, state: Str, color: Str) -> i32,
+    /// Bind a native axe stripping target to a staged block.
+    pub set_axe_stripped: unsafe extern "C" fn(reg: Reg, source: Str, stripped: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -5485,6 +5495,8 @@ pub struct BlockPhysicsV1 {
     pub set_falling: unsafe extern "C" fn(Reg, Str) -> i32,
     /// Observe native step events on a staged block. Passes the entity's careful-step state.
     pub on_step: unsafe extern "C" fn(Reg, Str, BlockStepFn) -> i32,
+    /// Set the inclusive native mining experience range for a staged block.
+    pub set_mining_experience: unsafe extern "C" fn(Reg, Str, u16, u16) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
@@ -7501,6 +7513,8 @@ pub struct InventoryMenuV1JournalReplacement {
 pub const MENU_GHOST_PICKUP: u8 = 0;
 pub const MENU_GHOST_QUICK_MOVE: u8 = 1;
 pub const MENU_GHOST_DRAG: u8 = 2;
+/// Catalogue-only single-item request, delivered as a pickup with this button.
+pub const MENU_CATALOGUE_SINGLE: i32 = 2;
 
 #[repr(C)]
 pub struct InventoryMenuGhostClick {
@@ -7884,6 +7898,24 @@ pub struct WorldgenProceduralStructuresV1 {
     pub has_fluid: unsafe extern "C" fn(*mut c_void, Pos) -> bool,
     pub next_int: unsafe extern "C" fn(*mut c_void, i32) -> i32,
 }
+
+/// Procedural structure callbacks with chunk biome-section writes.
+#[repr(C)]
+pub struct WorldgenProceduralStructuresV1BiomeSections {
+    pub base: WorldgenProceduralStructuresV1,
+    /// Fill chunk biome sections intersecting this inclusive absolute block Y range.
+    pub fill_biome_sections: unsafe extern "C" fn(*mut c_void, i32, i32, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(WorldgenProceduralStructuresV1BiomeSections, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            WorldgenProceduralStructuresV1BiomeSections,
+            fill_biome_sections
+        ) == std::mem::size_of::<WorldgenProceduralStructuresV1>()
+    );
+};
 
 /// State-only substitutions during natural generation of a named structure.
 pub const WORLDGEN_STRUCTURE_REPLACEMENTS: &str = "moddedmc:worldgen_structure_replacements";

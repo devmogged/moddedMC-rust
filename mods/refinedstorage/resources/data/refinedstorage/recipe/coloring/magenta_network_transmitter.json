@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:network_transmitters",
+    "#c:dyes/magenta"
+  ],
+  "result": {
+    "id": "refinedstorage:magenta_network_transmitter",
+    "count": 1
+  }
+}

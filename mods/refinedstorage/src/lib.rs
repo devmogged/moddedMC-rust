@@ -4,6 +4,7 @@
 mod autocrafting;
 mod blocks;
 mod bridge;
+mod colors;
 mod configuration_card;
 mod constructor;
 mod craft;
@@ -363,6 +364,8 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_block_material()?;
         content.require_native_block_loot()?;
+        content.require_sneak_use()?;
+        content.require_extension(WorldExtension::ContentEntityReplacement)?;
         let block_item_defaults = release_catalog::require(content)?;
         content.require_extension(WorldExtension::Destroy)?;
         content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
@@ -371,6 +374,7 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::JournaledBlockItemPlacementPlan)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HandBlockStateTransaction)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
@@ -388,6 +392,7 @@ impl Mod for RefinedStorage {
         entities.require_extension(EntitiesExtension::Players)?;
         let stacks = stacks::require()?;
         stacks.require_extension(StacksExtension::RegistryId)?;
+        stacks.require_extension(StacksExtension::Component)?;
         let crafting = crafting::require()?;
         crafting.require_match_placement()?;
         crafting.require_selected_placement()?;
@@ -430,9 +435,14 @@ impl Mod for RefinedStorage {
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
         wireless_energy::publish(reg)?;
-        early
-            .crafting
-            .finish_recipes(reg, &upgrade::RECIPES, upgrade::finish)?;
+        early.crafting.finish_recipes(
+            reg,
+            &upgrade::RECIPES
+                .into_iter()
+                .chain(colors::recipes().iter().map(String::as_str))
+                .collect::<Vec<_>>(),
+            colors::finish,
+        )?;
         for (id, label, carrier) in [
             (
                 "refinedstorage:1k_storage_disk",
@@ -2008,7 +2018,7 @@ fn show_view(
             let Some((stored, capacity)) = energy::status(api, world, site) else {
                 return false;
             };
-            let (icon, label) = if definition.id == "refinedstorage:creative_controller" {
+            let (icon, label) = if definition.base() == "refinedstorage:creative_controller" {
                 ("minecraft:netherite_block", "Unlimited FE".to_owned())
             } else {
                 ("minecraft:redstone", format!("{stored} / {capacity} FE"))
@@ -2550,12 +2560,16 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(api) = RUNTIME.get().copied() else {
         return BlockUseResult::Fail;
     };
-    if !ctx.main_hand {
-        return BlockUseResult::Pass;
-    }
     let Some((definition, _)) = blocks::kind(api.content, ctx.state) else {
         return BlockUseResult::Pass;
     };
+    if ctx.sneaking && ctx.with_item && colors::has_palette(definition.base()) {
+        return colors::recolor(api.content, api.stacks, definition, ctx)
+            .unwrap_or(BlockUseResult::Pass);
+    }
+    if !ctx.main_hand {
+        return BlockUseResult::Pass;
+    }
     if !current_block(api, ctx.world, ctx.position, definition.role) {
         return BlockUseResult::Fail;
     }

@@ -43,6 +43,20 @@ baselines. The companion fixture `tests/client/legendary-monsters-soul-candle.tx
 covers model resolution and selection geometry. The release's blue flame,
 wick smoke placement and ambient sound remain pending client work.
 
+## Encounter structures
+
+The 2.2.4 catalog supplies 11 ordinary jigsaw structures, their placements,
+pools, biome tags and locator tags. The original NBT templates stay local.
+For the bot scenario, package with `scripts/pack-mod.ps1 -Crate
+legendary-monsters -IncludeStructureTemplates -AssetPack <templates.zip>`.
+Use a ZIP containing the 17 `.nbt` files named by this crate's template pools,
+at their original paths under `data/legendary_monsters/structure/`.
+The scenario uses seed `4267` and visits the Ruined Pyramid,
+Warped Fungussus Nest and Shulker Tower before saving and restarting.
+
+The release's Collapsed Kingdom and Space Station use a custom jigsaw type.
+Their placement and the remaining encounter mob implementations are pending.
+
 ## Generic natural spawning required in host/Pumpkin
 
 Both NeoForge modifiers are already packaged under
