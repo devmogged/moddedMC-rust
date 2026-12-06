@@ -185,7 +185,8 @@ public final class PlayerActions {
             String keyName = ctrl ? action.key.substring(5) : action.key;
             var mapping = keys.add(action.id, action.translation, keyName, saved, mappings);
             if (mapping == null) continue;
-            active.put(action.id, new Binding(action, mapping, ctrl));
+            if (action.id.equals(AutoWalk.ACTION)) AutoWalk.bind(mapping, saved);
+            else active.put(action.id, new Binding(action, mapping, ctrl));
         }
         ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
         KeyMapping.resetMapping();
@@ -193,6 +194,7 @@ public final class PlayerActions {
 
     private static void clearBindings(Minecraft client) {
         persist();
+        AutoWalk.clear(client);
         active.clear();
         if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
