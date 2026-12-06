@@ -1252,7 +1252,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, set_opaque_data), 912);
         assert_eq!(offset_of!(EntitiesV1, set_mob_dimensions), 920);
         assert_eq!(offset_of!(EntitiesV1, fluid_depths), 928);
-        assert_eq!(size_of::<EntitiesV1>(), 936);
+        assert_eq!(offset_of!(EntitiesV1, previous_yaw), 936);
+        assert_eq!(size_of::<EntitiesV1>(), 944);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3199,6 +3200,8 @@ pub struct EntitiesV1 {
     pub set_mob_dimensions: unsafe extern "C" fn(EntityRef, f32, f32, f32) -> bool,
     /// Most recent native water and lava immersion depths, in blocks.
     pub fluid_depths: unsafe extern "C" fn(EntityRef, *mut [f64; 2]) -> bool,
+    /// Native yaw captured with the previous position at the last movement tick.
+    pub previous_yaw: unsafe extern "C" fn(EntityRef, *mut f32) -> bool,
 }
 
 #[repr(C)]

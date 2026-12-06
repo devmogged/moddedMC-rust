@@ -2629,6 +2629,16 @@ impl<'a> Entity<'a> {
             .then_some(position.0)
     }
 
+    /// Native yaw in degrees, sampled with the previous movement position.
+    pub fn previous_yaw(self) -> Option<f32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, previous_yaw))?;
+        let mut yaw = 0.;
+        // SAFETY: the field is size checked, entity borrowed, and output local.
+        unsafe { ((&raw const (*api).previous_yaw).read())(self.raw, &raw mut yaw) }.then_some(yaw)
+    }
+
     /// Whether the entity is an attackable living target, or None on an older host.
     pub fn is_attackable(self) -> Option<bool> {
         let api = self
