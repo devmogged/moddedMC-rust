@@ -116,7 +116,7 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
             actor,
             ctx.position,
             ctx.state,
-            Some(snapshot.incarnation),
+            pot::ClaimSource::Brush(snapshot.incarnation),
         )?;
         PROGRESS.lock().ok()?.remove(&target);
         if claimed
