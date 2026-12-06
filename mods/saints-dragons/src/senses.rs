@@ -804,7 +804,11 @@ pub fn remember_incoming_projectile(world: World<'_>, mob: Entity<'_>, _kind: &s
             }
             let view = projectile.view()?;
             let source = projectile_source(world, mob, projectile)?;
-            let previous = previous_projectile_position(view.position, view.motion, state);
+            let previous = previous_projectile_position(
+                view.position,
+                view.motion,
+                projectile_history(projectile, state),
+            );
             let velocity = projectile_impact_velocity(view.position, previous, view.motion);
             Some((
                 mobs.uuid(projectile)?,
@@ -861,6 +865,9 @@ fn projectile_source(
                         .last_hurt_by_mob(mob)
                         .is_some_and(|(id, _)| id == owner)
                     && MOB_AI.get().and_then(|ai| ai.target(mob)) != Some(owner)
+                    && !(species == "raevyx"
+                        && memory(mob.id(), |m| m.mounted_target)
+                            .is_some_and(|(uuid, _)| mobs.uuid(e) == Some(uuid)))
                 {
                     return None;
                 }
@@ -885,21 +892,31 @@ fn projectile_root_vehicle(mut id: i32, mut vehicle: impl FnMut(i32) -> Option<i
     id
 }
 
+fn projectile_history(
+    projectile: Entity<'_>,
+    state: Option<moddedmc_api::abi::EntityPerceptionState>,
+) -> Option<(i32, [f64; 3])> {
+    state
+        .map(|state| (state.age, state.previous))
+        .or_else(|| projectile.age().zip(projectile.previous_position()))
+}
+
 fn previous_projectile_position(
     position: [f64; 3],
     motion: [f64; 3],
-    state: Option<moddedmc_api::abi::EntityPerceptionState>,
+    history: Option<(i32, [f64; 3])>,
 ) -> [f64; 3] {
-    let Some(state) = state else {
+    let Some((age, previous)) = history else {
         return position;
     };
-    if state.age <= 1
-        || flight::length_squared(flight::offset(position, state.previous))
+    if age <= 1
+        || !previous.into_iter().all(f64::is_finite)
+        || flight::length_squared(flight::offset(position, previous))
             > (4.0 * flight::length_squared(motion)).max(4.0)
     {
         position
     } else {
-        state.previous
+        previous
     }
 }
 
@@ -1392,21 +1409,23 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
                     }
                     let source = projectile_source(world, mob, p)?;
                     let pv = p.view()?;
-                    (flight::length_squared(pv.motion) > 0.04).then_some((
-                        uuid,
-                        source,
-                        pv,
-                        distance(view.position, pv.position),
-                        state,
-                    ))
+                    (flight::length_squared(pv.motion) > 0.04).then(|| {
+                        (
+                            uuid,
+                            source,
+                            pv,
+                            distance(view.position, pv.position),
+                            projectile_history(p, state),
+                        )
+                    })
                 })
                 .flatten()
         })
         .collect();
     candidates.sort_by(|a, b| a.3.total_cmp(&b.3));
     let mut checked = 0;
-    for (uuid, source, p, _, state) in candidates {
-        let previous = previous_projectile_position(p.position, p.motion, state);
+    for (uuid, source, p, _, history) in candidates {
+        let previous = previous_projectile_position(p.position, p.motion, history);
         let relative = flight::offset(p.motion, view.motion);
         if !projectile_threatens(body.min, body.max, previous, p.position, relative) {
             continue;
@@ -2143,8 +2162,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                             {
                                 return false;
                             }
-                            let previous =
-                                previous_projectile_position(view.position, view.motion, state);
+                            let previous = previous_projectile_position(
+                                view.position,
+                                view.motion,
+                                projectile_history(p, state),
+                            );
                             let velocity =
                                 projectile_impact_velocity(view.position, previous, view.motion);
                             if flight::length_squared(velocity) < 0.0001 {
@@ -3526,25 +3548,18 @@ mod tests {
 
     #[test]
     fn projectile_history_ignores_new_and_teleported_segments() {
-        let mut state = moddedmc_api::abi::EntityPerceptionState {
-            age: 1,
-            previous: [0.0; 3],
-            ..Default::default()
-        };
         let position = [1.0, 0.0, 0.0];
         let motion = [1.0, 0.0, 0.0];
         assert_eq!(
-            previous_projectile_position(position, motion, Some(state)),
+            previous_projectile_position(position, motion, Some((1, [0.0; 3]))),
             position
         );
-        state.age = 2;
         assert_eq!(
-            previous_projectile_position(position, motion, Some(state)),
+            previous_projectile_position(position, motion, Some((2, [0.0; 3]))),
             [0.0; 3]
         );
-        state.previous = [50.0; 3];
         assert_eq!(
-            previous_projectile_position(position, motion, Some(state)),
+            previous_projectile_position(position, motion, Some((2, [50.0; 3]))),
             position
         );
         assert_eq!(
