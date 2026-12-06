@@ -4162,6 +4162,143 @@ pub fn compare_callback_entity(
     true
 }
 
+fn capture_slot(slots: &[ItemStack], selected: usize) -> Option<usize> {
+    let main = slots.get(..PlayerInventory::MAIN_SIZE)?;
+    if main.get(selected)?.is_empty() {
+        Some(selected)
+    } else {
+        main.iter().position(ItemStack::is_empty)
+    }
+}
+
+pub(crate) fn capture_transfer(
+    record: &NbtCompound,
+    dimension: &str,
+    player: TransferEdit,
+) -> Option<Transfer> {
+    let id = record.get_uuid("UUID")?;
+    let mut transfer =
+        crate::entities::death_drop_transfer(id, entity::encode(dimension, id, record)?, &[])?;
+    transfer.edits.push(player);
+    Some(transfer)
+}
+
+pub fn capture_callback_mob(
+    world: &World,
+    player: &Player,
+    actor: &Entity,
+    selected: usize,
+    staged: crate::interaction::TransactionHand,
+    encode: impl FnOnce(&[u8]) -> Option<ItemStack>,
+) -> bool {
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    if server.player_data_storage.save_root()
+        != Some(world.level.level_folder.root_folder.as_path())
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    let Some(gate) = world.try_entity_checkpoint() else {
+        return false;
+    };
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            if player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref()) {
+                return None;
+            }
+            let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+            if !staged.matches(player, selected, image.slots.get(selected)?) {
+                return None;
+            }
+            let slot = capture_slot(&image.slots, selected)?;
+            let mutation = actor.try_checkpoint_mutation()?;
+            if !actor.is_alive()
+                || actor.get_vehicle().is_some()
+                || actor.has_passengers()
+                || actor.pose.load() == pumpkin_data::entity::EntityPose::Sleeping
+                || !std::ptr::eq(world, actor.world.load().as_ref())
+            {
+                return None;
+            }
+            let (mut storage, record) = entity::checkpoint_root(&server, world, &gate, actor)?;
+            // The planner receives the same root record as the journal, minus an empty passenger list.
+            let mut snapshot = record.clone();
+            snapshot.child_tags.remove("Passengers");
+            let bytes = pumpkin_nbt::Nbt::from(snapshot).write_canonical();
+            if bytes.len() > abi::MAX_STACK_BYTES {
+                return None;
+            }
+            let replacement = encode(&bytes).filter(|stack| stack.item_count == 1)?;
+            let edit = Edit {
+                slot,
+                expected: ItemStack::EMPTY.clone(),
+                replacement,
+            };
+            let edits = std::slice::from_ref(&edit);
+            let prepared = prepare(player.inventory(), edits)?;
+            let path = saved_data::world_save_path(world);
+            let (checkpoint, metadata) =
+                direct_player_checkpoint(player, &prepared, save, edits, path.clone())?;
+            let before = server
+                .player_data_storage
+                .save_menu_preimage(
+                    &checkpoint.player,
+                    checkpoint.before_order,
+                    checkpoint.before_nbt,
+                )
+                .ok()?;
+            if Image::from_nbt(checkpoint.player, &before)?.encode()? != checkpoint.before {
+                return None;
+            }
+            let transfer = capture_transfer(
+                &record,
+                &storage.dimension,
+                menu_checkpoint::transfer::block::player_participant(
+                    checkpoint.player,
+                    checkpoint.before,
+                    checkpoint.after,
+                ),
+            )?;
+            commit_actor_decision(&path, &transfer, &mut storage)?;
+            player.menu_checkpoint.store(metadata);
+            prepared.commit(edits);
+            staged.mirror(edit.slot, &edit.replacement);
+            actor
+                .removed
+                .store(true, std::sync::atomic::Ordering::Release);
+            drop(mutation);
+            Some(edit)
+        });
+    if let Some(edit) = result {
+        actor.remove();
+        player.sync_hand_slot(edit.slot, edit.replacement);
+        true
+    } else {
+        false
+    }
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+
+    #[test]
+    fn capture_uses_selected_then_first_empty_main_slot() {
+        let occupied = ItemStack::new(64, &pumpkin_data::item::Item::STONE);
+        let mut slots = vec![occupied; 41];
+        assert_eq!(capture_slot(&slots, 7), None);
+        slots[40] = ItemStack::EMPTY.clone();
+        assert_eq!(capture_slot(&slots, 7), None);
+        slots[2] = ItemStack::EMPTY.clone();
+        assert_eq!(capture_slot(&slots, 7), Some(2));
+        slots[7] = ItemStack::EMPTY.clone();
+        assert_eq!(capture_slot(&slots, 7), Some(7));
+    }
+}
+
 #[cfg(test)]
 pub fn fixture_managed_mob_transfer(
     before: &Image,

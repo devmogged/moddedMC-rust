@@ -45,6 +45,55 @@ pub struct LiveEntityStorage<'a, 'g> {
     pub dimension: String,
 }
 
+/// Flush and validate an unmounted root while the caller holds its mutation fence.
+pub fn checkpoint_root<'a, 'g>(
+    server: &'a Server,
+    world: &'a pumpkin_core::world::World,
+    gate: &'g tokio::sync::MutexGuard<'a, ()>,
+    actor: &pumpkin_core::entity::Entity,
+) -> Option<(LiveEntityStorage<'a, 'g>, NbtCompound)> {
+    let id = actor.entity_uuid;
+    let pos = actor.chunk_pos.load();
+    let root = &world.level.level_folder.root_folder;
+    for candidate in server
+        .worlds
+        .load()
+        .iter()
+        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+    {
+        let (live, dormant) = candidate.entity_uuid_locations(id)?;
+        if !dormant.is_empty()
+            || if std::ptr::eq(world, candidate.as_ref()) {
+                live.as_slice() != [pos]
+            } else {
+                !live.is_empty()
+            }
+        {
+            return None;
+        }
+    }
+    wait(server, world.flush_entity_checkpoint(gate, pos)).ok()?;
+    let record = world.checkpointed_entity_record(gate, pos, id)?;
+    if record
+        .get_list("Passengers")
+        .is_some_and(|list| !list.is_empty())
+    {
+        return None;
+    }
+    let dimension = crate::menu_checkpoint::dimension_key(world)?;
+    Some((
+        LiveEntityStorage {
+            server,
+            world,
+            gate,
+            pos,
+            id,
+            dimension,
+        },
+        record,
+    ))
+}
+
 impl Storage for LiveEntityStorage<'_, '_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         match target {

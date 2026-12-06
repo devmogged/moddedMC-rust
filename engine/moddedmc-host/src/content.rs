@@ -112,6 +112,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_tick_with_external_nbt,
     on_clone_item,
     set_block_entityless,
+    on_content_block_loot,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1980,6 +1981,7 @@ struct Runtime {
     external_nbt_ticks: BTreeSet<usize>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
+    content_block_loot: BTreeMap<usize, abi::ContentBlockLootFn>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     survival: BTreeMap<usize, abi::ContentCanSurvive>,
     clone_items: BTreeMap<usize, abi::ContentCloneItem>,
@@ -2014,6 +2016,7 @@ pub struct Hooks {
     pub protected_break: Option<abi::ProtectedBreakFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
+    pub content_block_loot: Option<abi::ContentBlockLootFn>,
     pub neighbor_shape: Option<abi::ContentNeighborShape>,
     pub survival: Option<abi::ContentCanSurvive>,
     pub clone_item: Option<abi::ContentCloneItem>,
@@ -2046,6 +2049,7 @@ struct Pending {
     external_nbt_ticks: BTreeSet<usize>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
     native_block_loot: BTreeMap<usize, abi::NativeBlockLoot>,
+    content_block_loot: BTreeMap<usize, abi::ContentBlockLootFn>,
     neighbor_shapes: BTreeMap<usize, abi::ContentNeighborShape>,
     survival: BTreeMap<usize, abi::ContentCanSurvive>,
     clone_items: BTreeMap<usize, abi::ContentCloneItem>,
@@ -2076,6 +2080,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     external_nbt_ticks: BTreeSet::new(),
     replaced: BTreeMap::new(),
     native_block_loot: BTreeMap::new(),
+    content_block_loot: BTreeMap::new(),
     neighbor_shapes: BTreeMap::new(),
     survival: BTreeMap::new(),
     clone_items: BTreeMap::new(),
@@ -4537,6 +4542,21 @@ unsafe extern "C" fn on_replaced(reg: Reg, callback: abi::ContentReplaced) -> i3
     code::OK
 }
 
+unsafe extern "C" fn on_content_block_loot(reg: Reg, callback: abi::ContentBlockLootFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration is live until this call returns.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .content_block_loot;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
 unsafe extern "C" fn on_native_block_loot(reg: Reg, callback: abi::NativeBlockLoot) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
@@ -4635,6 +4655,9 @@ pub fn register(
     }
     if let Some(callback) = hooks.replaced {
         pending.replaced.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.content_block_loot {
+        pending.content_block_loot.insert(owner, callback);
     }
     if let Some(callback) = hooks.native_block_loot {
         pending.native_block_loot.insert(owner, callback);
@@ -5250,6 +5273,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         external_nbt_ticks,
         replaced,
         native_block_loot,
+        content_block_loot,
         neighbor_shapes,
         survival,
         clone_items,
@@ -5353,6 +5377,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         external_nbt_ticks,
         replaced,
         native_block_loot,
+        content_block_loot,
         neighbor_shapes,
         survival,
         clone_items,
@@ -5482,7 +5507,8 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
 
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_conversion = !runtime.conversion.is_empty();
-    let has_native_block_loot = !runtime.native_block_loot.is_empty();
+    let has_native_block_loot =
+        !runtime.native_block_loot.is_empty() || !runtime.content_block_loot.is_empty();
     let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
     if RUNTIME.set(runtime).is_err()
         || !install_content_behaviour(Arc::new(Behaviour))
@@ -5519,6 +5545,10 @@ fn transform_native_block_loot(
     let Some(runtime) = RUNTIME.get() else {
         return stacks;
     };
+    let content_callback = owner(state).and_then(|owner| runtime.content_block_loot.get(&owner));
+    if content_callback.is_none() && runtime.native_block_loot.is_empty() {
+        return stacks;
+    }
     let entity = entity.map(|saved| Nbt::from(saved.clone()).write_canonical());
     if entity
         .as_ref()
@@ -5527,19 +5557,77 @@ fn transform_native_block_loot(
         return stacks;
     }
     let entity = entity.as_deref().unwrap_or_default();
-    stacks
-        .into_iter()
-        .filter_map(|stack| {
-            transform_native_stack(
-                ptr::from_ref(world).cast(),
-                abi_pos(position),
+    let raw = ptr::from_ref(world).cast();
+    let pos = abi_pos(position);
+    let mut drops = Vec::with_capacity(stacks.len());
+    for stack in stacks {
+        let replacement = content_callback.and_then(|callback| {
+            replace_content_drop(raw, pos, state.as_u32(), entity, &stack, *callback)
+        });
+        let originals = std::iter::once(stack).take(usize::from(replacement.is_none()));
+        for stack in originals.chain(replacement.into_iter().flatten()) {
+            if let Some(stack) = transform_native_stack(
+                raw,
+                pos,
                 state.as_u32(),
                 entity,
                 stack,
                 runtime.native_block_loot.values().copied(),
-            )
-        })
-        .collect()
+            ) {
+                drops.push(stack);
+            }
+        }
+    }
+    drops
+}
+
+fn replace_content_drop(
+    world: WorldRef,
+    position: Pos,
+    state: u32,
+    entity: &[u8],
+    original: &ItemStack,
+    callback: abi::ContentBlockLootFn,
+) -> Option<Vec<ItemStack>> {
+    let stack = Nbt::from(original.to_nbt()?).write_canonical();
+    if stack.len() > abi::MAX_STACK_BYTES {
+        return None;
+    }
+    let mut replacement = Some(Vec::<ItemStack>::new());
+    let sink = Sink {
+        ctx: ptr::from_mut(&mut replacement).cast(),
+        put: collect_content_drops,
+    };
+    // SAFETY: the world, inputs and sink are borrowed synchronously.
+    if unsafe {
+        callback(
+            world,
+            position,
+            state,
+            Str::new(entity),
+            Str::new(&stack),
+            sink,
+        )
+    } {
+        replacement
+    } else {
+        None
+    }
+}
+
+unsafe extern "C" fn collect_content_drops(ctx: *mut c_void, key: u64, bytes: Str) {
+    // SAFETY: the host supplied this live result slot for the callback.
+    let output = unsafe { &mut *ctx.cast::<Option<Vec<ItemStack>>>() };
+    let Some(stacks) = output else { return };
+    if key == stacks.len() as u64
+        && stacks.len() < abi::MAX_BLOCK_BREAK_DROPS
+        && let Some(stack) = crate::stacks::read_stack(bytes)
+            .filter(|stack| !stack.is_empty() && stack.item_count <= stack.get_max_stack_size())
+    {
+        stacks.push(stack);
+    } else {
+        *output = None;
+    }
 }
 
 fn transform_native_stack(
@@ -5586,7 +5674,7 @@ fn transform_native_stack(
     Some(stack)
 }
 
-unsafe extern "C" fn collect_native_stack(ctx: *mut c_void, key: u64, bytes: Str) {
+pub(crate) unsafe extern "C" fn collect_native_stack(ctx: *mut c_void, key: u64, bytes: Str) {
     // SAFETY: the callback's sink points to the live result slot.
     let output = unsafe { &mut *ctx.cast::<Result<Option<ItemStack>, ()>>() };
     if key != 0 || !matches!(output, Ok(None)) {
@@ -10080,6 +10168,38 @@ mod tests {
         world.level.shutdown().await;
         drop(world);
         std::fs::remove_dir_all(folder)
+    }
+
+    #[test]
+    fn content_block_loot_replaces_the_original_only_with_a_valid_batch() -> Result<(), &'static str>
+    {
+        unsafe extern "C" fn batch(
+            _: WorldRef,
+            _: Pos,
+            _: u32,
+            entity: Str,
+            stack: Str,
+            out: Sink,
+        ) -> bool {
+            // SAFETY: all buffers are owned by the caller for this synchronous test.
+            unsafe {
+                (out.put)(out.ctx, 0, stack);
+                (out.put)(out.ctx, 1, entity);
+            }
+            true
+        }
+        let original = ItemStack::new(1, &Item::BARREL);
+        let additional = ItemStack::new(4, &Item::BREAD);
+        let saved = Nbt::from(additional.to_nbt().ok_or("missing stack NBT")?).write_canonical();
+        let replace = |entity: &[u8]| {
+            replace_content_drop(ptr::null(), Pos::default(), 0, entity, &original, batch)
+        };
+        let drops = replace(&saved).ok_or("valid batch rejected")?;
+        assert_eq!(drops.len(), 2);
+        assert!(drops[0].are_equal(&original));
+        assert!(drops[1].are_equal(&additional));
+        assert!(replace(&[]).is_none());
+        Ok(())
     }
 
     #[test]

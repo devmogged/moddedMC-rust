@@ -180,22 +180,12 @@ persisted contents and their one-shot withdrawal after restart.
 
 ## Generic host gaps for prime
 
-- **Entity capture journal:** Saving the villager into the player inventory,
-  discarding its live entity and flushing the independently saved player/chunk
-  are not one durable operation. A crash at the transfer boundary can still
-  duplicate or lose a villager, even if current in-memory UUID tombstones and
-  blocking CAS checks pass. Add a host entity+item transfer journal.
-  An empty main hand receives the capsule directly. With an occupied hand,
-  capture credits the first empty main-inventory slot before discarding the
-  villager, following `VillagerEvents.java:66–82`. A full inventory leaves
-  both the held item and villager in place. The held-capture scenario covers
-  slot identity, full-inventory refusal and UUID/XP recovery after restart.
-- **Passengers and mounts:** the mod rejects villagers that carry passengers
-  or ride another entity before calling `MobStorage::save`, and capsule decode
-  rejects any payload containing `Passengers`. The generic serializer still
-  strips that field, so never remove the mod-side relationship check. A
-  world-wide persistent UUID ledger (including unloaded chunks) and durable
-  cross-dimensional capture policy remain host-level work.
+- **Entity capture journal available.** The fenced entity image supplies the
+  capsule NBT. One transfer decision credits the player and removes the
+  villager from the world. The empty main hand is preferred, then the first
+  empty main inventory slot. A full inventory leaves the villager in place.
+  The host rejects sleeping villagers, mounts and passenger trees before
+  encoding. The forced-crash scenario covers both sides of the journal decision.
 - **Hopper operations:** The existing `moddedmc:item_input` output extension
   now serves the source's output resource handlers. A read-only one-item peek
   is followed by a semantic stack match and block-entity CAS. The manual
@@ -398,14 +388,12 @@ durable cross-participant journal and unloaded UUID ledger are still required
 for guarantees against arbitrary process termination. Real-client animations,
 sounds and original interactive screens remain separate acceptance checks.
 
-**Portable stations:** The seven craftable station loot tables in the pinned
-1.1.49 release use `easy_villagers:copy_block_entity`.
-`CopyBlockEntityData.java:27–36` copies the block entity into the dropped
-block item's data component, including inventories and progress. The current
-port instead spawns individual contents on replacement; the viewer fixture
-checks that conservation behavior, not portable-station parity. The
-`content.on_replaced` observer has no mutable pending loot or held placement
-stack, and `interaction.on_player_will_destroy` only observes player breaks.
-Exact portable item behavior requires a coordinator-owned generic
-block-entity-aware drop and placement transfer that handles player breaks,
-explosions and non-dropping replacements without duplicate drops.
+### Portable stations
+
+The seven craftable station loot tables in the pinned 1.1.49 release use
+`easy_villagers:copy_block_entity`. The port packs the pre-break block entity
+into the rolled station item, including residents, inventories and progress.
+Normal placement restores it at the new position. If the full snapshot exceeds
+the host's saved-stack limit, the station and its contents drop as separate
+items. The Inventory Viewer uses separate contents drops when its block drops.
+Creative destruction and replacements that request no loot produce no drops.

@@ -2902,45 +2902,15 @@ pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
     Some(result)
 }
 
-pub fn replaced(world: World<'_>, event: &ContentEvent) {
-    let Some(kind) = from_state(event.previous) else {
-        return;
-    };
-    if event.previous == event.state || event.reason == content::MOVED_STATE_CHANGED {
-        return;
-    }
-    let Some(runtime) = RUNTIME.get() else {
-        return;
-    };
-    // Replaced callbacks run after the block state changes but before the
-    // previous block entity is discarded. Snapshot CAS cannot see it here.
-    let Some(bytes) = world.block_entity(event.position) else {
-        return;
-    };
-    let Some(machine) = Machine::read(kind, &bytes) else {
-        return;
-    };
-    let Some(stacks) = runtime.stacks else {
-        return;
-    };
-    let pos = event.position;
-    for stack in machine.drops() {
-        if stacks
-            .spawn(
-                world,
-                [
-                    f64::from(pos.x) + 0.5,
-                    f64::from(pos.y) + 0.75,
-                    f64::from(pos.z) + 0.5,
-                ],
-                [0.0, 0.15, 0.0],
-                &stack,
-            )
-            .is_none()
-        {
-            moddedmc_api::error("easy_villagers: failed to drop utility station contents");
-        }
-    }
+pub(crate) fn station_loot(
+    stacks: moddedmc_api::stacks::ItemStacks,
+    drop: &content::NativeBlockDrop<'_>,
+) -> Option<Vec<Vec<u8>>> {
+    let kind = from_state(drop.state)?;
+    let machine = Machine::read(kind, drop.block_entity?)?;
+    crate::portable_station_drop(stacks, drop, kind != Kind::InventoryViewer, || {
+        machine.drops()
+    })
 }
 
 #[cfg(test)]
