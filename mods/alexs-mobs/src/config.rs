@@ -45,6 +45,12 @@ struct Settings {
     neutral_bone_serpents: bool,
     fireproof_tarantula_hawk: bool,
     straddleboard_enchants: bool,
+    leafcutter_ant_colony_size: u32,
+    leafcutter_ant_repopulate_feedings: u32,
+    #[serde(deserialize_with = "probability")]
+    leafcutter_ant_fungus_grow_chance: f64,
+    #[serde(deserialize_with = "probability")]
+    leafcutter_ant_break_leaves_chance: f64,
 }
 
 impl Default for Settings {
@@ -83,6 +89,10 @@ impl Default for Settings {
             neutral_bone_serpents: false,
             fireproof_tarantula_hawk: false,
             straddleboard_enchants: true,
+            leafcutter_ant_colony_size: 10,
+            leafcutter_ant_repopulate_feedings: 25,
+            leafcutter_ant_fungus_grow_chance: 0.3_f32 as f64,
+            leafcutter_ant_break_leaves_chance: 0.2_f32 as f64,
         }
     }
 }
@@ -153,6 +163,22 @@ pub fn fireproof_tarantula_hawk() -> bool {
 
 pub fn straddleboard_enchants() -> bool {
     with_settings(|settings| settings.straddleboard_enchants)
+}
+
+pub fn leafcutter_colony_size() -> usize {
+    with_settings(|settings| settings.leafcutter_ant_colony_size.clamp(2, 100_000) as usize)
+}
+
+pub fn leafcutter_repopulate_feedings() -> u32 {
+    with_settings(|settings| settings.leafcutter_ant_repopulate_feedings.max(1))
+}
+
+pub fn leafcutter_fungus_grow_chance() -> f64 {
+    with_settings(|settings| settings.leafcutter_ant_fungus_grow_chance)
+}
+
+pub fn leafcutter_break_leaves_chance() -> f64 {
+    with_settings(|settings| settings.leafcutter_ant_break_leaves_chance)
 }
 
 fn underminer_distance<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {

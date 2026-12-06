@@ -750,7 +750,7 @@ fn ant_can_spawn_baby(state: &super::MobNbt) -> bool {
         && !matches!(state.get("BabyCooldown"), Some(fastnbt::Value::Int(n)) if *n != 0)
 }
 
-pub(super) fn ant_tick(mob: Entity<'_>) {
+pub(super) fn ant_tick(world: World<'_>, mob: Entity<'_>) {
     if mob.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
     {
@@ -766,11 +766,11 @@ pub(super) fn ant_tick(mob: Entity<'_>) {
             g.add(mob, kind, priority, speed, target);
         }
     }
-    mob.set_step_height(if flag(&ant_state(mob), "Queen") {
-        1.
-    } else {
-        0.5
-    });
+    let queen = flag(&ant_state(mob), "Queen");
+    mob.set_step_height(if queen { 1. } else { 0.5 });
+    if !queen {
+        super::anthill_workers::tick(world, mob);
+    }
 }
 
 fn feed_ant(click: &mut UseMob<'_>, mob: Entity<'_>, m: mobs::Mobs) -> UseResult {

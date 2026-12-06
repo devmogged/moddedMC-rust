@@ -797,7 +797,6 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
     if m.health(trampler).is_none()
         || (m.game_mode(trampler).is_none()
             && m.boolean_gamerule(w, "minecraft:mob_griefing") != Some(true))
-        || w.random_int(chance) != Some(0)
     {
         return;
     }
@@ -820,7 +819,7 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
     } else {
         matches!(kind, KIND | super::pack2::CROCODILE | super::platypus::KIND)
     };
-    if immune || matches!(kind, "minecraft:bat" | "bat") {
+    if immune || matches!(kind, "minecraft:bat" | "bat") || w.random_int(chance) != Some(0) {
         return;
     }
     let Some((eggs, hatch)) = egg_props(&name, egg) else {
@@ -851,7 +850,7 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
         fx.emit_game_event(w, "minecraft:block_destroy", at, None);
     }
     egg_fragments(w, p, state, 1);
-    if !matches!(species, KIND | super::pack2::CROCODILE) {
+    if species == super::terrapin::KIND {
         return;
     }
     let trampler_uuid = m.uuid(trampler);
@@ -866,13 +865,10 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
             if m.kind(mob) != Some(species) || mob.flags() & entities::ENTITY_ALIVE == 0 {
                 return;
             }
-            let owner = if species == KIND {
-                State::load(mob).owner
-            } else {
-                if m.age(mob).is_some_and(|age| age < 0) {
-                    return;
-                }
-                super::crocodile::owner(mob, m)
+            let owner = match species {
+                KIND => State::load(mob).owner,
+                super::pack2::CROCODILE => super::crocodile::owner(mob, m),
+                _ => None,
             };
             if owner.is_none() || owner != trampler_uuid {
                 ai.set_target(w, mob, Some(trampler.id()));

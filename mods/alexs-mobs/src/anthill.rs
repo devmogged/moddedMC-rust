@@ -33,16 +33,20 @@ type HillSchedule = HashMap<&'static str, HashMap<Pos, i64>>;
 static HILLS: LazyLock<Mutex<HillSchedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static HILL_STATES: OnceLock<[(u32, i32); 4]> = OnceLock::new();
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Occupant {
     queen: bool,
     release: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    saved: Option<fastnbt::ByteArray>,
 }
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Colony {
     #[serde(default)]
     occupants: Vec<Occupant>,
+    #[serde(default)]
+    leaves: u32,
 }
 
 pub(super) fn hill_selector(occupants: i32) -> String {
@@ -84,6 +88,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     block_physics::require()?.require_land()?;
     effects::require()?.require_game_events()?;
     stacks::require()?;
+    mobs::require_storage()?;
     tags::require()?;
     Ok(())
 }
@@ -209,12 +214,14 @@ pub fn use_pupa(click: &mut UseOnBlock<'_>) -> UseResult {
         return UseResult::Pass;
     }
     let colony = Colony {
-        occupants: (0..3)
+        occupants: (0..3.min(super::config::leafcutter_colony_size()))
             .map(|index| Occupant {
                 queen: index == 0,
                 release: now.saturating_add(101),
+                saved: None,
             })
             .collect(),
+        leaves: 0,
     };
     let Ok(bytes) = fastnbt::to_bytes(&colony) else {
         return UseResult::Fail;
@@ -282,12 +289,14 @@ fn initialize_generated_colony(world: World<'_>, pos: Pos) -> Option<()> {
         .map_or(true, |colony| colony.occupants.is_empty())
     {
         let colony = Colony {
-            occupants: (0..count)
+            occupants: (0..(count as usize).min(super::config::leafcutter_colony_size()))
                 .map(|index| Occupant {
                     queen: index == 0,
                     release: now.saturating_add((201 - super::random(599) as i64).max(0)),
+                    saved: None,
                 })
                 .collect(),
+            leaves: 0,
         };
         let bytes = fastnbt::to_bytes(&colony).ok()?;
         if !world.compare_entity(pos, &snapshot, &bytes) {
@@ -303,11 +312,12 @@ fn release(
     select: impl Fn(&Occupant) -> bool,
     target: Option<Entity<'_>>,
 ) -> Option<i64> {
-    let (Ok(content), Ok(mobs), Ok(entities), Ok(ai)) = (
+    let (Ok(content), Ok(mobs), Ok(entities), Ok(ai), Ok(storage)) = (
         content::require(),
         mobs::require(),
         entities::require(),
         mob_ai::require(),
+        mobs::require_storage(),
     ) else {
         return None;
     };
@@ -326,17 +336,36 @@ fn release(
         }
         let mut at = center(pos);
         at[1] += 0.5;
-        let Some(id) = mobs.spawn(world, super::insects::ANT, at) else {
+        let spawn = match &occupant.saved {
+            Some(bytes) => {
+                let bytes: Vec<_> = bytes.iter().map(|byte| *byte as u8).collect();
+                storage.restore(world, super::insects::ANT, &bytes, at)
+            }
+            None => mobs.spawn(world, super::insects::ANT, at),
+        };
+        let Some(id) = spawn else {
             continue;
         };
-        let saved = super::MobNbt::from([("Queen".into(), Value::Byte(i8::from(occupant.queen)))]);
         let initialized = entities
             .with_entity(world, id, |ant| {
-                if let Ok(bytes) = fastnbt::to_bytes(&saved) {
-                    ant.set_data(super::insects::ANT, &bytes)
-                } else {
-                    false
+                if occupant.saved.is_none() {
+                    let saved = super::MobNbt::from([(
+                        "Queen".into(),
+                        Value::Byte(i8::from(occupant.queen)),
+                    )]);
+                    if !fastnbt::to_bytes(&saved)
+                        .ok()
+                        .is_some_and(|bytes| ant.set_data(super::insects::ANT, &bytes))
+                    {
+                        return false;
+                    }
                 }
+                super::anthill_workers::set_home(
+                    ant,
+                    pos,
+                    target.is_some() || occupant.queen,
+                    world,
+                )
             })
             .unwrap_or(false);
         let occupant = colony.occupants.remove(index);
@@ -372,6 +401,154 @@ fn release(
         next = Some(0);
     }
     next
+}
+
+pub(super) fn neighboring_hill(world: World<'_>, at: [f64; 3]) -> Option<Pos> {
+    let dimension = world.dimension_id()?;
+    HILLS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .get(dimension)?
+        .keys()
+        .copied()
+        .filter_map(|pos| {
+            let distance = super::pack2_items::distance(at, center(pos));
+            (distance <= 20.).then_some((pos, distance))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(pos, _)| pos)
+}
+
+pub(super) fn return_worker(world: World<'_>, pos: Pos, mob: Entity<'_>) -> bool {
+    let (Ok(storage), Some(now), Some(snapshot)) = (
+        mobs::require_storage(),
+        world.game_time(),
+        world.entity_snapshot(pos),
+    ) else {
+        return false;
+    };
+    if initial_occupants(snapshot.state) != Some(0) {
+        return false;
+    }
+    let mut colony = fastnbt::from_bytes::<Colony>(&snapshot.nbt).unwrap_or_default();
+    let capacity = super::config::leafcutter_colony_size();
+    if colony.occupants.len() >= capacity {
+        return false;
+    }
+    let Some(saved) = storage.save(mob) else {
+        return false;
+    };
+    let release = now.saturating_add(101);
+    colony.occupants.push(Occupant {
+        queen: false,
+        release,
+        saved: Some(fastnbt::ByteArray::new(
+            saved.into_iter().map(|byte| byte as i8).collect(),
+        )),
+    });
+    colony.leaves = colony.leaves.saturating_add(1);
+    if colony.leaves >= super::config::leafcutter_repopulate_feedings()
+        && colony.occupants.len() < capacity.div_ceil(2)
+        && colony.occupants.iter().any(|ant| ant.queen)
+        && active_workers(world, pos).saturating_add(colony.occupants.len()) <= capacity.div_ceil(2)
+    {
+        colony.leaves = 0;
+        colony.occupants.push(Occupant {
+            queen: false,
+            release,
+            saved: None,
+        });
+    }
+    let Ok(bytes) = fastnbt::to_bytes(&colony) else {
+        return false;
+    };
+    if !world.compare_entity(pos, &snapshot, &bytes) {
+        return false;
+    }
+    if !mob.discard() {
+        if let Some(current) = world.entity_snapshot(pos)
+            && current.incarnation == snapshot.incarnation
+            && fastnbt::from_bytes::<Colony>(&current.nbt).is_ok_and(|current| current == colony)
+        {
+            world.compare_entity(pos, &current, &snapshot.nbt);
+        }
+        return false;
+    }
+    schedule(world, pos, now);
+    if random_probability() < super::config::leafcutter_fungus_grow_chance() {
+        grow_fungus(world, pos);
+    }
+    world.emit_game_event("minecraft:block_activate", center(pos), None);
+    if let Ok(effects) = effects::require() {
+        effects.play_sound(
+            world,
+            center(pos),
+            "minecraft:block.beehive.enter",
+            effects::SOUND_BLOCKS,
+            1.,
+            1.,
+        );
+    }
+    true
+}
+
+fn random_probability() -> f64 {
+    super::random(1 << 24) as f64 / (1 << 24) as f64
+}
+
+fn active_workers(world: World<'_>, pos: Pos) -> usize {
+    let (Ok(entities), Ok(mobs)) = (entities::require(), mobs::require()) else {
+        return 0;
+    };
+    let point = center(pos);
+    entities
+        .entities_matching(world, point.map(|v| v - 32.), point.map(|v| v + 32.), -1, 0)
+        .into_iter()
+        .filter(|&id| {
+            entities.with_entity(world, id, |ant| mobs.kind(ant) == Some(super::insects::ANT))
+                == Some(true)
+        })
+        .count()
+}
+
+fn grow_fungus(world: World<'_>, hill: Pos) {
+    let Ok(content) = content::require() else {
+        return;
+    };
+    let Some(states) = (0..=5)
+        .map(|level| content.state(&format!("{CHAMBER}[fungus={level}]")))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return;
+    };
+    let mut bottom = offset(hill, [0, -1, 0]);
+    while bottom.y > 0
+        && state_at(world, offset(bottom, [0, -1, 0])).is_some_and(|state| states.contains(&state))
+    {
+        bottom.y -= 1;
+    }
+    for y in bottom.y..hill.y {
+        let mut available = Vec::new();
+        for dx in -4..=4 {
+            for dz in -4..=4 {
+                let pos = Pos {
+                    x: hill.x + dx,
+                    y,
+                    z: hill.z + dz,
+                };
+                if let Some(level) = state_at(world, pos)
+                    .and_then(|state| states[..5].iter().position(|&id| id == state))
+                {
+                    available.push((pos, level));
+                }
+            }
+        }
+        if !available.is_empty() {
+            let (pos, level) = available[super::random(available.len() as u64) as usize];
+            world.compare_state(pos, states[level], states[level + 1]);
+            break;
+        }
+    }
 }
 
 fn anger_nearby(world: World<'_>, pos: Pos, target: i32) {

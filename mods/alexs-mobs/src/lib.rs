@@ -2,6 +2,7 @@
 mod alligator_snapping_turtle;
 mod anteater;
 mod anthill;
+mod anthill_workers;
 mod anthill_worldgen;
 mod bald_eagle;
 mod banana_slug;
