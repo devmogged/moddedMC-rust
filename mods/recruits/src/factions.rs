@@ -567,6 +567,17 @@ fn recruit_holder(uuid: PlayerId) -> String {
     holder
 }
 
+pub(crate) fn claim_villager(mob: Entity<'_>, faction: &str) {
+    let (Some(scoreboard), Some(mobs)) = (SCOREBOARD.get(), crate::MOBS.get()) else {
+        return;
+    };
+    if mobs.team(mob).as_deref() != Some(faction)
+        && let Some(uuid) = mobs.uuid(mob)
+    {
+        let _ = scoreboard.set_team_member(faction, &recruit_holder(uuid), true);
+    }
+}
+
 pub(crate) fn sync_recruit_team(
     world: World<'_>,
     mob: Entity<'_>,
@@ -580,6 +591,13 @@ pub(crate) fn sync_recruit_team(
     ) else {
         return;
     };
+    if recruit.class == crate::model::Class::Noble
+        && recruit.owner.is_none()
+        && recruit.retained_faction.is_none()
+    {
+        // Claim detection manages unowned nobles like other villagers.
+        return;
+    }
     let desired = factions.recruit_team(recruit);
     let current = mobs.team(mob);
     if current.as_deref() == desired {

@@ -399,6 +399,20 @@ pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     Ok(())
 }
 
+pub(crate) fn pick_fluid_source(
+    world: World<'_>,
+    eye: [f64; 3],
+    end: [f64; 3],
+    block: Option<Pos>,
+) -> Option<Pos> {
+    let geometry = FLUID_GEOMETRY.get()?;
+    let fluids = fluid_world::require().ok()?;
+    move_pick(eye, end, block, |pos| {
+        fluids.inspect(world, pos).is_some_and(|fluid| fluid.source)
+            && geometry.clip(world, pos, eye, end).is_some()
+    })
+}
+
 // CommandEvents.java:134-145 uses player.pick(100, 1F, true).
 // Traverse the ray's cells in order, clipping actual fluid shapes until the
 // host's first solid hit. Both shapes in the same cell select that cell.

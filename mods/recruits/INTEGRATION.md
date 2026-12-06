@@ -66,9 +66,10 @@ cost is 64 and its initial equipment follows the shieldman table.
   while decoding the older subtype 1. Owner sneak-click atomically swaps the
   held stack with the idle messenger main hand. Recipient interaction delivers
   the item or retains it on host refusal; treaty acceptance validates both
-  original leaders and applies the faction treaty. The custom GUI and its
-  extended five-minute open-screen timer, forced chunk loading and cross-dimension
-  travel remain unsupported.
+  original leaders and applies the faction treaty. The response screen and
+  its extended five-minute timer remain open. With chunk loading enabled,
+  messengers keep their current chunk active. The Java teleport selects a
+  landing in the messenger's current world, and the port keeps that behavior.
 
 - `src/noble.rs`: four trade specialization tables and tier unlocks from
   `RecruitsHireTradesRegistry.java:36–74`. RC version 10 preserves the noble's
@@ -387,7 +388,7 @@ The focused bed and arrow scenarios passed on the server built from
   no weapon bonus, including after a weapon breaks. The source delegates to
   native melee (AbstractRecruitEntity.java:1420–1430; RecruitEntity.java:49).
   Native melee supplies equipped-stack enchantment modifiers and post-hit
-  effects. Other equipment slots, native knockback and the random spawn
+  effects and knockback. Other equipment slots and the random spawn
   attack modifier (AbstractRecruitEntity.java:332) still differ.
 
 - Melee attempts grant one XP even when damage is refused. Confirmed melee
@@ -532,7 +533,8 @@ The focused bed and arrow scenarios passed on the server built from
   resistance bands (AbstractRecruitEntity.java:840–843,1534–1560), without
   replacing effects already present. Explicit melee damage still uses the
   port's morale multiplier; native effect application is not exact damage
-  calculation parity. Inventory eating remains a separate gap.
+  calculation parity. Recruits consume saved food when their health and
+  hunger meet the eating thresholds.
 - Payment follows the source's configurable loaded-time interval, configured
   currency and wage amount, independently of periodic hunger/morale updates
   (AbstractRecruitEntity.java:222–228,2305–2355). The stock interaction
@@ -728,8 +730,8 @@ The focused bed and arrow scenarios passed on the server built from
   Native shield breakage also restores a compatible spare on the following tick.
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
-  native stack attributes and arbitrary spare inventory contents remain open. The forced-crash scenario
-  checks that an equipped item with a damage component returns intact after
+  native stack attributes and arbitrary spare inventory contents remain open.
+  The forced-crash scenario checks that an equipped item with a damage component returns intact after
   reloading and that a pre-commit crash preserves both stacks.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
@@ -773,7 +775,8 @@ The focused bed and arrow scenarios passed on the server built from
   after aiming. Losing ammunition, switching targets, leaving ranged combat
   or stopping the goal cancels transient charge. The source load-completion
   sound plays when the charge becomes loaded, and the native hand mirror
-  carries its charged component until firing or cancellation. Strategic fire uses the stock
+  carries its charged component until firing or cancellation. Strategic fire
+  uses the stock
   `strategic-fire` and `strategic-fire-off` commands, the source's distance
   bands and high-arc launch calculation, a 20-tick draw and distance-dependent
   cooldown (RecruitStrategicFire.java:33–139; BowmanEntity.java:208–244).
@@ -906,10 +909,10 @@ error outputs to prime rather than assuming absent gates are code failures.
   bypass. The global explosion callback filters protected positions.
   Right-click ray interception, vanilla block tags and known container IDs
   identify interactive targets. Arbitrary container detection and non-player
-  placement remain limited; ray interception can also handle a hit resolved
-  from an air-use packet. Bucket hits require membership independently of
-  interaction flags; native fluid-inclusive ray targets and operator bypass
-  on the pre-use callback remain unavailable. See `claim_protection.rs`.
+  placement remain limited. Empty buckets resolve loaded source fluids
+  before the first outline hit. Bucket hits require membership independently
+  of interaction flags. Creative players with operator level two bypass
+  the pre-use checks, as on final player placement and breaking. See `claim_protection.rs`.
 - `ClaimEvents.java:119-356`: registered Overworld tick detects sieges every
   300 ticks and applies three health damage every 100 ticks. Counts include
   loaded hostile faction players and living units, with duplicate box hits
@@ -917,11 +920,12 @@ error outputs to prime rather than assuming absent gates are code failures.
   the source anti-steal threshold rule. On conquest the winning leader gains
   the territory and health resets; below threshold the siege aborts. Admin
   claims do not start sieges. Missing chunks do not load for scanning, so
-  entirely unloaded territories pause; the owner-online gate sees only
-  Overworld players. Main attacker and health survive normal world saves.
-  Defender ratios, notifications/overlays, external addon siege events,
-  native villager scoreboard takeover and hide/meet brain transitions
-  remain gaps.
+  entirely unloaded territories pause. The owner-online gate checks all
+  dimensions. The siege action bar shows attacker and defender counts and
+  their ratio. Detection assigns vanilla villagers and unowned nobles to
+  the territory's faction. The main attacker and health survive normal
+  saves. External addon siege events, map overlays and villager hide/meet
+  brain transitions remain open.
 - Regression tests cover claim geometry and costs, archive serialization and
   corrupt-data rejection, multi-stack currency debit and action permissions.
   CI must validate compilation and execution; the live restart and protection
@@ -946,3 +950,27 @@ Reassigning a member removes it from its previous army for that owner.
 Companion formation/listen behavior, unloaded resupply execution and
 captain-specific supply control remain incomplete. No runtime evidence is
 claimed here.
+
+
+## This branch's gameplay checks
+
+1. Use the unloaded-group scenario to split two saved members while both
+   chunks are unloaded. Queue a dismissal for the new group, restart, and
+   check that the original group still has one member and no reserve member
+   is owned.
+2. Open a worksite or unhired recruit with an empty hand. Check the price and
+   required nearby villager. Open a noble's offer dialog, select an in-stock
+   class and buy it with the indicated currency. With a second account,
+   request faction membership and approve it from the leader's faction screen.
+3. Equip, replace and remove all four armor pieces. With the companion
+   installed, check each slot through chunk reload and restart. Watch a
+   crossbowman load, aim, shoot and cancel as the target is lost. Check that the
+   held projectile graphic disappears and no extra ammunition is consumed.
+4. Mount a captain on a staffed Small Ships helm with cannon ammunition in
+   the hold. Assign an authored route around an island. Bring a hostile ship
+   into range. Check that the captain turns a broadside, that the hold loses
+   one round per charged cannon, and that no shot starts when the captain is
+   dismounted or the target becomes allied.
+5. Compare plain and enchanted weapon hits against ordinary and tagged
+   targets. Change the archer's equipment after launch and verify that the
+   impact still uses the original weapon.

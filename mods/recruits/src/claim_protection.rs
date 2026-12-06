@@ -163,16 +163,30 @@ fn use_ray(ctx: &PreUseRay<'_>) -> bool {
     if !crate::config::claims().enabled || ctx.world.dimension_id() != Some("minecraft:overworld") {
         return false;
     }
-    let Some((pos, _)) = ctx.block else {
+    if MOBS.get().and_then(|mobs| mobs.game_mode(ctx.player)) == Some(1)
+        && ctx
+            .player
+            .as_player()
+            .and_then(|player| player.permission_level())
+            .is_some_and(|level| level >= 2)
+    {
+        return false;
+    }
+    let hit = ctx.block.map(|(pos, _)| pos);
+    if let Some(id) = crate::model::item_id(ctx.stack_nbt)
+        && id.starts_with("minecraft:")
+        && (id == "minecraft:bucket" || id.ends_with("_bucket"))
+    {
+        let pick = if id == "minecraft:bucket" {
+            crate::units::pick_fluid_source(ctx.world, ctx.eye, ctx.end, hit)
+        } else {
+            hit
+        };
+        return pick.is_some_and(|pos| !permits(ctx.world, ctx.player, pos, Action::Bucket));
+    }
+    let Some(pos) = hit else {
         return false;
     };
-    // The source protects bucket use independently of interaction flags.
-    // Native empty-fluid ray targets unavailable here remain a host gap.
-    if crate::model::item_id(ctx.stack_nbt).is_some_and(|id| {
-        id.starts_with("minecraft:") && (id == "minecraft:bucket" || id.ends_with("_bucket"))
-    }) {
-        return !permits(ctx.world, ctx.player, pos, Action::Bucket);
-    }
     let (Some(content), Some(tags)) = (CONTENT.get(), TAGS.get()) else {
         return false;
     };
