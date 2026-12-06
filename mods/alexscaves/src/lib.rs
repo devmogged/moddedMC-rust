@@ -1,3 +1,4 @@
+mod abyssmarine;
 mod attached_plants;
 mod bone;
 mod candy_decor;
@@ -21,6 +22,7 @@ mod cave_tubes;
 mod cave_vines;
 mod cave_wood_controls;
 mod cave_wood_doors;
+mod dinosaur_chops;
 mod discovery;
 mod discs;
 mod face_decor;
@@ -93,6 +95,8 @@ impl Mod for AlexsCaves {
         primordial_flora::require(content)?;
         mob_catalog::require()?;
         vessels::require()?;
+        dinosaur_chops::require(content)?;
+        abyssmarine::require()?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
@@ -132,6 +136,8 @@ impl Mod for AlexsCaves {
         galena::register(content, physics, registry)?;
         ores::register(content, physics, light, registry)?;
         catalog::register(content, physics, light, items, registry)?;
+        abyssmarine::register(content, physics, registry)?;
+        dinosaur_chops::register(content, physics, registry)?;
         candy_decor::register(content, physics, registry)?;
         candy_shapes::register(content, physics, light, registry)?;
         cave_clusters::register(content, physics, registry)?;
@@ -237,6 +243,8 @@ fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
         .or_else(|| primordial_flora::select(&placement))
         .or_else(|| pewen_branch::select(&placement))
         .or_else(|| bone::select(&placement))
+        .or_else(|| abyssmarine::select(&placement))
+        .or_else(|| dinosaur_chops::select(&placement))
         .or_else(|| cave_devices::select(&placement))
         .or_else(|| cave_connections::select(&placement))
         .or_else(|| cave_hardware::select(&placement))
@@ -270,6 +278,7 @@ fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
 }
 
 fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
+    abyssmarine::update_shape(&update);
     heart::update_shape(&update);
     neodymium::update(&update)
         .or_else(|| candy_decor::update_shape(&update))

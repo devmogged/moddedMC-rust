@@ -31,7 +31,7 @@ const CINDER: Material = material(
     (5.0, 20.0),
     true,
 );
-const ABYSSMARINE: Material = material(
+pub(crate) const ABYSSMARINE: Material = material(
     "minecraft:cake",
     "minecraft:deepslate",
     "color_blue",

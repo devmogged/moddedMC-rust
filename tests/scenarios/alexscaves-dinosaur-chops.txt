@@ -1,0 +1,54 @@
+# Eat a raw chop in survival, cook the remaining block in place, then finish it after restart.
+mods target/mods/alexscaves.mmc
+start
+expect-all registered content block alexscaves:dinosaur_chop && registered content block alexscaves:cooked_dinosaur_chop
+cmd difficulty normal
+cmd gamerule natural_regeneration false
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1020 103 1020 1031 103 1031 minecraft:stone
+cmd fill 1020 104 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 104 1026 minecraft:stone
+botstart forager
+await 30 \[bot\] joined as forager
+bot physics manual
+cmd tp forager 1024.5 104 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival forager
+cmd item replace entity forager hotbar.0 with alexscaves:dinosaur_chop
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:dinosaur_chop[bites=0,facing=north,waterlogged=false]
+bot hotbar 1
+bot use 1024 105 1026 north
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:dinosaur_chop[bites=0]
+cmd effect give forager minecraft:hunger 30 255 true
+await-cmd 30 following entity data: 0$ && data get entity forager foodLevel
+cmd effect clear forager minecraft:hunger
+bot use 1024 105 1026 north
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:dinosaur_chop[bites=1]
+await-cmd 10 following entity data: 3$ && data get entity forager foodLevel
+cmd gamerule random_tick_speed 512
+cmd setblock 1024 104 1026 minecraft:campfire[lit=true]
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:cooked_dinosaur_chop[bites=1,facing=north,waterlogged=false]
+cmd gamerule random_tick_speed 3
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:cooked_dinosaur_chop[bites=1,facing=north]
+botstart forager
+await 30 \[bot\] joined as forager
+bot physics manual
+await-cmd 10 following entity data: 3$ && data get entity forager foodLevel
+bot hotbar 1
+bot use 1024 105 1026 north
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:cooked_dinosaur_chop[bites=2]
+await-cmd 10 following entity data: 10$ && data get entity forager foodLevel
+bot use 1024 105 1026 north
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:cooked_dinosaur_chop[bites=3]
+bot use 1024 105 1026 north
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:thin_bone[axis=z,offset=1,waterlogged=false]
+await-cmd 10 following entity data: 20$ && data get entity forager foodLevel
+reject (?i)panicked|failed to load loot table|failed to register|\[bot\] error
+bot quit
+stop

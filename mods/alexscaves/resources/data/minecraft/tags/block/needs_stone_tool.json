@@ -40,6 +40,9 @@
     "alexscaves:rusty_rebar",
     "alexscaves:rusty_scaffolding",
     "alexscaves:abyssal_altar",
-    "alexscaves:copper_valve"
+    "alexscaves:copper_valve",
+    "alexscaves:abyssmarine_bricks",
+    "alexscaves:abyssmarine_pillar",
+    "alexscaves:abyssmarine_tiles"
   ]
 }
