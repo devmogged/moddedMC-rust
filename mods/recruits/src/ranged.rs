@@ -526,6 +526,10 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         .as_deref(),
                     Some("minecraft:water" | "minecraft:flowing_water")
                 );
+                if in_water && shot.burning {
+                    shot.burning = false;
+                    let _ = mobs.set_on_fire(arrow, 0);
+                }
                 shot.velocity = movement_velocity(shot.velocity, in_water);
                 if shot.age >= MAX_AGE || !segment_loaded(world, pos, shot.velocity) {
                     let _ = arrow.discard();

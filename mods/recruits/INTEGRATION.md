@@ -754,12 +754,10 @@ The focused bed and arrow scenarios passed on the server built from
   emerald deduction and armor 6 before `save-all flush`. It immediately
   crashed on the success message; after restart the player's payment was
   saved but `/recruits status` returned zero and no recruit was found.
-  `pumpkin-core/src/command/commands/saveall.rs` registers ordinary and
-  flush forms with the same executor, while `world/mod.rs::save` snapshots
-  entity chunks and signals the asynchronous scheduler. The success reply
-  does not prove the entity region write was flushed to disk. Fix and verify
-  that generic durability barrier before declaring crash recovery complete;
-  do not add a delay before the crash in the scenario.
+  The current engine dispatches `save-all flush` to
+  `save_all_with_flush(true)` and waits for its result before reporting
+  success. The original immediate-crash scenario is still needed on this
+  branch's build to confirm the recruit and payment both survive.
 
 ### Shield and typed ammunition parity
 
@@ -842,8 +840,9 @@ The focused bed and arrow scenarios passed on the server built from
   A Flame shot ignites its carrier for 2,000 ticks and surviving hostile
   victims for 100 ticks after accepted damage, using existing host ignition.
   Crossbows and the unenchanted reserve have no ammunition Flame. The
-  controlled flight does not model extinguishing the arrow in water or
-  native pre-damage combustion and rollback.
+  controlled flight extinguishes the arrow and clears the victim ignition
+  when the existing fluid sample detects water. Rain extinguishing and
+  native pre-damage combustion with rollback remain open.
 - The host's appended typed arrow interface uses native duration, effect
   flags, source attribution, and instant effects. The sweeping recruit arrow
   retains its lease until the hit is decided or terrain recovery embeds it.
