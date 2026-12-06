@@ -22,6 +22,7 @@ mod network;
 mod player_storage;
 mod processing;
 mod regulator;
+mod release_catalog;
 mod request;
 mod security_card;
 mod security_manager;
@@ -205,6 +206,7 @@ struct Early {
     mixed_fluid: MixedFluidTransfer,
     items: Items,
     item_defaults: items::ItemDefaults,
+    block_item_defaults: items::BlockItemDefaults,
     managed: Managed,
     entities: Entities,
     mobs: Mobs,
@@ -361,7 +363,7 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_block_material()?;
         content.require_native_block_loot()?;
-        items::require_block_defaults()?;
+        let block_item_defaults = release_catalog::require(content)?;
         content.require_extension(WorldExtension::Destroy)?;
         content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
         content.require_extension(WorldExtension::Survival)?;
@@ -413,6 +415,7 @@ impl Mod for RefinedStorage {
             mixed_fluid: fluid_world::require_mixed_transfer()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
+            block_item_defaults,
             managed: inventory_menu::require_managed()?,
             entities,
             mobs,
@@ -423,7 +426,7 @@ impl Mod for RefinedStorage {
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         grid_preferences::register(reg)?;
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
-        blocks::register(early.content, reg)?;
+        blocks::register(early.content, early.block_item_defaults, reg)?;
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
         wireless_energy::publish(reg)?;

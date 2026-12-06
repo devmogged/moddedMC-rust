@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:autocrafter_managers",
+    "minecraft:magenta_dye"
+  ],
+  "result": {
+    "id": "refinedstorage:magenta_autocrafter_manager",
+    "count": 1
+  }
+}

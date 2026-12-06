@@ -20,7 +20,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 # BACKLOG name, Modrinth slug (None when not on Modrinth),
-# version from docs/BUJA.md (None: latest), mod id, crate in mods/ (None: no crate yet)
+# release number or Modrinth version ID from docs/BUJA.md (None: latest), mod id, crate
 PORTS = [
     ("Alex's Caves", "alexs-caves", "2.0.2", "alexscaves", "alexscaves"),
     ("Alex's Mobs", "alexs-mobs", "1.22.9", "alexsmobs", "alexs-mobs"),
@@ -47,7 +47,7 @@ PORTS = [
     ("Polymorph", "polymorph", "1.1.0+1.21.1", "polymorph", "polymorph"),
     ("Quark", "quark", "4.1-489", "quark", "quark"),
     ("Recruits", "villager-recruits", "1.15.2", "recruits", "recruits"),
-    ("Refined Storage", "refined-storage", "2.0.9", "refinedstorage", "refinedstorage"),
+    ("Refined Storage", "refined-storage", "kRu67Bk2", "refinedstorage", "refinedstorage"),
     ("Siege Weapons", "siegeweapons", "0.2.5", "siegeweapons", "siege-weapons"),
     ("Simple Storage Network", "simple-storage-network", "26.1.2-1.13.2", "storagenetwork", "storagenetwork"),
     ("Small Ships", "small-ships", "2.0.2-fabric-1.20.1", "smallships", "small-ships"),
@@ -81,7 +81,7 @@ def jar_for(slug, version):
             return output.read_bytes()
 
     versions = json.loads(get(f"https://api.modrinth.com/v2/project/{slug}/version"))
-    v = next((v for v in versions if v["version_number"] == version), versions[0])
+    v = next((v for v in versions if version in (v["id"], v["version_number"])), versions[0])
     f = next((f for f in v["files"] if f["primary"]), v["files"][0])
     path = JARS / f["filename"]
     if not path.exists():

@@ -347,9 +347,10 @@ pub fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
     let Some(api) = crate::RUNTIME.get().copied() else {
         return false;
     };
-    let Some(node) = blocks::node(api.content, ctx.state) else {
+    let node = blocks::node(api.content, ctx.state);
+    if node.is_none() && !crate::release_catalog::contains_state(api.content, ctx.state) {
         return false;
-    };
+    }
     let Some(actor) = security_card::actor(ctx.player) else {
         return false;
     };
@@ -363,7 +364,9 @@ pub fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
             let mut state = [moddedmc_api::content::UNLOADED_STATE];
             ctx.world.read(&[ctx.position], &mut state)
                 && state[0] == ctx.state
-                && provider_can_build(api, ctx.world, ctx.position, node.role, &actor.uuid)
+                && node.is_none_or(|node| {
+                    provider_can_build(api, ctx.world, ctx.position, node.role, &actor.uuid)
+                })
         }
         PlayerBlockAction::Place => {
             for face in 0..6 {
