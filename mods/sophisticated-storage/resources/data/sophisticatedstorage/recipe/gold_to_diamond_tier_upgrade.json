@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "DDD",
+    "DLD",
+    "DDD"
+  ],
+  "key": {
+    "D": "#c:gems/diamond",
+    "L": "minecraft:lever"
+  },
+  "result": {
+    "id": "sophisticatedstorage:gold_to_diamond_tier_upgrade"
+  }
+}

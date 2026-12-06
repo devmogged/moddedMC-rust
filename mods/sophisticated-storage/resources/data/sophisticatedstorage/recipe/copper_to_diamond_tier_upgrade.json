@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "DDD",
+    "DTD",
+    "DDD"
+  ],
+  "key": {
+    "D": "#c:gems/diamond",
+    "T": "sophisticatedstorage:copper_to_gold_tier_upgrade"
+  },
+  "result": {
+    "id": "sophisticatedstorage:copper_to_diamond_tier_upgrade"
+  }
+}
