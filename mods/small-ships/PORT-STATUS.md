@@ -272,8 +272,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   lease expires after dismount or disabling slowdown. Real-client speed
   measurements remain pending. The helm's action bar shows wind strength,
   its compass source and its relation to the bow. Cannon aim takes priority.
-  The reference uses directional wind particles and a wind-driven staff banner;
-  those client visuals are still pending.
+  Onboard companion clients receive directional wind streaks at the released
+  strength-dependent rate, speed, and spawn radius. Staff banner displays turn
+  with world wind. The pack uses an independently made streak sprite. Exact
+  segmented cloth motion and licensed hull and sail visuals still need checks.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.

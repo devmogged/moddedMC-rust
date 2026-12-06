@@ -80,7 +80,8 @@ final class CustomParticles {
     }
 
     private record Profile(Identifier id, List<TextureAtlasSprite> frames, int lifetime, float startSize, float endSize,
-                           boolean flat, float fadeIn, float fadeOut, int radialQuads, RisingSmoke smoke) {}
+                           boolean flat, float fadeIn, float fadeOut, int radialQuads, RisingSmoke smoke,
+                           boolean alignMotion) {}
 
     record RisingSmoke(int lifetimeVariation, float fadeStart, float fadeEnd, float alpha, float growth,
                        float rollSpeed, float friction, double acceleration, double riseLimit,
@@ -130,6 +131,7 @@ final class CustomParticles {
         float startSize = entry.get("start_size").getAsFloat(), endSize = entry.get("end_size").getAsFloat();
         float fadeIn = entry.get("fade_in_ticks").getAsFloat(), fadeOut = entry.get("fade_out_fraction").getAsFloat();
         boolean flat = entry.get("flat").getAsBoolean();
+        boolean alignMotion = flat && entry.has("align_motion") && entry.get("align_motion").getAsBoolean();
         int radialQuads = entry.has("radial_quads") ? entry.get("radial_quads").getAsInt() : 0;
         RisingSmoke smoke = null;
         if (entry.has("rising_smoke")) {
@@ -158,7 +160,8 @@ final class CustomParticles {
             if (sprite == atlas.missingSprite()) return null;
             sprites.add(sprite);
         }
-        var profile = new Profile(id, List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn, fadeOut, radialQuads, smoke);
+        var profile = new Profile(id, List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn, fadeOut,
+                radialQuads, smoke, alignMotion);
         PROFILES.put(id, profile);
         return profile;
     }
@@ -181,7 +184,8 @@ final class CustomParticles {
                     : profile.lifetime + random.nextInt(profile.smoke.lifetimeVariation);
             lifetime = profile.smoke == null ? baseLifetime : profile.smoke.totalLifetime(baseLifetime);
             hasPhysics = false;
-            angle = random.nextFloat() * (float) (Math.PI * 2);
+            angle = profile.alignMotion ? (float) Math.atan2(-velocity.z, velocity.x)
+                    : random.nextFloat() * (float) (Math.PI * 2);
             if (profile.radialQuads > 0) {
                 radialRotation = new Quaternionf().rotationY((float) (Math.atan2(velocity.x, velocity.z) - Math.PI))
                         .rotateX((float) (Math.atan2(velocity.y, Math.hypot(velocity.x, velocity.z)) - Math.PI / 2));

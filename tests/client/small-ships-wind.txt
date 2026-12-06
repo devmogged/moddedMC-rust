@@ -1,0 +1,24 @@
+# Run with Small Ships as the subject mod.
+seed 198
+area -8 148 -8 8 165 14
+properties gamemode=creative
+gamerules deterministic
+start
+cmd fill -8 149 -8 8 149 14 minecraft:stone
+cmd fill -8 150 -8 8 154 14 minecraft:air
+client join
+client wait_resource_pack
+cmd smallships wind setStrength 1
+expect Wind strength set to 1.00
+cmd item replace entity TestClient hotbar.0 with smallships:oak_cog
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":28.37}
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=150,z=3.5,distance=..1,limit=1]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[0.5,150.6,3.5]}
+client-step 12 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:interaction]
+expect ^Test passed
+client-step 20 assert_particle {"id":"smallships:wind_line","timeout_ms":12000}
+stop

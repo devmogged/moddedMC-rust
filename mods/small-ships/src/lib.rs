@@ -1025,7 +1025,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 config.wind_enable && ship.wreck.afloat() && tick % 30 == 0 && driver.is_some()
             });
             let sailing = !leashed && !locked && wet;
-            let wind = if sailing || wind_update.is_some() {
+            let wind = if sailing || !passengers.is_empty() || wind_update.is_some() {
                 wind::current(event.world)
             } else {
                 wind::Wind::CALM
@@ -1196,6 +1196,18 @@ fn actor_event(event: Event<'_>) -> bool {
             }
             if old_yaw != ship.yaw {
                 damage::publish_regions(api, actor.entity, &ship);
+            }
+            if wind.strength >= 0.15 && ship.wreck.afloat() {
+                for passenger in passengers {
+                    api.entities.with_entity(event.world, passenger, |rider| {
+                        if rider.vehicle() == Some(id)
+                            && rider.as_player().is_some()
+                            && let Some(view) = rider.view()
+                        {
+                            wind.show(api.effects, rider, view.position);
+                        }
+                    });
+                }
             }
             if let Some((tick, driver)) = wind_update.zip(driver) {
                 api.entities.with_entity(event.world, driver, |rider| {

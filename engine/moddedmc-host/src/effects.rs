@@ -1110,6 +1110,39 @@ unsafe extern "C" fn custom_particles(
     true
 }
 
+unsafe extern "C" fn private_custom_particle(
+    raw: abi::EntityRef,
+    particle: Str,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+) -> bool {
+    // SAFETY: the entity and particle ID are borrowed for the call.
+    let (Some(player), name) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { particle.str() },
+    ) else {
+        return false;
+    };
+    let (Some(at), Some(velocity)) = (finite(position), particle_spread(velocity)) else {
+        return false;
+    };
+    if !crate::content_pack::valid_model(name)
+        || !name.contains(':')
+        || name.len() > 256
+        || (player.position() - at).length_squared() > 128. * 128.
+    {
+        return false;
+    }
+    let Ok(bytes) = serde_json::to_vec(&serde_json::json!({
+        "particle": name, "position": position.0,
+        "spread": [velocity.x, velocity.y, velocity.z], "speed": 1.0, "count": 0
+    })) else {
+        return false;
+    };
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:custom_particles", &bytes));
+    true
+}
+
 unsafe extern "C" fn active_effects(raw: abi::EntityRef, out: abi::Sink) -> bool {
     use pumpkin_data::effect::MobEffectCategory;
     // SAFETY: entity and sink are borrowed for this call.
@@ -2025,6 +2058,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     block_explosion,
     boat_acceleration,
     mounted_view,
+    private_custom_particle,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

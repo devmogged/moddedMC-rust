@@ -3792,6 +3792,8 @@ pub struct EffectsV1 {
     pub boat_acceleration: unsafe extern "C" fn(EntityRef, f32) -> bool,
     /// Publish a short camera pose for the player while the named action is held.
     pub mounted_view: unsafe extern "C" fn(EntityRef, Str, *const MountedView) -> bool,
+    /// Send one directional pack particle to this player only.
+    pub private_custom_particle: unsafe extern "C" fn(EntityRef, Str, Vec3, Vec3) -> bool,
 }
 
 #[repr(C)]
@@ -3943,7 +3945,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, mounted_view),
         projectile_prefix + 16 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 17 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, private_custom_particle),
+        projectile_prefix + 17 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 18 * pointer);
     assert_eq!(size_of::<MountedView>(), 24);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);

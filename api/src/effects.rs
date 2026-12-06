@@ -507,6 +507,31 @@ impl Effects {
         }
     }
 
+    /// Send one directional pack particle to the player's companion.
+    pub fn private_custom_particle(
+        self,
+        player: Entity<'_>,
+        particle: &str,
+        position: [f64; 3],
+        velocity: [f64; 3],
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, private_custom_particle))
+        else {
+            return false;
+        };
+        // SAFETY: the advertised table includes this field and the arguments are borrowed.
+        unsafe {
+            ((&raw const (*api).private_custom_particle).read())(
+                player.raw(),
+                crate::s(particle),
+                abi::Vec3(position),
+                abi::Vec3(velocity),
+            )
+        }
+    }
+
     pub fn require_custom_particles(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, custom_particles))
