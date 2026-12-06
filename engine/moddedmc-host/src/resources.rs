@@ -334,7 +334,16 @@ pub static RESOURCES: abi::ResourcesV1 = abi::ResourcesV1 {
     read_stack,
     disable_pack_item,
     disable_pack_resource,
+    packaged_mod_present,
 };
+
+unsafe extern "C" fn packaged_mod_present(id: Str) -> bool {
+    // SAFETY: the SDK borrows the mod ID for this synchronous query.
+    let id = unsafe { id.str() };
+    crate::native::PACKAGED_MODS
+        .get()
+        .is_some_and(|mods| mods.contains(id))
+}
 
 unsafe extern "C" fn disable_structure_set(reg: abi::Reg, id: Str) -> i32 {
     // SAFETY: the caller borrows the identifier for this registration call.
