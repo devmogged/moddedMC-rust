@@ -39,8 +39,11 @@ cmd setblock 4 149 0 sophisticatedstorage:barrel[facing=north]
 cmd data merge block 4 149 0 {Items:[{Slot:0b,id:"minecraft:emerald",count:2}]}
 cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:storage_link
 client camera {"pos":[2.5,149,-0.2],"yaw":-65,"pitch":16}
+client-step 5 sneak {"phase":"hold","ticks":3}
 client look_at {"pos":[4.01,149.57,0.55]}
+client assert_result {"pointer":"/target/face","equals":"west"}
 client-step 16 use {"ticks":1}
+client-step 3 sneak {"phase":"release","ticks":1}
 cmd execute if block 3 149 0 sophisticatedstorage:storage_link[facing=west,opaque=true]
 expect Test passed
 client assert_model {"pos":[3,149,0],"expected":"sophisticatedstorage:block/storage_link"}
@@ -48,8 +51,9 @@ cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:storage_to
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
 client look_at {"pos":[0.5,149.5,0.05]}
 client-step 12 use {"ticks":1}
-client camera {"pos":[1.5,149,0.5],"yaw":-90,"pitch":21}
+client camera {"pos":[2.6,149,0.5],"yaw":-90,"pitch":21}
 client look_at {"pos":[3.90,149.50,0.50]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
 client-step 12 use {"ticks":1}
 cmd execute if data block 3 149 0 {controllerPos:[I;0,149,0]}
 expect Test passed
