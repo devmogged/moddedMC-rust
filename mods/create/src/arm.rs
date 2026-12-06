@@ -201,8 +201,9 @@ impl PointType {
     fn can_take_at(&self, world: World<'_>, pos: Pos) -> bool {
         match self {
             Self::Addon(name) => {
-                crate::addon_arm_io::name(crate::belt_tunnel::read(world, pos))
-                    == Some(name.as_str())
+                let state = crate::belt_tunnel::read(world, pos);
+                crate::addon_arm_io::name(state) == Some(name.as_str())
+                    || crate::addon_arm::can_take(state, name)
             }
             _ => self.can_take(),
         }
@@ -725,7 +726,12 @@ fn extract(
     expected: Option<&Value>,
 ) -> Option<Value> {
     if let PointType::Addon(name) = kind {
-        return crate::addon_arm_io::extract(world, pos, name, amount, simulate, expected);
+        let state = crate::belt_tunnel::read(world, pos);
+        return if crate::addon_arm_io::name(state) == Some(name.as_str()) {
+            crate::addon_arm_io::extract(world, pos, name, amount, simulate, expected)
+        } else {
+            crate::addon_arm::extract(world, pos, name, amount, simulate, expected)
+        };
     }
     crate::funnel::extract_at(
         world,
