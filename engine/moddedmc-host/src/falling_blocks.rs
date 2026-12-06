@@ -7,7 +7,6 @@ use std::{
 
 use moddedmc_api::abi::{self, Pos, Str};
 use pumpkin_core::{
-    block::blocks::falling::FallingBlock,
     entity::{
         EntityBase,
         falling::{ContentLanding, FallingEntity},
@@ -35,10 +34,7 @@ use crate::{
 };
 
 pub fn takeoff(world: &Arc<World>, position: BlockPos, block: &Block) {
-    let Some(below) = world.get_block_state_id_if_loaded(&position.down()) else {
-        return;
-    };
-    if !FallingBlock::can_fall_through(below.to_state(), below.to_block()) {
+    if !FallingEntity::content_fall_is_unsupported(world, position) {
         return;
     }
     let Some((state, incarnation, data)) = world.content_entity_snapshot(&position) else {

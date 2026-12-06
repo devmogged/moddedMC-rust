@@ -749,7 +749,6 @@ mod tests {
         let spent = archive
             .open(CHEST, [1; 16], 1, || Some(vec![None]))
             .unwrap();
-        assert!(archive.mark_visual(CHEST, [1; 16], true));
         let stack = fastnbt::to_bytes(&HashMap::from([
             ("id", fastnbt::Value::String("minecraft:emerald".into())),
             ("count", fastnbt::Value::Int(1)),
@@ -759,6 +758,7 @@ mod tests {
             .open(CHEST, [2; 16], 1, || Some(vec![Some(stack.clone())]))
             .unwrap();
         archive.get_mut(unspent, [2; 16]).unwrap().site = Some(from.clone());
+        assert!(archive.mark_visual(CHEST, [2; 16], false));
 
         assert_eq!(archive.move_site(CHEST, &from, &to), Some(true));
         let saved = fastnbt::to_bytes(&archive).unwrap();
@@ -773,6 +773,7 @@ mod tests {
         assert_eq!(spent.slots(), [None]);
         assert_eq!(spent.site.as_ref(), Some(&to));
         let unspent = reloaded.get(unspent, [2; 16]).unwrap();
+        assert!(!unspent.visual_opened);
         assert_eq!(unspent.slots(), [Some(stack)]);
         assert_eq!(unspent.site.as_ref(), Some(&to));
     }
