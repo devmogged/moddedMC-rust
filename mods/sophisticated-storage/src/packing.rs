@@ -123,6 +123,9 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     for id in crate::tanks::ids().filter(|id| !id.ends_with(":tank")) {
         recipes.push(id);
     }
+    for id in crate::release_catalog::upgrade_recipes() {
+        recipes.push(id);
+    }
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .finish_packaged_recipes(reg, &recipes, finish_conversion)
@@ -271,6 +274,9 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
 fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
     if recipe.recipe == crate::filters::ADVANCED_FILTER {
         return crate::filters::advanced_recipe(recipe);
+    }
+    if let Some(upgrade) = crate::release_catalog::finish_upgrade(recipe) {
+        return Some(upgrade);
     }
     if recipe.recipe.starts_with(crate::wood::FLAT_RECIPE_PREFIX) {
         return crate::wood::toggle_flat_top(recipe);

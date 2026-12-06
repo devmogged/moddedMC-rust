@@ -179,10 +179,34 @@ pub(crate) const STORAGE: &[Storage] = &[
         132,
         Family::Shulker,
     ),
-    limited!("", "", 1, "I", 32, 1),
-    limited!("", "", 2, "II", 16, 1),
-    limited!("", "", 3, "III", 10, 1),
-    limited!("", "", 4, "IV", 8, 1),
+    Storage::limited(
+        "sophisticatedstorage:limited_barrel_1",
+        "Limited Barrel I",
+        1,
+        32,
+        1,
+    ),
+    Storage::limited(
+        "sophisticatedstorage:limited_barrel_2",
+        "Limited Barrel II",
+        2,
+        16,
+        1,
+    ),
+    Storage::limited(
+        "sophisticatedstorage:limited_barrel_3",
+        "Limited Barrel III",
+        3,
+        10,
+        1,
+    ),
+    Storage::limited(
+        "sophisticatedstorage:limited_barrel_4",
+        "Limited Barrel IV",
+        4,
+        8,
+        1,
+    ),
     limited!("copper_", "Copper ", 1, "I", 53, 1),
     limited!("copper_", "Copper ", 2, "II", 27, 1),
     limited!("copper_", "Copper ", 3, "III", 17, 1),
@@ -475,7 +499,9 @@ pub(crate) fn horizontal_facing(yaw: f32) -> usize {
 
 pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
     let Some(storage) = storage(p.state) else {
-        return crate::tanks::placement(&p).or_else(|| crate::links::placement(p));
+        return crate::tanks::placement(&p)
+            .or_else(|| crate::release_catalog::placement(&p))
+            .or_else(|| crate::links::placement(p));
     };
     if !p.pitch.is_finite() || !p.yaw.is_finite() {
         return None;
