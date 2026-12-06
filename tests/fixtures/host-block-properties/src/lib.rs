@@ -31,7 +31,9 @@ fn state<'a>(properties: &'a str, physical: &'a str) -> State<'a> {
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        content::require()?.require_extension(WorldExtension::SkyLight)?;
+        let content = content::require()?;
+        content.require_extension(WorldExtension::SkyLight)?;
+        content.require_block_entityless()?;
         block_light::require()?;
         block_fire::require()?;
         items::require_block_defaults()?;
@@ -69,6 +71,7 @@ impl Mod for Fixture {
                 None,
             )?;
         }
+        content.set_block_entityless(reg, FIREPROOF)?;
         light.set_emission(reg, "abi_properties:lamp[lit=false]", 0)?;
         light.set_emission(reg, "abi_properties:lamp[lit=true]", 14)?;
         assert_eq!(

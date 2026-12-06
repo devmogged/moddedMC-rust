@@ -805,7 +805,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_model_position_noise_tint), 152);
         assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
         assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
-        assert_eq!(size_of::<ContentV1>(), 176);
+        assert_eq!(offset_of!(ContentV1, set_block_entityless), 176);
+        assert_eq!(size_of::<ContentV1>(), 184);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1633,6 +1634,8 @@ pub struct ContentV1 {
     pub on_tick_with_external_nbt: unsafe extern "C" fn(reg: Reg, callback: ContentTick) -> i32,
     /// Override the clone stack of a block owned by this mod.
     pub on_clone_item: unsafe extern "C" fn(reg: Reg, callback: ContentCloneItem) -> i32,
+    /// Suppress the implicit block entity for a staged block.
+    pub set_block_entityless: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
