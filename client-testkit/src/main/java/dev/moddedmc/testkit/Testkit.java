@@ -191,7 +191,7 @@ public final class Testkit implements FabricClientGameTest {
                 throw blocked("UNSUPPORTED", "Pinned pack-manager observation unavailable");
             }
             if (result.get("satisfied").getAsBoolean()) { result.remove("satisfied"); return result; }
-            if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Required resource pack not active after reload");
+            if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Resource pack or loading overlay still pending");
             tick();
         }
     }
