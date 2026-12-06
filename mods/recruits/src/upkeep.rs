@@ -597,10 +597,11 @@ enum Supply {
     Food(u32),
 }
 
-fn credit(state: &mut Recruit, stack: &[u8], count: u32, supply: Supply) -> u32 {
+fn credit(state: &mut Recruit, stack: &[u8], info: stacks::StackInfo, supply: Supply) -> u32 {
     let Some(id) = item_id(stack) else {
         return 0;
     };
+    let count = info.count;
     match supply {
         Supply::Wages(remaining) if id == units::hire_currency() && plain(stack) => {
             state.prepay(remaining.min(count))
@@ -618,6 +619,9 @@ fn credit(state: &mut Recruit, stack: &[u8], count: u32, supply: Supply) -> u32 
             state.add_arrows(count)
         }
         Supply::Equipment => {
+            if let Some(amount) = stock_specialty_supply(state, stack, &id, info) {
+                return amount;
+            }
             let Some(item) = units::single_item_stack(stack, count) else {
                 return 0;
             };
@@ -633,6 +637,59 @@ fn credit(state: &mut Recruit, stack: &[u8], count: u32, supply: Supply) -> u32 
         }
         _ => 0,
     }
+}
+
+// AbstractRecruitEntity.upkeepReequip and AbstractInventoryEntity.canTake*:
+// admit the next exact stack if the inventory is below the class threshold.
+fn stock_specialty_supply(
+    state: &mut Recruit,
+    stack: &[u8],
+    id: &str,
+    info: stacks::StackInfo,
+) -> Option<u32> {
+    let stacks = stacks::require().ok()?;
+    let category = |stack: &[u8], id: &str| {
+        if state.class == crate::model::Class::Captain {
+            match id {
+                "smallships:cannon_ball" => return Some((0, 50)),
+                "minecraft:iron_nugget" => return Some((1, 64)),
+                _ if stacks.in_tag(stack, "minecraft:planks") == Some(true) => {
+                    return Some((2, 64));
+                }
+                _ => {}
+            }
+        }
+        if config::require_arrows()
+            && state.is_ranged_weapon()
+            && matches!(
+                id,
+                "minecraft:arrow" | "minecraft:tipped_arrow" | "minecraft:spectral_arrow"
+            )
+        {
+            Some((3, 32))
+        } else {
+            None
+        }
+    };
+    let (kind, threshold) = category(stack, id)?;
+    let held: u32 = state
+        .spare_equipment
+        .iter()
+        .chain(state.equipment.iter().flatten())
+        .filter_map(|stack| {
+            let id = item_id(stack)?;
+            (category(stack, &id)?.0 == kind)
+                .then(|| crate::model::stack_count(stack))
+                .flatten()
+        })
+        .sum();
+    let held = if kind == 3 {
+        held + u32::from(state.arrows)
+    } else {
+        held
+    };
+    let accepted = held < threshold && state.stock_remainder(stack.to_vec(), info.max_count);
+    Some(if accepted { info.count } else { 0 })
 }
 
 enum Source<'a> {
@@ -693,7 +750,7 @@ fn debit(
     let Some(mut next) = Recruit::decode(&before) else {
         return 0;
     };
-    let amount = credit(&mut next, stack, info.count, supply);
+    let amount = credit(&mut next, stack, info, supply);
     if amount == 0 || !source.extract(mob, slot, stack, amount, &before, &next.encode()) {
         return 0;
     }

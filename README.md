@@ -42,7 +42,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5 | `compare_placement` |
 | [moddedmc:arrow_ammo](docs/MOD-ABI.md#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | [moddedmc:arrow_recovery](docs/MOD-ABI.md#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
-| `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
+| `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
 | [moddedmc:attribute_modifiers](docs/MOD-ABI.md#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
 | [moddedmc:block_entity_presentation](docs/MOD-ABI.md#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |

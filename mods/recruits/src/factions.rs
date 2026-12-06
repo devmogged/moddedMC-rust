@@ -1541,12 +1541,13 @@ fn show_editor(player: &Player<'_>, path: &str, feedback: &str) {
         let uuid = crate::MOBS.get()?.uuid(sender)?;
         let factions = load(world)?;
         let settings = crate::config::faction_rules();
-        let mut rows = vec![("All factions".into(), format!("{MENU}page/0"), false)];
+        let mut rows = vec![("All factions".into(), format!("{MENU}page/0"), false, None)];
         let title = if path == "new" && factions.team_of(uuid).is_none() {
             rows.push((
                 "Create faction (ID)".into(),
                 format!("{MENU}text/new/create"),
                 true,
+                None,
             ));
             "Create faction".to_owned()
         } else {
@@ -1568,6 +1569,7 @@ fn show_editor(player: &Player<'_>, path: &str, feedback: &str) {
                         label.into(),
                         format!("{MENU}text/{path}/{operation}"),
                         typed,
+                        None,
                     ));
                 }
             }

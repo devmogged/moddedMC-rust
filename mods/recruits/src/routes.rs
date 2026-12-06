@@ -24,6 +24,7 @@ const MAX_ROUTES: usize = 32;
 const MAX_ARMY_MEMBERS: usize = 512;
 const SHARE_POINTS: usize = 3;
 const MAP_ACTION: &str = "recruits:route_map/";
+const ROUTE_LIBRARY: &str = "recruits:route_library/";
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static EDIT: Mutex<()> = Mutex::new(());
@@ -965,6 +966,20 @@ impl Routes {
         Some(id)
     }
 
+    fn identify_routes(&mut self, owner: Id) -> Option<bool> {
+        let mut changed = false;
+        for route in self
+            .routes
+            .iter_mut()
+            .filter(|route| route.owner == owner && route.id == 0)
+        {
+            self.next = self.next.checked_add(1)?;
+            route.id = self.next;
+            changed = true;
+        }
+        Some(changed)
+    }
+
     fn transfer(&mut self, owner: [u8; 16], name: &str, recipient: [u8; 16]) -> bool {
         let Some(route) = self.get(owner, name).cloned() else {
             return false;
@@ -1142,6 +1157,7 @@ pub(crate) fn register(
         ("army-show", &["recruit"][..]),
         ("map", &["name"][..]),
         ("army-screen", &["recruit"][..]),
+        ("screen", &[][..]),
     ]
     .into_iter()
     .enumerate()
@@ -1186,7 +1202,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..=FIRST + 17).contains(&tag)
+    (FIRST..=FIRST + 18).contains(&tag)
 }
 
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
@@ -1239,6 +1255,15 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 return Some(Err("Saved routes are unreadable"));
             };
             let changed = match tag - FIRST {
+                18 => {
+                    if routes.identify_routes(owner)?
+                        && !saved.write(&world, *key, &serde_json::to_vec(&routes).ok()?)
+                    {
+                        return Some(Err("Could not save route identities"));
+                    }
+                    show_library(&player, &routes, owner, "", None);
+                    return Some(Ok(()));
+                }
                 0 => {
                     let names: Vec<_> = routes
                         .routes
@@ -1384,7 +1409,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     match result {
         Some(Ok(())) => {
             match tag - FIRST {
-                0 | 4 | 11 | 15..=17 => {}
+                0 | 4 | 11 | 15..=18 => {}
                 8 => command.reply("Patrol route assigned and started"),
                 9 => command.reply("Patrol route cleared"),
                 10 => command.reply("Route copied to recipient"),
@@ -1478,6 +1503,12 @@ fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, 
     let mut actions = serde_json::Map::new();
     let mut controls = Vec::new();
     let mut buttons = Vec::new();
+    let library = format!("{ROUTE_LIBRARY}list");
+    let delete = format!("{ROUTE_LIBRARY}confirm/{}/{revision}", route.id);
+    for (label, action) in [("All routes", library), ("Delete route…", delete)] {
+        actions.insert(action.clone(), false.into());
+        controls.push(serde_json::json!({ "label": label, "action": action }));
+    }
     for (label, operation, enabled) in [
         ("Add my position", "add", route.points.len() < MAX_POINTS),
         ("Remove last waypoint", "remove", !route.points.is_empty()),
@@ -1578,6 +1609,140 @@ fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, 
             route.points.len()
         ),
         buttons,
+    });
+}
+
+fn show_library(
+    player: &Player<'_>,
+    routes: &Routes,
+    owner: Id,
+    feedback: &str,
+    delete: Option<&Route>,
+) {
+    let refresh = format!("{ROUTE_LIBRARY}list");
+    let mut rows = Vec::new();
+    if let Some(route) = delete {
+        rows.push((
+            "Keep route".into(),
+            format!("{ROUTE_LIBRARY}view/{}", route.id),
+            false,
+            None,
+        ));
+        rows.push((
+            format!("Delete {}", route.name),
+            format!(
+                "{ROUTE_LIBRARY}delete/{}/{}",
+                route.id,
+                route_revision(route)
+            ),
+            false,
+            None,
+        ));
+    } else {
+        rows.push((
+            "Create route".into(),
+            format!("{ROUTE_LIBRARY}create"),
+            true,
+            None,
+        ));
+        for route in routes.routes.iter().filter(|route| route.owner == owner) {
+            rows.push((
+                format!("{} ({} waypoints)", route.name, route.points.len()),
+                format!("{ROUTE_LIBRARY}open/{}", route.id),
+                false,
+                None,
+            ));
+        }
+    }
+    crate::editor::show(player, "Patrol routes", feedback, &refresh, rows);
+}
+
+pub(crate) fn library_click(player: &Player<'_>, action: &str) {
+    let Some(action) = action.strip_prefix(ROUTE_LIBRARY) else {
+        return;
+    };
+    let (Some(mobs), Some(saved), Some(key)) = (MOBS.get(), SAVED.get(), KEY.get()) else {
+        return;
+    };
+    let _edit = EDIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _ = player.with_entity_context(|world, sender| {
+        let at = sender.view()?.position;
+        let owner = mobs.uuid(sender)?;
+        let mut routes = load(world)?;
+        let (op, argument) = action.split_once('/').unwrap_or((action, ""));
+        let find = |routes: &Routes, id: u64| {
+            routes
+                .routes
+                .iter()
+                .position(|route| route.owner == owner && route.id == id)
+        };
+        let write = |routes: &Routes| {
+            let bytes = serde_json::to_vec(routes).ok()?;
+            saved.write(&world, *key, &bytes).then_some(())
+        };
+        match op {
+            "list" => {
+                if routes.identify_routes(owner)? {
+                    write(&routes)?;
+                }
+                show_library(player, &routes, owner, "", None);
+            }
+            "create" => {
+                if routes.create(owner, argument) {
+                    write(&routes)?;
+                    show_map(
+                        player,
+                        world,
+                        at,
+                        routes.get(owner, argument)?,
+                        "Route created.",
+                    );
+                } else {
+                    show_library(
+                        player,
+                        &routes,
+                        owner,
+                        "Invalid or duplicate name, or route limit reached.",
+                        None,
+                    );
+                }
+            }
+            "open" | "view" => {
+                let id = argument.parse::<u64>().ok().filter(|id| *id != 0)?;
+                let route = &routes.routes[find(&routes, id)?];
+                show_map(player, world, at, route, "");
+            }
+            "confirm" | "delete" => {
+                let (id, revision) = argument.split_once('/')?;
+                let index = find(&routes, id.parse().ok()?)?;
+                let route = &routes.routes[index];
+                if route_revision(route) != revision.parse().ok()? {
+                    show_map(
+                        player,
+                        world,
+                        at,
+                        route,
+                        "Route changed. Review it before deleting.",
+                    );
+                } else if op == "confirm" {
+                    show_library(
+                        player,
+                        &routes,
+                        owner,
+                        "Delete this saved route?",
+                        Some(route),
+                    );
+                } else {
+                    routes.routes.remove(index);
+                    write(&routes)?;
+                    show_library(player, &routes, owner, "Route deleted.", None);
+                }
+            }
+            _ => return None,
+        }
+        Some(())
     });
 }
 

@@ -56,9 +56,16 @@ final class PackScreens {
                 context.client().execute(() -> {
                     if (!Companion.negotiated() || context.client().getConnection() == null) return;
                     if (replyTo != null) {
-                        if (context.client().gui.screen() instanceof StandalonePackScreen current
-                                && current.matches(id) && current.hasToken(replyTo)) current.update(token, state);
-                        else close(token);
+                        if (!(context.client().gui.screen() instanceof StandalonePackScreen current)
+                                || !current.hasToken(replyTo)) {
+                            close(token);
+                        } else if (current.matches(id)) {
+                            current.update(token, state);
+                        } else {
+                            var layout = StandaloneLayout.load(context.client(), id);
+                            if (layout == null || layout.rangeBoard()) close(token);
+                            else context.client().gui.setScreen(new StandalonePackScreen(id, layout, token, state));
+                        }
                     } else {
                         var layout = StandaloneLayout.load(context.client(), id);
                         if (layout == null) return;

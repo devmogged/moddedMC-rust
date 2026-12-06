@@ -76,6 +76,8 @@ struct Group {
     id: Id,
     name: String,
     aliases: Vec<Id>,
+    #[serde(default)]
+    icon: usize,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -448,6 +450,7 @@ impl Groups {
             id,
             name: name.to_owned(),
             aliases: Vec::new(),
+            icon: 0,
         };
         let selection = Selection::named(&group);
         self.groups.push(group);
@@ -1123,6 +1126,30 @@ fn edit_group(
 }
 
 const MENU: &str = "recruits:groups/";
+// RecruitsGroup.IMAGES order. The companion can render stock items without
+// distributing the upstream texture files.
+const ICONS: &[(&str, &str)] = &[
+    ("Sword", "minecraft:iron_sword"),
+    ("Shield", "minecraft:shield"),
+    ("Bow", "minecraft:bow"),
+    ("Crossbow", "minecraft:crossbow"),
+    ("Arrow", "minecraft:arrow"),
+    ("Horse", "minecraft:saddle"),
+    ("Mounted archer", "minecraft:golden_horse_armor"),
+    ("House", "minecraft:oak_door"),
+    ("Tower", "minecraft:stone_brick_wall"),
+    ("Fort", "minecraft:stone_bricks"),
+    ("Tent", "minecraft:white_wool"),
+    ("Ship", "minecraft:oak_boat"),
+    ("Cargo ship", "minecraft:oak_chest_boat"),
+    ("Catapult", "minecraft:dispenser"),
+    ("Axe", "minecraft:iron_axe"),
+    ("Hoe", "minecraft:iron_hoe"),
+    ("Pickaxe", "minecraft:iron_pickaxe"),
+    ("Heavy sword", "minecraft:diamond_sword"),
+    ("Spectral arrow", "minecraft:spectral_arrow"),
+    ("Tipped arrow", "minecraft:tipped_arrow"),
+];
 
 fn show_editor(
     player: &moddedmc_api::Player<'_>,
@@ -1142,21 +1169,33 @@ fn show_editor(
         title = group.name.clone();
         let id = crate::unit_counts::id(group.id);
         refresh = format!("{MENU}select/{id}");
-        rows.push(("All groups".to_owned(), format!("{MENU}list"), false));
+        rows.push(("All groups".to_owned(), format!("{MENU}list"), false, None));
+        rows.push((
+            "Change icon".into(),
+            format!("{MENU}icons/{id}"),
+            false,
+            ICONS.get(group.icon).map(|icon| icon.1),
+        ));
         for (label, op) in [
             ("Rename group", "rename"),
             ("Split into new group", "split"),
             ("Merge into named group", "merge"),
         ] {
-            rows.push((label.into(), format!("{MENU}{op}/{id}"), true));
+            rows.push((label.into(), format!("{MENU}{op}/{id}"), true, None));
         }
     } else {
-        rows.push(("Create named group".into(), format!("{MENU}create"), true));
+        rows.push((
+            "Create named group".into(),
+            format!("{MENU}create"),
+            true,
+            None,
+        ));
         for group in groups.groups.iter().filter(|group| group.owner == owner) {
             rows.push((
                 group.name.clone(),
                 format!("{MENU}select/{}", crate::unit_counts::id(group.id)),
                 false,
+                ICONS.get(group.icon).map(|icon| icon.1),
             ));
         }
     }
@@ -1185,6 +1224,46 @@ pub(crate) fn menu_click(player: &moddedmc_api::Player<'_>, action: &str) {
             .find(|group| group.owner == owner && Some(group.id) == id);
         let feedback = match op {
             "list" | "select" => "",
+            "icons" => {
+                let group = selected?;
+                let uuid = crate::unit_counts::id(group.id);
+                let refresh = format!("{MENU}select/{uuid}");
+                let rows = std::iter::once(("Back".into(), refresh.clone(), false, None)).chain(
+                    ICONS.iter().enumerate().map(|(index, (label, icon))| {
+                        (
+                            String::from(*label),
+                            format!("{MENU}icon/{uuid}/{index}"),
+                            false,
+                            Some(*icon),
+                        )
+                    }),
+                );
+                crate::editor::show(player, &format!("{} icon", group.name), "", &refresh, rows);
+                return Some(());
+            }
+            "icon" => {
+                let index = value
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|index| *index < ICONS.len())?;
+                let group = groups
+                    .groups
+                    .iter_mut()
+                    .find(|group| group.owner == owner && Some(group.id) == id)?;
+                group.icon = index;
+                if save(world, &groups) {
+                    "Group icon saved"
+                } else {
+                    show_editor(
+                        player,
+                        &load(world)?,
+                        owner,
+                        id,
+                        "Could not save group icon",
+                    );
+                    return Some(());
+                }
+            }
             "create" | "rename" | "split" | "merge" => {
                 let result = if op == "create" {
                     edit_group(world, sender, owner, &mut groups, 1, value, "")

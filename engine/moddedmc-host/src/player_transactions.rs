@@ -1659,6 +1659,25 @@ pub static ATOMIC_GIVE_V4: abi::AtomicGiveV4 = abi::AtomicGiveV4 {
     give_block_or_drop,
 };
 
+pub static ATOMIC_GIVE_V5: abi::AtomicGiveV5 = abi::AtomicGiveV5 {
+    base: abi::AtomicGiveV4 {
+        base: abi::AtomicGiveV3 {
+            base: abi::AtomicGiveV2 {
+                base: abi::AtomicGiveV1 {
+                    size: size_of::<abi::AtomicGiveV5>(),
+                    give: atomic_give,
+                },
+                give_archive: atomic_give_archive,
+                give_actor: atomic_give_actor,
+            },
+            give_archive_or_drop,
+            give_actor_or_drop,
+        },
+        give_block_or_drop,
+    },
+    give_mob_or_drop,
+};
+
 pub static ACTOR_TRANSACTIONS: abi::ActorTransactionV1 = abi::ActorTransactionV1 {
     size: size_of::<abi::ActorTransactionV1>(),
     compare: compare_actor,
@@ -3559,6 +3578,84 @@ unsafe fn durable_give_actor(
                 world,
                 actor,
                 PayloadKind::Actor,
+                Some(player),
+                &edits,
+                Some((before, after)),
+                Vec::new(),
+                Some(save),
+                None,
+                None,
+                publications,
+            )?;
+            Some(edits)
+        });
+    sync_give(player, result)
+}
+
+unsafe extern "C" fn give_mob_or_drop(
+    raw: WorldRef,
+    player: EntityRef,
+    source: Str,
+    mob: EntityRef,
+    uuid: *const [u8; 16],
+    state: *const abi::ActorPayloadEdit,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the handles and descriptors remain borrowed for the call.
+    let (Some(world), Some(player), Some(mob), Some(uuid), Some(state)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(player).and_then(EntityBase::get_player),
+            crate::content::entity(mob),
+            uuid.as_ref(),
+            state.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let actor = mob.get_entity();
+    let (Some(kind), Some(living), Some(before), Some(after), Some(stack), Some(server)) = (
+        crate::mobs::registered_kind(mob),
+        mob.get_living_entity(),
+        payload_tag(state.expected),
+        payload_tag(state.replacement),
+        parse_stack(source),
+        world.server.upgrade(),
+    ) else {
+        return false;
+    };
+    if actor.entity_uuid.as_bytes() != uuid
+        || before == after
+        || !std::ptr::eq(world, player.world().as_ref())
+        || player.get_entity().is_removed()
+        || crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: a non-null archive descriptor is borrowed for this call.
+    let archive = match unsafe { archive.as_ref() } {
+        Some(edit) => match crate::block_output::archive_edit(edit) {
+            Some(edit) => Some(edit),
+            None => return false,
+        },
+        None => None,
+    };
+    let guard = managed_mob::Admission::new(kind, living, actor.pos.load());
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let (edits, mut publications) = if stack.is_empty() {
+                (Vec::new(), Vec::new())
+            } else {
+                let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+                plan_give(world, player, &image, &stack, true)?
+            };
+            publications.extend(archive);
+            durable_actor_compare(
+                world,
+                actor,
+                PayloadKind::ManagedMob(guard),
                 Some(player),
                 &edits,
                 Some((before, after)),

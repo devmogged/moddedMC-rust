@@ -9,7 +9,7 @@
     "tabs": [],
     "lists": [
       {
-        "source": "rows", "x": 8, "y": 58, "width": 288, "count": 12, "spacing": 12,
+        "source": "rows", "x": 8, "y": 58, "width": 288, "count": 8, "spacing": 18,
         "field": "label", "actionField": "action", "inputActionField": "typed"
       }
     ],

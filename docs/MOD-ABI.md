@@ -133,7 +133,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5 | `compare_placement` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
-| `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
+| `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
 | [moddedmc:block_entity_presentation](#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
@@ -6809,6 +6809,14 @@ one required rider payload edit and up to 32 exact actor compound edits.
 Namespaced compound keys use the same rules as actor transactions. The actor
 must supply a payload edit or at least one compound edit. All participants
 use the same root checkpoint and callers own resource accounting.
+
+`moddedmc:atomic_give` v5 appends `give_mob_or_drop` after the full v4
+prefix. It accepts the exact registered mob UUID and state preimage, an
+optional complete stack and optional registered archive edit. The loaded mob
+state, inventory credit, owned overflow and archive share one durable
+decision. An empty stack supplies no inventory credit. Use this outside
+staged hand interactions and recheck the mod's authorization immediately
+before the call.
 
 Small Ships publishes `smallships:supply` v1 on hosts with that operation.
 It exposes the hull's damage, speed and cannonball storage status. An admitted

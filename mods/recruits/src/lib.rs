@@ -579,8 +579,10 @@ impl Mod for Recruits {
             factions::menu_click(&player, action);
         }
         routes::map_click(&player, action);
+        routes::library_click(&player, action);
         routes::army_click(&player, action);
         groups::menu_click(&player, action);
+        special::answer_click(&player, action);
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {

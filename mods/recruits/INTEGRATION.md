@@ -65,9 +65,12 @@ cost is 64 and its initial equipment follows the shieldman table.
   Mission subtype 2 adds persistent arrival/return phases and treaty payloads
   while decoding the older subtype 1. Owner sneak-click atomically swaps the
   held stack with the idle messenger main hand. Recipient interaction delivers
-  the item or retains it on host refusal; treaty acceptance validates both
-  original leaders and applies the faction treaty. The response screen and
-  its extended five-minute timer remain open. With chunk loading enabled,
+  the item or retains it on host refusal. Opening the response screen
+  extends the first 75-second wait to five minutes once. The phase and
+  countdown survive reload. Responses check the live recipient, messenger
+  identity, ownership epoch, distance and screen token. The host journals
+  the response, exact parcel credit or overflow, and treaty together.
+  With chunk loading enabled,
   messengers keep their current chunk active. The Java teleport selects a
   landing in the messenger's current world, and the port keeps that behavior.
 
@@ -898,7 +901,8 @@ The focused bed and arrow scenarios passed on the server built from
   prevents an old command from applying after transfer or rehire. Older
   worlds backfill membership when each recruit next loads. The companion
   editor at `/recruits groups screen` creates, renames, splits and merges
-  groups through the command's roster logic. Group icons remain open.
+  groups through the command's roster logic. Group icons persist with the
+  selected release icon index and use stock item icons in the companion.
   Regression coverage checks
   identity, ownership and redirect serialization.
 
@@ -984,7 +988,10 @@ fewer than 32 cannonballs can bypass the retry delay. Once back at the helm,
 each one-second pass prioritizes a 10–14 point repair for one iron nugget and
 one plank, then deposits exact cannonball stacks while the hold has space and
 fewer than 128 rounds. These edits and the recruit's reserve debit use one
-persisted root. Loaded crew receive remount orders after provisioning.
+persisted root. The captain stocks cannonballs, planks and nuggets from
+the selected upkeep inventory under the release's reserve thresholds.
+Ranged units can stock exact tipped and spectral stacks from that source.
+Loaded crew receive remount orders after provisioning.
 Unloaded resupply execution and live restart evidence remain open.
 
 
@@ -1016,7 +1023,9 @@ Unloaded resupply execution and live restart evidence remain open.
    impact still uses the original weapon.
 ### Patrol route map
 
-Run `/recruits route map <name>` for an owned route. The companion plots the
+Run `/recruits route screen` to create, open and delete saved routes. The
+delete screen confirms against the displayed revision. `/recruits route map <name>`
+opens an owned route directly. The companion plots the
 ordered X/Z path on a sampled height map of loaded terrain. Click the map to
 enter X/Z and append a waypoint at its loaded surface, or enter X/Y/Z and
 wait seconds directly. Numbered edits replace, reorder and remove waypoints or

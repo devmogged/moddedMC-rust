@@ -5871,6 +5871,21 @@ pub struct AtomicGiveV4 {
         unsafe extern "C" fn(WorldRef, EntityRef, Str, *const ContentEntityEdit) -> bool,
 }
 
+/// Durable output from an exact registered mob state, optionally with an archive update.
+#[repr(C)]
+pub struct AtomicGiveV5 {
+    pub base: AtomicGiveV4,
+    pub give_mob_or_drop: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Str,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 #[test]
 fn atomic_give_v4_layout() {
     assert_eq!(std::mem::offset_of!(AtomicGiveV4, base), 0);
