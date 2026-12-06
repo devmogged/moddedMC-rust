@@ -2,12 +2,20 @@
 use super::*;
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, block_output::ArchiveEdit, interaction::BlockAttackStart, mobs::ProjectileImpact,
+    Pos,
+    block_output::{ArchiveEdit, HeldEdit},
+    interaction::{BlockAttackStart, Stack},
+    mobs::ProjectileImpact,
 };
 
+#[derive(Clone, Copy)]
 pub(super) enum ClaimSource {
     Interaction,
-    Brush(u64),
+    Brush {
+        incarnation: u64,
+        face: u8,
+        finish: bool,
+    },
     Projectile(u64),
 }
 
@@ -15,7 +23,10 @@ impl ClaimSource {
     fn accepts(self, in_reach: bool, incarnation: u64) -> bool {
         match self {
             Self::Interaction => in_reach,
-            Self::Brush(expected) => in_reach && expected == incarnation,
+            Self::Brush {
+                incarnation: expected,
+                ..
+            } => in_reach && expected == incarnation,
             Self::Projectile(expected) => expected == incarnation,
         }
     }
@@ -32,6 +43,7 @@ pub(super) fn used(runtime: Runtime, ctx: &UseBlock<'_>) -> BlockUseResult {
         ctx.position,
         ctx.state,
         ClaimSource::Interaction,
+        None,
     )
     .is_some()
     {
@@ -53,6 +65,7 @@ pub(super) fn attacked(ctx: &BlockAttackStart<'_>) -> bool {
             ctx.position,
             ctx.state,
             ClaimSource::Interaction,
+            None,
         );
     }
     // The independent block permission callback controls actual destruction.
@@ -85,6 +98,7 @@ pub(super) fn projectile_hit(hit: ProjectileImpact<'_>) -> bool {
                     pos,
                     snapshot.state,
                     ClaimSource::Projectile(snapshot.incarnation),
+                    None,
                 );
             });
     }
@@ -98,6 +112,7 @@ pub(super) fn claim(
     pos: Pos,
     expected_state: u32,
     source: ClaimSource,
+    wear: Option<(&mut Stack<'_>, &[u8])>,
 ) -> Option<bool> {
     let player = entity.as_player()?;
     let config = POLICY.get()?;
@@ -148,15 +163,40 @@ pub(super) fn claim(
     }
     // PotLootrType.canRefresh/canDecay both return false.
     let first = !data.has_owner_claim(&chest.id, owner);
-    let table = chest.table.as_deref()?;
+    let table = chest.table.as_deref();
     let mut table_failure = None;
     let Some(id) = data.open_bounded(&chest.id, owner, 1, shards::MAX_ID, || {
-        roll_private_loot(runtime, world, &player, table, chest.seed, pos, 1)
-            .map_err(|failure| table_failure = Some(failure))
+        let Some(table) = table else {
+            return Some(vec![None]);
+        };
+        let slots = if kind.brushable() {
+            runtime
+                .api
+                .loot
+                .first_stack(
+                    world,
+                    &player,
+                    table,
+                    loot_seed(chest.seed, runtime.randomise_seed),
+                    pos,
+                )
+                .map(|first| vec![first])
+                .ok_or_else(|| {
+                    if runtime.api.loot.table_exists(world, table) == Some(false) {
+                        "could not resolve"
+                    } else {
+                        "could not resolve or generate"
+                    }
+                })
+        } else {
+            roll_private_loot(runtime, world, &player, table, chest.seed, pos, 1)
+        };
+        slots
+            .map_err(|failure| table_failure = Some((table, failure)))
             .ok()
     }) else {
         drop(guard);
-        if let Some(failure) = table_failure {
+        if let Some((table, failure)) = table_failure {
             report_loot_failure(&player, dimension, pos, table, failure);
         }
         return None;
@@ -166,20 +206,30 @@ pub(super) fn claim(
         return None;
     }
     record.site = Some(site.clone());
+    let brush_start = matches!(source, ClaimSource::Brush { finish: false, .. });
+    let pending = !record.visual_opened;
     let slots = record.slots();
     let [loot] = slots.as_slice() else {
         return None;
     };
-    if !first && loot.is_none() {
-        return Some(false);
+    if !first && (brush_start || loot.is_none()) {
+        return Some(loot.is_some());
     }
     let mut drops = if kind.pot() {
         decorations(&snapshot.nbt)?
     } else {
         Vec::new()
     };
-    if let Some(loot) = loot {
-        drops.push(loot.clone());
+    if let Some(loot) = loot
+        && !brush_start
+    {
+        let drop = if kind.brushable() {
+            use rand::Rng;
+            brush_drop(loot, rand::rng().random_range(10..=30))?
+        } else {
+            loot.clone()
+        };
+        drops.push(drop);
     }
     if !drops.iter().all(|bytes| {
         runtime
@@ -190,15 +240,16 @@ pub(super) fn claim(
     }) {
         return None;
     }
-    record.replace_if_matches(std::iter::once(loot.as_deref()), std::iter::once(None))?;
-    data.mark_visual(&chest.id, owner, true);
+    let has_loot = loot.is_some();
+    let completed = !brush_start && (!kind.brushable() || has_loot);
+    let credit = completed && (first || (kind.brushable() && pending));
+    if !brush_start {
+        record.replace_if_matches(std::iter::once(loot.as_deref()), std::iter::once(None))?;
+    }
+    data.mark_visual(&chest.id, owner, completed);
     let replacement = shard.encode()?;
     let refs = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
-    let origin = [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 1.625,
-        f64::from(pos.z) + 0.5,
-    ];
+    let origin = drop_origin(pos, source);
     // A newly initialized shard may exist only in the save cache. Commit its
     // unchanged preimage before the guarded archive/output decision.
     if runtime
@@ -212,24 +263,72 @@ pub(super) fn claim(
     // This host operation only checkpoints the unchanged source and saved
     // archive; it invokes no gameplay callbacks. Keep the archive lock until
     // the CAS finishes so another local writer cannot overwrite the decision.
-    if !runtime.api.archive_drops.spawn(
-        world,
-        origin,
-        &refs,
-        ArchiveEdit {
-            key: runtime.keys[index],
-            expected: Some(&before),
-            replacement: &replacement,
-        },
-        Some((pos, &snapshot)),
-    ) {
+    let archive = ArchiveEdit {
+        key: runtime.keys[index],
+        expected: Some(&before),
+        replacement: &replacement,
+    };
+    let committed = if let Some((stack, expected)) = wear.filter(|_| credit) {
+        let worn = runtime.api.stacks.damage(expected, 1)?;
+        runtime.api.held_archive_drops.spawn(
+            world,
+            origin,
+            &refs,
+            archive,
+            (pos, &snapshot),
+            HeldEdit {
+                player: entity,
+                stack,
+                expected,
+                replacement: &worn,
+            },
+        )
+    } else {
+        runtime
+            .api
+            .archive_drops
+            .spawn(world, origin, &refs, archive, Some((pos, &snapshot)))
+    };
+    if !committed {
         return None;
     }
     drop(guard);
-    if first {
+    if credit {
         progression::opened(runtime, world, entity, kind);
     }
-    Some(first)
+    Some(if brush_start { has_loot } else { credit })
+}
+
+fn brush_drop(stack: &[u8], maximum: i32) -> Option<Vec<u8>> {
+    let mut fields: HashMap<String, Value> = fastnbt::from_bytes(stack).ok()?;
+    let Some(Value::Int(count)) = fields.get_mut("count") else {
+        return None;
+    };
+    if *count <= maximum {
+        return Some(stack.to_vec());
+    }
+    *count = maximum;
+    fastnbt::to_bytes(&fields).ok()
+}
+
+fn drop_origin(pos: Pos, source: ClaimSource) -> [f64; 3] {
+    let mut origin = [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 1.625,
+        f64::from(pos.z) + 0.5,
+    ];
+    if let ClaimSource::Brush { face, .. } = source {
+        origin[1] -= 1.0;
+        match face {
+            0 => origin[1] -= 1.0,
+            2 => origin[2] -= 1.0,
+            3 => origin[2] += 1.0,
+            4 => origin[0] -= 1.0,
+            5 => origin[0] += 1.0,
+            _ => origin[1] += 1.0,
+        }
+    }
+    origin
 }
 
 fn decoration_stack(value: Option<&Value>) -> Option<Vec<u8>> {
@@ -293,9 +392,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn brushing_caps_the_first_stack_without_losing_its_components() {
+        let mut stack = HashMap::from([
+            ("id", Value::String("minecraft:brick".into())),
+            ("count", Value::Int(64)),
+            (
+                "components",
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::new()),
+                )])),
+            ),
+        ]);
+        let original = fastnbt::to_bytes(&stack).unwrap();
+        let capped = brush_drop(&original, 18).unwrap();
+        stack.insert("count", Value::Int(18));
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&capped).unwrap(),
+            stack
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value))
+                .collect()
+        );
+    }
+
+    #[test]
     fn only_an_attributed_impact_can_claim_outside_interaction_range() {
         assert!(!ClaimSource::Interaction.accepts(false, 7));
-        assert!(!ClaimSource::Brush(7).accepts(false, 7));
+        assert!(
+            !ClaimSource::Brush {
+                incarnation: 7,
+                face: 2,
+                finish: true,
+            }
+            .accepts(false, 7)
+        );
         assert!(ClaimSource::Projectile(7).accepts(false, 7));
         assert!(!ClaimSource::Projectile(7).accepts(true, 8));
     }

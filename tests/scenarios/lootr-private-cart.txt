@@ -1,0 +1,48 @@
+# An explicit cart keeps each owner's inventory across a restart.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 105 1024.5
+wait 2
+cmd fill 1023 105 1023 1028 109 1029 minecraft:air
+cmd fill 1023 104 1023 1028 104 1029 minecraft:stone
+cmd execute positioned 1025 105 1026 run lootr cart lootr:tests/full_chest
+await 5 Created Lootr minecart with loot table
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:chest_minecart,x=1025.5,y=105,z=1026.5,distance=..2]
+cmd gamemode survival alice
+wait 1
+bot use-entity chest_minecart 1025.5 105 1026.5 main
+wait 0.5
+bot expect slot 0 minecraft:wooden_sword 1
+await 5 expect inventory ok slot 0 wooden_sword 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot inventory-close
+bot quit
+stop
+start
+await 10 moddedmc: loaded lootr
+botstart bob
+await 10 \[bot\] joined as bob
+cmd tp bob 1025.5 105 1024.5
+cmd gamemode survival bob
+wait 1
+bot use-entity chest_minecart 1025.5 105 1026.5 main
+wait 0.5
+bot expect slot 0 minecraft:wooden_sword 1
+await 5 expect inventory ok slot 0 wooden_sword 1
+bot inventory-close
+bot quit
+botstart alice
+await 10 \[bot\] joined as alice
+bot use-entity chest_minecart 1025.5 105 1026.5 main
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot inventory-close
+bot quit
+stop

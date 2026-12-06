@@ -1,5 +1,6 @@
 //! Lootr per-player inventory storage.
 mod admin;
+mod break_loot;
 mod brush;
 pub mod journal;
 mod lifecycle;
@@ -40,11 +41,14 @@ struct Interfaces {
     conversion: Conversion,
     private_containers: moddedmc_api::private_container::PrivateContainers,
     archive_drops: moddedmc_api::block_output::ArchiveDrops,
+    held_archive_drops: moddedmc_api::block_output::HeldArchiveDrops,
+    block_outputs: moddedmc_api::block_output::BlockOutputs,
     content: Content,
     effects: Effects,
     physics: moddedmc_api::block_physics::BlockPhysics,
     interaction: Interaction,
     menus: Validated,
+    component_titles: inventory_menu::ComponentTitles,
     openers: Openers,
     admin_menus: inventory_menu::Managed,
     entities: entities::Entities,
@@ -101,6 +105,7 @@ impl Mod for Lootr {
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::BlockEntities)?;
         content.require_extension(WorldExtension::FluidId)?;
+        content.require_extension(WorldExtension::FluidId)?;
         content.require_extension(WorldExtension::ChestObstruction)?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
@@ -118,13 +123,16 @@ impl Mod for Lootr {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::HeldBlockUse)?;
-        interaction.require_extension(InteractionExtension::Redstone)?;
         interaction.require_extension(InteractionExtension::HeldBlockUseTicks)?;
+        interaction.require_extension(InteractionExtension::BlockUseAllowed)?;
+        interaction.require_extension(InteractionExtension::Redstone)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
+        entities.require_extension(EntitiesExtension::ScoreboardTags)?;
+        entities.require_extension(EntitiesExtension::SimulatedPlayer)?;
         entities.require_extension(EntitiesExtension::Projectiles)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
@@ -137,21 +145,28 @@ impl Mod for Lootr {
         // Require the joint archive/player/cursor checkpoint, including the
         // authoritative pre-click image. No archive-only fallback is safe.
         inventory_menu::require_durable_checkpoint()?;
+        let block_outputs = moddedmc_api::block_output::require()?;
+        block_outputs.require_break_drops()?;
+        let loot = container_loot::require()?;
+        loot.require_first_stack()?;
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?.require_extended()?,
             private_containers: moddedmc_api::private_container::require()?,
             archive_drops: moddedmc_api::block_output::require_archive_drops()?,
+            held_archive_drops: moddedmc_api::block_output::require_held_archive_drops()?,
+            block_outputs,
             content,
             effects,
             physics,
             interaction,
             menus: inventory_menu::require_validity()?,
+            component_titles: inventory_menu::require_component_titles()?,
             openers: inventory_menu::require_openers()?,
             admin_menus: inventory_menu::require_managed()?,
             entities,
             mobs,
             saved: saved_data::require()?,
-            loot: container_loot::require()?,
+            loot,
             stacks: stacks::require()?,
             tags: tags::require()?,
             status: moddedmc_api::lifecycle::require()?.require_components()?,
@@ -311,6 +326,7 @@ impl Mod for Lootr {
             },
         ];
         admin::add_creation_nodes(&mut command_nodes);
+        admin::add_conversion_nodes(&mut command_nodes);
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .add(registry, "lootr", "Lootr administration", 2, &command_nodes)?;
@@ -321,6 +337,15 @@ impl Mod for Lootr {
             .on_projectile_impact(registry, pot::projectile_hit)?;
         api.interaction
             .on_player_block_permission(registry, block_permission)?;
+        if policy.should_drop_player_loot {
+            moddedmc_api::equipment::require()
+                .and_then(|equipment| equipment.require_living_hands())
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+        }
+        if policy.should_drop_player_loot || policy.break_to_drop_loot {
+            api.block_outputs
+                .on_player_break(registry, break_loot::attempt)?;
+        }
         if policy.check_world_border {
             api.conversion.register(registry, convert)?;
         } else {
@@ -348,6 +373,9 @@ impl Mod for Lootr {
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
         if admin::is_creation_tag(tag) {
             return admin::create(tag, &command);
+        }
+        if admin::is_conversion_tag(tag) {
+            return admin::force_conversion(tag, &command);
         }
         if (7..=11).contains(&tag) {
             return admin::command(tag, &command);
@@ -403,16 +431,6 @@ impl Mod for Lootr {
         };
         if site_decaying(dimension, position(pos)) {
             command.reply("Container decay is in progress.");
-            return 0;
-        }
-        if tag == 4
-            && !POLICY
-                .get()
-                .is_some_and(|policy| policy.replace_when_decayed)
-        {
-            command.reply(
-                "Drop-producing decay is unavailable; enable guarded replacement in lifecycle.txt.",
-            );
             return 0;
         }
         if let Some((chest, _)) = chest_data(world, pos) {
@@ -478,19 +496,27 @@ fn clear_profile(command: &moddedmc_api::Command<'_>) -> i32 {
         ));
     }
     let mut success = false;
-    // The host can resolve live profiles only; never guess an offline UUID.
     let found = commands.online_player(command, &profile, |world, entity, name| {
         if let Some(owner) = runtime.api.mobs.uuid(entity) {
             success = clear_owner(runtime, world, owner, name, command, commands);
         }
     });
-    if !found {
+    if found {
+        return i32::from(success);
+    }
+    let (Some(owner), Some(world)) = (
+        commands.cached_player_uuid(command, &profile),
+        runtime.api.content.command_world(command),
+    ) else {
         commands.failure(
             command,
-            &format!("Invalid player name: {profile}, online profile not found. Supply the owner's UUID for offline players."),
+            &format!("Invalid player name: {profile}, profile not found in the cache."),
         );
-    }
-    i32::from(found && success)
+        return 0;
+    };
+    i32::from(clear_owner(
+        runtime, world, owner, &profile, command, commands,
+    ))
 }
 
 fn clear_owner(
@@ -531,19 +557,13 @@ fn clear_owner(
 }
 
 fn refresh_config(value: std::io::Result<String>) -> Result<lifecycle::Config, RegistrationError> {
-    let config = match value {
-        Ok(value) => {
-            lifecycle::Config::parse(&value).ok_or(RegistrationError::InvalidDefinition)?
+    match value {
+        Ok(value) => lifecycle::Config::parse(&value).ok_or(RegistrationError::InvalidDefinition),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok(lifecycle::Config::default())
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => lifecycle::Config::default(),
-        Err(_) => return Err(RegistrationError::InvalidDefinition),
-    };
-    // Only the no-drop guarded replacement operation is available.
-    // Never silently substitute replacement for default drop-producing decay.
-    if config.decay.enabled() && !config.replace_when_decayed {
-        return Err(RegistrationError::InvalidDefinition);
+        Err(_) => Err(RegistrationError::InvalidDefinition),
     }
-    Ok(config)
 }
 
 /// The configuration is read once during registration; a missing file uses
@@ -660,8 +680,7 @@ impl Drop for DecayReservation<'_> {
     }
 }
 
-/// No drop-producing fallback. The persistent old binding, timer and claims
-/// are retained so a pre-swap world restored after a crash remains due.
+/// Keep the old identity's history so a restored pre-swap world remains due.
 fn execute_decay(
     runtime: Runtime,
     world: World<'_>,
@@ -669,14 +688,70 @@ fn execute_decay(
     snapshot: &EntitySnapshot,
     mut reservation: DecayReservation<'_>,
 ) -> bool {
-    let Some((destination, replacement)) =
-        variants::decay_replacement(runtime.api.content, snapshot.state, pos)
-    else {
+    let Some(config) = POLICY.get() else {
         return false;
     };
-    reservation.committed =
-        world.compare_replace_entity(pos, snapshot, destination, replacement.as_deref());
+    reservation.committed = if config.replace_when_decayed {
+        let Some((destination, replacement)) =
+            variants::decay_replacement(runtime.api.content, snapshot.state, pos)
+        else {
+            return false;
+        };
+        world.compare_replace_entity(pos, snapshot, destination, replacement.as_deref())
+    } else {
+        decay_with_drops(runtime, world, pos, snapshot).is_some()
+    };
     reservation.committed
+}
+
+fn decay_with_drops(
+    runtime: Runtime,
+    world: World<'_>,
+    pos: moddedmc_api::Pos,
+    snapshot: &EntitySnapshot,
+) -> Option<()> {
+    let cell = break_loot::removal(runtime, world, pos, snapshot)?;
+    let drops = block_drops(runtime, world, pos, snapshot, &[])?;
+    let drops = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    runtime
+        .api
+        .block_outputs
+        .break_drops(world, cell, &drops)
+        .then_some(())
+}
+
+fn block_drops(
+    runtime: Runtime,
+    world: World<'_>,
+    pos: moddedmc_api::Pos,
+    snapshot: &EntitySnapshot,
+    tool: &[u8],
+) -> Option<Vec<Vec<u8>>> {
+    let variant = variants::kind(runtime.api.content, snapshot.state)?;
+    let mut drops =
+        runtime
+            .api
+            .loot
+            .roll_block(world, pos, snapshot.state, tool, rand::random())?;
+    // The release transfers only the custom name to its corresponding vanilla container.
+    let data: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    if let Some(name) = &data.name {
+        for drop in &mut drops {
+            let mut fields: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(drop).ok()?;
+            if matches!(fields.get("id"), Some(fastnbt::Value::String(id)) if id == variant.physical || id == variant.vanilla)
+            {
+                let components = fields
+                    .entry("components".into())
+                    .or_insert_with(|| fastnbt::Value::Compound(HashMap::new()));
+                let fastnbt::Value::Compound(components) = components else {
+                    return None;
+                };
+                components.insert("minecraft:custom_name".into(), name.clone());
+                *drop = fastnbt::to_bytes(&fields).ok()?;
+            }
+        }
+    }
+    Some(drops)
 }
 
 fn next_refresh(archive: &state::Archive, id: &str, config: &lifecycle::Config) -> Option<i64> {
@@ -694,12 +769,7 @@ fn next_refresh(archive: &state::Archive, id: &str, config: &lifecycle::Config) 
         .perform_while_ticking
         .then_some(schedule.decay_at)
         .flatten();
-    if config.replace_when_decayed {
-        return refresh.into_iter().chain(decay).min();
-    }
-    // Without guarded replacement enabled, do not refresh an already-due
-    // decay identity. The open path denies it instead.
-    refresh.filter(|at| decay.is_none_or(|decay| decay > *at))
+    refresh.into_iter().chain(decay).min()
 }
 
 fn next_probe(
@@ -716,9 +786,7 @@ fn next_probe(
     // Only the opt-in start-while-ticking policy needs occasional probes
     // of already-opened, currently unscheduled containers.
     if ((config.refresh.start_while_ticking && (config.refresh.enabled() || tagged.refresh))
-        || (config.replace_when_decayed
-            && config.decay.start_while_ticking
-            && (config.decay.enabled() || tagged.decay)))
+        || (config.decay.start_while_ticking && (config.decay.enabled() || tagged.decay)))
         && archive.has_claims(id)
         && archive
             .schedule(id)
@@ -750,14 +818,13 @@ fn structure_policies(
             structures::REFRESH,
             config.perform_piecewise_check,
         ),
-        decay: config.replace_when_decayed
-            && structures::matches(
-                tags,
-                world,
-                pos,
-                structures::DECAY,
-                config.perform_piecewise_check,
-            ),
+        decay: structures::matches(
+            tags,
+            world,
+            pos,
+            structures::DECAY,
+            config.perform_piecewise_check,
+        ),
     }
 }
 
@@ -792,9 +859,6 @@ fn begin_manual_timer(
         .cloned()
         .unwrap_or_default();
     let ticks = if decay {
-        if !config.replace_when_decayed {
-            return None;
-        }
         schedule.decay_at = Some(now.checked_add(config.decay.ticks)?);
         config.decay.ticks
     } else {
@@ -949,8 +1013,7 @@ fn probe_loaded(
         && !(config.refresh.start_while_ticking
             && (config.refresh.matches(chest.table.as_deref(), dimension)
                 || structure_matches.refresh))
-        && !(config.replace_when_decayed
-            && config.decay.start_while_ticking
+        && !(config.decay.start_while_ticking
             && (config.decay.matches(chest.table.as_deref(), dimension) || structure_matches.decay))
     {
         let _ = with_queue(dimension, |q| q.set_menu_expiry(position, None));
@@ -969,9 +1032,6 @@ fn probe_loaded(
         structure_matches,
     )?;
     if action == lifecycle::Action::Decay {
-        if !config.replace_when_decayed {
-            return None;
-        }
         return Some(LoadedProbe::Decay(snapshot));
     }
     if action == lifecycle::Action::Refresh
@@ -1008,7 +1068,7 @@ struct ChestData {
     table: Option<String>,
     #[serde(rename = "LootTableSeed", default)]
     seed: i64,
-    #[serde(rename = "CustomName", default)]
+    #[serde(rename = "CustomName", alias = "custom_name", default)]
     name: Option<fastnbt::Value>,
     #[serde(rename = "lock", default)]
     lock: Option<fastnbt::Value>,
@@ -1026,8 +1086,6 @@ impl ChestData {
     }
 
     fn locked(&self) -> bool {
-        // Vanilla 26.3's lowercase lock is an ItemPredicate. Until the host
-        // exposes predicate evaluation, never grant access to a locked block.
         fn present(lock: &fastnbt::Value) -> bool {
             match lock {
                 fastnbt::Value::Compound(fields) => !fields.is_empty(),
@@ -1036,6 +1094,17 @@ impl ChestData {
             }
         }
         self.lock.as_ref().is_some_and(present) || self.legacy_lock.as_ref().is_some_and(present)
+    }
+
+    fn unlocks(&self, loot: ContainerLoot, actor: Entity<'_>) -> bool {
+        if !self.locked() {
+            return true;
+        }
+        let locks: HashMap<_, _> = [("lock", &self.lock), ("Lock", &self.legacy_lock)]
+            .into_iter()
+            .filter_map(|(name, lock)| lock.as_ref().map(|value| (name, value)))
+            .collect();
+        fastnbt::to_bytes(&locks).is_ok_and(|nbt| loot.unlocks(actor, &nbt))
     }
 
     fn title(&self, kind: variants::Variant) -> String {
@@ -1058,6 +1127,19 @@ impl ChestData {
         // Avoid reserving a claim which cannot be shown due to its title.
         text.filter(|text| !text.is_empty() && text.len() <= 256)
             .map_or_else(|| default.into(), |text| text.clone())
+    }
+
+    fn title_component(&self) -> Vec<u8> {
+        self.name
+            .as_ref()
+            .filter(|name| match name {
+                fastnbt::Value::String(text) => !text.is_empty(),
+                fastnbt::Value::Compound(_) | fastnbt::Value::List(_) => true,
+                _ => false,
+            })
+            .and_then(|name| fastnbt::to_bytes(&HashMap::from([("title", name)])).ok())
+            .filter(|bytes| bytes.len() <= moddedmc_api::abi::MAX_MENU_VALIDITY_CONTEXT)
+            .unwrap_or_default()
     }
 
     fn reference_slots(&self) -> Option<Vec<Option<Vec<u8>>>> {
@@ -1104,6 +1186,11 @@ impl ChestData {
     }
 }
 
+fn can_destroy_or_break(config: &lifecycle::Config, player: Entity<'_>) -> bool {
+    config.break_mode == lifecycle::BreakMode::Always
+        || (config.enable_fake_player_break && player.is_simulated_player())
+}
+
 fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
     if ctx.action == PlayerBlockAction::Place {
         return true;
@@ -1114,7 +1201,7 @@ fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
     let Some(variant) = variants::kind(api.content, ctx.state) else {
         return true;
     };
-    if config.break_mode == lifecycle::BreakMode::Always {
+    if can_destroy_or_break(config, ctx.player) {
         return true;
     }
     // The Fabric release checks these datapack tags before consulting the
@@ -1147,7 +1234,9 @@ fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
     {
         return true;
     }
-    if let Some(player) = ctx.player.as_player() {
+    if (ctx.sneaking || !config.break_to_drop_loot)
+        && let Some(player) = ctx.player.as_player()
+    {
         notifications::break_denied(api.status, player, config, ctx.creative);
     }
     false
@@ -1191,7 +1280,12 @@ fn convert(candidate: Candidate<'_>) -> Decision {
     {
         return Decision::Pass;
     }
-    if metadata.locked() || metadata.reference != 0 {
+    if metadata.reference != 0 {
+        return Decision::Pass;
+    }
+    if metadata.locked()
+        && variants::kind(api.content, state).is_none_or(|kind| kind.pot() || kind.brushable())
+    {
         return Decision::Pass;
     }
     let Some(dimension) = candidate.world.dimension_id() else {
@@ -1495,11 +1589,24 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if variants::is_trophy(runtime.api.content, context.state) {
         return BlockUseResult::Pass;
     }
-    if variants::kind(runtime.api.content, context.state).is_some_and(variants::Variant::brushable)
-    {
+    let Some(kind) = variants::kind(runtime.api.content, context.state) else {
+        return failed("not a Lootr container");
+    };
+    let Some(policy) = POLICY.get() else {
+        return failed("lifecycle policy unavailable");
+    };
+    let bypass_spawn_protection = policy.bypass_spawn_protection
+        && runtime
+            .api
+            .tags
+            .contains("block", "lootr:interact_whitelist_blocks", kind.id);
+    if !context.block_use_allowed(bypass_spawn_protection) {
+        return BlockUseResult::Fail;
+    }
+    if kind.brushable() {
         return brush::used(runtime, context);
     }
-    if variants::kind(runtime.api.content, context.state).is_some_and(variants::Variant::pot) {
+    if kind.pot() {
         return pot::used(runtime, context);
     }
     // LootrChestBlock overrides useWithoutItem only. Vanilla runs that
@@ -1514,9 +1621,6 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(player) = entity.as_player() else {
         return failed("use context entity is not a player");
     };
-    let Some(policy) = POLICY.get() else {
-        return failed("lifecycle policy unavailable");
-    };
     let Some(owner) = inventory_owner(runtime.api.mobs, entity, policy.team_loot) else {
         return failed("owner UUID missing");
     };
@@ -1525,9 +1629,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if clock(world).is_none() {
         return failed("persisted game time unavailable");
     }
-    let Some(kind) = container_kind(runtime.api.content, world, pos) else {
+    if container_kind(runtime.api.content, world, pos) != Some(kind) {
         return failed("container block state changed");
-    };
+    }
     if runtime
         .api
         .mobs
@@ -1566,7 +1670,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if !kind.barrel() && !kind.shulker() && world.chest_blocked(pos) != Some(false) {
         return BlockUseResult::Success;
     }
-    let (index, id, inventory, incarnation, validity_context, title, first_open, statuses) = {
+    let (index, id, inventory, incarnation, validity_context, title, first_open, statuses, tracked) = {
         let Ok(guard) = LOCK.lock() else {
             return failed("archive lock poisoned");
         };
@@ -1582,10 +1686,11 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let Some((chest, incarnation)) = chest_data(world, pos) else {
             return failed("chest_data failed");
         };
-        if chest.locked() {
+        if !chest.unlocks(runtime.api.loot, entity) {
             return BlockUseResult::Success;
         }
-        let title = chest.title(kind);
+        let title = (chest.title(kind), chest.title_component());
+        let tracked = kind.trapped() || (policy.custom_trapped && chest.reference == 1);
         let Some(index) = shards::shard_for(&chest.id) else {
             return failed("invalid shard prefix");
         };
@@ -1617,16 +1722,13 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let mut statuses =
             notifications::transition(&before_schedule, &after_schedule, action, now);
         if action == lifecycle::Action::Decay {
-            if !policy.replace_when_decayed {
-                return failed("container decay due; guarded destruction unavailable");
-            }
             let Some(snapshot) = world.entity_snapshot(pos) else {
                 return failed("decay snapshot unavailable");
             };
             if snapshot.incarnation != incarnation
                 || variants::kind(runtime.api.content, snapshot.state) != Some(kind)
                 || !fastnbt::from_bytes::<ChestData>(&snapshot.nbt)
-                    .is_ok_and(|data| data.id == chest.id && !data.locked())
+                    .is_ok_and(|data| data.id == chest.id && data.unlocks(runtime.api.loot, entity))
             {
                 return failed("decay snapshot identity changed");
             }
@@ -1746,6 +1848,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             title,
             first_open,
             statuses,
+            tracked,
         )
     };
     notifications::send(runtime.api.status, player, policy, &statuses);
@@ -1764,22 +1867,15 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let record = shard.archive.get(id, owner)?;
         site_matches(world, record).then(|| record.slots())
     };
-    let opened = if kind.trapped() {
-        runtime.api.openers.open(
-            &player,
-            runtime.menu,
-            inventory,
-            &title,
-            slots,
-            (pos, incarnation),
-            load,
-        )
-    } else {
-        runtime
-            .api
-            .menus
-            .open(&player, runtime.menu, inventory, &title, slots, load)
-    };
+    let opened = runtime.api.component_titles.open(
+        &player,
+        runtime.menu,
+        inventory,
+        (&title.0, &title.1),
+        slots,
+        tracked.then_some((pos, incarnation)),
+        load,
+    );
     if opened {
         if kind.shulker() {
             runtime.api.mobs.award_stat(
@@ -1802,7 +1898,10 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
 fn trapped_connects(state: u32, _direction: u8) -> bool {
     API.get()
         .and_then(|api| variants::kind(api.content, state))
-        .is_some_and(variants::Variant::trapped)
+        .is_some_and(|kind| {
+            kind.trapped()
+                || (!kind.single_slot() && POLICY.get().is_some_and(|policy| policy.custom_trapped))
+        })
 }
 
 fn trapped_signal(query: &RedstoneQuery<'_>) -> u8 {
@@ -2128,6 +2227,23 @@ mod tests {
     }
 
     #[test]
+    fn native_title_preserves_translation_and_style() {
+        use fastnbt::Value;
+        let name = Value::Compound(HashMap::from([
+            ("translate".into(), Value::String("container.chest".into())),
+            ("color".into(), Value::String("gold".into())),
+        ]));
+        let mut data = ChestData {
+            name: Some(name.clone()),
+            ..ChestData::default()
+        };
+        let title: HashMap<String, Value> = fastnbt::from_bytes(&data.title_component()).unwrap();
+        assert_eq!(title.get("title"), Some(&name));
+        data.name = Some(Value::String("x".repeat(4096)));
+        assert!(data.title_component().is_empty());
+    }
+
+    #[test]
     fn assigning_identity_preserves_container_metadata() {
         use fastnbt::Value;
         use std::collections::HashMap;
@@ -2190,12 +2306,9 @@ mod tests {
         let config = refresh_config(Ok("refresh_all=true\nrefresh_value=100".into())).unwrap();
         assert!(config.refresh.all);
         assert_eq!(config.refresh.ticks, 100);
-        for invalid in [
-            "decay_all=true",
-            "decay_dimensions=minecraft:overworld",
-            "refresh_value=-1",
-            "unknown=true",
-        ] {
+        let destruct = refresh_config(Ok("decay_all=true".into())).unwrap();
+        assert!(destruct.decay.all && !destruct.replace_when_decayed);
+        for invalid in ["refresh_value=-1", "unknown=true"] {
             assert!(refresh_config(Ok(invalid.into())).is_err());
         }
         let guarded =
@@ -2236,7 +2349,7 @@ mod tests {
                 decay_at: Some(19)
             }
         ));
-        assert_eq!(next_refresh(&archive, id, &config), None);
+        assert_eq!(next_refresh(&archive, id, &config), Some(19));
         config.replace_when_decayed = true;
         assert_eq!(next_refresh(&archive, id, &config), Some(19));
         config.refresh.perform_while_ticking = false;

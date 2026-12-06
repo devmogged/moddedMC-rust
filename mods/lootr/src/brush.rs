@@ -1,5 +1,5 @@
-//! Brushing never advances a shared block state. Progress belongs to the
-//! physical player and the loaded incarnation; the completed claim is durable.
+//! Each loaded brushable has one active brusher. Only the brusher sees
+//! the stroke particles, and the completed private claim is durable.
 use super::*;
 use fastnbt::Value;
 use moddedmc_api::effects::ParticleOption;
@@ -17,29 +17,39 @@ struct Target {
     dimension: String,
     position: [i32; 3],
     incarnation: u64,
-    player: [u8; 16],
 }
 
 #[derive(Clone, Copy)]
 struct Progress {
+    player: [u8; 16],
     hits: u8,
     last: i64,
+    face: u8,
 }
 
 impl Progress {
-    fn advance(&mut self, now: i64) -> bool {
+    fn owned_by_other(&self, player: [u8; 16], now: i64) -> bool {
+        let idle = now.saturating_sub(self.last);
+        let expiry = RESET_DELAY + RESET_INTERVAL * i64::from(self.hits.saturating_sub(1) / 2);
+        player != self.player && self.hits > 0 && (0..expiry).contains(&idle)
+    }
+
+    fn advance(&mut self, now: i64, face: u8) -> Option<u8> {
         let idle = now.saturating_sub(self.last);
         if now < self.last || idle >= EXPIRY {
             self.hits = 0;
         } else if idle < INTERVAL {
-            return false;
+            return None;
         } else if idle >= RESET_DELAY {
             let steps = (idle - RESET_DELAY) / RESET_INTERVAL + 1;
             self.hits = self.hits.saturating_sub(2 * steps as u8);
         }
+        if self.hits == 0 {
+            self.face = face;
+        }
         self.hits = self.hits.saturating_add(1).min(HITS);
         self.last = now;
-        self.hits == HITS
+        (self.hits == HITS).then_some(self.face)
     }
 }
 
@@ -130,7 +140,7 @@ fn brush_stroke(ticks: u32) -> bool {
     ticks % INTERVAL as u32 == 5
 }
 
-fn dust_direction(face: u8, yaw: f32, pitch: f32, main_hand: bool) -> Option<[f64; 2]> {
+fn dust_direction(face: u8, yaw: f32, pitch: f32, right_hand: bool) -> Option<[f64; 2]> {
     let [x, z] = match face {
         0 | 1 => {
             let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
@@ -143,8 +153,7 @@ fn dust_direction(face: u8, yaw: f32, pitch: f32, main_hand: bool) -> Option<[f6
         5 => [0.1, 1.0],
         _ => return None,
     };
-    // shortcut: use the default right main arm until the host exposes the player's main arm.
-    let side = if main_hand { 3.0 } else { -3.0 };
+    let side = if right_hand { 3.0 } else { -3.0 };
     Some([x * side, z * side])
 }
 
@@ -153,7 +162,8 @@ fn dust(effects: Effects, ctx: &UseBlock<'_>, actor: Entity<'_>) {
     let Some(view) = actor.view().filter(|_| viewer >= 0) else {
         return;
     };
-    let Some([x, z]) = dust_direction(ctx.face, view.yaw, view.pitch, ctx.main_hand) else {
+    let right_hand = ctx.right_hand().unwrap_or(ctx.main_hand);
+    let Some([x, z]) = dust_direction(ctx.face, view.yaw, view.pitch, right_hand) else {
         return;
     };
     let mut hit = position(ctx.position).map(f64::from);
@@ -200,13 +210,12 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
     {
         return None;
     }
-    dust(runtime.api.effects, ctx, actor);
     let now = clock(world)?;
+    let player = inventory_owner(runtime.api.mobs, actor, false)?;
     let target = Target {
         dimension: dimension.into(),
         position: site.position,
         incarnation: snapshot.incarnation,
-        player: inventory_owner(runtime.api.mobs, actor, false)?,
     };
     let ready = {
         let mut progress = PROGRESS.lock().ok()?;
@@ -216,30 +225,61 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
         if progress.len() >= MAX_PROGRESS && !progress.contains_key(&target) {
             return None;
         }
-        progress
-            .entry(target.clone())
-            .or_insert(Progress {
+        let state = progress.entry(target.clone()).or_insert(Progress {
+            player,
+            hits: 0,
+            last: now.saturating_sub(INTERVAL),
+            face: ctx.face,
+        });
+        if state.owned_by_other(player, now) {
+            return Some(());
+        }
+        if state.player != player {
+            *state = Progress {
+                player,
                 hits: 0,
                 last: now.saturating_sub(INTERVAL),
-            })
-            .advance(now)
+                face: ctx.face,
+            };
+        }
+        if state.hits == 0 {
+            let available = pot::claim(
+                runtime,
+                world,
+                actor,
+                ctx.position,
+                ctx.state,
+                pot::ClaimSource::Brush {
+                    incarnation: snapshot.incarnation,
+                    face: ctx.face,
+                    finish: false,
+                },
+                None,
+            )?;
+            if !available {
+                progress.remove(&target);
+                return Some(());
+            }
+        }
+        state.advance(now, ctx.face)
     };
-    if ready {
-        let claimed = pot::claim(
+    dust(runtime.api.effects, ctx, actor);
+    if let Some(face) = ready {
+        let wear = (!ctx.creative).then_some((&mut ctx.stack, stack));
+        pot::claim(
             runtime,
             world,
             actor,
             ctx.position,
             ctx.state,
-            pot::ClaimSource::Brush(snapshot.incarnation),
+            pot::ClaimSource::Brush {
+                incarnation: snapshot.incarnation,
+                face,
+                finish: true,
+            },
+            wear,
         )?;
         PROGRESS.lock().ok()?.remove(&target);
-        if claimed
-            && !ctx.creative
-            && let Some(worn) = runtime.api.stacks.damage(stack, 1)
-        {
-            ctx.stack.write(&worn);
-        }
     }
     Some(())
 }
@@ -271,23 +311,29 @@ mod tests {
 
     #[test]
     fn brushing_progress_decays_two_strokes_every_four_ticks() {
-        let mut progress = Progress { hits: 8, last: 90 };
-        assert!(!progress.advance(134));
+        let mut progress = Progress {
+            player: [1; 16],
+            hits: 8,
+            last: 90,
+            face: 2,
+        };
+        assert_eq!(progress.advance(134, 5), None);
+        assert_eq!(progress.face, 2);
         assert_eq!(progress.hits, 5);
-        assert!(!progress.advance(190));
+        assert_eq!(progress.advance(190, 5), None);
+        assert_eq!(progress.face, 5);
         assert_eq!(progress.hits, 1);
     }
 
     #[test]
-    fn progress_is_independent_and_expires() {
+    fn different_sites_brush_independently_and_active_brusher_expires() {
         let target = Target {
             dimension: "minecraft:overworld".into(),
             position: [1, 64, 2],
             incarnation: 1,
-            player: [1; 16],
         };
         let other = Target {
-            player: [2; 16],
+            position: [2, 64, 2],
             ..target.clone()
         };
         let replacement = Target {
@@ -299,10 +345,13 @@ mod tests {
             progress
                 .entry(key)
                 .or_insert(Progress {
+                    player: [1; 16],
                     hits: 0,
                     last: now - INTERVAL,
+                    face: 2,
                 })
-                .advance(now)
+                .advance(now, 2)
+                .is_some()
         };
         assert!(!advance(target.clone(), 0));
         assert!(!advance(target.clone(), 1));
@@ -318,5 +367,15 @@ mod tests {
             assert!(!advance(other.clone(), tick));
         }
         assert!(advance(other, 201));
+        let active = Progress {
+            player: [1; 16],
+            hits: 4,
+            last: 10,
+            face: 2,
+        };
+        assert!(!active.owned_by_other([1; 16], 16));
+        assert!(active.owned_by_other([2; 16], 16));
+        assert!(active.owned_by_other([2; 16], 53));
+        assert!(!active.owned_by_other([2; 16], 54));
     }
 }

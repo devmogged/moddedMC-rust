@@ -19,11 +19,19 @@ struct FrameSource {
     item: std::collections::HashMap<String, fastnbt::Value>,
 }
 
-fn frame_stack(runtime: Runtime, source: &[u8]) -> Option<Vec<u8>> {
+fn frame_stack(runtime: Runtime, source: &[u8]) -> Option<(String, Vec<u8>)> {
     let source: FrameSource = fastnbt::from_bytes(source).ok()?;
+    let Some(fastnbt::Value::String(id)) = source.item.get("id") else {
+        return None;
+    };
+    let item = if id.contains(':') {
+        id.clone()
+    } else {
+        format!("minecraft:{id}")
+    };
     let stack = fastnbt::to_bytes(&source.item).ok()?;
     let info = runtime.api.stacks.info(&stack)?;
-    (info.count == 1 && info.max_count >= 1).then_some(stack)
+    (info.count == 1 && info.max_count >= 1).then_some((item, stack))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -31,6 +39,8 @@ pub(super) struct View {
     native: state::NativeSite,
     runtime_id: i32,
     team_owner: Option<String>,
+    #[serde(default)]
+    expires_at: Option<i64>,
 }
 
 fn native_site(uuid: [u8; 16], family: Family) -> state::NativeSite {
@@ -86,6 +96,12 @@ pub(super) fn valid(view: Validity<'_>, context: &View) -> bool {
     let Some(runtime) = RUNTIME.get().copied() else {
         return false;
     };
+    if context
+        .expires_at
+        .is_some_and(|expires| clock(view.world).is_none_or(|now| now >= expires))
+    {
+        return false;
+    }
     if let Some(owner) = &context.team_owner
         && view
             .player
@@ -126,13 +142,31 @@ pub(super) fn valid_change(
         == Some(true)
 }
 
+fn protected_entity(tags: Tags, entity: Entity<'_>) -> bool {
+    let kind = entity.type_id();
+    if tags.contains("entity_type", "lootr:enable_break", kind) {
+        return false;
+    }
+    tags.values("entity_type", "lootr:prevent_break")
+        .is_none_or(|protected| protected.iter().any(|id| id == kind))
+}
+
 pub(super) fn event(event: Event<'_>) -> bool {
     let (Some(runtime), Some(policy)) = (RUNTIME.get().copied(), POLICY.get()) else {
         return false;
     };
     match (event.phase, event.family) {
         (Phase::Propose, Family::Cart) => {
+            let kind = event.entity.type_id();
             !policy.disable_conversion
+                && runtime
+                    .api
+                    .tags
+                    .contains("entity_type", "lootr:convert/entities", kind)
+                && !runtime
+                    .api
+                    .tags
+                    .contains("entity_type", "lootr:blacklist", kind)
                 && event
                     .world
                     .dimension_id()
@@ -143,33 +177,51 @@ pub(super) fn event(event: Event<'_>) -> bool {
         }
         (Phase::Use, Family::Cart) => open_cart(runtime, policy, event).is_some(),
         (Phase::Damage, Family::Cart) => {
-            // A private cart never spills its reference table. Honor the
-            // configured break policy; missing players cannot bypass it.
+            // A private cart never spills its reference table.
+            if !protected_entity(runtime.api.tags, event.entity) {
+                return true;
+            }
             let Some(player) = event.player else {
                 return false;
             };
             let creative = runtime.api.mobs.game_mode(player) == Some(1);
-            policy.break_mode.permits(true, creative, event.sneaking)
+            can_destroy_or_break(policy, player)
+                || policy.break_mode.permits(true, creative, event.sneaking)
         }
         (Phase::Propose, Family::Frame) => {
             !policy.disable_conversion
-                && event.structure
+                && policy.convert_structure_item_frames
+                && (event.structure
+                    || event
+                        .entity
+                        .has_scoreboard_tag("lootr:lootr_can_convert_item_frame"))
+                && runtime.api.tags.contains(
+                    "entity_type",
+                    "lootr:convert/item_frames",
+                    event.entity.type_id(),
+                )
                 && event
                     .world
                     .dimension_id()
                     .is_some_and(|dimension| !policy.restrictions.dimension_blocked(dimension))
-                && frame_stack(runtime, event.nbt).is_some()
+                && frame_stack(runtime, event.nbt).is_some_and(|(item, _)| {
+                    !runtime
+                        .api
+                        .tags
+                        .contains("item", "lootr:convert/item_frame_blacklist", &item)
+                })
         }
         (Phase::View, Family::Frame) => frame_visible(runtime, policy, &event).unwrap_or(false),
         (Phase::Use, Family::Frame) => {
             !event.held_item && frame_visible(runtime, policy, &event).unwrap_or(false)
         }
         (Phase::Damage, Family::Frame) => {
+            let protected = protected_entity(runtime.api.tags, event.entity);
             let Some(actor) = event.player else {
-                return false;
+                return !protected;
             };
             let Some(player) = actor.as_player() else {
-                return false;
+                return !protected;
             };
             let Some(mode) = runtime.api.mobs.game_mode(actor) else {
                 return false;
@@ -177,11 +229,12 @@ pub(super) fn event(event: Event<'_>) -> bool {
             if mode == 3 || !reachable(&player, event.world, event.entity) {
                 return false;
             }
-            if event.sneaking && policy.break_mode.permits(true, mode == 1, true) {
+            let forced = can_destroy_or_break(policy, actor);
+            if event.sneaking && (forced || policy.break_mode.permits(true, mode == 1, true)) {
                 return true;
             }
             claim_frame(runtime, policy, event);
-            false
+            forced || !protected
         }
         _ => false,
     }
@@ -202,7 +255,7 @@ fn frame_visible(runtime: Runtime, policy: &lifecycle::Config, event: &Event<'_>
 fn claim_frame(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> Option<()> {
     let actor = event.player?;
     let owner = inventory_owner(runtime.api.mobs, actor, policy.team_loot)?;
-    let stack = frame_stack(runtime, event.nbt)?;
+    let (_, stack) = frame_stack(runtime, event.nbt)?;
     let native = native_site(event.uuid, Family::Frame);
     let container = native.container();
     let index = shards::shard_for(&container)?;
@@ -271,15 +324,12 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
         y: view.position[1].floor() as i32,
         z: view.position[2].floor() as i32,
     };
-    let context = fastnbt::to_bytes(&View {
-        native: native.clone(),
-        runtime_id: event.entity_id,
-        team_owner: policy.team_loot.then(|| owner_hex(owner)),
-    })
-    .ok()?;
     let world = event.world;
+    let now = clock(world)?;
     let dimension = world.dimension_id()?;
-    let (id, first) = {
+    let matching_refresh = policy.refresh.matches(Some(&source.table), dimension)
+        || structure_policies(runtime.api.tags, world, pos, policy).refresh;
+    let (id, first, expires_at, changed) = {
         let guard = LOCK.lock().ok()?;
         let mut store = ShardStore { runtime, world };
         let mut shard = shards::load_or_init(&mut store, index)?;
@@ -293,6 +343,13 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
                     .then_some(())?;
             }
             return Some(());
+        }
+        let changed = shard
+            .archive
+            .native_refresh_deadline(&container)
+            .is_some_and(|deadline| now >= deadline);
+        if changed {
+            shard.archive.refresh(&container);
         }
         let first = !shard.archive.has_owner_claim(&container, owner);
         let mut table_failure = None;
@@ -330,6 +387,13 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
             return None;
         };
         shard.archive.mark_visual(&container, owner, true);
+        if matching_refresh && let Some(deadline) = now.checked_add(policy.refresh.ticks.max(1)) {
+            shard.archive.begin_native_refresh(&container, deadline);
+        }
+        let expires_at = shard
+            .archive
+            .native_refresh_deadline(&container)
+            .filter(|_| policy.refresh.perform_while_ticking);
         let bytes = shard.encode()?;
         if bytes != before
             && runtime
@@ -340,8 +404,23 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
         {
             return None;
         }
-        (id, first)
+        (id, first, expires_at, changed)
     };
+    let context = fastnbt::to_bytes(&View {
+        native: native.clone(),
+        runtime_id: event.entity_id,
+        team_owner: policy.team_loot.then(|| owner_hex(owner)),
+        expires_at,
+    })
+    .ok()?;
+    if changed {
+        notifications::send(
+            runtime.api.status,
+            player,
+            policy,
+            &[notifications::Status::RefreshComplete],
+        );
+    }
     let inventory = shards::menu_id(index, id)?;
     runtime
         .api
@@ -376,6 +455,28 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cart_refresh_deadline_survives_reload_and_advances_claim_id() {
+        let native = native_site([2; 16], Family::Cart);
+        let container = native.container();
+        let mut archive = state::Archive::default();
+        let slots = || Some(vec![None; SIZE]);
+        let original = archive.open_native(&native, [1; 16], 100, slots).unwrap();
+        archive.begin_native_refresh(&container, 100);
+        archive.begin_native_refresh(&container, 200);
+        let bytes = fastnbt::to_bytes(&archive).unwrap();
+        let mut restored: state::Archive = fastnbt::from_bytes(&bytes).unwrap();
+        assert!(restored.validate());
+        let policy = lifecycle::Config::default();
+        assert_eq!(restored.native_refresh_deadline(&container), Some(100));
+        assert!(!restored.claim_due(&container, &policy, 99));
+        assert!(restored.claim_due(&container, &policy, 100));
+        assert_eq!(restored.refresh(&container), 1);
+        assert!(restored.get(original, [1; 16]).is_none());
+        assert!(restored.open_native(&native, [1; 16], 100, slots).unwrap() > original);
+        assert_eq!(restored.native_refresh_deadline(&container), None);
+    }
 
     #[test]
     fn native_uuid_is_stable_and_family_separated() {

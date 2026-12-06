@@ -478,7 +478,12 @@ pub unsafe extern "C" fn with_entity_uuid(
     };
     let uuid = Uuid::from_bytes(*uuid);
     for level in server.worlds.load().iter() {
-        if let Some(found) = level.get_entity_by_uuid(uuid)
+        // Players live in a separate index from tracked world entities.
+        let found = level
+            .get_player_by_uuid(uuid)
+            .map(|player| -> Arc<dyn EntityBase> { player })
+            .or_else(|| level.get_entity_by_uuid(uuid));
+        if let Some(found) = found
             && !found.get_entity().removed.load(Ordering::Acquire)
         {
             let base: &dyn EntityBase = found.as_ref();
@@ -1806,6 +1811,18 @@ pub unsafe extern "C" fn dominant_arm(raw: abi::EntityRef) -> i32 {
 fn native_previous_position(base: &dyn EntityBase) -> [f64; 3] {
     let p = base.get_entity().last_pos.load();
     [p.x, p.y, p.z]
+}
+
+pub unsafe extern "C" fn is_simulated_player(raw: abi::EntityRef) -> bool {
+    // SAFETY: the caller keeps the entity alive for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(EntityBase::get_player)
+        .is_some_and(|player| {
+            matches!(
+                player.client.as_ref(),
+                pumpkin_core::net::ClientPlatform::SimulatedPlayer(_)
+            )
+        })
 }
 
 pub unsafe extern "C" fn is_attackable(raw: abi::EntityRef) -> bool {
@@ -3899,6 +3916,8 @@ mod tests {
             let shield =
                 pumpkin_data::item_stack::ItemStack::new(1, &pumpkin_data::item::Item::SHIELD);
             let duration = shield.get_max_use_time();
+            // SAFETY: raw points to the live player created above.
+            assert!(unsafe { is_simulated_player(raw) });
             // SAFETY: the player handle is live throughout the test.
             assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
             player
