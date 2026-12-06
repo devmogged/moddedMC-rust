@@ -3012,7 +3012,7 @@ impl Cooking {
     }
 }
 
-fn cooking_upgrade(bag: &Bag) -> Option<(crafting::CookingKind, bool)> {
+pub(super) fn cooking_upgrade(bag: &Bag) -> Option<(crafting::CookingKind, bool)> {
     use crafting::CookingKind::{Blasting, Smelting, Smoking};
     bag.upgrades.iter().flatten().find_map(|raw| {
         Some(match single_item_id(raw)?.strip_prefix(NS)? {

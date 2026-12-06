@@ -1,0 +1,40 @@
+# Take a completed native recipe and receive one durable XP payout.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd experience set tester 0 levels
+cmd experience set tester 0 points
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:smelting_upgrade
+cmd item replace entity tester hotbar.2 with minecraft:gold_ore
+cmd item replace entity tester hotbar.3 with minecraft:coal
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot inventory-click 10 left
+wait 1
+bot inventory-click 83 left
+bot inventory-click 0 left
+bot inventory-click 84 left
+bot inventory-click 1 left
+wait 12
+bot expect slot 2 minecraft:gold_ingot 1
+await 8 expect inventory ok slot 2 gold_ingot 1
+bot inventory-click 2 shift-left
+await-cmd 12 tester has 1 experience points && experience query tester points
+bot inventory-close
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 tester has 1 experience points && experience query tester points
+bot quit
+stop

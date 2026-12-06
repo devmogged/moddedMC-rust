@@ -5593,7 +5593,7 @@ fn exclusive_linked_cooking_view(
                     && store
                         .bags
                         .get(&link.canonical)
-                        .is_some_and(processing::native_cooking_view)))
+                        .is_some_and(|bag| processing::cooking_upgrade(bag).is_some())))
     }) && matching.next().is_none()
 }
 
@@ -5823,8 +5823,9 @@ fn tick_cooking(
         }
         true
     };
-    let native_projection = processing::cooking_page_kind(context.page).is_some()
-        || (native_view && context.page != UPGRADES);
+    let storage_page = context.page < UPGRADES || context.page == processing::PAGE;
+    let wide_projection = storage_page && (linked.is_some() || !native_view);
+    let native_projection = storage_page || processing::cooking_page_kind(context.page).is_some();
     let committed = if native_projection && let Some(projection) = &projection {
         let Some(&kind) = KIND.get() else { return 0 };
         let ctx = context;
@@ -5842,8 +5843,20 @@ fn tick_cooking(
         if processing::cooking_page_kind(ctx.page).is_some() {
             access[2].insert = false;
         }
-        host.menus
-            .mutate(world, kind, ctx.menu, &access, projection, persist)
+        if wide_projection {
+            host.menus.mutate_wide(
+                world,
+                kind,
+                ctx.menu,
+                &access,
+                projection,
+                &[0; SLOTS],
+                persist,
+            )
+        } else {
+            host.menus
+                .mutate(world, kind, ctx.menu, &access, projection, persist)
+        }
     } else {
         persist()
     };
