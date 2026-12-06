@@ -335,7 +335,7 @@ fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
     if apply_ingot(args).is_some() {
         BlockUseResult::Success
     } else {
-        BlockUseResult::Pass
+        BlockUseResult::TryEmptyHand
     }
 }
 

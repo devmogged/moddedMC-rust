@@ -1,0 +1,47 @@
+# An allow-list void filter accepts only matching fluids and retains its mode after restart.
+mods target/mods/sophisticated-storage.mmc
+start
+expect moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:tank[facing=north]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+bot hotbar 0
+
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:water_bucket",count:1}}}}]
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade"}]
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket"}]
+await-cmd 10 ^Found no elements matching tankFluid$ && data get block 1025 100 1025 tankFluid
+cmd item replace entity tester hotbar.0 with minecraft:lava_bucket
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:lava",amount:1000}}
+cmd data merge block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:7750},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{void_type:"storage_overflow",is_allow_list:1b,filter_items:{"0":{id:"minecraft:water_bucket",count:1}}}}}}]}
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket"}] if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}}
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+
+botstart tester
+await 20 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket"}] if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}}
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

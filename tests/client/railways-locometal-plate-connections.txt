@@ -1,0 +1,27 @@
+# The real companion joins the released plate textures across edges and inside corners.
+seed 20261126
+area 1 145 1 16 160 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 1 149 1 15 149 15 minecraft:smooth_stone
+cmd fill 1 150 1 15 157 15 minecraft:air
+cmd setblock 6 150 7 railways:red_riveted_locometal
+cmd setblock 9 150 7 railways:blue_riveted_locometal
+cmd setblock 6 154 11 minecraft:barrier
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[6.5,155,11.5],"yaw":180,"pitch":52}
+client assert_model {"pos":[6,150,7],"expected":"railways:block/palettes/red/riveted_locometal"}
+client screenshot {"name":"locometal-plates-single","hide_hud":true}
+cmd fill 6 150 6 8 150 8 railways:red_riveted_locometal
+client-step 20 wait_ticks {"ticks":15}
+client screenshot {"name":"locometal-plates-joined","hide_hud":true}
+cmd setblock 8 150 6 minecraft:air
+client-step 20 wait_ticks {"ticks":15}
+client screenshot {"name":"locometal-plates-corner","hide_hud":true}
+client assert_no_render_errors
+stop
