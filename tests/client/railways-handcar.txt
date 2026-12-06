@@ -18,6 +18,7 @@ cmd item replace entity TestClient hotbar.0 with railways:handcar
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,149.12,1.5]}
 client-step 10 use {}
+client-step 25 wait_ticks {"ticks":20}
 client assert_item_displays {"pos":[0,149,1],"model":"railways:moddedmc/parts/handcar/deck","count":1}
 client assert_item_displays {"pos":[0,150,1],"model":"railways:moddedmc/parts/handcar/lever","count":1}
 client screenshot {"name":"railways-handcar-placed","hide_hud":true}
