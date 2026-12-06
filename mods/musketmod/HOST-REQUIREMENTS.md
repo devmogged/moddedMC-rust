@@ -13,9 +13,7 @@ Remaining generic operations:
 
 See PORT-STATUS.md for what is wired today.
 
-Enchantment admission for the bundled 1.5.4 tags is registered through the
-appended `moddedmc:enchantments` v1 operation from PR #1243. The host also
-resolves vanilla item tags. Remaining parity limits: runtime changes to the
-independent `musketmod:enchantable/*` tags do not update the registered
-additions, and vanilla supported-only datapack additions are not automatically
-promoted to primary admission as in the upstream gun mixin.
+The five guns use the live `musketmod:enchantable/*` item tags for vanilla
+enchantments. Both admission predicates follow the current datapack, and
+enchantments that support a gun also accept it at the enchanting table, as in
+the NeoForge 1.5.4 gun mixin.
