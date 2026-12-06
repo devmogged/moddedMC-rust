@@ -113,6 +113,7 @@ mod addon_polishing;
 mod addon_recipe_conversion;
 mod backtank;
 pub mod fluids;
+mod flywheel;
 mod gantry;
 mod glue;
 mod goggles;
@@ -159,6 +160,7 @@ mod saw_processing;
 mod seat;
 mod shaft_casing;
 mod sliding_door;
+mod sliding_door_service;
 mod sliding_door_visual;
 mod speed_controller;
 mod steam_engine;
@@ -181,7 +183,6 @@ const SMALL: &str = "create:cogwheel";
 const LARGE: &str = "create:large_cogwheel";
 const MOTOR: &str = "create:creative_motor";
 const GEARBOX: &str = "create:gearbox";
-const FLYWHEEL: &str = "create:flywheel";
 const CLUTCH: &str = "create:clutch";
 const GEARSHIFT: &str = "create:gearshift";
 const ENCASED_SHAFT: &str = "create:andesite_encased_shaft";
@@ -384,6 +385,8 @@ impl Mod for Create {
         trains::schedule_conditions::publish(registry)?;
         trains::track_service::publish(registry)?;
         metal_ladder::publish(registry)?;
+        flywheel::publish(registry)?;
+        sliding_door_service::publish(registry)?;
         addon_contraption::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
@@ -445,6 +448,7 @@ impl Mod for Create {
                 },
             )?;
         register_relays(content, registry)?;
+        flywheel::register(*content, registry)?;
         register_motor(content, registry)?;
         crafter::register(*content, registry)?;
         water_wheel::register(*content, registry)?;
@@ -916,41 +920,6 @@ fn register_relays(
     content: &Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let variants = [1, 0, 2].map(|axis| {
-        (
-            format!("axis={}", AXES[usize::from(axis)]),
-            format!(
-                "minecraft:iron_chain[axis={},waterlogged=false]",
-                AXES[usize::from(axis)]
-            ),
-            relay_shape(Kind::Flywheel(axis)),
-            relay_orientation(axis),
-        )
-    });
-    let model = "create:block/flywheel/flywheel";
-    let states = variants
-        .each_ref()
-        .map(|(properties, physical, shape, orientation)| State {
-            properties,
-            physical,
-            model: "",
-            rotating_model: model,
-            x: 0,
-            y: 0,
-            orientation: *orientation,
-            shape,
-        });
-    content.add_block(
-        registry,
-        &Block {
-            id: FLYWHEEL,
-            display_name: "Flywheel",
-            entity: FLYWHEEL,
-            item_model: model,
-            states: &states,
-        },
-        Some(placed_state),
-    )?;
     for (id, name, relay) in RELAYS {
         let path = &id["create:".len()..];
         let item_model = format!("create:item/{path}");
@@ -1441,6 +1410,7 @@ fn states() -> Option<&'static StateIds> {
                 Some(Kind::HosePulley(facing)),
             );
         }
+        flywheel::add_states(content, &mut ids);
         for (index, axis) in AXES.into_iter().enumerate() {
             let axis_index = index as u8;
             ids.add(
@@ -1448,12 +1418,6 @@ fn states() -> Option<&'static StateIds> {
                 GEARBOX,
                 &format!("axis={axis}"),
                 Some(Kind::Gearbox(axis_index)),
-            );
-            ids.add(
-                content,
-                FLYWHEEL,
-                &format!("axis={axis}"),
-                Some(Kind::Flywheel(axis_index)),
             );
             for block in [ENCASED_SHAFT, BRASS_ENCASED_SHAFT] {
                 ids.add(
@@ -1972,7 +1936,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             format!("{}[axis={}]", crusher::ID, AXES[usize::from(pillar_axis)])
         }
         Some(Kind::Gearbox(_)) => format!("{GEARBOX}[axis=y]"),
-        Some(Kind::Flywheel(_)) => format!("{FLYWHEEL}[axis={}]", AXES[usize::from(pillar_axis)]),
+        Some(Kind::Flywheel(_)) => {
+            format!("{}[axis={}]", placed.block, AXES[usize::from(pillar_axis)])
+        }
         // AbstractEncasedShaftBlock.getStateForPlacement
         Some(Kind::EncasedShaft(_)) => format!(
             "{}[axis={}]",
@@ -2507,7 +2473,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             kinetics.display_links.event(states, event);
             kinetics.display_boards.event(states, event);
             kinetics.clipboards.event(states, event);
-            kinetics.sliding_doors.event(world, states, event);
+            kinetics.sliding_doors.event(world, states, event, false);
             if states.switches.contains_key(&event.state)
                 || states.switches.contains_key(&event.previous)
             {

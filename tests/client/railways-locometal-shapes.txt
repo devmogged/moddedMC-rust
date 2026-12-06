@@ -1,0 +1,65 @@
+# Two shared-carrier doors with different animated shapes and window models.
+seed 20261126
+area -8 145 -8 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 155 15 minecraft:air
+cmd setblock 4 151 8 railways:blue_folding_locometal_door[facing=north,half=lower,hinge=left,open=false,visible=true,windowed=true]
+cmd setblock 4 152 8 railways:blue_folding_locometal_door[facing=north,half=upper,hinge=left,open=false,visible=true,windowed=true]
+cmd setblock 8 151 8 railways:red_sliding_locometal_door[facing=north,half=lower,hinge=right,open=false,visible=true,windowed=false]
+cmd setblock 8 152 8 railways:red_sliding_locometal_door[facing=north,half=upper,hinge=right,open=false,visible=true,windowed=false]
+cmd difficulty peaceful
+cmd weather clear
+cmd fill -7 148 -7 7 148 7 minecraft:smooth_stone
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd setblock 0 150 1 create:creative_motor[facing=north]
+cmd setblock 0 150 0 create:flywheel[axis=z]
+cmd setblock 3 150 0 railways:red_locometal_flywheel[axis=z]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[6.5,151,13.5],"yaw":180,"pitch":6}
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[4,151,8],"model":"railways:moddedmc/display/blue_folding_locometal_door/1","count":1}
+client assert_item_displays {"pos":[8,152,8],"model":"railways:moddedmc/display/red_sliding_locometal_door/48","count":1}
+client screenshot {"name":"locometal-animated-doors-closed","hide_hud":true}
+cmd setblock 4 150 8 minecraft:redstone_block
+cmd setblock 8 150 8 minecraft:redstone_block
+tick 14
+client assert_item_displays {"pos":[3,151,8],"model":"railways:moddedmc/parts/doors/blue/folding_door/fold_left_windowed","count":1}
+client assert_item_displays {"pos":[4,151,8],"model":"railways:moddedmc/parts/doors/blue/folding_door/fold_right_windowed","count":1}
+client assert_item_displays {"pos":[9,151,8],"model":"railways:moddedmc/parts/doors/red/sliding_door/block_bottom","count":1}
+client assert_item_displays {"pos":[9,152,8],"model":"railways:moddedmc/parts/doors/red/sliding_door/block_top","count":1}
+client screenshot {"name":"locometal-animated-doors-open","hide_hud":true}
+client camera {"pos":[9.5,151,11.5],"yaw":180,"pitch":20}
+client look_at {"pos":[9.5,151.6,8.85]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,151,8]}}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[6.5,151,13.5],"yaw":180,"pitch":6}
+client assert_item_displays {"pos":[3,151,8],"model":"railways:moddedmc/parts/doors/blue/folding_door/fold_left_windowed","count":1}
+client assert_item_displays {"pos":[9,152,8],"model":"railways:moddedmc/parts/doors/red/sliding_door/block_top","count":1}
+cmd setblock 4 150 8 minecraft:smooth_stone
+cmd setblock 8 150 8 minecraft:smooth_stone
+tick 14
+cmd execute if block 4 152 8 railways:blue_folding_locometal_door[windowed=true,open=false,visible=true] if block 8 152 8 railways:red_sliding_locometal_door[open=false,visible=true]
+expect ^Test passed$
+client assert_item_displays {"pos":[9,152,8],"model":"railways:moddedmc/parts/doors/red/sliding_door/block_top","count":0}
+client assert_item_displays {"pos":[4,151,8],"model":"railways:moddedmc/display/blue_folding_locometal_door/1","count":1}
+cmd item replace entity TestClient hotbar.0 with railways:blue_riveted_locometal
+client camera {"pos":[0.5,149,-3.0],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0]}}
+client use {"ticks":1}
+cmd execute if block 0 150 0 railways:blue_locometal_flywheel[axis=z]
+expect ^Test passed$
+client-step 32 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":25}
+client camera {"pos":[2,149,-4.5],"yaw":0,"pitch":0}
+client screenshot {"name":"railways-locometal-flywheels","hide_hud":true}
+client assert_no_render_errors
+stop
