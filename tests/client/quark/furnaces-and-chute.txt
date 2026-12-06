@@ -1,0 +1,43 @@
+# Both variant furnace models, the vanilla furnace menu, and the chute after a restart.
+seed 12345
+area -5 148 -6 8 157 5
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd fill -5 150 -6 8 156 5 minecraft:air
+cmd fill -5 149 -6 8 149 5 minecraft:smooth_stone
+cmd setblock 2 149 0 minecraft:soul_soil
+cmd setblock 0 150 0 quark:deepslate_furnace[facing=north]
+cmd setblock 2 150 0 quark:blackstone_furnace[facing=north,soul=true]
+cmd setblock 5 150 0 quark:chute
+cmd item replace block 0 150 0 container.0 with minecraft:raw_iron 16
+cmd item replace block 0 150 0 container.1 with minecraft:coal 8
+cmd item replace block 2 150 0 container.0 with minecraft:raw_copper 16
+cmd item replace block 2 150 0 container.1 with minecraft:coal 8
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-3.5],"yaw":0,"pitch":18}
+client wait_chunks
+tick 5
+client assert_model {"pos":[0,150,0],"expected":"quark:block/deepslate_furnace_on"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/blackstone_furnace_on_soul"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/chute"}
+client screenshot {"name":"quark-furnaces-and-chute","hide_hud":true}
+client look_at {"pos":[2.5,150.5,0.01]}
+client-step 16 use {"ticks":4}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.FurnaceScreen"}
+client screenshot {"name":"quark-blackstone-furnace-menu"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-3.5],"yaw":0,"pitch":18}
+client wait_chunks
+tick 5
+client assert_model {"pos":[2,150,0],"expected":"quark:block/blackstone_furnace_on_soul"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/chute"}
+client assert_no_render_errors
+client disconnect
+stop

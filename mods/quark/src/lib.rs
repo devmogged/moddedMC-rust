@@ -15,6 +15,7 @@ mod bookshelves;
 mod catalog_items;
 mod celebratory_lamps;
 mod chains_connect_blocks;
+mod chute;
 mod compressed_properties;
 mod corundum;
 mod crab_items;
@@ -416,6 +417,7 @@ impl Mod for Quark {
         wood_signs::require(content)?;
         cut_vine::require(content)?;
         redstone_randomizer::require(content)?;
+        chute::require(content)?;
         variant_furnaces::require()?;
         Ok(())
     }
@@ -472,6 +474,7 @@ impl Mod for Quark {
         wood_signs::register(content, physics, registry)?;
         cut_vine::register(content, physics, registry)?;
         redstone_randomizer::register(content, physics, registry)?;
+        chute::register(content, physics, registry)?;
         world_vegetation::register(content, physics, registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;
@@ -502,6 +505,7 @@ impl Mod for Quark {
             bamboo_mats::check_support(world, tick, events);
             wood_signs::tick(world, events);
             redstone_randomizer::on_tick(world, events);
+            chute::on_tick(world, events);
         })?;
         framed_glass::register(content, physics, registry)?;
         gold_bars::register(content, physics, registry)?;
