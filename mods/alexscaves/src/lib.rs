@@ -1,4 +1,5 @@
 mod abyssmarine;
+mod actor_catalog;
 mod attached_plants;
 mod bone;
 mod candy_decor;
@@ -94,6 +95,7 @@ impl Mod for AlexsCaves {
         content::placement::require()?;
         primordial_flora::require(content)?;
         mob_catalog::require()?;
+        actor_catalog::require()?;
         vessels::require()?;
         dinosaur_chops::require(content)?;
         abyssmarine::require()?;
@@ -183,6 +185,7 @@ impl Mod for AlexsCaves {
         cave_wood_controls::register(content, physics, registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        actor_catalog::register(registry)?;
         vessels::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
