@@ -597,6 +597,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == super::anthill::PUPA {
+        return super::anthill::use_pupa(context);
+    }
     if context.item == super::skunk_spray::BOTTLE {
         return super::skunk_spray::bottle_place(context);
     }

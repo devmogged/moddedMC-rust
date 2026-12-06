@@ -152,7 +152,11 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let physics = block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let reptile_eggs = [super::caiman::EGG, super::pack2::EGG];
     physics.on_step(reg, &reptile_eggs, super::caiman::step_on_egg)?;
-    physics.on_land(reg, &reptile_eggs, super::caiman::land_on_egg)?;
+    physics.on_land(
+        reg,
+        &[super::caiman::EGG, super::pack2::EGG, super::anthill::HILL],
+        land,
+    )?;
     c.on_random_tick(
         reg,
         &[
@@ -162,10 +166,25 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             super::pack2::EGG,
             super::pack6m_blocks::MUCUS,
             super::skunk_spray::SPRAY,
+            super::anthill::CHAMBER,
             RESIDUE,
         ],
         random_tick,
     )
+}
+
+fn land(
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+    entity: moddedmc_api::entities::Entity<'_>,
+    distance: f64,
+) {
+    if content::require().is_ok_and(|content| content.state(super::anthill::HILL) == Some(state)) {
+        super::anthill::land(world, pos, state, entity, distance);
+    } else {
+        super::caiman::land_on_egg(world, pos, state, entity, distance);
+    }
 }
 
 fn residue_props(c: content::Content, state: u32) -> Option<(u8, bool)> {
@@ -218,6 +237,10 @@ fn schedule_decay(world: World<'_>, pos: Pos) {
 
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     let Ok(c) = content::require() else { return };
+    if is_block(c, state, super::anthill::CHAMBER) {
+        super::anthill::random_tick(world, pos, state);
+        return;
+    }
     if is_block(c, state, super::skunk_spray::SPRAY) {
         super::skunk_spray::random_tick(world, pos, state);
         return;

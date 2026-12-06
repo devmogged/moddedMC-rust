@@ -1,6 +1,7 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod alligator_snapping_turtle;
 mod anteater;
+mod anthill;
 mod bald_eagle;
 mod banana_slug;
 mod bison;
@@ -1217,6 +1218,7 @@ impl Mod for AlexsMobs {
         desert::require()?;
         pack3::require()?;
         insects::require()?;
+        anthill::require()?;
         feeder::require()?;
         jerboa::require()?;
         triops::require()?;
@@ -1446,6 +1448,7 @@ impl Mod for AlexsMobs {
         pack6_weapons::register(reg)?;
         pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
+        anthill::register(reg)?;
         carver::register(reg)?;
         ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
