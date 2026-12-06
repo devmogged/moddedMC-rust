@@ -31,6 +31,7 @@ static HANDLER: OnceLock<Handler> = OnceLock::new();
 pub struct ArmDeposits(&'static Table);
 
 pub fn require() -> Result<ArmDeposits, InterfaceUnavailable> {
+    crate::content::require()?;
     // SAFETY: this is the immutable table published under NAME v1.
     unsafe { services::require(NAME, VERSION) }.map(ArmDeposits)
 }

@@ -1,4 +1,4 @@
-# Create: Central Kitchen — unpacking model (incomplete)
+# Create: Central Kitchen 2.6.2b
 
 Source basis: **Create: Central Kitchen 2.6.2b**, NeoForge Minecraft 1.21.1 by DragonsPlus, released under LGPL-3.0-or-later. The complete original license text is copied to `LICENSE.md`. Reference: `D:/mc-ref/central-kitchen-latest/src/main/java/plus/dragons/createcentralkitchen/common/packager/RecipeUnpacking.java` and compiled methods in the published `create-central-kitchen__2.6.2b.jar`.
 
@@ -21,4 +21,4 @@ cargo test -p create-central-kitchen
 cargo clippy -p create-central-kitchen --all-targets -- -D warnings
 ```
 
-Nine deterministic source behavior tests currently pass. This crate is deliberately an `rlib` and **not a runnable `.mmc`**, because neither Create's packager service nor Farmer's Delight cooking and other relevant item handlers are registered through the host. In-game scenarios, save/restart, original NeoForge differential oracle, and real-client UI tests remain outstanding.
+Build the native package with `scripts/pack-mod.ps1 -Crate create-central-kitchen` and install it alongside the Create and Farmer's Delight packages. Mechanical arms can deposit recipe-eligible stacks onto cutting boards. The board retains exact stack components and rejects deposits while it displays a carved tool. The unpacking planner has nine tests. Live packager, deployer, saw, heat, and the other arm integrations are tracked in [#2102](https://github.com/devmogged/moddedMC-rust/issues/2102).

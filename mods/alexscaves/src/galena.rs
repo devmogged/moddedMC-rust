@@ -340,13 +340,18 @@ pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
 }
 
 fn place_activator(placement: Placement<'_>) -> Option<u32> {
+    let state = activator_ids()?[face_towards_player(&placement)];
+    (state != UNLOADED_STATE).then_some(state)
+}
+
+pub(crate) fn face_towards_player(placement: &Placement<'_>) -> usize {
     let (sin_pitch, cos_pitch) = placement.pitch.to_radians().sin_cos();
     let (sin_yaw, cos_yaw) = placement.yaw.to_radians().sin_cos();
     let x = -sin_yaw * cos_pitch;
     let y = -sin_pitch;
     let z = cos_yaw * cos_pitch;
     // The block faces back toward the player, along the nearest look axis.
-    let direction = if x.abs() > z.abs() && x.abs() >= y.abs() {
+    if x.abs() > z.abs() && x.abs() >= y.abs() {
         if x > 0.0 { 4 } else { 5 }
     } else if z.abs() >= y.abs() {
         if z > 0.0 { 2 } else { 3 }
@@ -354,9 +359,7 @@ fn place_activator(placement: Placement<'_>) -> Option<u32> {
         0
     } else {
         1
-    };
-    let state = activator_ids()?[direction];
-    (state != UNLOADED_STATE).then_some(state)
+    }
 }
 
 pub(crate) fn activator_signal(query: &RedstoneQuery<'_>) -> u8 {

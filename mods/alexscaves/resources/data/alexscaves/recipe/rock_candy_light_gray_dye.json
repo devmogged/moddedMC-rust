@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["LLL", "LDL", "LLL"],
+  "key": {"L": "#alexscaves:rock_candies", "D": "#forge:dyes/light_gray"},
+  "result": {"id": "alexscaves:rock_candy_light_gray", "count": 8}
+}

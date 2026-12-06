@@ -131,8 +131,7 @@ pub(crate) fn register(
         STRENGTH,
         false,
         "minecraft:deepslate",
-    )?;
-    content.on_can_survive(registry, can_survive)
+    )
 }
 
 fn ids() -> Option<&'static [u32; STATES]> {
@@ -197,7 +196,7 @@ pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     encode(spire)
 }
 
-fn can_survive(world: World<'_>, pos: Pos, id: u32) -> bool {
+pub(crate) fn can_survive(world: World<'_>, pos: Pos, id: u32) -> bool {
     let Some(state) = decode(id) else {
         return true;
     };

@@ -3141,6 +3141,15 @@ Format receives a scalar value and emits plain UTF-8 text at sink key zero
 and uses it in the threshold interaction readout. Providers must not retain
 the context, world, or sink, and must not unwind across the ABI.
 
+### Farmer's Delight cutting board service
+
+`farmersdelight:board` v1 accepts synchronous offers of complete saved item
+stacks at a loaded cutting board. The provider checks active cutting recipes,
+components and available capacity. Simulation returns the count that would
+fit. Commit returns the count actually inserted after checking the current
+block entity. The caller retains any remainder and owns the source inventory.
+Declare a `farmersdelight` package dependency before requiring this service.
+
 ### Create mechanical arm deposit providers
 
 `create:arm_deposit` v1 lets an add-on declare exact block states as

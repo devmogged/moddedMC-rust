@@ -28,6 +28,7 @@ pub mod create_transport;
 pub mod create_value_settings;
 pub mod create_wrench;
 pub mod energy_world;
+pub mod farmersdelight_board;
 pub mod fluid_handlers;
 pub mod item_energy;
 pub mod item_fluid;
