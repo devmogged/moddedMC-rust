@@ -1,0 +1,68 @@
+# Exercise Chunky through the 26.3 client's chat and command input.
+seed 42
+properties save-player-data=true
+world-file ../scenarios/chunky-fixtures/worldgen/pack.mcmeta datapacks/chunky-worldgen/pack.mcmeta
+world-file ../scenarios/chunky-fixtures/worldgen/data/chunky_test/dimension/marker_world.json datapacks/chunky-worldgen/data/chunky_test/dimension/marker_world.json
+world-file ../scenarios/chunky-fixtures/worldgen/data/chunky_test/worldgen/biome/marker_biome.json datapacks/chunky-worldgen/data/chunky_test/worldgen/biome/marker_biome.json
+world-file ../scenarios/chunky-fixtures/worldgen/data/chunky_test/worldgen/feature/marker.json datapacks/chunky-worldgen/data/chunky_test/worldgen/feature/marker.json
+world-file ../scenarios/chunky-fixtures/worldgen/data/chunky_test/worldgen/placed_feature/marker.json datapacks/chunky-worldgen/data/chunky_test/worldgen/placed_feature/marker.json
+start
+expect moddedmc: loaded port-chunky
+cmd datapack enable "file/chunky-worldgen" last
+restart
+client join
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky start"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Unknown"}
+cmd op TestClient
+cmd gamemode spectator TestClient
+cmd execute in chunky_test:marker_world run tp TestClient 8 304 8
+client-step 30 wait_ticks {"ticks":30}
+client ping
+client assert_result {"pointer":"/dimension","equals":"chunky_test:marker_world"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky center 20000 24000"}
+client-step 12 screen_key {"key":"enter"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky radius 256"}
+client-step 12 screen_key {"key":"enter"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky shape circle"}
+client-step 12 screen_key {"key":"enter"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky limit 1"}
+client-step 12 screen_key {"key":"enter"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky start"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Task started for chunky_test:marker_world"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky progress"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Processed:"}
+client screenshot {"name":"chunky-datapack-progress","wait_chunks":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky pause"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Task paused for chunky_test:marker_world"}
+client disconnect
+restart
+client reconnect
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky progress"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Saved task for chunky_test:marker_world"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky continue"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Task continuing for chunky_test:marker_world"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky cancel"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Use /chunky confirm to cancel"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky confirm"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Cancelling the task for chunky_test:marker_world"}
+stop

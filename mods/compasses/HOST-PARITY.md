@@ -58,7 +58,11 @@ component name, two target kinds and equality of all 33 frame entries.
 It does not substitute for checking the resource pack actually delivered
 to a stock client, or the actual presence of the component on the wire.
 The tracking client scenario in #2126 exercised the delivered items across
-reconnect and restart.
+reconnect and restart. Its new GUI model assertions compare both native items
+with the vanilla compass using the same stack components, before and after
+finding a target. They compare the baked sprite and geometry for the current
+view. Side-by-side needle animation and direction after changing dimensions
+still require visual review.
 
 ## Dimension catalog
 
