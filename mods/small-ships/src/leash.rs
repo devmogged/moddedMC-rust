@@ -5,7 +5,7 @@ use moddedmc_api::{
     abi::{SOUND_NEUTRAL, UNLOADED_STATE},
     content::World,
     entities::Entity,
-    interaction::{UseMob, UseOnBlock, UseResult},
+    interaction::{PreUseRay, UseMob, UseOnBlock, UseResult},
     native_entity::LeashHolder,
 };
 use std::collections::HashMap;
@@ -251,27 +251,77 @@ fn drop_saved(api: &Interfaces, world: World<'_>, ship: Entity<'_>, target: Targ
     }
 }
 
-/// The native item-use hook cannot intercept an empty-hand fence click.
-/// A lead used on a fence transfers a player-held ship or casts off ships
-/// saved at that exact post. The host creates/reuses the native knot.
 pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let (Some(api), Some(player)) = (API.get(), ctx.player) else {
         return UseResult::Pass;
     };
-    if ctx.item != "minecraft:lead"
-        || api.mobs.game_mode(player) == Some(3)
-        || is_fence(api, ctx.world, ctx.position) != Some(true)
+    if ctx.item == "minecraft:lead"
+        && interact_fence(api, ctx.world, player, ctx.position, ctx.creative, false)
     {
-        return UseResult::Pass;
+        UseResult::Success
+    } else {
+        UseResult::Pass
+    }
+}
+
+pub(crate) fn use_empty_hand_on_fence(ctx: &PreUseRay<'_>) -> bool {
+    let (Some(api), Some((pos, _))) = (API.get(), ctx.block) else {
+        return false;
+    };
+    ctx.main_hand
+        && ctx.stack_nbt.is_empty()
+        && interact_fence(
+            api,
+            ctx.world,
+            ctx.player,
+            pos,
+            api.mobs.game_mode(ctx.player) == Some(1),
+            true,
+        )
+}
+
+fn player_holds_mob_near_fence(
+    api: &Interfaces,
+    world: World<'_>,
+    pos: Pos,
+    player_id: i32,
+) -> bool {
+    // Leashable.java checks Mob bounds against the fence block inflated by seven.
+    let corner = [pos.x, pos.y, pos.z].map(f64::from);
+    api.entities
+        .entities_matching(
+            world,
+            corner.map(|v| v - 7.),
+            corner.map(|v| v + 8.),
+            player_id,
+            0,
+        )
+        .into_iter()
+        .any(|id| {
+            api.entities.with_entity(world, id, |mob| {
+                api.mobs.leash_holder(mob) == Some(LeashHolder::Entity(player_id))
+            }) == Some(true)
+        })
+}
+
+fn interact_fence(
+    api: &Interfaces,
+    world: World<'_>,
+    player: Entity<'_>,
+    pos: Pos,
+    creative: bool,
+    empty_hand: bool,
+) -> bool {
+    if api.mobs.game_mode(player) == Some(3) || is_fence(api, world, pos) != Some(true) {
+        return false;
     }
     let Some(uuid) = api.mobs.uuid(player) else {
-        return UseResult::Pass;
+        return false;
     };
-    let Some(now) = ctx.world.game_time() else {
-        return UseResult::Pass;
+    let Some(now) = world.game_time() else {
+        return false;
     };
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
-    let pos = ctx.position;
     let center = [
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
@@ -279,7 +329,7 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
     ];
     let coords = [pos.x, pos.y, pos.z];
     let ids = api.entities.entities_matching(
-        ctx.world,
+        world,
         center.map(|v| v - 10.),
         center.map(|v| v + 10.),
         player.id(),
@@ -292,7 +342,7 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
         if known.is_none() {
             continue;
         }
-        api.entities.with_entity(ctx.world, id, |ship| {
+        api.entities.with_entity(world, id, |ship| {
             if api.mobs.uuid(ship) != known {
                 return;
             }
@@ -303,7 +353,7 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
                 return;
             };
             if matches!(target, Target::Fence(..)) {
-                if let Some(time) = moored_at(api, ctx.world, target, observed, coords) {
+                if let Some(time) = moored_at(api, world, target, observed, coords) {
                     moored.push((id, known, time));
                 }
                 return;
@@ -329,35 +379,40 @@ pub(crate) fn use_fence(ctx: &mut UseOnBlock<'_>) -> UseResult {
                 || api.leashes.attach_fence(ship, observed, pos),
             ) {
                 tied = true;
-                sound(api, ctx.world, ship, "minecraft:entity.leash_knot.place");
+                sound(api, world, ship, "minecraft:entity.leash_knot.place");
             }
         });
     }
-    if tied {
-        return UseResult::Success;
+    if !tied && moored.is_empty() {
+        return false;
+    }
+    // Let the native fence bind the player's mob before casting off a ship.
+    // If this click tied a ship, vanilla can still bind the mob to the same knot.
+    if empty_hand && player_holds_mob_near_fence(api, world, pos, player.id()) {
+        return false;
     }
     // Leashable.java:295-298 consumes even the repeated click during
     // the cast-off delay. Passing it to vanilla can remove the native knot.
-    if moored.is_empty() {
-        return UseResult::Pass;
+    if tied {
+        return true;
     }
     for (id, uuid, time) in moored {
         if !can_cast_off(now, time) {
             continue;
         }
-        api.entities.with_entity(ctx.world, id, |ship| {
+        api.entities.with_entity(world, id, |ship| {
             if api.mobs.uuid(ship) != uuid {
                 return;
             }
             if let Some(Some(target)) = saved(ship)
                 && let Some(observed) = api.leashes.holder(ship)
-                && moored_at(api, ctx.world, target, observed, coords) == Some(time)
+                && moored_at(api, world, target, observed, coords) == Some(time)
             {
-                detach(api, ship, observed, !ctx.creative);
+                detach(api, ship, observed, !creative);
             }
         });
     }
-    UseResult::Success
+    true
 }
 
 fn can_cast_off(now: i64, tied: i64) -> bool {

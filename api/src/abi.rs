@@ -5621,6 +5621,8 @@ pub struct MobsV1 {
     pub apply_instant_effect: unsafe extern "C" fn(EntityRef, Str, u8) -> bool,
     /// Spawn a falling block from a supplied state at the exact position.
     pub spawn_falling_block: unsafe extern "C" fn(WorldRef, Vec3, u32) -> i32,
+    /// Native mob leash holder ID, or LEASH_NONE, LEASH_EXPIRED or LEASH_INVALID.
+    pub leash_holder: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -6178,8 +6180,12 @@ mod mobs_layout {
             offset_of!(MobsV1, mob_clicked_hit) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, leash_holder),
             offset_of!(MobsV1, spawn_falling_block) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, leash_holder) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

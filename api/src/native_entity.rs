@@ -102,6 +102,15 @@ pub enum LeashHolder {
 }
 
 impl LeashHolder {
+    pub(crate) fn from_raw(raw: i32) -> Option<Self> {
+        match raw {
+            abi::LEASH_NONE => Some(Self::Unbound),
+            abi::LEASH_EXPIRED => Some(Self::Expired),
+            id if id > 0 => Some(Self::Entity(id)),
+            _ => None,
+        }
+    }
+
     fn raw(self) -> i32 {
         match self {
             Self::Unbound => abi::LEASH_NONE,
@@ -121,12 +130,7 @@ impl Leashes {
     /// Live native connection, independent of the mod's saved rope target.
     pub fn holder(self, actor: Entity<'_>) -> Option<LeashHolder> {
         // SAFETY: the actor is borrowed for this call.
-        match unsafe { (self.0.holder)(actor.raw()) } {
-            abi::LEASH_NONE => Some(LeashHolder::Unbound),
-            abi::LEASH_EXPIRED => Some(LeashHolder::Expired),
-            id if id > 0 => Some(LeashHolder::Entity(id)),
-            _ => None,
-        }
+        LeashHolder::from_raw(unsafe { (self.0.holder)(actor.raw()) })
     }
 
     pub fn attach(self, actor: Entity<'_>, expected: LeashHolder, holder: i32) -> bool {

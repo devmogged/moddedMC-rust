@@ -152,6 +152,7 @@ impl Mod for SmallShips {
         interaction.require_extension(InteractionExtension::ActorUse)?;
         interaction.require_extension(InteractionExtension::HandEntityTransaction)?;
         interaction.require_extension(InteractionExtension::VanillaItemUse)?;
+        interaction.require_extension(InteractionExtension::PreUseRay)?;
         for extension in [
             WorldExtension::FluidId,
             WorldExtension::CollisionShape,
@@ -189,6 +190,7 @@ impl Mod for SmallShips {
             MobsExtension::ControlledProjectileHit,
             MobsExtension::ControlledProjectileContact,
             MobsExtension::MultipartRegions,
+            MobsExtension::LeashHolder,
         ] {
             mobs.require_extension(extension)?;
         }
@@ -273,6 +275,8 @@ impl Mod for SmallShips {
         api.interaction.on_use_on_block(registry, use_on_block)?;
         api.interaction
             .on_vanilla_use_on_block(registry, leash::use_fence)?;
+        api.interaction
+            .on_pre_use_ray(registry, leash::use_empty_hand_on_fence)?;
         api.content.on_tick(registry, tick_shots)?;
         Ok(())
     }

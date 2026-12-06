@@ -263,7 +263,7 @@ require the durable transfer journal and block-entity coordination.
 
 This is a starter slice, not a full port. Live scenarios must be run by the
 coordinator. Stable actor seats enforce living rider admission, carry the helmsman and mobs with the hull, clamp rider yaw, and look for a floor under each station before using its configured fallback. Nearby eligible mobs use hull-contact boarding; mount blacklist and driver-entity settings are configurable. NPC steering input, alternate dismount poses and live parity verification remain pending.
-Player-held leads use native connections, saved UUIDs and upstream slack/pull/snap thresholds; full mooring needs a global vanilla fence pre-interaction hook (including empty hands), vanilla mob leash-holder/transfer and empty-knot cleanup operations, knot unload versus removal detection, and native vessel velocity/buoyancy integration.
+Player-held leads use native connections, saved UUIDs and upstream slack/pull/snap thresholds. Empty-hand fence clicks use the server-validated block ray and the native mob leash query. Explicit native mob transfer, immediate empty-knot cleanup, knot unload versus removal detection, and native vessel velocity/buoyancy integration still need work.
 Controlled cannon sweeps now identify ship hull and mast regions. Optional
 companion hull models are described below. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
@@ -1247,8 +1247,7 @@ with an expired input frame now supplies neutral keys; it does not reuse
 old steering keys or furl canvas until the helm is absent.
 `Leashable.java:295-298` also consumes a repeated click on a moored
 fence during its ten-tick cast-off delay. The lead-item path now consumes
-that click instead of letting vanilla undo the knot. Empty-hand and
-shared mob/knot interactions remain incomplete.
+that click instead of letting vanilla undo the knot.
 Restoring a saved mooring now verifies the knot occupies the exact saved
 post and snaps an overlong rope once that post loads, even if the host
 cannot recreate a knot beyond its attachment range. An unloaded post
@@ -1260,6 +1259,10 @@ attachments retain the prior saved mooring.
 Cast-off now requires the resolved native holder to be a knot at the
 same saved post, as `Leashable.java:290-300` requires. A saved rope
 awaiting restoration or a stale holder is not detached by a fence click.
+The empty main-hand path allows vanilla to bind a native mob already
+leashed to the clicking player within the release's seven-block box.
+A mob held by another player or tied to the knot does not block ship
+cast-off. The client check for a shared knot is pending.
 
 ### Partial hull contact
 

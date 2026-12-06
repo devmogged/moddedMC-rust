@@ -135,7 +135,46 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     try_cure_zombie_villager,
     apply_instant_effect,
     spawn_falling_block,
+    leash_holder,
 };
+
+unsafe extern "C" fn leash_holder(raw: EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this call.
+    let Some(mob) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {
+        return abi::LEASH_INVALID;
+    };
+    let mob = mob.get_entity();
+    let world = mob.world.load_full();
+    if mob.is_removed()
+        || !world
+            .get_entity_by_id(mob.entity_id)
+            .is_some_and(|loaded| ptr::eq(loaded.get_entity(), mob))
+    {
+        return abi::LEASH_INVALID;
+    }
+    match mob.leash_connection() {
+        Some(Some(holder)) => {
+            let holder = holder.get_entity();
+            if holder.is_removed()
+                || !Arc::ptr_eq(&world, &holder.world.load())
+                || !world
+                    .get_entity_by_id(holder.entity_id)
+                    .is_some_and(|loaded| ptr::eq(loaded.get_entity(), holder))
+            {
+                return abi::LEASH_EXPIRED;
+            }
+            holder.entity_id
+        }
+        Some(None) => abi::LEASH_EXPIRED,
+        None => {
+            if crate::lock(&mob.delayed_leash).is_some() {
+                abi::LEASH_EXPIRED
+            } else {
+                abi::LEASH_NONE
+            }
+        }
+    }
+}
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
 
@@ -3703,6 +3742,99 @@ unsafe extern "C" fn make_persistent(raw: EntityRef) -> bool {
     };
     mob.get_mob_entity().set_persistence_required();
     true
+}
+
+#[cfg(test)]
+mod leash_holder_tests {
+    use super::*;
+    use pumpkin_config::world::LevelConfig;
+    use pumpkin_core::{
+        block::registry::default_registry,
+        entity::{DelayedLeash, player::Player},
+        net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
+    };
+    use pumpkin_data::dimension::Dimension;
+    use pumpkin_util::{GameMode, math::vector2::Vector2, world_seed::Seed};
+    use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
+
+    #[test]
+    fn native_mob_leash_reports_only_resolved_live_holders()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let root = std::env::temp_dir().join(format!("mmc-native-leash-{}", Uuid::new_v4()));
+        runtime.block_on(async {
+            let dimension = Dimension::OVERWORLD;
+            let world = World::load(
+                Level::from_root_folder(
+                    &LevelConfig::default(),
+                    root.clone(),
+                    0,
+                    dimension.clone(),
+                ),
+                Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
+                dimension,
+                default_registry(),
+                std::sync::Weak::new(),
+            );
+            world
+                .level
+                .loaded_chunks
+                .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
+            let pos = Vector3::new(2.5, 64.375, 2.5);
+            let cow = from_type(&EntityType::COW, pos, &world, Uuid::new_v4());
+            let knot = from_type(&EntityType::LEASH_KNOT, pos, &world, Uuid::new_v4());
+            let read = |base: &dyn EntityBase| {
+                // SAFETY: the entity and its handle are borrowed for this call.
+                unsafe { leash_holder((&raw const base).cast()) }
+            };
+            assert_eq!(read(cow.as_ref()), abi::LEASH_INVALID);
+            assert!(world.spawn_entity(cow.clone()));
+            assert_eq!(read(cow.as_ref()), abi::LEASH_NONE);
+
+            let player = Arc::new(Player::new(
+                Arc::new(ClientPlatform::SimulatedPlayer(
+                    SimulatedPlayerClient::default(),
+                )),
+                GameProfile {
+                    id: Uuid::new_v4(),
+                    name: "LeashTest".into(),
+                    properties: Arc::new(Vec::new()).into(),
+                    profile_actions: None,
+                },
+                PlayerConfig::default(),
+                &world,
+                GameMode::Survival,
+            ));
+            world.add_player(&player)?;
+            let holder: Arc<dyn EntityBase> = player.clone();
+            assert!(cow.get_entity().attach_leash(&holder));
+            assert_eq!(read(cow.as_ref()), player.entity_id());
+            assert_eq!(read(player.as_ref()), abi::LEASH_INVALID);
+            assert!(world.remove_player(&player, false).await.is_some());
+            assert_eq!(read(cow.as_ref()), abi::LEASH_EXPIRED);
+
+            assert!(world.spawn_entity(knot.clone()));
+            assert!(cow.get_entity().attach_leash(&knot));
+            assert_eq!(read(cow.as_ref()), knot.get_entity().entity_id);
+            assert_eq!(read(knot.as_ref()), abi::LEASH_INVALID);
+            assert!(
+                cow.get_entity()
+                    .detach_observed_leash(Some(knot.get_entity().entity_id), false)
+            );
+            assert_eq!(read(cow.as_ref()), abi::LEASH_NONE);
+            *crate::lock(&cow.get_entity().delayed_leash) =
+                Some(DelayedLeash::Entity(Uuid::new_v4()));
+            assert_eq!(read(cow.as_ref()), abi::LEASH_EXPIRED);
+
+            world.level.shutdown().await;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        })?;
+        drop(runtime);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

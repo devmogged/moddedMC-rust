@@ -8,7 +8,7 @@ use std::{
 
 use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, content::World,
-    entities::Entity, guard, s,
+    entities::Entity, guard, native_entity::LeashHolder, s,
 };
 
 pub use abi::{
@@ -763,6 +763,8 @@ pub enum MobsExtension {
     ConversionSpawn,
     CarrierBreeding,
     StableSeats,
+    /// Read the live native leash connection of a loaded mob.
+    LeashHolder,
 }
 
 pub type AdvancementCompletedHandler = fn(World<'_>, Entity<'_>, &str);
@@ -892,6 +894,25 @@ unsafe extern "C" fn projectile_impact(
 #[cfg(test)]
 mod combat_history_tests {
     use super::*;
+
+    #[test]
+    fn leash_holder_requires_the_appended_slot() {
+        let offset = std::mem::offset_of!(abi::MobsV1, leash_holder);
+        for size in [offset, size_of::<abi::MobsV1>()] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(
+                mobs.require_extension(MobsExtension::ProjectileImpactActions)
+                    .is_ok()
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::LeashHolder).is_ok(),
+                size > offset
+            );
+        }
+    }
 
     #[test]
     fn mob_health_preserves_previous_prefixes() {
@@ -1489,6 +1510,10 @@ impl Mobs {
             MobsExtension::StableSeats => (
                 std::mem::offset_of!(abi::MobsV1, mob_clicked_hit),
                 "moddedmc:mobs.stable_seats",
+            ),
+            MobsExtension::LeashHolder => (
+                std::mem::offset_of!(abi::MobsV1, leash_holder),
+                "moddedmc:mobs.leash_holder",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2771,6 +2796,17 @@ impl Mobs {
         let mut out = [0; 16];
         // SAFETY: the entity is live for this callback and `out` outlives the call.
         unsafe { ((&raw const (*api).uuid).read())(entity.raw(), &raw mut out) }.then_some(out)
+    }
+
+    /// Read a loaded mob's native leash without resolving saved references.
+    /// `Expired` means the connection exists but its holder cannot be resolved.
+    /// `None` means the entity is unavailable, is not a mob, or the host lacks the extension.
+    pub fn leash_holder(self, mob: Entity<'_>) -> Option<LeashHolder> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, leash_holder))?;
+        // SAFETY: the slot is size checked and the mob is borrowed for the call.
+        LeashHolder::from_raw(unsafe { ((&raw const (*api).leash_holder).read())(mob.raw()) })
     }
 
     /// The loaded entity with `uuid` in `world`.
