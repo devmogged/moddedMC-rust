@@ -639,7 +639,6 @@ fn ghost_action(
                 GhostClickKind::QuickMove => abi::MENU_GHOST_QUICK_MOVE,
                 GhostClickKind::Drag => abi::MENU_GHOST_DRAG,
                 // Select-one is reserved for native catalogue controls.
-                GhostClickKind::SelectOne => return,
             },
             slot: click
                 .slot
