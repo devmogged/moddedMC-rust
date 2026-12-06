@@ -12,7 +12,11 @@ pub(crate) fn published_name(ship: &Ship) -> Option<String> {
     if let Some(name) = &ship.custom_name {
         return Some(name.clone());
     }
-    let mut name = crate::ship::TYPES.get(ship.kind)?.to_string();
+    let mut name = if let Some(id) = &ship.addon_id {
+        id.split_once(':')?.1.replace(['_', '/'], " ")
+    } else {
+        crate::ship::TYPES.get(ship.kind)?.to_string()
+    };
     name.get_mut(..1)?.make_ascii_uppercase();
     Some(serde_json::json!({"text": name}).to_string())
 }

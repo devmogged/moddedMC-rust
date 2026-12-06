@@ -1,0 +1,53 @@
+# A dockyard builds a registered add-on hull and preserves its identity across a restart.
+mods target\mods\small-ships.mmc
+datapack tests/fixtures/small-ships-addon small-ships-addon
+start
+botstart captain
+await 15 \[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+cmd gamemode creative captain
+await 15 Set captain's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
+cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1008 1024
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1024 1024
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if block 1016 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
+await 30 Successfully filled 400 block
+cmd fill 1016 299 1016 1035 299 1035 minecraft:water
+await 30 Successfully filled 400 block
+cmd setblock 1025 300 1020 minecraft:stone
+await 15 Changed the block at 1025, 300, 1020
+cmd setblock 1032 300 1020 minecraft:stone
+await 15 Changed the block at 1032, 300, 1020
+cmd setblock 1024 300 1020 smallships:dockyard[facing=north]
+await 15 Changed the block at 1024, 300, 1020
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd item replace entity captain hotbar.0 with smallships:fine_grain_powder 2
+await 15 Replaced a slot on captain with
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: no serviceable ship
+bot click-label Construction quotes
+await 15 \[bot\] dialog: .*ship_fixture:longship: 2 smallships:fine_grain_powder; 400 ticks \(materials available\)
+bot click-label Build ship_fixture:longship
+await 15 \[bot\] chat: .*Construction started\.
+await-cmd 15 No items were found on player captain && clear captain smallships:fine_grain_powder 0
+bot quit
+stop
+start
+botstart captain
+await 15 \[bot\] joined as captain
+await-cmd 45 ^Test passed$ && execute positioned 1024 300 1020 if entity @e[type=minecraft:interaction,name=Longship,distance=..24,limit=1]
+await-cmd 15 No items were found on player captain && clear captain smallships:fine_grain_powder 0
+bot quit
+stop

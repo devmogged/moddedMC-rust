@@ -139,6 +139,8 @@ pub fn parse_item(item: &str) -> Option<(usize, usize)> {
 pub struct Ship {
     pub wood: usize,
     pub kind: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addon_id: Option<String>,
     pub yaw: f32,
     pub speed: f64,
     pub rudder: f64,
@@ -187,6 +189,7 @@ impl Ship {
         Some(Self {
             wood,
             kind,
+            addon_id: None,
             yaw,
             speed: 0.,
             rudder: 0.,
@@ -209,6 +212,7 @@ impl Ship {
 
     pub fn valid(&self) -> bool {
         self.wood < WOODS.len()
+            && self.addon_id.as_deref().is_none_or(crate::construction::addon_id_valid)
             && profile(self.kind).is_some_and(|p| {
                 let max_cannon_factor = if self.kind == 6 {
                     1.
