@@ -968,6 +968,8 @@ pub struct Projectile {
     pub embedded: Option<EmbeddedBolt>,
     #[serde(default)]
     pub recovered: bool,
+    #[serde(default)]
+    bolt_spent: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ignition: Option<PendingIgnition>,
 }
@@ -1033,6 +1035,7 @@ impl Projectile {
             hit_entities: Vec::new(),
             embedded: None,
             recovered: false,
+            bolt_spent: false,
             ignition: None,
         };
         projectile.validate().then_some(projectile)
@@ -1045,7 +1048,14 @@ impl Projectile {
         if std::mem::take(&mut self.fresh_launch) {
             return true;
         }
-        if self.ammunition == Ammunition::BallistaBolt || self.ignition.is_some() {
+        if self.ammunition == Ammunition::BallistaBolt {
+            if self.embedded.is_some() && !self.bolt_spent {
+                self.clear_bolt_piercing();
+                return true;
+            }
+            return false;
+        }
+        if self.ignition.is_some() {
             return false;
         }
         self.damage = config.damage(self.ammunition);
@@ -1102,6 +1112,7 @@ impl Projectile {
             && self.hit_count <= 64
             && self.hit_entities.len() <= 64
             && (!self.recovered || self.embedded.is_some())
+            && (!self.bolt_spent || self.ammunition == Ammunition::BallistaBolt)
             && self.ignition.as_ref().is_none_or(|ignition| {
                 self.ammunition == Ammunition::FirePot
                     && self.fire_radius > 8
@@ -1211,6 +1222,7 @@ impl Projectile {
     }
 
     pub fn embed(&mut self, block: [i32; 3], impact: [f64; 3], direction: [f64; 3]) {
+        self.clear_bolt_piercing();
         self.position = impact;
         let speed = direction.iter().map(|v| v * v).sum::<f64>().sqrt();
         if speed > 0.0 {
@@ -1222,6 +1234,12 @@ impl Projectile {
             impact,
             ticks: 0,
         });
+    }
+
+    fn clear_bolt_piercing(&mut self) {
+        self.bolt_spent = true;
+        self.hit_count = 0;
+        self.hit_entities.clear();
     }
 
     /// An embedded arrow expires after 1,200 ticks; the release also has a
@@ -1252,7 +1270,7 @@ impl Projectile {
         let base = (speed * f64::from(self.damage))
             .ceil()
             .clamp(0.0, f64::from(i32::MAX)) as i32;
-        if self.owner == [0; 16] {
+        if !self.bolt_pierces() {
             return base as f32;
         }
         let bonus = rand::random_range(0..base / 2 + 2);
@@ -1263,9 +1281,13 @@ impl Projectile {
         self.ammunition == Ammunition::BallistaBolt && self.owner != [0; 16]
     }
 
+    pub fn bolt_pierces(&self) -> bool {
+        self.ammunition == Ammunition::BallistaBolt && !self.bolt_spent && self.owner != [0; 16]
+    }
+
     pub fn entity_hit_limit(&self) -> u8 {
         if self.ammunition == Ammunition::BallistaBolt {
-            if self.owner == [0; 16] { 1 } else { 2 }
+            if self.bolt_pierces() { 2 } else { 1 }
         } else {
             64
         }
@@ -1508,9 +1530,13 @@ mod tests {
             pellet_count: 1,
         })
         .unwrap();
+        assert!(bolt.bolt_pierces());
+        assert!(bolt.record_entity_contact([8; 16], Some(true)));
         bolt.embed([2, 0, 0], [2.0, 0.5, 0.5], [3.5, 0.0, 0.0]);
         assert_eq!(bolt.position, [1.95, 0.5, 0.5]);
         let mut restored = Projectile::decode(&bolt.encode().unwrap()).unwrap();
+        assert_eq!(restored.hit_count, 0);
+        assert!(restored.hit_entities.is_empty());
         assert!(restored.tick_embedded(true));
         assert_eq!(restored.position, bolt.position);
         let mut recovered = restored.clone();
@@ -1520,6 +1546,8 @@ mod tests {
         assert!(!recovered.tick_embedded(true));
         assert!(restored.tick_embedded(false));
         assert!(restored.embedded.is_none());
+        assert!(!restored.bolt_pierces());
+        assert_eq!(restored.entity_hit_limit(), 1);
         assert!((0.0..0.7).contains(&restored.velocity[0]));
         bolt.embedded.as_mut().unwrap().ticks = 1199;
         assert!(!bolt.tick_embedded(true));

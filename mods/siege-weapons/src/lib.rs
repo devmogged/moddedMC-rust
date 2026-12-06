@@ -755,6 +755,9 @@ fn on_actor(event: Event<'_>) -> bool {
                                     });
                         }
                         if let Some(record) = cache_get(&key) {
+                            if record.machine.health < record.machine.max_health() * 0.5 {
+                                smoke_if_due(runtime, &event, position);
+                            }
                             draw_machine(
                                 runtime,
                                 event.world,
@@ -895,6 +898,9 @@ fn on_actor(event: Event<'_>) -> bool {
                         .entity
                         .view()
                         .map_or([0.0; 3], |view| view.position);
+                    if cart.health < cart.max_health() * 0.5 {
+                        smoke_if_due(runtime, &event, position);
+                    }
                     draw_cart(runtime, event.world, event.actor.uuid, position, &cart);
                     true
                 }
@@ -1299,6 +1305,21 @@ fn aim_preview(world: World<'_>, player: Entity<'_>, _: &str, _: u8) {
 fn horse_gallop_due(speed: f32, age: i32) -> bool {
     let speed = speed.abs();
     speed > 0.005 && (age as u32).is_multiple_of(((22.0 - speed * 80.0) as u32).max(8))
+}
+
+fn smoke_if_due(runtime: Runtime, event: &Event<'_>, mut position: [f64; 3]) {
+    if !event.actor.entity.age().is_some_and(|age| age % 4 == 0) {
+        return;
+    }
+    position[1] += 1.0;
+    let _ = runtime.apis.effects.particles(
+        event.world,
+        "minecraft:smoke",
+        position,
+        [0.25, 0.0, 0.25],
+        0.0,
+        4,
+    );
 }
 
 fn play_sound(runtime: Runtime, world: World<'_>, position: [f64; 3], sound: &str, volume: f32) {
@@ -1908,6 +1929,7 @@ fn tick_projectile(
         } else {
             "minecraft:mob_projectile"
         };
+        let mut pierce_exhausted = false;
         let hurt = runtime
             .apis
             .entities
@@ -1919,6 +1941,12 @@ fn tick_projectile(
                         let allowed =
                             projectile_team_allows(runtime, world, shooter, target_entity);
                         projectile_contact_damage(projectile.ammunition, allowed, || {
+                            if projectile.bolt_pierces()
+                                && projectile.hit_count >= projectile.entity_hit_limit()
+                            {
+                                pierce_exhausted = true;
+                                return None;
+                            }
                             if projectile.ammunition != Ammunition::BallistaBolt
                                 && owner.view().is_some_and(|view| {
                                     view.kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0
@@ -1971,6 +1999,19 @@ fn tick_projectile(
                     .flatten()
             })
             .flatten();
+        if hurt.is_some() || pierce_exhausted {
+            let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * fraction);
+            let _ = runtime.apis.effects.emit_game_event(
+                world,
+                "minecraft:projectile_land",
+                impact,
+                Some(actor.entity.id()),
+            );
+        }
+        if pierce_exhausted {
+            actor.entity.discard();
+            return false;
+        }
         if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
             if !projectile.bounce(previous, incoming, fraction) {
                 if projectile.allows_pickup()
@@ -1990,19 +2031,10 @@ fn tick_projectile(
             }
             return true;
         }
-        if hurt.is_some() {
-            let impact = std::array::from_fn(|i| previous[i] + (end[i] - previous[i]) * fraction);
-            let _ = runtime.apis.effects.emit_game_event(
-                world,
-                "minecraft:projectile_land",
-                impact,
-                Some(actor.entity.id()),
-            );
-        }
         if !projectile.record_entity_contact(target_id, hurt) {
             continue;
         }
-        if projectile.hit_count >= projectile.entity_hit_limit() {
+        if !projectile.bolt_pierces() && projectile.hit_count >= projectile.entity_hit_limit() {
             actor.entity.discard();
             return false;
         }
