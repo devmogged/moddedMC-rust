@@ -1,4 +1,8 @@
 {
   "replace": false,
-  "values": ["alexscaves:limestone", "alexscaves:flood_basalt"]
+  "values": [
+    "alexscaves:limestone",
+    "alexscaves:flood_basalt",
+    "alexscaves:primal_magma"
+  ]
 }

@@ -11,6 +11,7 @@
     "alexscaves:wafer_cookie_block",
     "alexscaves:dough_block",
     "alexscaves:block_of_chocolate",
-    "alexscaves:block_of_frosted_chocolate"
+    "alexscaves:block_of_frosted_chocolate",
+    "alexscaves:cake_layer"
   ]
 }

@@ -1,0 +1,111 @@
+# Locometal doors and flywheels through normal Survival input and a single server restart.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content block railways:blue_folding_locometal_door \(256 states\) && registered content block railways:red_sliding_locometal_door \(256 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1027 105 1024.5 180 15
+await 10 \[bot\] teleported to .*1027.*1024\.5
+await-cmd 20 ^Test passed && execute if loaded 1023 104 1023 if loaded 1032 110 1032
+cmd fill 1023 105 1023 1032 110 1032 minecraft:air
+cmd fill 1023 104 1023 1032 104 1032 minecraft:stone
+cmd gamemode survival tester
+cmd recipe give tester railways:stonecutting/palettes/cycling/blue_folding_locometal_door
+await 5 Unlocked 1 recipe
+cmd recipe give tester railways:stonecutting/palettes/cycling/red_sliding_locometal_door
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with railways:blue_folding_locometal_door 2
+await 8 Replaced a slot on tester
+bot place 1026 104 1027 up main 0.25 1 0.5
+await 5 \[bot\] sound: block.netherite_block.place
+bot place 1027 104 1027 up main 0.25 1 0.5
+await 5 \[bot\] sound: block.netherite_block.place
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 railways:blue_folding_locometal_door[facing=north,half=lower,hinge=left,open=false,visible=true,windowed=false] if block 1027 106 1027 railways:blue_folding_locometal_door[half=upper,hinge=right,open=false,windowed=false]
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot on tester
+bot use 1026 106 1027 north
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 railways:blue_folding_locometal_door[windowed=true] if block 1026 106 1027 railways:blue_folding_locometal_door[windowed=true] if block 1027 105 1027 railways:blue_folding_locometal_door[windowed=false]
+cmd item replace entity tester hotbar.1 with railways:red_sliding_locometal_door
+await 8 Replaced a slot on tester
+bot hotbar 1
+wait 0.3
+bot place 1028 104 1026 up
+await 5 \[bot\] sound: block.netherite_block.place
+bot use 1028 105 1026 north
+await 5 \[bot\] sound: block.iron_door.open
+await-cmd 8 ^Test passed && execute if block 1028 105 1026 railways:red_sliding_locometal_door[half=lower,open=true,visible=false] if block 1028 106 1026 railways:red_sliding_locometal_door[half=upper,open=true,visible=false]
+
+cmd tick freeze
+await 5 (?i)frozen
+cmd setblock 1025 106 1027 minecraft:redstone_block
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 railways:blue_folding_locometal_door[open=true,powered=true,windowed=true] if block 1027 106 1027 railways:blue_folding_locometal_door[open=true,powered=true,windowed=false]
+cmd tick step 2
+wait 0.4
+cmd setblock 1025 106 1027 minecraft:air
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 railways:blue_folding_locometal_door[open=false,visible=false] if block 1027 106 1027 railways:blue_folding_locometal_door[open=false,visible=false]
+cmd tick step 2
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 railways:blue_folding_locometal_door[open=false,visible=true] if block 1027 106 1027 railways:blue_folding_locometal_door[open=false,visible=true]
+cmd tick unfreeze
+await 5 (?i)unfrozen|running normally
+cmd tp tester 0.5 150 -2.5 0 12
+await-cmd 20 ^Test passed && execute if loaded -5 150 -5 if loaded 6 150 6
+cmd fill -5 149 -5 6 149 6 minecraft:smooth_stone
+cmd fill -5 150 -5 6 156 6 minecraft:air
+cmd gamemode survival tester
+cmd setblock 0 150 1 create:creative_motor[facing=north]
+cmd setblock 0 150 0 create:flywheel[axis=z]
+await-cmd 10 create:flywheel\[axis=z\].*Speed=-16\b && kinetics 0 150 0
+cmd item replace entity tester weapon.mainhand with railways:blue_riveted_locometal
+await 8 Replaced a slot on tester
+bot use 0 150 0 north
+await-cmd 10 ^Test passed && execute if block 0 150 0 railways:blue_locometal_flywheel[axis=z]
+await-cmd 8 No items were found && clear tester railways:blue_riveted_locometal 0
+cmd setblock 0 150 -1 create:shaft[axis=z,waterlogged=false]
+cmd kinetics 0 150 1 -64
+await-cmd 10 railways:blue_locometal_flywheel\[axis=z\].*Speed=64 Stress=0\b && kinetics 0 150 0
+await-cmd 10 create:shaft.*Speed=64 Stress=0\b && kinetics 0 150 -1
+cmd tp tester 1027 105 1024.5 180 15
+await 10 \[bot\] teleported to .*1027.*1024\.5
+
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if block 1026 105 1027 railways:blue_folding_locometal_door[open=false,visible=true,windowed=true] if block 1026 106 1027 railways:blue_folding_locometal_door[windowed=true] if block 1028 106 1026 railways:red_sliding_locometal_door[open=true,visible=false]
+bot hotbar 0
+bot input sneak
+wait 0.3
+bot use 1026 106 1027 north
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 minecraft:air if block 1026 106 1027 minecraft:air if block 1027 105 1027 railways:blue_folding_locometal_door
+await-cmd 8 Found 1 matching item && clear tester railways:blue_folding_locometal_door 0
+bot input none
+cmd item replace entity tester hotbar.1 with minecraft:diamond_pickaxe
+await 8 Replaced a slot on tester
+bot hotbar 1
+bot dig start 1028 105 1026 north
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 1028 105 1026 minecraft:air if block 1028 106 1026 minecraft:air
+cmd tp tester 1028.5 105 1026.5
+await-cmd 8 Found 1 matching item && clear tester railways:red_sliding_locometal_door 0
+cmd tp tester 0.5 150 -2.5 0 12
+await 10 \[bot\] teleported to .*0\.5.*-2\.5
+await-cmd 12 railways:blue_locometal_flywheel\[axis=z\].*Speed=64 Stress=0\b && kinetics 0 150 0
+await-cmd 12 create:shaft.*Speed=64 Stress=0\b && kinetics 0 150 -1
+cmd setblock 0 150 -1 minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:diamond_pickaxe
+await 8 Replaced a slot on tester
+bot dig start 0 150 0 north
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 0 150 0 minecraft:air
+cmd tp tester 0.5 150 0.5
+await-cmd 8 Found 1 matching item && clear tester railways:blue_locometal_flywheel 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

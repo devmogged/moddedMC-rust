@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " T ",
+    "TIT",
+    "TET"
+  ],
+  "key": {
+    "T": "alexscaves:tectonic_shard",
+    "I": "alexscaves:immortal_embryo",
+    "E": "alexscaves:tremorsaurus_egg"
+  },
+  "result": {
+    "id": "alexscaves:tremorzilla_egg"
+  }
+}
