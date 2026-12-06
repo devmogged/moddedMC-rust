@@ -2300,6 +2300,29 @@ pub unsafe extern "C" fn mob_geometry(
     code::OK
 }
 
+pub unsafe extern "C" fn set_mob_dimensions(
+    raw: EntityRef,
+    width: f32,
+    height: f32,
+    eyes: f32,
+) -> bool {
+    use pumpkin_util::math::boundingbox::EntityDimensions;
+    if !(0.01..=32.0).contains(&width)
+        || !(0.01..=32.0).contains(&height)
+        || !(0.0..=height).contains(&eyes)
+    {
+        return false;
+    }
+    // SAFETY: the entity is borrowed synchronously.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    base.get_entity()
+        .set_native_dimensions(EntityDimensions::new(width, height, eyes));
+    true
+}
+
 fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
     entity
         .immovable

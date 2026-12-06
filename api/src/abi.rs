@@ -1113,7 +1113,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, registry_id), 808);
         assert_eq!(offset_of!(EntitiesV1, opaque_data), 816);
         assert_eq!(offset_of!(EntitiesV1, set_opaque_data), 824);
-        assert_eq!(size_of::<EntitiesV1>(), 832);
+        assert_eq!(offset_of!(EntitiesV1, set_mob_dimensions), 832);
+        assert_eq!(size_of::<EntitiesV1>(), 840);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2872,6 +2873,8 @@ pub struct EntitiesV1 {
     pub opaque_data: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
     /// Write mod-owned bytes as a native NBT byte array. Empty removes the key.
     pub set_opaque_data: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
+    /// Refresh a registered mod mob's native adult dimensions for this instance.
+    pub set_mob_dimensions: unsafe extern "C" fn(EntityRef, f32, f32, f32) -> bool,
 }
 
 #[repr(C)]

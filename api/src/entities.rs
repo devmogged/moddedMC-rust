@@ -1838,6 +1838,21 @@ impl Entity<'_> {
         unsafe { ((&raw const (*api).has_indirect_passenger).read())(self.raw, other) }
     }
 
+    /// Refresh adult carrier dimensions for this logical mod mob. Native
+    /// age and scale modifiers still apply. Reapply on load if needed.
+    pub fn set_mob_dimensions(self, [width, height, eye_height]: [f32; 3]) -> bool {
+        let Some(table) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_mob_dimensions))
+        else {
+            return false;
+        };
+        // SAFETY: the table field and entity are borrowed through the call.
+        unsafe {
+            ((&raw const (*table).set_mob_dimensions).read())(self.raw, width, height, eye_height)
+        }
+    }
+
     /// Read a mod-owned byte array saved on this entity.
     pub fn opaque_data(self, key: &str) -> Option<Vec<u8>> {
         let table = self

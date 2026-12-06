@@ -9614,6 +9614,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     registry_id: entity_registry_id,
     opaque_data: crate::entities::opaque_data,
     set_opaque_data: crate::entities::set_opaque_data,
+    set_mob_dimensions: crate::mobs::set_mob_dimensions,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

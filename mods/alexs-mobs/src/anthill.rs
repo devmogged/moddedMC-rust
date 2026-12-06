@@ -372,12 +372,11 @@ fn release(
         let updated = fastnbt::to_bytes(&colony)
             .ok()
             .filter(|bytes| initialized && world.compare_entity(pos, &snapshot, bytes));
-        let Some(bytes) = updated else {
+        if updated.is_none() {
             entities.with_entity(world, id, |ant| ant.discard());
             colony.occupants.insert(index, occupant);
             continue;
-        };
-        snapshot.nbt = bytes;
+        }
         if let Some(target) = target
             && target
                 .view()
@@ -399,6 +398,15 @@ fn release(
             );
         }
         next = Some(0);
+        let Some(current) = world.entity_snapshot(pos) else {
+            break;
+        };
+        if current.state != hill
+            || fastnbt::from_bytes::<Colony>(&current.nbt).ok().as_ref() != Some(&colony)
+        {
+            break;
+        }
+        snapshot = current;
     }
     next
 }
