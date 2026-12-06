@@ -1,0 +1,54 @@
+# Requires a combined #2147 + Pumpkin #54 server and the matching Easy Villagers mod.
+# Use a new RunDir with default config (auto_trader_cooldown = 20). No breeder config is needed.
+# Set MODDEDMC_HARNESS_START_FROZEN=1 for BOTH server starts; never unfreeze or reset game time.
+# Seed the proven #2147 offer at age 19, save and reopen before its first eligible trade.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+await-cmd 15 The game time is 0 tick\(s\)$ && time query gametime
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1025 101 1025
+cmd tick step 19
+await-cmd 30 The game time is 19 tick\(s\)$ && time query gametime
+cmd setblock 1025 101 1025 easy_villagers:auto_trader{EasyVillagers:{Version:1,Trade:0,Villager:[B;10b,0b,0b,8b,0b,2b,105b,100b,0b,18b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,118b,105b,108b,108b,97b,103b,101b,114b,11b,0b,4b,85b,85b,73b,68b,0b,0b,0b,4b,0b,0b,0b,1b,0b,0b,0b,2b,0b,0b,0b,3b,0b,0b,0b,4b,3b,0b,3b,65b,103b,101b,0b,0b,0b,0b,3b,0b,2b,88b,112b,0b,0b,0b,100b,10b,0b,12b,86b,105b,108b,108b,97b,103b,101b,114b,68b,97b,116b,97b,8b,0b,4b,116b,121b,112b,101b,0b,16b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,108b,97b,105b,110b,115b,8b,0b,10b,112b,114b,111b,102b,101b,115b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,108b,105b,98b,114b,97b,114b,105b,97b,110b,3b,0b,5b,108b,101b,118b,101b,108b,0b,0b,0b,3b,0b,10b,0b,6b,79b,102b,102b,101b,114b,115b,9b,0b,7b,82b,101b,99b,105b,112b,101b,115b,10b,0b,0b,0b,1b,10b,0b,3b,98b,117b,121b,8b,0b,2b,105b,100b,0b,17b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,101b,109b,101b,114b,97b,108b,100b,3b,0b,5b,99b,111b,117b,110b,116b,0b,0b,0b,1b,0b,10b,0b,4b,115b,101b,108b,108b,8b,0b,2b,105b,100b,0b,15b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,98b,114b,101b,97b,100b,3b,0b,5b,99b,111b,117b,110b,116b,0b,0b,0b,1b,0b,3b,0b,4b,117b,115b,101b,115b,0b,0b,0b,0b,3b,0b,7b,109b,97b,120b,85b,115b,101b,115b,0b,0b,0b,12b,3b,0b,2b,120b,112b,0b,0b,0b,0b,0b,0b,0b],Input:[[B;10b,0b,0b,8b,0b,2b,105b,100b,0b,17b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,101b,109b,101b,114b,97b,108b,100b,3b,0b,5b,99b,111b,117b,110b,116b,0b,0b,0b,2b,0b],[B;],[B;],[B;]],Output:[[B;],[B;],[B;],[B;]]}}
+await 10 Changed the block at 1025, 101, 1025
+wait 1
+await-cmd 5 The game time is 19 tick\(s\)$ && time query gametime
+# Match the opaque saved villager byte array exactly; data get folds it after 128 bytes.
+await-cmd 5 ^Test passed$ && execute if data block 1025 101 1025 EasyVillagers{Villager:[B;10b,0b,0b,8b,0b,2b,105b,100b,0b,18b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,118b,105b,108b,108b,97b,103b,101b,114b,11b,0b,4b,85b,85b,73b,68b,0b,0b,0b,4b,0b,0b,0b,1b,0b,0b,0b,2b,0b,0b,0b,3b,0b,0b,0b,4b,3b,0b,3b,65b,103b,101b,0b,0b,0b,0b,3b,0b,2b,88b,112b,0b,0b,0b,100b,10b,0b,12b,86b,105b,108b,108b,97b,103b,101b,114b,68b,97b,116b,97b,8b,0b,4b,116b,121b,112b,101b,0b,16b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,108b,97b,105b,110b,115b,8b,0b,10b,112b,114b,111b,102b,101b,115b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,108b,105b,98b,114b,97b,114b,105b,97b,110b,3b,0b,5b,108b,101b,118b,101b,108b,0b,0b,0b,3b,0b,10b,0b,6b,79b,102b,102b,101b,114b,115b,9b,0b,7b,82b,101b,99b,105b,112b,101b,115b,10b,0b,0b,0b,1b,10b,0b,3b,98b,117b,121b,8b,0b,2b,105b,100b,0b,17b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,101b,109b,101b,114b,97b,108b,100b,3b,0b,5b,99b,111b,117b,110b,116b,0b,0b,0b,1b,0b,10b,0b,4b,115b,101b,108b,108b,8b,0b,2b,105b,100b,0b,15b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,98b,114b,101b,97b,100b,3b,0b,5b,99b,111b,117b,110b,116b,0b,0b,0b,1b,0b,3b,0b,4b,117b,115b,101b,115b,0b,0b,0b,0b,3b,0b,7b,109b,97b,120b,85b,115b,101b,115b,0b,0b,0b,12b,3b,0b,2b,120b,112b,0b,0b,0b,0b,0b,0b,0b]}
+await-cmd 5 1025, 101, 1025 has the following block data: 0$ && data get block 1025 101 1025 EasyVillagers.Trade
+await-cmd 5 1025, 101, 1025 has the following block data: \[\[B;\s*10b, 0b, 0b, 8b, 0b, 2b, 105b, 100b, 0b, 17b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 101b, 109b, 101b, 114b, 97b, 108b, 100b, 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 2b, 0b\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$ && data get block 1025 101 1025 EasyVillagers.Input
+await-cmd 5 1025, 101, 1025 has the following block data: \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$ && data get block 1025 101 1025 EasyVillagers.Output
+cmd save-all flush
+await 30 Saved the game
+await-cmd 5 The game time is 19 tick\(s\)$ && time query gametime
+reject (?i)panic|panicked
+stop
+start
+expect moddedmc: loaded easy-villagers
+await-cmd 15 The game time is 19 tick\(s\)$ && time query gametime
+# Reassert the force ticket and wait for the saved station to be loaded and active.
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1025 101 1025
+wait 1
+await-cmd 5 The game time is 19 tick\(s\)$ && time query gametime
+# Match the opaque saved villager byte array exactly; data get folds it after 128 bytes.
+await-cmd 5 ^Test passed$ && execute if data block 1025 101 1025 EasyVillagers{Villager:[B;10b,0b,0b,8b,0b,2b,105b,100b,0b,18b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,118b,105b,108b,108b,97b,103b,101b,114b,11b,0b,4b,85b,85b,73b,68b,0b,0b,0b,4b,0b,0b,0b,1b,0b,0b,0b,2b,0b,0b,0b,3b,0b,0b,0b,4b,3b,0b,3b,65b,103b,101b,0b,0b,0b,0b,3b,0b,2b,88b,112b,0b,0b,0b,100b,10b,0b,12b,86b,105b,108b,108b,97b,103b,101b,114b,68b,97b,116b,97b,8b,0b,4b,116b,121b,112b,101b,0b,16b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,112b,108b,97b,105b,110b,115b,8b,0b,10b,112b,114b,111b,102b,101b,115b,115b,105b,111b,110b,0b,19b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,108b,105b,98b,114b,97b,114b,105b,97b,110b,3b,0b,5b,108b,101b,118b,101b,108b,0b,0b,0b,3b,0b,10b,0b,6b,79b,102b,102b,101b,114b,115b,9b,0b,7b,82b,101b,99b,105b,112b,101b,115b,10b,0b,0b,0b,1b,10b,0b,3b,98b,117b,121b,8b,0b,2b,105b,100b,0b,17b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,101b,109b,101b,114b,97b,108b,100b,3b,0b,5b,99b,111b,117b,110b,116b,0b,0b,0b,1b,0b,10b,0b,4b,115b,101b,108b,108b,8b,0b,2b,105b,100b,0b,15b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,98b,114b,101b,97b,100b,3b,0b,5b,99b,111b,117b,110b,116b,0b,0b,0b,1b,0b,3b,0b,4b,117b,115b,101b,115b,0b,0b,0b,0b,3b,0b,7b,109b,97b,120b,85b,115b,101b,115b,0b,0b,0b,12b,3b,0b,2b,120b,112b,0b,0b,0b,0b,0b,0b,0b]}
+await-cmd 5 1025, 101, 1025 has the following block data: 0$ && data get block 1025 101 1025 EasyVillagers.Trade
+await-cmd 5 1025, 101, 1025 has the following block data: \[\[B;\s*10b, 0b, 0b, 8b, 0b, 2b, 105b, 100b, 0b, 17b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 101b, 109b, 101b, 114b, 97b, 108b, 100b, 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 2b, 0b\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$ && data get block 1025 101 1025 EasyVillagers.Input
+await-cmd 5 1025, 101, 1025 has the following block data: \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$ && data get block 1025 101 1025 EasyVillagers.Output
+await-cmd 5 The game time is 19 tick\(s\)$ && time query gametime
+# The first post-reopen simulation tick is the one eligible trade.
+cmd tick step 1
+await-cmd 10 The game time is 20 tick\(s\)$ && time query gametime
+await-cmd 5 1025, 101, 1025 has the following block data: 20L$ && data get block 1025 101 1025 EasyVillagers.LastTradeTick
+await-cmd 5 1025, 101, 1025 has the following block data: \[\[B;\s*10b, 0b, 0b, (?:8b, 0b, 2b, 105b, 100b, 0b, 17b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 101b, 109b, 101b, 114b, 97b, 108b, 100b, 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b|3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b, 8b, 0b, 2b, 105b, 100b, 0b, 17b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 101b, 109b, 101b, 114b, 97b, 108b, 100b), 0b\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$ && data get block 1025 101 1025 EasyVillagers.Input
+await-cmd 5 1025, 101, 1025 has the following block data: \[\[B;\s*10b, 0b, 0b, (?:8b, 0b, 2b, 105b, 100b, 0b, 15b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 98b, 114b, 101b, 97b, 100b, 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b|3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b, 8b, 0b, 2b, 105b, 100b, 0b, 15b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 98b, 114b, 101b, 97b, 100b), 0b\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$ && data get block 1025 101 1025 EasyVillagers.Output
+# Another completed tick must not consume the remaining emerald or produce another bread.
+cmd tick step 1
+await-cmd 10 The game time is 21 tick\(s\)$ && time query gametime
+await-cmd 5 1025, 101, 1025 has the following block data: 20L$ && data get block 1025 101 1025 EasyVillagers.LastTradeTick
+await-cmd 5 1025, 101, 1025 has the following block data: \[\[B;\s*10b, 0b, 0b, (?:8b, 0b, 2b, 105b, 100b, 0b, 17b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 101b, 109b, 101b, 114b, 97b, 108b, 100b, 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b|3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b, 8b, 0b, 2b, 105b, 100b, 0b, 17b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 101b, 109b, 101b, 114b, 97b, 108b, 100b), 0b\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$ && data get block 1025 101 1025 EasyVillagers.Input
+await-cmd 5 1025, 101, 1025 has the following block data: \[\[B;\s*10b, 0b, 0b, (?:8b, 0b, 2b, 105b, 100b, 0b, 15b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 98b, 114b, 101b, 97b, 100b, 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b|3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b, 8b, 0b, 2b, 105b, 100b, 0b, 15b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 98b, 114b, 101b, 97b, 100b), 0b\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$ && data get block 1025 101 1025 EasyVillagers.Output
+reject (?i)panic|panicked
+stop

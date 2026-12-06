@@ -12,6 +12,14 @@ const SWIM_INTERVAL: i32 = 30;
 const PANIC_PRIORITY: u8 = 2;
 const PANIC_SPEED: f64 = 1.25;
 
+/// Moop.dropCustomDeathLoot always adds one raw or cooked fish independently
+/// of the entity's ordinary datapack loot table.
+pub(crate) fn death(mob: Entity<'_>) {
+    if let Ok(loot) = moddedmc_api::mobs::require_loot() {
+        loot.append_death(mob, "saintsdragons:gameplay/moop_death");
+    }
+}
+
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = MOB_AI.get().ok_or(RegistrationError::InvalidDefinition)?;
     ai.replace_goals(registry, KIND)?;

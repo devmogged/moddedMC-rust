@@ -457,6 +457,7 @@ pub fn attach(server: &Arc<Server>) {
     );
     install_commands(server);
     interfaces::watch_shutdown(server);
+    content::attach_active_entity_tick_end(server);
     stats::attach(server);
     live_stats::attach(server);
 }

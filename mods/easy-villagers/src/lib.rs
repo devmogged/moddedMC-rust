@@ -84,6 +84,7 @@ impl Mod for EasyVillagers {
         content.require_block_material()?;
         content.require_replaced()?;
         content.require_content_block_loot()?;
+        content.require_active_entity_tick_end()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::MobUse)?;
@@ -188,6 +189,11 @@ impl Mod for EasyVillagers {
             .interaction
             .on_player_placed(registry, placed_station)?;
         runtime.content.on_tick(registry, tick_stations)?;
+        runtime.content.on_active_entity_tick_end(
+            registry,
+            &[station::BLOCK, utility::BREEDER],
+            tick_active_station,
+        )?;
         runtime.content.on_replaced(registry, replaced_station)?;
         runtime
             .content
@@ -296,9 +302,31 @@ fn tick_stations(world: content::World<'_>, tick: u64, events: &[content::Conten
             publish_station(world, event.position, event.state);
         }
     }
-    station::on_tick(world, tick, events);
     utility::on_tick(world, tick, events);
     sound::inventory(world);
+}
+
+fn tick_active_station(
+    world: content::World<'_>,
+    now: i64,
+    pos: Pos,
+    state: u32,
+    incarnation: u64,
+) {
+    let Some(runtime) = RUNTIME.get() else {
+        return;
+    };
+    let Some(snapshot) = world
+        .entity_snapshot(pos)
+        .filter(|snapshot| snapshot.state == state && snapshot.incarnation == incarnation)
+    else {
+        return;
+    };
+    if runtime.content.state(station::BLOCK) == Some(state) {
+        station::tick_active(world, now, pos, &snapshot);
+    } else if runtime.content.state(utility::BREEDER) == Some(state) {
+        utility::tick_breeder(world, now, pos, &snapshot);
+    }
 }
 
 fn replaced_station(world: content::World<'_>, event: &content::ContentEvent) {
