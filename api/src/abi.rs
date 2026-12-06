@@ -383,7 +383,24 @@ pub struct ChunksV1 {
     pub is_generated: ChunkRequest,
     /// Check first, then generate/load if missing. Reports false if the job is interrupted.
     pub ensure_generated: ChunkRequest,
+    /// List saved region coordinates. Each sink value contains x and z as little-endian i32s.
+    pub saved_regions: unsafe extern "C" fn(dimension: Str, out: Sink) -> bool,
+    /// Read one region asynchronously. The borrowed result is 1024 row-major status bytes.
+    pub region_status: unsafe extern "C" fn(
+        dimension: Str,
+        region_x: i32,
+        region_z: i32,
+        ctx: *mut c_void,
+        complete: unsafe extern "C" fn(*mut c_void, Str),
+    ) -> bool,
+    /// Load/generate a chunk to full even if a partial image already exists.
+    pub generate_full: ChunkRequest,
 }
+
+pub const REGION_STATUS_UNKNOWN: u8 = 0;
+pub const REGION_STATUS_EMPTY: u8 = 1;
+pub const REGION_STATUS_PARTIAL: u8 = 2;
+pub const REGION_STATUS_FULL: u8 = 3;
 
 pub const CHUNK_TICKETS: &str = "moddedmc:chunk_tickets";
 
@@ -4261,6 +4278,13 @@ pub struct CraftingV1 {
         unsafe extern "C" fn(WorldRef, Str, u8, *const Str, Str, Str, Sink) -> bool,
     /// Register a finisher for an exact non-vanilla recipe in the mod's embedded datapack.
     pub finish_packaged_recipe: unsafe extern "C" fn(Reg, Str, CraftingFinishFn) -> i32,
+    /// Snapshot active fixed-input crafting, smelting, blasting, smoking and
+    /// smithing definitions. Key 0 starts a recipe with [kind, width, height, cells]
+    /// followed by its UTF-8 ID. Kind 0 through 4 follows the order above.
+    /// Width and height are zero for unshaped recipes. Keys 1..=cells carry
+    /// repeated UTF-8 item IDs. An empty value marks an unoccupied cell.
+    /// A recipe with zero cells is special and has no fixed ingredient layout.
+    pub recipe_catalog: unsafe extern "C" fn(Sink) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.

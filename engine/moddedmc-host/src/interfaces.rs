@@ -48,6 +48,9 @@ static CHUNKS: abi::ChunksV1 = abi::ChunksV1 {
     size: size_of::<abi::ChunksV1>(),
     is_generated,
     ensure_generated,
+    saved_regions,
+    region_status,
+    generate_full,
 };
 static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
     size: size_of::<abi::ChunkTicketsV1>(),
@@ -403,7 +406,14 @@ unsafe extern "C" fn is_generated(
     completed: ChunkCompletion,
 ) -> bool {
     // SAFETY: the world name is borrowed for the call.
-    submit(unsafe { dimension.str() }, x, z, ctx, completed, false)
+    submit(
+        unsafe { dimension.str() },
+        x,
+        z,
+        ctx,
+        completed,
+        ChunkAction::Check,
+    )
 }
 
 unsafe extern "C" fn ensure_generated(
@@ -414,7 +424,127 @@ unsafe extern "C" fn ensure_generated(
     completed: ChunkCompletion,
 ) -> bool {
     // SAFETY: the world name is borrowed for the call.
-    submit(unsafe { dimension.str() }, x, z, ctx, completed, true)
+    submit(
+        unsafe { dimension.str() },
+        x,
+        z,
+        ctx,
+        completed,
+        ChunkAction::Ensure,
+    )
+}
+
+unsafe extern "C" fn generate_full(
+    dimension: Str,
+    x: i32,
+    z: i32,
+    ctx: *mut c_void,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the dimension is borrowed for this call.
+    submit(
+        unsafe { dimension.str() },
+        x,
+        z,
+        ctx,
+        completed,
+        ChunkAction::GenerateFull,
+    )
+}
+
+unsafe extern "C" fn saved_regions(dimension: Str, out: abi::Sink) -> bool {
+    // SAFETY: the dimension and sink are live for the synchronous call.
+    let name = unsafe { dimension.str() };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+    else {
+        return false;
+    };
+    let Ok(regions) = world.level.saved_regions() else {
+        return false;
+    };
+    for (index, pos) in regions.into_iter().enumerate() {
+        let mut data = [0; 8];
+        data[..4].copy_from_slice(&pos.x.to_le_bytes());
+        data[4..].copy_from_slice(&pos.y.to_le_bytes());
+        // SAFETY: the sink consumes the borrowed bytes synchronously.
+        unsafe { (out.put)(out.ctx, index as u64, Str::new(&data)) };
+    }
+    true
+}
+
+unsafe extern "C" fn region_status(
+    dimension: Str,
+    x: i32,
+    z: i32,
+    ctx: *mut c_void,
+    completed: unsafe extern "C" fn(*mut c_void, Str),
+) -> bool {
+    const LIMIT: u32 = (i32::MAX as u32 >> 9) - 2;
+    if x.unsigned_abs() > LIMIT || z.unsigned_abs() > LIMIT {
+        return false;
+    }
+    // SAFETY: dimension is borrowed for this call.
+    let name = unsafe { dimension.str() };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+    else {
+        return false;
+    };
+    let level = world.level.clone();
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    let mut completion = PendingRegion {
+        ctx,
+        completed,
+        status: None,
+    };
+    server.spawn_task(async move {
+        use pumpkin_data::chunk::ChunkStatus;
+        completion.status = Some(level.region_chunk_statuses(Vector2::new(x, z)).await.map(
+            |status| match status {
+                Some(Some(ChunkStatus::Full)) => abi::REGION_STATUS_FULL,
+                Some(None | Some(ChunkStatus::Empty)) => abi::REGION_STATUS_EMPTY,
+                Some(Some(_)) => abi::REGION_STATUS_PARTIAL,
+                None => abi::REGION_STATUS_UNKNOWN,
+            },
+        ));
+        drop(completion);
+    });
+    drop(gate);
+    true
+}
+
+struct PendingRegion {
+    ctx: *mut c_void,
+    completed: unsafe extern "C" fn(*mut c_void, Str),
+    status: Option<[u8; 1024]>,
+}
+
+// SAFETY: the accepted request moves its callback context to the server task.
+unsafe impl Send for PendingRegion {}
+
+impl Drop for PendingRegion {
+    fn drop(&mut self) {
+        let bytes = self
+            .status
+            .as_ref()
+            .map_or(Str::EMPTY, |status| Str::new(status));
+        // SAFETY: acceptance keeps the context live for this single completion.
+        unsafe { (self.completed)(self.ctx, bytes) };
+    }
 }
 
 // Closing the admission gate and submitting a tracked task must be ordered at shutdown.
@@ -881,13 +1011,19 @@ unsafe extern "C" fn ticket_count(owner: Str) -> usize {
         .count()
 }
 
+enum ChunkAction {
+    Check,
+    Ensure,
+    GenerateFull,
+}
+
 fn submit(
     dimension: &str,
     x: i32,
     z: i32,
     ctx: *mut c_void,
     completed: ChunkCompletion,
-    generate: bool,
+    action: ChunkAction,
 ) -> bool {
     // Leave room for neighboring chunk coordinates to be converted to blocks.
     const LIMIT: u32 = (i32::MAX as u32 >> 4) - 32;
@@ -916,11 +1052,17 @@ fn submit(
     };
     let pos = Vector2::new(x, z);
     server.spawn_task(async move {
-        let exists = level.is_chunk_generated(pos).await;
-        if generate && !exists {
-            level.get_or_fetch_chunk(pos, |_| ()).await;
-        }
-        completion.generated = exists || generate;
+        completion.generated = match action {
+            ChunkAction::Check => level.is_chunk_generated(pos).await,
+            ChunkAction::Ensure if level.is_chunk_generated(pos).await => true,
+            ChunkAction::Ensure | ChunkAction::GenerateFull => {
+                level
+                    .get_or_fetch_chunk(pos, |chunk| {
+                        chunk.status == pumpkin_data::chunk::ChunkStatus::Full
+                    })
+                    .await
+            }
+        };
         drop(completion);
     });
     drop(gate);
