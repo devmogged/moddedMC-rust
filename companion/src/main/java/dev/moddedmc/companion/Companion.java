@@ -85,6 +85,7 @@ public final class Companion implements ClientModInitializer {
         ScreenShake.register();
         DragonDebug.register();
         PlayerAfterimages.register();
+        CustomEffects.register();
         PrivateMeshes.register();
         PlacementPresentations.register();
         BlockTooltips.register();
@@ -95,6 +96,7 @@ public final class Companion implements ClientModInitializer {
         SoundVolumes.register();
         GlidingIndicator.register();
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
+        ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> CustomEffects.request());
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         PayloadTypeRegistry.clientboundConfiguration().register(Negotiate.TYPE, Negotiate.CODEC);
@@ -119,11 +121,16 @@ public final class Companion implements ClientModInitializer {
         session = null;
         negotiated = false;
         capabilities = 0;
+        CustomEffects.clear();
         MeasurementTools.clear();
     }
 
     public static boolean negotiated() {
         return negotiated;
+    }
+
+    static boolean customEffectsNegotiated() {
+        return negotiated && (capabilities & Protocol.CUSTOM_EFFECTS) != 0;
     }
 
     public static boolean canUsePreUseRay() {

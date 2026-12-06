@@ -1,1 +1,7 @@
-{"replace":false,"values":["legendary_monsters:enderitium_hoe"]}
+{
+  "replace": false,
+  "values": [
+    "legendary_monsters:enderitium_hoe",
+    "legendary_monsters:withered_scythe"
+  ]
+}

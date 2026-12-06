@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "createaddition:block/biomass_pellet_block/bottom",
+    "top": "createaddition:block/biomass_pellet_block/top",
+    "side": "createaddition:block/biomass_pellet_block/side",
+    "particle": "#top"
+  }
+}
