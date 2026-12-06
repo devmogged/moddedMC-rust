@@ -1,0 +1,29 @@
+# Inspect a closed solid door and an open windowed door on shared carriers.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 155 15 minecraft:air
+cmd setblock 5 151 8 railways:blue_hinged_locometal_door[facing=north,half=lower,hinge=left,open=false,windowed=false]
+cmd setblock 5 152 8 railways:blue_hinged_locometal_door[facing=north,half=upper,hinge=left,open=false,windowed=false]
+cmd setblock 8 151 8 railways:red_hinged_locometal_door[facing=north,half=lower,hinge=left,open=true,windowed=true]
+cmd setblock 8 152 8 railways:red_hinged_locometal_door[facing=north,half=upper,hinge=left,open=true,windowed=true]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[6.5,151,12.5],"yaw":180,"pitch":6}
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[5,151,8],"model":"railways:moddedmc/display/blue_hinged_locometal_door/0","count":1}
+client assert_item_displays {"pos":[8,152,8],"model":"railways:moddedmc/display/red_hinged_locometal_door/13","count":1}
+client screenshot {"name":"locometal-hinged-doors","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 5 151 8 railways:blue_hinged_locometal_door[half=lower,open=false] if block 8 152 8 railways:red_hinged_locometal_door[half=upper,open=true,windowed=true]
+expect ^Test passed
+client assert_no_render_errors
+stop

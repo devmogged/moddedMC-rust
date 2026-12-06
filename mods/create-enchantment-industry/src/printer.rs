@@ -423,7 +423,8 @@ fn dye_color(fluid: &str) -> Option<&'static str> {
 fn black_ink(fluid: &str) -> bool {
     // The two non-banner modes use the release's #c:dyes/black data map;
     // unlike banner printing they do not require a CDP DyeFluidType.
-    dye_color(fluid) == Some("black")
+    crate::ink::is_ink(fluid)
+        || dye_color(fluid) == Some("black")
         || TAGS
             .get()
             .is_some_and(|tags| tags.contains("fluid", "c:dyes/black", fluid))

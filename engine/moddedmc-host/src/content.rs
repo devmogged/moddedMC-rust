@@ -23,8 +23,13 @@ use pumpkin_core::{
         blocks::{
             candles::CandleBlock,
             falling::FallingBlock,
+            fence_gates::{FenceGateBlock, has_gate_properties},
+            flower_pots::FlowerPotBlock,
             iron_bars::IronBarsBlock,
-            redstone::{block_receives_redstone_power, get_redstone_power},
+            redstone::{
+                block_receives_redstone_power, get_redstone_power, redstone_lamp::RedstoneLamp,
+            },
+            signs::SignBlock,
             slabs::SlabBlock,
             stairs::StairBlock,
             walls::WallBlock,
@@ -111,6 +116,10 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_tick_with_external_nbt,
     on_clone_item,
     set_block_entityless,
+    set_potted_plant,
+    set_state_map_color,
+    set_axe_stripped,
+    set_sign_pair,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1882,12 +1891,16 @@ pub struct Registration {
     default_entity: bool,
     item_model: String,
     item_alias: Option<String>,
+    potted_plant: bool,
+    stripped_to: Option<String>,
     item_components: Option<DefaultComponents>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
     falling: bool,
+    mining_experience: Option<pumpkin_util::math::experience::Experience>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
+    sign_wall: Option<String>,
     item_input: Option<abi::ItemInputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
@@ -1895,12 +1908,14 @@ pub struct Registration {
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     random_tick: Option<abi::ContentRandomTick>,
+    scheduled_tick: Option<ScheduledBlockCallbacks>,
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     physics: Option<content::BlockPhysics>,
     sound_profile: Option<pumpkin_data::block_state::SoundType>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
+    landing_bounce: Option<[f64; 2]>,
     allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
@@ -1936,6 +1951,7 @@ struct ArrowRegistration {
 }
 
 pub struct RegisteredState {
+    map_color: Option<u8>,
     pub properties: BTreeMap<String, String>,
     comparator_output: Option<u8>,
     luminance: Option<u8>,
@@ -1960,12 +1976,14 @@ struct RuntimeBlock {
     ladder: bool,
     scaffolding: bool,
     trapdoor: bool,
-    sliding_door: bool,
+    registered_door: bool,
     falling: bool,
     weathering: bool,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
+    sign_wall: Option<String>,
     random_tick: Option<abi::ContentRandomTick>,
+    scheduled_tick: Option<ScheduledBlockCallbacks>,
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     item_input: Option<abi::ItemInputFn>,
@@ -1976,6 +1994,7 @@ struct RuntimeBlock {
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
+    landing_bounce: Option<[f64; 2]>,
     allows_sneak_use: bool,
 }
 
@@ -1992,6 +2011,8 @@ struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
+    piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
+    piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     external_nbt_ticks: BTreeSet<usize>,
@@ -2030,6 +2051,8 @@ pub struct Hooks {
     pub projectile_resume: Option<abi::ProjectileResumeFn>,
     pub external_nbt_tick: bool,
     pub protected_break: Option<abi::ProtectedBreakFn>,
+    piston_block_entity_policy: Option<abi::PistonBlockEntityPolicyFn>,
+    piston_connection_policy: Option<abi::PistonConnectionPolicyFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub neighbor_shape: Option<abi::ContentNeighborShape>,
@@ -2059,6 +2082,8 @@ pub struct Hooks {
 struct Pending {
     blocks: Vec<(usize, Registration)>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
+    piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
+    piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
     items: Vec<(usize, ItemRegistration)>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     external_nbt_ticks: BTreeSet<usize>,
@@ -2089,6 +2114,8 @@ struct Pending {
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
     protected_breaks: BTreeMap::new(),
+    piston_block_entity_policies: Vec::new(),
+    piston_connection_policies: Vec::new(),
     items: Vec::new(),
     ticks: BTreeMap::new(),
     external_nbt_ticks: BTreeSet::new(),
@@ -2391,7 +2418,9 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         )
     };
     if !crate::valid_id(id)
-        || (!entity.is_empty() && !crate::valid_id(entity))
+        || (!entity.is_empty()
+            && !matches!(entity, "minecraft:sign" | "minecraft:hanging_sign")
+            && !crate::valid_id(entity))
         || !content_pack::valid_model(item_model)
     {
         return code::INVALID_DEFINITION;
@@ -2427,6 +2456,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             return code::INVALID_DEFINITION;
         }
         registered.push(RegisteredState {
+            map_color: None,
             properties,
             comparator_output: None,
             luminance: None,
@@ -2465,13 +2495,18 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         default_entity: entity.is_empty(),
         item_model: item_model.into(),
         item_alias: None,
+        potted_plant: false,
+        stripped_to: None,
         item_components: None,
         states: registered,
         material: None,
         placement: def.on_place,
         native_placement: None,
+        sign_wall: None,
         falling: false,
+        mining_experience: None,
         random_tick: None,
+        scheduled_tick: None,
         comparator_output: None,
         tooltip: None,
         item_input: None,
@@ -2484,6 +2519,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         sound_profile: None,
         landing_damage_multiplier: None,
         step: None,
+        landing_bounce: None,
         allows_sneak_use: false,
         fire: None,
         copper_stage: None,
@@ -2803,6 +2839,10 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_sound_profile,
     set_falling,
     on_step,
+    set_mining_experience,
+    set_landing_bounce,
+    on_piston_block_entity_policy,
+    on_piston_connection_policy,
 };
 
 unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
@@ -2830,7 +2870,71 @@ unsafe extern "C" fn set_falling(reg: Reg, id: Str) -> i32 {
     if block.falling {
         return code::DUPLICATE_ID;
     }
+    if block.scheduled_tick.is_some() {
+        return code::INVALID_DEFINITION;
+    }
     block.falling = true;
+    code::OK
+}
+
+unsafe extern "C" fn set_mining_experience(reg: Reg, id: Str, min: u16, max: u16) -> i32 {
+    use pumpkin_util::math::{
+        experience::Experience,
+        int_provider::{IntProvider, NormalIntProvider, UniformIntProvider},
+    };
+
+    if min > max || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the identifier is borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.mining_experience.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    let min = i32::from(min);
+    let max = i32::from(max);
+    let experience = if min == max {
+        IntProvider::Constant(min)
+    } else {
+        IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
+            min_inclusive: min,
+            max_inclusive: max,
+        }))
+    };
+    block.mining_experience = Some(Experience { experience });
+    code::OK
+}
+
+unsafe extern "C" fn on_piston_connection_policy(
+    reg: Reg,
+    callback: abi::PistonConnectionPolicyFn,
+) -> i32 {
+    // SAFETY: reg is the active registration for this mod.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .piston_connection_policy;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn on_piston_block_entity_policy(
+    reg: Reg,
+    callback: abi::PistonBlockEntityPolicyFn,
+) -> i32 {
+    // SAFETY: reg is this mod's active registration.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .piston_block_entity_policy;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
     code::OK
 }
 
@@ -2981,6 +3085,23 @@ unsafe extern "C" fn set_state_predicates(
         return code::DUPLICATE_ID;
     }
     state.predicates = Some(predicates);
+    code::OK
+}
+
+unsafe extern "C" fn set_landing_bounce(reg: Reg, id: Str, living: f64, nonliving: f64) -> i32 {
+    let restitution = [living, nonliving];
+    if RUNTIME.get().is_some() || !restitution.iter().all(|value| (0.0..=1.0).contains(value)) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and ID are borrowed for this call.
+    let (stage, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = stage.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.landing_bounce.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.landing_bounce = Some(restitution);
     code::OK
 }
 
@@ -3284,6 +3405,125 @@ unsafe extern "C" fn set_block_material(
     code::OK
 }
 
+unsafe extern "C" fn set_sign_pair(reg: Reg, sign: Str, wall: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: staging and both IDs are borrowed for this call.
+    let (staging, sign, wall) = unsafe { (native::staging(reg), sign.str(), wall.str()) };
+    let Some(wall_block) = staging.content.iter().find(|block| block.id == wall) else {
+        return code::INVALID_DEFINITION;
+    };
+    let (entity, standing, wall_template) = match wall_block.entity.as_str() {
+        "minecraft:sign" => (
+            "minecraft:sign",
+            &Block::SPRUCE_SIGN,
+            &Block::SPRUCE_WALL_SIGN,
+        ),
+        "minecraft:hanging_sign" => (
+            "minecraft:hanging_sign",
+            &Block::SPRUCE_HANGING_SIGN,
+            &Block::SPRUCE_WALL_HANGING_SIGN,
+        ),
+        _ => return code::INVALID_DEFINITION,
+    };
+    if !uses_sign_template(wall_block, wall_template)
+        || wall_block.item_alias.as_deref() != Some(sign)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(sign_block) = staging.content.iter_mut().find(|block| block.id == sign) else {
+        return code::INVALID_DEFINITION;
+    };
+    if sign_block.entity != entity
+        || sign_block.item_alias.is_some()
+        || !uses_sign_template(sign_block, standing)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    if sign_block.sign_wall.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    sign_block.sign_wall = Some(wall.to_owned());
+    code::OK
+}
+
+fn uses_sign_template(registration: &Registration, template: &Block) -> bool {
+    template.states.len() == registration.states.len()
+        && registration.states.iter().all(|state| {
+            state.physical.id.to_block() == template
+                && template
+                    .properties(state.physical.id)
+                    .is_some_and(|properties| {
+                        let expected = properties.to_props();
+                        expected.len() == state.properties.len()
+                            && expected.iter().all(|prop| {
+                                state
+                                    .properties
+                                    .get(prop.key_str())
+                                    .is_some_and(|value| value == prop.value_str())
+                            })
+                    })
+        })
+}
+
+#[derive(Clone, Copy)]
+struct ScheduledBlockCallbacks {
+    tick: abi::ScheduledBlockTick,
+    placed: Option<abi::ScheduledBlockTick>,
+}
+
+pub static BLOCK_TICKS: abi::BlockTicksV1 = abi::BlockTicksV1 {
+    size: size_of::<abi::BlockTicksV1>(),
+    register: register_scheduled_block_tick,
+    schedule: schedule_content_block_tick,
+};
+
+unsafe extern "C" fn register_scheduled_block_tick(
+    reg: Reg,
+    id: Str,
+    tick: abi::ScheduledBlockTick,
+    placed: Option<abi::ScheduledBlockTick>,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the ID is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.scheduled_tick.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.falling || content_doors::has_door_shape(&block.states) {
+        return code::INVALID_DEFINITION;
+    }
+    block.scheduled_tick = Some(ScheduledBlockCallbacks { tick, placed });
+    code::OK
+}
+
+unsafe extern "C" fn schedule_content_block_tick(raw: WorldRef, pos: Pos, delay: u32) -> bool {
+    // SAFETY: the world is borrowed until this synchronous call returns.
+    let (Some(world), Ok(delay)) = (unsafe { world(raw) }, i32::try_from(delay)) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    if !world.is_loaded(&pos) {
+        return false;
+    }
+    let block = world.get_block(&pos);
+    if runtime_block(block.id).is_none_or(|block| block.scheduled_tick.is_none()) {
+        return false;
+    }
+    world.schedule_block_tick_with_delay(
+        block,
+        pos,
+        delay,
+        pumpkin_world::tick::TickPriority::Normal,
+    )
+}
+
 unsafe extern "C" fn set_block_entityless(reg: Reg, id: Str) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
@@ -3304,11 +3544,26 @@ unsafe extern "C" fn set_block_entityless(reg: Reg, id: Str) -> i32 {
 }
 
 unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
-    if RUNTIME.get().is_some() {
+    // SAFETY: the host owns staging and the IDs are borrowed during registration.
+    let (staging, id, alias) = unsafe { (native::staging(reg), id.str(), alias.str()) };
+    set_block_item_alias(&mut staging.content, id, alias, false)
+}
+
+unsafe extern "C" fn set_potted_plant(reg: Reg, id: Str, plant: Str) -> i32 {
+    // SAFETY: the host owns staging and the IDs are borrowed during registration.
+    let (staging, id, plant) = unsafe { (native::staging(reg), id.str(), plant.str()) };
+    set_block_item_alias(&mut staging.content, id, plant, true)
+}
+
+fn set_block_item_alias(
+    blocks: &mut [Registration],
+    id: &str,
+    alias: &str,
+    flower_pot: bool,
+) -> i32 {
+    if RUNTIME.get().is_some() || flower_pot && alias.is_empty() {
         return code::INVALID_DEFINITION;
     }
-    // SAFETY: the host owns staging and both ids are borrowed for this call.
-    let (staging, id, alias) = unsafe { (native::staging(reg), id.str(), alias.str()) };
     if !alias.is_empty()
         && (alias == id
             || !(crate::valid_id(alias)
@@ -3316,7 +3571,7 @@ unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
     {
         return code::INVALID_DEFINITION;
     }
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = blocks.iter_mut().find(|block| block.id == id) else {
         return code::INVALID_DEFINITION;
     };
     if block.item_alias.is_some() {
@@ -3325,7 +3580,65 @@ unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
     if block.item_components.is_some() {
         return code::INVALID_DEFINITION;
     }
+    if flower_pot {
+        if !matches!(block.states.as_slice(), [state] if state.physical.id.to_block() == &Block::POTTED_POPPY)
+            || !block.default_entity
+        {
+            return code::INVALID_DEFINITION;
+        }
+        block.potted_plant = true;
+        block.entity.clear();
+    }
     block.item_alias = Some(alias.into());
+    code::OK
+}
+
+unsafe extern "C" fn set_state_map_color(reg: Reg, id: Str, color: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: staging and the strings are borrowed during registration.
+    let (staging, id, color) = unsafe { (native::staging(reg), id.str(), color.str()) };
+    let (Some((name, properties)), Some(color)) = (selector(id), MapColor::from_name(color)) else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(state) = staging
+        .content
+        .iter_mut()
+        .find(|block| block.id == name)
+        .and_then(|block| {
+            block
+                .states
+                .iter_mut()
+                .find(|state| state.properties == properties)
+        })
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.map_color.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.map_color = Some(color.id);
+    code::OK
+}
+
+unsafe extern "C" fn set_axe_stripped(reg: Reg, source: Str, stripped: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: staging and the strings are borrowed during registration.
+    let (staging, source, stripped) =
+        unsafe { (native::staging(reg), source.str(), stripped.str()) };
+    if source == stripped || !crate::valid_id(stripped) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == source) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.stripped_to.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.stripped_to = Some(stripped.into());
     code::OK
 }
 
@@ -3476,7 +3789,11 @@ unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
         return code::INVALID_DEFINITION;
     };
     if block.states.iter().any(|state| {
-        state.physical.is_solid_render()
+        state
+            .predicates
+            .as_ref()
+            .and_then(|predicates| predicates.solid_render)
+            .unwrap_or_else(|| state.physical.is_solid_render())
             || state.physical.collision_shapes != Block::GLASS.default_state.collision_shapes
             || state.physical.outline_shapes != Block::GLASS.default_state.outline_shapes
             || !state.shape.is_empty()
@@ -4654,6 +4971,12 @@ pub fn register(
     hooks: Hooks,
 ) {
     let mut pending = lock(&PENDING);
+    if let Some(policy) = hooks.piston_block_entity_policy {
+        pending.piston_block_entity_policies.push(policy);
+    }
+    if let Some(policy) = hooks.piston_connection_policy {
+        pending.piston_connection_policies.push(policy);
+    }
     if let Some(callback) = hooks.protected_break {
         pending.protected_breaks.insert(owner, callback);
     }
@@ -4924,10 +5247,36 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
     let mut ladder_carriers = 0..;
     let mut scaffolding_carriers = crate::content_ladders::CARRIERS.into_iter();
+    let doors: Vec<_> = blocks
+        .iter()
+        .filter(|(_, block)| content_doors::has_door_shape(&block.states))
+        .collect();
+    let slots = content_doors::CARRIERS.len() * 2;
+    let shared_doors = doors.len() > slots
+        || doors
+            .iter()
+            .any(|(_, block)| block.states[0].properties.contains_key("windowed"));
+    let shared_door = (
+        true,
+        content_doors::CARRIERS[content_doors::CARRIERS.len() - 1],
+        true,
+    );
     let mut door_carriers = content_doors::CARRIERS
         .into_iter()
-        .flat_map(|blocks| [(false, blocks), (true, blocks)]);
-    let mut trapdoor_carriers = [false, true].into_iter();
+        .flat_map(|blocks| [(false, blocks, false), (true, blocks, false)])
+        .take(slots - usize::from(shared_doors));
+    let trapdoors: Vec<_> = blocks
+        .iter()
+        .filter(|(_, block)| crate::content_trapdoors::has_trapdoor_shape(&block.states))
+        .collect();
+    let shared_trapdoors = trapdoors.len() > 2
+        || trapdoors
+            .iter()
+            .any(|(_, block)| block.states[0].properties.contains_key("windowed"));
+    let mut trapdoor_carriers =
+        [false, true]
+            .into_iter()
+            .take(if shared_trapdoors { 1 } else { 2 });
     let mut slab_carriers = crate::content_slab::CARRIERS.into_iter();
     let mut straight_carriers = crate::content_stairs::STRAIGHT_CARRIERS.into_iter();
     let mut corner_carriers = crate::content_stairs::corner_carriers();
@@ -4969,24 +5318,23 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             } else {
                 None
             };
-        let door_carrier = if content_doors::has_sliding_door_shape(&block.states) {
-            Some(
-                door_carriers
-                    .next()
-                    .ok_or_else(|| io::Error::other("custom door carrier slots exhausted"))?,
-            )
-        } else {
-            None
-        };
-        let trapdoor_carrier = if crate::content_trapdoors::has_trapdoor_shape(&block.states) {
-            Some(
-                trapdoor_carriers
-                    .next()
-                    .ok_or_else(|| io::Error::other("custom trapdoor carrier slots exhausted"))?,
-            )
-        } else {
-            None
-        };
+        let door_carrier = content_doors::has_door_shape(&block.states).then(|| {
+            if block.states[0].properties.contains_key("windowed") {
+                shared_door
+            } else {
+                door_carriers.next().unwrap_or(shared_door)
+            }
+        });
+        let trapdoor_carrier =
+            crate::content_trapdoors::has_trapdoor_shape(&block.states).then(|| {
+                if block.states[0].properties.contains_key("windowed") {
+                    (true, true)
+                } else {
+                    trapdoor_carriers
+                        .next()
+                        .map_or((true, true), |slot| (slot, false))
+                }
+            });
         let slab = crate::content_slab::template(&block.states);
         let slab_carrier = slab.and_then(|_| slab_carriers.next());
         let pane = content_panes::has_pane_shape(&block.states);
@@ -5003,6 +5351,11 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         let corners = (stairs && crate::content_stairs::corners_share_models(&block.states))
             .then(|| corner_carriers.next())
             .flatten();
+        let sign_carrier = match block.entity.as_str() {
+            "minecraft:sign" => Some(&Item::SPRUCE_SIGN),
+            "minecraft:hanging_sign" => Some(&Item::SPRUCE_HANGING_SIGN),
+            _ => None,
+        };
         let mut states = Vec::with_capacity(block.states.len());
         for state in &mut block.states {
             let shape_key = state.outline_shape.as_ref().map(|outline| {
@@ -5017,6 +5370,9 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 (bits(&state.shape), bits(outline))
             });
             let visual = &mut state.visual;
+            if has_gate_properties(state.physical.id.to_block()) {
+                visual.uvlock = true;
+            }
             // A display-only state draws the empty model, a state with neither draws a note block.
             let look = (
                 visual.model.clone(),
@@ -5028,7 +5384,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 block.sound_profile.as_ref().map(|_| block.id.clone()),
                 shape_key,
             );
-            let (carrier, replacement) = if visual.glass_render.is_some() {
+            let (carrier, replacement) = if sign_carrier.is_some() {
+                visual.model.clear();
+                (state.physical.id, state.physical.id)
+            } else if visual.glass_render.is_some() {
                 // Each native state retains its own model even when its faces cull as a group.
                 glass_carriers
                     .next()
@@ -5040,10 +5399,20 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     crate::content_scaffolding::allocate(state.physical.id, carrier);
                 visual.scaffolding = Some(bottom);
                 (carrier, replacement)
-            } else if let Some((slot, blocks)) = door_carrier {
+            } else if let Some((slot, blocks, shared)) = door_carrier {
+                if shared && visual.rotating_model.is_empty() {
+                    visual.rotating_model = std::mem::take(&mut visual.model);
+                    visual.bounded = true;
+                    visual.orientation = content_pack::blockstate_orientation(visual.x, visual.y);
+                }
                 content_doors::allocate(state, slot, blocks)
-            } else if let Some(carrier) = trapdoor_carrier {
+            } else if let Some((carrier, shared)) = trapdoor_carrier {
                 visual.trapdoor = true;
+                if shared {
+                    visual.rotating_model = std::mem::take(&mut visual.model);
+                    visual.bounded = true;
+                    visual.orientation = content_pack::blockstate_orientation(visual.x, visual.y);
+                }
                 crate::content_trapdoors::allocate(state.physical.id, carrier)
             } else if pane {
                 visual.pane = true;
@@ -5162,12 +5531,12 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             name: block.id.clone(),
             display_name: block.name.clone(),
             entity: (!block.entity.is_empty()).then(|| block.entity.clone()),
-            item_carrier: &Item::PAPER,
+            item_carrier: sign_carrier.unwrap_or(&Item::PAPER),
             item_alias: block.item_alias.clone(),
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
             fire: block.fire,
-            experience: None,
+            experience: block.mining_experience.take(),
             states,
         });
     }
@@ -5222,13 +5591,26 @@ fn open_registry(
         },
     )?;
     for (_, block) in blocks.iter() {
+        if block.potted_plant {
+            let plant = block
+                .item_alias
+                .as_deref()
+                .ok_or_else(|| io::Error::other("missing flower pot plant item"))?;
+            registry.add_flower_pot(&block.id, plant)?;
+        }
         if let Some(profile) = &block.sound_profile {
             registry.set_sound_profile(&block.id, profile.clone())?;
         }
         let registered = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
+        if let Some(stripped) = &block.stripped_to {
+            registry.add_axe_stripping(&block.id, stripped)?;
+        }
         for (state, definition) in registered.states.iter().zip(&block.states) {
+            if let Some(color) = definition.map_color {
+                registry.set_state_map_color(state.id, color)?;
+            }
             if let Some(outline) = &definition.outline_shape {
                 registry.set_outline_shape(state.id, outline.clone())?;
             }
@@ -5299,6 +5681,8 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let Pending {
         mut blocks,
         protected_breaks,
+        piston_block_entity_policies,
+        piston_connection_policies,
         mut items,
         ticks,
         external_nbt_ticks,
@@ -5402,6 +5786,8 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         blocks: HashMap::new(),
         collision_callbacks: HashMap::new(),
         protected_breaks,
+        piston_block_entity_policies,
+        piston_connection_policies,
         overlays: HashMap::new(),
         ticks,
         external_nbt_ticks,
@@ -5452,14 +5838,16 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 ladder: crate::content_ladders::has_ladder_shape(&block.states),
                 scaffolding: crate::content_scaffolding::has_scaffolding_shape(&block.states),
                 trapdoor: crate::content_trapdoors::has_trapdoor_shape(&block.states),
-                sliding_door: content_doors::has_sliding_door_shape(&block.states),
+                registered_door: content_doors::has_door_shape(&block.states),
                 falling: block.falling,
                 weathering: matches!(block.copper_stage, Some(0..=2)),
                 wall: content_walls::has_wall_shape(&block.states),
                 pane: content_panes::has_pane_shape(&block.states),
                 placement: block.placement,
                 native_placement: block.native_placement,
+                sign_wall: block.sign_wall,
                 random_tick: block.random_tick,
+                scheduled_tick: block.scheduled_tick,
                 comparator_output: block.comparator_output,
                 tooltip: block.tooltip,
                 item_input: block.item_input,
@@ -5470,6 +5858,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output_view: block.item_output_view,
                 landing_damage_multiplier: block.landing_damage_multiplier,
                 step: block.step,
+                landing_bounce: block.landing_bounce,
                 allows_sneak_use: block.allows_sneak_use,
             },
         );
@@ -5535,11 +5924,51 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     install_runtime(runtime)
 }
 
+fn piston_block_entity_policy(state: &BlockState) -> bool {
+    RUNTIME.get().is_some_and(|runtime| {
+        runtime.piston_block_entity_policies.iter().any(|policy| {
+            // SAFETY: this callback remains loaded with the host runtime.
+            unsafe { policy(state.id.as_u32()) }
+        })
+    })
+}
+
+fn piston_connection_policy(
+    from: &BlockState,
+    to: &BlockState,
+    face: pumpkin_data::BlockDirection,
+) -> pumpkin_core::block::blocks::piston::PistonConnection {
+    use pumpkin_core::block::blocks::piston::PistonConnection;
+    let Some(runtime) = RUNTIME.get() else {
+        return PistonConnection::Default;
+    };
+    let mut decision = PistonConnection::Default;
+    for policy in &runtime.piston_connection_policies {
+        // SAFETY: the callback remains loaded for this world's host runtime.
+        match unsafe { policy(from.id.as_u32(), to.id.as_u32(), face.to_index()) } {
+            2 => return PistonConnection::Deny,
+            1 => decision = PistonConnection::Connect,
+            _ => {}
+        }
+    }
+    decision
+}
+
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
+    let has_piston_block_entity_policies = !runtime.piston_block_entity_policies.is_empty();
+    let has_piston_connection_policies = !runtime.piston_connection_policies.is_empty();
     let has_conversion = !runtime.conversion.is_empty();
     let has_native_block_loot = !runtime.native_block_loot.is_empty();
     let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
     if RUNTIME.set(runtime).is_err()
+        || (has_piston_block_entity_policies
+            && !pumpkin_core::block::blocks::piston::piston::install_piston_block_entity_policy(
+                piston_block_entity_policy,
+            ))
+        || (has_piston_connection_policies
+            && !pumpkin_core::block::blocks::piston::install_piston_connection_policy(
+                piston_connection_policy,
+            ))
         || !install_content_behaviour(Arc::new(Behaviour))
         || !install_native_upper_placement(select_upper_placement)
         || !crate::interaction::install()
@@ -5854,6 +6283,11 @@ struct DefaultBlockBehaviour;
 
 impl BlockBehaviour for DefaultBlockBehaviour {}
 
+fn uses_redstone_lamp(block: &Block) -> bool {
+    content::state(block.default_state.id.as_u32())
+        .is_some_and(|state| state.physical_state.to_block() == &Block::REDSTONE_LAMP)
+}
+
 fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
     if let Some(multiplier) = multiplier {
         args.entity
@@ -5861,6 +6295,14 @@ fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
     } else {
         DefaultBlockBehaviour.on_landed_upon(args);
     }
+}
+
+fn is_sign(block: &Block) -> bool {
+    // Match the engine-backed entity kind, while retaining the registered block ID.
+    matches!(
+        content::state(block.default_state.id.as_u32()).and_then(|state| state.entity),
+        Some("minecraft:sign" | "minecraft:hanging_sign")
+    )
 }
 
 impl BlockBehaviour for Behaviour {
@@ -5904,17 +6346,54 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_landed_upon(&self, args: OnLandedUponArgs<'_>) {
-        let multiplier =
-            runtime_block(args.block.id).and_then(|block| block.landing_damage_multiplier);
+        let multiplier = runtime_block(args.block.id).and_then(|block| {
+            if block.landing_bounce.is_some() && args.entity.get_entity().is_sneaking() {
+                None
+            } else {
+                block.landing_damage_multiplier
+            }
+        });
         land_on_content(args, multiplier);
     }
 
+    fn update_entity_movement_after_fall_on(
+        &self,
+        args: pumpkin_core::block::UpdateEntityMovementAfterFallOnArgs<'_>,
+    ) {
+        let Some([living, nonliving]) =
+            runtime_block(args.block.id).and_then(|block| block.landing_bounce)
+        else {
+            DefaultBlockBehaviour.update_entity_movement_after_fall_on(args);
+            return;
+        };
+        let entity = args.entity.get_entity();
+        let mut velocity = entity.velocity.load();
+        if entity.is_sneaking() {
+            velocity.y = 0.0;
+        } else if velocity.y < 0.0 {
+            let restitution = if args.entity.get_living_entity().is_some() {
+                living
+            } else {
+                nonliving
+            };
+            velocity.y *= -restitution;
+        }
+        entity.velocity.store(velocity);
+    }
+
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
-        match runtime_block(state.id.to_block().id) {
+        if has_gate_properties(state.id.to_block()) {
+            return FenceGateBlock.is_pathfindable(state, computation);
+        }
+        let id = state.id.to_block().id;
+        if content::flower_pot_plant(id).is_some() {
+            return FlowerPotBlock.is_pathfindable(state, computation);
+        }
+        match runtime_block(id) {
             Some(block) if block.stairs => StairBlock.is_pathfindable(state, computation),
             Some(block) if block.wall => WallBlock.is_pathfindable(state, computation),
             Some(block) if block.pane => IronBarsBlock.is_pathfindable(state, computation),
-            Some(block) if block.sliding_door => {
+            Some(block) if block.registered_door => {
                 content_doors::is_pathfindable(state.id, computation)
             }
             Some(block) if block.trapdoor => {
@@ -6074,6 +6553,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
+        if is_sign(args.block) {
+            return SignBlock.can_place_at(args);
+        }
         if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
             return CandleBlock.can_place_at(args);
         }
@@ -6091,7 +6573,7 @@ impl BlockBehaviour for Behaviour {
         {
             return false;
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             return content_doors::can_place_at(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.ladder) {
@@ -6135,6 +6617,9 @@ impl BlockBehaviour for Behaviour {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
+        if is_sign(args.block) {
+            return SignBlock.get_state_for_neighbor_update(args);
+        }
         if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
             return CandleBlock.get_state_for_neighbor_update(args);
         }
@@ -6194,11 +6679,14 @@ impl BlockBehaviour for Behaviour {
         if block.scaffolding {
             return crate::content_scaffolding::neighbor_update(&args);
         }
-        if block.sliding_door {
+        if block.registered_door {
             return content_doors::neighbor_shape(&args);
         }
         if block.trapdoor {
             return crate::content_trapdoors::neighbor_shape(&args);
+        }
+        if has_gate_properties(args.block) {
+            return FenceGateBlock.get_state_for_neighbor_update(args);
         }
         block.slab.map_or(args.state_id, |slab| {
             crate::content_slab::neighbor_update(&args, slab)
@@ -6216,6 +6704,13 @@ impl BlockBehaviour for Behaviour {
         else {
             return default;
         };
+        if let Some(wall) = block
+            .sign_wall
+            .as_deref()
+            .and_then(Block::from_registry_key)
+        {
+            return SignBlock::place_with_wall(&args, wall.id);
+        }
         if let Some(placement) = block.native_placement {
             let Some(context) = placement_context(
                 args.world,
@@ -6235,10 +6730,16 @@ impl BlockBehaviour for Behaviour {
                 .filter(|id| id.to_block().id == args.block.id)
                 .unwrap_or(BlockStateId::AIR);
         }
-        if block.sliding_door {
+        if block.registered_door {
             return content_doors::on_place(&args);
         }
         let Some(callback) = block.placement else {
+            if uses_redstone_lamp(args.block) {
+                return RedstoneLamp.on_place(args);
+            }
+            if has_gate_properties(args.block) {
+                return FenceGateBlock.on_place(args);
+            }
             if block.scaffolding {
                 return crate::content_scaffolding::on_place(&args);
             }
@@ -6288,9 +6789,19 @@ impl BlockBehaviour for Behaviour {
         let Some(block) = runtime_block(args.block.id) else {
             return;
         };
+        if let Some(callback) = block.scheduled_tick.and_then(|callbacks| callbacks.placed) {
+            // SAFETY: the mod is loaded and the world is live for the callback.
+            unsafe {
+                callback(
+                    ptr::from_ref(args.world.as_ref()).cast(),
+                    abi_pos(*args.position),
+                    args.state_id.as_u32(),
+                );
+            }
+        }
         if block.falling {
             FallingBlock.placed(args);
-        } else if block.sliding_door {
+        } else if block.registered_door {
             content_doors::placed(&args);
         }
     }
@@ -6299,15 +6810,38 @@ impl BlockBehaviour for Behaviour {
         let Some(block) = runtime_block(args.block.id) else {
             return;
         };
-        if block.falling {
+        if let Some(callbacks) = block.scheduled_tick {
+            let state = args.world.get_block_state_id(args.position);
+            if state.to_block().id != args.block.id {
+                return;
+            }
+            // SAFETY: the mod is loaded and the world is live for the callback.
+            unsafe {
+                (callbacks.tick)(
+                    ptr::from_ref(args.world.as_ref()).cast(),
+                    abi_pos(*args.position),
+                    state.as_u32(),
+                );
+            }
+        } else if block.falling {
             FallingBlock.on_scheduled_tick(args);
-        } else if block.sliding_door {
+        } else if block.registered_door {
             content_doors::scheduled_tick(&args);
+        } else if uses_redstone_lamp(args.block) {
+            RedstoneLamp.on_scheduled_tick(args);
         }
     }
 
+    fn needs_serial_scheduled_tick(&self, block: &Block) -> bool {
+        runtime_block(block.id).is_some_and(|block| block.scheduled_tick.is_some())
+    }
+
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        if is_sign(args.block) {
+            SignBlock.player_placed(args);
+            return;
+        }
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             content_doors::player_placed(&args);
         }
         let Some(runtime) = RUNTIME.get() else { return };
@@ -6401,7 +6935,7 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn player_will_destroy(&self, args: PlayerWillDestroyArgs<'_>) {
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             content_doors::player_will_destroy(&args);
         }
         let Some(callback) = RUNTIME.get().and_then(|runtime| {
@@ -6446,6 +6980,12 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
+        if content::flower_pot_plant(args.block.id).is_some() {
+            return FlowerPotBlock.use_with_item(args);
+        }
+        if is_sign(args.block) {
+            return SignBlock.use_with_item(args);
+        }
         if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
             if args.item_stack.is_empty()
                 && args
@@ -6489,13 +7029,22 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn set_door_open(&self, world: &Arc<World>, pos: &BlockPos, block: &Block, open: bool) {
-        if runtime_block(block.id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(block.id).is_some_and(|block| block.registered_door) {
             content_doors::set_open(world, *pos, block, open);
         }
     }
 
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        if has_gate_properties(args.block) {
+            return FenceGateBlock.normal_use(args);
+        }
+        if content::flower_pot_plant(args.block.id).is_some() {
+            return FlowerPotBlock.normal_use(args);
+        }
+        if is_sign(args.block) {
+            return SignBlock.normal_use(args);
+        }
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             return content_doors::normal_use(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
@@ -6533,7 +7082,7 @@ impl BlockBehaviour for Behaviour {
             }
             return;
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             content_doors::explode(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
@@ -6548,20 +7097,20 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        let (world, position) = (args.world, *args.position);
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             content_doors::neighbor_update(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
             crate::content_trapdoors::neighbor_update(&args);
         }
-        let state = args.world.get_block_state_id(args.position);
-        queue(
-            args.world,
-            *args.position,
-            state,
-            state,
-            abi::NEIGHBOR_CHANGED,
-        );
+        if uses_redstone_lamp(args.block) {
+            RedstoneLamp.on_neighbor_update(args);
+        } else if has_gate_properties(args.block) {
+            FenceGateBlock.on_neighbor_update(args);
+        }
+        let state = world.get_block_state_id(&position);
+        queue(world, position, state, state, abi::NEIGHBOR_CHANGED);
     }
 }
 
@@ -6719,9 +7268,9 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     let mut worlds = lock(&WORLDS);
     let w = worlds.entry(world.uuid).or_default();
     if reason != abi::NEIGHBOR_CHANGED {
-        if runtime_block(state.to_block().id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(state.to_block().id).is_some_and(|block| block.registered_door) {
             content_doors::track_motion(&mut w.door_motions, pos, old, state, state.to_block());
-        } else if runtime_block(old.to_block().id).is_some_and(|block| block.sliding_door) {
+        } else if runtime_block(old.to_block().id).is_some_and(|block| block.registered_door) {
             w.door_motions.remove(&pos);
         }
     }
@@ -6760,6 +7309,11 @@ pub fn cross_mod_automation(world: WorldRef, block: BlockId) -> bool {
         && runtime_block(block).is_some_and(|block| {
             TICK_OWNER.with(|owner| owner.get().is_some_and(|owner| owner != block.owner))
         })
+}
+
+pub fn owns_block_in_tick(world: WorldRef, state: BlockStateId) -> bool {
+    in_world_tick(world)
+        && owner(state).is_some_and(|owner| TICK_OWNER.with(|current| current.get() == Some(owner)))
 }
 
 pub fn tick(server: &Arc<Server>, time: u64) {
@@ -6852,12 +7406,14 @@ fn remove_overlay(world: &World, overlay: &Overlay) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn overlay_display(
     world: &Arc<World>,
     pos: BlockPos,
     id: &str,
     orientation: [f32; 4],
     bounded: bool,
+    rescaled: bool,
     wall: Option<content_walls::WallSelector>,
     position_tint: bool,
 ) -> Arc<ItemDisplayEntity> {
@@ -6898,11 +7454,16 @@ fn overlay_display(
     }
     display.set_item(stack);
     display.display.set_right_rotation(orientation);
+    if rescaled {
+        // The model's Fixed transform restores the original geometry size.
+        display.set_item_display_mode(8);
+    }
     if bounded {
         // Java anchors its culling box at the entity's lower Y.
         display.display.set_translation(Vector3::new(0.0, 0.5, 0.0));
-        display.display.set_display_width(1.0);
-        display.display.set_display_height(1.0);
+        let extent = if rescaled { 6.0 } else { 1.0 };
+        display.display.set_display_width(extent);
+        display.display.set_display_height(extent);
         // New trackers receive the initial non-default metadata when they pair.
         display.get_entity().synched_data.clear_dirty();
     }
@@ -6951,12 +7512,21 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 &model.id,
                 model.orientation,
                 model.bounded,
+                model.rescaled,
                 model.wall,
                 model.position_tint,
             );
             let body = model.body.as_ref().map(|body| {
-                let display =
-                    overlay_display(world, pos, &body.id, body.orientation, true, None, false);
+                let display = overlay_display(
+                    world,
+                    pos,
+                    &body.id,
+                    body.orientation,
+                    true,
+                    body.rescaled,
+                    None,
+                    false,
+                );
                 world.spawn_entity_non_save(display.clone());
                 display
             });
@@ -8819,6 +9389,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     player_has_named_permission: crate::entities::player_has_named_permission,
     entity_vertical_collision,
     trace_motion,
+    seat_occupant: crate::entities::seat_occupant,
+    controlling_passenger: crate::entities::controlling_passenger,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -9560,6 +10132,7 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             item_alias: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
@@ -9764,6 +10337,7 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,
@@ -10750,11 +11324,14 @@ mod tests {
             default_entity: false,
             item_model: String::new(),
             item_alias: None,
+            potted_plant: false,
+            stripped_to: None,
             item_components: None,
             states: template
                 .states
                 .iter()
                 .map(|physical| super::RegisteredState {
+                    map_color: None,
                     properties: if template == &Block::GLASS_PANE {
                         OakFenceLikeProperties::from_state_id(physical.id)
                             .to_props()
@@ -10796,6 +11373,7 @@ mod tests {
                 .collect(),
             material: None,
             falling: false,
+            mining_experience: None,
             placement: None,
             item_input: None,
             item_insert_plan: None,
@@ -10804,6 +11382,7 @@ mod tests {
             item_output_candidates: None,
             item_output_view: None,
             random_tick: None,
+            scheduled_tick: None,
             comparator_output: None,
             tooltip: None,
             physics: None,
@@ -10811,8 +11390,10 @@ mod tests {
             fire: None,
             landing_damage_multiplier: None,
             step: None,
+            landing_bounce: None,
             allows_sneak_use: false,
             native_placement: None,
+            sign_wall: None,
             copper_stage: None,
             copper_ids: None,
             model_tints: std::collections::BTreeMap::new(),
@@ -11107,6 +11688,7 @@ mod tests {
 
     fn overflow_cube_registration(index: usize) -> (usize, super::Registration) {
         let state = super::RegisteredState {
+            map_color: None,
             properties: std::collections::BTreeMap::new(),
             comparator_output: None,
             luminance: None,
@@ -11148,12 +11730,16 @@ mod tests {
             default_entity: false,
             item_model: String::new(),
             item_alias: None,
+            potted_plant: false,
+            stripped_to: None,
             item_components: None,
             states: vec![state],
             material: None,
             falling: false,
+            mining_experience: None,
             placement: None,
             native_placement: None,
+            sign_wall: None,
             item_input: None,
             item_insert_plan: None,
             item_extract_plan: None,
@@ -11161,12 +11747,14 @@ mod tests {
             item_output_candidates: None,
             item_output_view: None,
             random_tick: None,
+            scheduled_tick: None,
             comparator_output: None,
             tooltip: None,
             physics: None,
             sound_profile: None,
             landing_damage_multiplier: None,
             step: None,
+            landing_bounce: None,
             allows_sneak_use: false,
             fire: None,
             copper_stage: None,

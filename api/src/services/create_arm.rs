@@ -1,4 +1,4 @@
-//! Deposit-only interaction points for Create's Mechanical Arm.
+//! Add-on interaction points for Create's Mechanical Arm.
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     sync::OnceLock,
@@ -19,21 +19,54 @@ pub struct Table {
     pub declare_state: unsafe extern "C" fn(abi::Str, Callback) -> bool,
 }
 
+pub type TakeCallback = unsafe extern "C" fn(abi::WorldRef, Pos, u32, abi::Str, abi::Sink) -> bool;
+
+#[repr(C)]
+pub struct TransferTable {
+    pub base: Table,
+    pub declare_transfer: unsafe extern "C" fn(abi::Str, Callback, TakeCallback) -> bool,
+}
+
 pub struct Deposit {
     pub consumed: u32,
     pub replacement: Option<Vec<u8>>,
 }
 
 pub type Handler = fn(World<'_>, Pos, &[u8], bool) -> Option<Deposit>;
+pub type TakeHandler = fn(World<'_>, Pos, u32, Option<&[u8]>) -> Option<Vec<u8>>;
 static HANDLER: OnceLock<Handler> = OnceLock::new();
+static TAKE: OnceLock<TakeHandler> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 pub struct ArmDeposits(&'static Table);
+
+#[derive(Clone, Copy)]
+pub struct ArmTransfers(&'static TransferTable);
 
 pub fn require() -> Result<ArmDeposits, InterfaceUnavailable> {
     crate::content::require()?;
     // SAFETY: this is the immutable table published under NAME v1.
     unsafe { services::require(NAME, VERSION) }.map(ArmDeposits)
+}
+
+pub fn require_transfers() -> Result<ArmTransfers, InterfaceUnavailable> {
+    crate::content::require()?;
+    // SAFETY: require checks the complete table size before exposing the added field.
+    unsafe { services::require(NAME, VERSION) }.map(ArmTransfers)
+}
+
+impl ArmTransfers {
+    /// An empty expected stack requests simulation. A real take must check item
+    /// and components against the nonempty expected stack before mutating the world.
+    pub fn declare_state(self, selector: &str, insert: Handler, take_from: TakeHandler) -> bool {
+        if !std::ptr::fn_addr_eq(*HANDLER.get_or_init(|| insert), insert)
+            || !std::ptr::fn_addr_eq(*TAKE.get_or_init(|| take_from), take_from)
+        {
+            return false;
+        }
+        // SAFETY: the selector is borrowed briefly and both trampolines are static.
+        unsafe { (self.0.declare_transfer)(abi::Str::from(selector), deposit, take) }
+    }
 }
 
 impl ArmDeposits {
@@ -70,6 +103,21 @@ pub unsafe fn invoke(
     unsafe { callback(world.raw(), pos, abi::Str::new(stack), simulate, sink) }
 }
 
+/// # Safety
+/// Callback must be a registered take handler and the world and sink must live
+/// for the entire synchronous call.
+pub unsafe fn invoke_take(
+    callback: TakeCallback,
+    world: World<'_>,
+    pos: Pos,
+    amount: u32,
+    expected: &[u8],
+    sink: abi::Sink,
+) -> bool {
+    // SAFETY: caller supplies the registered callback and live borrowed inputs.
+    unsafe { callback(world.raw(), pos, amount, abi::Str::new(expected), sink) }
+}
+
 unsafe extern "C" fn deposit(
     raw_world: abi::WorldRef,
     pos: Pos,
@@ -97,4 +145,39 @@ unsafe extern "C" fn deposit(
         unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&bytes)) };
     }
     result.consumed
+}
+
+unsafe extern "C" fn take(
+    raw_world: abi::WorldRef,
+    pos: Pos,
+    amount: u32,
+    expected: abi::Str,
+    sink: abi::Sink,
+) -> bool {
+    let Some(handler) = TAKE.get() else {
+        return false;
+    };
+    if amount == 0 || expected.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller lends the world and expected stack for this synchronous take.
+        unsafe {
+            services::with_borrowed_world(raw_world, |world| {
+                handler(
+                    world,
+                    pos,
+                    amount,
+                    (expected.len != 0).then(|| expected.bytes()),
+                )
+            })
+        }
+        .flatten()
+    }));
+    let Ok(Some(bytes)) = result else {
+        return false;
+    };
+    // SAFETY: the caller copies this saved stack synchronously into its sink.
+    unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&bytes)) };
+    true
 }

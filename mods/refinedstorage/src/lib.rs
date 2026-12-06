@@ -4,6 +4,7 @@
 mod autocrafting;
 mod blocks;
 mod bridge;
+mod colors;
 mod configuration_card;
 mod constructor;
 mod craft;
@@ -14,6 +15,7 @@ mod disk_interface;
 mod energy;
 mod fluid_storage;
 mod grid_preferences;
+mod manager;
 mod matrix;
 mod matrix_menu;
 mod mixed_export;
@@ -125,6 +127,7 @@ const AUTO_QUEUE: u64 = 900;
 const AUTO_EJECT: u64 = 920;
 const AUTO_POWER: u64 = 950;
 const AUTO_LOCK_MODE: u64 = 951;
+const AUTO_MANAGER_VISIBLE: u64 = 970;
 const AUTO_REMOVE_UPGRADE: u64 = 952;
 const PATTERN_SELECT: u64 = 960;
 const AUTO_DEQUEUE: u64 = 980;
@@ -240,6 +243,7 @@ struct Session {
     monitor_selected: Option<monitor::Listed>,
     /// A Crafting Grid view's matrix and slots as last shown.
     matrix: Option<matrix::Matrix>,
+    manager: Option<manager::Page>,
     shown: Vec<Option<Vec<u8>>>,
 }
 
@@ -363,6 +367,8 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_block_material()?;
         content.require_native_block_loot()?;
+        content.require_sneak_use()?;
+        content.require_extension(WorldExtension::ContentEntityReplacement)?;
         let block_item_defaults = release_catalog::require(content)?;
         content.require_extension(WorldExtension::Destroy)?;
         content.require_extension(WorldExtension::PlayerActorBlockDrops)?;
@@ -371,6 +377,7 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::JournaledBlockItemPlacementPlan)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HandBlockStateTransaction)?;
         interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
@@ -388,6 +395,7 @@ impl Mod for RefinedStorage {
         entities.require_extension(EntitiesExtension::Players)?;
         let stacks = stacks::require()?;
         stacks.require_extension(StacksExtension::RegistryId)?;
+        stacks.require_extension(StacksExtension::Component)?;
         let crafting = crafting::require()?;
         crafting.require_match_placement()?;
         crafting.require_selected_placement()?;
@@ -430,9 +438,14 @@ impl Mod for RefinedStorage {
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
         wireless_energy::publish(reg)?;
-        early
-            .crafting
-            .finish_recipes(reg, &upgrade::RECIPES, upgrade::finish)?;
+        early.crafting.finish_recipes(
+            reg,
+            &upgrade::RECIPES
+                .into_iter()
+                .chain(colors::recipes().iter().map(String::as_str))
+                .collect::<Vec<_>>(),
+            colors::finish,
+        )?;
         for (id, label, carrier) in [
             (
                 "refinedstorage:1k_storage_disk",
@@ -1311,6 +1324,7 @@ fn show_view(
     let mut monitor_selected = None;
     let mut shown_matrix = None;
     let mut shown_deposit = None;
+    let mut shown_manager = None;
     let mut page = page;
     let title = match role {
         Role::Controller if deposit && opened.wireless() && !opened.monitor() => {
@@ -1906,6 +1920,16 @@ fn show_view(
                 policy.redstone.name(),
             )
         }
+        Role::AutocrafterManager => {
+            let Some(projection) =
+                manager::render(api, world, site, player, page, &mut slots, &mut controls)
+            else {
+                return false;
+            };
+            page = projection.number;
+            shown_manager = projection.target;
+            projection.title
+        }
         Role::Autocrafter => {
             let Some(state) = autocrafting::load(world, site) else {
                 return false;
@@ -1935,6 +1959,22 @@ fn show_view(
             };
             slots[50] = Stack::of(chain_icon)
                 .and_then(|icon| decorated(&icon, Some(status), &[detail.to_owned()], false));
+            slots[51] = Stack::of("minecraft:spyglass").and_then(|icon| {
+                decorated(
+                    &icon,
+                    Some(if state.hidden_from_manager {
+                        "Hidden from Autocrafter Manager"
+                    } else {
+                        "Visible to Autocrafter Manager"
+                    }),
+                    &[],
+                    false,
+                )
+            });
+            controls.push(Control {
+                slot: 51,
+                tag: AUTO_MANAGER_VISIBLE,
+            });
             slots[53] = indicator(state.redstone.icon());
             controls.push(Control {
                 slot: 53,
@@ -2008,7 +2048,7 @@ fn show_view(
             let Some((stored, capacity)) = energy::status(api, world, site) else {
                 return false;
             };
-            let (icon, label) = if definition.id == "refinedstorage:creative_controller" {
+            let (icon, label) = if definition.base() == "refinedstorage:creative_controller" {
                 ("minecraft:netherite_block", "Unlimited FE".to_owned())
             } else {
                 ("minecraft:redstone", format!("{stored} / {capacity} FE"))
@@ -2432,6 +2472,8 @@ fn show_view(
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let is_matrix = shown_matrix.is_some();
     let is_monitor = role == Role::Monitor;
+    let is_manager = role == Role::AutocrafterManager;
+    let manager_target = shown_manager.is_some();
     let session = Session {
         owner: player.name().into(),
         owner_uuid: security_manager::player_uuid(player),
@@ -2456,6 +2498,7 @@ fn show_view(
             Vec::new()
         },
         matrix: shown_matrix,
+        manager: shown_manager,
     };
     let Ok(mut sessions) = SESSIONS.lock() else {
         return false;
@@ -2466,9 +2509,11 @@ fn show_view(
     });
     sessions.insert(id, session);
     drop(sessions);
-    let opened = if is_matrix || is_monitor {
+    let opened = if is_matrix || is_monitor || is_manager {
         let access = if is_matrix {
             matrix_menu::access()
+        } else if is_manager {
+            manager::access(manager_target)
         } else {
             monitor::access().to_vec()
         };
@@ -2550,12 +2595,16 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(api) = RUNTIME.get().copied() else {
         return BlockUseResult::Fail;
     };
-    if !ctx.main_hand {
-        return BlockUseResult::Pass;
-    }
     let Some((definition, _)) = blocks::kind(api.content, ctx.state) else {
         return BlockUseResult::Pass;
     };
+    if ctx.sneaking && ctx.with_item && colors::has_palette(definition.base()) {
+        return colors::recolor(api.content, api.stacks, definition, ctx)
+            .unwrap_or(BlockUseResult::Pass);
+    }
+    if !ctx.main_hand {
+        return BlockUseResult::Pass;
+    }
     if !current_block(api, ctx.world, ctx.position, definition.role) {
         return BlockUseResult::Fail;
     }
@@ -3166,7 +3215,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
-        Role::Monitor => {
+        Role::Monitor | Role::AutocrafterManager => {
             let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
@@ -3845,6 +3894,7 @@ fn action(ctx: Action<'_>) {
         return;
     }
     match session.role {
+        Role::AutocrafterManager => manager::select(&session, &ctx),
         Role::Constructor => {
             if constructor::menu_action(api, &ctx, session.site) {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
@@ -4341,7 +4391,7 @@ fn action(ctx: Action<'_>) {
                     }
                     let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
                 }
-            } else if matches!(ctx.tag, AUTO_POWER | AUTO_LOCK_MODE) {
+            } else if matches!(ctx.tag, AUTO_POWER | AUTO_LOCK_MODE | AUTO_MANAGER_VISIBLE) {
                 if ctx.tag == AUTO_LOCK_MODE
                     && chaining_root(api, ctx.world, session.site) != Some(session.site)
                 {
@@ -4351,6 +4401,8 @@ fn action(ctx: Action<'_>) {
                 if autocrafting::update(ctx.world, session.site, |state| {
                     if ctx.tag == AUTO_POWER {
                         state.redstone = state.redstone.next();
+                    } else if ctx.tag == AUTO_MANAGER_VISIBLE {
+                        state.hidden_from_manager = !state.hidden_from_manager;
                     } else {
                         state.set_lock_mode(state.lock_mode.toggle());
                     }
@@ -5812,6 +5864,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                         Role::Importer
                             | Role::Exporter
                             | Role::Autocrafter
+                            | Role::AutocrafterManager
                             | Role::Destructor
                             | Role::Constructor
                             | Role::Detector
@@ -5854,12 +5907,17 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             Role::Importer
                 | Role::Exporter
                 | Role::Autocrafter
+                | Role::AutocrafterManager
                 | Role::Destructor
                 | Role::Detector
                 | Role::DiskInterface
                 | Role::Constructor
                 | Role::NetworkTransmitter
         ) {
+            continue;
+        }
+        if definition.role == Role::AutocrafterManager {
+            manager::refresh_active(api, world, site, state[0]);
             continue;
         }
         let disk_interface = if definition.role == Role::DiskInterface {

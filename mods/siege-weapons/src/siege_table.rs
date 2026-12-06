@@ -7,8 +7,9 @@ use std::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
+    abi::SOUND_NEUTRAL,
     content::{self, ContentEvent, World},
-    interaction::{BlockUseResult, UseBlock},
+    interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     inventory_menu::{Access, Action, Control, ManagedSlots, Validity},
     native_entity::{Spawn, SpawnSource},
     player_transactions::{BlockEntityEdit, SlotEdit},
@@ -16,6 +17,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 const JOB_KEY: &str = "siegeweapons:job";
+const NAME_KEY: &str = "siegeweapons:table_name";
 type Sites = HashMap<String, HashSet<Pos>>;
 static ACTIVE: OnceLock<Mutex<Sites>> = OnceLock::new();
 
@@ -251,6 +253,38 @@ fn read_table(bytes: &[u8]) -> Option<(TableTag, Option<Job>)> {
     Some((tag, job))
 }
 
+fn name_from_item(item: &[u8]) -> Option<Value> {
+    let mut item: TableTag = fastnbt::from_bytes(item).ok()?;
+    let Value::Compound(mut components) = item.remove("components")? else {
+        return None;
+    };
+    components.remove("minecraft:custom_name")
+}
+
+pub(super) fn placed(event: &mut BlockItemPlaced<'_>) {
+    if !is_table(event.state) {
+        return;
+    }
+    let Some(name) = name_from_item(event.original) else {
+        return;
+    };
+    let Some(snapshot) = event.world.entity_snapshot(event.position) else {
+        return;
+    };
+    if snapshot.state != event.state {
+        return;
+    }
+    let Some((mut tag, _)) = read_table(&snapshot.nbt) else {
+        return;
+    };
+    tag.insert(NAME_KEY.into(), name);
+    if let Ok(bytes) = fastnbt::to_bytes(&tag) {
+        event
+            .world
+            .compare_entity(event.position, &snapshot, &bytes);
+    }
+}
+
 fn write_job(mut tag: TableTag, job: Job) -> Option<Vec<u8>> {
     tag.insert(JOB_KEY.to_owned(), fastnbt::to_value(job).ok()?);
     fastnbt::to_bytes(&tag).ok()
@@ -459,11 +493,15 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             tag,
         })
         .collect();
+    let title = tag
+        .get(NAME_KEY)
+        .and_then(|name| serde_json::to_string(name).ok())
+        .and_then(|json| runtime.apis.text.resolve(&json));
     let opened = runtime.apis.cart_menus.open(
         &player,
         runtime.cart_menu,
         inventory,
-        "Siege Table",
+        title.as_deref().unwrap_or("Siege Table"),
         ManagedSlots {
             world: ctx.world,
             access: &ACCESS,
@@ -593,9 +631,17 @@ pub(super) fn action(event: Action<'_>) {
 fn output_position(pos: Pos) -> [f64; 3] {
     [
         f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 1.0,
+        f64::from(pos.y) + 1.5,
         f64::from(pos.z) + 0.5,
     ]
+}
+
+fn item_output_velocity(horizontal: [f64; 2]) -> [f64; 3] {
+    [horizontal[0] * 0.2 - 0.1, 0.2, horizontal[1] * 0.2 - 0.1]
+}
+
+fn completion_pitch(sample: f32) -> f32 {
+    (sample * 0.4 + 0.8).recip()
 }
 
 fn deliver(world: World<'_>, pos: Pos, job: Job, block: BlockEntityEdit<'_>) -> bool {
@@ -613,7 +659,12 @@ fn deliver(world: World<'_>, pos: Pos, job: Job, block: BlockEntityEdit<'_>) -> 
             runtime
                 .apis
                 .stacks
-                .spawn(world, position, [0.0; 3], &stack)
+                .spawn(
+                    world,
+                    position,
+                    item_output_velocity([rand::random(), rand::random()]),
+                    &stack,
+                )
                 .is_some()
         }
         Output::Entity(_) => {
@@ -720,6 +771,16 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
                 replacement: &cleared,
             },
         ) {
+            if let Some(runtime) = crate::RUNTIME.get() {
+                runtime.apis.effects.play_sound(
+                    world,
+                    [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)],
+                    "minecraft:block.anvil.place",
+                    SOUND_NEUTRAL,
+                    3.0,
+                    completion_pitch(rand::random()),
+                );
+            }
             refresh(world, &snapshot, &tag, None);
             if let Ok(mut index) = active().lock()
                 && let Some(sites) = index.get_mut(dimension)
@@ -772,12 +833,22 @@ mod tests {
         );
         assert_eq!(
             output_position(Pos { x: -2, y: 64, z: 3 }),
-            [-1.5, 65.0, 3.5]
+            [-1.5, 65.5, 3.5]
         );
         assert_eq!(
             position(&context(Pos { x: -2, y: 64, z: 3 })),
             Some(Pos { x: -2, y: 64, z: 3 })
         );
+    }
+
+    #[test]
+    fn completion_feedback_uses_release_item_motion_and_anvil_pitch() {
+        assert_eq!(item_output_velocity([0.0, 0.5]), [-0.1, 0.2, 0.0]);
+        assert_eq!(item_output_velocity([0.5, 0.0]), [0.0, 0.2, -0.1]);
+        assert!((item_output_velocity([0.75, 0.5])[0] - 0.05).abs() < f64::EPSILON);
+        assert!((completion_pitch(0.0) - 1.25).abs() < f32::EPSILON);
+        assert!((completion_pitch(0.5) - 1.0).abs() < f32::EPSILON);
+        assert!((completion_pitch(1.0) - 1.0 / 1.2).abs() < f32::EPSILON);
     }
 
     #[test]
@@ -916,6 +987,28 @@ mod tests {
         assert_eq!(tag["count"], Value::Int(3));
         assert!(tag.contains_key("components"));
         assert!(edits[2].after.is_empty() && edits[3].after.is_empty());
+    }
+
+    #[test]
+    fn renamed_table_keeps_its_item_component_through_saved_jobs() {
+        let name = Value::Compound(HashMap::from([
+            ("text".into(), Value::String("East Workshop".into())),
+            ("color".into(), Value::String("gold".into())),
+        ]));
+        let item = fastnbt::to_bytes(&TableTag::from([(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_name".into(),
+                name.clone(),
+            )])),
+        )]))
+        .unwrap();
+        let tag = TableTag::from([(NAME_KEY.into(), name_from_item(&item).unwrap())]);
+        let job = Job::start(Product::Bolt);
+        let (saved, restored_job) = read_table(&write_job(tag, job).unwrap()).unwrap();
+        assert_eq!(saved.get(NAME_KEY), Some(&name));
+        assert_eq!(restored_job, Some(job));
+        assert_eq!(name_from_item(&stack(crate::SIEGE_TABLE, 1)), None);
     }
 
     #[test]

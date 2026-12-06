@@ -30,6 +30,7 @@ mod content_trapdoors;
 mod content_walls;
 mod crafting;
 mod custom_effects;
+mod dimension_destinations;
 mod effects;
 mod enchantments;
 mod entities;
@@ -49,6 +50,7 @@ mod mob_presentation;
 mod mobs;
 mod native;
 mod native_entity;
+mod native_minecarts;
 mod pack_item_filter;
 mod pack_screen;
 mod placement_presentation;
@@ -213,6 +215,7 @@ pub struct Staging<'a> {
     hurt_cooldown: Option<abi::HurtCooldownFn>,
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<native_entity::Registration>,
+    native_minecarts: Vec<native_minecarts::Registration>,
     private_container: Option<abi::PrivateContainerCallback>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
@@ -226,6 +229,7 @@ pub struct Staging<'a> {
     journaled_block_pick: Option<abi::JournaledBlockPickFn>,
     disabled_structure_sets: Vec<String>,
     disabled_pack_items: Vec<String>,
+    disabled_pack_resources: Vec<String>,
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     worldgen_pools: Vec<pumpkin_world::generation::structure::structures::jigsaw::PoolAddition>,
     configured_features: worldgen_configured_features::Types,
@@ -361,6 +365,9 @@ pub fn attach(server: &Arc<Server>) {
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
     pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
         Arc::new(mobs::AdvancementCompletedHandler), EventPriority::Normal, None,
+    );
+    pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent, _>(
+        Arc::new(mobs::NamedStatisticsHandler), EventPriority::Normal, None,
     );
     pm.register_blocking::<ServerTickStartEvent, _>(
         Arc::new(TickHandler),
@@ -653,6 +660,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             // even when no further steps remain queued.
             if server.tick_rate_manager.runs_game_elements() {
                 containers::tick_chest_viewers();
+                inventory_menu::openers::tick();
                 tick_due(event.tick);
                 content::tick(server, event.tick as u64);
                 beam_wires::tick(server);
@@ -721,6 +729,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         hurt_cooldown_callback,
         inventory_menu_kind,
         native_actor_kind,
+        minecart_variants,
         private_container_kind,
         services,
         player_actions,
@@ -734,6 +743,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         journaled_block_pick,
         disabled_structure_sets,
         disabled_pack_items,
+        disabled_pack_resources,
         worldgen_features,
         worldgen_pools,
         configured_features,
@@ -781,6 +791,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             hurt_cooldown: None,
             inventory_menu: inventory_menu::Registration::default(),
             native_actor: None,
+            native_minecarts: Vec::new(),
             private_container: None,
             services: Vec::new(),
             player_actions: Vec::new(),
@@ -794,6 +805,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             journaled_block_pick: None,
             disabled_structure_sets: Vec::new(),
             disabled_pack_items: Vec::new(),
+            disabled_pack_resources: Vec::new(),
             worldgen_features: Vec::new(),
             worldgen_pools: Vec::new(),
             configured_features: worldgen_configured_features::Types::new(),
@@ -839,6 +851,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.hurt_cooldown,
             staging.inventory_menu,
             staging.native_actor,
+            staging.native_minecarts,
             staging.private_container,
             staging.services,
             staging.player_actions,
@@ -852,6 +865,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.journaled_block_pick,
             staging.disabled_structure_sets,
             staging.disabled_pack_items,
+            staging.disabled_pack_resources,
             staging.worldgen_features,
             staging.worldgen_pools,
             staging.configured_features,
@@ -926,6 +940,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     mob_ai::register_hurt_cooldown(hurt_cooldown_callback);
     inventory_menu::register(module.id, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
+    native_minecarts::commit(minecart_variants);
     private_container::commit(module.id, private_container_kind);
     services::commit(services);
     player_actions::commit(player_actions);
@@ -938,7 +953,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
-    resources::commit_pack_item_filter(module.id, disabled_pack_items);
+    resources::commit_pack_filters(module.id, disabled_pack_items, disabled_pack_resources);
     worldgen_features::commit(worldgen_features, worldgen_pools);
     worldgen_configured_features::commit(configured_features);
     worldgen_biomes::commit(worldgen_biome_selectors, worldgen_surface_rules);

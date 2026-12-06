@@ -7466,7 +7466,8 @@ mod tests {
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     #[allow(clippy::too_many_lines)]
-    fn staged_actor_spawn_crash_preserves_exact_stack_and_one_publication() -> std::io::Result<()> {
+    fn staged_actor_spawn_crash_preserves_exact_stack_and_all_publications() -> std::io::Result<()>
+    {
         use crate::player_transactions::fixture_staged_actor_spawn;
         use moddedmc_api::abi::Str;
         use pumpkin_data::data_component_impl::{CustomDataImpl, DamageImpl};
@@ -7481,10 +7482,13 @@ mod tests {
         let bytes = |stack: &ItemStack| Nbt::from(stack.to_nbt().unwrap()).write_canonical();
         let before = bytes(&held);
         let after = bytes(&worn);
-        for (boundary, committed, slot) in [
-            ("host_before_transfer_commit", false, 4),
-            ("host_after_transfer_commit", true, 40),
-            ("host_before_transfer_retirement", true, 4),
+        for (boundary, committed, slot, pair) in [
+            ("host_before_transfer_commit", false, 4, false),
+            ("host_after_transfer_commit", true, 40, false),
+            ("host_before_transfer_retirement", true, 4, false),
+            ("host_before_transfer_commit", false, 4, true),
+            ("host_after_transfer_commit", true, 40, true),
+            ("host_before_transfer_retirement", true, 4, true),
         ] {
             let root = std::env::temp_dir().join(format!("mmc-staged-spawn-{}", Uuid::new_v4()));
             let path = root.join("data.nbt");
@@ -7510,7 +7514,7 @@ mod tests {
             assert!(fixture_staged_actor_spawn(image(), slot, unchanged, true, &plan).is_some());
             let stale = (Str::new(&after), Str::new(&before));
             assert!(fixture_staged_actor_spawn(image(), slot, stale, false, &plan).is_none());
-            let transfer = fixture_staged_actor_spawn(
+            let mut transfer = fixture_staged_actor_spawn(
                 image(),
                 slot,
                 (Str::new(&before), Str::new(&after)),
@@ -7518,6 +7522,14 @@ mod tests {
                 &plan,
             )
             .unwrap();
+            let sister = pair.then(|| {
+                let mut plan = actor_publication_fixture(Uuid::new_v4(), &[9, 6, 3]);
+                plan.dimension = "world_nether".into();
+                transfer
+                    .edits
+                    .push(crate::player_transactions::publication(&plan).unwrap());
+                plan
+            });
             std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
 
             let result = std::process::Command::new(std::env::current_exe()?)
@@ -7563,11 +7575,18 @@ mod tests {
                 assert_eq!(image.selected, 4);
                 assert_eq!(image.revision, if committed { 2 } else { 1 });
                 let values = decode(&std::fs::read(&path)?).unwrap();
-                assert_eq!(values.len(), usize::from(committed));
+                assert_eq!(
+                    values.len(),
+                    usize::from(committed) * (1 + usize::from(pair))
+                );
                 if committed {
-                    let recovered =
-                        super::DropPlan::decode(actor, &values[&super::drop_key(actor)]).unwrap();
-                    assert_eq!(recovered.record, plan.record);
+                    for expected in std::iter::once(&plan).chain(sister.as_ref()) {
+                        let id = expected.id().unwrap();
+                        let recovered =
+                            super::DropPlan::decode(id, &values[&super::drop_key(id)]).unwrap();
+                        assert_eq!(recovered.dimension, expected.dimension);
+                        assert_eq!(recovered.record, expected.record);
+                    }
                     assert_eq!(
                         super::commit_transfer(&path, &transfer, &mut disk),
                         TransferOutcome::Rejected(ReplayError::Stale)

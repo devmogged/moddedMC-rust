@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:detectors",
+    "#c:dyes/yellow"
+  ],
+  "result": {
+    "id": "refinedstorage:yellow_detector",
+    "count": 1
+  }
+}

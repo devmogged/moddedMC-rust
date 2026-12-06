@@ -1,0 +1,43 @@
+# Sneak-dye a charged controller, preserving its buffer and charging only Survival players.
+mods target\mods\refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:731L}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with minecraft:red_dye
+bot hotbar 0
+bot input sneak
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 refinedstorage:red_controller
+await-cmd 5 following block data: 731L$ && data get block 1025 100 1025 stored
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{Slot:0b,id:"minecraft:red_dye"}]
+cmd item replace entity alice hotbar.0 with minecraft:red_dye 2
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"minecraft:red_dye",count:2}]
+cmd gamemode creative alice
+cmd item replace entity alice hotbar.0 with minecraft:blue_dye 3
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 refinedstorage:blue_controller
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"minecraft:blue_dye",count:3}]
+bot input none
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 refinedstorage:blue_controller
+await-cmd 5 following block data: 731L$ && data get block 1025 100 1025 stored
+reject panicked
+stop

@@ -1,5 +1,6 @@
 package dev.moddedmc.companion.mixin;
 
+import dev.moddedmc.companion.BlockEntityPresentation;
 import dev.moddedmc.companion.Companion;
 import dev.moddedmc.companion.ScaffoldingCatalog;
 import dev.moddedmc.companion.ScaffoldingConnectedTextures;
@@ -13,6 +14,7 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -24,6 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ModelBlockRenderer.class)
 abstract class ConnectedTexturesMixin {
     @Unique private ScaffoldingCatalog.Entry moddedmc$scaffold;
+    @Unique private BlockEntityPresentation.SignStyle moddedmc$sign;
     @Unique private Set<Identifier> moddedmc$trapdoorTextures = Set.of();
     @Unique private final int[] moddedmc$tiles = new int[6];
 
@@ -31,6 +34,9 @@ abstract class ConnectedTexturesMixin {
     private void moddedmc$beginBlock(BlockQuadOutput output, float x, float y, float z, BlockAndTintGetter level,
             BlockPos pos, BlockState state, BlockStateModel model, long seed, CallbackInfo callback) {
         moddedmc$scaffold = Companion.scaffold(state);
+        moddedmc$sign = state.is(Blocks.SPRUCE_SIGN) || state.is(Blocks.SPRUCE_WALL_SIGN)
+                || state.is(Blocks.SPRUCE_HANGING_SIGN) || state.is(Blocks.SPRUCE_WALL_HANGING_SIGN)
+                ? BlockEntityPresentation.sign(pos) : null;
         moddedmc$trapdoorTextures = Companion.trapdoorTextures(state);
         if (moddedmc$scaffold != null || !moddedmc$trapdoorTextures.isEmpty()) Arrays.fill(moddedmc$tiles, -1);
     }
@@ -38,6 +44,7 @@ abstract class ConnectedTexturesMixin {
     @ModifyVariable(method = "putQuadWithTint", at = @At("HEAD"), argsOnly = true)
     private BakedQuad moddedmc$replaceSprite(BakedQuad quad, BlockQuadOutput output, float x, float y, float z,
             BlockAndTintGetter level, BlockState state, BlockPos pos) {
+        if (moddedmc$sign != null) return BlockEntityPresentation.canvasQuad(quad, moddedmc$sign);
         var layer = Companion.glassLayer(state);
         if (layer != null) {
             quad = Companion.connectPillarGlass(quad, level, pos, state);

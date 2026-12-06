@@ -92,13 +92,7 @@ pub(crate) fn register(
             None,
         )?;
         content.set_block_entityless(registry, &id)?;
-        placement.set(
-            registry,
-            &id,
-            crate::native_place,
-            crate::cannot_replace,
-            node,
-        )?;
+        placement.set(registry, &id, crate::native_place, crate::can_replace, node)?;
         content.set_block_material(
             registry,
             &id,

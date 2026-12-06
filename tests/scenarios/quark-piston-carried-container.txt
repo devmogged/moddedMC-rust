@@ -1,0 +1,53 @@
+# A sticky piston should carry an ordinary chest's name and inventory across moving-piston restart.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 131 151 130
+cmd fill 128 149 128 135 155 135 minecraft:air
+cmd setblock 130 150 130 minecraft:sticky_piston[facing=east]
+cmd setblock 131 150 130 minecraft:chest[facing=north,type=single]{CustomName:"Carried supplies",Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7}]}
+cmd tick freeze
+wait 0.4
+cmd setblock 129 150 130 minecraft:redstone_block
+cmd tick step 1
+await-cmd 5 ^Test passed$ && execute if block 132 150 130 minecraft:moving_piston
+cmd data get block 132 150 130 blockState
+await 4 minecraft:chest
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 130 150 130 minecraft:sticky_piston[extended=true,facing=east] if block 132 150 130 minecraft:chest[facing=north,type=single]
+await-cmd 5 block data: 7$ && data get block 132 150 130 Items[0].count
+await-cmd 5 Carried supplies && data get block 132 150 130 CustomName
+await-cmd 5 block data: "minecraft:iron_ingot" && data get block 132 150 130 Items[0].id
+cmd setblock 129 150 130 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 130 150 130 minecraft:sticky_piston[extended=false,facing=east] if block 131 150 130 minecraft:chest[facing=north,type=single] if block 132 150 130 minecraft:air
+await-cmd 5 block data: 7$ && data get block 131 150 130 Items[0].count
+await-cmd 5 Carried supplies && data get block 131 150 130 CustomName
+
+# Open the retracted chest through the ordinary survival menu and take its stack.
+cmd fill 130 149 128 134 149 131 minecraft:stone
+botstart alice
+wait 2
+cmd gamemode survival alice
+cmd tp alice 131.5 150 128.5
+wait 2
+bot use 131 150 130 north
+wait 0.7
+bot expect slot 0 minecraft:iron_ingot 7
+bot inventory-click 0 shift-left
+wait 0.7
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+await-cmd 5 ^Test passed && execute if entity @a[name=alice,nbt={Inventory:[{id:"minecraft:iron_ingot",count:7}]}]
+bot quit
+
+# A blacklisted block entity remains in place.
+cmd setblock 130 150 133 minecraft:piston[facing=east]
+cmd setblock 131 150 133 minecraft:ender_chest[facing=north]
+cmd setblock 129 150 133 minecraft:redstone_block
+wait 0.4
+await-cmd 10 ^Test passed$ && execute if block 130 150 133 minecraft:piston[extended=false,facing=east] if block 131 150 133 minecraft:ender_chest[facing=north] if block 132 150 133 minecraft:air
+stop

@@ -436,7 +436,7 @@ fn equipment(state: &mut Recruit, banner: bool, seed: &mut u64) {
 }
 
 fn recruit_state(class: Class, position: [f64; 3], banner: bool, seed: &mut u64) -> Recruit {
-    let mut state = Recruit::new(class, position);
+    let mut state = Recruit::with_spawn_seed(class, position, *seed);
     state.cost = match class {
         Class::Recruit => 9,
         Class::Shieldman => 12,

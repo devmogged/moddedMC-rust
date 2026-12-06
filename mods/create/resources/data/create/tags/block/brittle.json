@@ -17,6 +17,7 @@
     "create:brown_valve_handle",
     "create:green_valve_handle",
     "create:red_valve_handle",
-    "create:black_valve_handle"
+    "create:black_valve_handle",
+    "create:nozzle"
   ]
 }

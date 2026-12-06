@@ -121,7 +121,11 @@ pub(crate) fn replace(ctx: placement::Context<'_>) -> bool {
 
 pub(crate) fn select(ctx: placement::Context<'_>) -> Option<u32> {
     let Some(ids) = state_ids(&ctx) else {
-        return crate::corundum::place(ctx);
+        let description = crate::CONTENT
+            .get()?
+            .describe_state(ctx.hit.default_state)?;
+        let (block, _) = description.split_once('[')?;
+        return crate::furniture::place(&ctx, block).or_else(|| crate::corundum::place(ctx, block));
     };
     Some(if ctx.hit.replacing_same {
         ids[8]

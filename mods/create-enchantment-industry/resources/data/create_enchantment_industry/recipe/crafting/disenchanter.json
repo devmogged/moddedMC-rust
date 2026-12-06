@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "B",
+    "A"
+  ],
+  "key": {
+    "A": {
+      "item": "create:copper_casing"
+    },
+    "B": {
+      "tag": "create:sandpaper"
+    }
+  },
+  "result": {
+    "id": "create_enchantment_industry:disenchanter",
+    "count": 1
+  }
+}

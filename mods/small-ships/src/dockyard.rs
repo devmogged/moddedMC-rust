@@ -2,7 +2,8 @@
 use crate::{
     API, LIVE,
     ammo::AmmoStock,
-    cannons, cargo, construction,
+    cannons, cargo,
+    construction::{self, HullChoice},
     ship::{TYPES, WOODS, profile},
 };
 use moddedmc_api::{
@@ -30,6 +31,7 @@ const CLAIM_KEY: &str = "smallships:service";
 const RANGE: f64 = 16.;
 const LEASE_TICKS: i64 = 40;
 const BUILD_ACTION: i32 = 100;
+const ADDON_BUILD_ACTION: i32 = BUILD_ACTION + (WOODS.len() * TYPES.len()) as i32;
 const JOB_KEY: &str = "smallships:yard_job";
 const SERVICE_KEY: &str = "smallships:yard_service";
 const SERVICE_ACTION: i32 = 200;
@@ -48,6 +50,8 @@ static UNCOMMITTED_REMOVALS: LazyLock<Mutex<HashSet<RemovedTarget>>> =
 #[derive(Debug, Serialize, Deserialize)]
 struct BuildJob {
     kind: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    addon_id: Option<String>,
     wood: usize,
     site: [i32; 3],
     remaining: u32,
@@ -66,6 +70,13 @@ fn job(snapshot: &EntitySnapshot) -> Option<(Compound, Option<BuildJob>)> {
             let build: BuildJob = serde_json::from_str(value).ok()?;
             profile(build.kind)?;
             WOODS.get(build.wood)?;
+            if !build
+                .addon_id
+                .as_deref()
+                .is_none_or(construction::addon_id_valid)
+            {
+                return None;
+            }
             Some(build)
         }
         _ => return None,
@@ -1202,9 +1213,9 @@ fn start_build(
     yard: Pos,
     incarnation: u64,
     wood: usize,
-    kind: usize,
+    hull: HullChoice,
 ) -> Option<()> {
-    if !crate::config::get().buildable(kind) {
+    if !construction::buildable(&hull) {
         return None;
     }
     let api = API.get()?;
@@ -1222,7 +1233,7 @@ fn start_build(
     }
     let creative = mode == 1;
     let stock = construction::snapshot(rider)?;
-    let (costs, ticks) = construction::recipe(wood, kind, &stock, creative)?;
+    let (costs, ticks) = construction::recipe(wood, &hull, &stock, creative)?;
     if !construction::selectable(wood, creative, &stock) {
         return None;
     }
@@ -1231,17 +1242,18 @@ fn start_build(
     } else {
         crate::supplies::plan(rider, &costs)?
     };
-    let site = crate::water_site::find(world, yard, kind, None)?;
+    let site = crate::water_site::find(world, yard, hull.kind, None)?;
     let pending = BuildJob {
         wood,
-        kind,
+        kind: hull.kind,
+        addon_id: hull.addon_id,
         site: [site.x, site.y, site.z],
         remaining: if creative { 0 } else { ticks },
         elapsed: 0,
         uuid: rand::random::<u128>().to_be_bytes(),
     };
     let replacement = job_image(fields, Some(&pending))?;
-    let committed = if creative {
+    let committed = if debits.is_empty() {
         world.compare_entity(yard, &snapshot, &replacement)
     } else {
         let slots: Vec<_> = debits.iter().map(crate::supplies::Debit::edit).collect();
@@ -1330,7 +1342,8 @@ fn tick_build(world: World<'_>, yard: Pos) -> Option<()> {
     let yaw = (-f64::from(site.x - yard.x))
         .atan2(f64::from(site.z - yard.z))
         .to_degrees() as f32;
-    let ship = crate::Ship::new(build.wood, build.kind, yaw)?;
+    let mut ship = crate::Ship::new(build.wood, build.kind, yaw)?;
+    ship.addon_id = build.addon_id;
     let pr = profile(build.kind)?;
     let data = serde_json::to_vec(&ship).ok()?;
     let replacement = job_image(fields, None)?;
@@ -1889,6 +1902,15 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn quote_action(yard: Pos, incarnation: u64, dimension: &str, selection: usize) -> String {
+    construction_action(yard, incarnation, dimension, selection + 2)
+}
+
+fn construction_action(
+    yard: Pos,
+    incarnation: u64,
+    dimension: &str,
+    action: impl std::fmt::Display,
+) -> String {
     format!(
         "smallships:dockyard/{}/{}/{}/{incarnation}/{}/{}/{}",
         yard.x,
@@ -1896,7 +1918,7 @@ fn quote_action(yard: Pos, incarnation: u64, dimension: &str, selection: usize) 
         yard.z,
         hex(dimension.as_bytes()),
         hex(&[0; 16]),
-        selection + 2
+        action
     )
 }
 
@@ -1944,21 +1966,28 @@ fn construction_preview(
             });
         }
     }
-    let config = crate::config::get();
-    for kind in kinds {
-        let name = TYPES[kind];
-        if !config.buildable(kind) {
-            continue;
-        }
-        buttons.push(MenuButton {
-            label: format!("Build {name}"),
-            tooltip: "Pay the quoted materials and start a timed construction job.".into(),
-            action: quote_action(
+    for hull in kinds {
+        let kind = hull.kind;
+        let name = hull.name();
+        let action = if let Some(id) = &hull.addon_id {
+            construction_action(
+                yard,
+                incarnation,
+                dimension,
+                format!("a{wood}.{}", hex(id.as_bytes())),
+            )
+        } else {
+            quote_action(
                 yard,
                 incarnation,
                 dimension,
                 (BUILD_ACTION - 2) as usize + wood * TYPES.len() + kind,
-            ),
+            )
+        };
+        buttons.push(MenuButton {
+            label: format!("Build {name}"),
+            tooltip: "Pay the quoted materials and start a timed construction job.".into(),
+            action,
         });
         buttons.push(MenuButton {
             label: format!("{name} water site"),
@@ -2422,7 +2451,9 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             |build| {
                 format!(
                     "Building {} {}: {} ticks remaining.",
-                    WOODS[build.wood], TYPES[build.kind], build.remaining
+                    WOODS[build.wood],
+                    build.addon_id.as_deref().unwrap_or(TYPES[build.kind]),
+                    build.remaining
                 )
             },
         );
@@ -2450,6 +2481,24 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         index,
     );
     BlockUseResult::Consume
+}
+
+fn parse_addon_action(direction: &str) -> Option<(usize, String)> {
+    let (wood, encoded) = direction.strip_prefix('a')?.split_once('.')?;
+    let wood: usize = wood.parse().ok()?;
+    if wood >= WOODS.len()
+        || encoded.len() > 160
+        || !encoded.len().is_multiple_of(2)
+        || !encoded.is_ascii()
+    {
+        return None;
+    }
+    let id = (0..encoded.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&encoded[i..i + 2], 16).ok())
+        .collect::<Option<Vec<_>>>()?;
+    let id = String::from_utf8(id).ok()?;
+    construction::addon_id_valid(&id).then_some((wood, id))
 }
 
 pub fn click(player: Player<'_>, action: &str) {
@@ -2501,7 +2550,10 @@ pub fn click(player: Player<'_>, action: &str) {
     } else {
         None
     };
-    let direction = if rename_editor || rename_text.is_some() {
+    let addon_build = parse_addon_action(direction);
+    let direction = if addon_build.is_some() {
+        ADDON_BUILD_ACTION
+    } else if rename_editor || rename_text.is_some() {
         229
     } else if batch.is_some() {
         SERVICE_ACTION
@@ -2512,7 +2564,7 @@ pub fn click(player: Player<'_>, action: &str) {
         direction
     };
     if !(-1..(2 + (WOODS.len() + TYPES.len()) as i32)).contains(&direction)
-        && !(BUILD_ACTION..BUILD_ACTION + (WOODS.len() * TYPES.len()) as i32).contains(&direction)
+        && !(BUILD_ACTION..=ADDON_BUILD_ACTION).contains(&direction)
         && !(SERVICE_ACTION..=255).contains(&direction)
     {
         return;
@@ -2651,15 +2703,22 @@ pub fn click(player: Player<'_>, action: &str) {
             return;
         }
         if direction >= BUILD_ACTION {
-            let index = (direction - BUILD_ACTION) as usize;
-            let result = start_build(
-                world,
-                rider,
-                yard,
-                incarnation,
-                index / TYPES.len(),
-                index % TYPES.len(),
-            );
+            let selection = if direction == ADDON_BUILD_ACTION {
+                addon_build
+                    .as_ref()
+                    .and_then(|(wood, id)| Some((*wood, construction::addon_choice(id)?)))
+            } else {
+                let index = (direction - BUILD_ACTION) as usize;
+                Some((
+                    index / TYPES.len(),
+                    HullChoice {
+                        kind: index % TYPES.len(),
+                        addon_id: None,
+                    },
+                ))
+            };
+            let result = selection
+                .and_then(|(wood, hull)| start_build(world, rider, yard, incarnation, wood, hull));
             player.action_bar(if result.is_some() {
                 "Construction started."
             } else {
@@ -2746,6 +2805,7 @@ mod tests {
         let fields = Compound::from([("unrelated".into(), fastnbt::Value::Int(42))]);
         let build = BuildJob {
             kind: 1,
+            addon_id: Some("addon:longship".into()),
             wood: 4,
             site: [2, 64, -3],
             remaining: 123,
@@ -2764,6 +2824,12 @@ mod tests {
         assert_eq!(restored.elapsed, build.elapsed);
         assert_eq!(restored.uuid, build.uuid);
         assert_eq!(restored.kind, build.kind);
+        assert_eq!(restored.addon_id, build.addon_id);
+        assert_eq!(
+            parse_addon_action(&format!("a4.{}", hex(b"addon:longship"))),
+            Some((4, "addon:longship".into()))
+        );
+        assert!(parse_addon_action("a99.616161").is_none());
         snapshot.nbt = job_image(fields, None).unwrap();
         let (fields, pending) = job(&snapshot).unwrap();
         assert!(pending.is_none());

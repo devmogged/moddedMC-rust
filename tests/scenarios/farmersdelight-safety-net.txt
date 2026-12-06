@@ -1,0 +1,34 @@
+# Dropped items and living mobs rebound from the net. A wet net survives restart.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:safety_net
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+await 10 Successfully filled 49 block
+cmd setblock 1025 105 1027 farmersdelight:safety_net[waterlogged=false]
+cmd setblock 1027 105 1027 farmersdelight:safety_net[waterlogged=true]
+cmd summon minecraft:item 1025.5 113 1027.5 {Item:{id:"minecraft:emerald",count:1},PickupDelay:32767s,Tags:["fd_net_item"]}
+await-cmd 6 has the following entity data: 0\.[1-9][0-9]+d$ && data get entity @e[tag=fd_net_item,limit=1] Motion[1]
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:pig 1025.5 113 1027.5 {Tags:["fd_net_pig"],PersistenceRequired:1b}
+await 5 Summoned new Pig
+cmd tick step 15
+wait 1
+await-cmd 6 has the following entity data: 0\.[1-9][0-9]+d$ && data get entity @e[tag=fd_net_pig,limit=1] Motion[1]
+await-cmd 5 has the following entity data: 10f$ && data get entity @e[tag=fd_net_pig,limit=1] Health
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 8 Test passed && execute if block 1025 105 1027 farmersdelight:safety_net[waterlogged=false] if block 1027 105 1027 farmersdelight:safety_net[waterlogged=true]
+await-cmd 8 has the following entity data: 10f$ && data get entity @e[tag=fd_net_pig,limit=1] Health
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

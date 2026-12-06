@@ -14,6 +14,7 @@ use crate::{
     inventory::{Compound, Inventory, stack_limit},
     pages::Page,
     shulkers, storage_io,
+    voiding::{self, Insertion},
 };
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -90,10 +91,10 @@ fn receive(offer: Offer<'_>) -> u32 {
         }
         let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
         let limit = stack_limit(base_limit, offer.stack, info.max_count);
-        let slot = inventory.insert(offer.stack, limit)?;
+        let insertion = voiding::insert(&mut inventory, storage, offer.stack, limit)?;
         Some(
             offer.simulate
-                || persist_insert(offer.world, &container, inventory, slot, offer.stack)?,
+                || persist_insert(offer.world, &container, inventory, insertion, offer.stack)?,
         )
     };
     u32::from(accept().unwrap_or(false))
@@ -273,7 +274,7 @@ fn controller_insert(offer: Offer<'_>) -> u32 {
         if info.count != 1 {
             return None;
         }
-        let mut best: Option<(u8, Container, Inventory, usize)> = None;
+        let mut best: Option<(u8, Container, Inventory, Insertion)> = None;
         for container in controller_containers(offer.world, offer.position, offer.state) {
             if !shulkers::accepts(container.storage, offer.stack) {
                 continue;
@@ -300,19 +301,21 @@ fn controller_insert(offer: Offer<'_>) -> u32 {
             let base_limit =
                 crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
             let limit = stack_limit(base_limit, offer.stack, info.max_count);
-            let Some(slot) = inventory.insert(offer.stack, limit) else {
+            let Some(insertion) =
+                voiding::insert(&mut inventory, container.storage, offer.stack, limit)
+            else {
                 continue;
             };
             if offer.simulate {
                 return Some(());
             }
-            best = Some((priority, container, inventory, slot));
+            best = Some((priority, container, inventory, insertion));
             if priority == 0 {
                 break;
             }
         }
-        let (_, container, inventory, slot) = best?;
-        persist_insert(offer.world, &container, inventory, slot, offer.stack)?.then_some(())
+        let (_, container, inventory, insertion) = best?;
+        persist_insert(offer.world, &container, inventory, insertion, offer.stack)?.then_some(())
     };
     u32::from(insert().is_some())
 }
@@ -321,13 +324,17 @@ fn persist_insert(
     world: World<'_>,
     container: &Container,
     mut inventory: Inventory,
-    slot: usize,
+    insertion: Insertion,
     incoming: &[u8],
 ) -> Option<bool> {
-    let compacted =
-        crate::compacting::on_insert(world, container.storage, &mut inventory, incoming, false);
-    let saved = persist(world, container, inventory, slot)?;
-    if saved && compacted {
+    let refresh = match insertion {
+        Insertion::Stored(_) => {
+            crate::compacting::on_insert(world, container.storage, &mut inventory, incoming, false)
+        }
+        Insertion::Voided => true,
+    };
+    let saved = persist(world, container, inventory, insertion.slot())?;
+    if saved && refresh {
         crate::pages::schedule_refresh(world, container.position);
     }
     Some(saved)
