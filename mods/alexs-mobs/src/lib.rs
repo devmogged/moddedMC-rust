@@ -1192,6 +1192,7 @@ impl Mod for AlexsMobs {
         special_recipes::require()?;
         pack6_weapons::require()?;
         pack6_ingredients::require()?;
+        ghostly_pickaxe::require()?;
         pack6h_lasso::require()?;
         pack2::require()?;
         let mobs = mobs::require()?;

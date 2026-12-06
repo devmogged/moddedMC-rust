@@ -6344,6 +6344,7 @@ impl Mod for Backpacks {
         player_transactions::require_player_custody()?;
         moddedmc_api::block_output::require()?.require_protection()?;
         player_transactions::require_archive_cell_transfers()?;
+        player_transactions::require_archive_placement_transfers()?;
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
         content::require()?.require_extension(content::WorldExtension::ContentEntityTransaction)?;
         content::require()?.require_extension(content::WorldExtension::Dimension)?;
