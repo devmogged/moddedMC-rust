@@ -1244,10 +1244,9 @@ struct Host {
     cursor: inventory_menu::Cursor,
     stacks: moddedmc_api::stacks::ItemStacks,
     ground: moddedmc_api::stacks::GroundEntities,
-    ground_archive: moddedmc_api::stacks::JournaledGroundArchive,
-    ground_experience: moddedmc_api::stacks::JournaledGroundExperience,
+    ground_placed: moddedmc_api::stacks::JournaledGroundPlaced,
+    ground_item_custody: moddedmc_api::stacks::JournaledGroundItemCustody,
     ground_custody: moddedmc_api::stacks::JournaledGroundCustody,
-    magnet_transfers: player_transactions::MagnetTransfers,
     tags: moddedmc_api::tags::Tags,
     saved: SavedData,
     transfers: player_transactions::ArchiveTransfers,
@@ -1879,6 +1878,11 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     if !accepts_item(ctx, slot, stack) {
         return false;
     }
+    if processing::smith_index(ctx.page).is_some() {
+        return processing::Smithing::menu_accepts(slot, |role| {
+            crafting::require().is_ok_and(|craft| craft.smithing_menu_ingredient(role, stack))
+        });
+    }
     if ctx.page == UPGRADES
         || ctx.jukebox_slot().is_some()
         || tank::index(ctx.page).is_some()
@@ -1886,7 +1890,6 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
         || processing::anvil_index(ctx.page).is_some()
         || processing::craft_index(ctx.page).is_some()
         || processing::stone_index(ctx.page).is_some()
-        || processing::smith_index(ctx.page).is_some()
         || processing::cooking_page_kind(ctx.page).is_some()
     {
         return true;
@@ -1919,8 +1922,8 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
 }
 fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
     if processing::smith_index(ctx.page).is_some() {
-        // The live recipe predicate is checked during the managed change.
-        return slot < 3 && processing::safe_stack(stack);
+        return usize::from(slot) < processing::Smithing::ROLES.len()
+            && processing::safe_stack(stack);
     }
     if processing::stone_index(ctx.page).is_some() {
         return slot == 0 && processing::safe_stack(stack);
@@ -6037,6 +6040,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
         retire_linked_sessions(world);
     }
     everlasting::tick(world, now);
+    mob_catcher::tick_capture(world);
     restock::tick(world);
     jukebox::tick(world, now);
     battery::tick(world);
@@ -6457,6 +6461,7 @@ impl Mod for Backpacks {
         let crafting = crafting::require()?;
         crafting.require_anvil()?;
         crafting.require_cooking()?;
+        crafting.require_smithing_menu_ingredient()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Player)?;
@@ -6510,10 +6515,9 @@ impl Mod for Backpacks {
             cursor,
             stacks,
             ground: moddedmc_api::stacks::require_ground_entities()?,
-            ground_archive: moddedmc_api::stacks::require_journaled_ground_archive()?,
-            ground_experience: moddedmc_api::stacks::require_journaled_ground_experience()?,
+            ground_placed: moddedmc_api::stacks::require_journaled_ground_placed()?,
+            ground_item_custody: moddedmc_api::stacks::require_journaled_ground_item_custody()?,
             ground_custody: moddedmc_api::stacks::require_journaled_ground_custody()?,
-            magnet_transfers: player_transactions::require_magnet_transfers()?,
             tags,
             saved: saved_data::require()?,
             transfers: player_transactions::require_archive_transfers()?,

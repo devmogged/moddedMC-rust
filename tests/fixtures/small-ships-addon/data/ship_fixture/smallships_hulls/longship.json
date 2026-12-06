@@ -1,0 +1,9 @@
+{
+  "base_hull": "smallships:galley",
+  "fallback_recipe": {
+    "build_time": 400,
+    "ingredients": [
+      {"item": "smallships:fine_grain_powder", "count": 2}
+    ]
+  }
+}

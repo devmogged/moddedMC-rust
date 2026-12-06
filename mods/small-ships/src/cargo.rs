@@ -1,6 +1,6 @@
 //! Persistent, paged ship holds using the host's managed inventory transactions.
 use crate::{
-    API, LIVE,
+    API, LIVE, SHIP_ACTION_LOCK,
     ammo::AmmoStock,
     ship::{Ship, TYPES},
     supplies,
@@ -14,7 +14,7 @@ use moddedmc_api::{
     inventory_menu::{
         self, Access, Action, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
     },
-    native_entity::{self, DataEdit, Transactions},
+    native_entity::{self, DataEdit, PayloadEdit, Transactions},
     stacks::{self, ItemStacks},
 };
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,8 @@ static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static CARGO_LOCK: Mutex<()> = Mutex::new(());
 const LAYOUT_KEY: &str = "smallships:cargo_layout";
+const FITTINGS_PAGE: usize = 255;
+const FITTINGS_SLOTS: usize = 9;
 
 // ContainerShip divides released capacities into equal pages of at most six rows.
 fn layout(kind: usize) -> Option<(usize, usize)> {
@@ -289,7 +291,7 @@ pub fn fill_fraction(fills: &[f64]) -> f64 {
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = MENUS.set(inventory_menu::require_managed()?);
-    inventory_menu::require_before_slots()?;
+    inventory_menu::require_durable_checkpoint()?;
     let _ = SCREENS.set(moddedmc_api::native_screen::require()?);
     let _ = TRANSACTIONS.set(native_entity::require_transactions()?);
     let _ = STACKS.set(stacks::require()?);
@@ -320,7 +322,14 @@ fn decode(data: &[u8]) -> Option<([u8; 16], usize, usize, usize)> {
     let page = usize::from(data[17]);
     layout(kind)?;
     let (pages, count) = capacity_layout(usize::from(u16::from_be_bytes([data[18], data[19]])))?;
-    (page < pages).then(|| (data[..16].try_into().unwrap(), kind, page, count))
+    let count = if page == FITTINGS_PAGE {
+        FITTINGS_SLOTS
+    } else if page < pages {
+        count
+    } else {
+        return None;
+    };
+    Some((data[..16].try_into().unwrap(), kind, page, count))
 }
 
 fn inventory(ship: i32, page: usize) -> u64 {
@@ -365,11 +374,14 @@ fn hold_title(kind: usize, name: Option<&str>, page: Option<(usize, usize)>) -> 
     format!("{name} hold{suffix}")
 }
 
+fn saved_ship(ship: Entity<'_>, kind: usize) -> Option<(Vec<u8>, Ship)> {
+    let bytes = API.get()?.actors.data(ship)?;
+    let state: Ship = serde_json::from_slice(&bytes).ok()?;
+    (state.kind == kind && state.valid()).then_some((bytes, state))
+}
+
 fn hold_name(ship: Entity<'_>, kind: usize) -> Option<String> {
-    let state: Ship = serde_json::from_slice(&API.get()?.actors.data(ship)?).ok()?;
-    if state.kind != kind || !state.valid() {
-        return None;
-    }
+    let (_, state) = saved_ship(ship, kind)?;
     let name = crate::name_tag::published_name(&state)?;
     moddedmc_api::text_localization::require()
         .ok()?
@@ -392,10 +404,39 @@ fn open(
     ) else {
         return false;
     };
-    if page >= pages || !identity(ship, uuid, kind) || crate::dockyard::working(world, ship) {
+    let fittings = page == FITTINGS_PAGE;
+    if (!fittings && page >= pages)
+        || !identity(ship, uuid, kind)
+        || crate::dockyard::working(world, ship)
+    {
         return false;
     }
     let ctx = context(uuid, kind, page, pages * count);
+    if fittings {
+        let mut access = [Access {
+            take: false,
+            insert: false,
+        }; FITTINGS_SLOTS];
+        access[0].take = true;
+        return menus.open(
+            player,
+            *menu,
+            inventory(ship.id(), page),
+            "Ship fittings",
+            ManagedSlots {
+                world,
+                access: &access,
+                controls: &[],
+                context: &ctx,
+            },
+            || {
+                let (_, saved) = saved_ship(ship, kind)?;
+                let mut slots = vec![None; FITTINGS_SLOTS];
+                slots[0] = Some(saved.sail_banner?);
+                Some(slots)
+            },
+        );
+    }
     let access = vec![
         Access {
             take: true,
@@ -478,7 +519,8 @@ pub fn choose(
     if !identity(ship, uuid, kind) {
         return false;
     }
-    if pages == 1 {
+    let has_banner = saved_ship(ship, kind).is_some_and(|(_, ship)| ship.sail_banner.is_some());
+    if pages == 1 && !has_banner {
         return open(player, world, ship, uuid, kind, 0);
     }
     let uuid_text = uuid
@@ -487,10 +529,16 @@ pub fn choose(
         .collect::<String>();
     player.show_menu(&Menu {
         title: hold_title(kind, hold_name(ship, kind).as_deref(), None),
-        body: "Choose a cargo page".into(),
+        body: if has_banner {
+            "Choose a cargo page or view installed fittings".into()
+        } else {
+            "Choose a cargo page".into()
+        },
         buttons: (0..pages)
-            .map(|page| MenuButton {
-                label: format!("Page {}", page + 1),
+            .map(|page| (page, format!("Page {}", page + 1)))
+            .chain(has_banner.then(|| (FITTINGS_PAGE, "Ship fittings".into())))
+            .map(|(page, label)| MenuButton {
+                label,
                 tooltip: String::new(),
                 action: format!("smallships:hold/{}/{uuid_text}/{kind}/{page}", ship.id()),
             })
@@ -558,13 +606,16 @@ fn valid(view: Validity<'_>) -> bool {
 }
 
 fn accepts(ctx: &[u8], slot: u8, _: &[u8]) -> bool {
-    decode(ctx).is_some_and(|(_, _, _, count)| usize::from(slot) < count)
+    decode(ctx)
+        .is_some_and(|(_, _, page, count)| page != FITTINGS_PAGE && usize::from(slot) < count)
 }
 
 fn route(ctx: &[u8], _: &[u8]) -> u64 {
-    decode(ctx).map_or(MENU_ROUTE_PLAYER_FALLBACK, |(_, _, _, count)| {
-        ((1u64 << count) - 1) | MENU_ROUTE_PLAYER_FALLBACK
-    })
+    decode(ctx)
+        .filter(|(_, _, page, _)| *page != FITTINGS_PAGE)
+        .map_or(MENU_ROUTE_PLAYER_FALLBACK, |(_, _, _, count)| {
+            ((1u64 << count) - 1) | MENU_ROUTE_PLAYER_FALLBACK
+        })
 }
 
 fn changed(mut event: ManagedChange<'_>) {
@@ -614,7 +665,12 @@ fn changed(mut event: ManagedChange<'_>) {
     let Some(rider) = api.mobs.by_uuid(world, &event.change.player_uuid) else {
         return;
     };
-    let _guard = CARGO_LOCK.lock().unwrap();
+    let lock = if page == FITTINGS_PAGE {
+        &SHIP_ACTION_LOCK
+    } else {
+        &CARGO_LOCK
+    };
+    let _guard = lock.lock().unwrap();
     api.entities.with_entity(world, id, |ship| {
         if !identity(ship, uuid, kind)
             || !saved_layout(ship, kind).is_some_and(|(pages, count)| {
@@ -628,11 +684,39 @@ fn changed(mut event: ManagedChange<'_>) {
         {
             return;
         }
+        if page == FITTINGS_PAGE {
+            let Some((expected, mut saved)) = saved_ship(ship, kind) else {
+                return;
+            };
+            if !detach_sail_banner(&mut saved, &before, &hold.slots) {
+                return;
+            }
+            let Ok(replacement) = serde_json::to_vec(&saved) else {
+                return;
+            };
+            event.commit_external(|| {
+                transactions.compare(
+                    world,
+                    ship,
+                    uuid,
+                    None,
+                    &[],
+                    Some(PayloadEdit {
+                        expected: &expected,
+                        replacement: &replacement,
+                    }),
+                    &[],
+                )
+            });
+            return;
+        }
         let key = key(page);
         let expected = ship.data(&key);
         if !Hold::matches_page(expected.as_deref(), &before, count) {
             return;
         }
+        // The host attaches the trial player inventory and cursor to this actor CAS.
+        // Leave its direct player participant empty so both images share one journal decision.
         if event.commit_external(|| {
             transactions.compare(
                 world,
@@ -657,6 +741,28 @@ fn changed(mut event: ManagedChange<'_>) {
             *value = fill;
         }
     });
+}
+
+// ServerboundShipDetachPacket removes a fitting through the open ship
+// inventory. Compare the whole stack so a stale view cannot take its replacement.
+fn detach_sail_banner(ship: &mut Ship, before: &[Stack], after: &[Stack]) -> bool {
+    let Some(banner) = ship
+        .sail_banner
+        .as_deref()
+        .and_then(|bytes| fastnbt::from_bytes::<Stack>(bytes).ok())
+    else {
+        return false;
+    };
+    if before.len() != FITTINGS_SLOTS
+        || after.len() != FITTINGS_SLOTS
+        || before[0] != banner
+        || before[1..].iter().any(|slot| !slot.is_empty())
+        || after.iter().any(|slot| !slot.is_empty())
+    {
+        return false;
+    }
+    ship.sail_banner = None;
+    true
 }
 
 pub fn drop_contents(world: World<'_>, ship: Entity<'_>, kind: usize) {
@@ -706,6 +812,41 @@ mod tests {
             hold_title(0, Some(&"é".repeat(128)), Some((0, 2))),
             "Cog hold (1/2)"
         );
+    }
+
+    #[test]
+    fn fittings_detach_only_the_exact_saved_sail_banner() {
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        let banner = |name: &str| {
+            Stack::from([
+                ("id".into(), Value::String("minecraft:white_banner".into())),
+                ("count".into(), Value::Int(1)),
+                (
+                    "components".into(),
+                    Value::Compound(Stack::from([(
+                        "minecraft:custom_name".into(),
+                        Value::String(name.into()),
+                    )])),
+                ),
+            ])
+        };
+        ship.staff_banner = Some(fastnbt::to_bytes(&banner("Staff")).unwrap());
+        ship.sail_banner = Some(fastnbt::to_bytes(&banner("Sail")).unwrap());
+        let mut before = vec![Stack::new(); FITTINGS_SLOTS];
+        let empty = before.clone();
+        before[0] = banner("Old sail");
+        assert!(!detach_sail_banner(&mut ship, &before, &empty));
+        before[0] = banner("Sail");
+        assert!(!detach_sail_banner(&mut ship, &before, &before));
+        assert!(detach_sail_banner(&mut ship, &before, &empty));
+        assert!(ship.staff_banner.is_some());
+        assert!(!detach_sail_banner(&mut ship, &before, &empty));
+        let ctx = context([1; 16], 0, FITTINGS_PAGE, 108);
+        assert_eq!(
+            decode(&ctx),
+            Some(([1; 16], 0, FITTINGS_PAGE, FITTINGS_SLOTS))
+        );
+        assert!(!accepts(&ctx, 0, b""));
     }
 
     #[test]

@@ -689,3 +689,12 @@ protocol carries registered static shape data; entity-dependent collision
 policies remain authoritative on the server.
 
 Add renderer capabilities to the configuration answer and carry the negotiated flags into play. Send versioned per-pack definitions and connection-local slot mappings. Keep the stock carrier path until a connection has accepted the relevant definitions. Kinetic rendering needs position, axis, signed RPM and a tick reference. Animated displays already use the item model ID and the server resource pack for rig delivery.
+
+## Named player statistics
+
+Opening Statistics requests the current player's registered named counters on
+`moddedmc:named_statistics`. The request is one version byte (1). The response
+starts with that byte and contains a UTF-8 JSON object mapping resource IDs
+to nonnegative counts, up to 256 KiB including the version. The companion
+adds the counters to General and uses `stat.<namespace>.<path>` translations
+with the resource IDs as fallbacks. Vanilla statistics use their own packet.

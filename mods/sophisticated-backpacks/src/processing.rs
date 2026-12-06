@@ -752,6 +752,19 @@ impl Smithing {
         )
     }
 
+    pub const ROLES: [crafting::SmithingRole; 3] = [
+        crafting::SmithingRole::Template,
+        crafting::SmithingRole::Base,
+        crafting::SmithingRole::Addition,
+    ];
+
+    pub fn menu_accepts(slot: u8, accepts: impl FnOnce(crafting::SmithingRole) -> bool) -> bool {
+        Self::ROLES
+            .get(usize::from(slot))
+            .copied()
+            .is_some_and(accepts)
+    }
+
     pub fn replace_inputs(
         &mut self,
         before: &[Stack],
@@ -771,8 +784,7 @@ impl Smithing {
         {
             return false;
         }
-        use crafting::SmithingRole::{Addition, Base, Template};
-        for ((old, new), role) in before.iter().zip(slots).zip([Template, Base, Addition]) {
+        for ((old, new), role) in before.iter().zip(slots).zip(Self::ROLES) {
             let Some(raw) = new.as_deref() else {
                 continue;
             };
@@ -3413,6 +3425,19 @@ mod tests {
         );
         assert!(next.take(&preview, &[None], |_| Some(1), 64).is_none());
         assert_eq!(Smithing::decode(&next.encode(&raw).unwrap()), Some(next));
+    }
+
+    #[test]
+    fn smithing_menu_only_admits_the_matching_input_role() {
+        use crafting::SmithingRole::{Addition, Base, Template};
+
+        for (slot, role) in [(0, Template), (1, Base), (2, Addition)] {
+            let admitted: Vec<_> = (0..4)
+                .filter(|&candidate| Smithing::menu_accepts(candidate, |found| found == role))
+                .collect();
+            assert_eq!(admitted, [slot]);
+        }
+        assert!(!Smithing::menu_accepts(3, |_| true));
     }
 
     #[test]

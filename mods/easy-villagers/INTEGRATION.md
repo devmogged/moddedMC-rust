@@ -118,14 +118,13 @@ Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
 - Manual deposits and withdrawals now use the shared player-item transaction
   API to compare both physical inventory slots and the exact block-entity
   incarnation. This removes the previous split commit/refund path. Source
-  InventoryViewerBlock.java:60–99 allows a world drop if the inventory is
-  full; this port deliberately retains the entire item in the station instead
-  until a full atomic withdrawal fits. The detached callback stack is left
-  unchanged (the host handles physical slot writes). Creative commodity
-  deposits retain the item; villager capsules are always consumed.
-  The viewer scenario exercises blocked withdrawal with a full inventory,
-  then successful withdrawal after freeing space. This is live atomicity,
-  not a durable player/chunk crash journal.
+  InventoryViewerBlock.java:60–99 drops a resident capsule when the player's
+  inventory is full. The host journals the exact resident removal and capsule
+  spawn at the station together. Other station withdrawals require room for
+  the entire stack. Creative commodity deposits retain the held item; villager
+  capsules are always consumed. The Viewer scenario checks full-inventory
+  menu rejection separately from the resident drop and verifies the recovered
+  resident after restart.
 - The release boundary rejects malformed canonical named equipment before
   spending a capsule, just as it rejects malformed legacy armor. The converter
   regression now covers a finished cure with an online owner and full output
@@ -186,6 +185,11 @@ persisted contents and their one-shot withdrawal after restart.
   are not one durable operation. A crash at the transfer boundary can still
   duplicate or lose a villager, even if current in-memory UUID tombstones and
   blocking CAS checks pass. Add a host entity+item transfer journal.
+  An empty main hand receives the capsule directly. With an occupied hand,
+  capture credits the first empty main-inventory slot before discarding the
+  villager, following `VillagerEvents.java:66–82`. A full inventory leaves
+  both the held item and villager in place. The held-capture scenario covers
+  slot identity, full-inventory refusal and UUID/XP recovery after restart.
 - **Passengers and mounts:** the mod rejects villagers that carry passengers
   or ride another entity before calling `MobStorage::save`, and capsule decode
   rejects any payload containing `Passengers`. The generic serializer still

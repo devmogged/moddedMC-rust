@@ -1,12 +1,9 @@
-//! TrackBlock.getFullShape and TrackVoxelShapes from Create 6.0.10.
-use moddedmc_api::content::CollisionBox;
+//! Selection shapes for Create tracks and Steam 'n' Rails narrow tracks.
+use moddedmc_api::{content::CollisionBox, services::create_tracks::Gauge};
 
 use super::track::TrackShape;
 
 type Pixels = [i32; 6];
-
-const NORTH_SOUTH: Pixels = [-14, 0, 0, 30, 4, 16];
-const PORTAL: Pixels = [-14, 0, 0, 30, 4, 24];
 
 fn rotate([min_x, min_y, min_z, max_x, max_y, max_z]: Pixels, turns: u8) -> Pixels {
     match turns {
@@ -17,18 +14,27 @@ fn rotate([min_x, min_y, min_z, max_x, max_y, max_z]: Pixels, turns: u8) -> Pixe
     }
 }
 
-fn ascending(turns: u8) -> Vec<Pixels> {
+fn ascending(turns: u8, side: i32) -> Vec<Pixels> {
     (0..=12)
         .step_by(2)
-        .map(|offset| rotate([-14, offset, offset, 30, offset + 4, offset + 4], turns))
+        .map(|offset| {
+            rotate(
+                [-side, offset, offset, 16 + side, offset + 4, offset + 4],
+                turns,
+            )
+        })
         .collect()
 }
 
-fn diagonal(x: i32, z: i32) -> bool {
+fn diagonal(x: i32, z: i32, narrow: bool) -> bool {
+    // CRShapes.narrowDiagonal uses three offsets and trims both outer corners
+    // at the cell boundary before adding the 4-pixel offset boxes back.
+    let (end, trim, fill) = if narrow { (6, 0, 4) } else { (12, 4, 8) };
     let shifted = |offset| (offset..offset + 16).contains(&x) && (offset..offset + 16).contains(&z);
-    shifted(-8)
-        || shifted(8)
-        || (!(x < -4 && z < -4 || x >= 20 && z >= 20) && (-12..=12).step_by(2).any(shifted))
+    shifted(-fill)
+        || shifted(fill)
+        || (!(x < -trim && z < -trim || x >= 16 + trim && z >= 16 + trim)
+            && (-end..=end).step_by(2).any(shifted))
 }
 
 fn flat_strips(contains: impl Fn(i32, i32) -> bool) -> Vec<Pixels> {
@@ -47,26 +53,45 @@ fn flat_strips(contains: impl Fn(i32, i32) -> bool) -> Vec<Pixels> {
     boxes
 }
 
-pub(super) fn outline(shape: TrackShape) -> Vec<CollisionBox> {
+pub(super) fn outline(shape: TrackShape, gauge: Gauge) -> Vec<CollisionBox> {
     use TrackShape as T;
-    let diagonal_east = |x, z| diagonal(16 - z, x);
+    let narrow = gauge == Gauge::Narrow;
+    let side = if narrow { 7 } else { 14 };
+    let north_south = [-side, 0, 0, 16 + side, 4, 16];
+    let portal = [-side, 0, 0, 16 + side, 4, 24];
+    let diagonal = |x, z| diagonal(x, z, narrow);
+    // A strip covers [z, z + 1), whose rotated minimum is 16 - (z + 1).
+    let diagonal_east = |x, z| diagonal(if narrow { 15 - z } else { 16 - z }, x);
     let along_x = |_, z| (0..16).contains(&z);
     let along_z = |x, _| (0..16).contains(&x);
     let pixels = match shape {
-        T::ZOrtho => vec![NORTH_SOUTH],
-        T::XOrtho => vec![rotate(NORTH_SOUTH, 1)],
-        T::AscendingSouth => ascending(0),
-        T::AscendingEast => ascending(1),
-        T::AscendingNorth => ascending(2),
-        T::AscendingWest => ascending(3),
-        T::TeleportSouth => vec![PORTAL],
-        T::TeleportEast => vec![rotate(PORTAL, 1)],
-        T::TeleportNorth => vec![rotate(PORTAL, 2)],
-        T::TeleportWest => vec![rotate(PORTAL, 3)],
+        T::ZOrtho => vec![north_south],
+        T::XOrtho => vec![rotate(north_south, 1)],
+        T::AscendingSouth => ascending(0, side),
+        T::AscendingEast => ascending(1, side),
+        T::AscendingNorth => ascending(2, side),
+        T::AscendingWest => ascending(3, side),
+        T::TeleportSouth => vec![portal],
+        T::TeleportEast => vec![rotate(portal, 1)],
+        T::TeleportNorth => vec![rotate(portal, 2)],
+        T::TeleportWest => vec![rotate(portal, 3)],
         T::PositiveDiagonal => flat_strips(diagonal_east),
         T::NegativeDiagonal => flat_strips(diagonal),
-        T::CrossOrtho => vec![NORTH_SOUTH, rotate(NORTH_SOUTH, 1)],
+        T::CrossOrtho => vec![north_south, rotate(north_south, 1)],
         T::CrossDiagonal => flat_strips(|x, z| diagonal(x, z) || diagonal_east(x, z)),
+        T::CrossPositiveX | T::CrossPositiveZ | T::CrossNegativeX | T::CrossNegativeZ if narrow => {
+            let mut boxes = if matches!(shape, T::CrossPositiveX | T::CrossPositiveZ) {
+                flat_strips(diagonal_east)
+            } else {
+                flat_strips(diagonal)
+            };
+            boxes.push(if matches!(shape, T::CrossPositiveX | T::CrossNegativeX) {
+                rotate(north_south, 1)
+            } else {
+                north_south
+            });
+            boxes
+        }
         T::CrossPositiveX => flat_strips(|x, z| diagonal_east(x, z) || along_x(x, z)),
         T::CrossPositiveZ => flat_strips(|x, z| diagonal_east(x, z) || along_z(x, z)),
         T::CrossNegativeX => flat_strips(|x, z| diagonal(x, z) || along_x(x, z)),

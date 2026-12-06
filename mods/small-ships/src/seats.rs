@@ -367,6 +367,20 @@ impl Seats {
         true
     }
 
+    pub(crate) fn reconcile_helm(
+        &mut self,
+        pilot: Option<(i32, [u8; 16], bool)>,
+    ) -> (Option<i32>, bool) {
+        let driver = pilot.filter(|&(_, uuid, _)| self.is_driver(uuid));
+        let changed = self.clear_absent_driver(driver.is_some());
+        if let Some((id, uuid, false)) = pilot
+            && self.assign_driver(uuid)
+        {
+            return (Some(id), true);
+        }
+        (driver.map(|(id, _, _)| id), changed)
+    }
+
     pub fn clear_absent_driver(&mut self, driver_present: bool) -> bool {
         if self.vacant() || driver_present {
             return false;
@@ -387,6 +401,25 @@ mod tests {
         let bytes = fastnbt::to_bytes(&Seats::default()).unwrap();
         assert!(Seats::decode(Some(&bytes)).unwrap().vacant());
         assert!(!Seats::default().assign_driver([0; 16]));
+    }
+
+    #[test]
+    fn only_the_eligible_helm_occupant_keeps_or_claims_control() {
+        let captain = [1; 16];
+        let guest = [2; 16];
+        let mate = [3; 16];
+        let mut seats = Seats::default();
+        assert!(seats.assign_driver(captain));
+        assert_eq!(
+            seats.reconcile_helm(Some((12, captain, true))),
+            (Some(12), false)
+        );
+        assert_eq!(seats.reconcile_helm(Some((9, guest, true))), (None, true));
+        assert_eq!(
+            seats.reconcile_helm(Some((23, mate, false))),
+            (Some(23), true)
+        );
+        assert_eq!(seats.reconcile_helm(None), (None, true));
     }
 
     #[test]

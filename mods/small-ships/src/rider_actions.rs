@@ -87,7 +87,7 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
         let passengers = api.mobs.passengers(entity);
         if !passengers.contains(&player.id())
             || player.vehicle() != Some(vehicle)
-            || current_seats(api, world, entity, &passengers)
+            || current_seats(api, world, entity)
                 .is_none_or(|(_, driver)| driver != Some(player.id()))
         {
             return;
