@@ -1215,9 +1215,13 @@ unsafe extern "C" fn notify_consume_item(raw: abi::EntityRef, item: Str) -> bool
     ) else {
         return false;
     };
-    player.trigger_advancement(AdvancementTrigger::ConsumeItem {
-        item_id: item.registry_key.to_owned(),
-    });
+    let key = item.registry_key;
+    let item_id = if key.contains(':') {
+        key.to_owned()
+    } else {
+        format!("minecraft:{key}")
+    };
+    player.trigger_advancement(AdvancementTrigger::ConsumeItem { item_id });
     true
 }
 
