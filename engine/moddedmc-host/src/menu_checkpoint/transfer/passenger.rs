@@ -3,7 +3,7 @@ use std::{path::Path, sync::atomic::Ordering};
 use pumpkin_core::{server::Server, world::World};
 use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector2::Vector2, vector3::Vector3};
-use pumpkin_world::chunk::io::Dirtiable;
+use pumpkin_world::{SavedEntityUuidLocation, chunk::io::Dirtiable};
 use tokio::sync::MutexGuard;
 use uuid::Uuid;
 
@@ -611,10 +611,11 @@ impl DormantDismountStorage<'_> {
                 let (live, _) = candidate
                     .entity_uuid_locations(id)
                     .ok_or(ReplayError::Unavailable)?;
-                let saved = candidate
-                    .level
-                    .unique_saved_entity_uuid_location(gate, id)
-                    .ok_or(ReplayError::Unavailable)?;
+                let saved = match candidate.level.unique_saved_entity_uuid_location(gate, id) {
+                    SavedEntityUuidLocation::Unproven => return Err(ReplayError::Unavailable),
+                    SavedEntityUuidLocation::Absent => None,
+                    SavedEntityUuidLocation::Unique(pos) => Some(pos),
+                };
                 if !live.is_empty()
                     || saved.is_some_and(|pos| index != own || !target.allows(id, [pos.x, pos.y]))
                 {

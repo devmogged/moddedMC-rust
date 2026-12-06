@@ -8,6 +8,7 @@ use pumpkin_core::{
 };
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector2::Vector2};
+use pumpkin_world::SavedEntityUuidLocation;
 use tokio::sync::MutexGuard;
 use uuid::Uuid;
 
@@ -177,9 +178,11 @@ fn saved_entity_locations(
         for (slot, entity) in entities.into_iter().enumerate() {
             let id = entity.entity_uuid;
             let (live, dormant) = peer.entity_uuid_locations(id)?;
-            let disk = peer
-                .level
-                .unique_saved_entity_uuid_location(peer_gate, id)?;
+            let disk = match peer.level.unique_saved_entity_uuid_location(peer_gate, id) {
+                SavedEntityUuidLocation::Unproven => return None,
+                SavedEntityUuidLocation::Absent => None,
+                SavedEntityUuidLocation::Unique(pos) => Some(pos),
+            };
             let active = peer
                 .level
                 .dirty_active_entity_uuid_locations(peer_gate, id)?;
