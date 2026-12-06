@@ -30,6 +30,10 @@ cmd forceload add 1020 1020 1033 1033
 await-crash
 expect injected process termination at host_after_transfer_commit
 
+# Replay the same committed record twice before letting recovery retire it.
+recover-crash host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+
 start
 cmd forceload add 1020 1020 1033 1033
 await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1025
