@@ -74,6 +74,15 @@ struct Group {
 struct Groups {
     next: u64,
     groups: Vec<Group>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    centers: Vec<FormationCenter>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FormationCenter {
+    owner: Id,
+    dimension: String,
+    position: [f64; 3],
 }
 
 fn banner(name: &str) -> Option<u8> {
@@ -180,6 +189,39 @@ fn save(world: World<'_>, groups: &Groups) -> bool {
         return false;
     };
     saved.write(&world, *key, &bytes)
+}
+
+pub(crate) fn formation_center(world: World<'_>, owner: Id) -> Option<[f64; 3]> {
+    let dimension = world.dimension_id()?;
+    load(world)?
+        .centers
+        .into_iter()
+        .find(|center| center.owner == owner && center.dimension == dimension)
+        .map(|center| center.position)
+}
+
+pub(crate) fn save_formation_center(world: World<'_>, owner: Id, position: [f64; 3]) -> bool {
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let (Some(dimension), Some(mut groups)) = (world.dimension_id(), load(world)) else {
+        return false;
+    };
+    if let Some(center) = groups
+        .centers
+        .iter_mut()
+        .find(|center| center.owner == owner && center.dimension == dimension)
+    {
+        if center.position == position {
+            return true;
+        }
+        center.position = position;
+    } else {
+        groups.centers.push(FormationCenter {
+            owner,
+            dimension: dimension.to_owned(),
+            position,
+        });
+    }
+    save(world, &groups)
 }
 
 pub(crate) fn resolve(world: World<'_>, owner: Id, name: &str) -> Option<Selection> {

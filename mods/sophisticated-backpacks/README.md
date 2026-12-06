@@ -189,8 +189,8 @@ native player/cursor counts remain unchanged. Default stack multipliers,
 cross-page downgrade guards and all ten right-click tier conversions are
 implemented, pending coordinator runtime validation. Dye crafting preserves carrier identity
 and independent body/trim colors; native model tinting remains. Settings, full linked storage,
-deduplication across players, worn
-rendering, the dedicated companion screen, placed backpacks, entity backpack
+deduplication across players, release-accurate worn rendering and its displayed
+inventory item, the dedicated companion screen, placed backpacks, entity backpack
 spawns and loot are also missing. No blocks are added.
 The saved-data map is serialized as a whole, so large inventories may
 reach the host saved-data size limit; abandoned identities are retained.

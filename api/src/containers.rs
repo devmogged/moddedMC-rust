@@ -60,11 +60,20 @@ impl NativeContainerWithdraw {
 }
 
 #[derive(Clone, Copy)]
-pub struct MixedItemTransfer(&'static abi::MixedItemTransferV1);
+pub struct MixedItemTransfer(abi::MixedItemCompare);
 
 pub fn require_mixed_item_transfer() -> Result<MixedItemTransfer, InterfaceUnavailable> {
     // SAFETY: this is the published complete v1 table.
-    unsafe { crate::require_interface(abi::MIXED_ITEM_TRANSFER, 1) }.map(MixedItemTransfer)
+    unsafe { crate::require_interface::<abi::MixedItemTransferV1>(abi::MIXED_ITEM_TRANSFER, 1) }
+        .map(|table| MixedItemTransfer(table.compare))
+}
+
+/// Require the v2 transfer contract, which also supports loaded hoppers and
+/// furnace-family inventories.
+pub fn require_ticking_mixed_item_transfer() -> Result<MixedItemTransfer, InterfaceUnavailable> {
+    // SAFETY: version 2 extends admission and preserves the complete v1 layout.
+    unsafe { crate::require_interface::<abi::MixedItemTransferV2>(abi::MIXED_ITEM_TRANSFER, 2) }
+        .map(|table| MixedItemTransfer(table.compare))
 }
 
 impl MixedItemTransfer {
@@ -127,7 +136,7 @@ impl MixedItemTransfer {
             .collect();
         // SAFETY: the world, descriptors and their images are borrowed for this call.
         unsafe {
-            (self.0.compare)(
+            (self.0)(
                 world.raw(),
                 position,
                 face,

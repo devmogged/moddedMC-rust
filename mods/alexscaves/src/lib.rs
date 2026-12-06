@@ -4,15 +4,22 @@ mod candy_decor;
 mod candy_shapes;
 mod catalog;
 mod cave_armor;
+mod cave_artifacts;
 mod cave_clusters;
+mod cave_connections;
 mod cave_deposits;
+mod cave_devices;
 mod cave_eggs;
 mod cave_fluids;
 mod cave_foods;
 mod cave_gear;
+mod cave_hardware;
+mod cave_scaffolding;
+mod cave_signs;
 mod cave_supplies;
 mod cave_tubes;
 mod cave_vines;
+mod cave_wood_controls;
 mod discovery;
 mod discs;
 mod face_decor;
@@ -69,6 +76,9 @@ impl Mod for AlexsCaves {
         let content = content::require()?;
         content.require_block_entityless()?;
         content.require_axe_stripping()?;
+        cave_signs::require(content)?;
+        cave_devices::require(content)?;
+        content.require_extension(WorldExtension::CollisionShape)?;
         content.require_potted_plant()?;
         content.require_block_material()?;
         content.require_neighbor_shape()?;
@@ -150,6 +160,13 @@ impl Mod for AlexsCaves {
         magnetic_light::register(content, physics, light, registry)?;
         spire::register(content, physics, registry)?;
         discovery::register(items, registry)?;
+        cave_signs::register(content, physics, registry)?;
+        cave_devices::register(content, physics, light, registry)?;
+        cave_connections::register(content, physics, registry)?;
+        cave_hardware::register(content, physics, light, registry)?;
+        cave_scaffolding::register(content, physics, registry)?;
+        cave_wood_controls::register(content, physics, registry)?;
+        cave_artifacts::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -173,6 +190,7 @@ impl Mod for AlexsCaves {
 }
 
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    cave_signs::tick(world, events);
     magnet::tick(world, tick, events);
     discovery::tick(world);
 }
@@ -207,12 +225,18 @@ fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
         .or_else(|| attached_plants::select(&placement))
         .or_else(|| primordial_flora::select(&placement))
         .or_else(|| bone::select(&placement))
+        .or_else(|| cave_devices::select(&placement))
+        .or_else(|| cave_connections::select(&placement))
+        .or_else(|| cave_hardware::select(&placement))
+        .or_else(|| cave_scaffolding::select(&placement))
+        .or_else(|| cave_wood_controls::select(&placement))
         .or_else(|| neodymium::place(placement))
 }
 
 fn can_replace(placement: content::placement::Context<'_>) -> bool {
     cave_deposits::can_replace(&placement)
         || cave_clusters::can_replace(&placement)
+        || cave_connections::can_replace(&placement)
         || cave_eggs::can_replace(&placement)
 }
 
@@ -227,6 +251,8 @@ fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
         .or_else(|| candy_shapes::survives(world, pos, state))
         .or_else(|| plants::survives(world, pos, state))
         .or_else(|| attached_plants::survives(world, pos, state))
+        .or_else(|| cave_hardware::survives(world, pos, state))
+        .or_else(|| cave_wood_controls::survives(world, pos, state))
         .unwrap_or_else(|| spire::can_survive(world, pos, state))
 }
 
@@ -245,6 +271,10 @@ fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
         .or_else(|| primordial_plants::update_shape(&update))
         .or_else(|| primordial_flora::update_shape(&update))
         .or_else(|| attached_plants::update_shape(&update))
+        .or_else(|| cave_devices::update_shape(&update))
+        .or_else(|| cave_connections::update_shape(&update))
+        .or_else(|| cave_hardware::update_shape(&update))
+        .or_else(|| cave_wood_controls::update_shape(&update))
         .or_else(|| galena::update_pillar(update))
 }
 

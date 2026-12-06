@@ -12,4 +12,3 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 moddedmc-api.workspace = true
 fastnbt = "2.6.3"
-rand = "0.9"

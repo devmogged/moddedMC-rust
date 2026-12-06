@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CUC",
+    " I ",
+    " I "
+  ],
+  "key": {
+    "C": "alexscaves:charred_remnant",
+    "U": "#forge:raw_materials/uranium",
+    "I": "#forge:ingots/iron"
+  },
+  "result": {
+    "id": "alexscaves:nuclear_siren"
+  }
+}

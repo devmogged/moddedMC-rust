@@ -1,0 +1,99 @@
+# Requires Recruits native patrol state, command cap #2157 and raid engine #55.
+# Run with fresh world and matching server/recruits.mmc artifacts.
+mods target\mods\recruits.mmc
+start
+await 10 moddedmc: loaded recruits
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:spawn_patrols false
+cmd forceload add 1008 1016 1055 1039
+botstart alice
+await 15 \[bot\] joined as alice
+# Disable the bot's legacy movement heartbeat, which sends teleport Y minus 0.1.
+bot physics manual
+await 5 ^\[bot\] did: physics manual$
+cmd op alice
+cmd gamemode spectator alice
+cmd tp alice 1025.5 201 1025.5
+wait 3
+cmd tick freeze
+await 10 The game is frozen
+cmd fill 1010 201 1017 1054 206 1038 minecraft:air
+cmd fill 1010 200 1017 1054 200 1038 minecraft:stone
+# A newly generated arena can delay the queued fill while chunks settle.
+await-cmd 35 ^\[bot\] chat: .*Recruits patrol target floor ready$ && execute if block 1025 200 1025 minecraft:stone run tellraw alice {"text":"Recruits patrol target floor ready"}
+await-cmd 35 ^\[bot\] chat: .*Recruits patrol relocation floor ready$ && execute if block 1049 200 1025 minecraft:stone run tellraw alice {"text":"Recruits patrol relocation floor ready"}
+cmd execute if entity @a[name=alice,gamemode=spectator,x=1025.5,y=201,z=1025.5,distance=..0.01]
+await 10 ^Test passed\. Count: 1$
+# The forced tiny composition includes one witch. Identify it at the exact
+# spawn anchor before any mob ticks; all later queries use its unique tag.
+cmd execute unless entity @e[type=minecraft:witch,x=1025.5,y=203,z=1025.5,distance=..1]
+await 10 ^Test passed
+bot cmd recruits spawn pillagerPatrol tiny
+await 15 Patrol spawned
+cmd execute if entity @e[type=minecraft:witch,x=1025.5,y=203,z=1025.5,distance=..1]
+await 10 ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:witch,x=1025.5,y=203,z=1025.5,distance=..1,limit=1] add recruits_witch_patrol_probe
+await 10 Added tag 'recruits_witch_patrol_probe'
+# The target is the operator's ground block, not the witch's spawn height.
+cmd execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b,CanJoinRaid:1b,PersistenceRequired:1b}]
+await 10 ^Test passed
+# Non-player scoreboard holders are keyed by native UUID and saved with the
+# world. Give only this witch a nonzero score before any movement or restart.
+cmd scoreboard objectives add r_witch_uuid dummy
+await 10 ^Created new objective .*r_witch_uuid
+cmd scoreboard players set @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,limit=1] r_witch_uuid 2124
+await 10 ^Set .*r_witch_uuid.* to 2124$
+cmd execute if score @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,limit=1] r_witch_uuid matches 2124
+await 10 ^Test passed$
+# Relocate the same witch 24 blocks east while frozen. The spectator cannot
+# be a combat target. Require substantial progress toward the unchanged
+# patrol target, not merely a nonzero displacement. This observes movement
+# and state; the console cannot identify the running AI goal.
+cmd tp @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,limit=1] 1049.5 201 1025.5
+cmd execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1049.5,y=201,z=1025.5,distance=..0.01]
+await 10 ^Test passed
+# Wait for the sprint report so the query sees all 240 ticks.
+cmd tick sprint 240
+await 120 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 15 ^\[bot\] chat: .*Recruits patrol 240-tick progress$ && execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1025.5,y=201,z=1025.5,distance=..9,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b}] run tellraw alice {"text":"Recruits patrol 240-tick progress"}
+# At native follower speed the witch is still about 8.09 blocks away.
+cmd tick sprint 20
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 35 ^Test passed && execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1025.5,y=201,z=1025.5,distance=..8,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b}]
+cmd execute if score @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,limit=1,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b,CanJoinRaid:1b,PersistenceRequired:1b}] r_witch_uuid matches 2124
+await 10 ^Test passed$
+# Block residency alone does not establish entity-chunk activation. Save a
+# non-ticking native marker in each arena chunk as a separate reload witness.
+cmd summon minecraft:marker 1009.5 205 1017.5 {Tags:["recruits_witch_chunk_probe"]}
+cmd summon minecraft:marker 1025.5 205 1017.5 {Tags:["recruits_witch_chunk_probe"]}
+cmd summon minecraft:marker 1041.5 205 1017.5 {Tags:["recruits_witch_chunk_probe"]}
+cmd summon minecraft:marker 1009.5 205 1025.5 {Tags:["recruits_witch_chunk_probe"]}
+cmd summon minecraft:marker 1025.5 205 1025.5 {Tags:["recruits_witch_chunk_probe"]}
+cmd summon minecraft:marker 1041.5 205 1025.5 {Tags:["recruits_witch_chunk_probe"]}
+cmd execute if entity @e[type=minecraft:marker,tag=recruits_witch_chunk_probe]
+await 10 ^Test passed\. Count: 6$
+bot quit
+reject (?i)panic|panicked
+stop
+start
+await 10 moddedmc: loaded recruits
+# Re-establish the six chunk tickets without recreating the patrol or score.
+# Wait for all six block chunks, each saved marker, and the tagged witch.
+cmd forceload add 1008 1016 1055 1039
+await-cmd 35 ^Test passed$ && execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe] if entity @e[type=minecraft:marker,tag=recruits_witch_chunk_probe,x=1009.5,y=205,z=1017.5,distance=..1] if entity @e[type=minecraft:marker,tag=recruits_witch_chunk_probe,x=1025.5,y=205,z=1017.5,distance=..1] if entity @e[type=minecraft:marker,tag=recruits_witch_chunk_probe,x=1041.5,y=205,z=1017.5,distance=..1] if entity @e[type=minecraft:marker,tag=recruits_witch_chunk_probe,x=1009.5,y=205,z=1025.5,distance=..1] if entity @e[type=minecraft:marker,tag=recruits_witch_chunk_probe,x=1025.5,y=205,z=1025.5,distance=..1] if entity @e[type=minecraft:marker,tag=recruits_witch_chunk_probe,x=1041.5,y=205,z=1025.5,distance=..1] if loaded 1008 201 1016 if loaded 1024 201 1016 if loaded 1040 201 1016 if loaded 1008 201 1024 if loaded 1024 201 1024 if loaded 1040 201 1024
+cmd tick freeze
+await 10 The game is frozen
+# Let any already-dispatched entity activation finish while mobs stay frozen.
+wait 1
+cmd execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe]
+await 10 ^Test passed\. Count: 1$
+# Also reject an untagged duplicate in the loaded patrol arena.
+cmd execute if entity @e[type=minecraft:witch,x=1008,y=-64,z=1008,dx=47,dy=383,dz=31]
+await 10 ^Test passed\. Count: 1$
+# A replacement with the same tag/NBT but another UUID cannot inherit this
+# score. Use execute if score, not the selector's scores predicate.
+cmd execute if score @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1008,y=-64,z=1008,dx=47,dy=383,dz=31,limit=1,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b,CanJoinRaid:1b,PersistenceRequired:1b}] r_witch_uuid matches 2124
+await 10 ^Test passed$
+reject (?i)panic|panicked
+stop

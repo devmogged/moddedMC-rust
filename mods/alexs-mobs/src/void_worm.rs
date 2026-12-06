@@ -2,7 +2,7 @@
 use super::random;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    content::{self, BlockUpdate, World},
+    content::World,
     effects,
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase},
@@ -112,7 +112,11 @@ fn homing_speed(age: u16) -> Option<f64> {
         .contains(&age)
         .then(|| (1. - f64::from(age - 40) / 40.).max(0.5) * 1.2_f32 as f64)
 }
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Shot::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Shot {
     worm_shot_owner: [u8; 16],
     velocity: [f64; 3],
@@ -151,9 +155,9 @@ fn spit(world: World<'_>, mob: Entity<'_>) {
             home_time: 0,
             left_owner: false,
         };
-        if serde_json::to_vec(&shot)
-            .is_ok_and(|data| super::gust::spawn_actor(world, from, 0.5, &data))
-        {
+        if serde_json::to_vec(&shot).is_ok_and(|data| {
+            super::gust::spawn_projectile(world, "alexsmobs:void_worm_shot", from, &data)
+        }) {
             fx.emit_game_event(
                 world,
                 "minecraft:projectile_shoot",
@@ -914,12 +918,15 @@ fn death(world: World<'_>, mob: Entity<'_>) {
         health.set_death_animation_ticks(mob, if splitter { 20 } else { 80 });
     }
     if let Ok(loot) = mobs::require_loot() {
-        loot.defer_death_drops(mob, Some(if splitter { 8 } else { 50 }));
         if splitter {
             loot.suppress(mob);
         } else {
             loot.select_default(mob, "alexsmobs:entities/void_worm");
         }
+        let flags = abi::death_drop_flags::NO_GRAVITY
+            | abi::death_drop_flags::GLOWING
+            | abi::death_drop_flags::UNLIMITED_LIFETIME;
+        loot.defer_death_drops(mob, flags, 10, Some(if splitter { 8 } else { 50 }));
     }
     if !splitter
         && let Ok(m) = mobs::require()
@@ -930,87 +937,57 @@ fn death(world: World<'_>, mob: Entity<'_>) {
 }
 
 fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
-    let splitter = State::load(mob).splitter;
-    if tick < if splitter { 20 } else { 80 } {
+    let final_tick = if State::load(mob).splitter { 20 } else { 80 };
+    if tick != final_tick {
         return;
     }
-    let (Ok(loot), Ok(content), Some(view)) =
-        (mobs::require_loot(), content::require(), mob.view())
-    else {
+    let (Ok(loot), Ok(content)) = (mobs::require_loot(), moddedmc_api::content::require()) else {
         return;
     };
-    if !loot.has_deferred_death_items(mob) {
+    let Some(center) = loot.prepare_delayed_items(mob) else {
         return;
-    }
-    let ceiling = entities::require_dimension_destinations()
-        .ok()
-        .and_then(|api| api.destination(world.dimension_id()?))
-        .map(|bounds| bounds.max_y - 2);
-    let Some(ceiling) = ceiling else { return };
-    let [x, y, z] = view.position.map(|coordinate| coordinate.floor() as i32);
-    let mut center = Pos { x, y, z };
-    while world
-        .block_movement_properties(center)
-        .is_some_and(|cell| !cell.replaceable)
-        && center.y < ceiling
-    {
-        center.y += 1;
-    }
-    if !world
-        .block_movement_properties(center)
-        .is_some_and(|cell| cell.replaceable)
-    {
-        return;
-    }
-    let (Some(air), Some(residue)) = (
-        content.state("minecraft:air"),
+    };
+    let (Some(residue), Some(air)) = (
         content.state("alexsmobs:ender_residue[age=0,slow_decay=true]"),
+        content.state("minecraft:air"),
     ) else {
         return;
     };
-    let mut state = [0];
-    let replace = |position, expected, state| {
-        world.compare_transition(
-            BlockUpdate {
-                position,
-                state,
-                flags: content::UPDATE_ALL,
-            },
-            expected,
-            None,
-        )
-    };
-    if !world.read(&[center], &mut state) || (state[0] != air && !replace(center, state[0], air)) {
-        return;
-    }
-    for dx in -2..=2 {
-        for dy in -2..=2 {
-            for dz in -2..=2 {
-                if !(2..=4).contains(&(dx * dx + dy * dy + dz * dz)) {
+    for x in -2..=2 {
+        for y in -2..=2 {
+            for z in -2..=2 {
+                if !(2..=4).contains(&(x * x + y * y + z * z)) {
                     continue;
                 }
                 let pos = Pos {
-                    x: x + dx,
-                    y: center.y + dy,
-                    z: z + dz,
+                    x: center.x + x,
+                    y: center.y + y,
+                    z: center.z + z,
                 };
-                if world.read(&[pos], &mut state)
+                let mut current = [moddedmc_api::content::UNLOADED_STATE];
+                if world.read(&[pos], &mut current)
+                    && current[0] != moddedmc_api::content::UNLOADED_STATE
                     && (world
                         .block_movement_properties(pos)
-                        .is_some_and(|cell| cell.replaceable)
+                        .is_some_and(|p| p.replaceable)
                         || content
-                            .describe_state(state[0])
-                            .is_some_and(|name| name.starts_with("alexsmobs:ender_residue[")))
+                            .describe_state(current[0])
+                            .is_some_and(|state| state.starts_with("alexsmobs:ender_residue[")))
                 {
-                    replace(pos, state[0], residue);
+                    world.compare_state(pos, current[0], residue);
                 }
             }
         }
     }
-    loot.publish_death_items_at(
-        mob,
-        [f64::from(x) + 0.5, f64::from(center.y), f64::from(z) + 0.5],
-    );
+    let mut current = [moddedmc_api::content::UNLOADED_STATE];
+    if world.read(&[center], &mut current)
+        && current[0] != air
+        && world
+            .block_movement_properties(center)
+            .is_some_and(|p| p.replaceable)
+    {
+        world.compare_state(center, current[0], air);
+    }
 }
 
 fn credit(world: World<'_>, causing: i32, trigger: &str) {
@@ -1053,6 +1030,8 @@ pub(super) fn summon_from_item(drop: GroundItemTick<'_>) {
                 .attribute_value("minecraft:max_health")
                 .is_some_and(|max| health.set(head, max as f32));
         if initialized && drop.item.discard() {
+            m.set_no_gravity(head, true);
+            m.make_persistent(head);
             true
         } else {
             head.discard();
@@ -1142,6 +1121,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_game_events()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_loot()?.require_deferred_death_drops()?;
+    mobs::require()?.require_extension(MobsExtension::DeathTicks)?;
+    moddedmc_api::stacks::require()?.require_pickup()?;
     effects::require()?.require_mob_sounds()?;
     moddedmc_api::items::require_defaults()?;
     Ok(())
@@ -1162,7 +1143,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             id: KIND,
             carrier: "minecraft:phantom",
             attributes: &[
-                ("minecraft:max_health", 160.),
+                (
+                    "minecraft:max_health",
+                    super::config::void_worm_max_health(),
+                ),
                 ("minecraft:armor", 4.),
                 ("minecraft:follow_range", RANGE),
                 ("minecraft:movement_speed", 0.3_f32 as f64),

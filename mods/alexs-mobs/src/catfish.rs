@@ -224,11 +224,11 @@ fn pull(e: Entity<'_>, at: [f64; 3]) {
         }
     }
 }
-fn init(world: World<'_>, e: Entity<'_>, s: &mut State, egg: bool) {
+fn init(world: World<'_>, e: Entity<'_>, s: &mut State, egg: bool, rolls: [u64; 2]) {
     let eligible = egg
         || e.view()
             .is_some_and(|v| world.in_biome(pos(v.position), HUGE) == Some(true));
-    s.size = choose_size(random(100), random(100), eligible);
+    s.size = choose_size(rolls[0], rolls[1], eligible);
     s.initialized = true;
     apply_size(e, s);
     s.save(e);
@@ -244,14 +244,25 @@ fn apply_size(e: Entity<'_>, s: &State) {
         );
     }
 }
-pub fn egg_spawned(world: World<'_>, id: i32) {
-    if let Ok(es) = entities::require() {
-        es.with_entity(world, id, |e| init(world, e, &mut State::default(), true));
+fn spawned(
+    world: World<'_>,
+    e: Entity<'_>,
+    reason: u32,
+    mut random: moddedmc_api::equipment::SpawnRandom<'_>,
+) {
+    use moddedmc_api::equipment::vanilla_spawn_reason as spawn;
+    // Legacy direct spawns include bucket releases, which restore a saved state themselves.
+    if reason == spawn::EVENT || reason == spawn::BUCKET {
+        return;
     }
-}
-fn spawned(world: World<'_>, e: Entity<'_>, _: u8, _: u64, _: bool) -> bool {
-    init(world, e, &mut State::default(), false);
-    false
+    let rolls = [random.next_f32(), random.next_f32()].map(|roll| (roll * 100.0) as u64);
+    init(
+        world,
+        e,
+        &mut State::default(),
+        reason == spawn::SPAWN_ITEM_USE,
+        rolls,
+    );
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     world.fluid_id(check.position).as_deref() == Some("minecraft:water")
@@ -313,7 +324,7 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
     };
     let mut s = State::load(e);
     if !s.initialized {
-        init(world, e, &mut s, false);
+        init(world, e, &mut s, false, [random(100), random(100)]);
     }
     if e.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
@@ -959,6 +970,7 @@ pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_storage()?;
+    mobs::require()?.require_extension(mobs::MobsExtension::SpawnContext)?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
@@ -1004,7 +1016,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         super::spawn_rule,
     )?;
-    m.on_spawned(reg, KIND, spawned)?;
+    m.on_spawn_context(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;

@@ -1,11 +1,12 @@
 //! Alex's Mobs 1.22.9: terrapin.
 use super::random;
+use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    content::{self, Block, BlockMaterial, World},
+    content::{self, Block, BlockMaterial, NativeBlockDrop, NativeBlockLootResult, World},
     effects,
     entities::{self, Entity},
-    interaction::{self, UseMob, UseOnBlock, UseResult},
+    interaction::{self, BlockItemPlaced, InteractionExtension, UseMob, UseOnBlock, UseResult},
     items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -17,6 +18,7 @@ pub const KIND: &str = "alexsmobs:terrapin";
 pub const BUCKET: &str = "alexsmobs:terrapin_bucket";
 pub const EGG: &str = "alexsmobs:terrapin_egg";
 const BREED: &str = "alexsmobs:terrapin_breedables";
+const EGG_PARENTS: &str = "alexsmobs:terrapin_parents";
 pub const WATER: u64 = 0x5445_0001;
 pub const TEMPT: u64 = 0x5445_0002;
 pub const WANDER: u64 = 0x5445_0003;
@@ -83,6 +85,82 @@ impl Genes {
 struct Parents {
     first: Genes,
     second: Genes,
+}
+
+fn carried_parents(item: &super::MobNbt) -> Option<Parents> {
+    let Value::Compound(components) = item.get("components")? else {
+        return None;
+    };
+    let Value::Compound(data) = components.get("minecraft:custom_data")? else {
+        return None;
+    };
+    let parent_data = data.get(EGG_PARENTS)?;
+    fastnbt::from_value(parent_data).ok()
+}
+
+fn egg_loot(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
+    let Some(description) = content::require()
+        .ok()
+        .and_then(|content| content.describe_state(drop.state))
+    else {
+        return NativeBlockLootResult::Keep;
+    };
+    if egg_props(&description).is_none() {
+        return NativeBlockLootResult::Keep;
+    }
+    let Some(nbt) = drop.block_entity else {
+        return NativeBlockLootResult::Discard;
+    };
+    let Ok(parents) = fastnbt::from_bytes::<Parents>(nbt) else {
+        return NativeBlockLootResult::Keep;
+    };
+    let Ok(mut item) = fastnbt::from_bytes::<super::MobNbt>(drop.stack) else {
+        return NativeBlockLootResult::Keep;
+    };
+    let Value::Compound(components) = item
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Default::default()))
+    else {
+        return NativeBlockLootResult::Keep;
+    };
+    let Value::Compound(data) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(Default::default()))
+    else {
+        return NativeBlockLootResult::Keep;
+    };
+    let Ok(saved) = fastnbt::to_value(&parents) else {
+        return NativeBlockLootResult::Keep;
+    };
+    data.insert(EGG_PARENTS.into(), saved);
+    match fastnbt::to_bytes(&item) {
+        Ok(item) => NativeBlockLootResult::Replace(item),
+        Err(_) => NativeBlockLootResult::Keep,
+    }
+}
+
+fn egg_placed(placed: &mut BlockItemPlaced<'_>) {
+    if !content::require()
+        .ok()
+        .and_then(|content| content.describe_state(placed.state))
+        .is_some_and(|state| egg_props(&state).is_some())
+    {
+        return;
+    }
+    let Some(parents) = fastnbt::from_bytes::<super::MobNbt>(placed.original)
+        .ok()
+        .and_then(|stack| carried_parents(&stack))
+    else {
+        return;
+    };
+    if let Some(snapshot) = placed.world.entity_snapshot(placed.position)
+        && snapshot.state == placed.state
+        && let Ok(bytes) = fastnbt::to_bytes(&parents)
+    {
+        placed
+            .world
+            .compare_entity(placed.position, &snapshot, &bytes);
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -1085,6 +1163,8 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     water(world, check.position)
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_native_block_loot()?;
+    interaction::require()?.require_extension(InteractionExtension::BlockItemPlaced)?;
     mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
@@ -1183,6 +1263,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;
     let c = content::require().map_err(missing)?;
+    c.on_native_block_loot(reg, egg_loot)?;
+    interaction::require()
+        .map_err(missing)?
+        .on_block_item_placed(reg, egg_placed)?;
     let props: Vec<_> = (1..=4)
         .flat_map(|eggs| (0..=2).map(move |hatch| format!("eggs={eggs},hatch={hatch}")))
         .collect();

@@ -23,6 +23,20 @@ pub struct GroundEntities(InterfacePrefix<abi::GroundEntitiesV1>);
 
 type GroundVoid = fn(World<'_>, Entity<'_>) -> bool;
 static GROUND_VOID: OnceLock<GroundVoid> = OnceLock::new();
+static GROUND_TICK_BELOW: OnceLock<GroundVoid> = OnceLock::new();
+
+unsafe extern "C" fn ground_tick_below(world: abi::WorldRef, item: abi::EntityRef) -> bool {
+    guard("ground item tick below", false, || {
+        let (Some(world), Some(item), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(item),
+            GROUND_TICK_BELOW.get(),
+        ) else {
+            return false;
+        };
+        callback(world, item)
+    })
+}
 
 unsafe extern "C" fn ground_void(world: abi::WorldRef, item: abi::EntityRef) -> bool {
     guard("ground item void", false, || {
@@ -81,12 +95,12 @@ unsafe extern "C" fn ground_item_tick(
 }
 
 pub fn require_ground_entities() -> Result<GroundEntities, InterfaceUnavailable> {
-    // SAFETY: the original prefix ends just before the appended item tick field.
+    // SAFETY: the original v1 prefix includes on_void.
     unsafe {
         InterfacePrefix::require(
             abi::GROUND_ENTITIES,
             1,
-            offset_of!(abi::GroundEntitiesV1, on_item_tick),
+            offset_of!(abi::GroundEntitiesV1, on_tick_below),
         )
     }
     .map(GroundEntities)
@@ -146,6 +160,43 @@ impl GroundEntities {
         // SAFETY: the registration is borrowed and the trampoline is static.
         RegistrationError::from_code(unsafe {
             ((&raw const (*self.0.ptr).on_void).read())(reg.reg, ground_void)
+        })
+    }
+
+    pub fn require_tick_below(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::GroundEntitiesV1, on_tick_below))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:ground_entities.on_tick_below",
+                version: 1,
+            })
+    }
+
+    /// Run before the native tick of a dropped item of this ID strictly below `max_y`.
+    /// Return true after a successful action to consume the entire dropped stack.
+    pub fn on_tick_below(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        max_y: i32,
+        callback: GroundVoid,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::GroundEntitiesV1, on_tick_below))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        GROUND_TICK_BELOW
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the field is size checked; the registration and ID are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_tick_below).read())(
+                reg.reg,
+                crate::s(item),
+                max_y,
+                ground_tick_below,
+            )
         })
     }
 

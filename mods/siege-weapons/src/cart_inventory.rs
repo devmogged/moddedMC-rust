@@ -9,18 +9,20 @@ use std::{
     },
 };
 
-use fastnbt::ByteArray;
+use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     Player,
-    abi::{MAX_SAVED_DATA_BYTES, MAX_STACK_BYTES},
+    abi::{ENTITY_PLAYER, MAX_SAVED_DATA_BYTES, MAX_STACK_BYTES},
     content::World,
+    entities::Entity,
     inventory_menu::{Access, Action, ManagedChange, ManagedSlots, Validity},
 };
 
-use crate::{RUNTIME, Runtime, uuid_key};
+use crate::{ActorData, Cart, CartKind, RUNTIME, Runtime, uuid_key};
 
 const SLOTS: usize = 54;
 type Archive = BTreeMap<String, Vec<ByteArray>>;
+type PendingDiscards = BTreeMap<String, BTreeMap<[u8; 16], Vec<u8>>>;
 
 #[derive(Clone)]
 struct LiveCart {
@@ -31,6 +33,7 @@ struct LiveCart {
 static LIVE: OnceLock<Mutex<BTreeMap<[u8; 16], LiveCart>>> = OnceLock::new();
 static NEXT_INVENTORY: AtomicU64 = AtomicU64::new(1);
 static ARCHIVE_LOCK: Mutex<()> = Mutex::new(());
+static PENDING_DISCARDS: Mutex<PendingDiscards> = Mutex::new(BTreeMap::new());
 
 fn live() -> &'static Mutex<BTreeMap<[u8; 16], LiveCart>> {
     LIVE.get_or_init(|| Mutex::new(BTreeMap::new()))
@@ -98,13 +101,21 @@ fn archive_valid(archive: &Archive) -> bool {
 }
 
 fn read(runtime: Runtime, world: World<'_>) -> Option<Archive> {
-    let Some(bytes) = runtime.apis.saved.read(&world, runtime.cart_inventory_key) else {
-        return Some(Archive::new());
-    };
+    match runtime
+        .apis
+        .archives
+        .read(world, runtime.cart_inventory_key)?
+    {
+        Some(bytes) => decode_archive(&bytes),
+        None => Some(Archive::new()),
+    }
+}
+
+fn decode_archive(bytes: &[u8]) -> Option<Archive> {
     if bytes.len() > MAX_SAVED_DATA_BYTES {
         return None;
     }
-    let archive = fastnbt::from_bytes::<Archive>(&bytes).ok()?;
+    let archive = fastnbt::from_bytes::<Archive>(bytes).ok()?;
     archive_valid(&archive).then_some(archive)
 }
 
@@ -120,40 +131,114 @@ fn slots(archive: &Archive, uuid: &[u8; 16]) -> Vec<Option<Vec<u8>>> {
     }
 }
 
-/// Move the released cart's inventory to item entities on lethal damage, or
-/// erase it on creative discard / disabled entity drops. Each exact stack
-/// moves from the archive to a persistent item through one journal decision.
-pub(super) fn destroy(
+pub(super) fn queue_discard(world: World<'_>, uuid: [u8; 16], payload: Vec<u8>) {
+    unloaded(world, uuid);
+    if let (Some(dimension), Ok(mut pending)) = (world.dimension_id(), PENDING_DISCARDS.lock()) {
+        pending
+            .entry(dimension.to_owned())
+            .or_default()
+            .insert(uuid, payload);
+    }
+}
+
+pub(super) fn discard_pending(world: World<'_>) {
+    let (Some(&runtime), Some(dimension)) = (RUNTIME.get(), world.dimension_id()) else {
+        return;
+    };
+    let queued = PENDING_DISCARDS
+        .lock()
+        .ok()
+        .and_then(|mut pending| pending.remove(dimension));
+    for (uuid, expected) in queued.into_iter().flatten() {
+        let Some(id) = runtime.apis.mobs.by_uuid(world, &uuid) else {
+            continue;
+        };
+        runtime.apis.entities.with_entity(world, id, |actor| {
+            if runtime.apis.mobs.uuid(actor) != Some(uuid) {
+                return;
+            }
+            let Some(payload) = runtime.apis.actors.data(actor) else {
+                return;
+            };
+            let Some(cart) = pending_discard(&expected, &payload) else {
+                return;
+            };
+            for id in runtime.apis.mobs.passengers(actor) {
+                if !runtime
+                    .apis
+                    .entities
+                    .with_entity(world, id, |rider| {
+                        let Some(view) = rider.view() else {
+                            return false;
+                        };
+                        if view.kind & ENTITY_PLAYER != 0 {
+                            rider.stop_riding()
+                        } else {
+                            let equine = rider.equine_control(false, None);
+                            let dismounted = runtime
+                                .apis
+                                .actors
+                                .dismount_persistent(world, actor, id, &payload);
+                            if !dismounted && equine {
+                                let _ = rider.equine_control(true, None);
+                            }
+                            dismounted
+                        }
+                    })
+                    .unwrap_or(false)
+                {
+                    return;
+                }
+            }
+            if runtime.apis.mobs.passengers(actor).is_empty() {
+                destroy(runtime, world, actor, uuid, &payload, &cart);
+            }
+        });
+    }
+}
+
+fn pending_discard(expected: &[u8], payload: &[u8]) -> Option<Cart> {
+    if payload != expected {
+        return None;
+    }
+    let ActorData::Cart(cart) = serde_json::from_slice(payload).ok()? else {
+        return None;
+    };
+    (cart.kind == CartKind::SmallHorse && cart.health == 0.0 && cart.validate()).then_some(cart)
+}
+
+/// Remove the cart, its claim and every exact output in one journal decision.
+/// The host admits only a checkpointed root actor; callers dismount riders.
+fn destroy(
     runtime: Runtime,
     world: World<'_>,
+    actor: Entity<'_>,
     uuid: [u8; 16],
-    position: [f64; 3],
-    killed: bool,
+    expected_payload: &[u8],
+    cart: &Cart,
 ) -> bool {
     let Ok(_guard) = ARCHIVE_LOCK.lock() else {
         return false;
     };
-    // A dead cart cannot continue accepting inventory clicks while a failed
-    // drop is being retried on its next tick.
-    if killed {
-        unloaded(world, uuid);
-    }
-    let Some(mut expected) = runtime.apis.saved.read(&world, runtime.cart_inventory_key) else {
-        unloaded(world, uuid);
-        return true;
-    };
-    let Ok(mut archive) = fastnbt::from_bytes::<Archive>(&expected) else {
+    let Some(expected) = runtime
+        .apis
+        .archives
+        .read(world, runtime.cart_inventory_key)
+    else {
         return false;
     };
-    if !archive_valid(&archive) {
+    let Some(expected) = expected else {
+        return actor.discard();
+    };
+    let Some(archive) = decode_archive(&expected) else {
         return false;
-    }
+    };
     let key = uuid_key(&uuid);
     if !archive.contains_key(&key) {
-        unloaded(world, uuid);
-        return true;
+        // No item claim exists, so no cross-save disposition is needed.
+        return actor.discard();
     }
-    let drop_contents = if killed {
+    let drop_contents = if !cart.discard_without_drops {
         let Some(enabled) = runtime
             .apis
             .mobs
@@ -165,63 +250,72 @@ pub(super) fn destroy(
     } else {
         false
     };
-    if drop_contents {
-        // Validate before publishing any stack. Every accepted transfer debits
-        // exactly one slot; a failed later transfer leaves only its remainder.
-        if slots(&archive, &uuid)
-            .into_iter()
-            .flatten()
-            .any(|stack| runtime.apis.stacks.info(&stack).is_none())
-        {
-            return false;
-        }
-        while let Some(stack) = take_drop(&mut archive, &key) {
-            let Ok(replacement) = fastnbt::to_bytes(&archive) else {
-                return false;
-            };
-            if !runtime.apis.archive_spawn.spawn(
-                world,
-                position,
-                [0.0, 0.2, 0.0],
-                &stack,
-                runtime.cart_inventory_key,
-                &expected,
-                &replacement,
-            ) {
-                return false;
-            }
-            expected = replacement;
-        }
+    let Some((replacement, drops)) = destruction_plan(archive, &key, drop_contents) else {
+        return false;
+    };
+    if drops
+        .iter()
+        .any(|stack| runtime.apis.stacks.info(stack).is_none())
+    {
+        return false;
     }
-    // A row may have started empty, or this is a deliberate no-drop discard.
-    if archive.remove(&key).is_some() {
-        let Ok(replacement) = fastnbt::to_bytes(&archive) else {
-            return false;
-        };
-        if runtime
-            .apis
-            .saved
-            .commit(&world, runtime.cart_inventory_key, &replacement)
-            != Some(true)
-        {
-            return false;
-        }
-    }
-    unloaded(world, uuid);
-    true
+    runtime.apis.archive_discard.discard(
+        world,
+        actor,
+        runtime.cart_inventory_key,
+        Some(&expected),
+        |record| checkpoint_matches(record, expected_payload).then_some((replacement, drops)),
+    )
 }
 
-fn take_drop(archive: &mut Archive, key: &str) -> Option<Vec<u8>> {
-    let row = archive.get_mut(key)?;
-    let slot = row.iter().position(|stack| !stack.is_empty())?;
-    let stack = std::mem::replace(&mut row[slot], ByteArray::new(Vec::new()));
-    if row.iter().all(|stack| stack.is_empty()) {
-        archive.remove(key);
-    }
-    Some(stack.iter().map(|byte| byte.cast_unsigned()).collect())
+fn destruction_plan(
+    mut archive: Archive,
+    key: &str,
+    drop_contents: bool,
+) -> Option<(Vec<u8>, Vec<Vec<u8>>)> {
+    let row = archive.remove(key)?;
+    let drops = if drop_contents {
+        row.into_iter()
+            .filter(|stack| !stack.is_empty())
+            .map(|stack| stack.iter().map(|byte| byte.cast_unsigned()).collect())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let replacement = fastnbt::to_bytes(&archive).ok()?;
+    (replacement.len() <= MAX_SAVED_DATA_BYTES).then_some((replacement, drops))
 }
 
-pub fn open(runtime: Runtime, world: World<'_>, uuid: [u8; 16], player: &Player<'_>) -> bool {
+fn checkpoint_matches(record: &[u8], expected: &[u8]) -> bool {
+    let Ok(record) = fastnbt::from_bytes::<BTreeMap<String, Value>>(record) else {
+        return false;
+    };
+    let Some(Value::Compound(data)) = record.get("data") else {
+        return false;
+    };
+    let Some(Value::Compound(namespace)) = data.get("moddedmc") else {
+        return false;
+    };
+    if !matches!(namespace.get("native_actor"), Some(Value::String(owner)) if owner == env!("CARGO_PKG_NAME"))
+    {
+        return false;
+    }
+    let Some(Value::ByteArray(payload)) = namespace.get("native_actor_data") else {
+        return false;
+    };
+    payload
+        .iter()
+        .map(|byte| byte.cast_unsigned())
+        .eq(expected.iter().copied())
+}
+
+pub fn open(
+    runtime: Runtime,
+    world: World<'_>,
+    uuid: [u8; 16],
+    player: &Player<'_>,
+    name: Option<&str>,
+) -> bool {
     let Some(inventory) = current(world, &uuid) else {
         return false;
     };
@@ -235,11 +329,12 @@ pub fn open(runtime: Runtime, world: World<'_>, uuid: [u8; 16], player: &Player<
     {
         return false;
     }
+    let title = name.and_then(|json| runtime.apis.text.resolve(json));
     runtime.apis.cart_menus.open(
         player,
         runtime.cart_menu,
         inventory,
-        "Small Horse Cart",
+        title.as_deref().unwrap_or("Small Horse Cart"),
         ManagedSlots {
             world,
             access: &[Access {
@@ -374,19 +469,80 @@ mod tests {
     use super::*;
 
     #[test]
-    fn destruction_debits_exact_stacks_and_resumes_after_a_partial_drop() {
+    fn destruction_plans_exact_stacks_and_preserves_other_claims() {
         let key = uuid_key(&[1; 16]);
+        let other = uuid_key(&[2; 16]);
         let mut row: Vec<_> = (0..SLOTS).map(|_| ByteArray::new(Vec::new())).collect();
         row[0] = ByteArray::new(vec![1, -2]);
         row[53] = ByteArray::new(vec![3, 4]);
-        let mut archive = Archive::from([(key.clone(), row)]);
-        assert_eq!(take_drop(&mut archive, &key), Some(vec![1, 254]));
-        // Simulate reload of the archive following the first committed transfer.
-        let mut restored: Archive =
-            fastnbt::from_bytes(&fastnbt::to_bytes(&archive).unwrap()).unwrap();
-        assert_eq!(take_drop(&mut restored, &key), Some(vec![3, 4]));
+        let archive = Archive::from([(key.clone(), row.clone()), (other.clone(), row.clone())]);
+        let (replacement, drops) = destruction_plan(archive.clone(), &key, true).unwrap();
+        assert_eq!(drops, vec![vec![1, 254], vec![3, 4]]);
+        let restored: Archive = fastnbt::from_bytes(&replacement).unwrap();
         assert!(!restored.contains_key(&key));
-        assert_eq!(take_drop(&mut restored, &key), None);
+        assert_eq!(restored.get(&other), Some(&row));
+        assert!(destruction_plan(restored, &key, true).is_none());
+        let (discard, drops) = destruction_plan(archive.clone(), &key, false).unwrap();
+        assert!(drops.is_empty());
+        assert_eq!(discard, replacement);
+        assert_eq!(archive.get(&key), Some(&row)); // rejected plan leaves the preimage
+    }
+
+    #[test]
+    fn discard_checks_checkpointed_payload_bytes() {
+        let expected = [1, 128, 255];
+        let record = BTreeMap::from([(
+            "data",
+            Value::Compound(std::collections::HashMap::from([(
+                "moddedmc".to_owned(),
+                Value::Compound(std::collections::HashMap::from([
+                    (
+                        "native_actor".to_owned(),
+                        Value::String(env!("CARGO_PKG_NAME").to_owned()),
+                    ),
+                    (
+                        "native_actor_data".to_owned(),
+                        Value::ByteArray(ByteArray::new(vec![1, -128, -1])),
+                    ),
+                ])),
+            )])),
+        )]);
+        let bytes = fastnbt::to_bytes(&record).unwrap();
+        assert!(checkpoint_matches(&bytes, &expected));
+        assert!(!checkpoint_matches(&bytes, &[1, 128, 0]));
+        assert!(!checkpoint_matches(&[], &expected));
+    }
+
+    #[test]
+    fn pending_discard_requires_the_exact_dead_cart_payload_after_reload() {
+        use crate::encode_actor;
+
+        let cart = Cart::new(CartKind::SmallHorse, [1; 16], 0.0).unwrap();
+        let healthy = encode_actor(&ActorData::Cart(cart.clone())).unwrap();
+        assert!(pending_discard(&healthy, &healthy).is_none());
+        for creative in [false, true] {
+            let mut dead = cart.clone();
+            if creative {
+                dead.mark_creative_discard();
+            } else {
+                assert!(dead.damage(dead.max_health()));
+            }
+            let saved = encode_actor(&ActorData::Cart(dead.clone())).unwrap();
+            assert!(pending_discard(&saved, &healthy).is_none());
+            assert_eq!(
+                pending_discard(&saved, &saved)
+                    .unwrap()
+                    .discard_without_drops,
+                creative
+            );
+            dead.owner = [2; 16];
+            let other = encode_actor(&ActorData::Cart(dead)).unwrap();
+            assert!(pending_discard(&saved, &other).is_none());
+        }
+        let mut transport = Cart::new(CartKind::Transport, [1; 16], 0.0).unwrap();
+        assert!(transport.damage(transport.max_health()));
+        let transport = encode_actor(&ActorData::Cart(transport)).unwrap();
+        assert!(pending_discard(&transport, &transport).is_none());
     }
 
     #[test]

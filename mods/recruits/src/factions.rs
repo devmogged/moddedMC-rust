@@ -1,9 +1,10 @@
 //! Save-global faction membership; IDs and player UUIDs remain stable across restarts.
 use moddedmc_api::{
-    Command, InterfaceUnavailable, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Player, RegistrationError, Registry,
     commands::{Argument, Commands, Node},
     content::World,
     entities::Entity,
+    player_damage::{self, DamageSource},
     player_transactions::{self, SlotEdit},
     saved_data::{self, Key, SavedData},
 };
@@ -418,10 +419,10 @@ impl Factions {
         }
     }
 
-    fn declare_war(&mut self, attacker: PlayerId, target: PlayerId, now: u64) -> bool {
-        let (Some(a), Some(b)) = (self.team_of(attacker), self.team_of(target)) else {
+    fn declare_war(&mut self, a: &str, b: &str, now: u64) -> bool {
+        if !self.teams.contains_key(a) || !self.teams.contains_key(b) {
             return false;
-        };
+        }
         if a == b || self.treaty_active(a, b, now) || self.relation(a, b) == Relation::Ally {
             return false;
         }
@@ -463,6 +464,7 @@ pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     scoreboard.require_friendly_fire()?;
     let _ = SCOREBOARD.set(scoreboard);
     player_transactions::require()?.require_archive_compare()?;
+    player_damage::require()?.require_source()?;
     Ok(())
 }
 
@@ -610,6 +612,9 @@ pub(crate) fn register(
     let data = DATA.get().ok_or(RegistrationError::InvalidDefinition)?;
     let key = data.register(reg, "factions")?;
     let _ = KEY.set(key);
+    player_damage::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_pre_damage_with_source(reg, veto_player_damage)?;
     let mut nodes = Vec::new();
     for (index, (name, arg)) in [
         ("create", Some(("faction", Argument::String))),
@@ -696,6 +701,85 @@ pub fn load(world: World<'_>) -> Option<Factions> {
     decode(DATA.get()?.read(&world, *KEY.get()?).as_deref()).ok()
 }
 
+fn veto_player_damage(world: World<'_>, victim: Player<'_>, source: DamageSource<'_>) -> bool {
+    let (Some(attacker), Some(mobs)) = (source.causing.or(source.direct), crate::MOBS.get()) else {
+        return false;
+    };
+    let attacker_player = attacker.as_player().and_then(|_| mobs.uuid(attacker));
+    let attacker_recruit = crate::ai::state(attacker);
+    if attacker_player.is_none() && attacker_recruit.is_none() {
+        return false;
+    }
+    let Some((victim, health, game_mode)) = victim
+        .with_entity_context(|_, entity| {
+            Some((
+                mobs.uuid(entity)?,
+                mobs.health(entity)?,
+                mobs.game_mode(entity),
+            ))
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    if attacker_player == Some(victim) {
+        return false;
+    }
+    if let Some(recruit) = &attacker_recruit
+        && (recruit.owner == Some(victim)
+            || recruit.target_order == Some(crate::orders::TargetOrder::Protect(victim))
+            || matches!(game_mode, Some(1 | 3)))
+    {
+        return true;
+    }
+    let Some(teams) = load(world) else {
+        return false;
+    };
+    let attacker_team = |teams: &Factions| {
+        attacker_player
+            .and_then(|player| teams.team_of(player))
+            .or_else(|| {
+                attacker_recruit
+                    .as_ref()
+                    .and_then(|recruit| teams.recruit_team(recruit))
+            })
+            .map(str::to_owned)
+    };
+    let attacking = attacker_team(&teams);
+    let victim_team = teams.team_of(victim);
+    let rules = crate::config::faction_rules();
+    if !teams.can_harm_factions(
+        attacking.as_deref(),
+        victim_team,
+        now_seconds(),
+        rules.global_team.then_some(rules.friendly_fire),
+    ) {
+        return true;
+    }
+    if !matches!(game_mode, Some(1 | 3))
+        && significant_hit(health, source.amount)
+        && let (Some(a), Some(b)) = (attacking.as_deref(), victim_team)
+        && a != b
+        && (teams.relation(a, b) != Relation::Enemy || teams.relation(b, a) != Relation::Enemy)
+    {
+        declare_war(world, attacker_team, victim);
+    }
+    false
+}
+
+fn significant_hit((health, max): (f32, f32), incoming: f32) -> bool {
+    incoming.is_finite() && incoming > 0.0 && health > 0.0 && health - incoming < max * 0.75
+}
+
+#[test]
+fn significant_player_hit_uses_projected_health() {
+    assert!(!significant_hit((20.0, 20.0), 5.0));
+    assert!(significant_hit((20.0, 20.0), 5.1));
+    assert!(significant_hit((16.0, 20.0), 2.0));
+    assert!(!significant_hit((14.0, 20.0), 0.0));
+    assert!(!significant_hit((20.0, 20.0), f32::NAN));
+}
+
 /// Stable faction ID for claims and other Recruits systems.
 pub fn faction_of(world: World<'_>, player: PlayerId) -> Option<String> {
     load(world)?.team_of(player).map(str::to_owned)
@@ -718,11 +802,13 @@ pub(crate) fn accept_messenger_treaty(
     recipient: PlayerId,
     teams: (&str, &str),
     hours: u32,
+    commit: impl FnOnce(moddedmc_api::block_output::ArchiveEdit<'_>) -> bool,
 ) -> bool {
     let (Ok(_guard), Some(data), Some(key)) = (EDIT.lock(), DATA.get(), KEY.get()) else {
         return false;
     };
-    let Ok(mut state) = decode(data.read(&world, *key).as_deref()) else {
+    let expected = data.read(&world, *key);
+    let Ok(mut state) = decode(expected.as_deref()) else {
         return false;
     };
     if state.leader_team(sender).ok().as_deref() != Some(teams.0)
@@ -735,17 +821,126 @@ pub(crate) fn accept_messenger_treaty(
     {
         return false;
     }
-    serde_json::to_vec(&state).is_ok_and(|bytes| data.write(&world, *key, &bytes))
+    let Ok(replacement) = serde_json::to_vec(&state) else {
+        return false;
+    };
+    commit(moddedmc_api::block_output::ArchiveEdit {
+        key: *key,
+        expected: expected.as_deref(),
+        replacement: &replacement,
+    })
 }
 
-pub(crate) fn declare_war(world: World<'_>, attacker: PlayerId, target: PlayerId) {
+pub(crate) fn player_may_take_hit(world: World<'_>, victim: Entity<'_>, damage: f32) -> bool {
+    let (Some(mobs), Some(ai), Some(entities)) = (
+        crate::MOBS.get(),
+        crate::MOB_AI.get(),
+        crate::ENTITIES.get(),
+    ) else {
+        return true;
+    };
+    let (Some(victim_owner), Some((causing, direct))) = (mobs.uuid(victim), ai.damage_source())
+    else {
+        return true;
+    };
+    entities
+        .with_entity(
+            world,
+            if causing >= 0 { causing } else { direct },
+            |attacker| {
+                let recruit = crate::ai::state(attacker);
+                let source_owner = if let Some(recruit) = &recruit {
+                    recruit.owner
+                } else if attacker.as_player().is_some() {
+                    mobs.uuid(attacker)
+                } else {
+                    return true;
+                };
+                if recruit.is_some() && source_owner == Some(victim_owner) {
+                    return false;
+                }
+                let Some(state) = load(world) else {
+                    return true;
+                };
+                let from = recruit
+                    .as_ref()
+                    .and_then(|recruit| state.recruit_team(recruit))
+                    .or_else(|| source_owner.and_then(|owner| state.team_of(owner)));
+                let to = state.team_of(victim_owner);
+                let config = crate::config::faction_rules();
+                let allowed = state.can_harm_factions(
+                    from,
+                    to,
+                    now_seconds(),
+                    config.global_team.then_some(config.friendly_fire),
+                );
+                if allowed
+                    && let Some(owner) = source_owner
+                    && mobs
+                        .health(victim)
+                        .is_some_and(|(health, max)| health - damage < max * 0.75)
+                {
+                    declare_war(
+                        world,
+                        |state| {
+                            recruit
+                                .as_ref()
+                                .and_then(|recruit| state.recruit_team(recruit))
+                                .or_else(|| state.team_of(owner))
+                                .map(str::to_owned)
+                        },
+                        victim_owner,
+                    );
+                }
+                allowed
+            },
+        )
+        .unwrap_or(true)
+}
+
+pub(crate) fn villager_embargo(
+    ctx: &mut moddedmc_api::interaction::UseMob<'_>,
+) -> moddedmc_api::interaction::UseResult {
+    use moddedmc_api::interaction::UseResult;
+    let (Some(villager), Some(player), Some(mobs)) = (ctx.mob, ctx.player, crate::MOBS.get())
+    else {
+        return UseResult::Pass;
+    };
+    if !crate::units::is_villager_type(villager.type_id()) || mobs.kind(villager).is_some() {
+        return UseResult::Pass;
+    }
+    if let (Some(player_id), Some(team), Some(factions)) =
+        (mobs.uuid(player), mobs.team(villager), load(ctx.world))
+        && factions.embargoed(&team, player_id)
+    {
+        let _ = mobs.message(
+            player,
+            "Faction embargo prevents trading with this villager",
+            true,
+        );
+        return UseResult::Fail;
+    }
+    UseResult::Pass
+}
+
+pub(crate) fn declare_war(
+    world: World<'_>,
+    attacking_faction: impl FnOnce(&Factions) -> Option<String>,
+    target: PlayerId,
+) {
     let (Ok(_guard), Some(data), Some(key)) = (EDIT.lock(), DATA.get(), KEY.get()) else {
         return;
     };
     let Ok(mut state) = decode(data.read(&world, *key).as_deref()) else {
         return;
     };
-    if state.declare_war(attacker, target, now_seconds())
+    let (Some(attacker), Some(target)) = (
+        attacking_faction(&state),
+        state.team_of(target).map(str::to_owned),
+    ) else {
+        return;
+    };
+    if state.declare_war(&attacker, &target, now_seconds())
         && let Ok(bytes) = serde_json::to_vec(&state)
     {
         let _ = data.write(&world, *key, &bytes);
@@ -1340,9 +1535,9 @@ mod tests {
         assert_eq!(state.relation("blue", "red"), Relation::Neutral);
         assert!(!state.can_harm([1; 16], [2; 16], 3699, None));
         assert!(!state.can_harm([2; 16], [1; 16], 3699, None));
-        assert!(!state.declare_war([1; 16], [2; 16], 3699));
+        assert!(!state.declare_war("red", "blue", 3699));
         assert!(state.can_harm([2; 16], [1; 16], 3700, None));
-        assert!(state.declare_war([1; 16], [2; 16], 3700));
+        assert!(state.declare_war("red", "blue", 3700));
         assert_eq!(state.relation("red", "blue"), Relation::Enemy);
         assert_eq!(state.relation("blue", "red"), Relation::Enemy);
         state.set_embargo([1; 16], [2; 16], true).unwrap();

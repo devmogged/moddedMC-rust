@@ -1,0 +1,59 @@
+# A wandering tame dragon ignores a fall toward water, then catches the same owner above dry ground.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd op tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode creative tester
+cmd tp tester 1042.5 280 1025.5
+cmd forceload add 1024 1024 1055 1039
+await-cmd 60 ^Test passed && execute if loaded 1024 220 1024 if loaded 1050 279 1035
+cmd fill 1024 219 1024 1030 219 1030 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 220 1024 1030 220 1030 minecraft:water
+await 30 Successfully filled|No blocks were filled
+cmd fill 1032 279 1024 1050 279 1035 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn ignivorus 1040 280 1025
+await 10 saintsdragons:ignivorus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},sort=nearest,limit=1] add rescue_dragon
+await 10 Added tag
+cmd data merge entity @e[tag=rescue_dragon,limit=1] {NoAI:1b}
+await 10 Modified entity data
+cmd tp @e[tag=rescue_dragon,limit=1] 1040.5 280 1025.5
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1040.5 280 1025.5 off
+await 10 Dragon tamed
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:air
+# An airborne Ignivorus advances straight from follow to wander.
+cmd data merge entity @e[tag=rescue_dragon,limit=1] {OnGround:0b,NoGravity:1b}
+bot input sneak
+wait 0.5
+bot use-entity ravager 1040.5 280 1025.5 main
+await 10 Ignivorus is wandering
+bot input none
+cmd effect give tester minecraft:resistance 120 4 true
+cmd data merge entity @e[tag=rescue_dragon,limit=1] {NoAI:0b,NoGravity:0b,OnGround:1b}
+cmd gamemode survival tester
+cmd tp tester 1025.5 302 1025.5
+await 10 \[bot\] teleported to.*302
+bot physics on
+await-cmd 15 ^Test passed && execute positioned 1025.5 221 1025.5 if entity @a[name=tester,distance=..4]
+bot expect riding none
+await 10 \[bot\] expect riding ok none
+cmd fill 1024 220 1024 1030 220 1030 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd tp @e[tag=rescue_dragon,limit=1] 1036.5 280 1025.5
+cmd data merge entity @e[tag=rescue_dragon,limit=1] {Motion:[0.0d,0.0d,0.0d],NoGravity:0b,OnGround:1b}
+await 10 Modified entity data
+cmd tp tester 1025.5 302 1025.5
+wait 6
+bot expect riding ravager
+await 10 \[bot\] expect riding ok ravager
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

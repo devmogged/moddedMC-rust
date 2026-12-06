@@ -4,7 +4,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, World},
     effects,
-    entities::{self, Entity, EntityChange},
+    entities::{self, EntitiesExtension, Entity, EntityChange},
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -147,57 +147,14 @@ fn prey(id: &str) -> bool {
     matches!(id, "minecraft:chicken" | "minecraft:rabbit")
 }
 
-// shortcut: native Monster class membership is not exposed by the ABI; use
-// vanilla monster IDs until a generic entity classification query is available.
-pub(super) fn monster(id: &str) -> bool {
-    matches!(
-        id,
-        "minecraft:blaze"
-            | "minecraft:bogged"
-            | "minecraft:breeze"
-            | "minecraft:cave_spider"
-            | "minecraft:creeper"
-            | "minecraft:elder_guardian"
-            | "minecraft:enderman"
-            | "minecraft:endermite"
-            | "minecraft:evoker"
-            | "minecraft:ghast"
-            | "minecraft:guardian"
-            | "minecraft:hoglin"
-            | "minecraft:husk"
-            | "minecraft:magma_cube"
-            | "minecraft:phantom"
-            | "minecraft:piglin"
-            | "minecraft:piglin_brute"
-            | "minecraft:pillager"
-            | "minecraft:ravager"
-            | "minecraft:shulker"
-            | "minecraft:silverfish"
-            | "minecraft:skeleton"
-            | "minecraft:slime"
-            | "minecraft:spider"
-            | "minecraft:stray"
-            | "minecraft:vex"
-            | "minecraft:vindicator"
-            | "minecraft:warden"
-            | "minecraft:witch"
-            | "minecraft:wither"
-            | "minecraft:wither_skeleton"
-            | "minecraft:zoglin"
-            | "minecraft:zombie"
-            | "minecraft:zombie_villager"
-            | "minecraft:zombified_piglin"
-            | "minecraft:drowned"
-            | "minecraft:creaking"
-    )
-}
-
-fn bone_victim(id: &str) -> bool {
-    prey(id)
-        || tags::require().is_ok_and(|t| {
-            t.contains("entity_type", "minecraft:undead", id)
-                || t.contains("entity_type", "minecraft:breedable", id)
-                || t.contains("entity_type", "alexsmobs:passive_land_animals", id)
+fn bone_victim(victim: Entity<'_>) -> bool {
+    victim.is_animal() == Some(true)
+        || tags::require().is_ok_and(|tags| {
+            let kind = mobs::require()
+                .ok()
+                .and_then(|m| m.kind(victim))
+                .unwrap_or_else(|| victim.registry_id());
+            super::murmur::undead(tags, kind)
         })
 }
 
@@ -277,7 +234,7 @@ fn hit(world: World<'_>, mob: Entity<'_>) {
                     .ok()
                     .and_then(|m| m.health(e))
                     .is_some_and(|(hp, _)| hp <= 0.))
-            && bone_victim(e.registry_id())
+            && bone_victim(e)
             && random(2) == 0
         {
             drop_item(world, t.position, "minecraft:bone");
@@ -297,7 +254,11 @@ fn scare(world: World<'_>, mob: Entity<'_>, ticks: u8) {
         mob.id(),
     ) {
         es.with_entity(world, id, |e| {
-            if !monster(e.registry_id()) {
+            if mobs::require_lifecycle()
+                .ok()
+                .and_then(|lifecycle| lifecycle.monster_class(e))
+                != Some(true)
+            {
                 return;
             }
             ai.set_target(world, e, None);
@@ -583,6 +544,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     mobs::require_presentation()?;
+    mobs::require_lifecycle()?.require_monster_class()?;
+    entities::require()?.require_extension(EntitiesExtension::AnimalClass)?;
     stacks::require()?.require_pickup()?;
     tags::require()?;
     Ok(())

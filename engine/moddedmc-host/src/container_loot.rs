@@ -22,7 +22,31 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     roll_entity,
     register_tables,
     register_weighted_entry,
+    table_exists,
 };
+
+fn valid_loot_key(key: &str) -> bool {
+    if key.contains(':') {
+        return crate::valid_resource_id(key);
+    }
+    !key.is_empty() && key.chars().all(|c| crate::ns_char(c) || c == '/')
+}
+
+unsafe extern "C" fn table_exists(raw: WorldRef, key: Str) -> i32 {
+    if key.len == 0 || key.len > 256 {
+        return -1;
+    }
+    // SAFETY: the caller lends the key bytes and world for this synchronous lookup.
+    let (Ok(key), Some(world)) = (std::str::from_utf8(unsafe { key.bytes() }), unsafe {
+        crate::content::world(raw)
+    }) else {
+        return -1;
+    };
+    if !valid_loot_key(key) {
+        return -1;
+    }
+    i32::from(world.get_loot_table(key).is_some())
+}
 
 pub type WeightedEntry = (String, u32, pumpkin_core::world::loot::DynamicLootEntry);
 
@@ -533,6 +557,22 @@ unsafe extern "C" fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lookup_accepts_vanilla_shorthand_and_rejects_malformed_keys() {
+        for key in ["chests/simple_dungeon", "minecraft:empty", "example:custom"] {
+            assert!(valid_loot_key(key));
+        }
+        for key in [
+            "",
+            "minecraft:",
+            ":empty",
+            "MINECRAFT:empty",
+            "test:one:two",
+        ] {
+            assert!(!valid_loot_key(key));
+        }
+    }
 
     #[test]
     fn weighted_loot_references_accept_vanilla_ids() {

@@ -1,9 +1,9 @@
 //! Override custom block physics, including native landing damage.
-use std::sync::OnceLock;
+use std::{ptr, sync::OnceLock};
 
 use crate::{
-    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
-    entities::Entity, guard, s,
+    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    block_output::ArchiveEdit, content::World, entities::Entity, guard, s,
 };
 
 type Step = fn(World<'_>, Pos, u32, Entity<'_>, bool);
@@ -91,6 +91,60 @@ pub fn require() -> Result<BlockPhysics, InterfaceUnavailable> {
         )
     }
     .map(BlockPhysics)
+}
+
+/// A synchronous landing decision for a journaled falling block entity.
+pub struct Landing<'a> {
+    pub world: World<'a>,
+    pub from: Pos,
+    pub to: Pos,
+    pub state: u32,
+    pub nbt: &'a [u8],
+    raw: &'a abi::FallingLanding,
+}
+
+impl Landing<'_> {
+    /// Consume the falling entity and install its block entity. An optional
+    /// saved-data CAS from the registering mod commits in the same journal.
+    /// A false result leaves the participants available for a later attempt.
+    pub fn commit(self, archive: Option<ArchiveEdit<'_>>) -> bool {
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        // SAFETY: the host supplies a live synchronous context and borrows the edit.
+        unsafe {
+            (self.raw.commit)(
+                self.raw.context,
+                archive.as_ref().map_or(ptr::null(), ptr::from_ref),
+            )
+        }
+    }
+}
+
+type LandingCallback = fn(Landing<'_>);
+static LANDING: OnceLock<LandingCallback> = OnceLock::new();
+
+unsafe extern "C" fn landing(raw: *const abi::FallingLanding) {
+    guard("falling block landing", (), || {
+        // SAFETY: the host lends the landing context and its NBT to this callback.
+        let Some(raw) = (unsafe { raw.as_ref() }) else {
+            return;
+        };
+        if let (Some(world), Some(callback)) = (World::borrowed(raw.world), LANDING.get()) {
+            callback(Landing {
+                world,
+                from: raw.from,
+                to: raw.to,
+                state: raw.state,
+                // SAFETY: the host lends the complete NBT for the callback.
+                nbt: unsafe { raw.nbt.bytes() },
+                raw,
+            });
+        }
+    });
 }
 
 /// The native reaction to a piston moving this exact state.
@@ -290,6 +344,19 @@ impl BlockPhysics {
         })
     }
 
+    pub fn require_falling_with_entity(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_falling_with_entity
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
     pub fn require_piston_block_entity_policy(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -301,6 +368,40 @@ impl BlockPhysics {
                 name: "moddedmc:block_physics.on_piston_block_entity_policy",
                 version: 1,
             })
+    }
+
+    /// Register one landing callback for these staged blocks. It may commit
+    /// each proposed landing once, with an optional archive replacement.
+    /// Disabling new falls still lets actors already in flight land.
+    pub fn set_falling_with_entity(
+        self,
+        registry: &mut Registry<'_>,
+        blocks: &[&str],
+        enabled: bool,
+        callback: LandingCallback,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_falling_with_entity
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        LANDING
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the size check admits the appended function, and the ID is borrowed.
+            RegistrationError::from_code(unsafe {
+                ((&raw const (*table).set_falling_with_entity).read())(
+                    registry.reg,
+                    s(block),
+                    enabled,
+                    landing,
+                )
+            })?;
+        }
+        Ok(())
     }
 
     /// Permit block-entity movement after the native piston checks succeed.

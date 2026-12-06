@@ -13,16 +13,21 @@ use moddedmc_api::{
     mobs,
     native_entity::{self, Event, Phase, Spawn},
     player_transactions::StackEdit,
+    private_mesh::{self, Mesh, Quad},
     tags,
 };
 use serde::{Deserialize, Serialize};
 
 pub(super) const LIFESPAN: u16 = 10_000;
+pub(super) const SHATTERED_LIFESPAN: u16 = 2000;
 const TRANSITION: u16 = 20;
 const IGNORES: &str = "alexsmobs:void_portal_ignores";
 const SISTER_LOAD_WINDOW: u16 = 60;
 static SISTER_LOADS: LazyLock<Mutex<HashMap<[u8; 16], ChunkTicket>>> =
     LazyLock::new(Mutex::default);
+const PORTAL_TEXTURE: &str = "minecraft:textures/block/nether_portal.png";
+const DRAW_INTERVAL: u16 = 4;
+const VIEW_DISTANCE: f64 = 48.0;
 
 #[derive(Serialize, Deserialize)]
 struct Portal {
@@ -37,8 +42,8 @@ struct Portal {
     sister_load_until: u16,
     #[serde(default)]
     shattered: bool,
-    #[serde(default)]
-    cleared: bool,
+    #[serde(default, alias = "cleared")]
+    obstruction_cleared: bool,
 }
 
 fn is_zero(value: &u16) -> bool {
@@ -58,6 +63,15 @@ const fn worm_lifespan() -> u16 {
 }
 
 impl Portal {
+    fn shattered(&self) -> bool {
+        self.shattered
+            || self.lifespan == SHATTERED_LIFESPAN
+                && self
+                    .link
+                    .as_ref()
+                    .is_some_and(|link| link.ticket_dimension.is_some())
+    }
+
     fn open(&self) -> bool {
         self.age > TRANSITION && self.age < self.closing_age()
     }
@@ -76,7 +90,7 @@ impl Portal {
             link: Some(link),
             sister_load_until: 0,
             shattered: false,
-            cleared: false,
+            obstruction_cleared: false,
         })
     }
 }
@@ -243,6 +257,22 @@ pub(super) fn spawn_carver(
         .then_some(first.min(second))
 }
 
+pub(super) fn obstruction_cell(destination: [f64; 3]) -> Pos {
+    let [x, y, z] = destination.map(|coordinate| (coordinate.floor() as i32).saturating_sub(1));
+    Pos { x, y, z }
+}
+
+fn clear_obstruction(world: World<'_>, portal: &mut Portal) {
+    if portal.age < 2 || portal.obstruction_cleared || !portal.shattered() {
+        return;
+    }
+    let position = obstruction_cell(portal.void_portal_destination);
+    if world.block_solid(position).is_some() {
+        world.destroy(position, true);
+        portal.obstruction_cleared = true;
+    }
+}
+
 fn contact_box(center: [f64; 3], axis: usize) -> [[f64; 3]; 2] {
     // EntityVoidPortal.java uses a 3 by 3 face and a thin axis, contracted
     // by 0.2 on every side for ordinary entity admission.
@@ -252,15 +282,6 @@ fn contact_box(center: [f64; 3], axis: usize) -> [[f64; 3]; 2] {
         std::array::from_fn(|i| center[i] - extent[i]),
         std::array::from_fn(|i| center[i] + extent[i]),
     ]
-}
-
-fn obstruction([x, y, z]: [f64; 3]) -> Pos {
-    // EntityVoidPortal.clearObstructions visits only the (-1, -1, -1) offset.
-    Pos {
-        x: x.floor() as i32 - 1,
-        y: y.floor() as i32 - 1,
-        z: z.floor() as i32 - 1,
-    }
 }
 
 fn read_portal(actors: native_entity::Actors, entity: entities::Entity<'_>) -> Option<Portal> {
@@ -382,6 +403,69 @@ fn transport(event: &Event<'_>, portal: &mut Portal, position: [f64; 3]) {
     }
 }
 
+fn portal_quad(axis: usize, age: u16, scale: f32, offset: f32) -> Quad {
+    let axis = axis.min(2);
+    let frame = f32::from(age % 32);
+    let uv = [
+        [0.0, frame],
+        [0.0, frame + 1.0],
+        [1.0, frame + 1.0],
+        [1.0, frame],
+    ];
+    let corners = [[-1.0, -1.0], [-1.0, 1.0], [1.0, 1.0], [1.0, -1.0]];
+    Quad {
+        vertices: std::array::from_fn(|i| {
+            let mut vertex = [0.0; 5];
+            vertex[axis] = offset;
+            vertex[(axis + 1) % 3] = corners[i][0] * scale;
+            vertex[(axis + 2) % 3] = corners[i][1] * scale;
+            vertex[3] = uv[i][0];
+            vertex[4] = uv[i][1] / 32.0;
+            vertex
+        }),
+    }
+}
+
+fn draw_portal(event: &Event<'_>, portal: &Portal, position: [f64; 3]) {
+    if !portal.age.is_multiple_of(DRAW_INTERVAL) || portal.age >= portal.lifespan {
+        return;
+    }
+    let (Ok(meshes), Ok(entities)) = (private_mesh::require(), entities::require()) else {
+        return;
+    };
+    let remaining = portal.lifespan - portal.age;
+    let scale = f32::from(portal.age.min(remaining).min(TRANSITION)) / f32::from(TRANSITION);
+    let quads = [
+        portal_quad(portal.axis, portal.age, scale * 1.5, 0.0),
+        portal_quad(portal.axis, portal.age, scale * 1.5, 0.015),
+        portal_quad(portal.axis, portal.age, scale * 1.5, -0.015),
+    ];
+    let shattered = portal.shattered();
+    let mesh = Mesh {
+        texture: PORTAL_TEXTURE,
+        origin: position,
+        color: if shattered { 0x80dfbaff } else { 0xcddfd3ff },
+        ttl: 6,
+        first_person_only: false,
+        quads: &quads[..if shattered { 3 } else { 1 }],
+    };
+    let key = format!("alexsmobs:portal_{}", event.actor.entity.id());
+    for id in entities.players(event.world) {
+        entities.with_entity(event.world, id, |player| {
+            if player.view().is_some_and(|view| {
+                view.position
+                    .into_iter()
+                    .zip(position)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+                    <= VIEW_DISTANCE * VIEW_DISTANCE
+            }) {
+                meshes.show(event.world, id, &key, &mesh);
+            }
+        });
+    }
+}
+
 pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     let Ok(mut portal) = serde_json::from_slice::<Portal>(data) else {
         return false;
@@ -394,7 +478,7 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
                     event.actor.set_data(&data);
                 }
             }
-            if let Some(link) = portal.link
+            if let Some(link) = portal.link.as_ref()
                 && let Some(dimension) = link.ticket_dimension.as_deref()
                 && let (Some(here), Some(view)) =
                     (event.world.dimension_id(), event.actor.entity.view())
@@ -422,16 +506,11 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     let actor = event.actor.entity;
     let Some(v) = actor.view() else { return false };
     portal.age = portal.age.saturating_add(1);
-    if portal.shattered && !portal.cleared && portal.age > 1 {
-        let pos = obstruction(portal.void_portal_destination);
-        if event.world.block_solid(pos).is_some() {
-            event.world.destroy(pos, true);
-            portal.cleared = true;
-        }
-    }
+    clear_obstruction(event.world, &mut portal);
     if portal.age >= portal.sister_load_until {
         release_sister_load(&mut portal, event.actor.uuid);
     }
+    draw_portal(&event, &portal, v.position);
     if let Ok(fx) = effects::require() {
         let sound = if portal.age == 1 {
             fx.emit_game_event(
@@ -516,6 +595,46 @@ mod tests {
     }
 
     #[test]
+    fn shattered_clears_exactly_one_destination_cell_and_persists_attempt() {
+        assert_eq!(
+            obstruction_cell([16.5, 63.5, -0.01]),
+            Pos {
+                x: 15,
+                y: 62,
+                z: -2
+            }
+        );
+        let mut portal = Portal::linked(
+            [16.5, 63.5, -0.01],
+            SHATTERED_LIFESPAN,
+            Link {
+                sister: [1; 16],
+                direction: [0, 1, 0],
+                ticket_dimension: Some("minecraft:overworld".to_owned()),
+            },
+        )
+        .unwrap();
+        assert!(portal.shattered());
+        portal.obstruction_cleared = true;
+        let saved = serde_json::to_vec(&portal).unwrap();
+        let restored: Portal = serde_json::from_slice(&saved).unwrap();
+        assert!(restored.shattered() && restored.obstruction_cleared);
+    }
+
+    #[test]
+    fn portal_quad_matches_each_attachment_axis_and_wraps_the_atlas() {
+        for axis in 0..3 {
+            let quad = portal_quad(axis, 63, 1.5, 0.015);
+            assert!(quad.vertices.iter().all(|v| v[axis] == 0.015));
+            assert_eq!(quad.vertices[0][(axis + 1) % 3], -1.5);
+            assert_eq!(quad.vertices[2][(axis + 2) % 3], 1.5);
+            assert_eq!(quad.vertices[0][4], 31.0 / 32.0);
+            assert_eq!(quad.vertices[2][4], 1.0);
+        }
+        assert_eq!(portal_quad(1, 64, 1.5, 0.0).vertices[0][4], 0.0);
+    }
+
+    #[test]
     fn contact_box_has_a_thin_axis_and_wide_face() {
         let [min, max] = contact_box([5.0, 10.0, 15.0], 1);
         assert!((max[0] - min[0] - 2.6).abs() < 1e-10);
@@ -525,6 +644,9 @@ mod tests {
 
     #[test]
     fn shattered_portal_clears_the_single_released_offset() {
-        assert_eq!(obstruction([-6.5, 91.5, 10.5]), Pos { x: -8, y: 90, z: 9 });
+        assert_eq!(
+            obstruction_cell([-6.5, 91.5, 10.5]),
+            Pos { x: -8, y: 90, z: 9 }
+        );
     }
 }

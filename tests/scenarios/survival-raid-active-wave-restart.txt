@@ -1,0 +1,87 @@
+# In a fresh world, recover the first live Easy raid wave after a graceful restart.
+datapack tests/fixtures/survival-raid-flat-world raid-flat-world
+start
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set 10000
+# Keep the natural spawn area loaded beyond the bot's view distance. The flat
+# world provides a floor at the village's height without a large fill command.
+cmd forceload add -104 -104 119 119
+botstart survivor
+await 30 ^\[bot\] joined as survivor
+bot physics manual
+cmd op survivor
+await 15 Made survivor a server operator$
+cmd tp survivor 5.5 -60 5.5 180 0
+await 20 ^\[bot\] teleported to .*5\.5.*-60\.0.*5\.5
+await-cmd 180 ^\[bot\] chat: .*Raid arena chunks loaded$ && execute if block -104 -61 -104 minecraft:grass_block if block 119 -61 -104 minecraft:grass_block if block -104 -61 119 minecraft:grass_block if block 119 -61 119 minecraft:grass_block if block 5 -60 4 minecraft:air run tellraw survivor {"text":"Raid arena chunks loaded"}
+cmd effect give survivor minecraft:resistance infinite 4 true
+cmd item replace entity survivor hotbar.0 with minecraft:red_bed
+wait 0.5
+bot expect slot 36 minecraft:red_bed 1
+bot place 5 -61 4 up
+await-cmd 15 ^\[bot\] chat: .*Raid village bed placed$ && execute if block 5 -60 3 minecraft:red_bed[part=head] run tellraw survivor {"text":"Raid village bed placed"}
+cmd summon minecraft:villager 5.5 -60 6.5 {Tags:["raid_villager"],PersistenceRequired:1b,Invulnerable:1b}
+await-cmd 30 ^\[bot\] chat: .*Raid village bed claimed$ && execute if entity @e[type=minecraft:villager,tag=raid_villager,nbt={Brain:{memories:{"minecraft:home":{}}}}] run tellraw survivor {"text":"Raid village bed claimed"}
+cmd tp survivor 5.5 -60 8.5 0 -70
+await 20 ^\[bot\] teleported to .*5\.5.*-60\.0.*8\.5
+cmd item replace entity survivor hotbar.0 with minecraft:ominous_bottle
+await-cmd 10 Found 1 matching item && clear survivor minecraft:ominous_bottle 0
+wait 0.5
+bot expect slot 36 minecraft:ominous_bottle 1
+bot use-item main
+await-cmd 60 ^\[bot\] chat: .*Raid Omen applied$ && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:raid_omen"}]}] run tellraw survivor {"text":"Raid Omen applied"}
+await-cmd 15 No items were found && clear survivor minecraft:ominous_bottle 0
+# Stop world ticks at the end of the omen and wave countdowns.
+cmd tick freeze
+cmd tick sprint 900
+await 450 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+# A fresh world allocates raid 1. The pre-fix pillagers spawned without RaidId.
+await-cmd 30 ^\[bot\] chat: .*Live raid wave 1 spawned$ && execute if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1}] run tellraw survivor {"text":"Live raid wave 1 spawned"}
+cmd scoreboard objectives add raid_recovery dummy
+cmd scoreboard players set @e[nbt={RaidId:1,Wave:1}] raid_recovery 1
+cmd execute as @e[nbt={RaidId:1,Wave:1}] run scoreboard players add #before raid_recovery 1
+await-cmd 15 #before has [4-6] raid_recovery$ && scoreboard players get #before raid_recovery
+# Easy adds up to two 24-health raiders to the four base members.
+cmd tick sprint 1
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+bot cmd raid check
+await 15 ^\[bot\] chat: .*Num groups spawned: 1 Raid omen level: 1 (Num mobs: 4 Raid health: 96 / 96|Num mobs: 5 Raid health: 120 / 120|Num mobs: 6 Raid health: 144 / 144)$
+cmd save-all flush
+await 30 Saved the game$
+bot quit
+stop
+
+start
+cmd tick freeze
+botstart survivor
+await 30 ^\[bot\] joined as survivor
+bot physics manual
+await-cmd 120 ^\[bot\] chat: .*Original raid wave loaded$ && execute if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1}] run tellraw survivor {"text":"Original raid wave loaded"}
+cmd tick sprint 1
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+bot cmd raid check
+await 15 ^\[bot\] chat: .*Num groups spawned: 1 Raid omen level: 1 (Num mobs: 4 Raid health: 96 / 96|Num mobs: 5 Raid health: 120 / 120|Num mobs: 6 Raid health: 144 / 144)$
+# Non-player scoreboard holders are UUIDs. Original holders were marked 1, so
+# exactly one restored entity per original UUID produces 2 for every live holder.
+cmd scoreboard players add @e[nbt={RaidId:1,Wave:1}] raid_recovery 1
+cmd execute as @e[nbt={RaidId:1,Wave:1}] run scoreboard players add #loaded raid_recovery 1
+cmd execute as @e[nbt={RaidId:1,Wave:1}] if score @s raid_recovery matches 2 run scoreboard players add #original raid_recovery 1
+await-cmd 15 #loaded has [4-6] raid_recovery$ && execute if score #loaded raid_recovery = #before raid_recovery if score #original raid_recovery = #before raid_recovery run scoreboard players get #loaded raid_recovery
+
+# Attribute the first kill to survivor and let the raid remove the dead member.
+cmd damage @e[type=minecraft:pillager,nbt={RaidId:1,Wave:1},limit=1] 100 minecraft:player_attack by survivor
+await 15 Applied 100 damage to Pillager$
+cmd tick sprint 40
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+bot cmd raid check
+await 15 ^\[bot\] chat: .*Num groups spawned: 1 Raid omen level: 1 (Num mobs: 3 Raid health: 72 / 96|Num mobs: 4 Raid health: 96 / 120|Num mobs: 5 Raid health: 120 / 144)$
+cmd execute as @e[nbt={RaidId:1,Wave:1}] run damage @s 100 minecraft:player_attack by survivor
+cmd tick sprint 325
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 180 ^\[bot\] chat: .*Raid advanced to wave 2$ && execute unless entity @e[nbt={RaidId:1,Wave:1}] if entity @e[type=minecraft:pillager,nbt={RaidId:1,Wave:2}] run tellraw survivor {"text":"Raid advanced to wave 2"}
+bot cmd raid check
+await 15 ^\[bot\] chat: .*Num groups spawned: 2 Raid omen level: 1 (Num mobs: 5 Raid health: 120 / 120|Num mobs: 6 Raid health: 144 / 144|Num mobs: 7 Raid health: 168 / 168)$
+bot quit
+stop

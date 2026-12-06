@@ -51,7 +51,7 @@ static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<ItemDisplayEntity>>>> =
     LazyLock::new(Mutex::default);
 
 pub fn read_stack(stack: Str) -> Option<ItemStack> {
-    if stack.len > abi::MAX_STACK_BYTES {
+    if stack.len == 0 || stack.len > abi::MAX_STACK_BYTES || stack.ptr.is_null() {
         return None;
     }
     // SAFETY: the caller borrows the bytes for this call.
@@ -256,12 +256,80 @@ fn dispatch_item_tick(item_id: u16, item: &ItemEntity) {
     }
 }
 
+pub struct ItemTickBelow {
+    item: String,
+    max_y: i32,
+    callback: abi::GroundVoidFn,
+}
+
+static ITEM_TICK_BELOW: Mutex<Vec<ItemTickBelow>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_tick_below(
+    reg: abi::Reg,
+    item: Str,
+    max_y: i32,
+    callback: abi::GroundVoidFn,
+) -> i32 {
+    // SAFETY: registration and ID are borrowed during the mod's register call.
+    let (staging, item) = unsafe { (crate::native::staging(reg), item.str()) };
+    if staging.item_tick_below.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    if !crate::valid_id(item) || !crate::content::known_item(staging, item) || max_y == i32::MIN {
+        return abi::code::INVALID_DEFINITION;
+    }
+    staging.item_tick_below = Some(ItemTickBelow {
+        item: item.strip_prefix("minecraft:").unwrap_or(item).to_owned(),
+        max_y,
+        callback,
+    });
+    abi::code::OK
+}
+
+pub fn register_item_tick_below(handler: Option<ItemTickBelow>) {
+    if let Some(handler) = handler {
+        let max_y = handler.max_y;
+        ITEM_TICK_BELOW
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(handler);
+        pumpkin_core::entity::item::enable_item_below_hook(max_y, item_tick_below);
+    }
+}
+
+fn item_tick_below(world: &Arc<World>, item: &ItemEntity) -> bool {
+    let y = item.get_entity().pos.load().y;
+    let key = item
+        .get_item_stack()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .item
+        .registry_key;
+    #[expect(
+        clippy::needless_collect,
+        reason = "Release the registration lock before invoking mod callbacks"
+    )]
+    let callbacks: Vec<_> = ITEM_TICK_BELOW
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .filter(|handler| y < f64::from(handler.max_y) && key == handler.item)
+        .map(|handler| handler.callback)
+        .collect();
+    let entity: &dyn EntityBase = item;
+    callbacks.into_iter().any(|callback| {
+        // SAFETY: the world and entity are borrowed for this synchronous callback.
+        unsafe { callback(Arc::as_ptr(world).cast(), (&raw const entity).cast()) }
+    })
+}
+
 pub static GROUND_ENTITIES: abi::GroundEntitiesV1 = abi::GroundEntitiesV1 {
     size: size_of::<abi::GroundEntitiesV1>(),
     query: query_ground,
     pickup_delay,
     take_items,
     on_void: on_item_void,
+    on_tick_below,
     on_item_tick: crate::content::on_item_tick,
 };
 

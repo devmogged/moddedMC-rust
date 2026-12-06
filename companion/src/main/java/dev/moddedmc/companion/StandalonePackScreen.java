@@ -42,6 +42,7 @@ final class StandalonePackScreen extends Screen {
     private final HashMap<String, Integer> offsets = new HashMap<>();
     private String token, tab, selected = "";
     private JsonObject state;
+    private List<PlotPoint> plotPoints = List.of();
     private int left, top, page, ticks;
     private boolean waiting;
     private EditBox input;
@@ -75,6 +76,9 @@ final class StandalonePackScreen extends Screen {
     void update(String token, JsonObject state) {
         this.token = token;
         this.state = state;
+        if (layout.plot() != null) {
+            plotPoints = projectPlot(state.get(layout.plot().field()), layout.plot());
+        }
         waiting = false;
         ticks = 0;
         textAt = now();
@@ -384,7 +388,8 @@ final class StandalonePackScreen extends Screen {
         if (waiting || action.isEmpty() || (layout.dialogue() == null && !freeText
                 ? !value.matches("[A-Za-z0-9_. -]{0,64}")
                 : value.length() > 128 || value.codePoints().anyMatch(Character::isISOControl)
-                    || value.codePoints().filter(cp -> !Character.isWhitespace(cp)).count() > 50)) return;
+                    || layout.dialogue() != null
+                        && value.codePoints().filter(cp -> !Character.isWhitespace(cp)).count() > 50)) return;
         waiting = true;
         PackScreens.click(token, value.isEmpty() ? action : typedAction, value);
         if (input != null) input.setValue("");
@@ -564,10 +569,79 @@ final class StandalonePackScreen extends Screen {
         if (!layout.bottomAligned()) super.extractBackground(graphics, mx, my, tick);
     }
 
+    record PlotPoint(int x, int y) {}
+
+    static List<PlotPoint> projectPlot(JsonElement value, StandaloneLayout.Plot plot) {
+        if (!(value instanceof JsonArray points) || points.isEmpty() || points.size() > 512) return List.of();
+        var source = new ArrayList<PlotPoint>(points.size());
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+        for (var element : points) {
+            if (!(element instanceof JsonArray pair) || pair.size() != 2) return List.of();
+            Integer x = plotCoordinate(pair.get(0)), y = plotCoordinate(pair.get(1));
+            if (x == null || y == null) return List.of();
+            source.add(new PlotPoint(x, y));
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y);
+            maxY = Math.max(maxY, y);
+        }
+        double scale = Math.min((plot.width() - 12.0) / Math.max(1, maxX - minX),
+                (plot.height() - 12.0) / Math.max(1, maxY - minY));
+        double centerX = (minX + maxX) * 0.5, centerY = (minY + maxY) * 0.5;
+        var projected = new ArrayList<PlotPoint>(source.size());
+        for (var point : source) {
+            projected.add(new PlotPoint(plot.width() / 2 + (int) Math.round((point.x() - centerX) * scale),
+                    plot.height() / 2 + (int) Math.round((point.y() - centerY) * scale)));
+        }
+        return projected;
+    }
+
+    private static Integer plotCoordinate(JsonElement value) {
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return null;
+        try {
+            double coordinate = value.getAsDouble();
+            if (!Double.isFinite(coordinate) || Math.abs(coordinate) >= 30_000_000
+                    || coordinate != Math.rint(coordinate)) return null;
+            return (int) coordinate;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private void extractPlot(GuiGraphicsExtractor graphics, StandaloneLayout.Plot plot) {
+        int x = left + plot.x(), y = top + plot.y();
+        graphics.fill(x, y, x + plot.width(), y + plot.height(), 0xff263331);
+        for (int grid = 16; grid < plot.width(); grid += 16) {
+            graphics.fill(x + grid, y, x + grid + 1, y + plot.height(), 0xff374744);
+        }
+        for (int grid = 16; grid < plot.height(); grid += 16) {
+            graphics.fill(x, y + grid, x + plot.width(), y + grid + 1, 0xff374744);
+        }
+        var pose = graphics.pose();
+        for (int i = 1; i < plotPoints.size(); i++) {
+            var a = plotPoints.get(i - 1);
+            var b = plotPoints.get(i);
+            int dx = b.x() - a.x(), dy = b.y() - a.y();
+            if (dx == 0 && dy == 0) continue;
+            pose.pushMatrix();
+            pose.translate(x + a.x(), y + a.y());
+            pose.rotate((float) Math.atan2(dy, dx));
+            graphics.fill(0, -1, (int) Math.ceil(Math.hypot(dx, dy)), 1, 0xffffcc79);
+            pose.popMatrix();
+        }
+        for (int i = 0; i < plotPoints.size(); i++) {
+            var point = plotPoints.get(i);
+            int size = i == 0 || i + 1 == plotPoints.size() ? 3 : 2;
+            int color = i == 0 ? 0xff99ecc2 : i + 1 == plotPoints.size() ? 0xffffaa7a : 0xffffdc9c;
+            graphics.fill(x + point.x() - size, y + point.y() - size,
+                    x + point.x() + size, y + point.y() + size, color);
+        }
+    }
+
     @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mx, int my, float tick) {
         dialogueFrame();
-        if ("true".equals(string(state, "keyboard_rows"))) {
-            // List editors need a clean panel, rather than an inventory-slot texture.
+        if (layout.texture() == null || "true".equals(string(state, "keyboard_rows"))) {
             graphics.fill(left, top, left + layout.width(), top + layout.height(), 0xff514331);
             graphics.fill(left + 1, top + 1, left + layout.width() - 1, top + layout.height() - 1, 0xffead9bd);
             var field = layout.input();
@@ -584,6 +658,7 @@ final class StandalonePackScreen extends Screen {
                     left, top + layout.backgroundY(), layout.backgroundU(), layout.backgroundV(), layout.cropWidth(), layout.backgroundHeight(),
                     layout.textureWidth(), layout.textureHeight(), 0xffffffff);
         }
+        if (layout.plot() != null) extractPlot(graphics, layout.plot());
         var entry = selectedEntry();
         int color = layout.color();
         for (var layer : layout.layers()) {
@@ -786,12 +861,15 @@ final class StandalonePackScreen extends Screen {
             if (x > p.navX() + 10) page = Math.min(totalPages(pageLines()) - 1, page + 1);
             return true;
         }
-        for (var list : layout.lists()) if ((list.select() || list.actionField() != null) && visible(list.tab()) && hit(x, y, list.x(), list.y(), list.width(), list.count() * list.spacing())) {
+        for (var list : layout.lists()) if ((list.select() || list.actionField() != null || list.copyField() != null) && visible(list.tab()) && hit(x, y, list.x(), list.y(), list.width(), list.count() * list.spacing())) {
             var rows = rows(list.source());
             int index = offset(list) + (int)(y - list.y()) / list.spacing();
             if (index < rows.size()) {
                 var row = rows.get(index);
-                if (list.actionField() != null) {
+                if (list.copyField() != null) {
+                    String value = string(row, list.copyField());
+                    if (!value.isEmpty() && value.length() <= 128) minecraft.keyboardHandler.setClipboard(value);
+                } else if (list.actionField() != null) {
                     sendRow(list, row);
                 } else { selected = string(row, "id"); page = 0; }
                 return true;

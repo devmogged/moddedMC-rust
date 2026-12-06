@@ -17,7 +17,7 @@ pub(crate) struct Variant {
     pub entity: &'static str,
 }
 
-pub(crate) const VARIANTS: [Variant; 9] = [
+pub(crate) const VARIANTS: [Variant; 11] = [
     Variant {
         id: "lootr:chest",
         vanilla: "minecraft:chest",
@@ -81,6 +81,20 @@ pub(crate) const VARIANTS: [Variant; 9] = [
         title: "Loot Decorated Pot",
         entity: "lootr:decorated_pot",
     },
+    Variant {
+        id: "lootr:suspicious_sand",
+        vanilla: "minecraft:suspicious_sand",
+        physical: "minecraft:suspicious_sand",
+        title: "Loot Suspicious Sand",
+        entity: "lootr:brushable_block",
+    },
+    Variant {
+        id: "lootr:suspicious_gravel",
+        vanilla: "minecraft:suspicious_gravel",
+        physical: "minecraft:suspicious_gravel",
+        title: "Loot Suspicious Gravel",
+        entity: "lootr:brushable_block",
+    },
 ];
 const FACES: [&str; 6] = ["north", "east", "south", "west", "up", "down"];
 const SHAPE: [ShapeBox; 1] = [ShapeBox {
@@ -114,8 +128,16 @@ impl Variant {
         self.id == "lootr:decorated_pot"
     }
 
+    pub fn brushable(self) -> bool {
+        self.entity == "lootr:brushable_block"
+    }
+
+    pub fn single_slot(self) -> bool {
+        self.pot() || self.brushable()
+    }
+
     fn flags(self) -> &'static [bool] {
-        if self.shulker() {
+        if self.shulker() || self.brushable() {
             &[false]
         } else {
             &[false, true]
@@ -123,7 +145,9 @@ impl Variant {
     }
 
     fn properties(self, face: &str, flag: bool) -> String {
-        if self.pot() {
+        if self.brushable() {
+            "dusted=0".into()
+        } else if self.pot() {
             format!("cracked=false,facing={face},waterlogged={flag}")
         } else if self.shulker() {
             format!("facing={face}")
@@ -135,7 +159,9 @@ impl Variant {
     }
 
     fn faces(self) -> &'static [&'static str] {
-        if self.shulker() {
+        if self.brushable() {
+            &["up"]
+        } else if self.shulker() {
             &["up", "down", "north", "east", "south", "west"]
         } else if self.barrel() {
             &FACES
@@ -169,6 +195,9 @@ impl Variant {
             "lootr:trapped_chest" => Some("minecraft:trapped_chest"),
             "lootr:shulker_box" => Some("minecraft:shulker_box"),
             "lootr:decorated_pot" => Some("minecraft:decorated_pot"),
+            "lootr:suspicious_sand" | "lootr:suspicious_gravel" => {
+                Some("minecraft:brushable_block")
+            }
             _ => Some("minecraft:chest"),
         }
     }
@@ -218,7 +247,11 @@ pub(crate) fn register(
             .iter()
             .map(|p| format!("{}[{p}]", variant.physical))
             .collect();
-        let model = if variant.pot() {
+        let model = if variant.id == "lootr:suspicious_sand" {
+            "minecraft:block/suspicious_sand_0"
+        } else if variant.id == "lootr:suspicious_gravel" {
+            "minecraft:block/suspicious_gravel_0"
+        } else if variant.pot() {
             "lootr:block/decorated_pot"
         } else if variant.shulker() {
             "lootr:block/shulker_box"
@@ -255,7 +288,7 @@ pub(crate) fn register(
                     x,
                     y,
                     orientation: [0., 0., 0., 1.],
-                    shape: if variant.barrel() || variant.shulker() || variant.pot() {
+                    shape: if variant.barrel() || variant.shulker() || variant.single_slot() {
                         &[]
                     } else {
                         &SHAPE
@@ -274,7 +307,13 @@ pub(crate) fn register(
             },
             Some(placed),
         )?;
-        let hardness = if variant.pot() { 1.5 } else { 2.5 };
+        let hardness = if variant.brushable() {
+            0.25
+        } else if variant.pot() {
+            1.5
+        } else {
+            2.5
+        };
         content.set_block_material(
             registry,
             variant.id,
@@ -298,7 +337,7 @@ pub(crate) fn register(
             variant.physical.contains("copper_chest"),
             variant.physical,
         )?;
-        if variant.pot() {
+        if variant.single_slot() {
             content.allow_sneak_use(registry, variant.id)?;
         }
         // Java's default powerComparators=true yields strength one irrespective
@@ -307,7 +346,7 @@ pub(crate) fn register(
             content.set_comparator_output(
                 registry,
                 &format!("{}[{properties}]", variant.id),
-                u8::from(power_comparators),
+                u8::from(power_comparators && !variant.brushable()),
             )?;
         }
     }
@@ -358,10 +397,13 @@ fn register_trophy(
         },
     )?;
     physics.set(registry, TROPHY, 15.0, 15.0, false, "minecraft:iron_block")?;
+    let light =
+        moddedmc_api::block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for property in &properties {
+        let selector = format!("{TROPHY}[{property}]");
         physics.set_state_predicates(
             registry,
-            &format!("{TROPHY}[{property}]"),
+            &selector,
             moddedmc_api::block_physics::StatePredicates {
                 opacity: Some(0),
                 solid: Some(false),
@@ -371,10 +413,8 @@ fn register_trophy(
                 ..Default::default()
             },
         )?;
+        light.set_emission(registry, &selector, 15)?;
     }
-    moddedmc_api::block_light::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .set_emission(registry, TROPHY, 15)?;
     let defaults = fastnbt::to_bytes(&std::collections::HashMap::from([
         ("id", fastnbt::Value::String("minecraft:paper".into())),
         (
@@ -449,13 +489,13 @@ const PROVIDERS: [(&str, Option<&str>); 11] = [
         "lootr:convert/exposed_copper_chests",
         Some("lootr:exposed_copper_chest"),
     ),
-    ("lootr:convert/gravels", None),
+    ("lootr:convert/gravels", Some("lootr:suspicious_gravel")),
     (
         "lootr:convert/oxidized_copper_chests",
         Some("lootr:oxidized_copper_chest"),
     ),
     ("lootr:convert/pots", Some("lootr:decorated_pot")),
-    ("lootr:convert/sands", None),
+    ("lootr:convert/sands", Some("lootr:suspicious_sand")),
     ("lootr:convert/shulkers", Some("lootr:shulker_box")),
     (
         "lootr:convert/weathered_copper_chests",
@@ -487,6 +527,8 @@ pub(crate) fn converted(content: Content, tags: Tags, source: u32) -> Option<u32
     if variant.barrel() != entry.variant.barrel()
         || variant.shulker() != entry.variant.shulker()
         || variant.pot() != entry.variant.pot()
+        || variant.brushable() != entry.variant.brushable()
+        || (variant.brushable() && variant.id != entry.variant.id)
     {
         return None;
     }
@@ -504,7 +546,7 @@ pub(crate) fn decay_replacement(
     pos: moddedmc_api::Pos,
 ) -> Option<(u32, Option<Vec<u8>>)> {
     let entry = mapping(content)?.iter().find(|m| m.custom == source)?;
-    if entry.variant.pot() {
+    if entry.variant.single_slot() {
         return None;
     }
     let destination = content.state(&entry.variant.decay_selector(entry.face, entry.flag)?)?;
@@ -518,6 +560,9 @@ fn placed(args: Placement<'_>) -> Option<u32> {
         return content.state(&format!("{TROPHY}[facing={}]", FACES[facing]));
     }
     let variant = kind(content, args.state)?;
+    if variant.brushable() {
+        return content.state(&format!("{}[dusted=0]", variant.id));
+    }
     let face = if variant.shulker() {
         *["down", "up", "north", "south", "west", "east"].get(usize::from(args.face))?
     } else if variant.barrel() {
@@ -644,7 +689,7 @@ mod tests {
                 tag,
                 "lootr:convert/chests" | "lootr:convert/gravels"
             )),
-            None
+            Some("lootr:suspicious_gravel")
         );
     }
 
@@ -674,7 +719,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(total, 74);
+        assert_eq!(total, 76);
         assert!(VARIANTS[0].decay_selector("up", false).is_none());
         assert!(VARIANTS[2].decay_selector("invalid", true).is_none());
     }
@@ -696,6 +741,8 @@ mod tests {
             Some("minecraft:chest"),
             Some("minecraft:shulker_box"),
             Some("minecraft:decorated_pot"),
+            Some("minecraft:brushable_block"),
+            Some("minecraft:brushable_block"),
         ]) {
             let data = variant.decay_entity(pos).unwrap();
             if let Some(expected) = expected {

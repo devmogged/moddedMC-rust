@@ -1,0 +1,64 @@
+mods target/mods/polymorph.mmc
+datapack tests/scenarios/polymorph-fixtures/conflicts conflicts
+start
+expect moddedmc: loaded polymorph
+cmd datapack enable "file/conflicts" last
+await 5 Loaded datapack 'conflicts'
+stop
+start
+botstart alice
+await 25 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 101 1023.5
+wait 2
+cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1030 minecraft:air
+cmd setblock 1025 100 1025 minecraft:smithing_table
+cmd item replace entity alice hotbar.0 with minecraft:paper
+cmd item replace entity alice hotbar.1 with minecraft:iron_sword
+cmd item replace entity alice hotbar.2 with minecraft:stick
+wait 1
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 31 left
+bot inventory-click 0 left
+bot inventory-click 32 left
+bot inventory-click 1 left
+bot inventory-click 33 left
+bot inventory-click 2 left
+bot cmd polymorph recipes
+wait 1
+bot click-label minecraft:golden_sword (polymorph_test:smithing_2)
+wait 1
+bot expect slot 3 minecraft:golden_sword 1
+bot inventory-close
+bot quit
+stop
+start
+botstart alice
+await 25 \[bot\] joined as alice
+cmd clear alice
+cmd item replace entity alice hotbar.0 with minecraft:paper
+cmd item replace entity alice hotbar.1 with minecraft:iron_sword
+cmd item replace entity alice hotbar.2 with minecraft:stick
+wait 1
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 31 left
+bot inventory-click 0 left
+bot inventory-click 32 left
+bot inventory-click 1 left
+bot inventory-click 33 left
+bot inventory-click 2 left
+wait 1
+bot expect slot 3 minecraft:golden_sword 1
+bot inventory-click 3 shift-left
+wait 1
+bot expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:air 0
+bot expect slot 2 minecraft:air 0
+await-cmd 5 Found 1 matching item && clear alice minecraft:golden_sword 0
+await-cmd 5 No items were found && clear alice minecraft:diamond_sword 0
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

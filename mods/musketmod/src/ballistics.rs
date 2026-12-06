@@ -3,8 +3,6 @@
 //! The live projectile callback uses these rules with host-provided swept hits.
 //! Never apply `hit_damage` without checking target permissions.
 
-use std::f64::consts::TAU;
-
 pub const GRAVITY: f64 = 0.05;
 pub const AIR_FRICTION: f64 = 0.99;
 pub const WATER_FRICTION: f64 = 0.6;
@@ -130,26 +128,38 @@ pub(crate) fn muzzle_puffs(origin: Vec3, direction: Vec3, seed: &mut u64) -> [(V
 
 /// A seeded normal angular error with the source's four-sigma cap. This is a
 /// unit direction and never changes the projectile's muzzle speed.
-pub fn spread(aim: Vec3, stddev_degrees: f64, seed: &mut u64) -> Option<Vec3> {
+pub(crate) fn uniform_spread(
+    aim: Vec3,
+    max_degrees: f32,
+    uniform: f32,
+    azimuth: f32,
+) -> Option<Vec3> {
+    apply_spread(aim, max_degrees.to_radians() * uniform, azimuth)
+}
+
+pub(crate) fn gaussian_spread(
+    aim: Vec3,
+    stddev_degrees: f64,
+    gaussian: f64,
+    azimuth: f32,
+) -> Option<Vec3> {
+    let error = (stddev_degrees as f32).to_radians() * (gaussian as f32).abs().min(4.0);
+    apply_spread(aim, error, azimuth)
+}
+
+fn apply_spread(aim: Vec3, error: f32, azimuth: f32) -> Option<Vec3> {
     let aim = aim.normalized()?;
-    if !stddev_degrees.is_finite() || !(0.0..=180.0).contains(&stddev_degrees) {
-        return None;
-    }
-    if stddev_degrees == 0.0 {
-        return Some(aim);
-    }
-    let gauss = (-2.0 * random_unit(seed).max(f64::MIN_POSITIVE).ln()).sqrt()
-        * (TAU * random_unit(seed)).cos();
-    angular_error(aim, gauss.abs().min(4.0) * stddev_degrees, seed)
+    let angle = f64::from(std::f32::consts::TAU * azimuth);
+    // The source uses +Z as its second basis vector for both vertical directions.
+    let angle = if aim.0[0].abs() < 1e-5 && aim.0[2].abs() < 1e-5 && aim.0[1] > 0.0 {
+        std::f64::consts::PI - angle
+    } else {
+        angle
+    };
+    rotate_spread(aim, f64::from(error), angle)
 }
 
-pub(crate) fn uniform_spread(aim: Vec3, max_degrees: f64, seed: &mut u64) -> Option<Vec3> {
-    angular_error(aim.normalized()?, max_degrees * random_unit(seed), seed)
-}
-
-fn angular_error(aim: Vec3, degrees: f64, seed: &mut u64) -> Option<Vec3> {
-    let error = degrees.to_radians();
-    let azimuth = TAU * random_unit(seed);
+fn rotate_spread(aim: Vec3, error: f64, azimuth: f64) -> Option<Vec3> {
     let xz = Vec3([-aim.0[2], 0.0, aim.0[0]]);
     let normal = if let Some(n) = xz.normalized() {
         n
@@ -383,6 +393,24 @@ mod tests {
     }
 
     #[test]
+    fn dispenser_spread_uses_the_supplied_azimuth_and_caps_the_gaussian() {
+        let up = Vec3([0.0, 1.0, 0.0]);
+        let down = Vec3([0.0, -1.0, 0.0]);
+        let south = Vec3([0.0, 0.0, 1.0]);
+        let expected = 10_f64.to_radians();
+        let upward = gaussian_spread(up, 2.5, -10.0, 0.0).unwrap();
+        let downward = gaussian_spread(down, 2.5, 4.0, 0.0).unwrap();
+        assert!((upward.0[1] - expected.cos()).abs() < 1.0e-7);
+        assert!((downward.0[1] + expected.cos()).abs() < 1.0e-7);
+        assert!((upward.0[2] - expected.sin()).abs() < 1.0e-7);
+        assert!((downward.0[2] - expected.sin()).abs() < 1.0e-7);
+        let sideways = gaussian_spread(south, 2.5, 4.0, 0.25).unwrap();
+        assert!((sideways.0[0] + expected.sin()).abs() < 1.0e-7);
+        assert!((sideways.0[2] - expected.cos()).abs() < 1.0e-7);
+        assert_eq!(gaussian_spread(south, 0.0, 3.0, 0.41), Some(south));
+    }
+
+    #[test]
     fn source_profiles_preserve_ballistic_strength_and_spread() {
         let musket = profile("musketmod:musket").unwrap();
         let scoped = profile("musket_with_scope").unwrap();
@@ -396,16 +424,12 @@ mod tests {
     }
 
     #[test]
-    fn seeded_spread_is_stable_including_vertical_aim() {
-        let mut a = 42u64;
-        let mut b = 42u64;
+    fn native_spread_preserves_unit_direction_and_rejects_zero_aim() {
         for aim in [Vec3([0.0, 1.0, 0.0]), Vec3([0.0, 0.0, -1.0])] {
-            let first = spread(aim, 2.5, &mut a).unwrap();
-            let second = spread(aim, 2.5, &mut b).unwrap();
-            assert_eq!(first, second);
-            assert!((first.length() - 1.0).abs() < 1e-10);
+            let spread = gaussian_spread(aim, 2.5, 1.5, 0.25).unwrap();
+            assert!((spread.length() - 1.0).abs() < 1e-10);
         }
-        assert!(spread(Vec3([0.0; 3]), 1.0, &mut a).is_none());
+        assert!(gaussian_spread(Vec3([0.0; 3]), 1.0, 1.0, 0.0).is_none());
     }
 
     #[test]

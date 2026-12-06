@@ -40,7 +40,11 @@ cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cinder
 await 30 Added tag
 cmd tp @e[tag=sense_dragon,limit=1] 1025.5 100 1025.5
 await 30 Teleported Ravager
+wait 3
+bot expect entity minecraft:ravager near 1025.5 100 1025.5 within 1 count 1
+await 15 \[bot\] expect entity ok minecraft:ravager
 cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+await 15 Replaced a slot on tester
 wait 0.5
 bot use-entity ravager 1025.5 100 1025.5 off
 await 30 Dragon tamed
@@ -55,31 +59,36 @@ await 10 Cindervane is sitting
 bot use-entity ravager 1025.5 100 1025.5 main
 await 10 Cindervane is wandering
 bot input none
-cmd summon minecraft:iron_golem 1025.5 100 1030.5 {NoAI:1b,Tags:["sense_target"]}
-wait 1
+cmd summon minecraft:husk 1025.5 100 1030.5 {NoAI:1b,Tags:["sense_target"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
+await 10 Summoned new Husk
+wait 3
+bot expect entity minecraft:husk near 1025.5 100 1030.5 within 0.5 count 1
+await 10 \[bot\] expect entity ok minecraft:husk
+cmd tp @e[tag=sense_dragon,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Ravager
 cmd cindervane find 1025 100 1025
 await 10 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=none
-bot attack iron_golem 1025.5 100 1030.5
-await-cmd 10 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=iron_golem && cindervane find 1025 100 1025
+bot attack husk 1025.5 100 1030.5
+await-cmd 10 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=husk && cindervane find 1025 100 1025
 cmd fill 1014 100 1029 1036 108 1029 minecraft:stone
 await 30 Successfully filled
 cmd tp @e[tag=sense_dragon,limit=1] 1025.5 100 1025.5
 await-cmd 10 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=none && cindervane find 1025 100 1025
 cmd fill 1014 100 1029 1036 108 1029 minecraft:air
 await 30 Successfully filled
-await-cmd 10 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=iron_golem && cindervane find 1025 100 1025
+await-cmd 10 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=husk && cindervane find 1025 100 1025
 # Invisibility is a native vision exclusion, even after recognition.
 cmd effect give @e[tag=sense_target,limit=1] minecraft:invisibility 30 0 true
-await 30 Applied effect Invisibility to Iron Golem
+await 30 Applied effect Invisibility to Husk
 await-cmd 10 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=none && cindervane find 1025 100 1025
 cmd effect clear @e[tag=sense_target,limit=1] minecraft:invisibility
-await-cmd 20 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=iron_golem && cindervane find 1025 100 1025
+await-cmd 20 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=husk && cindervane find 1025 100 1025
 # A real vanilla explosion outside damage range must still wake a sleeping
 # dragon. Keep the blast 12 blocks away so health remains unchanged.
 cmd kill @e[tag=sense_dragon,limit=1]
 await 10 Killed Ravager
 cmd kill @e[tag=sense_target,limit=1]
-await 10 Killed Iron Golem
+await 10 Killed Husk
 # Use a separate clean arena so Cindervane's lingering fire cannot hurt the sleeper.
 cmd tp tester 1025.5 100 1063.5
 cmd forceload add 1013 1049 1037 1073

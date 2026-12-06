@@ -36,7 +36,7 @@ fn refresh(sources: &mut (u64, u64, Vec<Json>)) -> Option<()> {
                 id.hash(&mut fingerprint);
                 bytes.hash(&mut fingerprint);
                 let parsed = bytes
-                    .and_then(|bytes| serde_json::from_slice::<Json>(&bytes).ok())
+                    .and_then(|bytes| crate::dragon_loot::parse_datapack(&bytes))
                     .filter(|root| {
                         valid_source(root, crate::dragon_loot::known_item, known_enchantment)
                     });

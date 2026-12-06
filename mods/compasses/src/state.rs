@@ -9,6 +9,7 @@ pub const EXPLORER: &str = "explorerscompass:explorerscompass";
 pub const MAX_NEXT: usize = 10_000;
 const LEGACY_DATA_LIMIT: usize = 1024;
 const LONG_HISTORY: u8 = 0x40;
+const FAILURE_STATS: u8 = 0x20;
 /// MCc3 stores wear after the four-byte header, nonce and status.
 pub const WEAR_OFFSET: u16 = 4 + 16 + 1;
 
@@ -18,6 +19,37 @@ pub enum Status {
     Searching,
     Found,
     Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FailureStats {
+    pub samples: u32,
+    pub radius: Option<i32>,
+}
+
+impl FailureStats {
+    pub fn new(item: &str, samples: u32, radius: Option<i32>) -> Self {
+        let (step, radius) = if item == NATURE {
+            (500, Some(radius.unwrap_or(0)))
+        } else {
+            (250, radius)
+        };
+        Self {
+            samples,
+            radius: radius.map(|radius| radius / step * step),
+        }
+    }
+
+    pub fn details(self, item: &str) -> String {
+        let radius = self
+            .radius
+            .map_or_else(String::new, |radius| format!("Radius: {radius} blocks"));
+        if item == NATURE {
+            format!("{radius}\nSamples: {}", self.samples)
+        } else {
+            radius
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +65,7 @@ pub struct State {
     /// Successful non-creative searches since the last fresh-item repair.
     /// Separate from search history: reset/failure must never repair a compass.
     pub wear: u16,
+    pub failure_stats: Option<FailureStats>,
 }
 
 pub fn nonce() -> u128 {
@@ -54,6 +87,7 @@ impl State {
             status: Status::Idle,
             previous: Vec::new(),
             wear: 0,
+            failure_stats: None,
         }
     }
 
@@ -90,6 +124,7 @@ impl State {
         self.status = Status::Failed;
         self.is_group = false;
         self.previous.clear();
+        self.failure_stats = None;
     }
 
     /// The sole source of truth for the vanilla client's needle.
@@ -122,6 +157,9 @@ impl State {
             || self.previous.len() > MAX_NEXT + 1
             || (item == NATURE && self.is_group)
             || self.wear > 10_000
+            || self.failure_stats.is_some_and(|stats| {
+                self.status != Status::Failed || stats.radius.is_some_and(|radius| radius < 0)
+            })
         {
             return false;
         }
@@ -191,7 +229,12 @@ impl State {
         };
         let group = if self.is_group { 0x80 } else { 0 };
         let length_flag = if long_history { LONG_HISTORY } else { 0 };
-        out.push(status | group | length_flag);
+        let stats_flag = if self.failure_stats.is_some() {
+            FAILURE_STATS
+        } else {
+            0
+        };
+        out.push(status | group | length_flag | stats_flag);
         if worn {
             debug_assert_eq!(out.len(), usize::from(WEAR_OFFSET));
             out.extend_from_slice(&self.wear.to_le_bytes());
@@ -216,6 +259,10 @@ impl State {
                 out.extend_from_slice(&i8::try_from(p.y).ok()?.to_le_bytes());
             }
             out.extend_from_slice(&p.z.to_le_bytes());
+        }
+        if let Some(stats) = self.failure_stats {
+            out.extend_from_slice(&stats.samples.to_le_bytes());
+            out.extend_from_slice(&stats.radius.unwrap_or(-1).to_le_bytes());
         }
         (out.len() <= moddedmc_api::interaction::MAX_STACK_DATA).then_some(out)
     }
@@ -251,7 +298,7 @@ impl State {
         if long_history && !worn {
             return None;
         }
-        let status = match status_byte & 0x3f {
+        let status = match status_byte & 0x1f {
             0 => Status::Idle,
             1 => Status::Searching,
             2 => Status::Found,
@@ -294,6 +341,17 @@ impl State {
             let z = i32_field(&mut data)?;
             previous.push(Pos { x, y, z });
         }
+        let failure_stats = if status_byte & FAILURE_STATS != 0 {
+            let samples = u32::from_le_bytes(take(&mut data, 4)?.try_into().ok()?);
+            let radius = match i32_field(&mut data)? {
+                -1 => None,
+                radius if radius >= 0 => Some(radius),
+                _ => return None,
+            };
+            Some(FailureStats { samples, radius })
+        } else {
+            None
+        };
         if !data.is_empty() {
             return None;
         }
@@ -305,6 +363,7 @@ impl State {
             status,
             previous,
             wear,
+            failure_stats,
         };
         state.valid(item).then_some(state)
     }
@@ -313,6 +372,36 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exhausted_search_round_trips_without_a_tracker_or_losing_wear() {
+        for (item, radius, expected) in [
+            (NATURE, Some(749), Some(500)),
+            (EXPLORER, Some(749), Some(500)),
+            (EXPLORER, None, None),
+        ] {
+            let mut state = State::blank();
+            state.target = "minecraft:plains".into();
+            state.dimension = "minecraft:overworld".into();
+            state.wear = 3;
+            state.fail();
+            let legacy = state.encode(item).unwrap();
+            assert_eq!(State::decode(item, &legacy).unwrap().failure_stats, None);
+            state.failure_stats = Some(FailureStats::new(item, 12, radius));
+            assert_eq!(state.failure_stats.unwrap().radius, expected);
+            let bytes = state.encode(item).unwrap();
+            assert_eq!(&bytes[..4], b"MCc3");
+            assert_eq!(bytes[usize::from(WEAR_OFFSET)], 3);
+            assert!(State::decode(item, &bytes[..bytes.len() - 1]).is_none());
+            let mut restored = State::decode(item, &bytes).unwrap();
+            assert_eq!(restored, state);
+            assert_eq!(restored.tracker(), None);
+            restored.interrupt();
+            assert_eq!(restored.failure_stats, None);
+            restored.reset_search();
+            assert_eq!(restored.wear, 3);
+        }
+    }
+
     #[test]
     fn maximum_history_preserves_all_coordinates_and_gauge_bytes() {
         for item in [NATURE, EXPLORER] {

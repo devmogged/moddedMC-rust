@@ -3,6 +3,10 @@
   "values": [
     "alexscaves:radrock_uranium_ore",
     "alexscaves:block_of_uranium",
-    "alexscaves:guanostone_redstone_ore"
+    "alexscaves:guanostone_redstone_ore",
+    "alexscaves:uranium_rod",
+    "alexscaves:nuclear_bomb",
+    "alexscaves:drain",
+    "alexscaves:depth_glass"
   ]
 }

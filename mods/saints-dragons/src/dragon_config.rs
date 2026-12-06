@@ -17,11 +17,59 @@ const SPECIES: &[&str] = &[
     "atroxiia",
     "draconian_swarm",
 ];
-static PROFILES: Mutex<Option<(u64, BTreeMap<String, Value>)>> = Mutex::new(None);
+pub(super) type Profiles = BTreeMap<&'static str, Value>;
 
-/// Server-local overrides may change without a datapack generation change.
-pub(crate) fn invalidate() {
-    *PROFILES.lock().unwrap_or_else(PoisonError::into_inner) = None;
+struct ProfileCache {
+    overrides: Profiles,
+    resolved: Option<(u64, Profiles)>,
+}
+
+static PROFILES: Mutex<ProfileCache> = Mutex::new(ProfileCache {
+    overrides: BTreeMap::new(),
+    resolved: None,
+});
+
+pub(super) fn replace_overrides(overrides: Profiles) {
+    *PROFILES.lock().unwrap_or_else(PoisonError::into_inner) = ProfileCache {
+        overrides,
+        resolved: None,
+    };
+}
+
+pub(super) fn read_overrides(
+    mut read: impl FnMut(&str) -> Result<Option<Value>, ()>,
+) -> Result<Profiles, ()> {
+    let mut overrides = BTreeMap::new();
+    for &species in SPECIES {
+        if let Some(value) = read(species)? {
+            overrides.insert(species, value);
+        }
+    }
+    Ok(overrides)
+}
+
+pub(super) fn read_override(species: &str) -> Result<Option<Value>, ()> {
+    let path = moddedmc_api::data_dir()
+        .join("server")
+        .join("dragon_attributes")
+        .join(format!("{species}.json"));
+    match std::fs::read(&path) {
+        Ok(bytes) => parse(&bytes)
+            .and_then(migrate_local_booleans)
+            .filter(|profile| profile.get("extra").is_none_or(Value::is_object))
+            .map(Some)
+            .ok_or_else(|| {
+                moddedmc_api::warn(&format!("Saint's Dragons: invalid {}", path.display()));
+            }),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => {
+            moddedmc_api::warn(&format!(
+                "Saint's Dragons: cannot read {}: {err}",
+                path.display()
+            ));
+            Err(())
+        }
+    }
 }
 
 fn merge(base: &mut Value, overlay: Value) {
@@ -43,6 +91,55 @@ fn parse(bytes: &[u8]) -> Option<Value> {
         .filter(Value::is_object)
 }
 
+// Fabric migrates old server-local options into "extra" before loading the file.
+// Apply the same migration in memory so an old option can override a datapack default.
+fn migrate_local_booleans(mut profile: Value) -> Option<Value> {
+    let fields = profile.as_object_mut()?;
+    if let Some(legacy) = fields.remove("extra_booleans") {
+        let extra = fields
+            .entry("extra".to_owned())
+            .or_insert_with(|| serde_json::json!({}))
+            .as_object_mut()?;
+        for (key, value) in legacy.as_object()? {
+            extra.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+    }
+    Some(profile)
+}
+
+// DragonAttributeConfig.merge keeps numeric and boolean extras in independent maps.
+fn merge_profile(base: &mut Value, mut overlay: Value) -> Option<()> {
+    let overlay_fields = overlay.as_object_mut()?;
+    let mut booleans = base
+        .get("extra_booleans")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(extra) = overlay_fields.get_mut("extra") {
+        let extra = extra.as_object_mut()?;
+        extra.retain(|key, value| {
+            if value.is_boolean() {
+                booleans.insert(key.clone(), value.clone());
+            }
+            value.is_number()
+        });
+    }
+    if let Some(legacy) = overlay_fields.remove("extra_booleans") {
+        for (key, value) in legacy.as_object()? {
+            let enabled = match value {
+                Value::Bool(enabled) => *enabled,
+                Value::String(enabled) => enabled.eq_ignore_ascii_case("true"),
+                Value::Number(_) => false,
+                _ => return None,
+            };
+            booleans.entry(key.clone()).or_insert(Value::Bool(enabled));
+        }
+    }
+    merge(base, overlay);
+    base["extra_booleans"] = Value::Object(booleans);
+    Some(())
+}
+
 fn with_profile<T>(species: &str, f: impl FnOnce(Option<&Value>) -> T) -> T {
     let name = species.strip_prefix("saintsdragons:").unwrap_or(species);
     let Some(resources) = crate::RESOURCES.get() else {
@@ -50,36 +147,33 @@ fn with_profile<T>(species: &str, f: impl FnOnce(Option<&Value>) -> T) -> T {
     };
     let generation = resources.generation();
     let mut cache = PROFILES.lock().unwrap_or_else(PoisonError::into_inner);
-    if cache.as_ref().is_none_or(|(old, _)| *old != generation) {
-        let mut profiles = BTreeMap::new();
-        for species in SPECIES {
-            let mut root = resources
-                .read(&format!("saintsdragons:dragon_attributes/{species}.json"))
-                .and_then(|b| parse(&b))
-                .unwrap_or_else(|| serde_json::json!({}));
-            let path = moddedmc_api::data_dir()
-                .join("server")
-                .join("dragon_attributes")
-                .join(format!("{species}.json"));
-            match std::fs::read(&path) {
-                Ok(bytes) => {
-                    if let Some(local) = parse(&bytes) {
-                        merge(&mut root, local);
-                    } else {
-                        moddedmc_api::warn(&format!("Saint's Dragons: invalid {}", path.display()));
-                    }
+    if cache
+        .resolved
+        .as_ref()
+        .is_none_or(|(old, _)| *old != generation)
+    {
+        let profiles = SPECIES
+            .iter()
+            .map(|&species| {
+                let mut root = serde_json::json!({});
+                if let Some(datapack) = resources
+                    .read(&format!("saintsdragons:dragon_attributes/{species}.json"))
+                    .and_then(|bytes| parse(&bytes))
+                {
+                    let _ = merge_profile(&mut root, datapack);
                 }
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-                Err(err) => moddedmc_api::warn(&format!(
-                    "Saint's Dragons: cannot read {}: {err}",
-                    path.display()
-                )),
-            }
-            profiles.insert((*species).to_owned(), root);
-        }
-        *cache = Some((generation, profiles));
+                if let Some(local) = cache.overrides.get(species) {
+                    let _ = merge_profile(&mut root, local.clone());
+                }
+                (species, root)
+            })
+            .collect();
+        cache.resolved = Some((generation, profiles));
     }
-    f(cache.as_ref().and_then(|(_, profiles)| profiles.get(name)))
+    f(cache
+        .resolved
+        .as_ref()
+        .and_then(|(_, profiles)| profiles.get(name)))
 }
 
 fn finite(value: Option<&Value>) -> Option<f64> {
@@ -133,7 +227,7 @@ pub fn wild_flight_multiplier(species: &str, mob: moddedmc_api::entities::Entity
 
 pub fn extra_bool(species: &str, key: &str, fallback: bool) -> bool {
     with_profile(species, |root| {
-        root.and_then(|r| r.get("extra")?.get(key))
+        root.and_then(|r| r.get("extra_booleans")?.get(key))
             .and_then(Value::as_bool)
             .unwrap_or(fallback)
     })
@@ -437,12 +531,69 @@ mod tests {
     fn local_override_keeps_unrelated_datapack_ability_fields() {
         let mut base =
             serde_json::json!({"max_health":80,"abilities":{"bite":{"damage":12,"enabled":true}}});
-        merge(
-            &mut base,
-            serde_json::json!({"abilities":{"bite":{"damage":25}}}),
+        assert!(
+            merge_profile(
+                &mut base,
+                serde_json::json!({"abilities":{"bite":{"damage":25}}}),
+            )
+            .is_some()
         );
         assert_eq!(base["max_health"], 80);
         assert_eq!(base["abilities"]["bite"]["damage"], 25);
         assert_eq!(base["abilities"]["bite"]["enabled"], true);
+    }
+
+    #[test]
+    fn profile_merge_keeps_extra_types_and_legacy_precedence() {
+        let mut base = serde_json::json!({});
+        assert!(
+            merge_profile(
+                &mut base,
+                serde_json::json!({
+                    "extra": {"dive_loop_enabled": false, "chance": 0.5},
+                    "extra_booleans": {"dive_loop_enabled": true, "legacy_taming": "TRUE"}
+                }),
+            )
+            .is_some()
+        );
+        assert!(
+            merge_profile(
+                &mut base,
+                serde_json::json!({
+                    "extra": {"dive_loop_enabled": 3, "chance": true, "legacy_taming": false},
+                    "extra_booleans": {"dive_loop_enabled": true, "legacy_taming": true}
+                }),
+            )
+            .is_some()
+        );
+        assert_eq!(base["extra"]["chance"], 0.5);
+        assert_eq!(base["extra_booleans"]["chance"], true);
+        assert_eq!(base["extra"]["dive_loop_enabled"], 3);
+        assert_eq!(base["extra_booleans"]["dive_loop_enabled"], false);
+        assert_eq!(base["extra_booleans"]["legacy_taming"], false);
+        assert!(
+            merge_profile(
+                &mut base,
+                serde_json::json!({"extra": {"chance": 1}, "extra_booleans": {"bad": []}}),
+            )
+            .is_none()
+        );
+        assert_eq!(base["extra"]["chance"], 0.5);
+    }
+
+    #[test]
+    fn legacy_local_booleans_override_datapack_defaults() {
+        let mut base = serde_json::json!({"extra_booleans": {"dive_loop_enabled": true}});
+        let local = migrate_local_booleans(serde_json::json!({
+            "extra": {"legacy_taming": false},
+            "extra_booleans": {"dive_loop_enabled": false, "legacy_taming": true}
+        }));
+        assert!(
+            local
+                .and_then(|local| merge_profile(&mut base, local))
+                .is_some()
+        );
+        assert_eq!(base["extra_booleans"]["dive_loop_enabled"], false);
+        assert_eq!(base["extra_booleans"]["legacy_taming"], false);
     }
 }
