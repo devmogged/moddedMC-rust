@@ -4824,7 +4824,8 @@ fn player_item_transaction_layout() {
     assert_eq!(offset_of!(PlayerItemTransactionV1, compare_equipped), 16);
     assert_eq!(offset_of!(PlayerItemTransactionV1, compare_archive), 24);
     assert_eq!(offset_of!(PlayerItemTransactionV1, compare_item_use), 32);
-    assert_eq!(size_of::<PlayerItemTransactionV1>(), 40);
+    assert_eq!(offset_of!(PlayerItemTransactionV1, compare_block_drop), 40);
+    assert_eq!(size_of::<PlayerItemTransactionV1>(), 48);
 }
 
 #[repr(C)]
@@ -4919,6 +4920,14 @@ pub struct PlayerItemTransactionV1 {
     /// Live CAS of the original borrowed item-use hands and other inventory slots.
     pub compare_item_use:
         unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerSlotEdit, usize) -> bool,
+    /// Commit one slot, one custom block entity and one queued drop.
+    pub compare_block_drop: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        *const ContentEntityEdit,
+        Str,
+    ) -> bool,
 }
 
 pub const ATOMIC_GIVE: &str = "moddedmc:atomic_give";
