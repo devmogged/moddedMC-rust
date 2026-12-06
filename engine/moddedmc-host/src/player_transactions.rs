@@ -98,6 +98,20 @@ pub static ARCHIVE_TRANSFER_V4: abi::ArchiveItemTransferV4 = abi::ArchiveItemTra
     compare_with_delay: compare_archive_with_delay,
 };
 
+pub static ARCHIVE_TRANSFER_V5: abi::ArchiveItemTransferV5 = abi::ArchiveItemTransferV5 {
+    base: abi::ArchiveItemTransferV4 {
+        base: abi::ArchiveItemTransferV3 {
+            base: abi::ArchiveItemTransferV2 {
+                size: size_of::<abi::ArchiveItemTransferV5>(),
+                ..ARCHIVE_TRANSFER_V2
+            },
+            foreign_player_clear,
+        },
+        compare_with_delay: compare_archive_with_delay,
+    },
+    compare_placement: compare_archive_placement,
+};
+
 pub static EQUIPPED_ARCHIVE_TRANSACTIONS: abi::EquippedArchiveTransactionV1 =
     abi::EquippedArchiveTransactionV1 {
         size: size_of::<abi::EquippedArchiveTransactionV1>(),
@@ -280,6 +294,7 @@ pub fn debit_record(
 }
 
 struct ArchiveCell {
+    placement: bool,
     position: BlockPos,
     before: BlockCellSnapshot,
     state: BlockStateId,
@@ -304,6 +319,7 @@ fn parse_archive_cell(cell: &abi::ArchiveCellEdit) -> Option<ArchiveCell> {
         }
     };
     Some(ArchiveCell {
+        placement: false,
         position: crate::content::block_pos(cell.position),
         before: BlockCellSnapshot {
             state: BlockStateId::from_runtime_id(cell.state)?,
@@ -699,24 +715,37 @@ fn commit_archive_items(
         let gate = gate.as_ref()?;
         let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
         let dimension = menu_checkpoint::dimension_key(world)?;
-        let ((), change) = world.with_block_checkpoint(gate, cell.position, |checkpoint| {
-            let (mut storage, edit) = LiveCellStorage::prepare(
-                &server,
-                checkpoint,
-                dimension,
-                pos,
-                cell.before,
+        let settle = || {
+            world.with_block_checkpoint(gate, cell.position, |checkpoint| {
+                let (mut storage, edit) = LiveCellStorage::prepare(
+                    &server,
+                    checkpoint,
+                    dimension,
+                    pos,
+                    cell.before,
+                    cell.state,
+                    cell.entity,
+                    menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+                )?;
+                if let Some(edit) = edit {
+                    transfer.edits.push(edit);
+                }
+                complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+                publish();
+                Some(())
+            })
+        };
+        let ((), change) = if cell.placement {
+            pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placement(
+                world,
+                gate,
+                cell.position,
                 cell.state,
-                cell.entity,
-                menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
-            )?;
-            if let Some(edit) = edit {
-                transfer.edits.push(edit);
-            }
-            complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
-            publish();
-            Some(())
-        })?;
+                settle,
+            )
+        } else {
+            settle()
+        }?;
         change
     } else if let Some(source) = &source {
         let gate = gate.as_ref()?;
@@ -798,6 +827,56 @@ unsafe extern "C" fn compare_archive_cell(
         return false;
     };
     compare_archive_impl(raw, player, edit, Some(cell), false)
+}
+
+unsafe extern "C" fn compare_archive_placement(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: *const abi::ArchiveCellEdit,
+) -> bool {
+    // SAFETY: the cell descriptor is borrowed for the synchronous call.
+    let Some(mut cell) = (unsafe { cell.as_ref() }).and_then(parse_archive_cell) else {
+        return false;
+    };
+    if !archive_placement_cell(&cell) {
+        return false;
+    }
+    cell.placement = true;
+    compare_archive_impl(raw, player, edit, Some(cell), false)
+}
+
+fn archive_placement_cell(cell: &ArchiveCell) -> bool {
+    let before = cell.before.state.to_state();
+    cell.before.incarnation == 0
+        && !before.has_block_entity()
+        && before.replaceable()
+        && cell.state != cell.before.state
+        && !cell.state.to_state().replaceable()
+}
+
+#[test]
+fn archive_placement_requires_a_replaceable_cell_without_an_entity() {
+    use pumpkin_data::Block;
+    let mut cell = ArchiveCell {
+        placement: true,
+        position: crate::content::block_pos(abi::Pos { x: 0, y: 0, z: 0 }),
+        before: BlockCellSnapshot {
+            state: BlockStateId::AIR,
+            incarnation: 0,
+            entity: None,
+        },
+        state: Block::STONE.default_state.id,
+        entity: None,
+    };
+    assert!(archive_placement_cell(&cell));
+    cell.before.state = Block::WATER.default_state.id;
+    assert!(archive_placement_cell(&cell));
+    cell.before.incarnation = 1;
+    assert!(!archive_placement_cell(&cell));
+    cell.before.incarnation = 0;
+    cell.before.state = Block::DIRT.default_state.id;
+    assert!(!archive_placement_cell(&cell));
 }
 
 fn compare_archive_impl(
@@ -970,6 +1049,20 @@ fn compare_archive_with_hand(
         || (matches!(hand_mode, ArchiveHandMode::Reject)
             && crate::interaction::has_staged_hand_use(player))
         || !std::ptr::eq(world, player.world().as_ref())
+    {
+        return false;
+    }
+    if let Some(cell) = &cell
+        && cell.placement
+        && (!player.may_build()
+            || world.is_in_spawn_protection(player, &cell.position)
+            || !pumpkin_core::block::registry::player_block_allowed(
+                world,
+                player,
+                cell.position,
+                cell.state,
+                true,
+            ))
     {
         return false;
     }

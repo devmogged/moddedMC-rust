@@ -1095,7 +1095,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 384);
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
         assert_eq!(offset_of!(InteractionV1, on_entity_block_placement), 400);
-        assert_eq!(size_of::<InteractionV1>(), 400);
+        assert_eq!(size_of::<InteractionV1>(), 408);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -4730,6 +4730,18 @@ pub struct ArchiveItemTransferV4 {
     /// As compare, with explicit admission of finite dropped-item pickup delays.
     pub compare_with_delay:
         unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit, bool) -> bool,
+}
+
+/// Journal a player's placement into an exact replaceable cell.
+#[repr(C)]
+pub struct ArchiveItemTransferV5 {
+    pub base: ArchiveItemTransferV4,
+    pub compare_placement: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ArchiveItemEdit,
+        *const ArchiveCellEdit,
+    ) -> bool,
 }
 
 /// A physical player inventory slot, with full saved stack NBT on either

@@ -129,7 +129,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
-| `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
+| `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5 | `compare_placement` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
@@ -2311,6 +2311,13 @@ write that archive. The host cannot journal arbitrary caller-owned memory or
 files from the legacy slot-only compare signature. Such mods must move their
 durable inventory into registered saved data (or use the actor transfer
 interface for native actors) and submit both owners in one call.
+Version 5 (`player_transactions::require_archive_placement_transfers`) adds
+a player-initiated placement variant. It applies final player permission and
+spawn protection, compares the exact loaded replaceable state without a
+block entity, and checks the candidate's native entity obstruction within
+the cell checkpoint before journal settlement. A rejected placement leaves
+the inventory, cell and archive untouched.
+
 Version 2 (`player_transactions::require_archive_cell_transfers`) adds
 a complete loaded block cell transition alongside the archive and player.
 Compare the existing state, incarnation and full custom entity NBT (or
