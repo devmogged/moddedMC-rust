@@ -69,6 +69,7 @@ public final class Companion implements ClientModInitializer {
         PlayerActions.register();
         BlockDisplayUse.register();
         PackScreens.register();
+        NamedStatistics.register();
         LoopMusic.register();
         EntityAudio.register();
         CarrierDimensions.register();

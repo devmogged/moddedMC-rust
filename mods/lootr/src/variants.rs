@@ -112,6 +112,10 @@ const TROPHY_EW: [ShapeBox; 1] = [ShapeBox {
 }];
 
 impl Variant {
+    pub fn trapped(self) -> bool {
+        self.id == "lootr:trapped_chest"
+    }
+
     pub fn barrel(self) -> bool {
         self.id == "lootr:barrel"
     }

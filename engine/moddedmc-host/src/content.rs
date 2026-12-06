@@ -2005,13 +2005,19 @@ struct Runtime {
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
-    conversion: BTreeMap<usize, abi::ContainerConversionFn>,
+    conversion: BTreeMap<usize, ConversionHook>,
     player_will_destroy: BTreeMap<usize, abi::PlayerWillDestroyFn>,
     player_destroyed: BTreeMap<usize, abi::PlayerWillDestroyFn>,
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
     /// Owning mod of each content item, block items included.
     item_owners: HashMap<u16, usize>,
     dispenser_actions: HashMap<u16, abi::DispenseItemFn>,
+}
+
+#[derive(Clone, Copy)]
+struct ConversionHook {
+    callback: abi::ContainerConversionFn,
+    ignore_world_border: bool,
 }
 
 /// Callbacks one mod stages during registration.
@@ -2040,7 +2046,7 @@ pub struct Hooks {
     pub player_block_permission: Option<abi::PlayerBlockPermissionFn>,
     pub melee_damage: Option<abi::MeleeDamageFn>,
     pub use_block: Option<abi::UseBlockFn>,
-    conversion: Option<abi::ContainerConversionFn>,
+    conversion: Option<ConversionHook>,
     pub player_will_destroy: Option<abi::PlayerWillDestroyFn>,
     pub player_destroyed: Option<abi::PlayerWillDestroyFn>,
     pub redstone: Option<(abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
@@ -2073,7 +2079,7 @@ struct Pending {
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
-    conversion: BTreeMap<usize, abi::ContainerConversionFn>,
+    conversion: BTreeMap<usize, ConversionHook>,
     player_will_destroy: BTreeMap<usize, abi::PlayerWillDestroyFn>,
     player_destroyed: BTreeMap<usize, abi::PlayerWillDestroyFn>,
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
@@ -5733,6 +5739,7 @@ pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConv
     size: size_of::<abi::ContainerConversionV1>(),
     register: register_container_conversion,
     extended_families: conversion_extended_families,
+    register_ignoring_world_border: register_conversion_ignoring_world_border,
 };
 
 const unsafe extern "C" fn conversion_extended_families() -> bool {
@@ -5743,6 +5750,23 @@ unsafe extern "C" fn register_container_conversion(
     reg: Reg,
     callback: abi::ContainerConversionFn,
 ) -> i32 {
+    // SAFETY: the ABI caller supplies the current staging registration.
+    unsafe { stage_container_conversion(reg, callback, false) }
+}
+
+unsafe extern "C" fn register_conversion_ignoring_world_border(
+    reg: Reg,
+    callback: abi::ContainerConversionFn,
+) -> i32 {
+    // SAFETY: the ABI caller supplies the current staging registration.
+    unsafe { stage_container_conversion(reg, callback, true) }
+}
+
+unsafe fn stage_container_conversion(
+    reg: Reg,
+    callback: abi::ContainerConversionFn,
+    ignore_world_border: bool,
+) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
@@ -5751,7 +5775,10 @@ unsafe extern "C" fn register_container_conversion(
     if slot.is_some() {
         return code::DUPLICATE_ID;
     }
-    *slot = Some(callback);
+    *slot = Some(ConversionHook {
+        callback,
+        ignore_world_border,
+    });
     code::OK
 }
 
@@ -5776,20 +5803,24 @@ fn propose_container_conversion(
         state: state.as_u32(),
         nbt: Str::new(&bytes),
     };
-    for (&owner, callback) in &runtime.conversion {
+    for (&owner, hook) in &runtime.conversion {
         let mut output: Result<Option<(BlockStateId, NbtCompound)>, ()> = Ok(None);
         let sink = Sink {
             ctx: ptr::from_mut(&mut output).cast(),
             put: collect_container_conversion,
         };
         // SAFETY: the candidate and sink are borrowed for the synchronous callback.
-        match unsafe { callback(&raw const candidate, sink) } {
+        match unsafe { (hook.callback)(&raw const candidate, sink) } {
             abi::CONVERSION_PASS => {}
             abi::CONVERSION_REPLACE => {
                 if let Ok(Some((state, nbt))) = output
                     && runtime_block(state.to_block().id).is_some_and(|block| block.owner == owner)
                 {
-                    return Proposal::Replace(state, nbt);
+                    return if hook.ignore_world_border {
+                        Proposal::ReplaceIgnoringBorder(state, nbt)
+                    } else {
+                        Proposal::Replace(state, nbt)
+                    };
                 }
                 return Proposal::Defer;
             }
