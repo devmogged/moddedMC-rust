@@ -176,6 +176,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     follow_navigation_route,
     random_ground_position,
     attack_equipped,
+    clear_retaliation,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -2930,6 +2931,17 @@ unsafe extern "C" fn last_hurt_by(raw: EntityRef, timestamp: *mut i32) -> i32 {
 unsafe extern "C" fn attack(raw_world: WorldRef, raw: EntityRef, target: i32, amount: f32) -> bool {
     // SAFETY: the world and attacker are borrowed for this synchronous call.
     unsafe { mob_attack(raw_world, raw, target, amount, false) }
+}
+
+unsafe extern "C" fn clear_retaliation(raw: EntityRef) -> bool {
+    // SAFETY: the entity handle is borrowed for the synchronous call.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    mob.get_mob_entity()
+        .living_entity
+        .set_last_hurt_by_mob(None);
+    true
 }
 
 unsafe extern "C" fn attack_equipped(

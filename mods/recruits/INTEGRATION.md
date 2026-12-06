@@ -165,8 +165,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   `hold` preserves the saved post; `hold-here` can refresh it because the source
   converts state 4 to 3 (`CommandEvents.java:115–127`;
   `AbstractRecruitEntity.java:1007–1029`, Recruits 1.15.2). Army movement orders
-  clear the current combat target after saving the new order; normal target
-  acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
+  clear the current combat target and native retaliation memory after saving
+  the new order. Normal target acquisition can resume afterward. See `CommandEvents.java:61–67,115–127,183–190`.
   Forward/backward shift each unit's saved hold post ten blocks along the
   player's look vector, using the unit's current position and world surface
   height when any of the three destination blocks is not air. The lookup
@@ -179,7 +179,6 @@ cost is 64 and its initial equipment follows the shieldman table.
   Mounted siege engineers advance 20 blocks and Small Ships captains advance
   25 blocks. Both steer their mounted vehicle during face orders
   (`CommandEvents.java:147–175,201–205`; `FormationUtils.java:681–694`).
-  Native retaliation-memory clearing is not implemented by these commands.
   Explicit `/recruits formation <line|square|triangle|wedge|hollow-circle|hollow-square|v|circle|column>`
   and `/recruits group <color> formation <layout>` hold owned loaded units in
   the release's eight normal-spacing layouts around the commander's position
@@ -226,8 +225,7 @@ cost is 64 and its initial equipment follows the shieldman table.
   ticks; explicit accepted mount orders cancel this transient cooldown.
   Custom vehicle controllers, automatic boat transfers and the source's
   conditional boat jump (requires native jump-control access) remain absent.
-  Formation-specific hold offsets and native retaliation-memory clearing are
-  not implemented by these commands.
+  Formation-specific hold offsets remain open.
   `/recruits move` and `/recruits group <color> move` select the first
   collider or intersected fluid shape within 100 blocks of the owner's eyes.
   The first hit wins; a miss leaves orders
@@ -680,9 +678,8 @@ The focused bed and arrow scenarios passed on the server built from
   helm when that provider is loaded. The source's water routes and autonomous
   Mounted captains steer the closer broadside toward their eligible visible
   target and request fire from Small Ships. The ship's existing charge
-  transaction checks its helm and debits ammunition from the hold. Captain
-  resupply from its own reserves, autonomous repair and army-level target
-  selection still need work.
+  transaction checks its helm and debits ammunition from the hold. The
+  commander resupply section covers reserve transfers, repair and remounting.
   The admin owner-teleport dismounts a recruit from its mount before relocation.
   If the recruit carries riders, native mounted teleport repositions its passenger tree.
   Wander starts and continues only without a living loaded combat target or
@@ -877,13 +874,14 @@ The focused bed and arrow scenarios passed on the server built from
   retreat flag in the unused high bit of the encoded index. At waypoint zero
   it waits for health recovery rather than immediately cycling back into
   combat. Commander-directed resupply uses the persistent army roster described
-  below; enemy-army strength assessment remains incomplete.
+  below. Land leaders compare army strength using the contact rules described
+  under Commander tactics.
   Mounted captains can follow the same authored route, turn at loaded
   water waypoints, and use the source's squared arrival thresholds.
   A bounded surface search routes the hull around land and rejects unloaded
   water. The captain looks for visible enemies within 100 blocks of the helm
   and prioritizes the nearest occupied hostile Small Ships hull over land
-  targets. Companion army control and original map rendering remain open.
+  targets. The original full-world map presentation remains open.
 
 ## Named groups (Recruits 1.15.2)
 
@@ -942,12 +940,26 @@ The focused bed and arrow scenarios passed on the server built from
   dimensions. The siege action bar shows attacker and defender counts and
   their ratio. Detection assigns vanilla villagers and unowned nobles to
   the territory's faction. The main attacker and health survive normal
-  saves. External addon siege events, map overlays and villager hide/meet
-  brain transitions remain open.
+  saves. The route terrain preview tints sampled ordinary, admin, and besieged
+  territories. Addon siege events and villager hide/meet brain transitions remain open.
 - Regression tests cover claim geometry and costs, archive serialization and
   corrupt-data rejection, multi-stack currency debit and action permissions.
   CI must validate compilation and execution; the live restart and protection
   behavior has not been exercised in this worktree.
+
+## Commander tactics
+
+Use `/recruits route army-screen <recruit>` on a nearby owned commander with an
+assigned roster. Engage, Hold, and Keep Patrolling persist with the roster and
+apply only to the current owner and ownership epoch. Land leaders scan visible,
+loaded enemies on the source's ten-second cadence and compare troop count,
+average health and morale, and ranged superiority. Regroup, advance, charge,
+attack, and retreat set posts for infantry, shieldmen, ranged troops, and cavalry.
+The controller distributes targets across the roster and uses the existing
+faction and treaty checks before applying each target. Returning to patrol drops
+the contact plan. Captains retain naval targeting and use the same contact
+settings to hold the helm or ignore enemies. These are implementation checks
+until a gameplay scenario exercises them.
 
 ## Commander resupply
 
@@ -1011,5 +1023,5 @@ wait seconds directly. Numbered edits replace, reorder and remove waypoints or
 change their wait time. The editor also supports renaming, clipboard segments
 and transfer to another player in the same world. The server accepts changes
 against the opened route revision and checks ownership on every action.
-The source's continuously explored map, terrain palette and army command
-screen still need their own client presentation.
+The source's continuously explored map and exact terrain palette still need
+client presentation.

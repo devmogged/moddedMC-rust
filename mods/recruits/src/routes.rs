@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     ENTITIES, MOB_AI, MOBS, ai,
     model::{Class, Order, Recruit},
+    tactics::{self, EnemyAction},
 };
 
 const FIRST: u64 = 1200;
@@ -381,6 +382,7 @@ pub(crate) fn reconcile_companion(
     let uuid = mobs.uuid(mob)?;
     let routes = load(world)?;
     let mut next = state.clone();
+    let mut target = None;
     let army = state.group.and_then(|group| {
         let selection = crate::groups::resolve_id(world, owner, group);
         routes.armies.iter().find(|army| {
@@ -398,6 +400,29 @@ pub(crate) fn reconcile_companion(
             let selection = crate::groups::resolve_id(world, owner, army.group);
             if selection.matches(&leader, owner) {
                 set_companion_order(&mut next, army.leader, army.leader_epoch, &leader);
+                if !next.upkeep.as_ref().is_some_and(|upkeep| upkeep.forced)
+                    && !leader
+                        .route
+                        .as_ref()
+                        .is_some_and(|route| route.resupplying || route.retreating)
+                    && let Some(order) =
+                        tactics::member_order(world, uuid, &next).filter(|order| !order.patrol)
+                {
+                    next.set_aggression(leader.aggression);
+                    next.order = if order.post.is_some() {
+                        Order::HoldHere
+                    } else {
+                        Order::Wander
+                    };
+                    if let Some(post) = order.post {
+                        next.anchor = post;
+                    }
+                    next.target_order = None;
+                    next.force_shield = order.shield;
+                    target = order.target;
+                } else if leader.class == Class::PatrolLeader {
+                    next.force_shield = false;
+                }
             } else {
                 clear_companion_order(&mut next, mob.view()?.position);
             }
@@ -408,14 +433,23 @@ pub(crate) fn reconcile_companion(
     } else {
         clear_companion_order(&mut next, mob.view()?.position);
     }
-    if next == *state || !mobs.set_state(mob, &next.encode()) {
+    let changed = next != *state;
+    if changed && !mobs.set_state(mob, &next.encode()) {
         return None;
     }
     if let Some(ai) = MOB_AI.get() {
-        ai.stop(mob);
-        let _ = ai.set_target(world, mob, None);
+        if changed {
+            ai.stop(mob);
+        }
+        let desired = target.and_then(|(id, uuid)| {
+            (mobs.by_uuid(world, &uuid) == Some(id) && ai::can_attack(&next, world, mob, id))
+                .then_some(id)
+        });
+        if (changed || desired.is_some()) && ai.target(mob) != desired {
+            let _ = ai.set_target(world, mob, desired);
+        }
     }
-    Some(next)
+    changed.then_some(next)
 }
 
 fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 3]) -> bool {
@@ -560,6 +594,46 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
     let _ = mobs.set_state(mob, &state.encode());
 }
 
+pub(crate) fn tick_tactics(world: World<'_>, leader: Entity<'_>) {
+    let now = tick_count();
+    if !(now / 20)
+        .wrapping_add(leader.id() as u64)
+        .is_multiple_of(10)
+    {
+        return;
+    }
+    let Some((state, uuid)) = ai::state(leader).zip(MOBS.get().and_then(|mobs| mobs.uuid(leader)))
+    else {
+        return;
+    };
+    if !matches!(state.class, Class::PatrolLeader | Class::Captain)
+        || !state
+            .route
+            .as_ref()
+            .is_some_and(|route| !route.resupplying && !route.retreating)
+    {
+        return;
+    }
+    let Some(owner) = state.owner else { return };
+    let Some(archive) = load(world) else { return };
+    let Some(army) = archive
+        .army(owner, uuid)
+        .filter(|army| army.leader_epoch == state.ownership_epoch)
+    else {
+        tactics::clear(world, uuid);
+        return;
+    };
+    let members = squad(world, leader, &state);
+    tactics::plan(
+        world,
+        leader,
+        &state,
+        uuid,
+        army.enemy_action,
+        members.into_iter().map(|(_, id)| id),
+    );
+}
+
 fn finish_captain_resupply(
     world: World<'_>,
     captain: Entity<'_>,
@@ -677,6 +751,16 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
     {
         return false;
     }
+    if !route.retreating
+        && let Some(order) = tactics::leader_order(world, mob, state).filter(|order| !order.patrol)
+    {
+        if let Some(post) = order.post {
+            let _ = ai.walk_to(mob, post, 1.);
+        } else {
+            ai.stop(mob);
+        }
+        return false;
+    }
     let [x, _, z] = route.points[route.index].position;
     let Some(y) = world.surface_height(x, z, heightmap::WORLD_SURFACE) else {
         ai.stop(mob);
@@ -772,6 +856,8 @@ struct Army {
     leader_epoch: u64,
     group: Id,
     members: Vec<Member>,
+    #[serde(default)]
+    enemy_action: EnemyAction,
 }
 
 /// Older archives stored bare UUIDs; those refer only to the original tenure.
@@ -839,6 +925,10 @@ impl Routes {
         if group == owner || members.is_empty() || members.len() > MAX_ARMY_MEMBERS {
             return false;
         }
+        let enemy_action = self
+            .army(owner, leader)
+            .filter(|army| army.leader_epoch == leader_epoch)
+            .map_or(EnemyAction::default(), |army| army.enemy_action);
         self.clear_army(owner, leader);
         // A recruit can belong to only one army for its current owner.
         for army in self.armies.iter_mut().filter(|army| army.owner == owner) {
@@ -855,6 +945,7 @@ impl Routes {
             leader_epoch,
             group,
             members,
+            enemy_action,
         });
         true
     }
@@ -1050,6 +1141,7 @@ pub(crate) fn register(
         ("army-clear", &["recruit"][..]),
         ("army-show", &["recruit"][..]),
         ("map", &["name"][..]),
+        ("army-screen", &["recruit"][..]),
     ]
     .into_iter()
     .enumerate()
@@ -1094,7 +1186,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..=FIRST + 16).contains(&tag)
+    (FIRST..=FIRST + 17).contains(&tag)
 }
 
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
@@ -1105,7 +1197,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     };
     let name = commands.string(&command, "name").unwrap_or_default();
     let mut selected = None;
-    if matches!(tag - FIRST, 8 | 9 | 13..=15)
+    if matches!(tag - FIRST, 8 | 9 | 13..=15 | 17)
         && !commands.select(&command, "recruit", Argument::Entity, |_, entity, _| {
             selected = mobs.uuid(entity);
         })
@@ -1231,7 +1323,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         .zip(commands.string(&command, "data"))
                         .is_some_and(|(start, data)| route.import(start, &data))
                 }),
-                13..=15 => {
+                13..=15 | 17 => {
                     let selected = selected?;
                     let Some((group, leader_epoch)) =
                         owned_leader_group(world, sender, owner, selected)
@@ -1262,6 +1354,16 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                 .reply(&format!("Assigned army: {count} saved recruit identities"));
                             return Some(Ok(()));
                         }
+                        17 => {
+                            let Some(army) = routes
+                                .army(owner, selected)
+                                .filter(|army| army.leader_epoch == leader_epoch)
+                            else {
+                                return Some(Err("Assign an army to that commander first"));
+                            };
+                            show_army(&player, army);
+                            return Some(Ok(()));
+                        }
                         _ => return None,
                     }
                     true
@@ -1282,7 +1384,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
     match result {
         Some(Ok(())) => {
             match tag - FIRST {
-                0 | 4 | 11 | 15 | 16 => {}
+                0 | 4 | 11 | 15..=17 => {}
                 8 => command.reply("Patrol route assigned and started"),
                 9 => command.reply("Patrol route cleared"),
                 10 => command.reply("Route copied to recipient"),
@@ -1310,6 +1412,65 @@ fn route_revision(route: &Route) -> u64 {
         point.wait.hash(&mut hash);
     }
     hash.finish()
+}
+
+const ARMY_MENU: &str = "recruits:army/";
+
+fn show_army(player: &Player<'_>, army: &Army) {
+    let leader = crate::unit_counts::id(army.leader);
+    let current = army.enemy_action;
+    let buttons = EnemyAction::ALL
+        .into_iter()
+        .map(|action| MenuButton {
+            label: action.label().into(),
+            action: format!("{ARMY_MENU}{leader}/{}", action.id()),
+            tooltip: String::new(),
+        })
+        .collect();
+    player.show_menu(&Menu {
+        title: "Commander orders".into(),
+        body: format!(
+            "{} assigned recruits. On contact: {}.",
+            army.members.len(),
+            current.label()
+        ),
+        buttons,
+    });
+}
+
+pub(crate) fn army_click(player: &Player<'_>, action: &str) {
+    let Some((leader, policy)) = action
+        .strip_prefix(ARMY_MENU)
+        .and_then(|action| action.split_once('/'))
+    else {
+        return;
+    };
+    let (Some(leader), Some(policy), Some(mobs), Some(saved), Some(key)) = (
+        crate::unit_counts::parse_id(leader),
+        EnemyAction::parse(policy),
+        MOBS.get(),
+        SAVED.get(),
+        KEY.get(),
+    ) else {
+        return;
+    };
+    let _edit = EDIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _ = player.with_entity_context(|world, sender| {
+        let owner = mobs.uuid(sender)?;
+        let (_, epoch) = owned_leader_group(world, sender, owner, leader)?;
+        let mut routes = load(world)?;
+        let army = routes.armies.iter_mut().find(|army| {
+            army.owner == owner && army.leader == leader && army.leader_epoch == epoch
+        })?;
+        army.enemy_action = policy;
+        if saved.write(&world, *key, &serde_json::to_vec(&routes).ok()?) {
+            tactics::clear(world, leader);
+            show_army(player, routes.army(owner, leader)?);
+        }
+        Some(())
+    });
 }
 
 fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, feedback: &str) {
@@ -1440,6 +1601,9 @@ fn map_terrain(world: World<'_>, at: [f64; 3], points: &[Waypoint]) -> serde_jso
     let x0 = (min_x + max_x - step * TERRAIN_WIDTH as i32) / 2;
     let z0 = (min_z + max_z - step * TERRAIN_HEIGHT as i32) / 2;
     let mut colors = Vec::with_capacity(TERRAIN_WIDTH * TERRAIN_HEIGHT);
+    let claims = (world.dimension_id() == Some("minecraft:overworld"))
+        .then(|| crate::claim_commands::load_claims(world))
+        .flatten();
     for z in 0..TERRAIN_HEIGHT as i32 {
         for x in 0..TERRAIN_WIDTH as i32 {
             let x = x0 + x * step + step / 2;
@@ -1447,7 +1611,19 @@ fn map_terrain(world: World<'_>, at: [f64; 3], points: &[Waypoint]) -> serde_jso
             let height = world.surface_height(x, z, heightmap::WORLD_SURFACE);
             let color = height.map_or(0, |height| {
                 let shade = ((height + 64) / 3).clamp(0, 95) as u32;
-                (0xff00_0000 | ((36 + shade) << 16) | ((58 + shade) << 8) | (43 + shade)) as i32
+                let rgb = match claims
+                    .as_ref()
+                    .and_then(|claims| claims.at(crate::claims::Chunk::from_block(x, z)))
+                {
+                    Some(claim) if claim.main_attacker.is_some() => [143, 48, 40],
+                    Some(claim) if claim.admin => [95, 68, 132],
+                    Some(_) => [38, 81, 132],
+                    None => [36, 58, 43],
+                };
+                (0xff00_0000
+                    | ((rgb[0] + shade) << 16)
+                    | ((rgb[1] + shade) << 8)
+                    | (rgb[2] + shade)) as i32
             });
             colors.push(color);
         }

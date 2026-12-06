@@ -364,7 +364,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                             if matches!(directive, TargetOrder::Mount(..)) {
                                 crate::ai::cancel_dismount(mob.id());
                             }
-                            let _ = ai_api.set_target(world, mob, None);
+                            crate::units::clear_movement_target(world, mob);
                             ai_api.stop(mob);
                             true
                         })

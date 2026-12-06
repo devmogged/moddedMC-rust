@@ -33,6 +33,7 @@ mod routes;
 pub mod shield;
 mod siege;
 mod special;
+mod tactics;
 mod unit_counts;
 pub mod units;
 mod upkeep;
@@ -578,6 +579,7 @@ impl Mod for Recruits {
             factions::menu_click(&player, action);
         }
         routes::map_click(&player, action);
+        routes::army_click(&player, action);
         groups::menu_click(&player, action);
     }
 

@@ -567,6 +567,18 @@ impl MobAi {
         (id >= 0).then_some((id, timestamp))
     }
 
+    /// Clear the native last attacker before starting a new movement order.
+    pub fn clear_retaliation(self, mob: Entity<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, clear_retaliation))
+        else {
+            return false;
+        };
+        // SAFETY: the appended field is size checked and the mob is borrowed.
+        unsafe { ((&raw const (*api).clear_retaliation).read())(mob.raw()) }
+    }
+
     /// `mob` hits the loaded entity `target` for `amount` as a mob attack. Needs
     /// `MobAiExtension::Combat`.
     pub fn attack(self, world: World<'_>, mob: Entity<'_>, target: i32, amount: f32) -> bool {

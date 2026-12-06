@@ -1331,6 +1331,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             tick_face(*ai, mob);
             if (state.route.is_some() && crate::routes::retreat_if_needed(world, mob))
                 || state.aggression == Aggression::Passive
+                || crate::tactics::ignoring(world, mob, state)
                 || matches!(
                     state.mission,
                     Some(crate::special::Mission::Messenger { .. })

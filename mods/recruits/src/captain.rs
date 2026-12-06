@@ -129,7 +129,11 @@ pub(crate) fn tick(world: World<'_>, rider: Entity<'_>, state: &Recruit) {
             .route
             .as_ref()
             .is_some_and(crate::routes::ActiveRoute::resupplying);
-        let target = (!supplying)
+        let order = state
+            .route
+            .as_ref()
+            .and_then(|_| crate::tactics::leader_order(world, rider, state));
+        let target = (!supplying && !order.is_some_and(|order| order.ignore))
             .then(|| naval_target(world, rider, state, actor, origin))
             .flatten();
         let (keys, sails) = if supplying {
@@ -161,6 +165,8 @@ pub(crate) fn tick(world: World<'_>, rider: Entity<'_>, state: &Recruit) {
                 );
             }
             (turn(vessel.yaw, heading), 0)
+        } else if order.is_some_and(|order| !order.patrol) {
+            (0, 0)
         } else if let Some(target) = destination(world, rider, state, origin).or_else(|| {
             (state.order == Order::Wander && state.move_target.is_none())
                 .then_some(target)
