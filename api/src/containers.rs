@@ -6,7 +6,10 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 pub use abi::{FurnaceHeat, NO_FACE};
 
 #[derive(Clone, Copy)]
-pub struct ActorHopper(&'static abi::ActorHopperV1);
+pub struct ActorHopper(
+    &'static abi::ActorHopperV1,
+    Option<&'static abi::ActorHopperV2>,
+);
 
 pub struct ActorHopperEvent<'a> {
     pub world: World<'a>,
@@ -22,10 +25,38 @@ static ACTOR_HOPPER_ACTION: std::sync::OnceLock<ActorHopperAction> = std::sync::
 pub fn require_actor_hopper() -> Result<ActorHopper, InterfaceUnavailable> {
     crate::entities::require()?;
     // SAFETY: this is the published actor hopper v1 table.
-    unsafe { crate::require_interface(abi::ACTOR_HOPPER, 1) }.map(ActorHopper)
+    unsafe { crate::require_interface(abi::ACTOR_HOPPER, 1) }.map(|table| ActorHopper(table, None))
+}
+
+pub fn require_actor_hopper_automation() -> Result<ActorHopper, InterfaceUnavailable> {
+    crate::entities::require()?;
+    // SAFETY: this requests the complete published v2 table.
+    let table: &'static abi::ActorHopperV2 =
+        unsafe { crate::require_interface(abi::ACTOR_HOPPER, 2) }?;
+    Ok(ActorHopper(&table.base, Some(table)))
 }
 
 impl ActorHopper {
+    pub fn slots(self, event: &ActorHopperEvent<'_>) -> u32 {
+        // SAFETY: the token is borrowed from the current automation callback.
+        self.1.map_or(0, |table| unsafe {
+            (table.slots)(event.transaction.transaction)
+        })
+    }
+
+    pub fn stack(self, event: &ActorHopperEvent<'_>, slot: u32) -> Option<Vec<u8>> {
+        let table = self.1?;
+        // SAFETY: the token and result sink are borrowed for the call.
+        collect(|sink| unsafe { (table.stack)(event.transaction.transaction, slot, sink) })
+    }
+
+    pub fn accepts(self, event: &ActorHopperEvent<'_>, slot: u32, stack: &[u8]) -> bool {
+        // SAFETY: the token and stack bytes are borrowed for the call.
+        self.1.is_some_and(|table| unsafe {
+            (table.accepts)(event.transaction.transaction, slot, abi::Str::new(stack))
+        })
+    }
+
     pub fn register(
         self,
         reg: &mut crate::Registry<'_>,

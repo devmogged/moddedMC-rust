@@ -35,7 +35,7 @@ Calls are the functions in the newest version's table.
 | Interface | Versions | Calls |
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
-| [moddedmc:actor_hopper](docs/MOD-ABI.md#actor-hopper-automation-moddedmcactor_hopper-v1) | v1 | `register`, `transfer` |
+| [moddedmc:actor_hopper](docs/MOD-ABI.md#actor-hopper-automation-moddedmcactor_hopper-v1-and-v2) | v1, v2 | `slots`, `stack`, `accepts` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
 | [moddedmc:actor_projectile_contact](docs/MOD-ABI.md#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](docs/MOD-ABI.md#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |

@@ -14,7 +14,7 @@ use moddedmc_api::{
     Player,
     abi::{ENTITY_PLAYER, MAX_SAVED_DATA_BYTES, MAX_STACK_BYTES},
     block_output::ArchiveEdit,
-    containers::{ActorHopperEvent, NO_FACE},
+    containers::ActorHopperEvent,
     content::World,
     entities::Entity,
     inventory_menu::{Access, Action, ManagedChange, ManagedSlots, Validity},
@@ -374,13 +374,6 @@ pub fn hopper(event: ActorHopperEvent<'_>) -> Option<bool> {
     }
     let uuid = runtime.apis.mobs.uuid(event.actor)?;
     let inventory = current(event.world, &uuid)?;
-    let Some(hopper) = runtime
-        .apis
-        .containers
-        .at(event.world, event.hopper, NO_FACE)
-    else {
-        return Some(false);
-    };
     let expected = runtime
         .apis
         .archives
@@ -390,10 +383,11 @@ pub fn hopper(event: ActorHopperEvent<'_>) -> Option<bool> {
         None => Archive::new(),
     };
     let contents = slots(&archive, &uuid);
-    let native_slots = hopper.slots()?;
+    let automation = runtime.apis.hoppers;
+    let native_slots = automation.slots(&event);
     let change = if event.push {
         (0..native_slots).find_map(|native_slot| {
-            let stack = hopper.stack(native_slot)?;
+            let stack = automation.stack(&event, native_slot)?;
             let (slot, replacement) = insertion(
                 &contents,
                 &stack,
@@ -407,11 +401,8 @@ pub fn hopper(event: ActorHopperEvent<'_>) -> Option<bool> {
             let info = runtime.apis.stacks.info(stack)?;
             let (item, _) = stack_parts(stack)?;
             let offered = counted(item.clone(), 1)?;
-            let native_slot = (0..native_slots).find(|&native_slot| {
-                hopper
-                    .insert(native_slot, &offered, true)
-                    .is_some_and(|leftover| leftover.is_empty())
-            })?;
+            let native_slot = (0..native_slots)
+                .find(|&native_slot| automation.accepts(&event, native_slot, &offered))?;
             let replacement = if info.count > 1 {
                 Some(counted(item, info.count - 1)?)
             } else {

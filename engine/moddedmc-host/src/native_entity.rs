@@ -52,7 +52,7 @@ struct Kind {
     id: u64,
     owner: &'static str,
     callback: abi::NativeEntityCallback,
-    hopper: Option<abi::ActorHopperFn>,
+    hopper: Option<(abi::ActorHopperFn, bool)>,
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
@@ -66,7 +66,7 @@ pub struct Registration {
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
     named_projectiles: Vec<(String, NamedProjectile)>,
-    hopper: Option<abi::ActorHopperFn>,
+    hopper: Option<(abi::ActorHopperFn, bool)>,
     pub(super) shear: Option<Arc<crate::actor_leashes::ShearCommit>>,
 }
 
@@ -888,17 +888,27 @@ pub fn damageable(entity: &dyn EntityBase) -> bool {
 
 pub unsafe extern "C" fn stage_hopper(reg: Reg, callback: abi::ActorHopperFn) -> i32 {
     // SAFETY: the registry is borrowed for the registration callback.
+    unsafe { stage_automation(reg, callback, false) }
+}
+
+pub unsafe extern "C" fn stage_hopper_v2(reg: Reg, callback: abi::ActorHopperFn) -> i32 {
+    // SAFETY: the registry is borrowed for the registration callback.
+    unsafe { stage_automation(reg, callback, true) }
+}
+
+unsafe fn stage_automation(reg: Reg, callback: abi::ActorHopperFn, extended: bool) -> i32 {
+    // SAFETY: the registry is borrowed for the registration callback.
     let Some(registration) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
         return code::INVALID_DEFINITION;
     };
     if registration.hopper.is_some() {
         return code::DUPLICATE_ID;
     }
-    registration.hopper = Some(callback);
+    registration.hopper = Some((callback, extended));
     code::OK
 }
 
-pub fn hopper_callback(entity: &dyn EntityBase) -> Option<abi::ActorHopperFn> {
+pub fn hopper_callback(entity: &dyn EntityBase, extended: bool) -> Option<abi::ActorHopperFn> {
     let carrier = entity.cast_any().downcast_ref::<InteractionEntity>()?;
     if !carrier.entity.is_alive() {
         return None;
@@ -906,7 +916,8 @@ pub fn hopper_callback(entity: &dyn EntityBase) -> Option<abi::ActorHopperFn> {
     let NbtTag::String(owner) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)? else {
         return None;
     };
-    lock(&KINDS).get(owner.as_ref())?.hopper
+    let (callback, allows_extended) = lock(&KINDS).get(owner.as_ref())?.hopper?;
+    (!extended || allows_extended).then_some(callback)
 }
 
 pub fn payload_matches(entity: &Entity, expected: &[u8]) -> bool {

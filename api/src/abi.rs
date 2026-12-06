@@ -5398,6 +5398,16 @@ pub struct ActorHopperV1 {
         unsafe extern "C" fn(*const c_void, u32, Str, Str, *const OutputArchiveEdit) -> bool,
 }
 
+/// Adds automation for dropper pushes and hopper minecart suction.
+#[repr(C)]
+pub struct ActorHopperV2 {
+    pub base: ActorHopperV1,
+    /// Physical slot count; a dropper only offers its selected slot.
+    pub slots: unsafe extern "C" fn(*const c_void) -> u32,
+    pub stack: unsafe extern "C" fn(*const c_void, u32, Sink) -> bool,
+    pub accepts: unsafe extern "C" fn(*const c_void, u32, Str) -> bool,
+}
+
 pub const NATIVE_CONTAINER_WITHDRAW: &str = "moddedmc:native_container_withdraw";
 
 /// An exact debit from a loaded native container's logical slot.

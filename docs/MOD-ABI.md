@@ -126,7 +126,7 @@ Calls are the functions in the newest version's table.
 | Interface | Versions | Calls |
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
-| [moddedmc:actor_hopper](#actor-hopper-automation-moddedmcactor_hopper-v1) | v1 | `register`, `transfer` |
+| [moddedmc:actor_hopper](#actor-hopper-automation-moddedmcactor_hopper-v1-and-v2) | v1, v2 | `slots`, `stack`, `accepts` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
 | [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
@@ -2006,7 +2006,7 @@ leaves the arrow in flight. The loaded-cell sweep reports the first native
 collider or the first unknown cell, treating positions outside build
 height as air. Mods retain missile motion and pierce limits.
 
-## Actor hopper automation (`moddedmc:actor_hopper` v1)
+## Actor hopper automation (`moddedmc:actor_hopper` v1 and v2)
 
 After registering a persistent actor kind, use
 `containers::require_actor_hopper` and `ActorHopper::register` to offer
@@ -2023,6 +2023,14 @@ slot. The actor must still be alive and overlap the hopper's search cell.
 The borrowed transfer token belongs to the current callback and can
 settle only one move. Use `Managed::mutate` to publish changed slots to
 open views under their shared guard after the transfer succeeds.
+
+Version 2 adds dropper pushes and enabled hopper minecart pulls. Register
+with `containers::require_actor_hopper_automation`. Use the event token to
+read the native slot count, get the offered source stack or check whether an
+exact one-item stack fits a destination slot. A dropper exposes only the slot
+selected by the redstone pulse, and an inventory that rejects the item keeps
+it in the dropper. The hopper minecart uses the journaled root entity record.
+Block hoppers retain their native cooldown and the same transfer behavior.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 
