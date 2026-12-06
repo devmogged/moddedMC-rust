@@ -15,7 +15,7 @@ use pumpkin_core::{
         EntityBase,
         ai::goal::breed::{EmbedderBreeding, install_embedder_breeding},
         attributes::ModifierOperation,
-        sound_overrides::{MobSoundOverrides, SoundOverride},
+        sound_overrides::{AlternateMobSounds, MobSoundOverrides, SoundOverride},
         r#type::{from_type, load_entity},
     },
     world::{
@@ -2185,16 +2185,10 @@ pub unsafe extern "C" fn mob_sounds(
             step.str(),
         )
     };
-    let valid = |key: &str| {
-        key.is_empty()
-            || key.split_once(':').is_some_and(|(namespace, path)| {
-                !namespace.is_empty()
-                    && namespace.chars().all(crate::ns_char)
-                    && !path.is_empty()
-                    && path.chars().all(|c| crate::ns_char(c) || c == '/')
-            })
-    };
-    if ![ambient, hurt, death, step].into_iter().all(valid) {
+    if ![ambient, hurt, death, step]
+        .into_iter()
+        .all(valid_mob_sound)
+    {
         return code::INVALID_DEFINITION;
     }
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
@@ -2208,7 +2202,62 @@ pub unsafe extern "C" fn mob_sounds(
         hurt: SoundOverride::from_key(hurt),
         death: SoundOverride::from_key(death),
         step: SoundOverride::from_key(step),
+        alternate: None,
     }));
+    code::OK
+}
+
+fn valid_mob_sound(key: &str) -> bool {
+    key.is_empty()
+        || key.split_once(':').is_some_and(|(namespace, path)| {
+            !namespace.is_empty()
+                && namespace.chars().all(crate::ns_char)
+                && !path.is_empty()
+                && path.chars().all(|c| crate::ns_char(c) || c == '/')
+        })
+}
+
+pub unsafe extern "C" fn alternate_mob_sounds(
+    reg: Reg,
+    kind: Str,
+    name_contains: Str,
+    always: bool,
+    ambient_frequency: u32,
+    ambient: Str,
+    step: Str,
+) -> i32 {
+    // SAFETY: the staging handle and strings are borrowed for registration.
+    let (staging, kind, name_contains, ambient, step) = unsafe {
+        (
+            native::staging(reg),
+            kind.str(),
+            name_contains.str(),
+            ambient.str(),
+            step.str(),
+        )
+    };
+    if name_contains.len() > 256 || ![ambient, step].into_iter().all(valid_mob_sound) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(profile) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind)
+        .and_then(|mob| mob.sounds.as_mut())
+        .and_then(Arc::get_mut)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if profile.alternate.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    profile.alternate = Some(AlternateMobSounds {
+        name_contains: name_contains.to_lowercase(),
+        always,
+        ambient_frequency,
+        ambient: SoundOverride::from_key(ambient),
+        step: SoundOverride::from_key(step),
+    });
     code::OK
 }
 

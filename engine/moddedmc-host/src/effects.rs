@@ -1999,6 +1999,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     item_stack_particles,
     block_explosion,
     tracked_boss_bar,
+    alternate_mob_sounds: crate::mobs::alternate_mob_sounds,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

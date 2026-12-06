@@ -15,6 +15,7 @@ const MERCHANT_RAID: &str = "alexsmobs:raccoon_merchant_raid";
 
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 struct MerchantRaid {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     target: Option<[u8; 16]>,
     next_search: i64,
     next_theft: i64,
@@ -34,7 +35,7 @@ fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[
     };
     let mut raid = mob
         .data(MERCHANT_RAID)
-        .and_then(|bytes| serde_json::from_slice::<MerchantRaid>(&bytes).ok())
+        .and_then(|bytes| fastnbt::from_bytes::<MerchantRaid>(&bytes).ok())
         .unwrap_or_default();
     if now < raid.flee_until {
         if !ai.navigating(mob)
@@ -48,7 +49,7 @@ fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[
         return false;
     }
     let golem_nearby = || {
-        items::nearest(world, mob, 20., |golem| {
+        items::nearest(world, mob, 25., |golem| {
             golem.type_id() == "minecraft:iron_golem" && golem.is_attackable() == Some(true)
         })
         .is_some()
@@ -152,7 +153,7 @@ fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[
     if !active && raid.target.take().is_some() {
         raid.next_search = now.saturating_add(200 + random(200) as i64);
     }
-    if let Ok(bytes) = serde_json::to_vec(&raid) {
+    if let Ok(bytes) = fastnbt::to_bytes(&raid) {
         mob.set_data(MERCHANT_RAID, &bytes);
     }
     active || now < raid.flee_until

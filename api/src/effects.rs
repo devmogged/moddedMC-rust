@@ -1313,6 +1313,39 @@ impl Effects {
         })
     }
 
+    /// Add alternate ambient and step sounds to a mob already configured
+    /// with mob_sounds. The alternate pair plays for a matching custom name
+    /// or when forced. Otherwise only ambient has a one-in-frequency chance
+    /// of using it. A zero frequency disables random selection.
+    #[allow(clippy::too_many_arguments)]
+    pub fn alternate_mob_sounds(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        name_contains: &str,
+        always: bool,
+        ambient_frequency: u32,
+        ambient: &str,
+        step: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, alternate_mob_sounds))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked table includes the callback and the strings are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).alternate_mob_sounds).read())(
+                reg.reg,
+                s(kind),
+                s(name_contains),
+                always,
+                ambient_frequency,
+                s(ambient),
+                s(step),
+            )
+        })
+    }
+
     /// Vanilla `Level.playSound(null, ...)`. `source` is a `SOUND_*` id.
     pub fn play_sound(
         self,

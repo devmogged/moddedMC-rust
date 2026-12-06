@@ -169,6 +169,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .map_err(missing)?
             .on_use_mob(reg, kind, super::pack2::use_mob)?;
         if kind == ROADRUNNER {
+            effects::require().map_err(missing)?.alternate_mob_sounds(
+                reg,
+                kind,
+                "meep",
+                super::config::seasons().april_fools,
+                2000,
+                "alexsmobs:roadrunner_meep",
+                "",
+            )?;
             // EntityRoadrunner.java:125-144: feathers, never chicken eggs.
             mobs::require_lifecycle().map_err(missing)?.configure(
                 reg,
