@@ -22,7 +22,7 @@ pub static LIFECYCLE: abi::WorldLifecycleV1 = abi::WorldLifecycleV1 {
 
 static CALLBACKS: Mutex<Vec<WorldLifecycleCallbacks>> = Mutex::new(Vec::new());
 
-unsafe extern "C" fn subscribe(reg: abi::Reg, callbacks: WorldLifecycleCallbacks) -> i32 {
+const unsafe extern "C" fn subscribe(reg: abi::Reg, callbacks: WorldLifecycleCallbacks) -> i32 {
     // SAFETY: registration is borrowed during the mod's register call.
     let staging = unsafe { native::staging(reg) };
     if staging.world_lifecycle.is_some() {
