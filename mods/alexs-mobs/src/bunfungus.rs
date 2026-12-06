@@ -105,6 +105,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Surface)?;
     content::require()?.require_extension(WorldExtension::Survival)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
+    entities::require()?.require_extension(EntitiesExtension::EnemyClass)?;
+    mobs::require_lifecycle()?.require_monster_class()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     mobs::require_loot()?.require_select_default()?;
@@ -202,9 +204,6 @@ fn wet(mob: Entity<'_>) -> bool {
 fn tagged(tag: &str, id: &str) -> bool {
     tags::require().is_ok_and(|t| t.contains("entity_type", tag, id))
 }
-fn hostile(mob: Entity<'_>) -> bool {
-    super::tasmanian_devil::monster(mob.type_id())
-}
 fn valid(mob: Entity<'_>, target: Entity<'_>) -> bool {
     target.id() != mob.id()
         && target.flags() & entities::ENTITY_ALIVE != 0
@@ -217,13 +216,13 @@ fn enemy(target: Entity<'_>) -> bool {
         .ok()
         .and_then(|m| m.kind(target))
         .unwrap_or_else(|| target.type_id());
-    hostile(target)
+    target.is_enemy() == Some(true)
         && id != "minecraft:creeper"
         && !(matches!(id, "minecraft:guardian" | "minecraft:elder_guardian") && wet(target))
         && !tagged(IGNORE, id)
 }
-fn aoe_eligible(is_target: bool, native_kind: &str, ignored: bool) -> bool {
-    (is_target || super::tasmanian_devil::monster(native_kind)) && !ignored
+fn aoe_eligible(is_target: bool, monster: bool, ignored: bool) -> bool {
+    (is_target || monster) && !ignored
 }
 fn nearest(
     world: World<'_>,
@@ -378,7 +377,11 @@ fn strike(world: World<'_>, mob: Entity<'_>, target: i32, animation: Animation, 
                 .ok()
                 .and_then(|m| m.kind(t))
                 .unwrap_or_else(|| t.type_id());
-            if !aoe_eligible(id == target, t.type_id(), tagged(IGNORE_AOE, kind)) {
+            let monster = mobs::require_lifecycle()
+                .ok()
+                .and_then(|lifecycle| lifecycle.monster_class(t))
+                == Some(true);
+            if !aoe_eligible(id == target, monster, tagged(IGNORE_AOE, kind)) {
                 return;
             }
             let Some(tv) = t.view() else {
@@ -625,11 +628,11 @@ mod tests {
     use super::*;
     #[test]
     fn aoe_exclusions_follow_the_tag_even_for_creepers() {
-        assert!(aoe_eligible(false, "minecraft:creeper", false));
-        assert!(!aoe_eligible(false, "minecraft:creeper", true));
-        assert!(aoe_eligible(true, "minecraft:player", false));
-        assert!(!aoe_eligible(true, "minecraft:player", true));
-        assert!(!aoe_eligible(false, "minecraft:player", false));
+        assert!(aoe_eligible(false, true, false));
+        assert!(!aoe_eligible(false, true, true));
+        assert!(aoe_eligible(true, false, false));
+        assert!(!aoe_eligible(true, false, true));
+        assert!(!aoe_eligible(false, false, false));
     }
     #[test]
     fn attack_frames_and_ranges() {

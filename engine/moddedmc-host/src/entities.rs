@@ -69,6 +69,29 @@ pub unsafe extern "C" fn player_has_named_permission(raw: abi::PlayerRef, name: 
     i32::from(live.has_permission(&server, name))
 }
 
+pub unsafe extern "C" fn is_animal(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(base.get_mob().is_some_and(|mob| mob.as_animal().is_some()))
+    })
+}
+
+pub unsafe extern "C" fn is_enemy(raw: abi::EntityRef) -> i32 {
+    use pumpkin_core::entity::ai::target_match::TargetMatch;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(TargetMatch::Enemy.matches(base.get_entity().entity_type))
+    })
+}
+
+pub unsafe extern "C" fn is_crouching(raw: abi::EntityRef) -> i32 {
+    use pumpkin_data::entity::EntityPose;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(base.get_entity().pose.load() == EntityPose::Crouching)
+    })
+}
+
 pub unsafe extern "C" fn set_pitch(raw: abi::EntityRef, pitch: f32) -> bool {
     // SAFETY: entity is borrowed for the callback.
     let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {
