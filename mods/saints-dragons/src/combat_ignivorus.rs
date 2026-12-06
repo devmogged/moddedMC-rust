@@ -2379,17 +2379,20 @@ fn tick_attack(
                 .get()
                 .and_then(|ai| ai.target(mob))
                 .or_else(|| (s.rider.is_none() && s.target >= 0).then_some(s.target));
+            let sweep = mob.body().map(|body| {
+                let body_forward = forward(view.body_yaw);
+                let origin = add(
+                    add(at, [0.0, (body.max[1] - body.min[1]) * 0.52, 0.0]),
+                    scale(body_forward, (body.max[0] - body.min[0]) * 0.35 + 5.0),
+                );
+                let end = add(origin, scale(body_forward, range));
+                let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
+                let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
+                crate::debug::ability_box(world, mob, min, max, 0xFF6A22);
+                (origin, min, max)
+            });
             let targets = bite_targets(s.rider.is_some(), ai_target, || {
-                if let (Some(body), Some(entities)) = (mob.body(), ENTITIES.get()) {
-                    let body_forward = forward(view.body_yaw);
-                    let origin = add(
-                        add(at, [0.0, (body.max[1] - body.min[1]) * 0.52, 0.0]),
-                        scale(body_forward, (body.max[0] - body.min[0]) * 0.35 + 5.0),
-                    );
-                    let end = add(origin, scale(body_forward, range));
-                    let min = std::array::from_fn(|i| origin[i].min(end[i]) - range);
-                    let max = std::array::from_fn(|i| origin[i].max(end[i]) + range);
-                    crate::debug::ability_box(world, mob, min, max, 0xFF6A22);
+                if let (Some((origin, min, max)), Some(entities)) = (sweep, ENTITIES.get()) {
                     // The release visits targets nearest the attack origin first,
                     // measuring to the closest point of each target's bounding box.
                     let mut targets = Vec::new();
