@@ -13,6 +13,18 @@ rechecked on Modrinth on 2026-12-05. Current integration and remaining parity wo
 ## Implemented
 
 The native registry includes all 16 upstream blocks and the 14 independently registered items.
+Each block also has its matching block item. The release retains an unused Controller translation.
+Its optional Network Guide Book recipe returns a Patchouli guide book tagged `storagenetwork:network_book`.
+The native registry has no separate Controller or guide book ID.
+
+The Java 26.3 release-art scenario passed all 54 steps with the pinned release JAR supplied
+locally. It checked the nine network block models and the remote, upgrade and cable artwork.
+Survival bot checks passed cable waterlogging and restart, double-chest deduplication and
+restart, import and export, and collector pickup with saved remote binding. These checks used
+the package at `DCEB4B371365A7DE5DB5D31B00A4F051786ECB42B903A152CE9EF11A04BDC458`
+and the shared pack server at `E63A61069BAC12BC9F4C8987A7D6D0DBAB3A96ED818613D64FB709893B43B21E`.
+The inherited furnace and Crafter crash fixtures have not yet triggered their expected
+termination. Requester durability is tracked in #2043.
 All seven cable families define the four-pixel collision center and six optional arms from
 `ShapeBuilder`, at most one inventory connection, and waterlogging (512 reachable unblocked
 states per family). Connections recompute on placement, neighbor changes and load; the selected

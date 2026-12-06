@@ -49,7 +49,7 @@ PORTS = [
     ("Recruits", "villager-recruits", "1.15.2", "recruits", "recruits"),
     ("Refined Storage", "refined-storage", "2.0.9", "refinedstorage", "refinedstorage"),
     ("Siege Weapons", "siegeweapons", "0.2.5", "siegeweapons", "siege-weapons"),
-    ("Simple Storage Network", "simple-storage-network", "26.1.2-1.13.2", "storagenetwork", None),
+    ("Simple Storage Network", "simple-storage-network", "26.1.2-1.13.2", "storagenetwork", "storagenetwork"),
     ("Small Ships", "small-ships", "2.0.2-fabric-1.20.1", "smallships", "small-ships"),
     ("Sophisticated Backpacks", "sophisticated-backpacks", None, "sophisticatedbackpacks", "sophisticated-backpacks"),
     ("Sophisticated Storage", "sophisticated-storage", "26.3-1.5.137.2257", "sophisticatedstorage", "sophisticated-storage"),
@@ -58,6 +58,14 @@ PORTS = [
     ("Saints Dragons", "saints-dragons", "0.9.88", "saintsdragons", "saints-dragons"),
 ]
 JARS = Path("cache/port-jars")
+
+# The pinned releases retain translations that do not name their own registry entries.
+NON_REGISTRY_TRANSLATIONS = {
+    # Waystones registers bound_scroll. The other key is a legacy translation.
+    "waystones": {("item", "warp_scroll_bound")},
+    # SsnRegistry has no controller. The book recipe produces patchouli:guide_book.
+    "storagenetwork": {("block", "controller"), ("item", "network_book")},
+}
 
 
 def jar_for(slug, version):
@@ -93,7 +101,7 @@ def original(jar, ns):
                     keys.add((m[1], m[2]))
     if not keys:
         keys = {("recipe", m[1]) for n in z.namelist() if (m := re.fullmatch(rf"data/{ns}/recipes?/(.+)\.json", n))}
-    return keys
+    return keys - NON_REGISTRY_TRANSLATIONS.get(ns, set())
 
 
 def port_has(crate):
