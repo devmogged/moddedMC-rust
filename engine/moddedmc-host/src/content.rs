@@ -2395,7 +2395,9 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         )
     };
     if !crate::valid_id(id)
-        || (!entity.is_empty() && !crate::valid_id(entity))
+        || (!entity.is_empty()
+            && !matches!(entity, "minecraft:sign" | "minecraft:hanging_sign")
+            && !crate::valid_id(entity))
         || !content_pack::valid_model(item_model)
     {
         return code::INVALID_DEFINITION;
@@ -3354,7 +3356,11 @@ unsafe extern "C" fn set_sign_pair(reg: Reg, sign: Str, wall: Str) -> i32 {
         return code::INVALID_DEFINITION;
     };
     let (entity, standing, wall_template) = match wall_block.entity.as_str() {
-        "minecraft:sign" => ("minecraft:sign", &Block::SPRUCE_SIGN, &Block::SPRUCE_WALL_SIGN),
+        "minecraft:sign" => (
+            "minecraft:sign",
+            &Block::SPRUCE_SIGN,
+            &Block::SPRUCE_WALL_SIGN,
+        ),
         "minecraft:hanging_sign" => (
             "minecraft:hanging_sign",
             &Block::SPRUCE_HANGING_SIGN,
@@ -3362,7 +3368,9 @@ unsafe extern "C" fn set_sign_pair(reg: Reg, sign: Str, wall: Str) -> i32 {
         ),
         _ => return code::INVALID_DEFINITION,
     };
-    if !uses_sign_template(wall_block, wall_template) || wall_block.item_alias.as_deref() != Some(sign) {
+    if !uses_sign_template(wall_block, wall_template)
+        || wall_block.item_alias.as_deref() != Some(sign)
+    {
         return code::INVALID_DEFINITION;
     }
     let Some(sign_block) = staging.content.iter_mut().find(|block| block.id == sign) else {
@@ -3385,13 +3393,18 @@ fn uses_sign_template(registration: &Registration, template: &Block) -> bool {
     template.states.len() == registration.states.len()
         && registration.states.iter().all(|state| {
             state.physical.id.to_block() == template
-                && template.properties(state.physical.id).is_some_and(|properties| {
-                    let expected = properties.to_props();
-                    expected.len() == state.properties.len()
-                        && expected.iter().all(|prop| {
-                            state.properties.get(prop.key_str()).is_some_and(|value| value == prop.value_str())
-                        })
-                })
+                && template
+                    .properties(state.physical.id)
+                    .is_some_and(|properties| {
+                        let expected = properties.to_props();
+                        expected.len() == state.properties.len()
+                            && expected.iter().all(|prop| {
+                                state
+                                    .properties
+                                    .get(prop.key_str())
+                                    .is_some_and(|value| value == prop.value_str())
+                            })
+                    })
         })
 }
 
@@ -5400,6 +5413,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             item_alias: block.item_alias.clone(),
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
+            experience: None,
             fire: block.fire,
             experience: block.mining_experience.take(),
             states,
@@ -6524,7 +6538,11 @@ impl BlockBehaviour for Behaviour {
         else {
             return default;
         };
-        if let Some(wall) = block.sign_wall.as_deref().and_then(Block::from_registry_key) {
+        if let Some(wall) = block
+            .sign_wall
+            .as_deref()
+            .and_then(Block::from_registry_key)
+        {
             return SignBlock::place_with_wall(&args, wall.id);
         }
         if let Some(placement) = block.native_placement {
@@ -9915,6 +9933,7 @@ mod tests {
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
+            experience: None,
             fire: None,
             experience: None,
             item_alias: None,
@@ -10119,6 +10138,7 @@ mod tests {
             item_alias: None,
             item_components: vec![],
             material: None,
+            experience: None,
             fire: None,
             experience: None,
             states: vec![StateDefinition {
@@ -11175,7 +11195,7 @@ mod tests {
             landing_bounce: None,
             allows_sneak_use: false,
             native_placement: None,
-        sign_wall: None,
+            sign_wall: None,
             copper_stage: None,
             copper_ids: None,
             model_tints: std::collections::BTreeMap::new(),
@@ -11521,7 +11541,7 @@ mod tests {
             mining_experience: None,
             placement: None,
             native_placement: None,
-        sign_wall: None,
+            sign_wall: None,
             item_input: None,
             item_insert_plan: None,
             item_extract_plan: None,

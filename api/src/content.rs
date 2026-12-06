@@ -1223,7 +1223,8 @@ impl Content {
         sign: &str,
         wall: &str,
     ) -> Result<(), RegistrationError> {
-        let api = self.0
+        let api = self
+            .0
             .upto(std::mem::offset_of!(abi::ContentV1, set_sign_pair))
             .ok_or(RegistrationError::InvalidDefinition)?;
         // SAFETY: the table field exists, and the registration and IDs are borrowed.
