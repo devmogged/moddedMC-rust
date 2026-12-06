@@ -46,11 +46,11 @@ await 10 \[bot\] sound: alexsmobs:maraca
 # Vanilla sensors ignore item_interact_start. Block placement is the positive control.
 wait 0.5
 await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
-cmd item replace entity tester hotbar.1 with minecraft:oak_planks
-await-cmd 5 following entity data: "minecraft:oak_planks" && data get entity tester Inventory[{Slot:1b}].id
-bot hotbar 1
+cmd setblock 1025 105 1022 minecraft:note_block
+await 5 Changed the block at 1025, 105, 1022
+bot hotbar 4
 wait 0.5
-bot use 1024 104 1023 up
+bot use 1025 105 1022 south
 await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=active]
 await-cmd 10 Found 1 matching item && clear tester alexsmobs:maraca 0
 reject (?i)panic|panicked|\[bot\] error
