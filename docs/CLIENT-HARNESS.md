@@ -270,6 +270,10 @@ profile or entry setting on exit. Reduced debug information blocks this option.
 intentional menu screens. Isolated test clients disable toasts, tutorial,
 onboarding, narrator, Realms notices, optional telemetry, view bob and dynamic
 FOV. Reference adapter capability support must be verified separately.
+For scenarios that exercise optional companion renderers, set
+`MODDEDMC_TESTKIT_EXTRA_MODS` to the absolute paths of the client JARs separated
+by the platform path separator. Ivy's rig sound fixture uses GeckoLib 5.5.7
+and the Fabric API for 26.3.
 Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
 FPS is frames divided by summed interval seconds. B collects process CPU/RAM
 and optional GPU/VRAM separately; unavailable metrics are null, not zero.

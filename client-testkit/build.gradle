@@ -19,6 +19,12 @@ if (companionJar.present) {
     dependencies { runtimeOnly files(companionJar.get()) }
 }
 
+// Supply optional client dependencies only for scenarios that exercise them.
+def extraMods = providers.environmentVariable('MODDEDMC_TESTKIT_EXTRA_MODS')
+if (extraMods.present) {
+    dependencies { runtimeOnly files(extraMods.get().split(File.pathSeparator)) }
+}
+
 fabricApi.configureTests {
     createSourceSet = false
     enableGameTests = false

@@ -1350,8 +1350,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 12. **Animation audio and projectile locators** ([#196](https://github.com/devmogged/moddedMC-rust/issues/196)).
     Step/flap keys use the GeckoLib clock, Raevyx and Volitans share bounded rider mouth reports, and the
     Volitans projectile uses the breath locator. Ivy's local animation cues use the released
-    per-sound cooldowns. Dragon ability and vocal cues remain server-timed as in the released
-    sound profiles. Verify projectile locator accuracy and audio on a client.
+    per-sound cooldowns. The [Ivy rig fixture](../tests/client/pack/saints-dragons-ivy-sound.txt)
+    rendered Ivy in idle and retreat recovery and observed the recovery sound on Fabric 26.3
+    with GeckoLib 5.5.7. The fixture starts recovery on a fresh display. Cue timing across clip
+    changes on an existing display and projectile locator accuracy still need verification.
 13. **Server config and datapack reload** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
     Raevyx dive audio, rider barrel rolls and the clickable login reminder are implemented. Loot and trade
     integer fields preserve Java decimal truncation and wrapping. Empty primary costs and empty results
@@ -1388,6 +1390,12 @@ that Volitans remained in love on dry ground, laid a waterlogged egg after subme
 and that Nulljaw gave birth to a 70-health juvenile with mob loot disabled. That run,
 `dragons-2-breeding-dry-baseline`, verified the fixture mechanics before the native criterion run.
 
+The next update merged main `74939d8ff64e0b8184f2e637307f5b0e45822d02` and pins
+Pumpkin `33a16b9898673c21165dcdbabee20b74d5e89110`. Strict Clippy and the same
+903 Saints Dragons and 157 SDK tests passed again. The host check and dev
+server and bot builds passed. The new server SHA-256 is
+`1276b04e39697c10c9b52135ec879ff0a28e4dafb5f5131606f3d7247006c07a`.
+
 | Scenarios | Pack SHA-256 | Run directories under `run/` |
 | --- | --- | --- |
 | Projectile multipart, falling owner rescue, config and chest loot reload | `bbd0a76b4b24399d27c75737bcb274b68d1722c076b5a1efc0e8daec6813ccd4` | `m-dragons-multipart-e71`, `m-dragons-rescue-small`, `m-dragons-config-e71` |
@@ -1400,6 +1408,7 @@ and that Nulljaw gave birth to a 70-health juvenile with mob loot disabled. That
 | Volitans egg-laying and Nulljaw live birth with wrapped parent-distance and child criteria | `44b95e3a5d2446e67c6907592f67eec6d479ff2f94f96135439cbe6abb1adbc6` | `dragons-2-breeding-context` |
 | Storm Raevyx, lush-cave Stegonaut and underwater Volitans spawners | `44b95e3a5d2446e67c6907592f67eec6d479ff2f94f96135439cbe6abb1adbc6` | `dragons-2-custom-spawners` |
 | Four-species aerial combat and landing, recruited Ivy care and venom, wild Ivy retreat, and Cindervane natural spawn | `91879c2072ac49063c87aacda3ea74b1b63cb7a6eb684eab7ce25e905cbccf0c` | `dragons-2-air-floor-ready`, `dragons-2-ivy-recovery-proof`, `dragons-2-natural-spawn-neutral` |
+| Ignivorus AI breath aim, energy and close-range cancellation | `91879c2072ac49063c87aacda3ea74b1b63cb7a6eb684eab7ce25e905cbccf0c` | `dragons-2-ignivorus-breath` |
 | Varasuchus scent assessment and Ignivorus multipart hits with the collision rig bundled | `ca757431a97ae0eeba8e1e5d1297a36cb78490e003750cdf445220ba092f36e6` | `m-dragons-scent-confirmed`, `m-dragons-final-native-rig` |
 
 Strict Clippy, 898 Saints Dragons tests, 156 SDK tests and the integrated server,

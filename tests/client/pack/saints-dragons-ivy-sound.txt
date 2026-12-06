@@ -1,0 +1,22 @@
+# Requires the GeckoLib and Fabric API jars in MODDEDMC_TESTKIT_EXTRA_MODS.
+# Render Ivy's released rig and observe the cue on her retreat recovery clip.
+seed 1512
+area -8 145 -8 8 158 8
+properties gamemode=creative
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill -6 150 -8 6 155 6 minecraft:air
+cmd fill -6 149 -8 6 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":4}
+cmd summon minecraft:item_display 0.5 150 0.5 {Tags:["sd_ivy_sound"],item:{id:"minecraft:stick",count:1,components:{"minecraft:item_model":"saintsdragons:ivy_oleander_display","minecraft:custom_data":{"moddedmc:rig_clip":"ivy_oleander.animation.orthodox_idle"}}}}
+client-step 12 wait_ticks {"ticks":10}
+client screenshot {"name":"ivy-idle-rig","hide_hud":true}
+cmd kill @e[tag=sd_ivy_sound,limit=1]
+cmd summon minecraft:item_display 0.5 150 0.5 {item:{id:"minecraft:stick",count:1,components:{"minecraft:item_model":"saintsdragons:ivy_oleander_display","minecraft:custom_data":{"moddedmc:rig_clip":"ivy_oleander.animation.orthodox_retreat_to_eat"}}}}
+client-step 12 wait_ticks {"ticks":10}
+client screenshot {"name":"ivy-recovery-rig","hide_hud":true}
+client-step 24 assert_sound {"id":"saintsdragons:ivy_orthodox_retreat_to_eat","since_tick":0,"timeout_ms":20000}
+stop
