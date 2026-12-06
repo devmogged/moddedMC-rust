@@ -273,6 +273,7 @@ impl Mod for SaintsDragons {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::MobUse)?;
         interaction.require_extension(InteractionExtension::MeleeDamage)?;
+        interaction.require_extension(InteractionExtension::PreActions)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
@@ -360,6 +361,7 @@ impl Mod for SaintsDragons {
             eggs::placed(world, player, pos, state);
         })?;
         interaction.on_brewed_potion(registry, advancements::brewed_potion)?;
+        interaction.on_pre_attack(registry, advancements::attack_baby)?;
         worldroot::register(defaults, registry)?;
         interaction.on_melee_damage(registry, worldroot::melee_damage)?;
         armor::register(defaults, registry)?;

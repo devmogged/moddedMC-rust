@@ -1225,8 +1225,8 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 2. **Projectiles and impacts** ([#194](https://github.com/devmogged/moddedMC-rust/issues/194)).
    The shared original-assets ember burst covers Cindervane fireball/crash and Ignivorus charges and magma pillars.
    Remaining server work includes exact incoming projectile pre/post-hit handling, owner-reference and ally edge cases,
-   some ability-stat overrides and Cindervane's native crash explosion behavior. The Dragonlord fissure decal
-   and other custom impact layers still need visual parity.
+   some ability-stat overrides and Cindervane's native crash explosion behavior. Fissures and ordinary cracks use their separate released growth and fade curves. Other impact layers
+   still need visual parity and the decals need a live-client check.
 3. **Aerial and ground movement** ([#188](https://github.com/devmogged/moddedMC-rust/issues/188), [#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
    Landing searches honor the reference height, first obstruction and source-water footprint.
    Shore exit uses released momentum, lift and the collision-assisted boost.
@@ -1267,8 +1267,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 10. **Spawning, Crucible and advancement context** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
     Remaining server work includes custom-entity versus carrier placement, the complete Cindervane spawn
     competition pool, full-stack and native sided automation behavior, breeding predicate context beyond
-    entity type and age, and early attacks that stop before damage. The Crucible has jaw animations, active
-    texture and processing audio. Verify these on a client after pack generation.
+    entity type and age. The baby-hit advancement uses the native pre-attack callback for Fabric's direct
+    attack attempts and retains the Forge damage callback. Verify the [advancement scenario](../tests/scenarios/p2aq-saints-dragons-advancements.txt).
+    The Crucible has jaw animations, active texture and processing audio. Verify these on a client.
 11. **Rider seats, Ivy screens and the Nucleus** ([#199](https://github.com/devmogged/moddedMC-rust/issues/199)).
     The companion has dialogue, names, active effects, the swarm HUD and a Nucleus rig. Verify seat rotations,
     Nucleus presentation and released UI behavior. Localization outside the existing translations and tooltip
