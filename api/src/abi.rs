@@ -806,7 +806,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_model_position_noise_tint), 152);
         assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
         assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
-        assert_eq!(size_of::<ContentV1>(), 176);
+        assert_eq!(offset_of!(ContentV1, set_block_entityless), 176);
+        assert_eq!(size_of::<ContentV1>(), 184);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1651,6 +1652,8 @@ pub struct ContentV1 {
     pub on_tick_with_external_nbt: unsafe extern "C" fn(reg: Reg, callback: ContentTick) -> i32,
     /// Override the clone stack of a block owned by this mod.
     pub on_clone_item: unsafe extern "C" fn(reg: Reg, callback: ContentCloneItem) -> i32,
+    /// Suppress the implicit block entity for a staged block.
+    pub set_block_entityless: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -3544,6 +3547,8 @@ pub struct EffectsV1 {
     /// Viewer -1 broadcasts; otherwise only the specified live player receives it.
     pub item_stack_particles:
         unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, i32) -> bool,
+    /// Native source-less explosion with block drop decay and a damage type.
+    pub block_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, Str) -> bool,
 }
 
 #[repr(C)]
@@ -3683,7 +3688,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, item_stack_particles),
         projectile_prefix + 13 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 14 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, block_explosion),
+        projectile_prefix + 14 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 15 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
@@ -4801,19 +4810,29 @@ pub struct MultiEntityCasV2 {
     ) -> bool,
 }
 
+/// A direct player transaction involving exact loaded block-state images.
+pub type PlayerCellStateCompare = unsafe extern "C" fn(
+    WorldRef,
+    EntityRef,
+    *const PlayerSlotEdit,
+    usize,
+    *const OutputCellEdit,
+    usize,
+    *const OutputArchiveEdit,
+) -> bool;
+
 /// Adds journaled placement into exact previously replaceable cells.
 #[repr(C)]
 pub struct MultiEntityCasV2Placement {
     pub base: MultiEntityCasV2,
-    pub place_player: unsafe extern "C" fn(
-        WorldRef,
-        EntityRef,
-        *const PlayerSlotEdit,
-        usize,
-        *const OutputCellEdit,
-        usize,
-        *const OutputArchiveEdit,
-    ) -> bool,
+    pub place_player: PlayerCellStateCompare,
+}
+
+/// Adds journaled replacement of existing custom block entities and their states.
+#[repr(C)]
+pub struct MultiEntityCasV2Replacement {
+    pub base: MultiEntityCasV2Placement,
+    pub replace_player: PlayerCellStateCompare,
 }
 
 #[repr(C)]
@@ -6900,6 +6919,13 @@ pub struct NativeEntitiesV1DamageRegion {
     pub on_damage_region: unsafe extern "C" fn(Reg, NativeEntityDamageRegionFn) -> i32,
 }
 
+#[repr(C)]
+pub struct NativeEntitiesV1HorizontalVisual {
+    pub base: NativeEntitiesV1PlayerSpawn,
+    /// Show a horizontal actor model with its face down or up.
+    pub show_horizontal: unsafe extern "C" fn(EntityRef, *const NativeEntityVisual, bool) -> bool,
+}
+
 #[test]
 fn native_entity_damage_region_layout() {
     use std::mem::{offset_of, size_of};
@@ -7478,6 +7504,84 @@ pub struct WorldgenLookupRegistry {
 /// Dimension-specific structure placement and deterministic start lookup.
 pub const WORLDGEN_STRUCTURES: &str = "moddedmc:worldgen_structures";
 
+/// Native biome selection and surface rules, registered before worlds load.
+pub const WORLDGEN_BIOMES: &str = "moddedmc:worldgen_biomes";
+pub const NO_BIOME_CANDIDATE: u32 = u32::MAX;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldgenClimate {
+    pub temperature: i64,
+    pub humidity: i64,
+    pub continentalness: i64,
+    pub erosion: i64,
+    pub depth: i64,
+    pub weirdness: i64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WorldgenBiomeQuery {
+    pub seed: u64,
+    pub dimension: Str,
+    pub quart: Pos,
+    pub climate: WorldgenClimate,
+    pub original_biome: Str,
+    pub tag: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WorldgenSurfaceQuery {
+    pub seed: u64,
+    pub dimension: Str,
+    pub biome: Str,
+    pub position: Pos,
+    pub original_state: u32,
+    pub minimum_y: i32,
+    pub maximum_y_exclusive: i32,
+    pub sea_level: i32,
+    pub stone_depth_above: i32,
+    pub stone_depth_below: i32,
+    pub surface_depth: i32,
+    /// First position above the fluid surface, or i32::MIN with no fluid.
+    pub fluid_height: i32,
+    pub preliminary_surface: i32,
+    pub tag: u64,
+}
+
+#[repr(C)]
+pub struct WorldgenBiomeSelector {
+    pub id: Str,
+    pub dimensions: *const Str,
+    pub dimension_count: usize,
+    pub candidates: *const Str,
+    pub candidate_count: usize,
+    pub tag: u64,
+    pub select: unsafe extern "C" fn(*mut std::ffi::c_void, WorldgenBiomeQuery) -> u32,
+}
+
+#[repr(C)]
+pub struct WorldgenSurfaceRule {
+    pub id: Str,
+    pub dimensions: *const Str,
+    pub dimension_count: usize,
+    pub biomes: *const Str,
+    pub biome_count: usize,
+    pub tag: u64,
+    pub replace: unsafe extern "C" fn(WorldgenSurfaceQuery) -> u32,
+}
+
+#[repr(C)]
+pub struct WorldgenBiomesV1 {
+    pub size: usize,
+    pub register_selector: unsafe extern "C" fn(Reg, *const WorldgenBiomeSelector) -> i32,
+    pub register_surface: unsafe extern "C" fn(Reg, *const WorldgenSurfaceRule) -> i32,
+    pub sample_climate:
+        unsafe extern "C" fn(*mut std::ffi::c_void, Pos, *mut WorldgenClimate) -> bool,
+}
+
+/// Native noise-world decoration, registered before worlds load.
 /// Native noise-world decoration, registered before worlds load.
 pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
 
@@ -7555,6 +7659,15 @@ pub struct WorldgenFeaturesV1 {
     pub replace: unsafe extern "C" fn(*mut c_void, Pos, u32, u32) -> bool,
     /// Post-carver WORLD_SURFACE_WG height (exclusive), or i32::MIN if unavailable.
     pub surface_height: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+}
+
+#[repr(C)]
+pub struct WorldgenFeaturesV1Pools {
+    pub base: WorldgenFeaturesV1,
+    /// Frozen post-carver ocean-floor height, exclusive.
+    pub ocean_floor_height: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+    /// Append a rigid legacy template to an existing jigsaw pool.
+    pub add_pool_template: unsafe extern "C" fn(Reg, Str, Str, u32, bool) -> i32,
 }
 
 /// Generate a container's loot using the active world's datapacks and player context.

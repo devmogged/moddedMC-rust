@@ -1722,3 +1722,30 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 - **[review]** Assemble a two-stop elevator and restart the server. In Survival, place a Redstone Contact between the two stops with the same facing. Expect it to become an Elevator Contact and appear between the other two stops in the onboard selector. Select it and expect the cabin to stop level with the contact and its redstone output to light.
 - **[review]** With the cabin at another stop, have one player open the selector while a second player breaks the added contact. Expect selecting the removed floor to leave the destination alone. Reopen the selector and expect it to list only the original stops. Reinstall the contact by rotating a differently oriented Redstone Contact into the column with a Wrench. Expect the floor to reappear, then disappear again if you rotate it out. [Scenario](../tests/scenarios/create-elevator-floor-controls.txt)
+
+## Quark elytra indicator (issue #2092)
+
+- **[auto]** [Java 26.3 elytra indicator](../tests/client/quark/elytra-indicator.txt)
+  passed 36/36 steps using the Quark 4.1-489 asset jar. The captures match the
+  original atlas pixels with zero, partial and full armor and after restart.
+  At full armor the wings sit one slot to the left of the armor row. The sprite
+  disappears when the equipped elytra reaches one remaining durability.
+- Tested Quark MMC SHA-256 `DE5C0CCC50B468699FA2738875D6BC1D418F025D3E4353F6FDE1C9A9254786FF`,
+  server `E36B7FD346BF57CD64ED63BDF991BE9F7A0B5918A6045C2F6F3ACB7E179231C1`,
+  and report `021DCA77CA2B04906CB02DF2A01B82D2A317BE5940D08B1F23A50724EB6AA29B`.
+  The report and captures are under `cache/sol-quark-elytra-indicator-client-04`
+  in the Sol Quark worktree.
+
+## Quark double door opening (issue #2092)
+
+- **[auto]** The [Java 26.3 scenario](../tests/client/quark/double-doors.txt)
+  passed 35/35 steps in survival. The player clicked the upper half of one oak
+  door and both doors opened. Both stayed open after restart. Clicking the
+  middle of three stacked gates opened the middle and bottom gates, preserving
+  the closed top gate. The client observed both opening sounds. Captures show
+  the open doors and the two open gates.
+- Tested Quark MMC SHA-256 `50C081A1C3C8D04093BC7095E9E4547704A95592D5158D214016FCAD5BF6A710`,
+  server `8C9D754CEA2E215184ADEA7A1A786C44775F2ED33669580964A5881217FEB583`,
+  and report `A0F3D60D2EB45DD3C8F6FC7954DA296F5A5F06C25C8DF39A46D47842B25D27AB`.
+  The report and captures are under `cache/sol-quark-double-doors-client-05`
+  in the Sol Quark worktree.

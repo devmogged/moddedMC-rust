@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GGG",
+    "GSG",
+    "GGG"
+  ],
+  "key": {
+    "G": "#c:ingots/gold",
+    "S": "sophisticatedstorage:limited_iron_barrel_1"
+  },
+  "result": {
+    "id": "sophisticatedstorage:limited_gold_barrel_1",
+    "count": 1
+  }
+}

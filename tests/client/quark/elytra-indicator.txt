@@ -1,0 +1,43 @@
+# The armor row shows the released elytra sprite only for a flight-ready chest item.
+seed 12345
+area -3 147 -4 5 156 10
+gamerules deterministic
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+start
+cmd time set noon
+cmd gamerule minecraft:show_advancement_messages false
+cmd fill -2 150 -2 3 155 8 minecraft:air
+cmd fill -2 149 -2 3 149 8 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,1.5],"yaw":0,"pitch":10}
+client wait_chunks
+client wait_ticks {"ticks":220,"timeout_ms":20000}
+cmd item replace entity TestClient armor.chest with minecraft:elytra
+client-step 20 wait_ticks {"ticks":18}
+client screenshot {"name":"elytra-without-armor"}
+cmd item replace entity TestClient armor.head with minecraft:diamond_helmet
+client-step 20 wait_ticks {"ticks":18}
+client screenshot {"name":"elytra-with-armor"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,1.5],"yaw":0,"pitch":10}
+client wait_chunks
+client wait_ticks {"ticks":220,"timeout_ms":20000}
+cmd data get entity TestClient equipment.chest.id
+expect "minecraft:elytra"
+client screenshot {"name":"elytra-after-restart"}
+cmd attribute TestClient minecraft:armor base set 20
+client-step 20 wait_ticks {"ticks":18}
+client screenshot {"name":"elytra-with-full-armor"}
+cmd attribute TestClient minecraft:armor base set 0
+client assert_no_render_errors
+cmd item replace entity TestClient armor.chest with minecraft:elytra[minecraft:damage=431]
+client-step 20 wait_ticks {"ticks":18}
+client screenshot {"name":"elytra-at-one-durability"}
+client disconnect
+stop

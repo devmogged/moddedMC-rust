@@ -23,7 +23,7 @@ const TAPE: &[(&str, &str, i32)] = &[
 const PACKED: &str = "packed";
 const PORTABLE_PAYLOAD: &str = "pumpkin:portable_block_entity";
 const CARRIER: &str = "minecraft:paper";
-const PACKED_MODEL: &str = "sophisticatedstorage:packed_storage";
+pub(crate) const PACKED_MODEL: &str = "sophisticatedstorage:packed_storage";
 
 pub(crate) fn require(interaction: Interaction) -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
@@ -75,6 +75,13 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             )
         })
         .collect::<Vec<_>>();
+    let wood_recipes = crate::wood::recipes().collect::<Vec<_>>();
+    let flat_recipes = STORAGE
+        .iter()
+        .filter(|storage| storage.family == Family::Barrel)
+        .filter_map(|storage| storage.id.strip_prefix("sophisticatedstorage:"))
+        .map(|name| format!("{}{name}", crate::wood::FLAT_RECIPE_PREFIX))
+        .collect::<Vec<_>>();
     let recipes = STORAGE
         .iter()
         .map(|storage| storage.id)
@@ -84,15 +91,24 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                 "sophisticatedstorage:chest"
                     | "sophisticatedstorage:barrel"
                     | "sophisticatedstorage:shulker_box"
-            )
+            ) && !id.starts_with("sophisticatedstorage:limited_barrel_")
         })
         .chain(chest_conversions.iter().map(String::as_str))
         .chain(vanilla_conversions.iter().map(String::as_str))
+        .chain(wood_recipes.iter().map(String::as_str))
+        .chain(flat_recipes.iter().map(String::as_str))
         .chain([
             "sophisticatedstorage:iron_barrel_from_copper_barrel",
             "sophisticatedstorage:iron_chest_from_copper_chest",
             "sophisticatedstorage:iron_shulker_box_from_copper_shulker_box",
         ])
+        .collect::<Vec<_>>();
+    let limited_iron_conversions = [1, 2, 3, 4].map(|size| {
+        format!("sophisticatedstorage:limited_iron_barrel_{size}_from_limited_copper_barrel_{size}")
+    });
+    let recipes = recipes
+        .into_iter()
+        .chain(limited_iron_conversions.iter().map(String::as_str))
         .collect::<Vec<_>>();
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -150,7 +166,7 @@ pub(crate) fn pack(
             return None;
         }
         Inventory::read(&snapshot.nbt, storage.slots)?;
-        if crate::shulkers::portable(storage, &snapshot.nbt).is_none() {
+        if crate::shulkers::portable(storage, &snapshot.nbt, snapshot.state).is_none() {
             event.action_bar("This storage contains too much item data to pack.");
             return None;
         }
@@ -164,6 +180,9 @@ pub(crate) fn pack(
     };
     Some(if success() == Some(true) {
         crate::tape_visual::refresh(event.world, event.position);
+        if storage.is_limited() {
+            crate::limited_visual::changed(event.world, event.position);
+        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
@@ -193,13 +212,23 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
 }
 
 fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
+    if recipe.recipe.starts_with(crate::wood::FLAT_RECIPE_PREFIX) {
+        return crate::wood::toggle_flat_top(recipe);
+    }
     if let Some(color) = crate::shulkers::conversion_color(recipe.recipe) {
         return Some(Finished {
             result: crate::shulkers::convert_vanilla(recipe, color)?,
             remainders: Vec::new(),
         });
     }
+    if let Some(wood) = crate::wood::recipe_wood(recipe) {
+        return crate::wood::finish(recipe, wood);
+    }
     let mut result: Compound = fastnbt::from_bytes(recipe.result).ok()?;
+    let Value::String(id) = result.get("id")? else {
+        return None;
+    };
+    let destination = STORAGE.iter().find(|storage| storage.id == id)?;
     let mut source = recipe.grid.iter().find_map(|stack| {
         let stack: Compound = fastnbt::from_bytes(stack).ok()?;
         let Value::String(id) = stack.get("id")? else {
@@ -214,10 +243,6 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
         if let Some(Value::Compound(data)) = components.get_mut("minecraft:custom_data")
             && let Some(Value::Compound(entity)) = data.get_mut(PORTABLE_PAYLOAD)
         {
-            let Value::String(id) = result.get("id")? else {
-                return None;
-            };
-            let destination = STORAGE.iter().find(|storage| storage.id == id)?;
             if entity.get("id") != source.get("id") {
                 return None;
             }
@@ -228,6 +253,9 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
             {
                 components.remove("minecraft:item_model");
             }
+        }
+        if destination.family == Family::Shulker {
+            crate::wood::remove_from_item(&mut components);
         }
         result.insert("components".into(), Value::Compound(components));
     }

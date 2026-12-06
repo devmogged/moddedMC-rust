@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PSP",
+    "PLP",
+    "PPP"
+  ],
+  "key": {
+    "L": "minecraft:lever",
+    "P": "minecraft:crimson_planks",
+    "S": "minecraft:crimson_slab"
+  },
+  "result": {
+    "id": "sophisticatedstorage:limited_barrel_1",
+    "count": 1
+  }
+}

@@ -1662,7 +1662,7 @@ unsafe extern "C" fn custom_explosion_with_fire(
     true
 }
 
-fn valid_mob_explosion_power(power: f32) -> bool {
+fn valid_explosion_power(power: f32) -> bool {
     power.is_finite() && power > 0.0 && power <= 64.0
 }
 
@@ -1674,7 +1674,7 @@ unsafe extern "C" fn mob_explosion(
     source: i32,
 ) -> bool {
     use pumpkin_core::world::explosion::ExplosionInteraction;
-    if !valid_mob_explosion_power(power) {
+    if !valid_explosion_power(power) {
         return false;
     }
     // SAFETY: the world is borrowed for this call.
@@ -1705,6 +1705,54 @@ unsafe extern "C" fn mob_explosion(
         Some(source) => blast.with_source(source),
         None => blast,
     };
+    world.run_explosion(&blast);
+    true
+}
+
+unsafe extern "C" fn block_explosion(
+    raw: WorldRef,
+    position: abi::Vec3,
+    power: f32,
+    fire: bool,
+    damage_type: Str,
+) -> bool {
+    use pumpkin_core::world::explosion::ExplosionInteraction;
+    use pumpkin_data::damage::DamageType;
+    if !valid_explosion_power(power)
+        || damage_type.len == 0
+        || damage_type.len > 256
+        || damage_type.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the world and damage type bytes are borrowed for this call.
+    let (Some(world), Some(position), Ok(key)) = (
+        (unsafe { world(raw) }).and_then(crate::content::shared),
+        finite(position),
+        std::str::from_utf8(unsafe { damage_type.bytes() }),
+    ) else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let Some(damage_type) = server
+        .datapack_manager
+        .get_damage_type(key)
+        .or_else(|| DamageType::from_name(key.strip_prefix("minecraft:").unwrap_or(key)))
+    else {
+        return false;
+    };
+    let blast = Explosion::new(
+        power,
+        position,
+        world.get_block_interaction(ExplosionInteraction::Block),
+    )
+    .with_fire(fire)
+    .with_damage_type(damage_type);
     world.run_explosion(&blast);
     true
 }
@@ -1882,6 +1930,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     debit_experience_orb,
     can_harm_player,
     item_stack_particles,
+    block_explosion,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
@@ -2347,10 +2396,10 @@ mod tests {
     #[test]
     fn mob_explosions_reject_unbounded_or_nonfinite_power() {
         for invalid in [0.0, -1.0, 64.01, f32::NAN, f32::INFINITY] {
-            assert!(!valid_mob_explosion_power(invalid));
+            assert!(!valid_explosion_power(invalid));
         }
         for valid in [0.01, 2.5, 3.5, 64.0] {
-            assert!(valid_mob_explosion_power(valid));
+            assert!(valid_explosion_power(valid));
         }
     }
 

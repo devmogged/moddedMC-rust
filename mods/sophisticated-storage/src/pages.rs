@@ -15,13 +15,14 @@ use moddedmc_api::{
 
 use crate::{
     MENU, STORAGE_ACCESS, View,
-    blocks::{Family, storage},
+    double_chests::Container,
     inventory::{Compound, Inventory},
     open_view,
 };
 
 pub(crate) const MAX_MENU_SLOTS: usize = 54;
-pub(crate) const ID_STRIDE: u64 = 4;
+pub(crate) const PAIR_PAGE_OFFSET: u64 = 8;
+pub(crate) const ID_STRIDE: u64 = PAIR_PAGE_OFFSET * 2;
 const ITEMS_PER_PAGE: usize = 45;
 const NEXT_SLOT: usize = MAX_MENU_SLOTS - 1;
 
@@ -73,7 +74,7 @@ impl Page {
     }
 
     pub(crate) fn menu_slots(self) -> usize {
-        self.capacity.min(MAX_MENU_SLOTS)
+        self.capacity.min(MAX_MENU_SLOTS).div_ceil(9) * 9
     }
 
     pub(crate) fn title(self, name: &str) -> String {
@@ -102,8 +103,8 @@ impl Page {
 
     pub(crate) fn stacks(self, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = inventory.page_stacks(self.range())?;
+        stacks.resize_with(self.menu_slots(), || None);
         if self.count() > 1 {
-            stacks.resize_with(MAX_MENU_SLOTS, || None);
             let icon = Compound::from([
                 ("id".into(), Value::String("minecraft:arrow".into())),
                 ("count".into(), Value::Int(1)),
@@ -118,6 +119,10 @@ impl Page {
             stacks[NEXT_SLOT] = Some(fastnbt::to_bytes(&icon).ok()?);
         }
         Some(stacks)
+    }
+
+    pub(crate) fn limits(self, multiplier: u32) -> Vec<u32> {
+        vec![64 * multiplier; self.menu_slots()]
     }
 
     pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {
@@ -193,19 +198,11 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             {
                 return;
             }
-            let Some(snapshot) = world.entity_snapshot(position) else {
+            let Some(container) = Container::load(world, position) else {
                 return;
             };
-            let Some(storage) = storage(snapshot.state) else {
-                return;
-            };
-            let current = View {
-                position,
-                incarnation: snapshot.incarnation,
-                page: (current_id % ID_STRIDE) as u8,
-                reject_shulkers: storage.family == Family::Shulker,
-            };
-            let Some(page) = Page::new(storage.slots, current.page) else {
+            let current = container.view((current_id % PAIR_PAGE_OFFSET) as u8);
+            let Some(page) = Page::new(container.slots(), current.page) else {
                 return;
             };
             if current_id != current.menu_id() || page.count() == 1 {
@@ -215,7 +212,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 page: ((usize::from(current.page) + 1) % page.count()) as u8,
                 ..current
             };
-            open_view(world, &player, next, storage, &snapshot);
+            open_view(world, &player, next, &container);
         });
         if pending.is_empty() {
             break;

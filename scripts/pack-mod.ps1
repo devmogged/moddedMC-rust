@@ -1,5 +1,5 @@
 # Builds a Rust mod and packs it as <OutDir>\<crate>.mmc, the file server owners drop into mods/.
-#   scripts\pack-mod.ps1 -Crate wayshrine [-OutDir target\mods] [-Dependencies create,other] [-AssetPack path.zip]
+#   scripts\pack-mod.ps1 -Crate wayshrine [-Release] [-OutDir target\mods] [-Dependencies create,other] [-AssetPack path.zip]
 # A .mmc is a zip: mod.json (id, version, abi, optional dependencies) plus one library per platform, named
 # <os>-<arch>.<ext> (windows-x86_64.dll, linux-x86_64.so, macos-aarch64.dylib), plus the crate's
 # resources\data\ and resources\assets\ as data\ and assets\. This script adds the library for the machine it runs on; add other
@@ -12,7 +12,9 @@ param(
     [switch] $IncludeStructureTemplates,
     [hashtable] $ServerAssetCopies = @{},
     [string[]] $Features = @(),
-    [string[]] $ReplaceSoundDefinitions = @()
+    [string[]] $ReplaceSoundDefinitions = @(),
+    # Fat-LTO build for distribution. The default pack profile skips LTO and stays incremental.
+    [switch] $Release
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -21,7 +23,8 @@ $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 
 Push-Location $root
 try {
-    $buildArgs = @('build', '--release', '-p', $Crate)
+    $profile = if ($Release) { 'release' } else { 'pack' }
+    $buildArgs = @('build', '--profile', $profile, '-p', $Crate)
     if ($Features.Count) { $buildArgs += @('--features', ($Features -join ',')) }
     cargo @buildArgs
     if ($LASTEXITCODE) { throw "cargo failed ($LASTEXITCODE)" }
@@ -32,7 +35,7 @@ try {
 
 $abi = [regex]::Match((Get-Content (Join-Path $root 'api\src\abi.rs') -Raw), 'ABI_VERSION: u32 = (\d+)').Groups[1].Value
 $arch = @{ AMD64 = 'x86_64'; ARM64 = 'aarch64' }[$env:PROCESSOR_ARCHITECTURE]
-$library = Join-Path $targetDir "release\$($Crate -replace '-', '_').dll"
+$library = Join-Path $targetDir "$profile\$($Crate -replace '-', '_').dll"
 
 $metadata = @{ id = $Crate; version = $version; abi = [int]$abi }
 $deps = [Collections.Generic.List[string]]::new()

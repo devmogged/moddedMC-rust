@@ -112,7 +112,7 @@ pub enum Kind {
     DisplayBoard(u8),
     Gearbox(u8),
     Gauge(crate::kinetic_gauge::Gauge),
-    CuckooClock(u8),
+    CuckooClock(u8, bool),
     SpeedController(u8),
     ChainDrive(Drive),
     ChainConveyor,
@@ -287,7 +287,7 @@ impl Kind {
                 along_first,
             } => directional_shaft_axis(facing, along_first),
             Self::Pump(facing) => face_axis(facing),
-            Self::DisplayBoard(facing) | Self::CuckooClock(facing) => face_axis(facing),
+            Self::DisplayBoard(facing) | Self::CuckooClock(facing, _) => face_axis(facing),
             Self::Saw(block) => block.axis(),
             Self::Gauge(gauge) => gauge.axis(),
             Self::Crafter(crafter) => face_axis(crafter.facing),
@@ -338,7 +338,7 @@ impl Kind {
             | Self::Windmill(facing)
             | Self::Drill(facing)
             | Self::Clockwork(facing)
-            | Self::CuckooClock(facing) => facing ^ 1 == face,
+            | Self::CuckooClock(facing, _) => facing ^ 1 == face,
             Self::Saw(block) if block.horizontal() => block.facing ^ 1 == face,
             Self::Gearbox(axis) => face_axis(face) != axis,
             Self::Turntable | Self::Millstone => face == DOWN,
@@ -392,7 +392,7 @@ impl Kind {
             | Self::Elevator(_) => 4.0,
             Self::Press(_) | Self::Wheel(_) => 8.0,
             Self::Fan(_) | Self::Crafter(_) | Self::Arm(_) => 2.0,
-            Self::ChainConveyor | Self::CuckooClock(_) => 1.0,
+            Self::ChainConveyor | Self::CuckooClock(..) => 1.0,
             _ => 0.0,
         }
     }

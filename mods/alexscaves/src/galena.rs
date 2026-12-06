@@ -134,8 +134,7 @@ pub(crate) fn register(
         &pillar_variants(),
         Some(crate::place),
         GALENA,
-    )?;
-    content.on_neighbor_shape(registry, update_pillar)
+    )
 }
 
 pub(crate) fn register_strata(
@@ -500,7 +499,7 @@ fn place_pillar(placement: Placement<'_>) -> Option<u32> {
     )
 }
 
-fn update_pillar(update: NeighborShape<'_>) -> Option<u32> {
+pub(crate) fn update_pillar(update: NeighborShape<'_>) -> Option<u32> {
     let states = pillar_states()?;
     let axis = states
         .iter()
