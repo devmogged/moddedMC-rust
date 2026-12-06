@@ -147,9 +147,9 @@ public final class MusketPresentation {
     }
 
     public static boolean scoped(LivingEntity entity) {
+        if (scopedPlayer == null || scopedPlayer != entity) return false;
         var client = Minecraft.getInstance();
-        return scopedPlayer != null && scopedPlayer == entity && scopedPlayer == client.player
-                && canScope(client, scopedPlayer) && client.options.keyUse.isDown();
+        return scopedPlayer == client.player && canScope(client, scopedPlayer) && client.options.keyUse.isDown();
     }
 
     public static boolean fire(Minecraft client) {
