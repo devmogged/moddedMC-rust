@@ -3,7 +3,7 @@
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
-    abi::ENTITY_SNEAKING,
+    abi::{self, ENTITY_SNEAKING},
     block_output::CellEdit,
     content::{EntitySnapshot, World},
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
@@ -12,8 +12,8 @@ use moddedmc_api::{
 };
 
 use super::{
-    BUCKET, EMPTY_BUCKET, Tank, bucket_effects, bucket_fluid, filled_bucket, matching_bucket,
-    refresh_contents, snapshot, stack, tier_at, upgraded_state,
+    BUCKET, EMPTY_BUCKET, MB_PER_POINT, Tank, XP, bucket_effects, bucket_fluid, filled_bucket,
+    matching_bucket, refresh_contents, snapshot, stack, tier_at, upgraded_state,
 };
 use crate::{
     API, filters,
@@ -143,6 +143,78 @@ impl Column {
         Some((moved, edits))
     }
 
+    pub(super) fn magnet_insertion(
+        mut self,
+        orb: abi::ExperienceOrbSnapshot,
+    ) -> Option<(Change, u64)> {
+        let (fluid, stored, capacity) = self.total()?;
+        let root = &self.root().2;
+        if stored != 0 && fluid != XP || stored == 0 && crate::locking::is_locked(&root.data) {
+            return None;
+        }
+        if super::voids(&root.data, XP, "always")
+            || stored == capacity
+                && ["storage_overflow", "slot_overflow"]
+                    .iter()
+                    .any(|mode| super::voids(&root.data, XP, mode))
+        {
+            let points = debit_points(orb, u32::MAX / MB_PER_POINT)?;
+            let (pos, saved, mut tank) = self.into_root();
+            tank.record_void(u32::try_from(points).ok()? * MB_PER_POINT);
+            return Some(((pos, saved, tank.encode()?), points));
+        }
+
+        // The ground journal debits an orb with one cell at a time. Leave a
+        // sub-point gap for repartitioning instead of charging for it twice.
+        if rises(XP) {
+            self.0.reverse();
+        }
+        for (pos, saved, mut tank) in self.0 {
+            let room = tank.tier.capacity - tank.amount;
+            let budget = if room == capacity - stored {
+                room.div_ceil(MB_PER_POINT)
+            } else {
+                room / MB_PER_POINT
+            };
+            if let Some(points) = debit_points(orb, budget) {
+                tank.fluid = XP.into();
+                tank.amount += room.min(u32::try_from(points).ok()? * MB_PER_POINT);
+                return Some(((pos, saved, tank.encode()?), points));
+            }
+        }
+        None
+    }
+
+    pub(super) fn settle_magnet(mut self, world: World<'_>) -> Option<()> {
+        let (fluid, amount, _) = self.total()?;
+        let fluid = fluid.to_owned();
+        let mut remaining = amount;
+        let mut partitions: Vec<_> = self.0.iter().collect();
+        if rises(&fluid) {
+            partitions.reverse();
+        }
+        let balanced = partitions.into_iter().all(|(_, _, tank)| {
+            let fill = remaining.min(tank.tier.capacity);
+            remaining -= fill;
+            tank.amount == fill
+        });
+        if balanced {
+            for (pos, ..) in self.0 {
+                refresh_contents(world, pos);
+            }
+        } else {
+            let tank = &mut self.0[0].2;
+            tank.fluid = fluid;
+            tank.amount = amount;
+            let edits = self.distribute()?;
+            commit(world, &edits);
+            for (pos, ..) in edits {
+                refresh_contents(world, pos);
+            }
+        }
+        Some(())
+    }
+
     fn distribute(self) -> Option<Vec<Change>> {
         let (_, _, root) = self.root();
         let (fluid, mut amount) = (root.fluid.clone(), root.amount);
@@ -160,6 +232,16 @@ impl Column {
             })
             .collect()
     }
+}
+
+/// The host stores a partial remainder in one native orb only if it fits a short.
+fn debit_points(orb: abi::ExperienceOrbSnapshot, budget: u32) -> Option<u64> {
+    let mut points = orb.total.min(u64::from(budget));
+    if orb.total - points > i16::MAX as u64 {
+        let denomination = u64::from(orb.value).max(1);
+        points -= points % denomination;
+    }
+    (points != 0).then_some(points)
 }
 
 pub(super) fn rises(id: &str) -> bool {
