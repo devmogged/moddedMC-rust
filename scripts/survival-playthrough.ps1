@@ -5,12 +5,12 @@ param(
     [Parameter(Mandatory)] [string]$Subject,
     [Parameter(Mandatory)] [string]$Bot,
     [string]$Mods,
-    [ValidateSet('mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-victory',
+    [ValidateSet('spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-victory',
         'redstone', 'respawn',
         'pack-smoke', 'nether-entry', 'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'smithing', 'grindstone', 'anvil', 'enchanting',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city', 'journey')]
-    [string[]]$Stage = @('pack-smoke', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light',
+    [string[]]$Stage = @('pack-smoke', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light',
         'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-victory',
         'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'enchanting', 'nether-entry',
         'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
@@ -48,6 +48,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $artifacts |
     Set-Content -LiteralPath (Join-Path $runRoot 'artifacts.json') -Encoding UTF8
 
 $scenarios = @{
+    'spawn-protection' = 'survival-spawn-protection.txt'
     'mining' = 'bot-mining.txt'
     'first-night' = 'survival-first-night.txt'
     'supplies' = 'survival-supplies.txt'
