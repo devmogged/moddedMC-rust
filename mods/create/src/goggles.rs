@@ -336,7 +336,7 @@ fn rows(world: World<'_>, context: &Context) -> Option<Vec<Value>> {
     }
     if matches!(
         block,
-        "create:fluid_tank" | "create:creative_fluid_tank" | "create:item_drain" | "create:spout"
+        "create:fluid_tank" | "create:item_drain" | "create:spout"
     ) {
         let tank = match block {
             "create:item_drain" => crate::fluids::item_drain::load(world, context.position),
