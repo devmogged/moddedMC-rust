@@ -251,6 +251,20 @@ pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool
     Some(world.face_sturdy(offset(pos, 0, -1, 0), 1))
 }
 
+pub(super) fn arm_portion(state: u32, offered: Option<&str>) -> Option<super::cookware::Portion> {
+    let (pie, facing, bites) = variant(state)?;
+    let next = match offered {
+        Some(item) if bites == BITES - 1 && pie != PUMPKIN && item == IDS[pie] => 0,
+        None if bites < BITES - 1 => bites + 1,
+        _ => return None,
+    };
+    Some(super::cookware::Portion {
+        state: states()?.variants[pie][facing][next]?,
+        item: SLICES[pie],
+        sound: "farmersdelight:block.food.slice",
+    })
+}
+
 pub(super) fn comparator(state: u32) -> Option<u8> {
     let (_, _, bites) = variant(state)?;
     Some((BITES - bites) as u8)

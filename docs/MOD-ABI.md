@@ -3283,6 +3283,11 @@ slot, simulates when the expected stack is empty and commits against the
 current block entity otherwise. The upstream host owns access to the open
 pot menu, so a committed offer or take updates its displayed inventory.
 
+The appended `replace_portion` callback offers one whole pie or feast at a
+matching block that has one portion left. On commit it restores the full
+block and returns the old serving to the claw. The extraction callback can
+take one serving from a pie or feast with more than one portion left.
+
 `create:arm_io` v1 is a separate named service for exact state declarations
 that support both insertion and extraction. Existing `create:arm_deposit`
 declarations retain priority. Each add-on registers one pure callback pair;
