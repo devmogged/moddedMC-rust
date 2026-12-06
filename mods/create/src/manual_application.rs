@@ -51,12 +51,28 @@ pub fn recipe_at<'a>(
 }
 
 pub fn apply(world: World<'_>, position: Pos, recipe: &ItemApplication) -> bool {
-    let Some(state) = CONTENT
-        .get()
-        .and_then(|content| content.state(&recipe.result))
-    else {
+    let Some(content) = CONTENT.get() else {
         return false;
     };
+    let Some(mut state) = content.state(&recipe.result) else {
+        return false;
+    };
+    // ItemApplicationRecipe copies matching properties, including a flywheel's shaft axis.
+    if crate::flywheel::moving_model(&recipe.result).is_some() {
+        let mut before = [content::UNLOADED_STATE];
+        if world.read(&[position], &mut before)
+            && let Some(description) = content.describe_state(before[0])
+            && let Some((_, properties)) = description
+                .strip_suffix(']')
+                .and_then(|s| s.split_once('['))
+            && let Some(axis) = properties
+                .split(',')
+                .find(|property| property.starts_with("axis="))
+            && let Some(oriented) = content.state(&format!("{}[{axis}]", recipe.result))
+        {
+            state = oriented;
+        }
+    }
     if world.write(&[BlockUpdate {
         position,
         state,
