@@ -1,0 +1,5 @@
+{
+  "texture": "textures/gui/general_icons.png",
+  "origin": [184, 35],
+  "atlas_size": [256, 256]
+}

@@ -1722,3 +1722,16 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 - **[review]** Assemble a two-stop elevator and restart the server. In Survival, place a Redstone Contact between the two stops with the same facing. Expect it to become an Elevator Contact and appear between the other two stops in the onboard selector. Select it and expect the cabin to stop level with the contact and its redstone output to light.
 - **[review]** With the cabin at another stop, have one player open the selector while a second player breaks the added contact. Expect selecting the removed floor to leave the destination alone. Reopen the selector and expect it to list only the original stops. Reinstall the contact by rotating a differently oriented Redstone Contact into the column with a Wrench. Expect the floor to reappear, then disappear again if you rotate it out. [Scenario](../tests/scenarios/create-elevator-floor-controls.txt)
+
+## Quark elytra indicator (issue #2092)
+
+- **[auto]** [Java 26.3 elytra indicator](../tests/client/quark/elytra-indicator.txt)
+  passed 36/36 steps using the Quark 4.1-489 asset jar. The captures match the
+  original atlas pixels with zero, partial and full armor and after restart.
+  At full armor the wings sit one slot to the left of the armor row. The sprite
+  disappears when the equipped elytra reaches one remaining durability.
+- Tested Quark MMC SHA-256 `DE5C0CCC50B468699FA2738875D6BC1D418F025D3E4353F6FDE1C9A9254786FF`,
+  server `E36B7FD346BF57CD64ED63BDF991BE9F7A0B5918A6045C2F6F3ACB7E179231C1`,
+  and report `021DCA77CA2B04906CB02DF2A01B82D2A317BE5940D08B1F23A50724EB6AA29B`.
+  The report and captures are under `cache/sol-quark-elytra-indicator-client-04`
+  in the Sol Quark worktree.
