@@ -1290,6 +1290,7 @@ pub struct PlayerFoodV2 {
 /// it includes the native remainder, 2 to give or drop it, or 0 to reject.
 pub type FoodArchivePlanFn = unsafe extern "C" fn(*mut c_void, Str, Sink) -> i32;
 
+/// Native food use with an archive participant in the same checkpoint.
 #[repr(C)]
 pub struct PlayerFoodV3 {
     pub base: PlayerFoodV2,
@@ -4892,9 +4893,21 @@ pub struct MixedItemTransferV1 {
     /// entity edits in one world. Empty expected bytes mean an empty slot.
     /// The nonempty moved stack specifies the exact accepted count/components;
     /// partial acceptance is never silently substituted. False means rejected.
-    pub compare: MixedItemCompare,
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        expected_state: u32,
+        expected: Str,
+        moved: Str,
+        insert: bool,
+        entities: *const ContentEntityEdit,
+        count: usize,
+    ) -> bool,
 }
 
+/// Adds journaled transit through furnace-family and hopper inventories.
 #[repr(C)]
 pub struct MixedItemTransferV2 {
     pub size: usize,
@@ -5423,6 +5436,7 @@ pub struct BlockFireV1 {
 
 pub const JOURNALED_PROJECTILE_LAUNCH: &str = "moddedmc:journaled_projectile_launch";
 
+/// One controlled projectile to publish after committing the staged hand.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ControlledProjectileSpawn {
@@ -5432,6 +5446,7 @@ pub struct ControlledProjectileSpawn {
     pub velocity: Vec3,
 }
 
+/// Commits a staged hand transfer and a batch of controlled projectiles together.
 #[repr(C)]
 pub struct JournaledProjectileLaunchV1 {
     pub size: usize,
@@ -8490,6 +8505,7 @@ pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingR
 pub type BlockingHitWithDamageFn =
     unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolutionWithDamage);
 
+/// An admitted blocking decision and an optional separate hit on the defender.
 #[repr(C)]
 pub struct BlockingResolutionWithDamage {
     pub block: BlockingResolution,
@@ -8646,6 +8662,7 @@ const _: () = {
 
 pub const DIMENSION_DESTINATIONS: &str = "moddedmc:dimension_destinations";
 
+/// Reads active dimension bounds, the shared spawn and a player's stored respawn.
 #[repr(C)]
 pub struct DimensionDestinationsV1 {
     pub size: usize,
