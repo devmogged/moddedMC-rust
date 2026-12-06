@@ -1301,7 +1301,8 @@ enum Destination {
     Jukebox(jukebox::Control),
     Process(processing::Operation),
     RecipeChoice(usize),
-    AnvilTake,
+    AnvilTake(processing::OutputTarget),
+    AnvilShift,
     CraftTake(processing::OutputTarget),
     CraftRefill,
     CraftNext,
@@ -1325,7 +1326,9 @@ fn placed_destination_supported(page: u8, destination: Destination) -> bool {
             processing::stone_index(page).is_some()
         }
         Destination::SmithTake(_) => processing::smith_index(page).is_some(),
-        Destination::AnvilTake => processing::anvil_index(page).is_some(),
+        Destination::AnvilTake(_) | Destination::AnvilShift => {
+            processing::anvil_index(page).is_some()
+        }
         Destination::Jukebox(_) => jukebox_slot(page).is_some(),
     }
 }
@@ -2875,7 +2878,7 @@ fn open(
                         needs_save,
                     ))
                 }
-                Destination::AnvilTake => {
+                Destination::AnvilTake(_) | Destination::AnvilShift => {
                     let index = processing::anvil_index(context.page)
                         .filter(|_| context.parent.is_none())
                         .ok_or("Anvil menu is no longer active.")?;
@@ -2887,14 +2890,59 @@ fn open(
                                 views.get(&root_id).filter(|view| view.context == context)?;
                             Some((
                                 view.selector.as_ref()?.first()?.clone(),
-                                view.anvil_preview.clone()?,
+                                view.anvil_preview.clone(),
                             ))
                         })
                         .ok_or("Anvil result is no longer available.")?;
-                    let canonical = store.canonical(context.bag);
-                    processing::execute_anvil(
-                        world, player, &mut store, canonical, index, &expected, &preview,
+                    if matches!(destination, Destination::AnvilShift) {
+                        let raw = store
+                            .recipe_upgrade_mut(context, index)
+                            .filter(|raw| same_stack(&Some((*raw).clone()), &expected))
+                            .ok_or("Anvil upgrade changed.")?;
+                        let mut state = processing::Anvil::decode(raw)
+                            .ok_or("Anvil upgrade is unavailable.")?;
+                        state.shift_into_storage = !state.shift_into_storage;
+                        *raw = state
+                            .encode(raw)
+                            .ok_or("Anvil settings could not be saved.")?;
+                        return Ok((
+                            context.bag,
+                            context.carrier_tier(),
+                            context.page,
+                            context.parent,
+                            true,
+                        ));
+                    }
+                    let preview = preview.ok_or("Anvil result is no longer available.")?;
+                    let Destination::AnvilTake(mut target) = destination else {
+                        unreachable!()
+                    };
+                    if matches!(target, processing::OutputTarget::Inventory)
+                        && expected
+                            .as_deref()
+                            .and_then(processing::Anvil::decode)
+                            .is_some_and(|state| state.shift_into_storage)
+                    {
+                        target = processing::OutputTarget::Backpack;
+                    }
+                    let mut delivery = recipe_output::Delivery::prepare(
+                        world, entity, context, &mut store, target, true,
                     )?;
+                    let bag = store
+                        .recipe_bag_mut(context)
+                        .ok_or("Backpack is missing.")?;
+                    processing::execute_anvil(
+                        player,
+                        bag,
+                        &mut delivery.output(),
+                        index,
+                        &expected,
+                        &preview,
+                        host.menus.gamemaster(&player),
+                    )?;
+                    delivery
+                        .settle(world, entity, &store, Some(preview.levels))
+                        .map_err(|_| "Anvil failed: levels, carrier, or destination changed.")?;
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
@@ -3956,11 +4004,23 @@ fn open(
                 anvil_slot.unwrap_or_default() + 1
             ),
         );
+        stacks[8] = processing::icon(
+            "minecraft:chest",
+            if state.shift_into_storage {
+                "Shift-click result to backpack"
+            } else {
+                "Shift-click result to player"
+            },
+        );
+        controls.push(Control {
+            slot: 8,
+            tag: processing::ANVIL_SHIFT,
+        });
         stacks[6] = processing::icon(
             "minecraft:experience_bottle",
             &anvil_preview.as_ref().map_or_else(
                 || "No valid result".into(),
-                |preview| format!("Cost: {} levels | Click result to store", preview.levels),
+                |preview| format!("Cost: {} levels", preview.levels),
             ),
         );
     }
@@ -4331,7 +4391,10 @@ fn open(
             .filter(|c| {
                 matches!(
                     c.tag,
-                    processing::CRAFT_TAKE | processing::STONE_TAKE | processing::SMITH_TAKE
+                    processing::CRAFT_TAKE
+                        | processing::STONE_TAKE
+                        | processing::SMITH_TAKE
+                        | processing::ANVIL_TAKE
                 )
             })
             .fold(0u64, |mask, c| mask | (1u64 << c.slot));
@@ -4694,7 +4757,10 @@ fn action(event: Action<'_>) {
         }
     } else if processing::anvil_index(ctx.page).is_some() {
         match event.tag {
-            processing::ANVIL_TAKE => Destination::AnvilTake,
+            processing::ANVIL_TAKE => {
+                Destination::AnvilTake(recipe_output::target(event.quick_move))
+            }
+            processing::ANVIL_SHIFT => Destination::AnvilShift,
             tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
             _ => return,
         }
@@ -7533,7 +7599,10 @@ mod tests {
                 processing::SMITH_FIRST_PAGE,
                 Destination::SmithTake(processing::OutputTarget::Backpack),
             ),
-            (processing::ANVIL_FIRST_PAGE, Destination::AnvilTake),
+            (
+                processing::ANVIL_FIRST_PAGE,
+                Destination::AnvilTake(processing::OutputTarget::Cursor),
+            ),
             (JUKEBOX_PAGE, Destination::Jukebox(jukebox::Control::Play)),
         ] {
             assert!(placed_destination_supported(page, action));

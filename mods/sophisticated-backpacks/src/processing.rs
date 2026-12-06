@@ -125,6 +125,7 @@ pub const COOK: u64 = 96;
 pub const ANVIL_FIRST_PAGE: u8 = 84;
 pub const ANVIL_OPEN: u64 = 420;
 pub const ANVIL_TAKE: u64 = 427;
+pub const ANVIL_SHIFT: u64 = 428;
 pub const CRAFT_FIRST_PAGE: u8 = 97;
 pub const CRAFT_OPEN: u64 = 440;
 pub const CRAFT_TAKE: u64 = 447;
@@ -1915,10 +1916,26 @@ pub fn anvil_index(page: u8) -> Option<usize> {
         .map(usize::from)
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Anvil {
     pub slots: [Stack; 2],
     pub name: Option<String>,
+    #[serde(default = "anvil_shift_default")]
+    pub shift_into_storage: bool,
+}
+
+const fn anvil_shift_default() -> bool {
+    true
+}
+
+impl Default for Anvil {
+    fn default() -> Self {
+        Self {
+            slots: [None, None],
+            name: None,
+            shift_into_storage: true,
+        }
+    }
 }
 
 impl Anvil {
@@ -1985,13 +2002,7 @@ impl Anvil {
         )
     }
 
-    fn apply(
-        &self,
-        result: &crafting::AnvilResult,
-        items: &[Stack],
-        max: impl Fn(&[u8]) -> Option<u32>,
-        base: u32,
-    ) -> Option<(Self, Vec<Stack>)> {
+    fn apply_inputs(&self, result: &crafting::AnvilResult) -> Option<Self> {
         if result.base_count == 0 || result.levels <= 0 {
             return None;
         }
@@ -2003,6 +2014,18 @@ impl Anvil {
         if next.slots[0].is_none() {
             next.name = None;
         }
+        Some(next)
+    }
+
+    #[cfg(test)]
+    fn apply(
+        &self,
+        result: &crafting::AnvilResult,
+        items: &[Stack],
+        max: impl Fn(&[u8]) -> Option<u32>,
+        base: u32,
+    ) -> Option<(Self, Vec<Stack>)> {
+        let next = self.apply_inputs(result)?;
         let mut items = items.to_vec();
         if !storage_allows(&result.result) {
             return None;
@@ -3044,16 +3067,15 @@ fn advance_cooking(bag: &mut Bag, ticks: u32, max: impl Fn(&[u8]) -> Option<u32>
     (true, xp)
 }
 
-pub fn execute_anvil(
-    world: World<'_>,
+pub(super) fn execute_anvil(
     player: moddedmc_api::Player<'_>,
-    store: &mut Store,
-    id: u64,
+    bag: &mut Bag,
+    output: &mut RecipeOutput<'_>,
     index: usize,
     expected: &Stack,
     preview: &crafting::AnvilResult,
+    admin: bool,
 ) -> Result<(), &'static str> {
-    let bag = store.bags.get(&id).ok_or("Backpack is missing.")?;
     let raw = bag
         .upgrades
         .get(index)
@@ -3061,46 +3083,26 @@ pub fn execute_anvil(
         .and_then(Option::as_deref)
         .ok_or("Anvil upgrade changed. Reopen the backpack.")?;
     let state = Anvil::decode(raw).ok_or("Anvil upgrade is unavailable.")?;
-    let base = state.slots[0]
-        .as_deref()
-        .ok_or("Put an item in the anvil base slot.")?;
-    let addition = state.slots[1].as_deref().unwrap_or_default();
-    let name = state.name.as_deref();
-    let craft = crafting::require().map_err(|_| "Native anvil service unavailable.")?;
+    let result = state
+        .preview(player)
+        .filter(|result| {
+            result.levels == preview.levels
+                && result.base_count == preview.base_count
+                && result.addition_count == preview.addition_count
+                && same_stack(&Some(result.result.clone()), &Some(preview.result.clone()))
+        })
+        .ok_or("Anvil result changed. Reopen the backpack.")?;
+    let replacement = state
+        .apply_inputs(&result)
+        .and_then(|next| next.encode(raw))
+        .ok_or("Anvil input or rename changed.")?;
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
-    let committed = craft.anvil_commit(player, base, addition, name, |result| {
-        if result.levels != preview.levels
-            || result.base_count != preview.base_count
-            || result.addition_count != preview.addition_count
-            || !same_stack(&Some(result.result.clone()), &Some(preview.result.clone()))
-        {
-            return false;
-        }
-        let Some(bag) = store.bags.get_mut(&id) else {
-            return false;
-        };
-        let Some((next, items)) = state.apply(
-            &result,
-            &bag.items,
-            |raw| stacks.info(raw).map(|i| i.max_count),
-            stack_effects::base_limit(&bag.upgrades),
-        ) else {
-            return false;
-        };
-        let Some(replacement) = next.encode(bag.upgrades[index].as_deref().unwrap_or_default())
-        else {
-            return false;
-        };
-        bag.upgrades[index] = Some(replacement);
-        bag.items = items;
-        write(world, store)
-    });
-    if committed {
-        player.action_bar(&format!("Anvil complete ({} levels).", preview.levels));
-        Ok(())
-    } else {
-        Err("Anvil failed: insufficient levels, output space or persistence.")
-    }
+    let storage = RecipeStorage::for_bag(bag, admin);
+    output
+        .insert(storage, &mut bag.items, &result.result, stacks)
+        .ok_or("Anvil result does not fit in its destination.")?;
+    bag.upgrades[index] = Some(replacement);
+    Ok(())
 }
 
 pub fn execute(
@@ -4662,6 +4664,7 @@ mod tests {
                 Some(stack("minecraft:iron_ingot", 3)),
             ],
             name: Some("Mining pick".into()),
+            ..Anvil::default()
         };
         let result = crafting::AnvilResult {
             result: stack("minecraft:iron_pickaxe", 1),
@@ -4700,6 +4703,7 @@ mod tests {
         let state = Anvil {
             slots: [Some(stack("minecraft:stone", 1)), None],
             name: Some("Named stone".into()),
+            ..Anvil::default()
         };
         let result = crafting::AnvilResult {
             result: stack("minecraft:stone", 1),

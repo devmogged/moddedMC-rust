@@ -240,6 +240,51 @@ impl MagnetTransfers {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ArchiveLevelTransfers(&'static abi::ArchiveItemTransferV5);
+
+pub fn require_archive_level_transfers() -> Result<ArchiveLevelTransfers, InterfaceUnavailable> {
+    // SAFETY: require the entire public v5 table.
+    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 5) }.map(ArchiveLevelTransfers)
+}
+
+impl ArchiveLevelTransfers {
+    /// Durably debit native experience levels with the compared player and
+    /// archive edits and optional loaded cell. Creative players pay zero.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        cell: Option<CellEdit<'_>>,
+        levels: i32,
+    ) -> bool {
+        if edit.item.is_some() || levels < 0 {
+            return false;
+        }
+        let cell = cell.map(|cell| abi::ArchiveCellEdit {
+            position: cell.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: abi::Str::new(cell.expected.unwrap_or_default()),
+            replacement_state: cell.replacement_state,
+            replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+        });
+        with_raw_archive(edit, |raw| {
+            // SAFETY: all descriptors and both handles are live for this call.
+            unsafe {
+                (self.0.compare_levels)(
+                    world.raw(),
+                    player.raw(),
+                    raw,
+                    cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                    levels,
+                )
+            }
+        })
+    }
+}
+
 pub fn require_player_custody() -> Result<PlayerCustody, InterfaceUnavailable> {
     // SAFETY: require the entire published v3 table.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 3) }.map(PlayerCustody)

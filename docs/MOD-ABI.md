@@ -129,7 +129,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
-| `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
+| `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5 | `compare_levels` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
@@ -3755,3 +3755,11 @@ gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge wi
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
+
+
+`moddedmc:archive_item_transfer` v5 appends `compare_levels` to the v4 prefix.
+The SDK exposes it as `player_transactions::require_archive_level_transfers`.
+It compares and journals the archive, player slots, selection and cursor,
+optional loaded cell and native experience-level debit together. Creative
+players pay zero levels. The host scales progress as in a native level debit.
+This entry point rejects dropped-item edits.

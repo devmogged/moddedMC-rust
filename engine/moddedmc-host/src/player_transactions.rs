@@ -98,6 +98,23 @@ pub static ARCHIVE_TRANSFER_V4: abi::ArchiveItemTransferV4 = abi::ArchiveItemTra
     compare_with_delay: compare_archive_with_delay,
 };
 
+pub static ARCHIVE_TRANSFER_V5: abi::ArchiveItemTransferV5 = abi::ArchiveItemTransferV5 {
+    base: abi::ArchiveItemTransferV4 {
+        base: abi::ArchiveItemTransferV3 {
+            base: abi::ArchiveItemTransferV2 {
+                size: size_of::<abi::ArchiveItemTransferV5>(),
+                compare: compare_archive,
+                read_archive: saved_data::read_transfer_value,
+                snapshot_player,
+                compare_cell: compare_archive_cell,
+            },
+            foreign_player_clear,
+        },
+        compare_with_delay: compare_archive_with_delay,
+    },
+    compare_levels: compare_archive_levels,
+};
+
 pub static EQUIPPED_ARCHIVE_TRANSACTIONS: abi::EquippedArchiveTransactionV1 =
     abi::EquippedArchiveTransactionV1 {
         size: size_of::<abi::EquippedArchiveTransactionV1>(),
@@ -578,6 +595,7 @@ fn commit_archive_items(
     source: Option<ItemDebit<'_>>,
     cell: Option<ArchiveCell>,
     publications: Vec<TransferEdit>,
+    levels: i32,
 ) -> Option<ArchiveCommit> {
     let server = world.server.upgrade()?;
     let root = &world.level.level_folder.root_folder;
@@ -684,6 +702,22 @@ fn commit_archive_items(
     }
     let mut transfer = archive_player_transfer(key, expected, replacement, id, before, after);
     transfer.edits.extend(publications);
+    let experience = if levels > 0 {
+        use menu_checkpoint::transfer::player::{experience_image, write_experience};
+        let before = experience_image(&persisted)?;
+        let balance = i32::from_le_bytes(before.as_slice().try_into().ok()?);
+        let level = persisted.get_int("XpLevel")?;
+        let after = level_debit(balance, level, levels)?;
+        write_experience(&mut nbt, after)?;
+        transfer.edits.push(TransferEdit {
+            target: Target::PlayerExperience(id),
+            before: Some(before),
+            after: Some(experience_image(&nbt)?),
+        });
+        Some((balance, after - balance))
+    } else {
+        None
+    };
     let path = saved_data::world_save_path(world);
     let publish = || {
         player.menu_checkpoint.store(metadata);
@@ -695,63 +729,78 @@ fn commit_archive_items(
         }
         drop(item_guard);
     };
-    let change = if let Some(cell) = cell {
-        let gate = gate.as_ref()?;
-        let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
-        let dimension = menu_checkpoint::dimension_key(world)?;
-        let ((), change) = world.with_block_checkpoint(gate, cell.position, |checkpoint| {
-            let (mut storage, edit) = LiveCellStorage::prepare(
-                &server,
-                checkpoint,
-                dimension,
+    let commit = || {
+        let change = if let Some(cell) = cell {
+            let gate = gate.as_ref()?;
+            let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
+            let dimension = menu_checkpoint::dimension_key(world)?;
+            let ((), change) = world.with_block_checkpoint(gate, cell.position, |checkpoint| {
+                let (mut storage, edit) = LiveCellStorage::prepare(
+                    &server,
+                    checkpoint,
+                    dimension,
+                    pos,
+                    cell.before,
+                    cell.state,
+                    cell.entity,
+                    menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+                )?;
+                if let Some(edit) = edit {
+                    transfer.edits.push(edit);
+                }
+                complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+                publish();
+                Some(())
+            })?;
+            change
+        } else if let Some(source) = &source {
+            let gate = gate.as_ref()?;
+            let (pos, record, after) = entity_record?;
+            let dimension = menu_checkpoint::dimension_key(world)?;
+            let after = match after.as_ref() {
+                Some(record) => Some(entity::encode(&dimension, source.id, record)?),
+                None => None,
+            };
+            transfer.edits.push(TransferEdit {
+                target: Target::Entity(source.id),
+                before: Some(entity::encode(&dimension, source.id, &record)?),
+                after,
+            });
+            let mut storage = LiveEntityStorage {
+                server: &server,
+                world,
+                gate,
                 pos,
-                cell.before,
-                cell.state,
-                cell.entity,
-                menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
-            )?;
-            if let Some(edit) = edit {
-                transfer.edits.push(edit);
-            }
+                id: source.id,
+                dimension,
+            };
             complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
             publish();
-            Some(())
-        })?;
-        change
-    } else if let Some(source) = &source {
-        let gate = gate.as_ref()?;
-        let (pos, record, after) = entity_record?;
-        let dimension = menu_checkpoint::dimension_key(world)?;
-        let after = match after.as_ref() {
-            Some(record) => Some(entity::encode(&dimension, source.id, record)?),
-            None => None,
+            None
+        } else {
+            complete_archive(commit_with_publications(
+                &path,
+                &transfer,
+                world,
+                &server,
+                &mut menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+            ))?;
+            publish();
+            None
         };
-        transfer.edits.push(TransferEdit {
-            target: Target::Entity(source.id),
-            before: Some(entity::encode(&dimension, source.id, &record)?),
-            after,
-        });
-        let mut storage = LiveEntityStorage {
-            server: &server,
-            world,
-            gate,
-            pos,
-            id: source.id,
-            dimension,
-        };
-        complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
-        publish();
-        None
+        Some(change)
+    };
+    let change = if let Some((balance, delta)) = experience {
+        let mut change = None;
+        player
+            .compare_experience_balance_with(balance, delta, || {
+                change = commit();
+                change.is_some()
+            })
+            .then_some(())?;
+        change?
     } else {
-        complete_archive(commit_with_publications(
-            &path,
-            &transfer,
-            world,
-            &server,
-            &mut menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
-        ))?;
-        publish();
-        None
+        commit()?
     };
     drop(mutation);
     if let Some(source) = source {
@@ -768,6 +817,23 @@ fn commit_archive_items(
     Some(ArchiveCommit {
         cell_change: change,
     })
+}
+
+// Match Pumpkin's level debit, which scales the current progress to the new level.
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+fn level_debit(balance: i32, level: i32, levels: i32) -> Option<i32> {
+    use pumpkin_util::math::experience::{checked_balance, points_in_level, points_to_level};
+    let next = level.checked_sub(levels).filter(|&next| next >= 0)?;
+    let points = balance.checked_sub(points_to_level(level))?;
+    let scale = points_in_level(next) as f32 / points_in_level(level) as f32;
+    checked_balance(next, (points as f32 * scale) as i32)
+}
+
+#[cfg(test)]
+#[test]
+fn archive_level_debit_scales_progress_and_rejects_shortfall() {
+    assert_eq!(level_debit(19, 2, 1), Some(9));
+    assert_eq!(level_debit(19, 2, 3), None);
 }
 
 unsafe extern "C" fn compare_archive(
@@ -800,6 +866,36 @@ unsafe extern "C" fn compare_archive_cell(
     compare_archive_impl(raw, player, edit, Some(cell), false)
 }
 
+unsafe extern "C" fn compare_archive_levels(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: *const abi::ArchiveCellEdit,
+    levels: i32,
+) -> bool {
+    // SAFETY: these optional descriptors are borrowed for the synchronous call.
+    if levels < 0 || unsafe { edit.as_ref() }.is_none_or(|edit| !edit.item.is_null()) {
+        return false;
+    }
+    let cell = if let Some(cell) = unsafe { cell.as_ref() } {
+        let Some(cell) = parse_archive_cell(cell) else {
+            return false;
+        };
+        Some(cell)
+    } else {
+        None
+    };
+    compare_archive_with_hand(
+        raw,
+        player,
+        edit,
+        cell,
+        false,
+        ArchiveHandMode::Reject,
+        levels,
+    )
+}
+
 fn compare_archive_impl(
     raw: WorldRef,
     player: EntityRef,
@@ -814,6 +910,7 @@ fn compare_archive_impl(
         cell,
         allow_finite_delay,
         ArchiveHandMode::Reject,
+        0,
     )
 }
 
@@ -833,7 +930,7 @@ unsafe extern "C" fn compare_equipped_archive(
     {
         return false;
     }
-    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Block)
+    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Block, 0)
 }
 
 unsafe extern "C" fn compare_item_use_archive(
@@ -852,7 +949,7 @@ unsafe extern "C" fn compare_item_use_archive(
     {
         return false;
     }
-    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Item)
+    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Item, 0)
 }
 
 fn borrowed_stack_edit(
@@ -916,6 +1013,7 @@ pub unsafe extern "C" fn compare_borrowed_stack_archive(
         } else {
             ArchiveHandMode::Block
         },
+        0,
     )
 }
 
@@ -947,6 +1045,7 @@ fn compare_archive_with_hand(
     cell: Option<ArchiveCell>,
     allow_finite_delay: bool,
     hand_mode: ArchiveHandMode,
+    levels: i32,
 ) -> bool {
     // SAFETY: ABI borrows the descriptors, world and entities for this call.
     let (Some(world), Some(player), Some(edit)) = (
@@ -1086,6 +1185,7 @@ fn compare_archive_with_hand(
                     source,
                     cell,
                     Vec::new(),
+                    if player.is_creative() { 0 } else { levels },
                 )?;
                 // The journal decision is durable and the live inventory has
                 // been published. Suppress the outer staged hand writeback.
@@ -2766,6 +2866,7 @@ unsafe fn durable_give_archive(
                     None,
                     None,
                     publications,
+                    0,
                 )?;
                 Some(edits)
             });

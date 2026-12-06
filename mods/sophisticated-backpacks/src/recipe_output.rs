@@ -29,7 +29,7 @@ impl Delivery {
         context: Context,
         store: &mut Store,
         target: OutputTarget,
-        player_refill: bool,
+        snapshot_required: bool,
     ) -> Result<Self, &'static str> {
         let mut result = Self {
             target,
@@ -37,7 +37,7 @@ impl Delivery {
             player_items: Vec::new(),
             cursor: None,
         };
-        if matches!(target, OutputTarget::Backpack) && !player_refill {
+        if matches!(target, OutputTarget::Backpack) && !snapshot_required {
             return Ok(result);
         }
         let unavailable = "Recipe storage or player inventory is unavailable.";
@@ -120,6 +120,16 @@ impl Delivery {
         entity: Entity<'_>,
         store: &Store,
     ) -> Result<bool, &'static str> {
+        self.settle(world, entity, store, None)
+    }
+
+    pub(super) fn settle(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        store: &Store,
+        levels: Option<i32>,
+    ) -> Result<bool, &'static str> {
         let Some(tx) = self.transaction else {
             return Ok(true);
         };
@@ -153,22 +163,22 @@ impl Delivery {
             }),
             item: None,
         };
-        let committed = if let Some((position, cell)) = tx.cell {
+        let cell = tx.cell.as_ref().map(|(position, cell)| CellEdit {
+            position: *position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: Some(&cell.nbt),
+            replacement_state: cell.state,
+            replacement: Some(&cell.nbt),
+        });
+        let committed = if let Some(levels) = levels {
+            player_transactions::require_archive_level_transfers()
+                .map_err(|_| "Journaled anvil service is unavailable.")?
+                .compare(world, entity, edit, cell, levels)
+        } else if let Some(cell) = cell {
             player_transactions::require_archive_cell_transfers()
                 .map_err(|_| rejected)?
-                .compare(
-                    world,
-                    entity,
-                    edit,
-                    CellEdit {
-                        position,
-                        state: cell.state,
-                        incarnation: cell.incarnation,
-                        expected: Some(&cell.nbt),
-                        replacement_state: cell.state,
-                        replacement: Some(&cell.nbt),
-                    },
-                )
+                .compare(world, entity, edit, cell)
         } else {
             host.transfers.compare(world, entity, edit)
         };
