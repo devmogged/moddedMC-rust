@@ -982,13 +982,32 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
     compare_lodestone_debit: compare_player_lodestone_debit,
 };
 
-pub static PLAYER_FOOD: abi::PlayerFoodV2 = abi::PlayerFoodV2 {
-    base: abi::PlayerFoodV1 {
-        size: size_of::<abi::PlayerFoodV2>(),
-        eat: eat_food,
+pub static PLAYER_FOOD: abi::PlayerFoodV3 = abi::PlayerFoodV3 {
+    base: abi::PlayerFoodV2 {
+        base: abi::PlayerFoodV1 {
+            size: size_of::<abi::PlayerFoodV3>(),
+            eat: eat_food,
+        },
+        finish_consumable,
     },
-    finish_consumable,
+    notify_consume_item,
 };
+
+unsafe extern "C" fn notify_consume_item(raw: abi::EntityRef, item: Str) -> bool {
+    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
+
+    // SAFETY: the player and identifier are borrowed for this synchronous call.
+    let (Some(player), Some(item)) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        Item::from_registry_key(unsafe { item.str() }),
+    ) else {
+        return false;
+    };
+    player.trigger_advancement(AdvancementTrigger::ConsumeItem {
+        item_id: item.registry_key.to_owned(),
+    });
+    true
+}
 
 unsafe extern "C" fn finish_consumable(raw: abi::EntityRef, stack: Str, out: abi::Sink) -> bool {
     // SAFETY: the entity is borrowed for this synchronous call.

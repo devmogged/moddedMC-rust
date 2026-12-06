@@ -210,7 +210,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
-| `moddedmc:player_food` | v1, v2 | `finish_consumable` |
+| `moddedmc:player_food` | v1, v2, v3 | `notify_consume_item` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:portal_travel](#portal-travel-moddedmcportal_travel-v1) | v1 | `enter` |
@@ -1265,6 +1265,7 @@ the local release jar. Audio and event references can use a different namespace.
 ## Native food and stuck movement
 
 - `moddedmc:player_food` v1 appends `finish_consumable(EntityRef, Str, Sink) -> bool` at offset 16. It completes a detached single consumable on a live player or mob and emits the actual remainder at sink key zero. The caller owns the item debit and remainder. Invalid stacks and players who cannot eat the supplied food return false before effects. Require `interaction::require_consumable_finish()`.
+- `moddedmc:player_food` v1 appends `notify_consume_item(EntityRef, Str) -> bool` at offset 24. It dispatches the native consume-item advancement event to a live player for a registered item ID. The call changes neither inventory nor food state. Require `interaction::require_consume_item_criterion()`.
 - `moddedmc:player_food` v1: `eat(EntityRef, u8, f32, bool, Str) -> bool`.
   SDK: `interaction::require_player_food()?.eat(player, nutrition,
   saturation_modifier, always_edible, custom_stat)`. Requires a borrowed

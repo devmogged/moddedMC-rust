@@ -1331,12 +1331,20 @@ pub struct PlayerFoodV2 {
     pub finish_consumable: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
 }
 
+#[repr(C)]
+pub struct PlayerFoodV3 {
+    pub base: PlayerFoodV2,
+    pub notify_consume_item: unsafe extern "C" fn(EntityRef, Str) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn player_food_layout() {
     assert_eq!(size_of::<PlayerFoodV1>(), 16);
     assert_eq!(std::mem::offset_of!(PlayerFoodV2, finish_consumable), 16);
     assert_eq!(size_of::<PlayerFoodV2>(), 24);
+    assert_eq!(std::mem::offset_of!(PlayerFoodV3, notify_consume_item), 24);
+    assert_eq!(size_of::<PlayerFoodV3>(), 32);
 }
 
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";

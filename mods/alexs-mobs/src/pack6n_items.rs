@@ -262,6 +262,9 @@ pub(super) fn use_item(click: &mut UseItem<'_>) -> UseResult {
     if let Some(entity) = click.player
         && let Some(player) = entity.as_player()
     {
+        if let Ok(criterion) = interaction::require_consume_item_criterion() {
+            criterion.notify(entity, DICTIONARY);
+        }
         index(&player, 0);
         UseResult::Consume
     } else {
@@ -287,6 +290,9 @@ fn use_living(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Consume;
     };
     mobs.award_stat(entity, "minecraft:used", DICTIONARY, 1);
+    if let Ok(criterion) = interaction::require_consume_item_criterion() {
+        criterion.notify(entity, DICTIONARY);
+    }
     if let Some(name) = mobs
         .kind(target)
         .and_then(|id| id.strip_prefix("alexsmobs:"))
