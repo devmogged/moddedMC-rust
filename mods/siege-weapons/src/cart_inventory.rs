@@ -309,7 +309,13 @@ fn checkpoint_matches(record: &[u8], expected: &[u8]) -> bool {
         .eq(expected.iter().copied())
 }
 
-pub fn open(runtime: Runtime, world: World<'_>, uuid: [u8; 16], player: &Player<'_>) -> bool {
+pub fn open(
+    runtime: Runtime,
+    world: World<'_>,
+    uuid: [u8; 16],
+    player: &Player<'_>,
+    name: Option<&str>,
+) -> bool {
     let Some(inventory) = current(world, &uuid) else {
         return false;
     };
@@ -323,11 +329,12 @@ pub fn open(runtime: Runtime, world: World<'_>, uuid: [u8; 16], player: &Player<
     {
         return false;
     }
+    let title = name.and_then(|json| runtime.apis.text.resolve(json));
     runtime.apis.cart_menus.open(
         player,
         runtime.cart_menu,
         inventory,
-        "Small Horse Cart",
+        title.as_deref().unwrap_or("Small Horse Cart"),
         ManagedSlots {
             world,
             access: &[Access {

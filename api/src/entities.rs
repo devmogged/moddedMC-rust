@@ -446,6 +446,7 @@ pub enum EntitiesExtension {
     CrouchingPose,
     ControllingPassenger,
     EquineControl,
+    ArrowHitFeedback,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1065,6 +1066,10 @@ impl Entities {
             EntitiesExtension::EquineControl => (
                 std::mem::offset_of!(abi::EntitiesV1, equine_control),
                 "moddedmc:entities.equine_control",
+            ),
+            EntitiesExtension::ArrowHitFeedback => (
+                std::mem::offset_of!(abi::EntitiesV1, notify_arrow_hit),
+                "moddedmc:entities.notify_arrow_hit",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1839,6 +1844,16 @@ impl Entity<'_> {
                         speed.unwrap_or(-1.0),
                     )
                 }
+            })
+    }
+
+    /// Send the native arrow hit notification if both participants are different players.
+    pub fn notify_arrow_hit(self, target: Self) -> bool {
+        self.api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, notify_arrow_hit))
+            .is_some_and(|api| {
+                // SAFETY: the field is size checked and both entities are borrowed.
+                unsafe { ((&raw const (*api).notify_arrow_hit).read())(self.raw, target.raw) }
             })
     }
 

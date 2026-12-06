@@ -284,7 +284,7 @@ impl Ammunition {
         }
     }
 
-    pub const fn fire_radius(self) -> u8 {
+    pub const fn fire_radius(self) -> u16 {
         if matches!(self, Self::FirePot) { 2 } else { 0 }
     }
 
@@ -924,6 +924,20 @@ pub struct EmbeddedBolt {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PendingIgnition {
+    pub block: [i32; 3],
+    pub explosion: [f64; 3],
+    pub next_column: u32,
+}
+
+impl PendingIgnition {
+    pub fn columns(radius: u16) -> u32 {
+        let side = 2 * u32::from(radius) + 1;
+        side * side
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Projectile {
     pub version: u32,
     pub ammunition: Ammunition,
@@ -945,13 +959,13 @@ pub struct Projectile {
     pub age: u16,
     pub damage: f32,
     pub blast_power: f32,
-    pub fire_radius: u8,
+    pub fire_radius: u16,
     #[serde(default)]
     configured_damage: Option<f32>,
     #[serde(default)]
     configured_blast: Option<f32>,
     #[serde(default)]
-    configured_fire_radius: Option<u8>,
+    configured_fire_radius: Option<u16>,
     pub hit_count: u8,
     #[serde(default)]
     pub hit_entities: Vec<[u8; 16]>,
@@ -959,6 +973,8 @@ pub struct Projectile {
     pub embedded: Option<EmbeddedBolt>,
     #[serde(default)]
     pub recovered: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignition: Option<PendingIgnition>,
 }
 
 impl Projectile {
@@ -1022,6 +1038,7 @@ impl Projectile {
             hit_entities: Vec::new(),
             embedded: None,
             recovered: false,
+            ignition: None,
         };
         projectile.validate().then_some(projectile)
     }
@@ -1033,7 +1050,7 @@ impl Projectile {
         if std::mem::take(&mut self.fresh_launch) {
             return true;
         }
-        if self.ammunition == Ammunition::BallistaBolt {
+        if self.ammunition == Ammunition::BallistaBolt || self.ignition.is_some() {
             return false;
         }
         self.damage = config.damage(self.ammunition);
@@ -1090,6 +1107,19 @@ impl Projectile {
             && self.hit_count <= 64
             && self.hit_entities.len() <= 64
             && (!self.recovered || self.embedded.is_some())
+            && self.ignition.as_ref().is_none_or(|ignition| {
+                self.ammunition == Ammunition::FirePot
+                    && self.fire_radius > 8
+                    && ignition.next_column < PendingIgnition::columns(self.fire_radius)
+                    && ignition
+                        .block
+                        .iter()
+                        .all(|axis| axis.unsigned_abs() <= 30_000_000)
+                    && ignition
+                        .explosion
+                        .iter()
+                        .all(|axis| axis.abs() <= 30_000_000.0)
+            })
             && (self.ammunition != Ammunition::BallistaBolt
                 || (self.damage == base_damage && self.hit_count <= 2))
             && self.embedded.as_ref().is_none_or(|bolt| {
@@ -1308,6 +1338,24 @@ impl Projectile {
             std::array::from_fn(|i| self.position[i] + upper[i] + self.velocity[i].max(0.0) + 1.0),
         )
     }
+}
+
+#[test]
+fn pending_ignition_keeps_its_radius_and_cursor_across_restore() {
+    let config = serde_json::from_str(r#"{"firePotRange":1453}"#).unwrap();
+    let mut projectile = Projectile::new_ownerless(Ammunition::FirePot, [0.0; 3], config).unwrap();
+    assert!(projectile.on_actor_loaded(config));
+    projectile.ignition = Some(PendingIgnition {
+        block: [10, 70, -17],
+        explosion: [9.75, 70.0, -16.5],
+        next_column: 4_000_000,
+    });
+    let mut restored = Projectile::decode(&projectile.encode().unwrap()).unwrap();
+    assert!(!restored.on_actor_loaded(Config::default()));
+    assert_eq!(restored.fire_radius, 1453);
+    assert_eq!(restored.ignition.as_ref().unwrap().next_column, 4_000_000);
+    restored.ignition.as_mut().unwrap().next_column = PendingIgnition::columns(1453);
+    assert!(!restored.validate());
 }
 
 fn make_shots(

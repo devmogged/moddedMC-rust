@@ -2849,6 +2849,8 @@ pub struct EntitiesV1 {
     pub is_equine: unsafe extern "C" fn(EntityRef) -> bool,
     /// Change equine AI and, when speed is nonnegative, clear standing/eating and set gait.
     pub equine_control: unsafe extern "C" fn(EntityRef, bool, f32) -> bool,
+    /// Send the native arrow hit notification to a player who hit another player.
+    pub notify_arrow_hit: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 #[repr(C)]

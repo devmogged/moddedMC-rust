@@ -24,7 +24,7 @@ use moddedmc_api::{
     block_displays::{self, BlockDisplay, BlockDisplays},
     block_output::{self, ArchiveDiscard, PositionedBlockOutput},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
-    effects::{self, Effects},
+    effects::{self, Effects, ParticleOption},
     entities::{self, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidGeometry},
     interaction::{
@@ -48,7 +48,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-use physics::{Ammunition, Cart, CartKind, Machine, Projectile, Shot, WeaponKind};
+use physics::{Ammunition, Cart, CartKind, Machine, PendingIgnition, Projectile, Shot, WeaponKind};
 
 const SIEGE_TABLE: &str = "siegeweapons:siege_table_block";
 const CATAPULT_ITEM: &str = "siegeweapons:catapult_item";
@@ -222,6 +222,7 @@ impl Mod for SiegeWeapons {
             EntitiesExtension::EntityEvents,
             EntitiesExtension::ControllingPassenger,
             EntitiesExtension::EquineControl,
+            EntitiesExtension::ArrowHitFeedback,
         ] {
             entities.require_extension(extension)?;
         }
@@ -235,6 +236,7 @@ impl Mod for SiegeWeapons {
         let effects = effects::require()?;
         effects.require_mob_explosion()?;
         effects.require_game_events()?;
+        effects.require_particle_options()?;
         effects.require_projectile_owner()?;
         effects.require_ignition()?;
         let _ = APIS.set(Apis {
@@ -769,10 +771,14 @@ fn on_actor(event: Event<'_>) -> bool {
                         {
                             let _ = event.actor.set_data(&data);
                         }
-                        draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
+                        if projectile.ignition.is_none() {
+                            draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
+                        }
                         return true;
                     }
-                    if tick_projectile(runtime, event.world, event.actor, &mut projectile) {
+                    if tick_projectile(runtime, event.world, event.actor, &mut projectile)
+                        && projectile.ignition.is_none()
+                    {
                         draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
                     }
                     true
@@ -1140,7 +1146,13 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
             return;
         }
         cart_inventory::loaded(event.world, event.actor.uuid);
-        if !cart_inventory::open(runtime, event.world, event.actor.uuid, &player) {
+        if !cart_inventory::open(
+            runtime,
+            event.world,
+            event.actor.uuid,
+            &player,
+            cart.custom_name.as_deref(),
+        ) {
             player.action_bar("Cart inventory is unavailable.");
         }
         return;
@@ -1729,6 +1741,28 @@ fn tick_projectile(
     actor: native_entity::Actor<'_>,
     projectile: &mut Projectile,
 ) -> bool {
+    if let Some(job) = &mut projectile.ignition {
+        if tick_ignition(runtime, world, job, projectile.fire_radius) {
+            let origin = job.explosion;
+            let causing = runtime
+                .apis
+                .mobs
+                .by_uuid(world, &projectile.causing_owner());
+            let _ = runtime.apis.effects.mob_explosion(
+                world,
+                origin,
+                projectile.blast_power,
+                true,
+                causing,
+            );
+            actor.entity.discard();
+            return false;
+        }
+        if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
+            let _ = actor.set_data(&data);
+        }
+        return true;
+    }
     if projectile.age >= MAX_PROJECTILE_AGE {
         actor.entity.discard();
         return false;
@@ -1925,6 +1959,12 @@ fn tick_projectile(
                                     ..Default::default()
                                 });
                             }
+                            if accepted == Some(true)
+                                && projectile.ammunition == Ammunition::BallistaBolt
+                            {
+                                let _ = owner.notify_arrow_hit(target);
+                                bolt_hit_sound(runtime, world, previous);
+                            }
                             accepted
                         })
                     })
@@ -1991,10 +2031,41 @@ fn tick_projectile(
             Some(actor.entity.id()),
         );
         if projectile.ammunition == Ammunition::BallistaBolt {
+            let mut state = [UNLOADED_STATE];
+            if world.read(&[hit], &mut state) && state[0] != UNLOADED_STATE {
+                for segment in 0..8 {
+                    let mut position = impact;
+                    position[1] += f64::from(segment) * 0.3;
+                    let _ = runtime.apis.effects.particles_with_options(
+                        world,
+                        "minecraft:block",
+                        position,
+                        [0.45, 0.55, 0.45],
+                        0.05,
+                        25,
+                        ParticleOption::Block(state[0]),
+                        None,
+                    );
+                }
+            }
+            bolt_hit_sound(runtime, world, impact);
             projectile.embed([hit.x, hit.y, hit.z], impact, incoming);
             actor.entity.set_position(projectile.position);
             if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone())) {
                 let _ = actor.set_data(&data);
+            }
+            return true;
+        }
+        if !in_water && projectile.ammunition == Ammunition::FirePot && projectile.fire_radius > 8 {
+            projectile.ignition = Some(PendingIgnition {
+                block: [hit.x, hit.y, hit.z],
+                explosion: previous,
+                next_column: 0,
+            });
+            if let Some(data) = encode_actor(&ActorData::Projectile(projectile.clone()))
+                && actor.set_data(&data)
+            {
+                clear_visuals(runtime, world, actor.uuid);
             }
             return true;
         }
@@ -2036,6 +2107,17 @@ fn bolt_knockback(motion: [f64; 3], incoming: [f64; 3], resistance: f64) -> Opti
         motion[1] + 0.1,
         motion[2] + incoming[2] / horizontal * strength,
     ])
+}
+
+fn bolt_hit_sound(runtime: Runtime, world: World<'_>, position: [f64; 3]) {
+    let _ = runtime.apis.effects.play_sound(
+        world,
+        position,
+        "minecraft:entity.arrow.hit",
+        moddedmc_api::abi::SOUND_NEUTRAL,
+        1.0,
+        1.2 / rand::random::<f32>().mul_add(0.2, 0.9),
+    );
 }
 
 #[test]
@@ -2232,7 +2314,7 @@ fn projectile_impact(
         projectile,
         previous,
         in_water,
-        |radius| ignite_area(runtime, world, position, radius),
+        |radius| ignite_cells(runtime, world, ignition_cells(position, radius)),
         |center, power, fire, owner| {
             let causing = runtime.apis.mobs.by_uuid(world, &owner);
             let _ = runtime
@@ -2249,7 +2331,7 @@ fn block_impact_effects(
     projectile: &Projectile,
     previous: [f64; 3],
     in_water: bool,
-    ignite: impl FnOnce(u8),
+    ignite: impl FnOnce(u16),
     explode: impl FnOnce([f64; 3], f32, bool, [u8; 16]),
 ) {
     if in_water {
@@ -2300,7 +2382,53 @@ fn floor_ignition_target(selector: &str, in_snow_tag: impl FnOnce(&str) -> bool)
     ) || in_snow_tag(block)
 }
 
-fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
+fn ignition_cells(center: Pos, radius: u16) -> impl Iterator<Item = Pos> {
+    let radius = i32::from(radius);
+    (-radius..=radius).flat_map(move |dx| {
+        (-radius..=radius).flat_map(move |dz| {
+            (-3..=3).map(move |dy| Pos {
+                x: center.x + dx,
+                y: center.y + dy,
+                z: center.z + dz,
+            })
+        })
+    })
+}
+
+fn tick_ignition(
+    runtime: Runtime,
+    world: World<'_>,
+    job: &mut PendingIgnition,
+    radius: u16,
+) -> bool {
+    const COLUMN_BUDGET: u32 = 96;
+    let [x, y, z] = job.block;
+    let radius = i32::from(radius);
+    let side = (radius as u32) * 2 + 1;
+    let columns = side * side;
+    let mut cells = Vec::with_capacity(COLUMN_BUDGET as usize * 7);
+    for _ in 0..COLUMN_BUDGET {
+        if job.next_column == columns {
+            break;
+        }
+        let column_z = job.next_column % side;
+        let x = x - radius + (job.next_column / side) as i32;
+        let z = z - radius + column_z as i32;
+        let pos = Pos { x, y, z };
+        let mut state = [UNLOADED_STATE];
+        if world.read(&[pos], &mut state) && state[0] != UNLOADED_STATE {
+            cells.extend((-3..=3).map(|dy| Pos { y: y + dy, ..pos }));
+            job.next_column += 1;
+            continue;
+        }
+        // Skip to the next loaded-chunk candidate in this row.
+        job.next_column += ((16 - z.rem_euclid(16)) as u32).min(side - column_z);
+    }
+    ignite_cells(runtime, world, cells);
+    job.next_column == columns
+}
+
+fn ignite_cells(runtime: Runtime, world: World<'_>, cells: impl IntoIterator<Item = Pos>) {
     let Some(fire) = runtime.apis.content.state("minecraft:fire") else {
         return;
     };
@@ -2308,90 +2436,80 @@ fn ignite_area(runtime: Runtime, world: World<'_>, center: Pos, radius: u8) {
         .into_iter()
         .filter_map(|name| runtime.apis.content.state(name))
         .collect::<Vec<_>>();
-    let radius = i32::from(radius);
-    for dx in -radius..=radius {
-        for dz in -radius..=radius {
-            for dy in -3..=3 {
-                let pos = Pos {
-                    x: center.x + dx,
-                    y: center.y + dy,
-                    z: center.z + dz,
-                };
-                let mut state = [UNLOADED_STATE];
-                if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
-                    continue;
-                }
-                let selector = runtime.apis.content.describe_state(state[0]);
-                if selector.as_deref().and_then(lit_fire_target).is_some() {
-                    let _ = runtime.apis.effects.ignite_at(world, pos, 1.0);
-                    continue;
-                }
-                // Match the release's ordered adjacent placement search. Use
-                // native survival and neighbor-shape checks, never collision
-                // emptiness alone as permission to overwrite a block.
-                for [x, y, z] in [
-                    [0, -1, 0],
-                    [0, 1, 0],
-                    [0, 0, -1],
-                    [0, 0, 1],
-                    [-1, 0, 0],
-                    [1, 0, 0],
-                ] {
-                    let adjacent = Pos {
-                        x: pos.x + x,
-                        y: pos.y + y,
-                        z: pos.z + z,
-                    };
-                    let mut adjacent_state = [UNLOADED_STATE];
-                    if !world.read(&[adjacent], &mut adjacent_state)
-                        || !air_states.contains(&adjacent_state[0])
-                    {
-                        continue;
-                    }
-                    if runtime.apis.effects.ignite_at(world, adjacent, 2.0) {
-                        break;
-                    }
-                }
-                let below = Pos {
-                    x: pos.x,
-                    y: pos.y - 1,
-                    z: pos.z,
-                };
-                if selector.as_deref().is_some_and(|selector| {
-                    floor_ignition_target(selector, |id| {
-                        runtime.apis.tags.contains("block", "minecraft:snow", id)
-                    })
-                }) && world
-                    .block_movement_properties(pos)
-                    .is_some_and(|properties| !properties.has_block_entity)
-                    && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
-                    && world.block_solid_render(below) == Some(true)
-                    && world.can_survive(pos, fire) == Some(true)
-                {
-                    // The separate floor branch writes default fire even
-                    // when a snow-tagged state is not material-replaceable.
-                    // Preserve a changed cell and publish the sound/event
-                    // only for a successful exact loaded-state transition.
-                    let point = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
-                    if world.compare_transition(
-                        moddedmc_api::abi::BlockUpdate {
-                            position: pos,
-                            state: fire,
-                            flags: moddedmc_api::abi::UPDATE_ALL,
-                        },
-                        state[0],
-                        Some(("minecraft:block_place", point, None)),
-                    ) {
-                        let _ = runtime.apis.effects.play_sound(
-                            world,
-                            point.map(|v| v + 0.5),
-                            "minecraft:item.flintandsteel.use",
-                            moddedmc_api::abi::SOUND_BLOCKS,
-                            1.0,
-                            rand::random_range(0.8..1.2),
-                        );
-                    }
-                }
+    for pos in cells {
+        let mut state = [UNLOADED_STATE];
+        if !world.read(&[pos], &mut state) || state[0] == UNLOADED_STATE {
+            continue;
+        }
+        let selector = runtime.apis.content.describe_state(state[0]);
+        if selector.as_deref().and_then(lit_fire_target).is_some() {
+            let _ = runtime.apis.effects.ignite_at(world, pos, 1.0);
+            continue;
+        }
+        // Match the release's ordered adjacent placement search. Use
+        // native survival and neighbor-shape checks, never collision
+        // emptiness alone as permission to overwrite a block.
+        for [x, y, z] in [
+            [0, -1, 0],
+            [0, 1, 0],
+            [0, 0, -1],
+            [0, 0, 1],
+            [-1, 0, 0],
+            [1, 0, 0],
+        ] {
+            let adjacent = Pos {
+                x: pos.x + x,
+                y: pos.y + y,
+                z: pos.z + z,
+            };
+            let mut adjacent_state = [UNLOADED_STATE];
+            if !world.read(&[adjacent], &mut adjacent_state)
+                || !air_states.contains(&adjacent_state[0])
+            {
+                continue;
+            }
+            if runtime.apis.effects.ignite_at(world, adjacent, 2.0) {
+                break;
+            }
+        }
+        let below = Pos {
+            x: pos.x,
+            y: pos.y - 1,
+            z: pos.z,
+        };
+        if selector.as_deref().is_some_and(|selector| {
+            floor_ignition_target(selector, |id| {
+                runtime.apis.tags.contains("block", "minecraft:snow", id)
+            })
+        }) && world
+            .block_movement_properties(pos)
+            .is_some_and(|properties| !properties.has_block_entity)
+            && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
+            && world.block_solid_render(below) == Some(true)
+            && world.can_survive(pos, fire) == Some(true)
+        {
+            // The separate floor branch writes default fire even
+            // when a snow-tagged state is not material-replaceable.
+            // Preserve a changed cell and publish the sound/event
+            // only for a successful exact loaded-state transition.
+            let point = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+            if world.compare_transition(
+                moddedmc_api::abi::BlockUpdate {
+                    position: pos,
+                    state: fire,
+                    flags: moddedmc_api::abi::UPDATE_ALL,
+                },
+                state[0],
+                Some(("minecraft:block_place", point, None)),
+            ) {
+                let _ = runtime.apis.effects.play_sound(
+                    world,
+                    point.map(|v| v + 0.5),
+                    "minecraft:item.flintandsteel.use",
+                    moddedmc_api::abi::SOUND_BLOCKS,
+                    1.0,
+                    rand::random_range(0.8..1.2),
+                );
             }
         }
     }
@@ -2409,7 +2527,7 @@ fn target_hit(
     if projectile.is_launch_crew(uuid) || projectile.hit_entities.contains(&uuid) {
         return None;
     }
-    let t = segment_aabb_hit(from, to, body.min, body.max, 0.15)?;
+    let t = segment_aabb_hit(from, to, body.min, body.max, 0.3)?;
     // Legacy saved projectiles lack a launcher UUID; avoid hitting a vehicle
     // already surrounding the shot at the beginning of the sweep.
     (t < block_t && (!actor || t > 0.0 || projectile.source_machine.is_some())).then_some(t)

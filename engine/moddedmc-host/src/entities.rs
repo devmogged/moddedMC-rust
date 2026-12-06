@@ -122,6 +122,24 @@ pub unsafe extern "C" fn equine_control(raw: abi::EntityRef, disable_ai: bool, s
     true
 }
 
+pub unsafe extern "C" fn notify_arrow_hit(source: abi::EntityRef, target: abi::EntityRef) -> bool {
+    use pumpkin_protocol::java::client::play::{CGameEvent, GameEvent};
+    // SAFETY: both entities are borrowed for this call.
+    let (Some(shooter), Some(target)) = (unsafe {
+        (
+            entity(source).and_then(EntityBase::get_player),
+            entity(target).and_then(EntityBase::get_player),
+        )
+    }) else {
+        return false;
+    };
+    if shooter.entity_id() == target.entity_id() || shooter.world().uuid != target.world().uuid {
+        return false;
+    }
+    shooter.try_send_client_packet(&CGameEvent::new(GameEvent::ArrowHitPlayer, 0.0));
+    true
+}
+
 pub unsafe extern "C" fn is_crouching(raw: abi::EntityRef) -> i32 {
     use pumpkin_data::entity::EntityPose;
     // SAFETY: the entity is borrowed for the call.
