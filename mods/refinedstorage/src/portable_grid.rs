@@ -381,17 +381,19 @@ fn show(
                 let max = api.stacks.info(&item.raw).map_or(64, |info| info.max_count);
                 item.with_count((*count).min(u64::from(max)) as u32)
             }
-            Entry::Fluid(resource, amount) => {
-                Stack::of(fluid_storage::bucket_item(resource).unwrap_or("minecraft:bucket"))
-                    .and_then(|icon| {
-                        decorated(
-                            &icon,
-                            Some(&format!("{} ({} mB)", resource.id, amount)),
-                            &[],
-                            false,
-                        )
-                    })
-            }
+            Entry::Fluid(resource, amount) => Stack::of(
+                fluid_storage::bucket_item(resource)
+                    .as_deref()
+                    .unwrap_or("minecraft:bucket"),
+            )
+            .and_then(|icon| {
+                decorated(
+                    &icon,
+                    Some(&format!("{} ({} mB)", resource.id, amount)),
+                    &[],
+                    false,
+                )
+            }),
         };
         controls.push(Control {
             slot: i as u8,
@@ -658,7 +660,7 @@ fn withdraw_bucket(
     if !state.active(carrier.creative(api), carrier.signal(world)) {
         return None;
     }
-    let bucket = Stack::of(fluid_storage::bucket_item(resource)?)?;
+    let bucket = Stack::of(fluid_storage::bucket_item(resource)?.as_ref())?;
     let sample = Stack::of("minecraft:bucket")?;
     let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
     if fluid_storage::change_disk(&mut disk, resource, 1000, false) != 1000 {

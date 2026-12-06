@@ -162,6 +162,7 @@ impl Policy {
                 filter == resource
             }
         }) || fluid_storage::bucket_item(resource)
+            .as_deref()
             .and_then(Stack::of)
             .is_some_and(|sample| {
                 self.filters.iter().enumerate().any(|(index, filter)| {
