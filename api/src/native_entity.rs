@@ -351,6 +351,7 @@ static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
 static DAMAGE_REGION: OnceLock<&'static abi::NativeEntitiesV1DamageRegion> = OnceLock::new();
 static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> = OnceLock::new();
+static PLAYER_SPAWN: OnceLock<&'static abi::NativeEntitiesV1PlayerSpawn> = OnceLock::new();
 static ITEM_SPAWN: OnceLock<&'static abi::NativeEntitiesV1ItemSpawn> = OnceLock::new();
 static RIDING: OnceLock<&'static abi::NativeEntitiesV1Riding> = OnceLock::new();
 
@@ -619,6 +620,60 @@ impl Actors {
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = JOURNALED_SPAWN.set(table);
         Ok(())
+    }
+
+    /// Require the appended spawn operation for exact player slot replacements.
+    pub fn require_player_journaled_spawn(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: this is the published extension for guarded player-to-actor publication.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = PLAYER_SPAWN.set(table);
+        Ok(())
+    }
+
+    /// Compare and replace exact player slots and publish a persistent actor as one transaction.
+    /// The mod accounts for the actor's payload and every item removed. Success may precede
+    /// the actor's Loaded event. Call from the world tick outside borrowed item-use callbacks.
+    pub fn spawn_player_journaled(
+        self,
+        world: &World<'_>,
+        kind: ActorKind,
+        settings: &Spawn<'_>,
+        player: Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+    ) -> bool {
+        let Some(table) = PLAYER_SPAWN.get() else {
+            return false;
+        };
+        if slots.is_empty() || slots.len() > 41 {
+            return false;
+        }
+        let spawn = abi::NativeEntitySpawn {
+            world: world.raw(),
+            kind: kind.0,
+            uuid: settings.uuid,
+            position: abi::Vec3(settings.position),
+            width: settings.width,
+            height: settings.height,
+            physics: settings.physics,
+            data: abi::Str::new(settings.data),
+        };
+        let edits: Vec<_> = slots
+            .iter()
+            .map(|edit| abi::PlayerSlotEdit {
+                slot: edit.slot,
+                expected: abi::Str::new(edit.expected),
+                replacement: abi::Str::new(edit.replacement),
+            })
+            .collect();
+        // SAFETY: the request, actor, player and slot images are borrowed for this call.
+        unsafe {
+            (table.spawn_player_journaled)(
+                &raw const spawn,
+                player.raw(),
+                edits.as_ptr(),
+                edits.len(),
+            )
+        }
     }
 
     /// Debit one persistent inventory and publish an actor with the supplied

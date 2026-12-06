@@ -640,6 +640,7 @@ pub enum WorldExtension {
     JournaledBlockItemPlacement,
     JournaledBlockItemPlacementPlan,
     DimensionMinimumY,
+    Random,
     LoadedSafeLandingNear,
 }
 
@@ -902,6 +903,10 @@ impl WorldExtension {
             Self::JournaledBlockItemPlacementPlan => (
                 std::mem::offset_of!(abi::BlockWorldV1, place_block_item_plan_journaled),
                 "moddedmc:block_world.place_block_item_plan_journaled",
+            ),
+            Self::Random => (
+                std::mem::offset_of!(abi::BlockWorldV1, random_double),
+                "moddedmc:block_world.random_double",
             ),
             Self::DimensionMinimumY => (
                 std::mem::offset_of!(abi::BlockWorldV1, min_y),
@@ -1886,6 +1891,26 @@ impl World<'_> {
         (!name.is_empty()).then_some(name)
     }
 
+    /// Draw a bounded integer from the world's Java-compatible gameplay stream.
+    pub fn random_int(self, bound: i32) -> Option<i32> {
+        if bound <= 0 || !WorldExtension::Random.available(self.api) {
+            return None;
+        }
+        // SAFETY: the appended entries exist and the world is borrowed.
+        let value = unsafe { ((&raw const (*self.api.ptr).random_int).read())(self.raw, bound) };
+        (0..bound).contains(&value).then_some(value)
+    }
+
+    /// Draw a double in [0, 1) from the same world stream.
+    pub fn random_double(self) -> Option<f64> {
+        if !WorldExtension::Random.available(self.api) {
+            return None;
+        }
+        // SAFETY: the appended entries exist and the world is borrowed.
+        let value = unsafe { ((&raw const (*self.api.ptr).random_double).read())(self.raw) };
+        (0.0..1.0).contains(&value).then_some(value)
+    }
+
     /// Minimum build Y, including non-vanilla dimension configurations.
     pub fn min_y(self) -> Option<i32> {
         if !WorldExtension::DimensionMinimumY.available(self.api) {
@@ -1894,6 +1919,26 @@ impl World<'_> {
         // SAFETY: the appended entry exists and the world is borrowed.
         let y = unsafe { ((&raw const (*self.api.ptr).min_y).read())(self.raw) };
         (y != i32::MIN).then_some(y)
+    }
+
+    /// Probe the native tool transformation without placing, damaging or consuming anything.
+    pub fn can_transform_block(self, pos: Pos, face: u8, stack: &[u8]) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, can_transform_block))?;
+        // SAFETY: the appended field is checked and all inputs are borrowed.
+        match unsafe {
+            ((&raw const (*api).can_transform_block).read())(
+                self.raw,
+                pos,
+                face,
+                abi::Str::new(stack),
+            )
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     pub fn read(self, positions: &[Pos], states: &mut [u32]) -> bool {

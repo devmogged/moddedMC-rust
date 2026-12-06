@@ -2045,11 +2045,14 @@ impl Kinetics {
             network.sources.insert(pos, (be.serial, capacity));
         }
         network.unloaded_stress -= be.last_stress_applied * be.speed.abs();
+        let size_before = network.size();
         let stress = be.calculate_stress_applied();
         network.members.insert(pos, (be.serial, stress));
         network.unloaded_members = (network.unloaded_members - 1).max(0);
         network.unloaded_capacity = network.unloaded_capacity.max(0.0);
         network.unloaded_stress = network.unloaded_stress.max(0.0);
+        let size = network.size();
+        be.network_dirty |= size != size_before || size != be.network_size;
     }
 
     fn network_add(&mut self, id: i64, pos: Pos) {
@@ -2169,11 +2172,10 @@ impl Kinetics {
         let stress = self.calculate_stress(id);
         let capacity = self.calculate_capacity(id);
         let network = self.networks.entry(id).or_default();
-        if network.current_stress != stress || network.current_capacity != capacity {
-            network.current_stress = stress;
-            network.current_capacity = capacity;
-            self.sync(id);
-        }
+        network.current_stress = stress;
+        network.current_capacity = capacity;
+        // A dirty network can have new members even at the same stress and capacity.
+        self.sync(id);
     }
 
     fn calculate_capacity(&mut self, id: i64) -> f32 {
@@ -2435,6 +2437,31 @@ mod tests {
         fn speed(&self, at: Pos) -> f32 {
             self.kinetics.get(at).map_or(f32::NAN, Be::get_speed)
         }
+    }
+
+    #[test]
+    fn network_reports_zero_stress_members_joining_and_leaving() {
+        let mut rig = Rig::new();
+        let motor = pos(0, 0, 0);
+        let east = pos(1, 0, 0);
+        rig.motor(motor, 16, EAST);
+        rig.place(&[(east, Kind::Shaft(X))]);
+        rig.ticks(3);
+        let size = |rig: &Rig, at| rig.kinetics.get(at).unwrap().network_size;
+        assert_eq!(size(&rig, motor), 2);
+        assert_eq!(size(&rig, east), 2);
+
+        let extension = pos(2, 0, 0);
+        rig.place(&[(extension, Kind::Shaft(X))]);
+        rig.ticks(3);
+        assert_eq!(size(&rig, motor), 3);
+        assert_eq!(size(&rig, east), 3);
+        assert_eq!(size(&rig, extension), 3);
+
+        rig.kinetics.remove(&mut rig.level, extension);
+        rig.ticks(3);
+        assert_eq!(size(&rig, motor), 2);
+        assert_eq!(size(&rig, east), 2);
     }
 
     #[test]

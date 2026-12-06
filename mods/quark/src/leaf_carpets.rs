@@ -1,0 +1,132 @@
+//! LeafCarpetModule carpets made from vanilla leaves.
+
+use std::sync::OnceLock;
+
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::CollisionBox,
+    block_fire,
+    block_physics::{BlockPhysics, PistonReaction, StatePredicates},
+    content::{Block, BlockMaterial, Content, State, UNLOADED_STATE, World},
+    items,
+};
+
+use crate::{CONTENT, IDENTITY};
+
+const FIXED: u8 = 0;
+const FOLIAGE: u8 = 2;
+const DEFAULT_FOLIAGE: u32 = 0x48_B5_18;
+type Tint = (u8, u32);
+
+// World and item colors come from the 1.21.1 BlockColors and ItemColors registrations.
+const CARPETS: [(&str, &str, Option<Tint>); 10] = [
+    ("oak", "Oak", Some((FOLIAGE, DEFAULT_FOLIAGE))),
+    ("spruce", "Spruce", Some((FIXED, 0x61_99_61))),
+    ("birch", "Birch", Some((FIXED, 0x80_A7_55))),
+    ("jungle", "Jungle", Some((FOLIAGE, DEFAULT_FOLIAGE))),
+    ("acacia", "Acacia", Some((FOLIAGE, DEFAULT_FOLIAGE))),
+    ("dark_oak", "Dark Oak", Some((FOLIAGE, DEFAULT_FOLIAGE))),
+    ("mangrove", "Mangrove", Some((FOLIAGE, 0x92_C6_48))),
+    ("cherry", "Cherry", None),
+    ("azalea", "Azalea", None),
+    ("flowering_azalea", "Flowering Azalea", None),
+];
+
+const AIR: [&str; 3] = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"];
+const OUTLINE: [CollisionBox; 1] = [CollisionBox {
+    min: [0.0, 0.0, 0.0],
+    max: [1.0, 1.0 / 16.0, 1.0],
+}];
+
+struct States {
+    carpets: [Option<u32>; CARPETS.len()],
+    air: [Option<u32>; AIR.len()],
+}
+
+static STATES: OnceLock<States> = OnceLock::new();
+
+pub(crate) fn require(content: Content, physics: BlockPhysics) -> Result<(), InterfaceUnavailable> {
+    content.require_can_survive()?;
+    content.require_state_shapes()?;
+    content.require_model_tint()?;
+    physics.require_state_predicates()
+}
+
+pub(crate) fn register(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let compost =
+        items::require_compostability().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (wood, display, tint) in CARPETS {
+        let id = format!("quark:{wood}_leaf_carpet");
+        content.add_block(
+            registry,
+            &Block {
+                id: &id,
+                display_name: &format!("{display} Leaf Carpet"),
+                entity: "",
+                item_model: &format!("quark:item/{wood}_leaf_carpet"),
+                states: &[State {
+                    properties: "",
+                    physical: "minecraft:short_grass",
+                    model: &format!("quark:block/{wood}_leaf_carpet"),
+                    rotating_model: "",
+                    x: 0,
+                    y: 0,
+                    orientation: IDENTITY,
+                    shape: &[],
+                }],
+            },
+            None,
+        )?;
+        content.set_block_material(
+            registry,
+            &id,
+            &BlockMaterial {
+                template: &format!("minecraft:{wood}_leaves"),
+                hardness: Some(0.0),
+                map_color: None,
+            },
+        )?;
+        content.set_state_shapes(registry, &id, &[], &OUTLINE, None)?;
+        physics.set(registry, &id, 0.0, 0.0, false, "minecraft:grass_block")?;
+        physics.set_state_predicates(
+            registry,
+            &id,
+            StatePredicates {
+                piston: Some(PistonReaction::Normal),
+                ..StatePredicates::default()
+            },
+        )?;
+        fire.set(registry, &id, 5, 20, true, false)?;
+        compost.register(registry, &id, 0.2)?;
+        if let Some((kind, rgb)) = tint {
+            content.set_model_tint(registry, &id, 0, kind, rgb, rgb)?;
+        }
+    }
+    content.on_can_survive(registry, can_survive)
+}
+
+fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
+    let Some(content) = CONTENT.get() else {
+        return true;
+    };
+    let states = STATES.get_or_init(|| States {
+        carpets: CARPETS.map(|(wood, _, _)| content.state(&format!("quark:{wood}_leaf_carpet"))),
+        air: AIR.map(|id| content.state(id)),
+    });
+    if !states.carpets.contains(&Some(state)) {
+        return true;
+    }
+    let mut below = [UNLOADED_STATE];
+    let pos = Pos {
+        y: pos.y - 1,
+        ..pos
+    };
+    world.read(&[pos], &mut below)
+        && below[0] != UNLOADED_STATE
+        && !states.air.contains(&Some(below[0]))
+}

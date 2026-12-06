@@ -1,6 +1,6 @@
 use std::{
     borrow::Cow,
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
     fmt::Write as _,
     fs::{self, File},
     io::{self, Cursor, Read, Write},
@@ -1001,13 +1001,32 @@ type CarrierVariants = BTreeMap<&'static str, BTreeMap<String, Value>>;
 type ShapeBoxes = Vec<[f64; 6]>;
 const FULL_CARRIER_BOX: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
 
+#[derive(Debug, PartialEq, serde::Serialize)]
+struct ExplicitCarrierShape {
+    collision: ShapeBoxes,
+    outline: ShapeBoxes,
+}
+
 #[derive(Default)]
 struct CarrierShapeCatalog {
     candidates: BTreeMap<u16, Option<ShapeBoxes>>,
     partial: BTreeSet<u16>,
+    explicit: BTreeMap<u16, Option<ExplicitCarrierShape>>,
 }
 
 impl CarrierShapeCatalog {
+    fn record_explicit(&mut self, carrier: u16, shape: Option<ExplicitCarrierShape>) {
+        match self.explicit.entry(carrier) {
+            Entry::Vacant(entry) => {
+                entry.insert(shape);
+            }
+            Entry::Occupied(mut entry) if *entry.get() != shape => {
+                entry.insert(None);
+            }
+            Entry::Occupied(_) => {}
+        }
+    }
+
     fn record(&mut self, carrier: u16, boxes: ShapeBoxes) {
         let shape = (!boxes.is_empty() && !boxes.contains(&FULL_CARRIER_BOX)).then_some(boxes);
         if shape.is_some() {
@@ -1775,7 +1794,7 @@ impl Pack {
             tracing::warn!("moddedmc: invalid display parts in {path}");
             return Ok(());
         };
-        for (name, part) in parts {
+        for (name, mut part) in parts {
             let id = format!("{namespace}:moddedmc/parts/{name}");
             if !valid_model(&id) {
                 continue;
@@ -1787,6 +1806,13 @@ impl Pack {
             {
                 self.item(&item_path, model)?;
             } else if part.get("model").is_some_and(Value::is_object) {
+                // A tinted model descriptor references the same shipped model graph
+                // as a simple string entry; collect it before emitting the item.
+                if let Some(model) = part["model"].get_mut("model")
+                    && let Some(id) = model.as_str()
+                {
+                    *model = Value::String(self.model(id).to_owned());
+                }
                 self.json(&item_path, &part)?;
             }
             self.mesh(namespace, &format!("moddedmc/parts/{name}"));
@@ -2241,14 +2267,20 @@ impl Pack {
                         continue;
                     }
                 }
+                let metadata_key = format!("{key}.mcmeta");
+                if !self.files.contains_key(&metadata_key)
+                    && self.visited.insert(metadata_key.clone())
+                    && let Some(metadata) = self.read_asset(namespace, &metadata_key)
+                {
+                    self.files.insert(metadata_key.clone(), metadata);
+                }
                 if !path.starts_with("block/") && (!path.starts_with("item/") || mixed) {
                     let alias = format!("block/moddedmc/atlas/{path}");
                     let alias_key = format!("assets/{namespace}/textures/{alias}.png");
                     if !self.files.contains_key(&alias_key) {
                         self.files
                             .insert(alias_key.clone(), self.files[&key].clone());
-                        if let Some(metadata) = self.read_asset(namespace, &format!("{key}.mcmeta"))
-                        {
+                        if let Some(metadata) = self.files.get(&metadata_key).cloned() {
                             self.files.insert(format!("{alias_key}.mcmeta"), metadata);
                         }
                     }
@@ -2493,21 +2525,39 @@ impl Pack {
                     liquids.push(entry.carrier.as_u16());
                     continue;
                 }
-                shapes.record(
-                    entry.carrier.as_u16(),
-                    entry
-                        .shape
+                let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
+                    shape
                         .iter()
                         .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-                        .collect(),
-                );
+                        .collect::<ShapeBoxes>()
+                };
+                let collision = boxes(&entry.shape);
+                let explicit = entry
+                    .outline_shape
+                    .as_ref()
+                    .map(|outline| ExplicitCarrierShape {
+                        collision: collision.clone(),
+                        outline: boxes(outline),
+                    });
+                shapes.record_explicit(entry.carrier.as_u16(), explicit);
+                shapes.record(entry.carrier.as_u16(), collision);
             }
         }
+        let explicit: BTreeMap<_, _> = std::mem::take(&mut shapes.explicit)
+            .into_iter()
+            .filter_map(|(id, shape)| shape.map(|shape| (id, shape)))
+            .collect();
         let shapes = shapes.finish();
         if !shapes.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/carrier_shapes.json",
                 &serde_json::to_value(shapes)?,
+            )?;
+        }
+        if !explicit.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/carrier_explicit_shapes.json",
+                &serde_json::to_value(explicit)?,
             )?;
         }
         if !liquids.is_empty() {
@@ -3172,7 +3222,10 @@ mod face_uv_tests {
 
 #[cfg(test)]
 mod stock_carrier_model_tests {
-    use super::{Block, CarrierShapeCatalog, FULL_CARRIER_BOX, block_variant, stock_carrier_model};
+    use super::{
+        Block, CarrierShapeCatalog, ExplicitCarrierShape, FULL_CARRIER_BOX, block_variant,
+        stock_carrier_model,
+    };
     use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
 
     #[test]
@@ -3209,6 +3262,27 @@ mod stock_carrier_model_tests {
                 assert_eq!(actual["y"], y);
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_carriers_keep_empty_collision_and_a_separate_outline() -> serde_json::Result<()> {
+        let thin = [0.0, 0.0, 0.0, 1.0, 0.0625, 1.0];
+        let carpet = || ExplicitCarrierShape {
+            collision: Vec::new(),
+            outline: vec![thin],
+        };
+        let mut catalog = CarrierShapeCatalog::default();
+        catalog.record_explicit(1, Some(carpet()));
+        catalog.record_explicit(1, Some(carpet()));
+        catalog.record_explicit(2, Some(carpet()));
+        catalog.record_explicit(2, None);
+        catalog.record_explicit(2, Some(carpet()));
+        assert_eq!(
+            serde_json::to_value(&catalog.explicit[&1])?,
+            serde_json::json!({ "collision": [], "outline": [thin] })
+        );
+        assert_eq!(catalog.explicit[&2], None);
         Ok(())
     }
 
@@ -3443,6 +3517,7 @@ mod sound_volume_tests {
         let parent_path = format!("{prefix}/models/block/parent.json");
         let entity = format!("{prefix}/textures/entity/hat.png");
         let item = format!("{prefix}/textures/item/button.png");
+        let block = format!("{prefix}/textures/block/lamp.png");
         let alias = format!("{prefix}/textures/block/moddedmc/atlas/entity/hat.png");
         let metadata = br#"{"animation":{"frametime":3}}"#;
         for (path, bytes) in [
@@ -3457,12 +3532,18 @@ mod sound_volume_tests {
                 parent_path,
                 serde_json::to_vec(&super::json!({
                     "parent": "block/block",
-                    "textures": {"hat": format!("{namespace}:entity/hat"), "button": format!("{namespace}:item/button")}
+                    "textures": {
+                        "hat": format!("{namespace}:entity/hat"),
+                        "button": format!("{namespace}:item/button"),
+                        "lamp": format!("{namespace}:block/lamp")
+                    }
                 }))?,
             ),
             (entity.clone(), super::TRANSPARENT_PNG.to_vec()),
             (item.clone(), super::TRANSPARENT_PNG.to_vec()),
             (format!("{entity}.mcmeta"), metadata.to_vec()),
+            (block.clone(), super::TRANSPARENT_PNG.to_vec()),
+            (format!("{block}.mcmeta"), metadata.to_vec()),
         ] {
             let file = root.join(path);
             fs::create_dir_all(
@@ -3496,7 +3577,9 @@ mod sound_volume_tests {
         assert!(child.get("textures").is_none());
         assert_eq!(pack.files[&alias], pack.files[&entity]);
         assert_eq!(pack.files[&format!("{alias}.mcmeta")], metadata);
+        assert_eq!(pack.files[&format!("{block}.mcmeta")], metadata);
         assert!(pack.files.contains_key(&item));
+        assert!(!pack.files.contains_key(&format!("{item}.mcmeta")));
         assert!(!pack.missing);
         Ok(())
     }

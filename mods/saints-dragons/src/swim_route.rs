@@ -339,6 +339,34 @@ pub(crate) fn sleep_depth(world: World<'_>, mob: Entity<'_>, v: EntityView, targ
     true
 }
 
+/// IvySwimGoal uses the same asynchronous route and steering as dragons.
+pub(crate) fn ivy_swim(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    target: Point,
+    speed: f64,
+    turn: f64,
+    arrival: f64,
+) {
+    let mut course = take(mob);
+    if length_squared(offset(target, v.position)) <= arrival * arrival {
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        let motion = v.motion.map(|component| component * 0.5);
+        course.velocity = Some(motion);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    } else {
+        swim(world, mob, v, &mut course, target, speed, turn);
+    }
+    put(mob, course);
+}
+
 fn shore_exit(
     world: World<'_>,
     mob: Entity<'_>,

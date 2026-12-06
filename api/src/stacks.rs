@@ -907,6 +907,22 @@ impl Displays {
 }
 
 #[derive(Clone, Copy)]
+pub struct ItemBillboards(&'static abi::DisplaysV1ItemBillboard);
+
+pub fn require_item_billboards() -> Result<ItemBillboards, InterfaceUnavailable> {
+    // SAFETY: the extension is a size-checked suffix of the published v1 table.
+    unsafe { require_interface(abi::DISPLAYS, 1) }.map(ItemBillboards)
+}
+
+impl ItemBillboards {
+    /// Change a transient item display's vanilla billboard constraint.
+    pub fn set(self, world: World<'_>, id: i32, mode: u8) -> bool {
+        // SAFETY: the world is borrowed for the call.
+        unsafe { (self.0.set_item_billboard)(world.raw(), id, mode) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct TextDisplays(&'static abi::DisplaysV1Text);
 
 pub fn require_text_displays() -> Result<TextDisplays, InterfaceUnavailable> {

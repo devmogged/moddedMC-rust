@@ -152,6 +152,17 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.carrierShapes.shapes().get(state);
     }
 
+    public static VoxelShape carrierOutline(BlockState state) {
+        var current = session;
+        return current == null ? null : current.carrierShapes.outlines().getOrDefault(state,
+                current.carrierShapes.shapes().get(state));
+    }
+
+    public static boolean nonOccludingCarrier(BlockState state) {
+        var current = session;
+        return current != null && current.carrierShapes.nonOccluding(state);
+    }
+
     public static ChunkSectionLayer glassLayer(BlockState state) {
         var current = session;
         return current == null ? null : current.glassRendering.layer(state);

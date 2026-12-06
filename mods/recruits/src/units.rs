@@ -627,7 +627,7 @@ pub(crate) fn wear_armor(
     // The accepted-damage callback excludes refused hits.
     let morale_changed = state.record_hurt();
     let mut armor_changed = false;
-    let mut armor_broken = false;
+    let mut armor_broken = [false; 4];
     if let (Some(tags), Some(stacks)) = (TAGS.get(), STACKS.get())
         && !tags.contains("damage_type", "minecraft:bypasses_armor", damage_type)
     {
@@ -646,7 +646,7 @@ pub(crate) fn wear_armor(
                 wear_and_reequip(&mut state, index + 2, |bytes| stacks.damage(bytes, 1))
             {
                 armor_changed |= changed;
-                armor_broken |= broken;
+                armor_broken[index] = broken;
             }
         }
     }
@@ -654,8 +654,10 @@ pub(crate) fn wear_armor(
         if armor_changed {
             let _ = sync_equipment_attributes(mob, &state);
         }
-        if armor_broken {
-            play_break_sound(world, mob);
+        for (index, broken) in armor_broken.into_iter().enumerate() {
+            if broken {
+                play_break_and_reequip_sound(world, mob, &state, index + 2);
+            }
         }
         if morale_changed {
             ai::apply_morale_effects(mob, &state);
@@ -677,7 +679,7 @@ fn item_id(bytes: &[u8]) -> Option<String> {
     }
 }
 
-fn equipment_slot(id: &str, bytes: &[u8]) -> Option<usize> {
+pub(crate) fn equipment_slot(id: &str, bytes: &[u8]) -> Option<usize> {
     let fields: Nbt = fastnbt::from_bytes(bytes).ok()?;
     if let Some(Value::Compound(components)) = fields.get("components")
         && let Some(Value::Compound(equippable)) = components.get("minecraft:equippable")
@@ -764,6 +766,11 @@ fn equipment_sound(id: &str, bytes: &[u8]) -> Option<String> {
         if let Some(Value::String(sound)) = equippable.get("equip_sound") {
             return Some(sound.clone());
         }
+        if let Some(Value::Compound(sound)) = equippable.get("equip_sound")
+            && let Some(Value::String(id)) = sound.get("sound_id")
+        {
+            return Some(id.clone());
+        }
         return Some("minecraft:item.armor.equip_generic".into());
     }
     if equipment_slot(id, bytes)? < 2 {
@@ -801,6 +808,19 @@ pub(crate) fn play_equipment_sound(world: World<'_>, mob: Entity<'_>, bytes: &[u
 
 pub(crate) fn play_break_sound(world: World<'_>, mob: Entity<'_>) {
     play_recruit_sound(world, mob, "minecraft:entity.item.break", 0.8);
+}
+
+/// Only call after successfully saving the replacement equipment.
+pub(crate) fn play_break_and_reequip_sound(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    slot: usize,
+) {
+    play_break_sound(world, mob);
+    if let Some(stack) = state.equipment[slot].as_deref() {
+        play_equipment_sound(world, mob, stack);
+    }
 }
 
 pub(crate) fn play_recruit_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: f32) {
@@ -991,7 +1011,7 @@ fn held_id(stack: &moddedmc_api::interaction::Stack<'_>) -> Option<String> {
     item_id(&stack.read()?)
 }
 
-fn read_state(mob: Entity<'_>) -> Option<Recruit> {
+pub(crate) fn read_state(mob: Entity<'_>) -> Option<Recruit> {
     let mobs = MOBS.get()?;
     let class = Class::from_id(mobs.kind(mob)?)?;
     let encoded = mobs.state(mob)?;
@@ -2103,19 +2123,33 @@ fn death_inventory(state: &Recruit) -> Vec<(i32, Vec<u8>)> {
         .as_deref()
         .and_then(|origin| fastnbt::from_bytes::<Nbt>(origin).ok())
     {
-        for key in ["Inventory", "ArmorItems", "HandItems"] {
-            if let Some(Value::List(items)) = fields.get(key) {
-                for entry in items {
-                    let Value::Compound(fields) = entry else {
-                        continue;
-                    };
-                    let mut copy = fields.clone();
-                    copy.remove("Slot");
-                    if let Ok(stack) = fastnbt::to_bytes(&copy)
-                        && item_id(&stack).is_some()
-                    {
-                        drops.push((-1, stack));
-                    }
+        let mut append = |entry: &Value| {
+            let Value::Compound(fields) = entry else {
+                return;
+            };
+            let mut copy = fields.clone();
+            copy.remove("Slot");
+            if let Ok(stack) = fastnbt::to_bytes(&copy)
+                && item_id(&stack).is_some_and(|id| id != "minecraft:air" && id != "air")
+                && crate::model::stack_count(&stack).is_some()
+            {
+                drops.push((-1, stack));
+            }
+        };
+        if let Some(Value::List(items)) = fields.get("Inventory") {
+            items.iter().for_each(&mut append);
+        }
+        // Current carrier snapshots use a named equipment compound, whereas
+        // historical snapshots use the armor/hand lists. Prefer the current
+        // representation when both are present to avoid duplicating items.
+        if let Some(Value::Compound(equipment)) = fields.get("equipment") {
+            for item in equipment.values() {
+                append(item);
+            }
+        } else {
+            for key in ["ArmorItems", "HandItems"] {
+                if let Some(Value::List(items)) = fields.get(key) {
+                    items.iter().for_each(&mut append);
                 }
             }
         }
@@ -2563,6 +2597,70 @@ mod tests {
         assert!(!corpse_accepts(None::<bool>, |_| panic!(
             "missing provider called"
         )));
+    }
+
+    #[test]
+    fn corpse_inventory_preserves_equipment_and_valid_original_overflow() {
+        let mut state = Recruit::new(Class::Recruit, [0.; 3]);
+        state.equipment = [
+            Some(item("minecraft:iron_sword", 1)),
+            Some(item("minecraft:shield", 1)),
+            Some(item("minecraft:iron_boots", 1)),
+            None,
+            None,
+            None,
+        ];
+        state.add_arrows(4);
+        state.food_reserve = vec![item("minecraft:bread", 2)];
+        let entry = |id, count| Value::Compound(fastnbt::from_bytes(&item(id, count)).unwrap());
+        state.original_villager = Some(
+            fastnbt::to_bytes(&Nbt::from([
+                (
+                    "Inventory".into(),
+                    Value::List(vec![
+                        entry("minecraft:carrot", 7),
+                        entry("minecraft:air", 1),
+                        entry("minecraft:bread", 0),
+                        Value::Compound(Nbt::new()),
+                    ]),
+                ),
+                (
+                    "equipment".into(),
+                    Value::Compound(Nbt::from([(
+                        "head".into(),
+                        entry("minecraft:golden_helmet", 1),
+                    )])),
+                ),
+                (
+                    "ArmorItems".into(),
+                    Value::List(vec![entry("minecraft:golden_helmet", 1)]),
+                ),
+            ]))
+            .unwrap(),
+        );
+        let drops = death_inventory(&state);
+        let items = drops
+            .iter()
+            .map(|(slot, raw)| {
+                (
+                    *slot,
+                    item_id(raw).unwrap(),
+                    crate::model::stack_count(raw).unwrap(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            items,
+            [
+                (0, "minecraft:iron_sword".into(), 1),
+                (40, "minecraft:shield".into(), 1),
+                (36, "minecraft:iron_boots".into(), 1),
+                (1, "minecraft:arrow".into(), 4),
+                (2, "minecraft:bread".into(), 2),
+                (-1, "minecraft:carrot".into(), 7),
+                (-1, "minecraft:golden_helmet".into(), 1),
+            ]
+        );
     }
 
     #[test]
@@ -3107,6 +3205,44 @@ mod tests {
             equipment_sound("minecraft:bow", &item("minecraft:bow", 1)),
             None
         );
+    }
+
+    #[test]
+    fn reequip_sound_resolves_explicit_sound_event_compounds() {
+        let raw = fastnbt::to_bytes(&Nbt::from([
+            ("id".into(), Value::String("minecraft:iron_boots".into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Nbt::from([(
+                    "minecraft:equippable".into(),
+                    Value::Compound(Nbt::from([
+                        ("slot".into(), Value::String("feet".into())),
+                        (
+                            "equip_sound".into(),
+                            Value::Compound(Nbt::from([(
+                                "sound_id".into(),
+                                Value::String("minecraft:item.armor.equip_diamond".into()),
+                            )])),
+                        ),
+                    ])),
+                )])),
+            ),
+        ]))
+        .unwrap();
+        let mut state = Recruit::new(Class::Recruit, [0.; 3]);
+        state.equipment[2] = Some(item("minecraft:leather_boots", 1));
+        assert!(state.stock_equipment(raw));
+        assert_eq!(
+            wear_and_reequip(&mut state, 2, |_| Some(Vec::new())),
+            Some((true, true))
+        );
+        let replacement = state.equipment[2].as_deref().unwrap();
+        assert_eq!(
+            equipment_sound("minecraft:iron_boots", replacement).as_deref(),
+            Some("minecraft:item.armor.equip_diamond")
+        );
+        assert!(state.spare_equipment.is_empty());
     }
 
     #[test]

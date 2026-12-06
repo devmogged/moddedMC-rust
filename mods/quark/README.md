@@ -79,6 +79,12 @@ bone smelting and six raw-metal-block furnace/blast furnace recipes. Together th
 contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes and
 variant-dependent log-to-chest recipes remain open.
 
+The 28 released recipe advancements for the registered utility recipes restore
+automatic unlocks on the first player ticks. The survival scenario checks five
+representative unlocks and crafts their results without console recipe grants.
+The Java 26.3 scenario also passed 31 steps, including opening the vanilla
+recipe book and confirming the representative advancements after restart.
+
 The vanilla item rules use the host interface from #897. Torches and soul
 torches burn for 400 ticks. Poisonous potatoes and rotten flesh compost with
 chances of 85% and 30%. The 4.1-489 `effectiveDragonBreath` handler clears the
@@ -186,9 +192,12 @@ The fresh/restart scenario `quark-native-stones.txt` passed on base
 `c5a70018b91726e8028cee7584e8f6a30aadddc9`: actual limestone polishing and brick
 crafting, jasper slab crafting, limestone slab merge and drops, wet upside-down
 jasper stairs, mixed wall connections/display, shale pillar axes and persistence.
-Raw material acquisition currently requires commands/creative: natural generation
-(#302) and mason trade registration (#303) remain open. Myalite's position-dependent
-tint requires #304; vertical slabs depend on #293. Official-client rendering and
+Journeyman masons can sell four raw limestone, jasper or shale for one emerald,
+or buy sixteen polished blocks for one emerald. The six offers share the normal
+career pool and allow sixteen uses each. Set `addNewStonesToMasonTrades` to false in
+`config/quark/new-stone-types.json` to disable new offers. Existing offers persist.
+Natural generation (#302) and Myalite's position-dependent tint (#304) remain open.
+Vertical slabs depend on #293. Official-client rendering and
 stonecutter UI remain pending.
 
 SHA-256: DLL `DC6AAFEC29538DA1A5A95C27BE9DC03E6849E1A313DA1259BAEA37D895D92095`,
@@ -1057,8 +1066,21 @@ translation keys. The fresh `quark-endermosh-01` scenario on engine tree
 exact saved record identity, comparator strength before and after restart,
 and ejection. The generated pack contains the original item model and texture.
 The host resolves the streaming track and song description translations from
-the local release jar (#996). The weighted End City loot entry is pending #991,
-and the optional dragon-fight client music remains unimplemented.
+the local release jar (#996). The item references the synced `quark:endermosh`
+song so the Java client can hash the stack during inventory clicks. The disc competes in the first End City treasure
+pool with the released weight of 5 and quality of 1 (#991). Set
+`addToEndCityLoot`, `lootWeight` or `lootQuality` in `config/quark/endermosh.json`
+before startup. The optional dragon-fight music is disabled by default and
+remains unimplemented.
+
+`quark-endermosh-loot.txt` passed with the host fix from #2103. A survival
+player took exactly one disc from a seed-3 End City treasure chest, retained it
+after restart, and found a second disc in a chest that was first opened after
+the restart. Both chests also produced ordinary treasure. The same seed with
+`addToEndCityLoot` disabled yielded ordinary treasure with no Endermosh disc.
+An inserted disc from the previous package kept its saved identity and
+comparator strength across the upgrade, then ejected normally.
+MMC SHA-256 `DE19803C170D0AE9342AB826C09D6B395B81F363BEFD34598655FA0139D0CF49`.
 
 SHA-256: DLL `1AF5A94C30F7DE545009307B63FA33C1DEFE8623CB6EF99FA6861BA1397B860D`,
 MMC `34B89F19FF17EC8DC7AD11829C1003CAF813951444FA852FBA39E4C95C7E3424`,
@@ -1137,6 +1159,18 @@ the released recipe, wet spruce and dry iron placement, mining and climbable
 tags, spruce fuel at 300 ticks, crimson/warped/iron fuel controls, both placed
 states after restart, and one exact ladder drop each when backing blocks were
 removed. MMC SHA-256 `F4DC633B7807F714085B94FABBD8C159340944195991189FA7309AC9D883ACAD`.
+
+## Leaf carpets
+
+`LeafCarpetModule` adds carpets made from the eight vanilla tree leaves and
+both azalea leaves in Quark 4.1-489. Two leaves craft three matching carpets.
+They can sit on any non-air block and drop when their support disappears.
+The visible outline is one sixteenth of a block high, and players can walk
+through it. Another block can replace a leaf carpet. The released compost
+chance is 20 percent, and the original models come from the local Quark jar.
+
+The six carpets made from Quark's own foliage depend on the ancient and
+blossom tree ports. Each vanilla-leaf carpet adds one native block state.
 
 ## Assets and license
 

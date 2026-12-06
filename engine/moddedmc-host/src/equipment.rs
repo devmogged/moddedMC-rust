@@ -1,6 +1,6 @@
 //! `moddedmc:equipment`: hooks for content items a player wears or holds.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ptr,
     sync::{Arc, Mutex},
 };
@@ -9,8 +9,10 @@ use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
     entity::{
         EntityBase,
-        living::{ItemBlockingHit, LivingEntity, install_item_blocking_hook},
-        mob::equipment::install_spawn_equipment_hook,
+        living::{
+            ItemBlockingHit, LivingEntity, install_equipment_drop_hook, install_item_blocking_hook,
+        },
+        mob::equipment::{RegionalDifficulty, install_spawn_equipment_hook},
         mob::spawn::{EntitySpawnReason, install_mob_spawn_hook},
         player::Player,
     },
@@ -56,7 +58,183 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     living_use_details,
     on_blocking_hit,
     attack_strength,
+    damage_after_absorb,
+    on_blocking_hurt,
+    on_causing_weapon_hurt,
+    blocking_use_duration,
+    player_attack_aimed,
+    player_stack_cooldown: crate::entities::player_stack_cooldown,
+    damage_active_shield,
+    on_death_drop,
+    regional_difficulty,
 };
+
+unsafe extern "C" fn player_attack_aimed(raw: abi::EntityRef, bonus_reach: f32) -> bool {
+    use pumpkin_util::math::vector3::Vector3;
+    use pumpkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
+
+    // SAFETY: the player is borrowed for this synchronous call.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    if player.is_spectator() || !player.living_entity.is_alive() || !bonus_reach.is_finite() {
+        return false;
+    }
+    let reach = (if player.is_creative() { 5.0 } else { 4.5 }) + f64::from(bonus_reach);
+    if !(0.0..=256.0).contains(&reach) {
+        return false;
+    }
+    let source = player.get_entity();
+    let eye = player.eye_position();
+    let end = eye
+        + Vector3::rotation_vector(f64::from(source.pitch.load()), f64::from(source.yaw.load()))
+            * reach;
+    let world = player.world();
+    let block = world.clip(&ClipContext::new(
+        eye,
+        end,
+        ClipBlock::Outline,
+        ClipFluid::None,
+    ));
+    let end = if block.is_miss { end } else { block.location };
+    let Some((target, _, _)) =
+        world
+            .ray_trace_entities(eye, end)
+            .into_iter()
+            .find(|(target, _, _)| {
+                target.can_hit()
+                    && !target.is_spectator()
+                    && !player.is_passenger_of_same_vehicle(target.as_ref())
+            })
+    else {
+        return false;
+    };
+    if !target
+        .get_living_entity()
+        .is_some_and(LivingEntity::is_alive)
+    {
+        return false;
+    }
+    player.attack(&target);
+    true
+}
+
+unsafe extern "C" fn damage_after_absorb(
+    target: abi::EntityRef,
+    attacker: abi::EntityRef,
+    damage_type: Str,
+    damage: f32,
+    absorption_after: *mut f32,
+) -> f32 {
+    use pumpkin_data::{Enchantment, attributes::Attributes, damage::DamageType, tag};
+
+    if !damage.is_finite() || damage < 0.0 {
+        return f32::NAN;
+    }
+    // SAFETY: handles, source key and output are borrowed for this synchronous call.
+    let (Some(target), attacker, key, Some(absorption_after)) = (unsafe {
+        (
+            crate::content::entity(target),
+            crate::content::entity(attacker),
+            damage_type.str(),
+            absorption_after.as_mut(),
+        )
+    }) else {
+        return f32::NAN;
+    };
+    let (Some(living), Some(server)) = (
+        target.get_living_entity(),
+        target.get_entity().world.load().server.upgrade(),
+    ) else {
+        return f32::NAN;
+    };
+    let Some(source) = server
+        .datapack_manager
+        .get_damage_type(key)
+        .or_else(|| DamageType::from_name(key.strip_prefix("minecraft:").unwrap_or(key)))
+    else {
+        return f32::NAN;
+    };
+    let absorption = living.get_absorption();
+    *absorption_after = absorption;
+    if damage == 0.0
+        || target.get_entity().is_invulnerable_to(&source, attacker)
+        || target.get_player().is_some_and(Player::is_creative)
+    {
+        return 0.0;
+    }
+    let damage = if source.has_tag(&tag::DamageType::MINECRAFT_BYPASSES_ARMOR) {
+        damage
+    } else {
+        let breach = attacker
+            .and_then(|base| held_stack(base, true))
+            .map_or(0, |stack| {
+                stack.get_enchantment_level(&Enchantment::BREACH).max(0) as u32
+            });
+        let armor = living.get_attribute_value(&Attributes::ARMOR).floor() as f32;
+        let toughness = living.get_attribute_value(&Attributes::ARMOR_TOUGHNESS) as f32;
+        let effective_armor = (armor - damage / (2.0 + toughness / 4.0))
+            .max(armor * 0.2)
+            .min(20.0);
+        let mut effectiveness = 1.0;
+        if breach > 0 {
+            Enchantment::BREACH.modify_armor_effectiveness(breach as i32, &mut effectiveness);
+        }
+        damage * (1.0 - effective_armor / 25.0 * effectiveness.clamp(0.0, 1.0))
+    };
+    let damage = living.get_damage_after_magic_absorb(damage, &source, target, attacker);
+    let remaining = (damage - absorption).max(0.0);
+    *absorption_after = (absorption - (damage - remaining)).max(0.0);
+    if *absorption_after != absorption {
+        living.set_absorption(*absorption_after);
+    }
+    remaining
+}
+
+unsafe extern "C" fn damage_active_shield(raw: abi::EntityRef, amount: u32) -> bool {
+    // SAFETY: the entity handle is live for the current call.
+    let (Some(player), Ok(amount)) = (
+        (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player),
+        i32::try_from(amount),
+    ) else {
+        return false;
+    };
+    let living = &player.living_entity;
+    let Some(hand) = active_hand(living) else {
+        return false;
+    };
+    let held = player.inventory.get_stack_in_hand(hand);
+    if held.is_empty()
+        || held
+            .get_data_component::<pumpkin_data::data_component_impl::BlocksAttacksImpl>()
+            .is_none()
+        || !lock(&living.item_in_use)
+            .as_ref()
+            .is_some_and(|active| held.are_items_and_components_equal(active))
+    {
+        return false;
+    }
+    player.increment_stat(
+        pumpkin_data::statistic::StatisticCategory::Used,
+        i32::from(held.item.id),
+        1,
+    );
+    let slot = if hand == Hand::Left {
+        EquipmentSlot::OFF_HAND
+    } else {
+        EquipmentSlot::MAIN_HAND
+    };
+    if player.damage_item_in_slot(&slot, amount) {
+        let updated = player.inventory.get_stack_in_hand(hand);
+        if updated.is_empty() || updated.item.id != held.item.id {
+            living.clear_active_hand();
+        } else {
+            *lock(&living.item_in_use) = Some(updated);
+        }
+    }
+    true
+}
 
 unsafe extern "C" fn attack_strength(raw: abi::EntityRef) -> f64 {
     // SAFETY: the entity handle is live for the current call.
@@ -94,10 +272,14 @@ pub enum Hook {
     Worn(abi::WornHurtFn),
     Weapon(abi::WeaponHitFn),
     SuccessfulWeapon(abi::SuccessfulWeaponHitFn),
+    Blocking(abi::BlockingHurtFn),
+    CausingWeapon(abi::WeaponHitFn),
+    BlockingDuration(i32),
     Spawn(abi::SpawnEquipmentFn),
     VanillaSpawn(abi::VanillaSpawnFn),
     BlockingItem(abi::BlockingHitFn),
     BlockingMob(abi::BlockingHitFn),
+    EquipmentDrop(abi::EquipmentDropFn),
 }
 
 #[derive(Default)]
@@ -105,10 +287,14 @@ struct Hooks {
     worn: HashMap<String, abi::WornHurtFn>,
     weapon: HashMap<String, abi::WeaponHitFn>,
     successful_weapon: HashMap<String, abi::SuccessfulWeaponHitFn>,
+    blocking: HashMap<String, abi::BlockingHurtFn>,
+    causing_weapon: HashMap<String, abi::WeaponHitFn>,
     spawn: HashMap<String, Vec<abi::SpawnEquipmentFn>>,
     vanilla_spawn: HashMap<String, Vec<abi::VanillaSpawnFn>>,
+    spawn_types: HashSet<u16>,
     blocking_item: HashMap<String, abi::BlockingHitFn>,
     blocking_mob: HashMap<String, abi::BlockingHitFn>,
+    equipment_drop: HashMap<String, abi::EquipmentDropFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -127,7 +313,11 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
                 (Hook::Worn(_), Hook::Worn(_))
                     | (Hook::Weapon(_), Hook::Weapon(_))
                     | (Hook::SuccessfulWeapon(_), Hook::SuccessfulWeapon(_))
+                    | (Hook::Blocking(_), Hook::Blocking(_))
+                    | (Hook::CausingWeapon(_), Hook::CausingWeapon(_))
+                    | (Hook::BlockingDuration(_), Hook::BlockingDuration(_))
                     | (Hook::BlockingItem(_), Hook::BlockingItem(_))
+                    | (Hook::EquipmentDrop(_), Hook::EquipmentDrop(_))
             )
     });
     if duplicate {
@@ -145,6 +335,28 @@ unsafe extern "C" fn on_worn_hurt(reg: Reg, item: Str, callback: abi::WornHurtFn
 unsafe extern "C" fn on_weapon_hit(reg: Reg, item: Str, callback: abi::WeaponHitFn) -> i32 {
     // SAFETY: forwarded from the caller.
     unsafe { stage(reg, item, Hook::Weapon(callback)) }
+}
+
+unsafe extern "C" fn on_blocking_hurt(reg: Reg, item: Str, callback: abi::BlockingHurtFn) -> i32 {
+    // SAFETY: forwarded from the registering caller.
+    unsafe { stage(reg, item, Hook::Blocking(callback)) }
+}
+
+unsafe extern "C" fn on_causing_weapon_hurt(
+    reg: Reg,
+    item: Str,
+    callback: abi::WeaponHitFn,
+) -> i32 {
+    // SAFETY: forwarded from the registering caller.
+    unsafe { stage(reg, item, Hook::CausingWeapon(callback)) }
+}
+
+unsafe extern "C" fn blocking_use_duration(reg: Reg, item: Str, ticks: i32) -> i32 {
+    if ticks < 0 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: forwarded from the registering caller.
+    unsafe { stage(reg, item, Hook::BlockingDuration(ticks)) }
 }
 
 unsafe extern "C" fn on_successful_weapon_hit(
@@ -255,7 +467,7 @@ unsafe extern "C" fn on_vanilla_spawn(reg: Reg, kind: Str, callback: abi::Vanill
     code::OK
 }
 
-const fn spawn_reason(reason: EntitySpawnReason) -> u32 {
+pub const fn spawn_reason(reason: EntitySpawnReason) -> u32 {
     use abi::vanilla_spawn_reason as value;
     match reason {
         EntitySpawnReason::Natural => value::NATURAL,
@@ -285,13 +497,84 @@ unsafe extern "C" fn next_spawn_random(ctx: *mut std::ffi::c_void) -> u64 {
     unsafe { (*ctx.cast::<&mut dyn FnMut() -> u64>())() }
 }
 
-fn vanilla_spawn(
+unsafe extern "C" fn on_death_drop(reg: Reg, item: Str, callback: abi::EquipmentDropFn) -> i32 {
+    // SAFETY: this ABI call borrows the staging registry and owned item's identifier.
+    unsafe { stage(reg, item, Hook::EquipmentDrop(callback)) }
+}
+
+unsafe extern "C" fn regional_difficulty(raw: abi::EntityRef) -> f32 {
+    // SAFETY: the mob is borrowed for this call.
+    let Some(mob) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_mob) else {
+        return -1.0;
+    };
+    let entity = mob.get_entity();
+    RegionalDifficulty::at(&entity.world.load(), entity.pos.load()).effective_difficulty
+}
+
+fn equipment_drop(
+    stack: &ItemStack,
+    slot: &EquipmentSlot,
+    caused_by_player: bool,
+    looting: u32,
+    mut random: &mut dyn FnMut() -> u64,
+) -> Option<bool> {
+    let callback = lock(&HOOKS)
+        .as_ref()?
+        .equipment_drop
+        .get(stack.item.registry_key)
+        .copied()?;
+    let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
+    // SAFETY: the callback borrows the stack bytes and RNG synchronously.
+    let decision = unsafe {
+        callback(
+            Str::new(&bytes),
+            slot.get_slot_index(),
+            caused_by_player,
+            looting,
+            abi::SpawnRandom {
+                ctx: ptr::from_mut(&mut random).cast(),
+                next_u64: next_spawn_random,
+            },
+        )
+    };
+    match decision {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
+fn invoke_spawn(
+    callback: abi::VanillaSpawnFn,
     world: &World,
     base: &dyn EntityBase,
     reason: EntitySpawnReason,
     mut random: &mut dyn FnMut() -> u64,
 ) {
-    if crate::mobs::registered_kind(base).is_some() {
+    // SAFETY: the callback borrows the world, entity and RNG synchronously.
+    unsafe {
+        callback(
+            ptr::from_ref(world).cast(),
+            ptr::from_ref(&base).cast(),
+            spawn_reason(reason),
+            abi::SpawnRandom {
+                ctx: ptr::from_mut(&mut random).cast(),
+                next_u64: next_spawn_random,
+            },
+        );
+    }
+}
+
+fn dispatch_spawn(
+    world: &World,
+    base: &dyn EntityBase,
+    reason: EntitySpawnReason,
+    random: &mut dyn FnMut() -> u64,
+) {
+    if let Some(kind) = crate::mobs::registered_kind(base) {
+        if let Some(callback) = crate::mobs::spawn_context_callback(kind) {
+            invoke_spawn(callback, world, base, reason, random);
+        }
         return;
     }
     let key = base.get_entity().entity_type.registry_key();
@@ -301,18 +584,7 @@ fn vanilla_spawn(
     if let Some(callbacks) = callbacks {
         for callback in callbacks {
             crate::mob_ai::with_spawn_mob(base, || {
-                // SAFETY: the callback borrows the world, entity and RNG synchronously.
-                unsafe {
-                    callback(
-                        ptr::from_ref(world).cast(),
-                        ptr::from_ref(&base).cast(),
-                        spawn_reason(reason),
-                        abi::SpawnRandom {
-                            ctx: ptr::from_mut(&mut random).cast(),
-                            next_u64: next_spawn_random,
-                        },
-                    );
-                }
+                invoke_spawn(callback, world, base, reason, random);
             });
         }
     }
@@ -361,6 +633,19 @@ unsafe extern "C" fn roll_spawn_equipment(
     true
 }
 
+fn install_spawn_dispatch(hooks: &mut Hooks, kind: &EntityType) {
+    if hooks.spawn_types.insert(kind.id) && !install_mob_spawn_hook(kind, dispatch_spawn) {
+        tracing::error!(
+            "moddedmc: spawn hook already installed for {}",
+            kind.registry_key()
+        );
+    }
+}
+
+pub fn register_spawn_type(kind: &EntityType) {
+    install_spawn_dispatch(lock(&HOOKS).get_or_insert_default(), kind);
+}
+
 /// Commit a mod's staged hooks after its registration succeeded.
 pub fn register(staged: Vec<(String, Hook)>) {
     if staged.is_empty() {
@@ -383,6 +668,12 @@ pub fn register(staged: Vec<(String, Hook)>) {
             Hook::BlockingMob(callback) => {
                 hooks.blocking_mob.insert(item, callback);
             }
+            Hook::EquipmentDrop(callback) => {
+                if hooks.equipment_drop.is_empty() && !install_equipment_drop_hook(equipment_drop) {
+                    tracing::error!("moddedmc: equipment drop hook already installed");
+                }
+                hooks.equipment_drop.insert(item, callback);
+            }
             Hook::Worn(callback) => {
                 hooks.worn.insert(item, callback);
             }
@@ -392,6 +683,15 @@ pub fn register(staged: Vec<(String, Hook)>) {
             Hook::SuccessfulWeapon(callback) => {
                 hooks.successful_weapon.insert(item, callback);
             }
+            Hook::Blocking(callback) => {
+                hooks.blocking.insert(item, callback);
+            }
+            Hook::CausingWeapon(callback) => {
+                hooks.causing_weapon.insert(item, callback);
+            }
+            Hook::BlockingDuration(ticks) => {
+                pumpkin_data::item_stack::register_blocking_use_duration(item, ticks);
+            }
             Hook::Spawn(callback) => {
                 if hooks.spawn.is_empty() && !install_spawn_equipment_hook(spawn_equipment) {
                     tracing::error!("moddedmc: spawn equipment hook already installed");
@@ -399,11 +699,8 @@ pub fn register(staged: Vec<(String, Hook)>) {
                 hooks.spawn.entry(item).or_default().push(callback);
             }
             Hook::VanillaSpawn(callback) => {
-                if !hooks.vanilla_spawn.contains_key(&item)
-                    && let Some(kind) = EntityType::from_name(&item)
-                    && !install_mob_spawn_hook(kind, vanilla_spawn)
-                {
-                    tracing::error!("moddedmc: vanilla spawn hook already installed for {item}");
+                if let Some(kind) = EntityType::from_name(&item) {
+                    install_spawn_dispatch(hooks, kind);
                 }
                 hooks.vanilla_spawn.entry(item).or_default().push(callback);
             }
@@ -746,6 +1043,156 @@ fn use_state(living: &LivingEntity) -> i32 {
     active_hand(living).map_or(0, |hand| {
         (if hand == Hand::Right { 1 } else { 2 }) | (i32::from(living.is_blocking()) << 2)
     })
+}
+
+/// Observe damage caused by a living entity's currently held weapon.
+pub struct CausingWeaponHurtHandler;
+
+impl EventRwHandler<EntityDamageEvent> for CausingWeaponHurtHandler {
+    fn handle<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        event: &'a mut EntityDamageEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.cancelled()
+                || lock(&HOOKS)
+                    .as_ref()
+                    .is_none_or(|hooks| hooks.causing_weapon.is_empty())
+            {
+                return;
+            }
+            let Some(cause) = event.causing_entity_id else {
+                return;
+            };
+            let Some((world, target, attacker)) = server.worlds.load().iter().find_map(|world| {
+                Some((
+                    world.clone(),
+                    world.get_entity_by_id(event.entity_id)?,
+                    world.get_entity_by_id(cause)?,
+                ))
+            }) else {
+                return;
+            };
+            if target.get_living_entity().is_none() || attacker.get_living_entity().is_none() {
+                return;
+            }
+            let Some(stack) = held_stack(attacker.as_ref(), true) else {
+                return;
+            };
+            let item = stack.item.registry_key;
+            let Some(callback) = lock(&HOOKS)
+                .as_ref()
+                .and_then(|hooks| hooks.causing_weapon.get(item).copied())
+            else {
+                return;
+            };
+            let name = crate::mob_ai::damage_type_name(server, &event.damage_type);
+            let attacker: &dyn EntityBase = attacker.as_ref();
+            let target: &dyn EntityBase = target.as_ref();
+            let adjusted = crate::mob_ai::with_damage_source(event, || {
+                // SAFETY: borrowed world, entity handles and ids live through callback.
+                unsafe {
+                    callback(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        Str::new(item.as_bytes()),
+                        ptr::from_ref(&attacker).cast(),
+                        ptr::from_ref(&target).cast(),
+                        Str::new(name.as_bytes()),
+                        event.damage,
+                    )
+                }
+            });
+            if adjusted.is_finite() && adjusted >= 0.0 {
+                event.damage = adjusted;
+            }
+        })
+    }
+}
+
+/// Dispatch a content item's reaction to incoming damage during active blocking,
+/// before vanilla directional checks, wear and damage reduction.
+pub struct BlockingHurtHandler;
+
+impl EventRwHandler<EntityDamageEvent> for BlockingHurtHandler {
+    fn handle<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        event: &'a mut EntityDamageEvent,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.cancelled()
+                || lock(&HOOKS)
+                    .as_ref()
+                    .is_none_or(|hooks| hooks.blocking.is_empty())
+            {
+                return;
+            }
+            let Some((world, entity)) = server.worlds.load().iter().find_map(|world| {
+                world
+                    .get_entity_by_id(event.entity_id)
+                    .map(|entity| (world.clone(), entity))
+            }) else {
+                return;
+            };
+            let Some(living) = entity
+                .get_living_entity()
+                .filter(|living| living.is_blocking())
+            else {
+                return;
+            };
+            let Some(hand) = active_hand(living) else {
+                return;
+            };
+            let Some(stack) = held_stack(entity.as_ref(), hand == Hand::Right) else {
+                return;
+            };
+            let item = stack.item.registry_key;
+            let Some(callback) = lock(&HOOKS)
+                .as_ref()
+                .and_then(|hooks| hooks.blocking.get(item).copied())
+            else {
+                return;
+            };
+            let attacker = event
+                .causing_entity_id
+                .and_then(|id| world.get_entity_by_id(id));
+            let cause = attacker.as_deref();
+            let base: &dyn EntityBase = entity.as_ref();
+            let name = crate::mob_ai::damage_type_name(server, &event.damage_type);
+            let wear = crate::mob_ai::with_damage_source(event, || {
+                // SAFETY: world, entity handles and strings are borrowed for the synchronous callback.
+                unsafe {
+                    callback(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        Str::new(item.as_bytes()),
+                        ptr::from_ref(&base).cast(),
+                        cause
+                            .as_ref()
+                            .map_or(ptr::null(), |cause| ptr::from_ref(cause).cast()),
+                        event.causing_entity_id == event.direct_entity_id,
+                        Str::new(name.as_bytes()),
+                        event.damage,
+                    )
+                }
+            });
+            if wear > 0
+                && active_hand(living) == Some(hand)
+                && held_stack(base, hand == Hand::Right)
+                    .is_some_and(|held| held.item.id == stack.item.id)
+            {
+                let slot = if hand == Hand::Right {
+                    EquipmentSlot::MAIN_HAND
+                } else {
+                    EquipmentSlot::OFF_HAND
+                };
+                living.damage_equipped_item(&world, &slot, wear);
+                if held_stack(base, hand == Hand::Right).is_none() {
+                    living.clear_active_hand();
+                }
+            }
+        })
+    }
 }
 
 unsafe extern "C" fn living_use_details(

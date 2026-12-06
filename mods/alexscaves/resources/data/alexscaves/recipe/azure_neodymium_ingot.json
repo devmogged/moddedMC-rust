@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "alexscaves:raw_azure_neodymium",
+    "alexscaves:raw_azure_neodymium",
+    "alexscaves:raw_azure_neodymium",
+    "#c:ingots/iron",
+    "#c:ingots/iron",
+    "#c:ingots/iron"
+  ],
+  "result": {
+    "id": "alexscaves:azure_neodymium_ingot"
+  }
+}

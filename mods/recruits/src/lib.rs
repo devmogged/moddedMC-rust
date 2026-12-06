@@ -119,6 +119,7 @@ impl Mod for Recruits {
             mobs.require_extension(MobsExtension::PetsSeats)?;
         }
         mobs.require_extension(MobsExtension::BedSleep)?;
+        mobs.require_extension(MobsExtension::SpawnContext)?;
         let entities = entities::require()?;
         if config::arrow_cleaning() {
             entities.require_extension(EntitiesExtension::GroundedArrowCleanup)?;
@@ -564,6 +565,11 @@ impl Mod for Recruits {
             return COMMANDS
                 .get()
                 .map_or(0, |commands| eggs::command(command, *commands));
+        }
+        if tag == eggs::ADMIN_WRITE {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| eggs::write_command(command, *commands));
         }
         if matches!(tag, unit_counts::ADMIN_GET | unit_counts::ADMIN_SET) {
             return COMMANDS.get().map_or(0, |commands| {

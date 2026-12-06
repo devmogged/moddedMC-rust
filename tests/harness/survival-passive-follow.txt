@@ -1,0 +1,17 @@
+# A cow follows a Survival player holding wheat across a pasture.
+seed 12345
+area 0 150 0 15 156 15
+start
+cmd fill 0 150 0 15 150 15 minecraft:grass_block
+cmd fill 0 151 0 15 155 15 minecraft:air
+bot join survivor
+cmd tp survivor 4.5 151 4.5
+bot survivor await-teleport
+cmd summon minecraft:cow 12.5 151 4.5 {Tags:["pasture_cow"]}
+cmd item replace entity survivor hotbar.0 with minecraft:wheat
+probe execute positioned 4.5 151 4.5 unless entity @e[type=minecraft:cow,tag=pasture_cow,distance=..3]
+expect Test passed
+tick 140
+probe execute positioned 4.5 151 4.5 if entity @e[type=minecraft:cow,tag=pasture_cow,distance=..3]
+expect Test passed
+stop

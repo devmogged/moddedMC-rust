@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "alexscaves:block_of_scarlet_neodymium"
+  ],
+  "result": {
+    "id": "alexscaves:scarlet_neodymium_ingot",
+    "count": 9
+  }
+}

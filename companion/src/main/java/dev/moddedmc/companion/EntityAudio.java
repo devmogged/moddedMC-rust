@@ -99,7 +99,7 @@ public final class EntityAudio {
                     return;
                 }
                 var category = SoundSource.values()[source];
-                if (previous != null && previous.sound != null && previous.sound.displayLoop
+                if (previous != null && previous.sound != null && (previous.sound.displayLoop || previous.sound.diveLoop)
                         && !previous.sound.isStopped() && loop && previous.id == id && previous.source == category) {
                     previous.playback = playback;
                     previous.volume = volume;
@@ -189,6 +189,7 @@ public final class EntityAudio {
         private final Entry entry;
         private final boolean direct;
         private final boolean displayLoop;
+        private final boolean diveLoop;
         private final ClientLevel soundLevel;
         private float gain;
         private boolean fading;
@@ -199,7 +200,8 @@ public final class EntityAudio {
             this.entry = entry;
             soundLevel = level;
             displayLoop = entry.loop && entity instanceof Display;
-            gain = displayLoop ? 0.05f : 1.0f;
+            diveLoop = entry.loop && key.sound.toString().equals("saintsdragons:raevyx_dive_loop");
+            gain = diveLoop ? 0.0f : displayLoop ? 0.05f : 1.0f;
             direct = entry.source == SoundSource.RECORDS && entity == Minecraft.getInstance().player;
             looping = entry.loop;
             relative = direct;
@@ -229,10 +231,12 @@ public final class EntityAudio {
                 z = at.getZ() + 0.5;
             } else {
                 x = entity.getX();
-                y = entity.getY();
+                y = entity.getY() + (diveLoop ? entity.getBbHeight() * 0.55 : 0.0);
                 z = entity.getZ();
             }
         }
+
+        @Override public boolean canStartSilent() { return diveLoop || super.canStartSilent(); }
 
         @Override public void tick() {
             if (Minecraft.getInstance().level != soundLevel) {
@@ -241,6 +245,19 @@ public final class EntityAudio {
             }
             var entity = find(key, entry);
             boolean ended = entity == null || soundLevel.getGameTime() >= entry.end;
+            if (diveLoop) {
+                if (ended) {
+                    stop();
+                    return;
+                }
+                float target = Math.min(1.0f, entry.volume / 1.35f);
+                gain = target > 0.0f ? Math.min(target, gain + 0.14f) : Math.max(0.0f, gain - 0.09f);
+                volume = gain * 1.35f;
+                pitch = 0.92f + gain * 0.18f;
+                if (target == 0.0f && gain == 0.0f) stop();
+                else move(entity);
+                return;
+            }
             if (!displayLoop) {
                 if (ended) stop();
                 else move(entity);

@@ -10,6 +10,39 @@ or art is redistributed.
 
 The source module contains:
 
+- Tagged recruit spawn eggs restore hunger in sixtieths and morale in quarters,
+  preserving fractional values through the native record. The tagged inventory
+  starts empty; armor overlay entries resolve the actual equipment slot,
+  and empty entries do not erase occupied `Items` slots,
+  while explicit empty hand entries do (`RecruitsSpawnEgg.java:115–116,187–211`).
+  Untagged eggs keep the normal starting equipment. Unit regression coverage
+  exercises legacy `EntityTag` restoration and the persistent record.
+  The stock-client operator command `/recruits admin debugManager writeSpawnEgg <recruit>`
+  copies the six supported soldier classes within the source's 64-block query
+  into an empty selected hand. It preserves native fields represented by
+  `EntityTag` and does not remove the original recruit. Extra native reserves
+  that cannot fit the source's nine reserve slots are rejected rather than lost.
+  Generated eggs use the stock carrier ID in `minecraft:entity_data` because
+  the native typed component codec rejects custom entity IDs. The original
+  recruit class is retained in `RecruitsType`; legacy source `id` is still
+  accepted by the restoration path when supplied as raw NBT.
+  Custom client appearance and transient AI flags are not represented.
+  Native carrier audio still needs an engine-level per-event inherit/override
+  choice, voice volume and blocking-state hurt selection: the source uses
+  villager voices (generic voices with non-villager appearance), shield-block
+  hurt sound while blocking, and 0.4 voice volume (AbstractRecruitEntity.java:
+  739–751). The current `EffectsV1.mob_sounds` registration replaces all four
+  channels together and has no volume or contextual selection. Registering it
+  here would also replace terrain-dependent footsteps. Retain native stock
+  sounds until that engine contract exists; explicit action cues remain in
+  the Recruits module.
+  The optional `corpse:mob_death` v1 provider receives the recruit's complete
+  equipment and reserves, plus valid saved conscript inventory and modern
+  carrier equipment as overflow. Empty entries are excluded, and modern
+  equipment takes precedence over legacy armor/hand lists. With the provider
+  unavailable, disabled by `CompatCorpseMod`, or declining custody, the
+  same inventory falls back to ordinary gamerule-controlled drops.
+
 Special class audit: the pinned `ModEntityTypes.java:101–118` comments out
 both assassin registrations. The twelve active IDs therefore remain
 unchanged. Companion direct-hire prices use the noble trade registry
@@ -160,9 +193,17 @@ cost is 64 and its initial equipment follows the shieldman table.
   mount/dismount use native non-forced riding and a persisted ten-second
   mount attempt within 32 blocks (RecruitProtectEntityGoal,
   RecruitMountEntityGoal, MessageMountEntity, MessageDismount).
-  The stock commands support owned recruits and vanilla mount types;
-  mounted navigation, remembered mount selection, custom vehicle controllers,
-  automatic boat transfers, and dismount cooldown are not emulated.
+  The stock commands support owned recruits and vanilla mount types. A saved
+  mount UUID (record v25) survives mounting, movement orders and reload.
+  `/recruits remount` and its group variant reuse the remembered UUID with the
+  same ownership, range and mount whitelist checks as explicit mounting.
+  Dismounting an actual rider keeps its UUID; cancelling a pending mount while
+  unmounted clears it (CommandEvents.java:669–684, AbstractRecruitEntity.java:
+  2106–2115). Ownership changes clear the old mount selection.
+  Deliberate dismounts also prevent incidental riding for the source's 180
+  ticks; explicit accepted mount orders cancel this transient cooldown.
+  Custom vehicle controllers, automatic boat transfers and the source's
+  conditional boat jump (requires native jump-control access) remain absent.
   Formation-specific hold offsets and native retaliation-memory clearing are
   not implemented by these commands.
   `/recruits move` and `/recruits group <color> move` select the first
@@ -386,9 +427,11 @@ Do not report any tests run until their actual output is inspected.
   composition. Spawn checks avoid nearby loaded villagers as a proxy for
   village POIs and restrict spawning to the vanilla overworld. Native mobs
   are persistent and receive an initial navigation request and leader name;
-  vanilla patrol metadata, repeated pathing and equipment/target goal
-  modifications are not exposed by the host. The raid horn and player
+  native patrol metadata and repeated patrol pathing remain pending. The raid horn and player
   notification use the existing effects and message interfaces.
+  Scripted patrol members now run native spawn initialization with the patrol
+  reason. The scoped illager equipment hook runs on that route, and the
+  type-wide targeting goals apply after reload.
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
@@ -619,8 +662,11 @@ Do not report any tests run until their actual output is inspected.
   Record v19 preserves spare gear alongside earlier trailers. Weapons and
   armor broken by mod-owned durability select a compatible spare using
   the source's vanilla weapon/armor priorities and same-item wear, and
-  play the item-break sound (AbstractRecruitEntity.java:1685–1760); native
-  shield breakage also restores a compatible spare on the following tick.
+  play the item-break sound for each broken item (AbstractRecruitEntity.java:1685–1760).
+  Committed spare replacements now play the equipped item's sound when present
+  (AbstractRecruitEntity.java:1763–1786), including native shield replacements.
+  Equippable sound IDs may be strings or explicit sound-event compounds.
+  Native shield breakage also restores a compatible spare on the following tick.
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
   native stack attributes, arbitrary spare inventory contents and native
@@ -666,8 +712,9 @@ Do not report any tests run until their actual output is inspected.
   RecruitRangedCrossbowAttackGoal.java:102–105,173–231). The visibility counter
   accumulates during reload, so continuous sight permits shooting on the tick
   after aiming. Losing ammunition, switching targets, leaving ranged combat
-  or stopping the goal cancels transient charge. Native charged item state,
-  loading animation/sound remain unsupported. Strategic fire uses the stock
+  or stopping the goal cancels transient charge. The source load-completion
+  sound plays when the charge becomes loaded. Native charged item state and
+  loading animation remain unsupported. Strategic fire uses the stock
   `strategic-fire` and `strategic-fire-off` commands, the source's distance
   bands and high-arc launch calculation, a 20-tick draw and distance-dependent
   cooldown (RecruitStrategicFire.java:33–139; BowmanEntity.java:208–244).
@@ -701,10 +748,10 @@ Do not report any tests run until their actual output is inspected.
   `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
   no separate bolt or firework projectile is fired. Bowmen/nomads can
   receive one special arrow in their persisted offhand slot. Controlled
-  shots snapshot the effects at launch; spectral arrows apply 200 ticks
-  of Glowing, and timed tipped effects apply at reduced arrow duration
-  after an accepted hostile hit. The controlled carrier remains a plain
-  arrow. Bowmen and nomads also read Power from the selected ammunition
+  shots now preserve the original ammunition and weapon stack in the native
+  arrow, including spectral entity selection and tipped-arrow color. After
+  an accepted hostile hit the host applies native ammunition effects.
+  Bowmen and nomads also read Power from the selected ammunition
   stack before consumption, adding 0.5 base damage per level as in
   `BowmanEntity.java:155–166`; the plain reserve and crossbow shots supply
   no ammunition Power bonus. Native Flame and full weapon enchantment
@@ -720,15 +767,11 @@ Do not report any tests run until their actual output is inspected.
   Crossbows and the unenchanted reserve have no ammunition Flame. The
   controlled flight does not model extinguishing the arrow in water or
   native pre-damage combustion and rollback.
-- Missing host operation: extend controlled arrow spawn to accept complete
-  ammunition stack NBT and weapon context, select the native arrow entity
-  type/appearance and retain the controlled lease; expose native arrow
-  post-hurt effects (including instantaneous effects, undead reversal,
-  source attribution, custom effect flags and duration rules) for the
-  original stack only after accepted damage. The host's existing
-  `potion_effects` inspection exposes only id, duration and amplifier;
-  instant effects are not emulated. Native projectile impacts must remain
-  suppressed until recruit friendly-fire filtering has accepted the hit.
+- The projectile-world v2 interface provides native stack context and
+  post-hurt effects, including instant effects, undead reversal, attribution
+  and custom potion flags. Native impacts remain suppressed; Recruits
+  applies effects only after its friendly-fire filter and damage acceptance.
+  Integrated gameplay and CI verification remain pending.
 
 Keep the module's Rust source and fixtures independent from unrelated
 workers; do not edit shared host code from this scope. Report exact Cargo

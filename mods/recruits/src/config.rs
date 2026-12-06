@@ -488,10 +488,6 @@ pub(crate) fn load() {
                             "NeoForge's update checker is not available for native mods",
                         ),
                         (
-                            "CompatCorpseMod",
-                            "the native Corpse port does not yet accept recruit inventories",
-                        ),
-                        (
                             "UseAsyncPathfinding",
                             "the native host owns path scheduling",
                         ),
@@ -725,6 +721,8 @@ mod tests {
     fn upstream_compatibility_keys_validate_without_changing_gameplay_defaults() {
         let settings = parse(r#"{"UpdateCheckerServerside":false,"PillagerSpawn":true,"CompatCorpseMod":false,"UseAsyncPathfinding":false,"AsyncPathfindingThreadsCount":2,"MaxAssassinCount":64,"FogOfWarEnabled":false}"#).unwrap();
         assert_eq!(settings.payment, PaymentRules::default());
+        assert!(settings.disable_corpse_compat);
+        assert!(!parse("{}").unwrap().disable_corpse_compat);
         assert!(parse(r#"{"MaxAssassinCount":65}"#).is_none());
         assert!(parse(r#"{"AsyncPathfindingThreadsCount":0}"#).is_none());
         assert!(parse(r#"{"CompatCorpseMod":1}"#).is_none());

@@ -1,0 +1,38 @@
+# Explicit mount, dismount, and reuse of the remembered mount by its UUID.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+wait 2
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1023.5
+cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 1
+bot hotbar 0
+bot use 1025 101 1025
+await 15 Recruited a recruits:recruit for 4 emeralds
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add remount_soldier
+cmd summon minecraft:oak_boat 1027.5 101 1025.5 {Tags:["remount_target"]}
+bot cmd recruits mount @e[tag=remount_soldier,limit=1] @e[tag=remount_target,limit=1]
+await 15 Updated 1 owned recruits
+await-cmd 20 Test passed && execute as @e[tag=remount_soldier,limit=1] on vehicle if entity @s[tag=remount_target]
+bot cmd recruits dismount
+await 15 Updated 1 owned recruits
+cmd tp @e[tag=remount_target,limit=1] 1033.5 101 1025.5
+await-cmd 10 Test passed && execute positioned 1027.5 101 1025.5 if entity @e[tag=remount_soldier,distance=..3]
+bot cmd recruits remount
+await 15 Updated 1 owned recruits
+await-cmd 20 Test passed && execute as @e[tag=remount_soldier,limit=1] on vehicle if entity @s[tag=remount_target]
+bot quit
+reject (?i)panic|panicked|duplicate.*uuid
+stop

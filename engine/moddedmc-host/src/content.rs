@@ -34,7 +34,7 @@ use pumpkin_core::{
             BlockEntity,
             content::{self as engine, Change, ContentBlockEntity},
         },
-        registry::{BlockActionResult, install_content_behaviour},
+        registry::{BlockActionResult, install_content_behaviour, install_native_upper_placement},
     },
     command::context::CommandContext,
     entity::{
@@ -120,12 +120,15 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     item_gauge,
     item_wear_gauge,
 };
-pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Block = abi::ItemDefaultsV1Block {
-    base: abi::ItemDefaultsV1 {
-        size: size_of::<abi::ItemDefaultsV1Block>(),
-        add_item: add_item_defaults,
+pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Removals = abi::ItemDefaultsV1Removals {
+    base: abi::ItemDefaultsV1Block {
+        base: abi::ItemDefaultsV1 {
+            size: size_of::<abi::ItemDefaultsV1Removals>(),
+            add_item: add_item_defaults,
+        },
+        set_block: set_block_item_defaults,
     },
-    set_block: set_block_item_defaults,
+    add_item_with_removals: add_item_defaults_with_removals,
 };
 
 pub static STUCK_MOVEMENT: abi::StuckMovementV1 = abi::StuckMovementV1 {
@@ -161,6 +164,7 @@ pub static ARROW_AMMO: abi::ArrowAmmoV1 = abi::ArrowAmmoV1 {
 pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
     size: size_of::<abi::FishBucketsV1>(),
     bind: bind_fish_bucket,
+    bind_lava: bind_lava_fish_bucket,
 };
 pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
     size: size_of::<abi::SpawnEggsV1>(),
@@ -254,7 +258,63 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     place_block_item_plan_journaled,
     min_y,
     safe_landing_near_loaded,
+    random_int,
+    random_double,
+    can_transform_block,
 };
+
+unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }
+        .and_then(|world| world.next_gameplay_int(bound))
+        .unwrap_or(-1)
+}
+
+unsafe extern "C" fn random_double(raw: WorldRef) -> f64 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }.map_or(f64::NAN, World::next_gameplay_double)
+}
+
+unsafe extern "C" fn can_transform_block(raw: WorldRef, pos: Pos, face: u8, stack: Str) -> i32 {
+    use pumpkin_data::data_component_impl::BlockTransformerImpl;
+    // SAFETY: the caller borrows the world for this synchronous observation.
+    let (Some(world), Some(face), Some(stack)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+        crate::stacks::read_stack(stack),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return -1;
+    };
+    let Some(transformer) = stack
+        .get_data_component::<BlockTransformerImpl>()
+        .and_then(BlockTransformerImpl::get_transformer)
+    else {
+        return 0;
+    };
+    let unavailable = std::cell::Cell::new(false);
+    let get_block = |dx: i8, dy: i8, dz: i8| {
+        let offset = BlockPos(pos.0 + Vector3::new(i32::from(dx), i32::from(dy), i32::from(dz)));
+        world.get_block_state_id_if_loaded(&offset).map_or_else(
+            || {
+                unavailable.set(true);
+                state.to_block()
+            },
+            |state| state.to_block(),
+        )
+    };
+    let matches = transformer
+        .transform(state.to_block(), state, face, &get_block)
+        .is_some();
+    if unavailable.get() {
+        -1
+    } else {
+        i32::from(matches)
+    }
+}
 
 unsafe extern "C" fn min_y(raw: WorldRef) -> i32 {
     // SAFETY: the caller borrows the world for this call.
@@ -1837,6 +1897,7 @@ pub struct ItemRegistration {
     use_animation: Option<u16>,
     max_damage: Option<u16>,
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
+    removed_components: Vec<DataComponent>,
     bucket_mob: Option<String>,
     fluid_pair: Option<FluidIdentity>,
     egg_mob: Option<String>,
@@ -1899,6 +1960,7 @@ struct RuntimeBlock {
 
 #[derive(Clone, Copy)]
 struct NativePlacement {
+    upper: Option<abi::SelectUpperPlacementFn>,
     select: abi::SelectPlacementFn,
     replace: abi::CanReplaceFn,
     schedule_water: bool,
@@ -2900,12 +2962,61 @@ pub static BLOCK_FIRE: abi::BlockFireV1 = abi::BlockFireV1 {
     set: set_block_fire,
 };
 
-pub static BLOCK_PLACEMENT: abi::BlockPlacementV1 = abi::BlockPlacementV1 {
-    size: size_of::<abi::BlockPlacementV1>(),
-    set: set_native_placement,
-    set_face_support,
-    set_water_fill,
+pub static BLOCK_PLACEMENT: abi::BlockPlacementV2 = abi::BlockPlacementV2 {
+    v1: abi::BlockPlacementV1 {
+        size: size_of::<abi::BlockPlacementV2>(),
+        set: set_native_placement,
+        set_face_support,
+        set_water_fill,
+    },
+    set_double_height,
 };
+
+unsafe extern "C" fn set_double_height(
+    reg: Reg,
+    id: Str,
+    select: abi::SelectUpperPlacementFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registrar and identifier are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(placement) = staging
+        .content
+        .iter_mut()
+        .find(|block| block.id == id)
+        .and_then(|block| block.native_placement.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if placement.upper.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    placement.upper = Some(select);
+    code::OK
+}
+
+fn select_upper_placement(
+    world: &World,
+    position: BlockPos,
+    lower: BlockStateId,
+    upper_before: Option<BlockStateId>,
+) -> Option<BlockStateId> {
+    let select = runtime_block(lower.to_block().id)?
+        .native_placement?
+        .upper?;
+    // SAFETY: the world and values are borrowed for this read-only query.
+    let upper = unsafe {
+        select(
+            ptr::from_ref(world).cast(),
+            abi_pos(position),
+            lower.as_u32(),
+            upper_before.map_or(abi::UNLOADED_STATE, BlockStateId::as_u32),
+        )
+    };
+    Some(BlockStateId::from_runtime_id(upper).unwrap_or(BlockStateId::AIR))
+}
 
 unsafe extern "C" fn set_native_placement(
     reg: Reg,
@@ -2926,6 +3037,7 @@ unsafe extern "C" fn set_native_placement(
         return code::DUPLICATE_ID;
     }
     block.native_placement = Some(NativePlacement {
+        upper: None,
         select,
         replace,
         schedule_water,
@@ -3411,6 +3523,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         use_animation: None,
         max_damage: None,
         components: Vec::new(),
+        removed_components: Vec::new(),
         bucket_mob: None,
         fluid_pair: None,
         egg_mob: None,
@@ -3794,6 +3907,16 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
 }
 
 unsafe extern "C" fn bind_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
+    // SAFETY: the registration and identifiers are borrowed by the host.
+    unsafe { bind_fish_bucket_with_carrier(reg, item, mob, &Item::COD_BUCKET) }
+}
+
+unsafe extern "C" fn bind_lava_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
+    // SAFETY: the registration and identifiers are borrowed by the host.
+    unsafe { bind_fish_bucket_with_carrier(reg, item, mob, &Item::LAVA_BUCKET) }
+}
+
+unsafe fn bind_fish_bucket_with_carrier(reg: Reg, item: Str, mob: Str, carrier: &Item) -> i32 {
     // SAFETY: the host owns staging and the identifiers are borrowed for this call.
     let (staging, item, mob) = unsafe { (native::staging(reg), item.str(), mob.str()) };
     if !crate::mobs::staged_fish(&staging.mobs, mob) {
@@ -3809,7 +3932,7 @@ unsafe extern "C" fn bind_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
     let Some(entry) = staging
         .content_items
         .iter_mut()
-        .find(|entry| entry.id == item && entry.carrier == &Item::COD_BUCKET)
+        .find(|entry| entry.id == item && entry.carrier == carrier)
     else {
         return code::INVALID_DEFINITION;
     };
@@ -4119,7 +4242,7 @@ fn fluid_identity_rejects_alias_collisions_and_matches_both_variants() {
 #[derive(Default)]
 struct FishBucketRegistry {
     by_mob: HashMap<String, &'static Item>,
-    by_item: HashMap<u16, String>,
+    by_item: HashMap<u16, (String, bool)>,
 }
 
 impl CustomFishBuckets for FishBucketRegistry {
@@ -4131,13 +4254,17 @@ impl CustomFishBuckets for FishBucketRegistry {
         self.by_item.contains_key(&item.id)
     }
 
+    fn is_lava(&self, item: &Item) -> bool {
+        self.by_item.get(&item.id).is_some_and(|(_, lava)| *lava)
+    }
+
     fn create(
         &self,
         item: &Item,
         world: &Arc<World>,
         position: Vector3<f64>,
     ) -> Option<Arc<dyn EntityBase>> {
-        crate::mobs::create(self.by_item.get(&item.id)?, world, position)
+        crate::mobs::create(&self.by_item.get(&item.id)?.0, world, position)
     }
 }
 
@@ -4208,16 +4335,16 @@ fn install_spawn_eggs(bindings: Vec<(String, String)>) -> io::Result<()> {
     Ok(())
 }
 
-fn install_fish_buckets(bindings: Vec<(String, String)>) -> io::Result<()> {
+fn install_fish_buckets(bindings: Vec<(String, String, bool)>) -> io::Result<()> {
     if bindings.is_empty() {
         return Ok(());
     }
     let mut buckets = FishBucketRegistry::default();
-    for (item, mob) in bindings {
+    for (item, mob, lava) in bindings {
         let item = Item::from_registry_key(&item)
             .ok_or_else(|| io::Error::other("fish bucket missing after registration"))?;
         buckets.by_mob.insert(mob.clone(), item);
-        buckets.by_item.insert(item.id, mob);
+        buckets.by_item.insert(item.id, (mob, lava));
     }
     if !install_custom_fish_buckets(Box::new(buckets)) {
         return Err(io::Error::other("fish bucket hooks already installed"));
@@ -4249,32 +4376,62 @@ unsafe extern "C" fn set_block_item_defaults(reg: Reg, id: Str, defaults: Str) -
 
 type DefaultComponents = Vec<(DataComponent, Box<dyn DataComponentImpl>)>;
 
-fn read_default_components(defaults: Str, carrier: &Item) -> Option<DefaultComponents> {
+fn read_item_default_patch(
+    defaults: Str,
+    carrier: &Item,
+) -> Option<(DefaultComponents, Vec<DataComponent>)> {
     let stack = crate::stacks::read_stack(defaults)?;
     if stack.item_count != 1 || stack.item != carrier {
         return None;
     }
-    let components = stack
-        .patch
-        .into_iter()
-        .map(|(id, value)| Some((id, value?)))
-        .collect::<Option<Vec<_>>>()?;
-    for (index, (id, _)) in components.iter().enumerate() {
+    for (index, (id, _)) in stack.patch.iter().enumerate() {
         if *id == DataComponent::ItemModel
-            || components[..index]
+            || stack.patch[..index]
                 .iter()
                 .any(|(previous, _)| previous == id)
         {
             return None;
         }
     }
-    Some(components)
+    let mut components = Vec::new();
+    let mut removals = Vec::new();
+    for (id, value) in stack.patch {
+        match value {
+            Some(value) => components.push((id, value)),
+            None => removals.push(id),
+        }
+    }
+    Some((components, removals))
+}
+
+fn read_default_components(defaults: Str, carrier: &Item) -> Option<DefaultComponents> {
+    let (components, removals) = read_item_default_patch(defaults, carrier)?;
+    removals.is_empty().then_some(components)
 }
 
 unsafe extern "C" fn add_item_defaults(
     reg: Reg,
     def: *const abi::ContentItemDefinition,
     defaults: Str,
+) -> i32 {
+    // SAFETY: forward the same borrowed registration arguments.
+    unsafe { add_item_defaults_impl(reg, def, defaults, false) }
+}
+
+unsafe extern "C" fn add_item_defaults_with_removals(
+    reg: Reg,
+    def: *const abi::ContentItemDefinition,
+    defaults: Str,
+) -> i32 {
+    // SAFETY: forward the same borrowed registration arguments.
+    unsafe { add_item_defaults_impl(reg, def, defaults, true) }
+}
+
+unsafe fn add_item_defaults_impl(
+    reg: Reg,
+    def: *const abi::ContentItemDefinition,
+    defaults: Str,
+    allow_removals: bool,
 ) -> i32 {
     // SAFETY: registration and its definition remain live during the call.
     let Some(definition) = (unsafe { def.as_ref() }) else {
@@ -4284,9 +4441,12 @@ unsafe extern "C" fn add_item_defaults(
     let Some(carrier) = Item::from_registry_key(unsafe { definition.carrier.str() }) else {
         return code::INVALID_DEFINITION;
     };
-    let Some(components) = read_default_components(defaults, carrier) else {
+    let Some((components, removals)) = read_item_default_patch(defaults, carrier) else {
         return code::INVALID_DEFINITION;
     };
+    if !allow_removals && !removals.is_empty() {
+        return code::INVALID_DEFINITION;
+    }
     // SAFETY: the same borrowed definition and registration are still live.
     let result = unsafe { add_item(reg, def) };
     if result != code::OK {
@@ -4295,6 +4455,7 @@ unsafe extern "C" fn add_item_defaults(
     // SAFETY: add_item successfully staged the definition on this handle.
     if let Some(entry) = unsafe { native::staging(reg) }.content_items.last_mut() {
         entry.components = components;
+        entry.removed_components = removals;
     }
     code::OK
 }
@@ -4516,6 +4677,7 @@ fn split_items(
                     name: item.id.clone(),
                     display_name: item.name,
                     carrier: item.carrier,
+                    removed_components: item.removed_components,
                     components: {
                         let mut components = item.components;
                         if let Some(max_damage) = item.max_damage {
@@ -5073,7 +5235,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
 
     let fish_buckets: Vec<_> = items
         .iter_mut()
-        .filter_map(|(_, item)| item.bucket_mob.take().map(|mob| (item.id.clone(), mob)))
+        .filter_map(|(_, item)| {
+            item.bucket_mob
+                .take()
+                .map(|mob| (item.id.clone(), mob, item.carrier == &Item::LAVA_BUCKET))
+        })
         .collect();
     let spawn_eggs = items
         .iter_mut()
@@ -5264,6 +5430,7 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
     if RUNTIME.set(runtime).is_err()
         || !install_content_behaviour(Arc::new(Behaviour))
+        || !install_native_upper_placement(select_upper_placement)
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
         || !crate::private_container::install()
@@ -8298,6 +8465,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     player_permission_level: crate::entities::player_permission_level,
     player_is_listed_operator: crate::entities::player_is_listed_operator,
     player_has_named_permission: crate::entities::player_has_named_permission,
+    entity_vertical_collision,
+    trace_motion,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -8398,9 +8567,71 @@ unsafe extern "C" fn entity_horizontal_collision(raw: abi::EntityRef) -> i32 {
     })
 }
 
+unsafe extern "C" fn entity_vertical_collision(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(base.get_entity().vertical_collision.load(Ordering::Relaxed))
+    })
+}
+
 unsafe extern "C" fn entity_in_wall(raw: abi::EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for this synchronous call.
     unsafe { entity(raw) }.map_or(-1, |base| i32::from(base.get_entity().is_in_wall()))
+}
+
+unsafe extern "C" fn trace_motion(
+    raw: abi::EntityRef,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    pos: *mut Pos,
+    face: *mut u8,
+    id: *mut i32,
+) -> i32 {
+    use pumpkin_core::entity::projectile::{ProjectileHit, trace_projectile_ordered};
+    use pumpkin_world::clip::ClipBlock;
+    // SAFETY: entity and outputs are borrowed for this synchronous call.
+    let (Some(source), Some(pos), Some(face), Some(id)) = (
+        unsafe { entity(raw) },
+        unsafe { pos.as_mut() },
+        unsafe { face.as_mut() },
+        unsafe { id.as_mut() },
+    ) else {
+        return -1;
+    };
+    let base = source.get_entity();
+    let velocity = base.velocity.load();
+    if base.is_removed()
+        || !velocity.length_squared().is_finite()
+        || velocity.length_squared() > 64. * 64.
+    {
+        return -1;
+    }
+    match trace_projectile_ordered(
+        source,
+        |candidate| {
+            // SAFETY: the caller's filter is borrowed synchronously.
+            unsafe { filter(context, (&raw const candidate).cast()) }
+        },
+        ClipBlock::Collider,
+        0.3,
+        false,
+    ) {
+        Some(ProjectileHit::Entity { entity, .. }) => {
+            *id = entity.get_entity().entity_id;
+            2
+        }
+        Some(ProjectileHit::Block {
+            pos: hit,
+            face: side,
+            world_border: false,
+            ..
+        }) => {
+            *pos = crate::native::pos(hit);
+            *face = side as u8;
+            1
+        }
+        _ => 0,
+    }
 }
 
 unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {
@@ -8470,7 +8701,7 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
     true
 }
 
-fn use_block_callback(block: &Block) -> Option<abi::UseBlockFn> {
+pub fn use_block_callback(block: &Block) -> Option<abi::UseBlockFn> {
     let runtime = RUNTIME.get()?;
     let owner = runtime.blocks.get(&block.id.as_u16())?.owner;
     runtime.use_block.get(&owner).copied()

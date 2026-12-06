@@ -22,6 +22,8 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.DyedItemColor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -83,6 +85,16 @@ public abstract class ArmorLayerMixin {
                     }
                     var rendered = new ItemStack(Items.PAPER);
                     rendered.set(DataComponents.ITEM_MODEL, part.model());
+                    if (!part.tintKeys().isEmpty()) {
+                        var data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+                        for (var key : part.tintKeys()) {
+                            var color = data.getInt(key);
+                            if (color.isPresent()) {
+                                rendered.set(DataComponents.DYED_COLOR, new DyedItemColor(color.get() & 0xffffff));
+                                break;
+                            }
+                        }
+                    }
                     if (stack.hasFoil()) rendered.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
                     var rendering = new ItemStackRenderState();
                     client.getItemModelResolver().updateForTopItem(rendering, rendered,

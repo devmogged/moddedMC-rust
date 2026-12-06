@@ -4,6 +4,7 @@ use moddedmc_api::{
     content::{self, World},
     effects,
     entities::{self, EntitiesExtension, Entity, EntityChange},
+    equipment,
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
@@ -170,6 +171,7 @@ struct State {
     rest_ticks: u16,
     hunt: Hunt,
     sneaking: bool,
+    slowed: bool,
     vantage: Option<[f64; 3]>,
     jump_cooldown: u8,
     swipe: u8,
@@ -178,6 +180,7 @@ struct State {
     last_hit: i32,
     unseen: u8,
     food: Option<i32>,
+    food_uuid: Option<[u8; 16]>,
     food_walk: u8,
 }
 impl Default for State {
@@ -187,6 +190,7 @@ impl Default for State {
             rest_ticks: 0,
             hunt: Hunt::Direct,
             sneaking: false,
+            slowed: false,
             vantage: None,
             jump_cooldown: 0,
             swipe: 0,
@@ -195,6 +199,7 @@ impl Default for State {
             last_hit: -1,
             unseen: 0,
             food: None,
+            food_uuid: None,
             food_walk: 0,
         }
     }
@@ -215,6 +220,11 @@ impl State {
     fn wake(&mut self) {
         self.rest = Rest::Awake;
         self.rest_ticks = 0;
+    }
+    fn update_sneak_speed(&mut self, sneaking: bool, set_speed: impl FnOnce(f64) -> bool) {
+        if sneaking != self.slowed && set_speed(if sneaking { SNEAK } else { WALK }) {
+            self.slowed = sneaking;
+        }
     }
     fn begin_rest(&mut self, sitting: bool, roll: u16) {
         self.rest = if sitting {
@@ -646,6 +656,17 @@ pub(super) fn meat(id: &str) -> bool {
             | "alexsmobs:flying_fish"
     )
 }
+fn food_bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (at.map(|p| p - 8.5), at.map(|p| p + 9.5))
+}
+
+fn empty_main_hand(mob: Entity<'_>) -> bool {
+    equipment::require().is_ok_and(|eq| {
+        eq.living_held_item(mob, true)
+            .is_none_or(|id| id == "minecraft:air")
+    })
+}
+
 fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
     let (Ok(st), Ok(e), Ok(ai), Ok(m), Some(v)) = (
         stacks::require(),
@@ -665,7 +686,7 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
     };
     if phase == goal_phase::STOP {
         s.food = None;
-        s.food_walk = 0;
+        s.food_uuid = None;
         ai.stop(mob);
         return false;
     }
@@ -673,17 +694,40 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
         return false;
     }
     if phase == goal_phase::CAN_START {
+        if mob.vehicle().is_some() || !m.passengers(mob).is_empty() || !empty_main_hand(mob) {
+            return false;
+        }
         if super::random(10) != 0 && world.game_time().is_none_or(|t| t % 10 != 0) {
             return false;
         }
-        s.food = super::pack2_items::nearest(world, mob, 9., eligible).map(|(id, _)| id);
+        let (min, max) = food_bounds(v.position);
+        let nearest = e
+            .entities_matching(world, min, max, mob.id(), 0)
+            .into_iter()
+            .filter_map(|id| {
+                e.with_entity(world, id, |item| {
+                    if !eligible(item) {
+                        return None;
+                    }
+                    Some((id, m.uuid(item)?, dist2(v.position, item.view()?.position)))
+                })
+                .flatten()
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        s.food = nearest.map(|(id, _, _)| id);
+        s.food_uuid = nearest.map(|(_, uuid, _)| uuid);
     }
-    let Some(id) = s.food else { return false };
+    let (Some(id), Some(uuid)) = (s.food, s.food_uuid) else {
+        return false;
+    };
     e.with_entity(world, id, |item| {
-        if !eligible(item) {
+        if m.uuid(item) != Some(uuid) || !eligible(item) {
             return false;
         }
         let Some(iv) = item.view() else { return false };
+        if phase == goal_phase::CONTINUE && !ai.navigating(mob) {
+            return false;
+        }
         if matches!(phase, goal_phase::START | goal_phase::TICK) {
             if s.food_walk == 0 {
                 ai.walk_to(mob, iv.position, 1.);
@@ -691,12 +735,15 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
             } else {
                 s.food_walk -= 1;
             }
-            if dist2(v.position, iv.position) < 2.
+            if phase == goal_phase::TICK
+                && dist2(v.position, iv.position) < 2.
+                && empty_main_hand(mob)
                 && let Some(b) = st.entity_stack(item)
                 && st.take_one(item, &b).is_some()
             {
                 m.heal(mob, 5.);
                 s.food = None;
+                s.food_uuid = None;
                 ai.stop(mob);
             }
         }
@@ -795,9 +842,19 @@ pub fn wake(mob: Entity<'_>) {
 fn rest_interrupted(
     target: bool,
     water_contact: Option<(bool, bool, bool)>,
+    in_bubble: bool,
     in_love: bool,
 ) -> bool {
-    target || in_love || water_contact.is_some_and(|(water, _, bubble)| water || bubble)
+    target || in_love || in_bubble || water_contact.is_some_and(|(water, _, _)| water)
+}
+
+fn in_bubble_column(world: World<'_>, position: [f64; 3]) -> bool {
+    let mut state = [content::UNLOADED_STATE];
+    world.read(&[pos(position)], &mut state)
+        && content::require()
+            .ok()
+            .and_then(|c| c.describe_state(state[0]))
+            .is_some_and(|id| id.split('[').next() == Some("minecraft:bubble_column"))
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
@@ -831,9 +888,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             goals.remove(mob, native::ESCAPE_DANGER, Some(2));
         }
     }
+    let water_contact = mob.water_contact();
+    let in_bubble =
+        !water_contact.is_some_and(|(water, _, _)| water) && in_bubble_column(world, v.position);
     let interrupted = rest_interrupted(
         s.target.is_some(),
-        mob.water_contact(),
+        water_contact,
+        in_bubble,
         m.is_in_love(mob) == Some(true),
     );
     s.rest_tick(interrupted);
@@ -855,14 +916,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     let sneaking = s.sneaking && s.target.is_some();
     if let Ok(h) = mobs::require_health() {
-        let speed = if sneaking { SNEAK } else { WALK };
-        if mobs::require_lifecycle()
-            .ok()
-            .and_then(|l| l.attribute_base(mob, "minecraft:movement_speed"))
-            != Some(speed)
-        {
-            h.set_attribute(mob, "minecraft:movement_speed", speed);
-        }
+        s.update_sneak_speed(sneaking, |speed| {
+            h.set_attribute(mob, "minecraft:movement_speed", speed)
+        });
     }
     if let Ok(p) = mobs::require_presentation() {
         let pose = match (s.rest, s.hunt, s.swipe) {
@@ -901,12 +957,46 @@ pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
 mod tests {
     use super::*;
     #[test]
+    fn sneak_speed_changes_only_on_transitions_and_retries_failed_writes() {
+        let mut s = State::default();
+        let mut writes = Vec::new();
+        s.update_sneak_speed(false, |_| panic!("idle must preserve the base speed"));
+        s.update_sneak_speed(true, |speed| {
+            assert_eq!(speed, SNEAK);
+            false
+        });
+        for sneaking in [true, true, false, false] {
+            s.update_sneak_speed(sneaking, |speed| {
+                writes.push(speed);
+                true
+            });
+        }
+        assert_eq!(writes, [SNEAK, WALK]);
+    }
+    #[test]
     fn bubble_columns_prevent_and_interrupt_rest() {
         let mut s = State::default();
         s.begin_rest(false, 0);
-        assert!(!rest_interrupted(false, Some((false, false, false)), false));
-        assert!(rest_interrupted(false, Some((true, false, false)), false));
-        let interrupted = rest_interrupted(false, Some((false, false, true)), false);
+        assert!(!rest_interrupted(
+            false,
+            Some((false, false, false)),
+            false,
+            false
+        ));
+        assert!(rest_interrupted(
+            false,
+            Some((true, false, false)),
+            false,
+            false
+        ));
+        // The third SDK contact bit is lava, not a bubble column.
+        assert!(!rest_interrupted(
+            false,
+            Some((false, false, true)),
+            false,
+            false
+        ));
+        let interrupted = rest_interrupted(false, Some((false, false, false)), true, false);
         assert!(interrupted);
         s.rest_tick(interrupted);
         assert_eq!(s.rest, Rest::Awake);
@@ -980,6 +1070,20 @@ mod tests {
         assert!(!swipe_reaches(3.0, 1.2, 1.2, true));
         assert!(!swipe_reaches(1.0, 2.4, 0.6, false));
     }
+    #[test]
+    fn food_search_uses_offset_box_and_preserves_target_identity() {
+        let (min, max) = food_bounds([10., 20., -30.]);
+        assert_eq!(min, [1.5, 11.5, -38.5]);
+        assert_eq!(max, [19.5, 29.5, -20.5]);
+        let state = State {
+            food: Some(42),
+            food_uuid: Some([7; 16]),
+            ..State::default()
+        };
+        let saved = serde_json::to_vec(&state).unwrap();
+        assert_eq!(serde_json::from_slice::<State>(&saved).unwrap(), state);
+    }
+
     #[test]
     fn swipe_frames_and_state_roundtrip() {
         let mut s = State::default();
