@@ -501,7 +501,11 @@ impl DropPlan {
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
         if self.record.get_string("id") != Some("minecraft:item") {
-            return false;
+            return expected.is_none()
+                && self
+                    .record
+                    .get_string("id")
+                    .is_some_and(crate::mobs::durable_mob_type);
         }
         let Some(item) = self.record.get_compound("Item") else {
             return false;

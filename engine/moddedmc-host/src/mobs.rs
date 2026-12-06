@@ -1529,6 +1529,20 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     // Share the transfer gate; a reentrant spawn hook must fail rather than
     // deadlock or publish another copy of the same saved identity.
     let _lock = TRANSFER.try_lock().ok()?;
+    let mob = prepare_saved_mob(world, kind, bytes, at)?;
+    let id = mob.get_entity().entity_id;
+    (world.spawn_entity(mob) && world.get_entity_by_id(id).is_some()).then_some(id)
+}
+
+fn prepare_saved_mob(
+    world: &Arc<World>,
+    kind: &str,
+    bytes: &[u8],
+    at: [f64; 3],
+) -> Option<Arc<dyn EntityBase>> {
+    if bytes.len() > abi::MAX_STACK_BYTES || !at.iter().all(|coordinate| coordinate.is_finite()) {
+        return None;
+    }
     let carrier = if kind == "minecraft:villager" {
         &EntityType::VILLAGER
     } else {
@@ -1574,8 +1588,30 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     {
         return None;
     }
-    let id = base.entity_id;
-    (world.spawn_entity(mob) && world.get_entity_by_id(id).is_some()).then_some(id)
+    Some(mob)
+}
+
+pub(crate) fn durable_mob_type(id: &str) -> bool {
+    vanilla(id).is_some_and(|kind| !kind.attributes.is_empty() && *kind != EntityType::PLAYER)
+}
+
+pub fn restore_from_hand(
+    player: &pumpkin_core::entity::player::Player,
+    hands: crate::interaction::ItemHands,
+    slot: usize,
+    before: pumpkin_data::item_stack::ItemStack,
+    kind: &str,
+    saved: &[u8],
+    at: [f64; 3],
+) -> bool {
+    let Ok(_lock) = TRANSFER.try_lock() else {
+        return false;
+    };
+    let world = player.world();
+    let Some(mob) = prepare_saved_mob(&world, kind, saved, at) else {
+        return false;
+    };
+    crate::player_transactions::publish_mob_from_hand(&world, player, hands, slot, before, &*mob)
 }
 
 pub static MOB_HEALTH: abi::MobHealthV1 = abi::MobHealthV1 {

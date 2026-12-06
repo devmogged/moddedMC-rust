@@ -168,7 +168,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
-| `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `capture_mob`, `start_held_block_use`, `capture_target_mob` |
+| `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `capture_mob`, `start_held_block_use`, `capture_target_mob`, `restore_held_mob` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view` |
@@ -3366,6 +3366,17 @@ player actions. It verifies the live target's world, entity reach and line of
 sight. It accepts an active player outside a staged hand callback. Require
 `InteractionExtension::CaptureTargetMob` and pass a synchronous encoder to
 `Interaction::capture_target_mob`.
+
+### Journaled release from a held item
+
+`moddedmc:interaction` v1 appends `restore_held_mob` at byte 424. During a live
+item-on-block interaction, `UseOnBlock::restore_held_mob` checks the physical
+main-hand or offhand stack and stages a root mob loaded from saved NBT.
+The destination must be loaded and collision-free and its UUID must be absent
+from live and dormant entity records. The player inventory debit and the
+pending mob publication share one journal decision. Mods return Consume
+after success. The host owns hand writeback and startup settlement.
+Require `InteractionExtension::RestoreHeldMob`.
 
 ### Workstation profession lookup
 

@@ -9,9 +9,10 @@
    resident on the first eligible tick and finalizes from the completed timer.
    Frozen steps and inactive intervals do not credit additional resident age.
 2. **Item and villager custody.** Recheck portable stations, capture decisions,
-   inventory withdrawals and managed Viewer checkpoints. Extend durability to
-   capsule release and dispenser/hopper transfers. Validate unloaded UUID
-   conflicts and repeated crash recovery.
+   inventory withdrawals and managed Viewer checkpoints. Player capsule
+   release journals the real main-hand or offhand debit and the original
+   villager's pending publication. Dispenser and hopper durability remains
+   open. Validate unloaded UUID conflicts and repeated crash recovery.
 3. **Trader interaction.** Both traders resolve eligible workstation blocks
    and professions through the native POI registry. The merchant screen and
    its exact offer settlement and reroll controls remain open.

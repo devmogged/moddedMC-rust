@@ -93,6 +93,7 @@ impl Mod for EasyVillagers {
         interaction.require_extension(InteractionExtension::MobUse)?;
         interaction.require_extension(InteractionExtension::CaptureMob)?;
         interaction.require_extension(InteractionExtension::CaptureTargetMob)?;
+        interaction.require_extension(InteractionExtension::RestoreHeldMob)?;
         let actions = player_actions::require()?;
         actions.require_target()?;
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
@@ -562,15 +563,10 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
     // Reject unloaded areas, occupied spaces and a duplicate live UUID
     // without touching the capsule or world; the vanilla mob loader does all
     // actual entity initialization including profession, offers, XP and age.
-    if runtime
-        .storage
-        .restore(ctx.world, VILLAGER, &payload, at)
-        .is_none()
-    {
+    if !ctx.restore_held_mob(VILLAGER, &payload, at) {
         ctx.action_bar("Cannot release villager at this position");
         return UseResult::Fail;
     }
-    ctx.stack.shrink(1);
     ctx.cooldown(5);
     UseResult::Consume
 }

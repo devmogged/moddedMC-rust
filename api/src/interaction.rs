@@ -444,6 +444,7 @@ pub enum InteractionExtension {
     RecipeDropped,
     CaptureMob,
     CaptureTargetMob,
+    RestoreHeldMob,
     HeldBlockUse,
 }
 
@@ -2019,6 +2020,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_permission),
                 "moddedmc:interaction.recipe_permission",
             ),
+            InteractionExtension::RestoreHeldMob => (
+                std::mem::offset_of!(abi::InteractionV1, restore_held_mob),
+                "moddedmc:interaction.restore_held_mob",
+            ),
             InteractionExtension::CaptureTargetMob => (
                 std::mem::offset_of!(abi::InteractionV1, capture_target_mob),
                 "moddedmc:interaction.capture_target_mob",
@@ -2695,6 +2700,27 @@ unsafe fn dispatch_use(
 }
 
 impl UseOnBlock<'_> {
+    /// Journal the release of one mob from the exact physical hand's saved stack.
+    /// Return Consume after success and leave hand writeback to the host.
+    pub fn restore_held_mob(&mut self, kind: &str, saved: &[u8], at: [f64; 3]) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::InteractionV1, restore_held_mob))
+        else {
+            return false;
+        };
+        // SAFETY: the staged hand and all arguments live through the synchronous call.
+        unsafe {
+            ((&raw const (*api).restore_held_mob).read())(
+                self.raw_player,
+                self.stack.raw,
+                crate::s(kind),
+                abi::Str::new(saved),
+                abi::Vec3(at),
+            )
+        }
+    }
+
     pub(crate) fn forward(&mut self, callback: abi::UseOnBlockFn) -> UseResult {
         let context = abi::UseOnBlock {
             item: self.item.into(),

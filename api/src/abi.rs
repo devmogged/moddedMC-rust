@@ -1101,7 +1101,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, capture_mob), 400);
         assert_eq!(offset_of!(InteractionV1, start_held_block_use), 408);
         assert_eq!(offset_of!(InteractionV1, capture_target_mob), 416);
-        assert_eq!(size_of::<InteractionV1>(), 424);
+        assert_eq!(offset_of!(InteractionV1, restore_held_mob), 424);
+        assert_eq!(size_of::<InteractionV1>(), 432);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -3126,6 +3127,8 @@ pub struct InteractionV1 {
     /// Journal capture of a visible live mob in the player's entity reach.
     pub capture_target_mob:
         unsafe extern "C" fn(EntityRef, EntityRef, *mut c_void, CaptureMobFn) -> bool,
+    /// Publish a saved mob and debit one item from the borrowed physical hand.
+    pub restore_held_mob: unsafe extern "C" fn(EntityRef, StackRef, Str, Str, Vec3) -> bool,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);

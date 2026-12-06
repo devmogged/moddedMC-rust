@@ -95,6 +95,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     capture_mob,
     start_held_block_use,
     capture_target_mob,
+    restore_held_mob,
 };
 
 fn timed_use_matches(
@@ -1761,15 +1762,29 @@ fn dispatch_use_on_block(
     };
     let entity: &dyn EntityBase = player;
     for callback in callbacks {
-        let _guard = BorrowedHandGuard::item_on_block(player);
-        // SAFETY: the world, player, stack and context outlive this synchronous callback.
-        let result = unsafe {
-            callback(
-                ptr::from_ref(world.as_ref()).cast(),
-                ptr::from_ref(&entity).cast(),
-                ptr::from_mut(item).cast(),
-                &raw const context,
-            )
+        let invoke = |stack: *mut ItemStack| {
+            // SAFETY: the world, player, stack and context outlive this synchronous callback.
+            unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&entity).cast(),
+                    stack.cast(),
+                    &raw const context,
+                )
+            }
+        };
+        let result = if let Some(hand) = pumpkin_core::item::registry::block_item_hand(player, item)
+        {
+            let selected = usize::from(player.inventory().get_selected_slot());
+            let (result, committed) =
+                with_item_hands(player, hand, selected, item, None, |stack, _| invoke(stack));
+            if committed {
+                return BlockActionResult::ConsumeWithHandCommit;
+            }
+            result
+        } else {
+            let _guard = BorrowedHandGuard::item_on_block(player);
+            invoke(ptr::from_mut(item))
         };
         match result {
             abi::USE_SUCCESS => return BlockActionResult::Success,
@@ -2587,6 +2602,30 @@ fn encoded_capture(
     } else {
         None
     }
+}
+
+unsafe extern "C" fn restore_held_mob(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    kind: Str,
+    saved: Str,
+    at: abi::Vec3,
+) -> bool {
+    // SAFETY: all borrowed handles and bytes live for the synchronous call.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    let Some(hands) = transaction_item_hands(player) else {
+        return false;
+    };
+    let Some(slot) = hands.active_slot(stack) else {
+        return false;
+    };
+    // SAFETY: the stack was matched to the live callback and is borrowed here.
+    let before = unsafe { (&*stack.cast::<ItemStack>()).clone() };
+    let (kind, saved) = unsafe { (kind.str(), saved.bytes()) };
+    crate::mobs::restore_from_hand(player, hands, slot, before, kind, saved, at.0)
 }
 
 fn committed_stack(raw: abi::StackRef) -> bool {

@@ -2323,6 +2323,48 @@ pub fn fixture_staged_actor_spawn(
     ))
 }
 
+pub fn publish_mob_from_hand(
+    world: &World,
+    player: &Player,
+    hands: crate::interaction::ItemHands,
+    slot: usize,
+    expected: ItemStack,
+    mob: &dyn EntityBase,
+) -> bool {
+    use pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent;
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    if expected.is_empty()
+        || mob.get_mob().is_none()
+        || saved_data::external_checkpoint().is_some()
+        || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
+    {
+        return false;
+    }
+    let Some(dimension) = menu_checkpoint::dimension_key(world) else {
+        return false;
+    };
+    let mut record = NbtCompound::new();
+    mob.write_nbt(&mut record);
+    record.child_tags.remove("Passengers");
+    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    let Some(output) = publication(&DropPlan { dimension, record }) else {
+        return false;
+    };
+    let replacement = if expected.item_count == 1 {
+        ItemStack::EMPTY.clone()
+    } else {
+        expected.copy_with_count(expected.item_count - 1)
+    };
+    let edit = Edit {
+        slot,
+        expected,
+        replacement,
+    };
+    spawn_from_player(world, player, &[edit], output, Some(hands)).is_some()
+}
+
 fn spawn_from_player(
     world: &World,
     player: &Player,
