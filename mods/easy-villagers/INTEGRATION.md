@@ -15,7 +15,8 @@
    journal with the selected native inventory slot. Native hopper block
    moves and dropper feeds use the mixed inventory/content journal. Hopper
    minecarts use the saved root entity inventory and the same station output
-   planner. Validate unloaded UUID conflicts and repeated crash recovery.
+   planner. The UUID safety fixture checks live and unloaded conflicts.
+   Repeated crash recovery still needs execution.
 3. **Trader interaction.** Both traders resolve eligible workstation blocks
    and professions through the native POI registry. The rebindable C action
    rerolls offers in a live villager screen, using the source's XP and payment
@@ -43,6 +44,7 @@
    forced-crash fixtures against the integrated build. The capture journal
    fixture covers capture and player release. The dropper fixture checks
    both decision boundaries and verifies a recovered item's components.
+   The hopper minecart fixture does the same for a saved entity inventory.
    The Auto Trader menu fixture checks both directions, locked quotes and
    live refresh after a dropper feed.
    Check the companion's rendering, sound and controls in game.

@@ -459,7 +459,7 @@ impl MerchantScreen {
         incarnation: u64,
         title: &str,
         quotes: &[u8],
-        callback: fn(MerchantAction<'_>) -> Option<Vec<u8>>,
+        callback: OnMerchantAction,
     ) -> bool {
         if !std::ptr::fn_addr_eq(*MERCHANT_ACTION.get_or_init(|| callback), callback) {
             return false;
@@ -479,7 +479,8 @@ impl MerchantScreen {
     }
 }
 
-static MERCHANT_ACTION: OnceLock<fn(MerchantAction<'_>) -> Option<Vec<u8>>> = OnceLock::new();
+pub type OnMerchantAction = fn(MerchantAction<'_>) -> Option<Vec<u8>>;
+static MERCHANT_ACTION: OnceLock<OnMerchantAction> = OnceLock::new();
 
 unsafe extern "C" fn dispatch_merchant_action(
     world: abi::WorldRef,

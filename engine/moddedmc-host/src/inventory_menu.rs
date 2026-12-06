@@ -79,7 +79,8 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1ManagedActivity>(),
+                                                size: size_of::<abi::InventoryMenuV1ManagedActivity>(
+                                                ),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,

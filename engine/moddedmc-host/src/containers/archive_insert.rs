@@ -82,9 +82,7 @@ pub(super) fn insert_trial(
     current: &[ItemStack],
     trial: &mut [ItemStack],
 ) -> Option<NbtCompound> {
-    if !supported(before)
-        || before.get_list("Items") != Some(items(current).as_slice())
-    {
+    if !supported(before) || before.get_list("Items") != Some(items(current).as_slice()) {
         return None;
     }
     fill_trial(handler, slot, expected, offered, current, trial)?;
@@ -102,8 +100,8 @@ pub(super) fn fill_trial(
     trial: &mut [ItemStack],
 ) -> Option<()> {
     if !current
-            .get(slot)
-            .is_some_and(|stack| same_stack(stack, expected))
+        .get(slot)
+        .is_some_and(|stack| same_stack(stack, expected))
         || !handler
             .container
             .is_valid_slot_for_inventory(slot, offered, current)

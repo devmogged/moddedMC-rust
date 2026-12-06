@@ -2493,7 +2493,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         tooltip: None,
         item_input: None,
         hopper_transfer: None,
-            hopper_entity_output: None,
+        hopper_entity_output: None,
         item_insert_plan: None,
         item_extract_plan: None,
         item_output: None,
@@ -2679,7 +2679,11 @@ fn transfer_into_hopper_entity(
     if state != args.state || args.item.item_count != 1 {
         return false;
     }
-    let Some(item) = args.item.to_nbt().map(|tag| Nbt::from(tag).write_canonical()) else {
+    let Some(item) = args
+        .item
+        .to_nbt()
+        .map(|tag| Nbt::from(tag).write_canonical())
+    else {
         return false;
     };
     if item.len() > abi::MAX_STACK_BYTES {
@@ -2725,7 +2729,13 @@ fn transfer_into_hopper_entity(
         };
         let sink = native::sink(&mut returned);
         // SAFETY: all borrows are live; the checkpoint locks have been released.
-        let _ = unsafe { plan(ptr::from_ref(args.world).cast(), &raw const notification, sink) };
+        let _ = unsafe {
+            plan(
+                ptr::from_ref(args.world).cast(),
+                &raw const notification,
+                sink,
+            )
+        };
     }
     committed
 }
@@ -6405,10 +6415,9 @@ impl BlockBehaviour for Behaviour {
             return false;
         };
         let native = hopper_state.to_block();
-        let supported = native == &Block::HOPPER
-            || native == &Block::DROPPER && args.output_slot.is_none();
-        if !supported
-            || args.world.get_block_state_id_if_loaded(&args.position) != Some(args.state)
+        let supported =
+            native == &Block::HOPPER || native == &Block::DROPPER && args.output_slot.is_none();
+        if !supported || args.world.get_block_state_id_if_loaded(&args.position) != Some(args.state)
         {
             return false;
         }
