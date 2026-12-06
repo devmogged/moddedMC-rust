@@ -37,6 +37,7 @@ const FLUID: &str = "tankFluid";
 const VOIDED: &str = "voidedFluid";
 const XP: &str = "sophisticatedcore:xp_still";
 pub(crate) const MB_PER_POINT: u32 = 20;
+pub(crate) const MAX_COLUMN_HEIGHT: usize = columns::MAX_HEIGHT;
 const SHAPE: &[ShapeBox] = &[
     ShapeBox {
         min: [1, 0, 1],
@@ -408,14 +409,15 @@ pub(crate) fn magnet_radius(world: World<'_>, pos: Pos) -> Option<f64> {
 pub(crate) fn xp_insertion(
     world: World<'_>,
     pos: Pos,
-    points: u64,
-) -> Option<(EntitySnapshot, Vec<u8>, u64)> {
-    let (saved, mut tank) = snapshot(world, pos)?;
-    let request =
-        u32::try_from(points.min(u64::from(u32::MAX / MB_PER_POINT))).ok()? * MB_PER_POINT;
-    let accepted = tank.exchange(XP, request, true);
-    let points = accepted.div_ceil(MB_PER_POINT);
-    (points != 0).then_some((saved, tank.encode()?, u64::from(points)))
+    orb: abi::ExperienceOrbSnapshot,
+) -> Option<(columns::Change, u64)> {
+    columns::Column::load(world, pos)?.magnet_insertion(orb)
+}
+
+pub(crate) fn refresh_magnet(world: World<'_>, pos: Pos) {
+    if let Some(column) = columns::Column::load(world, pos) {
+        column.settle_magnet(world);
+    }
 }
 
 pub(crate) struct PumpMove(Vec<columns::Change>);
