@@ -15,6 +15,7 @@ use moddedmc_api::{
     effects,
     fluid_world::{self, FluidRegistration},
     interaction::{BlockUseResult, UseBlock},
+    multi_entity_cas::{self, Participant},
     player_transactions::{self, BlockEntityEdit, SlotEdit},
     services::{self, fluid_handlers},
 };
@@ -22,8 +23,9 @@ use moddedmc_api::{
 use crate::{
     API,
     blocks::{HORIZONTAL, horizontal_facing},
+    controller,
     inventory::{Compound, decode_stack},
-    packing,
+    packing, storage_io,
 };
 
 const BUCKET: u32 = 1_000;
@@ -168,6 +170,10 @@ pub(crate) fn is_id(id: &str) -> bool {
     tier(id).is_some()
 }
 
+pub(crate) fn is_state(state: u32) -> bool {
+    tier_at(state).is_some()
+}
+
 pub(crate) fn placement(event: &Placement<'_>) -> Option<u32> {
     let tier = tier_at(event.state)?;
     if !event.yaw.is_finite() {
@@ -276,12 +282,33 @@ fn valid_fluid(id: &str) -> bool {
 
 fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Tank)> {
     let saved = world.entity_snapshot(pos)?;
+    let tank = read_snapshot(&saved)?;
+    Some((saved, tank))
+}
+
+fn read_snapshot(saved: &EntitySnapshot) -> Option<Tank> {
     let actual = tier_at(saved.state)?;
     let tank = Tank::read(&saved.nbt)?;
     if actual.id != tank.tier.id || packing::is_packed_bytes(&saved.nbt) {
         return None;
     }
-    Some((saved, tank))
+    Some(tank)
+}
+
+fn targets(world: World<'_>, pos: Pos, saved: EntitySnapshot) -> Vec<(Pos, EntitySnapshot, Tank)> {
+    if let Some(tank) = read_snapshot(&saved) {
+        return vec![(pos, saved, tank)];
+    }
+    let Some((root, root_saved)) = storage_io::root(world, pos, saved.state) else {
+        return Vec::new();
+    };
+    controller::network(world, root, &root_saved.nbt)
+        .into_iter()
+        .filter_map(|pos| {
+            let (saved, tank) = snapshot(world, pos)?;
+            Some((pos, saved, tank))
+        })
+        .collect()
 }
 
 pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
@@ -508,16 +535,19 @@ unsafe extern "C" fn query(
         // SAFETY: the world and visitor are borrowed for this synchronous query.
         unsafe {
             services::with_borrowed_world(raw, |world| {
-                let Some((_, tank)) = snapshot(world, pos) else {
+                let Some(saved) = world.entity_snapshot(pos) else {
                     return false;
                 };
-                visit(
-                    context,
-                    abi::Str::from(tank.fluid.as_str()),
-                    tank.amount,
-                    tank.tier.capacity,
-                );
-                true
+                let tanks = targets(world, pos, saved);
+                for (_, _, tank) in &tanks {
+                    visit(
+                        context,
+                        abi::Str::from(tank.fluid.as_str()),
+                        tank.amount,
+                        tank.tier.capacity,
+                    );
+                }
+                !tanks.is_empty()
             })
         }
         .unwrap_or(false)
@@ -551,25 +581,69 @@ unsafe extern "C" fn transfer(
         // SAFETY: the provider borrows the live world for this synchronous call.
         unsafe {
             services::with_borrowed_world(raw, |world| {
-                let Some((saved, mut tank)) = snapshot(world, pos) else {
-                    return 0;
-                };
-                let moved = tank.exchange(fluid, amount, insert);
-                if moved == 0 || simulate {
-                    return moved;
-                }
-                let Some(next) = tank.encode() else { return 0 };
-                if !world.compare_entity(pos, &saved, &next) {
-                    return 0;
-                }
-                world.update_comparator_output(pos);
-                refresh(world, pos);
-                moved
+                transfer_to_targets(world, pos, fluid, amount, insert, simulate).unwrap_or(0)
             })
         }
         .unwrap_or(0)
     })
     .unwrap_or(0)
+}
+
+fn transfer_to_targets(
+    world: World<'_>,
+    pos: Pos,
+    fluid: &str,
+    amount: u32,
+    insert: bool,
+    simulate: bool,
+) -> Option<u32> {
+    let saved = world.entity_snapshot(pos)?;
+    let port = storage_io::kind(saved.state);
+    if insert && port == Some(storage_io::OUTPUT) || !insert && port == Some(storage_io::INPUT) {
+        return None;
+    }
+    let mut tanks = targets(world, pos, saved);
+    if insert {
+        // Fill matching tanks before empty tanks while preserving the network order.
+        tanks.sort_by_key(|(_, _, tank)| tank.amount == 0);
+    }
+    let mut moved = 0;
+    let mut changes = Vec::new();
+    for (pos, before, mut tank) in tanks {
+        let accepted = tank.exchange(fluid, amount - moved, insert);
+        if accepted == 0 {
+            continue;
+        }
+        changes.push((pos, before, tank.encode()?));
+        moved += accepted;
+        if moved == amount || changes.len() == abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
+            break;
+        }
+    }
+    if moved == 0 || simulate {
+        return Some(moved);
+    }
+    let committed = if let [(pos, expected, next)] = changes.as_slice() {
+        world.compare_entity(*pos, expected, next)
+    } else {
+        let edits = changes
+            .iter()
+            .map(|(pos, expected, next)| Participant {
+                position: *pos,
+                expected,
+                replacement: next,
+            })
+            .collect::<Vec<_>>();
+        multi_entity_cas::require().ok()?.compare(world, &edits)
+    };
+    if !committed {
+        return None;
+    }
+    for (pos, _, _) in changes {
+        world.update_comparator_output(pos);
+        refresh(world, pos);
+    }
+    Some(moved)
 }
 
 unsafe extern "C" fn plan(
