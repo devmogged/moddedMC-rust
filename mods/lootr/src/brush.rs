@@ -2,6 +2,8 @@
 //! physical player and the loaded incarnation; the completed claim is durable.
 use super::*;
 use fastnbt::Value;
+use moddedmc_api::effects::ParticleOption;
+use rand::Rng;
 
 const HITS: u8 = 10;
 const INTERVAL: i64 = 10;
@@ -77,6 +79,56 @@ fn brush_stroke(ticks: u32) -> bool {
     ticks % INTERVAL as u32 == 5
 }
 
+fn dust_direction(face: u8, yaw: f32, pitch: f32, main_hand: bool) -> Option<[f64; 2]> {
+    let [x, z] = match face {
+        0 | 1 => {
+            let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+            let horizontal = f64::from(pitch).to_radians().cos();
+            [cos * horizontal, sin * horizontal]
+        }
+        2 => [1.0, -0.1],
+        3 => [-1.0, 0.1],
+        4 => [-0.1, -1.0],
+        5 => [0.1, 1.0],
+        _ => return None,
+    };
+    // shortcut: use the default right main arm until the host exposes the player's main arm.
+    let side = if main_hand { 3.0 } else { -3.0 };
+    Some([x * side, z * side])
+}
+
+fn dust(effects: Effects, ctx: &UseBlock<'_>, actor: Entity<'_>) {
+    let viewer = actor.id();
+    let Some(view) = actor.view().filter(|_| viewer >= 0) else {
+        return;
+    };
+    let Some([x, z]) = dust_direction(ctx.face, view.yaw, view.pitch, ctx.main_hand) else {
+        return;
+    };
+    let mut hit = position(ctx.position).map(f64::from);
+    for (absolute, local) in hit.iter_mut().zip(ctx.hit) {
+        *absolute += f64::from(local);
+    }
+    if ctx.face == 4 {
+        hit[0] -= 1.0e-6;
+    } else if ctx.face == 2 {
+        hit[2] -= 1.0e-6;
+    }
+    let mut rng = rand::rng();
+    for _ in 0..rng.random_range(7..12) {
+        effects.particles_with_options(
+            ctx.world,
+            "minecraft:block",
+            hit,
+            [x * rng.random::<f64>(), 0.0, z * rng.random::<f64>()],
+            1.0,
+            0,
+            ParticleOption::Block(ctx.state),
+            Some(viewer),
+        );
+    }
+}
+
 fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u8]) -> Option<()> {
     let player = actor.as_player()?;
     if runtime.api.mobs.game_mode(actor)? == 3 {
@@ -97,6 +149,7 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
     {
         return None;
     }
+    dust(runtime.api.effects, ctx, actor);
     let now = clock(world)?;
     let target = Target {
         dimension: dimension.into(),
@@ -143,6 +196,17 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dust_sweeps_along_the_hit_face_and_reverses_with_the_hand() {
+        let north = dust_direction(2, 0.0, 0.0, true).unwrap();
+        let south = dust_direction(3, 0.0, 0.0, true).unwrap();
+        let off_hand = dust_direction(2, 0.0, 0.0, false).unwrap();
+        assert_eq!(north, [3.0, -0.1 * 3.0]);
+        assert_eq!(south, off_hand);
+        assert_eq!(dust_direction(1, 0.0, 0.0, true), Some([3.0, 0.0]));
+        assert_eq!(dust_direction(6, 0.0, 0.0, true), None);
+    }
 
     #[test]
     fn strokes_begin_on_the_fifth_held_tick() {

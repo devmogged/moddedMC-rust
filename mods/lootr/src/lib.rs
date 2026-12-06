@@ -19,6 +19,7 @@ use moddedmc_api::{
     container_conversion::{self, Candidate, Conversion, Decision},
     container_loot::{self, ContainerLoot},
     content::{self, Content, EntitySnapshot, World, WorldExtension},
+    effects::{self, Effects},
     entities::{self, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerBlockAction,
@@ -40,6 +41,7 @@ struct Interfaces {
     private_containers: moddedmc_api::private_container::PrivateContainers,
     archive_drops: moddedmc_api::block_output::ArchiveDrops,
     content: Content,
+    effects: Effects,
     physics: moddedmc_api::block_physics::BlockPhysics,
     interaction: Interaction,
     menus: Validated,
@@ -126,6 +128,8 @@ impl Mod for Lootr {
         mobs.require_extension(MobsExtension::CustomStatistics)?;
         mobs.require_extension(MobsExtension::AdvancementCompletion)?;
         mobs.require_extension(MobsExtension::ProjectileImpacts)?;
+        let effects = effects::require()?;
+        effects.require_particle_options()?;
         // Require the joint archive/player/cursor checkpoint, including the
         // authoritative pre-click image. No archive-only fallback is safe.
         inventory_menu::require_durable_checkpoint()?;
@@ -134,6 +138,7 @@ impl Mod for Lootr {
             private_containers: moddedmc_api::private_container::require()?,
             archive_drops: moddedmc_api::block_output::require_archive_drops()?,
             content,
+            effects,
             physics: moddedmc_api::block_physics::require()?,
             interaction,
             menus: inventory_menu::require_validity()?,
