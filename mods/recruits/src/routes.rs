@@ -624,6 +624,34 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
     let captain_return = state.class == Class::Captain
         && state.remembered_mount.is_some()
         && moddedmc_api::services::ship_operator::supports_supply();
+    if captain_return
+        && route.resupplying
+        && route.resupply_seconds != 0
+        && let (Some(ship), Some(owner)) = (state.remembered_mount, state.owner)
+        && let Some((hull, _)) = crate::orders::mount_position(world, ship, owner, Class::Captain)
+        && entities.with_entity(world, hull, |vessel| {
+            moddedmc_api::services::ship_operator::supply_status(vessel)
+                .is_some_and(|status| status.speed.abs() < 0.01)
+        }) == Some(true)
+    {
+        if mob.vehicle() == Some(hull) {
+            let _ = mob.stop_riding();
+        }
+        for (identity, id) in squad(world, mob, &state) {
+            let _ = entities.with_entity(world, id, |unit| {
+                if mobs.uuid(unit) == Some(identity.id())
+                    && unit.vehicle().is_some()
+                    && ai::state(unit).is_some_and(|member| {
+                        member.owner == Some(owner)
+                            && member.ownership_epoch == identity.epoch()
+                            && pending(&member)
+                    })
+                {
+                    let _ = unit.stop_riding();
+                }
+            });
+        }
+    }
     let mut completed = route.resupplying
         && route.resupply_seconds <= u16::from(!captain_return)
         && !pending(&state)
@@ -716,7 +744,9 @@ fn finish_captain_resupply(
         return false;
     };
     if captain.vehicle() != Some(ship_entity) {
-        if remount_for_resupply(state, ship) {
+        if (captain.vehicle().is_none() || captain.stop_riding())
+            && remount_for_resupply(state, ship)
+        {
             let _ = mobs.set_state(captain, &state.encode());
         }
         return false;
@@ -738,7 +768,9 @@ fn finish_captain_resupply(
             if unit.vehicle() == Some(ship_entity) {
                 return true;
             }
-            if unit.vehicle().is_none() && remount_for_resupply(&mut member, ship) {
+            if (unit.vehicle().is_none() || unit.stop_riding())
+                && remount_for_resupply(&mut member, ship)
+            {
                 let _ = mobs.set_state(unit, &member.encode());
             }
             false

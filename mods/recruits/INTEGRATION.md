@@ -981,8 +981,9 @@ same roster. Missing/unloaded entities are retained, and loaded entities must
 match their saved UUID, owner and current group before receiving resupply.
 Reassigning a member removes it from its previous army for that owner.
 Captains can command a roster and resupply with Small Ships. They stop the
-helm at waypoint zero, let the hull settle before visiting the supply source,
-and remount the same hull. Hull damage above ten or a fitted cannon ship with
+helm at waypoint zero, wait for the hull to settle, dismount the captain and
+loaded crew visiting the supply source, and remount them on the same hull.
+Hull damage above ten or a fitted cannon ship with
 fewer than 32 cannonballs can bypass the retry delay. Once back at the helm,
 each one-second pass prioritizes a 10–14 point repair for one iron nugget and
 one plank, then deposits exact cannonball stacks while the hold has space and
