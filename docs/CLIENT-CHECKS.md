@@ -116,6 +116,13 @@ The read-only [registry verifier](../tests/client/fixtures/wide-state/verify-reg
 
 Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA729724EAAA32`, harness `AE54ACBE434C2BDE8EE197CD98DD71F3C4AE75F0C7A1E86BAA5C0A4F20417AC7`, Quark MMC `CB60522B463D47F6377BDE26A30A3CC634A128F3E4622B8D3C468F18E1579C30`, release asset jar `BD7E38BC3EA20B9643B93868BFD1B0DAC7673974E7F698395A6183A9C8AF651B` and report `83FCFC507A8D5744E30411B19AF4EDF58FA3B8E46771C77331836566B92F998C`.
 
+## Quark piston-carried single chests (issue #2142)
+
+- **[auto]** The [Java 26.3 scenario](../tests/client/quark/piston-carried-chest.txt) passed 38/38 steps. The capture taken while the server reported a moving piston shows the chest and the sticky piston head. After restart the client opened the chest under its saved name and read seven iron ingots in slot 0.
+- The [survival scenario](../tests/scenarios/quark-piston-carried-container.txt) saved the chest mid-stroke, retracted it after restart, and withdrew the seven ingots. The [destruction scenario](../tests/scenarios/quark-piston-interrupted-container.txt) verified one chest drop and one seven-ingot stack. The disabled configuration and the ordinary moving oak log both passed.
+
+Server SHA-256 `43E1588F756F18132FFD5F59FED515270735722384625DE7A5861E46F9F303F5`, Quark MMC `7C32E5C8D9C31B4253C416CA3B82641E1DC9F7CE12C4C113E020A7C0A3307DF5`, client report `B0EA04DCC1A5238843F49B653B4E1F198A1920E249E6BEF97F4B59174CD04E03` in `cache/sol-quark-reference/verified-logs/sol-quark-carried-chest-client-05.json`.
+
 ## Quark Abacus (issue #1026)
 
 - **[auto]** [Server scenario](../tests/scenarios/quark-abacus.txt) passed released survival crafting, exact ingredient debit, coordinate and inclusive-distance messages, restart, independent stack markers, anchor clearing and item conservation.
