@@ -1,6 +1,6 @@
 # Survival progression checks
 
-Run from the repository root in PowerShell with Java 25 or later on PATH and an official Java 26.3 server bundler. Use the [pack build instructions](PACKS.md#packtoml) to package the native ports in [the BUJA manifest](../packs/buja/pack.toml) into one directory. The shared `.wt/server.ps1` provides the server and bot binaries. Build `moddedmc-harness` with `--profile pack` through `.wt/build.ps1`. Use the same profile for a server build that includes local engine changes.
+Run from the repository root in PowerShell with Java 25 or later on PATH and an official Java 26.3 server bundler. Use the [pack build instructions](PACKS.md#packtoml) to package the native ports in [the BUJA manifest](../packs/buja/pack.toml) into one directory. The shared `.wt/server.ps1` provides the server and bot binaries. Build `moddedmc-harness` with `--profile pack` through `.wt/build.ps1` using the [explicit argument array](ENGINEERING-EXECUTION.md#4-one-validation-gate-per-worktree). Use the same profile for a server build that includes local engine changes.
 
 ```powershell
 $binaries = & 'N:\git repos\moddedMC-rust\.wt\server.ps1'

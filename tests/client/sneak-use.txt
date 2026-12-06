@@ -1,0 +1,37 @@
+# A normal use opens the chest. Sneak-use with the same stack places a block on it.
+seed 12345
+area -5 146 -5 5 155 5
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 154 5 minecraft:air
+cmd setblock 0 150 0 minecraft:chest[facing=south]
+client join
+client wait_resource_pack {"required":false}
+cmd item replace entity TestClient hotbar.0 with minecraft:stone 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":18}
+client wait_chunks
+client look_at {"pos":[0.5,150.6,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+live 20000
+client use {"ticks":3}
+client wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client close_screen
+client use {"ticks":3,"sneaking":true}
+client wait_ticks {"ticks":5}
+freeze
+cmd execute if block 0 150 1 minecraft:stone
+expect Test passed
+cmd setblock 0 150 1 minecraft:air
+live 10000
+client wait_ticks {"ticks":5}
+client use {"ticks":3}
+client wait_ticks {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+freeze
+stop

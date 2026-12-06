@@ -56,6 +56,15 @@ Cargo builds, packaging and live server scenarios that share a target directory 
 6. After a fix, rebuild and rerun only the discriminating regression plus impacted acceptance cases.
 7. When the job lands, keep the worktree and its target and start your next branch in it (see the work-loop skill). Deleting a target that you build into again costs a full engine rebuild and wears the SSD. Delete old run dirs; the watchdog also removes run dirs idle for 6 hours and the targets of merged worktrees.
 
+When using the shared `.wt/build.ps1` gate in Windows PowerShell 5.1, pass the
+command and its arguments explicitly. A loose `-p` can bind to a wrapper
+parameter and disappear before Cargo sees it. Keep the package selection and
+other child-process arguments in the `-Rest` array.
+
+```powershell
+& ..\build.ps1 -Command cargo -Rest @('build', '-p', 'counter', '--locked')
+```
+
 Run at least `cargo test -p <crate>` on the exact PR branch, rebased on current `origin/main`, before opening a PR. If a required host/ABI dependency prevents compilation, name the missing symbols and blocking issue explicitly and keep the PR draft; static checks are not compile evidence.
 
 Never build into another worktree's target. Do not kill a process by executable name; stop only a PID you started and recorded.

@@ -410,6 +410,11 @@ final class ReferenceClientCommands {
         requirePlayer();
         if (client.screen != null) throw blocked("PREREQUISITE", "Input requires the in-world screen");
         int count = a.has("ticks") ? integer(a, "ticks", 1, 6000) : 1;
+        boolean sneaking = bool(a, "sneaking", false);
+        if (sneaking && (!(command.equals("use") || command.equals("attack"))
+                || a.has("phase") && !string(a, "phase").equals("tap"))) {
+            throw bad("Sneaking requires a use or attack tap");
+        }
         KeyMapping key = switch (command) {
             case "move" -> switch (string(a, "direction")) {
                 case "forward" -> client.options.keyUp;
@@ -427,13 +432,39 @@ final class ReferenceClientCommands {
                     .findFirst().orElseThrow(() -> blocked("UNSUPPORTED", "Unknown key mapping"));
         };
         long start = ticks;
+        KeyMapping sneak = client.options.keyShift;
+        if (sneaking && (sneak.isDown() || key.getKey().equals(sneak.getKey()))) {
+            throw bad("Sneak mapping already held or shared with the action");
+        }
+        if (sneaking) press(sneak);
+        else press(key);
+        int lead = sneaking ? 2 : 0;
+        pending = new Pending(future, deadline, false, false,
+                () -> {
+                    long elapsed = ticks - start;
+                    if (sneaking && elapsed == lead) {
+                        requirePlayer();
+                        if (!client.player.isShiftKeyDown()) throw failed("ASSERTION", "Player did not start sneaking");
+                        press(key);
+                    }
+                    return elapsed >= count + lead ? obj("ticks", elapsed - lead,
+                            "mapping", key.getName(), "pos", connected() ? xyz(client.player.position()) : null) : null;
+                },
+                () -> {
+                    if (!sneaking || ticks - start >= lead) release(key);
+                    if (sneaking) release(sneak);
+                },
+                ReferenceClientCommands::noop);
+    }
+
+    private static void press(KeyMapping key) {
         key.setDown(true);
         KeyMapping.click(key.getKey());
-        pending = new Pending(future, deadline, false, false,
-                () -> ticks - start >= count ? obj("ticks", ticks - start,
-                        "mapping", key.getName(), "pos", connected() ? xyz(client.player.position()) : null) : null,
-                () -> { key.setDown(false); while (key.consumeClick()) { /* discard unconsumed synthetic click */ } },
-                ReferenceClientCommands::noop);
+    }
+
+    private static void release(KeyMapping key) {
+        key.setDown(false);
+        while (key.consumeClick()) { /* discard unconsumed synthetic click */ }
     }
 
     private void cancelJoin() {
