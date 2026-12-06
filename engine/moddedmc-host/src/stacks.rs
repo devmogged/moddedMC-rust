@@ -205,14 +205,14 @@ fn item_void(world: &Arc<World>, item: &ItemEntity) -> bool {
     })
 }
 
-pub(crate) struct ItemTick {
+pub struct ItemTick {
     hook: pumpkin_core::entity::item::ItemTickHook,
     key: String,
     callback: abi::GroundItemTickFn,
 }
 
 impl ItemTick {
-    pub(crate) const fn new(
+    pub const fn new(
         item_id: u16,
         key: String,
         max_y_exclusive: f64,
@@ -230,9 +230,7 @@ impl ItemTick {
     }
 }
 
-pub(crate) fn item_tick_hook(
-    item_id: u16,
-) -> Option<&'static pumpkin_core::entity::item::ItemTickHook> {
+pub fn item_tick_hook(item_id: u16) -> Option<&'static pumpkin_core::entity::item::ItemTickHook> {
     Some(&crate::content::item_tick(item_id)?.hook)
 }
 
@@ -254,8 +252,8 @@ fn dispatch_item_tick(item_id: u16, item: &ItemEntity) {
             thrower
                 .as_ref()
                 .map_or(std::ptr::null(), std::ptr::from_ref),
-        )
-    };
+        );
+    }
 }
 
 pub static GROUND_ENTITIES: abi::GroundEntitiesV1 = abi::GroundEntitiesV1 {

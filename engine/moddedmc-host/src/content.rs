@@ -3658,7 +3658,7 @@ pub unsafe extern "C" fn register_dispense(
     code::OK
 }
 
-pub(crate) unsafe extern "C" fn on_item_tick(
+pub unsafe extern "C" fn on_item_tick(
     reg: Reg,
     item: Str,
     max_y_exclusive: f64,
@@ -3683,7 +3683,7 @@ pub(crate) unsafe extern "C" fn on_item_tick(
     code::OK
 }
 
-pub(crate) fn item_tick(item: u16) -> Option<&'static crate::stacks::ItemTick> {
+pub fn item_tick(item: u16) -> Option<&'static crate::stacks::ItemTick> {
     RUNTIME.get()?.item_ticks.get(&item)
 }
 
