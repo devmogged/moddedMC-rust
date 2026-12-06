@@ -334,10 +334,7 @@ fn protects_rider(world: World<'_>, rider: Entity<'_>, reason: u32) -> bool {
     entities.with_entity(world, vehicle, |board| serpentfriend_board(actors, board)) == Some(true)
 }
 
-pub(super) fn serpentfriend_board(
-    actors: native_entity::NativeEntities,
-    entity: Entity<'_>,
-) -> bool {
+pub(super) fn serpentfriend_board(actors: native_entity::Actors, entity: Entity<'_>) -> bool {
     matches!(entity.type_id(), "interaction" | "minecraft:interaction")
         && actors
             .data(entity)
