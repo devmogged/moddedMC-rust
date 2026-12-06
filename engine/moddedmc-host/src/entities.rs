@@ -1330,6 +1330,18 @@ fn native_previous_position(base: &dyn EntityBase) -> [f64; 3] {
     [p.x, p.y, p.z]
 }
 
+pub unsafe extern "C" fn is_simulated_player(raw: abi::EntityRef) -> bool {
+    // SAFETY: the caller keeps the entity alive for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(EntityBase::get_player)
+        .is_some_and(|player| {
+            matches!(
+                player.client.as_ref(),
+                pumpkin_core::net::ClientPlatform::SimulatedPlayer(_)
+            )
+        })
+}
+
 pub unsafe extern "C" fn is_attackable(raw: abi::EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
     unsafe { entity(raw) }.is_some_and(|base| {

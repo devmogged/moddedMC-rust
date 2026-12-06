@@ -768,8 +768,9 @@ table prefixes.
   next opened after that deadline. Tick-managed settings also expire already
   open views. Background scheduling, cart decay and special end-ship
   conversions remain open.
-- Fake-player break overrides, source client-local settings and visual
-  markers remain host gaps. The port uses
+- `enable_fake_player_break=true` lets native server-owned simulated players
+  bypass Lootr's break setting. Source client-local settings and visual
+  markers remain open. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
 - The host provides native named statistics, advancement-completion
   callbacks and advancement loot rewards. Live companion statistics
@@ -799,7 +800,8 @@ table prefixes.
    subpredicates. Native item, count, exact component, custom-data subset and
    durability checks are available. Deferred conversion preserves locks on chests, barrels and
    shulkers, and menus accept native styled or translated custom titles.
-7. **Break options.** Cover fake-player break overrides.
+7. **Break options.** Verify the fake-player override with a server-owned
+   simulated player and the two private inventory drop options in gameplay.
 8. **Team screens and saving.** Run the simultaneous team-viewer scenario.
    Port release save modes and section-local storage. Verify the frozen v1
    migration against a live server and cover claim/progression crash boundaries.

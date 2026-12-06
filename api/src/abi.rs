@@ -1106,7 +1106,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, trace_motion), 768);
         assert_eq!(offset_of!(EntitiesV1, seat_occupant), 776);
         assert_eq!(offset_of!(EntitiesV1, controlling_passenger), 784);
-        assert_eq!(size_of::<EntitiesV1>(), 792);
+        assert_eq!(offset_of!(EntitiesV1, is_simulated_player), 792);
+        assert_eq!(size_of::<EntitiesV1>(), 800);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2834,6 +2835,8 @@ pub struct EntitiesV1 {
     pub seat_occupant: unsafe extern "C" fn(EntityRef, usize) -> i32,
     /// The vehicle's native controlling passenger, or -1 when absent.
     pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Whether the server owns the player's simulated client.
+    pub is_simulated_player: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]

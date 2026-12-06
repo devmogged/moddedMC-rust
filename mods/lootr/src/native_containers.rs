@@ -182,7 +182,8 @@ pub(super) fn event(event: Event<'_>) -> bool {
                 return false;
             };
             let creative = runtime.api.mobs.game_mode(player) == Some(1);
-            policy.break_mode.permits(true, creative, event.sneaking)
+            can_destroy_or_break(policy, player)
+                || policy.break_mode.permits(true, creative, event.sneaking)
         }
         (Phase::Propose, Family::Frame) => {
             !policy.disable_conversion
@@ -225,11 +226,12 @@ pub(super) fn event(event: Event<'_>) -> bool {
             if mode == 3 || !reachable(&player, event.world, event.entity) {
                 return false;
             }
-            if event.sneaking && policy.break_mode.permits(true, mode == 1, true) {
+            let forced = can_destroy_or_break(policy, actor);
+            if event.sneaking && (forced || policy.break_mode.permits(true, mode == 1, true)) {
                 return true;
             }
             claim_frame(runtime, policy, event);
-            !protected
+            forced || !protected
         }
         _ => false,
     }

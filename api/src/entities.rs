@@ -484,6 +484,7 @@ pub enum EntitiesExtension {
     VerticalCollision,
     MotionTrace,
     RidingQueries,
+    SimulatedPlayer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1088,6 +1089,10 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, controlling_passenger),
                 "moddedmc:entities.riding_queries",
             ),
+            EntitiesExtension::SimulatedPlayer => (
+                std::mem::offset_of!(abi::EntitiesV1, is_simulated_player),
+                "moddedmc:entities.is_simulated_player",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1552,6 +1557,18 @@ impl Entity<'_> {
             && unsafe {
                 ((&raw const (*self.api.ptr).has_scoreboard_tag).read())(self.raw, crate::s(tag))
             }
+    }
+
+    /// True for a native server-owned player without a connected game client.
+    pub fn is_simulated_player(self) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_simulated_player))
+        else {
+            return false;
+        };
+        // SAFETY: the table includes this field and the entity belongs to this callback.
+        unsafe { ((&raw const (*api).is_simulated_player).read())(self.raw) }
     }
 
     pub fn type_id(self) -> &'static str {

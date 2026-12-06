@@ -132,6 +132,7 @@ impl Mod for Lootr {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
         entities.require_extension(EntitiesExtension::ScoreboardTags)?;
+        entities.require_extension(EntitiesExtension::SimulatedPlayer)?;
         entities.require_extension(EntitiesExtension::Projectiles)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
@@ -1185,6 +1186,11 @@ impl ChestData {
     }
 }
 
+fn can_destroy_or_break(config: &lifecycle::Config, player: Entity<'_>) -> bool {
+    config.break_mode == lifecycle::BreakMode::Always
+        || (config.enable_fake_player_break && player.is_simulated_player())
+}
+
 fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
     if ctx.action == PlayerBlockAction::Place {
         return true;
@@ -1195,7 +1201,7 @@ fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
     let Some(variant) = variants::kind(api.content, ctx.state) else {
         return true;
     };
-    if config.break_mode == lifecycle::BreakMode::Always {
+    if can_destroy_or_break(config, ctx.player) {
         return true;
     }
     // The Fabric release checks these datapack tags before consulting the

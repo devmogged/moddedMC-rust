@@ -70,6 +70,7 @@ pub(crate) struct Config {
     pub team_loot: bool,
     pub blast_resistance: ResistanceMode,
     pub break_mode: BreakMode,
+    pub enable_fake_player_break: bool,
     pub should_drop_player_loot: bool,
     pub break_to_drop_loot: bool,
     pub bypass_spawn_protection: bool,
@@ -98,6 +99,7 @@ impl Default for Config {
             team_loot: false,
             blast_resistance: ResistanceMode::None,
             break_mode: BreakMode::Default,
+            enable_fake_player_break: false,
             should_drop_player_loot: false,
             break_to_drop_loot: false,
             bypass_spawn_protection: true,
@@ -252,6 +254,10 @@ impl Config {
                     "immune" => ResistanceMode::Immune,
                     _ => return None,
                 };
+                continue;
+            }
+            if key == "enable_fake_player_break" {
+                config.enable_fake_player_break = parse_bool(value)?;
                 continue;
             }
             if key == "should_drop_player_loot" {
