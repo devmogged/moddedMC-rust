@@ -15,8 +15,12 @@
 3. **Trader interaction.** Both traders resolve eligible workstation blocks
    and professions through the native POI registry. The merchant screen and
    its exact offer settlement and reroll controls remain open.
-4. **Other machine interaction.** Expose source input/output roles, selection,
-   progress and resident actions in the station screens.
+4. **Other machine interaction.** A book opens managed inventory slots for
+   the Auto Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The
+   slots enforce machine input predicates and take-only output. Changes use
+   exact bank preimages and the host's managed block checkpoint. Reopen an
+   inventory to refresh it after automation changes the contents. Source
+   screen selection, progress and resident UI remain open.
 5. **Companion controls and presentation.** The rebindable V pickup action
    uses the same journal as sneak-click and validates the target on the server.
    Add trade cycling.

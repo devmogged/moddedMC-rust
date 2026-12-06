@@ -415,6 +415,10 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     };
 
+    if let Some(result) = crate::utility::open_station_inventory(ctx, &snapshot) {
+        return result;
+    }
+
     // A held clock cycles the selected trade without consuming it. Pumpkin
     // skips Block::use_with_item while sneaking with a held item, so controls
     // that must reach this callback use normal right-click.

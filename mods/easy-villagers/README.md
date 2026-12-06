@@ -147,6 +147,12 @@ separate client/host work. On stock clients, a recovery compass rerolls a
 manual Trader's offers when both item banks are empty and its adult resident
 has zero trade XP. Set `trade_cycling: false` to disable this control.
 
+Right-click an Auto Trader, Breeder, Incubator, Converter, Farmer or Iron Farm
+with a book to open its input and output inventory. The station keeps the
+book. Inputs follow machine-specific restrictions. Output slots allow
+withdrawal. Reopen the view to refresh it after a hopper or machine cycle
+changes the contents.
+
 ## Remaining parity and safety boundaries
 
 The original interactive merchant GUI remains unavailable. Both traders use

@@ -26,6 +26,8 @@ use moddedmc_api::{
 
 use crate::{RUNTIME, capsule};
 
+mod banks;
+
 type Compound = HashMap<String, Value>;
 type Bank = [Option<Vec<u8>>; 4];
 
@@ -125,11 +127,35 @@ pub fn register_viewer_menu(
 ) -> Result<(), RegistrationError> {
     let kind = menus.register(
         reg,
-        viewer_changed,
+        |event| {
+            if banks::is_context(event.context) {
+                banks::changed(event);
+            } else {
+                viewer_changed(event);
+            }
+        },
         |_| {},
-        viewer_valid,
-        viewer_accepts,
-        viewer_route,
+        |event| {
+            if banks::is_context(event.context) {
+                banks::valid(event)
+            } else {
+                viewer_valid(event)
+            }
+        },
+        |context, slot, bytes| {
+            if banks::is_context(context) {
+                banks::accepts(context, slot, bytes)
+            } else {
+                viewer_accepts(context, slot, bytes)
+            }
+        },
+        |context, bytes| {
+            if banks::is_context(context) {
+                u64::from(banks::accepts(context, 0, bytes)) * 0x0f
+            } else {
+                viewer_route(context, bytes)
+            }
+        },
     )?;
     VIEWER_MENU
         .set(kind)
@@ -2405,6 +2431,9 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         crate::sound::play(ctx.world, ctx.position, crate::sound::CELEBRATE);
         return BlockUseResult::Success;
     }
+    if let Some(result) = open_station_inventory(ctx, &snapshot) {
+        return result;
+    }
     // IronFarmBlock.java:65-81 removes an installed resident on sneak-use,
     // including when the player is holding another item.
     if machine.iron_resident_requested(ctx.sneaking) {
@@ -2655,6 +2684,19 @@ fn villager_profession(saved: &[u8]) -> Option<String> {
         return None;
     };
     Some(profession.clone())
+}
+
+pub(crate) fn open_station_inventory(
+    ctx: &UseBlock<'_>,
+    snapshot: &EntitySnapshot,
+) -> Option<BlockUseResult> {
+    if ctx.sneaking
+        || !ctx.with_item
+        || stack_id(&ctx.stack.read()?).as_deref() != Some("minecraft:book")
+    {
+        return None;
+    }
+    banks::open(ctx, snapshot)
 }
 
 fn open_viewer(

@@ -1,0 +1,282 @@
+//! Managed views of the machine input and output banks.
+use moddedmc_api::inventory_menu::{Access, ManagedChange, ManagedSlots, Validity};
+
+use super::{
+    Bank, BlockUseResult, EntitySnapshot, Kind, Machine, Pos, RUNTIME, UseBlock, VIEWER_MENU,
+    World, capsule, food_value, from_state, is_weakness, same_viewer_stack, stack_id,
+};
+use crate::{station, trading};
+
+const SLOTS: usize = 18;
+const INPUT: std::ops::Range<usize> = 0..4;
+const OUTPUT: std::ops::Range<usize> = 9..13;
+
+type Slots = [Option<Vec<u8>>; SLOTS];
+
+#[derive(Clone, Copy)]
+struct View {
+    position: Pos,
+    state: u32,
+    incarnation: u64,
+}
+
+impl View {
+    fn encode(self) -> [u8; 24] {
+        let mut bytes = [0; 24];
+        bytes[..4].copy_from_slice(&self.position.x.to_le_bytes());
+        bytes[4..8].copy_from_slice(&self.position.y.to_le_bytes());
+        bytes[8..12].copy_from_slice(&self.position.z.to_le_bytes());
+        bytes[12..16].copy_from_slice(&self.state.to_le_bytes());
+        bytes[16..24].copy_from_slice(&self.incarnation.to_le_bytes());
+        bytes
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let bytes: &[u8; 24] = bytes.try_into().ok()?;
+        Some(Self {
+            position: Pos {
+                x: i32::from_le_bytes(bytes[..4].try_into().ok()?),
+                y: i32::from_le_bytes(bytes[4..8].try_into().ok()?),
+                z: i32::from_le_bytes(bytes[8..12].try_into().ok()?),
+            },
+            state: u32::from_le_bytes(bytes[12..16].try_into().ok()?),
+            incarnation: u64::from_le_bytes(bytes[16..24].try_into().ok()?),
+        })
+    }
+
+    fn snapshot(self, world: World<'_>) -> Option<EntitySnapshot> {
+        world.entity_snapshot(self.position).filter(|snapshot| {
+            snapshot.state == self.state && snapshot.incarnation == self.incarnation
+        })
+    }
+}
+
+pub(super) fn is_context(context: &[u8]) -> bool {
+    context.len() == 24
+}
+
+#[derive(Clone, Copy)]
+enum StationKind {
+    AutoTrader,
+    Utility(Kind),
+}
+
+impl StationKind {
+    fn read(state: u32) -> Option<Self> {
+        if RUNTIME.get()?.content.state(station::BLOCK) == Some(state) {
+            return Some(Self::AutoTrader);
+        }
+        match from_state(state)? {
+            Kind::Trader | Kind::InventoryViewer => None,
+            other => Some(Self::Utility(other)),
+        }
+    }
+
+    fn inputs(self) -> bool {
+        !matches!(self, Self::Utility(Kind::Farmer | Kind::IronFarm))
+    }
+
+    fn access(self) -> [Access; SLOTS] {
+        std::array::from_fn(|slot| Access {
+            take: OUTPUT.contains(&slot) || self.inputs() && INPUT.contains(&slot),
+            insert: self.inputs() && INPUT.contains(&slot),
+        })
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::AutoTrader => "Auto Trader",
+            Self::Utility(kind) => kind.title(),
+        }
+    }
+
+    fn accepts(self, stack: &[u8]) -> bool {
+        let Some(id) = stack_id(stack) else {
+            return false;
+        };
+        match self {
+            Self::AutoTrader => trading::valid_commodity_stack(stack),
+            Self::Utility(Kind::Breeder) => food_value(stack) > 0,
+            Self::Utility(Kind::Incubator) => {
+                id == capsule::ITEM
+                    && capsule::decode_item(stack)
+                        .is_ok_and(|villager| super::age(&villager).is_some_and(|age| age < 0))
+            }
+            Self::Utility(Kind::Converter) => {
+                id == "minecraft:golden_apple"
+                    || is_weakness(stack)
+                    || id == capsule::ITEM && capsule::decode_item(stack).is_ok()
+            }
+            Self::Utility(_) => false,
+        }
+    }
+}
+
+enum Station {
+    AutoTrader(station::Station),
+    Utility(Machine),
+}
+
+impl Station {
+    fn read(kind: StationKind, nbt: &[u8]) -> Option<Self> {
+        match kind {
+            StationKind::AutoTrader => Some(Self::AutoTrader(station::Station::read(nbt)?)),
+            StationKind::Utility(kind) => Some(Self::Utility(Machine::read(kind, nbt)?)),
+        }
+    }
+
+    fn slots(&self) -> Slots {
+        let (input, output) = match self {
+            Self::AutoTrader(station) => (&station.machine.input, &station.machine.output),
+            Self::Utility(machine) => (&machine.input, &machine.output),
+        };
+        let mut slots = std::array::from_fn(|_| None);
+        slots[INPUT].clone_from_slice(input);
+        slots[OUTPUT].clone_from_slice(output);
+        slots
+    }
+
+    fn save(self, pos: Pos, input: Bank, output: Bank) -> Option<Vec<u8>> {
+        match self {
+            Self::AutoTrader(mut station) => {
+                station.machine.input = input;
+                station.machine.output = output;
+                let saved = station.write(pos)?;
+                station::Station::read(&saved)?;
+                Some(saved)
+            }
+            Self::Utility(mut machine) => {
+                machine.input = input;
+                machine.output = output;
+                let saved = machine.write(pos)?;
+                Machine::read(machine.kind, &saved)?;
+                Some(saved)
+            }
+        }
+    }
+}
+
+pub(super) fn open(ctx: &UseBlock<'_>, snapshot: &EntitySnapshot) -> Option<BlockUseResult> {
+    let kind = StationKind::read(snapshot.state)?;
+    let runtime = RUNTIME.get()?;
+    let player = ctx.player?.as_player()?;
+    let menu = *VIEWER_MENU.get()?;
+    let view = View {
+        position: ctx.position,
+        state: snapshot.state,
+        incarnation: snapshot.incarnation,
+    };
+    let slots = Station::read(kind, &snapshot.nbt)?.slots();
+    let access = kind.access();
+    // An existing projection may be stale after a hopper or station tick.
+    if !runtime
+        .menus
+        .mutate(ctx.world, menu, view.incarnation, &access, &slots, || {
+            view.snapshot(ctx.world)
+                .is_some_and(|current| current.nbt == snapshot.nbt)
+        })
+    {
+        return Some(BlockUseResult::Fail);
+    }
+    let opened = runtime.menus.open(
+        &player,
+        menu,
+        view.incarnation,
+        kind.title(),
+        ManagedSlots {
+            world: ctx.world,
+            access: &access,
+            controls: &[],
+            context: &view.encode(),
+        },
+        || Some(Vec::from(slots)),
+    );
+    Some(if opened {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    })
+}
+
+pub(super) fn valid(event: Validity<'_>) -> bool {
+    let Some(view) = View::decode(event.context) else {
+        return false;
+    };
+    let pos = event.player.position();
+    let distance = (pos.x - f64::from(view.position.x) - 0.5).powi(2)
+        + (pos.y - f64::from(view.position.y) - 0.5).powi(2)
+        + (pos.z - f64::from(view.position.z) - 0.5).powi(2);
+    distance <= 64.0 && event.inventory == view.incarnation && view.snapshot(event.world).is_some()
+}
+
+pub(super) fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
+    INPUT.contains(&usize::from(slot))
+        && View::decode(context)
+            .and_then(|view| StationKind::read(view.state))
+            .is_some_and(|kind| kind.accepts(bytes))
+}
+
+pub(super) fn changed(mut event: ManagedChange<'_>) {
+    let Some(view) = View::decode(event.context) else {
+        return;
+    };
+    let world = event.change.world;
+    let Some(snapshot) = view.snapshot(world) else {
+        return;
+    };
+    let Some(kind) = StationKind::read(view.state) else {
+        return;
+    };
+    let Some(station) = Station::read(kind, &snapshot.nbt) else {
+        return;
+    };
+    let current = station.slots();
+    let (Some(before), mut next) = (event.change.before_slots(), event.change.slots()) else {
+        return;
+    };
+    if event.change.inventory != view.incarnation
+        || event.change.overflow().len() != 0
+        || before.len() != SLOTS
+        || next.len() != SLOTS
+        || !before
+            .zip(&current)
+            .all(|(a, b)| same_viewer_stack(a, b.as_deref()))
+    {
+        return;
+    }
+    let mut next: Slots = std::array::from_fn(|_| next.next().flatten().map(<[u8]>::to_vec));
+    if !next
+        .iter()
+        .enumerate()
+        .all(|(i, stack)| INPUT.contains(&i) || OUTPUT.contains(&i) || stack.is_none())
+    {
+        return;
+    }
+    let input = std::array::from_fn(|i| next[INPUT.start + i].take());
+    let output = std::array::from_fn(|i| next[OUTPUT.start + i].take());
+    let Some(saved) = station.save(view.position, input, output) else {
+        return;
+    };
+    let _ = event.commit_block_entity(view.position, &snapshot, &saved);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::utility::make_stack;
+
+    #[test]
+    fn station_banks_keep_input_and_output_roles_separate() {
+        let breeder = StationKind::Utility(Kind::Breeder);
+        let farmer = StationKind::Utility(Kind::Farmer);
+        let bread = make_stack("minecraft:bread", 1).unwrap();
+        let stone = make_stack("minecraft:stone", 1).unwrap();
+        assert!(breeder.accepts(&bread));
+        assert!(!breeder.accepts(&stone));
+        assert!(!farmer.accepts(&bread));
+        assert!(breeder.access()[0].insert);
+        assert!(!farmer.access()[0].take);
+        assert!(farmer.access()[9].take);
+        assert!(!breeder.access()[9].insert);
+    }
+}
