@@ -838,6 +838,7 @@ type ControlledTrace = (
     Vector3<f64>,
 );
 
+#[derive(Clone, Copy)]
 enum ControlledTargets {
     Living,
     Physical,
@@ -1009,6 +1010,39 @@ unsafe fn step_controlled_projectile_with_options(
             2
         }
     }
+}
+
+pub unsafe extern "C" fn controlled_projectile_block_callback(
+    raw: abi::EntityRef,
+    position: abi::Pos,
+) -> bool {
+    // SAFETY: the carrier is borrowed for the synchronous call.
+    let Some(projectile) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let carrier = projectile.get_entity();
+    if carrier.is_removed() || carrier.controlled_projectile_lease.load(Ordering::Relaxed) <= 0 {
+        return false;
+    }
+    let world = carrier.world.load_full();
+    let position = crate::content::block_pos(position);
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    if !world.is_loaded(&position) {
+        return false;
+    }
+    let (block, state) = world.get_block_and_state(&position);
+    world.block_registry.on_projectile_hit(
+        block,
+        &world,
+        projectile,
+        &position,
+        state,
+        &carrier.pos.load(),
+        &server,
+    );
+    true
 }
 
 static PROJECTILE_IMPACT_CALLBACKS: Mutex<Vec<abi::ProjectileImpactFn>> = Mutex::new(Vec::new());

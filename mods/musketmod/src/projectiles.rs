@@ -113,6 +113,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         MobsExtension::Taming,
         MobsExtension::ControlledProjectiles,
         MobsExtension::ControlledProjectileMargin,
+        MobsExtension::ControlledProjectileBlockCallback,
     ] {
         mobs.require_extension(extension)?;
     }
@@ -644,6 +645,11 @@ fn step(
             host.effects
                 .particles(world, "minecraft:smoke", position, [0.05; 3], 0.02, 3);
             if let Some(block) = block {
+                if b.flame && !b.flight.touched_water {
+                    host.mobs.set_on_fire(carrier, 1);
+                }
+                host.mobs
+                    .controlled_projectile_block_callback(carrier, block);
                 let _ = host.effects.emit_game_event(
                     world,
                     "minecraft:projectile_land",

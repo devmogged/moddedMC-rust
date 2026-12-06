@@ -813,6 +813,7 @@ pub enum MobsExtension {
     OffspringInitialization,
     ControlledProjectileContact,
     ControlledProjectileMargin,
+    ControlledProjectileBlockCallback,
     EffectProjectileContact,
     ProjectileImpactActions,
     DeathTicks,
@@ -1505,6 +1506,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_with_margin),
                 "moddedmc:mobs.controlled_projectile_margin",
             ),
+            MobsExtension::ControlledProjectileBlockCallback => (
+                std::mem::offset_of!(abi::MobsV1, controlled_projectile_block_callback),
+                "moddedmc:mobs.controlled_projectile_block_callback",
+            ),
             MobsExtension::DeathTicks => (
                 std::mem::offset_of!(abi::MobsV1, on_death_tick),
                 "moddedmc:mobs.death_ticks",
@@ -2078,6 +2083,29 @@ impl Mobs {
                 multiplier: out.damage_multiplier,
             }),
             _ => None,
+        }
+    }
+
+    /// Dispatch native block behavior after the mod has confirmed a block hit.
+    /// The leased carrier must be at the exact contact point. The caller owns
+    /// the game event, damage and projectile removal.
+    pub fn controlled_projectile_block_callback(
+        self,
+        projectile: Entity<'_>,
+        block: abi::Pos,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            controlled_projectile_block_callback
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is present and the carrier is borrowed synchronously.
+        unsafe {
+            ((&raw const (*api).controlled_projectile_block_callback).read())(
+                projectile.raw(),
+                block,
+            )
         }
     }
 
