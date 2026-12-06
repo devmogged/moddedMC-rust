@@ -2,7 +2,7 @@
 [pack]
 id = "buja"
 name = "BUJA"
-version = "2"
+version = "3"
 
 [mods]
 alexs-mobs = { path = "../../mods/alexs-mobs" }
@@ -35,6 +35,7 @@ siege-weapons = { path = "../../mods/siege-weapons" }
 small-ships = { path = "../../mods/small-ships" }
 sophisticated-backpacks = { path = "../../mods/sophisticated-backpacks" }
 sophisticated-storage = { path = "../../mods/sophisticated-storage" }
+storagenetwork = { path = "../../mods/storagenetwork" }
 
 [targets]
 laptop = "x86_64-pc-windows-msvc"
