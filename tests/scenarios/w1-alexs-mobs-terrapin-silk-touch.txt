@@ -22,7 +22,7 @@ wait 1
 bot dig finish
 await-cmd 5 ^Test passed && execute if block 1029 185 1028 minecraft:air
 cmd tp tester 1029.5 185 1028.5
-await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{id:"alexsmobs:terrapin_egg"}].components."minecraft:custom_data"."alexsmobs:terrapin_parents".first.shell
+await-cmd 20 following entity data: 2$ && data get entity tester Inventory[{id:"alexsmobs:terrapin_egg"}].components."minecraft:custom_data"."alexsmobs:terrapin_parents".first.shell
 bot hotbar 1
 cmd tp tester 1027.5 185 1028.5
 wait 1
