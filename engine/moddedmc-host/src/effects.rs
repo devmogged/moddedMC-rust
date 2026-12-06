@@ -1264,14 +1264,15 @@ unsafe extern "C" fn boat_acceleration(raw: abi::EntityRef, factor: f32) -> bool
 }
 
 #[test]
-fn boat_acceleration_encodes_a_bounded_versioned_lease() {
+fn boat_acceleration_encodes_a_bounded_versioned_lease() -> Result<(), &'static str> {
     let uuid = Uuid::from_bytes([0x12; 16]);
-    let data = boat_acceleration_payload(42, uuid, 0.25).unwrap();
+    let data = boat_acceleration_payload(42, uuid, 0.25).ok_or("valid boat lease rejected")?;
     assert_eq!(&data[..5], &[1, 0, 0, 0, 42]);
     assert_eq!(&data[5..21], uuid.as_bytes());
     assert_eq!(&data[21..], &[0x3e, 0x80, 0, 0]);
     assert!(boat_acceleration_payload(42, uuid, f32::NAN).is_none());
     assert!(boat_acceleration_payload(42, uuid, 0.04).is_none());
+    Ok(())
 }
 
 fn mounted_view_payload(
@@ -1337,7 +1338,7 @@ unsafe extern "C" fn mounted_view(
 }
 
 #[test]
-fn mounted_view_rejects_unbounded_or_invalid_values() {
+fn mounted_view_rejects_unbounded_or_invalid_values() -> Result<(), &'static str> {
     let id = Uuid::from_bytes([0x12; 16]);
     let mut pose = abi::MountedView {
         offset: [1., 2., 3.],
@@ -1345,7 +1346,8 @@ fn mounted_view_rejects_unbounded_or_invalid_values() {
         pitch: 15.,
         forward: 0.75,
     };
-    let payload = mounted_view_payload(42, id, "test:aim", pose).unwrap();
+    let payload =
+        mounted_view_payload(42, id, "test:aim", pose).ok_or("valid mounted view rejected")?;
     assert_eq!(&payload[..5], &[1, 0, 0, 0, 42]);
     assert_eq!(&payload[5..21], id.as_bytes());
     assert_eq!(&payload[45..], b"\x08test:aim");
@@ -1353,6 +1355,7 @@ fn mounted_view_rejects_unbounded_or_invalid_values() {
     assert!(mounted_view_payload(42, id, "test:bad key", pose).is_none());
     pose.pitch = 91.;
     assert!(mounted_view_payload(42, id, "test:aim", pose).is_none());
+    Ok(())
 }
 
 unsafe extern "C" fn camera_impulse(

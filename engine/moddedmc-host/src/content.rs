@@ -10575,6 +10575,12 @@ mod tests {
     #[test]
     fn content_block_loot_replaces_the_original_only_with_a_valid_batch() -> Result<(), &'static str>
     {
+        use super::replace_content_drop;
+        use moddedmc_api::abi::{Pos, WorldRef};
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+        use pumpkin_nbt::Nbt;
+        use std::ptr;
+
         unsafe extern "C" fn batch(
             _: WorldRef,
             _: Pos,

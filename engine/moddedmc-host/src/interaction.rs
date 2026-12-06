@@ -2618,7 +2618,7 @@ unsafe extern "C" fn capture_mob(
         hand.slot,
         hand,
         |record| {
-            let mut item = Ok(None);
+            let mut item: Result<Option<ItemStack>, ()> = Ok(None);
             let sink = abi::Sink {
                 ctx: ptr::from_mut(&mut item).cast(),
                 put: crate::content::collect_native_stack,
