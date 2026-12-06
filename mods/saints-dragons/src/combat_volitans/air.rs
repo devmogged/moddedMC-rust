@@ -41,6 +41,31 @@ fn volitans_takeoff_prefers_forward_clearance_and_falls_back_to_vertical() {
     assert_eq!(takeoff_destination(origin, target, |_| None), None);
 }
 
+// AirCombatMovementBehaviour.setMeleePositionIntent approaches the body center in 3D.
+fn melee_position(position: f::Point, center: f::Point) -> Option<(f::Point, f64)> {
+    let delta = offset(center, position);
+    let distance = f::length(delta);
+    if distance < 1.0e-4 {
+        return None;
+    }
+    let target = offset(center, f::scale(delta, 3.5 / distance));
+    let speed = if distance > 3.5 { 1.2 } else { 0.7 };
+    Some((target, speed))
+}
+
+#[test]
+fn volitans_melee_positions_above_or_below_the_target_center() {
+    assert_eq!(
+        melee_position([0.0, 70.0, 0.0], [0.0, 60.0, 0.0]),
+        Some(([0.0, 63.5, 0.0], 1.2))
+    );
+    assert_eq!(
+        melee_position([0.0, 59.0, 0.0], [0.0, 60.0, 0.0]),
+        Some(([0.0, 56.5, 0.0], 0.7))
+    );
+    assert_eq!(melee_position([0.0; 3], [0.0; 3]), None);
+}
+
 #[derive(Default)]
 pub(super) struct Course {
     target: Option<i32>,
@@ -149,7 +174,16 @@ impl Course {
             };
         }
         let visible = clear_line(world, aim(mob, view), center);
-        let anchor = f::movement_view(world, id, v);
+        let movement_anchor = super::water::anchor(world, id);
+        let anchor = movement_anchor
+            .filter(|anchor| anchor.id != id)
+            .and_then(|anchor| {
+                crate::ENTITIES
+                    .get()?
+                    .with_entity(world, anchor.id, |entity| entity.view())
+                    .flatten()
+            })
+            .unwrap_or(v);
         if visible {
             self.last_seen = Some(anchor.position);
         }
@@ -189,7 +223,7 @@ impl Course {
             return;
         }
         let mut feet = self.last_seen.unwrap_or(view.position);
-        let surface = visible && super::water::anchor(world, id).is_some_and(|a| a.wet);
+        let surface = visible && movement_anchor.is_some_and(|a| a.wet);
         if surface {
             feet[1] = f::surface_height(world, feet).unwrap_or(view.position[1] - 10.0);
         }
@@ -228,6 +262,28 @@ impl Course {
                 purpose,
             );
         };
+        let center_height =
+            movement_anchor.map_or(center[1] - v.position[1], |a| a.center[1] - a.position[1]);
+        let melee = || {
+            if let Some((dest, speed)) =
+                melee_position(view.position, add(feet, [0.0, center_height, 0.0]))
+            {
+                steer(dest, speed * SPEED, AirLeg::Chase);
+            }
+        };
+        let ability_approach = |speed| {
+            // Active orb and roar lead the target horizontally and bob above its body.
+            let bob = (f64::from(mob.age().unwrap_or(0)) * 0.12).sin() * 0.5;
+            let dest = add(
+                feet,
+                [
+                    velocity[0] * 5.0,
+                    center_height * 2.0 + 2.0 + bob,
+                    velocity[2] * 5.0,
+                ],
+            );
+            steer(dest, speed * 0.85 * SPEED, AirLeg::Chase);
+        };
         if let Some(mut a) = rt.action.take() {
             let kind = a.kind;
             if run_action(world, mob, rt, &mut a, view, target, gap, Medium::Air) {
@@ -239,15 +295,9 @@ impl Course {
                         AirLeg::BreathPass,
                     );
                 } else if kind.melee() {
-                    steer(f::melee(view, feet), 1.2 * SPEED, AirLeg::Chase);
+                    melee();
                 } else {
-                    let mut dest = f::predict(feet, velocity, 5.0, 12.0);
-                    dest[1] += 2.0;
-                    steer(
-                        dest,
-                        (if kind == Attack::Orb { 0.75 } else { 0.85 }) * 0.85 * SPEED,
-                        AirLeg::Chase,
-                    );
+                    ability_approach(if kind == Attack::Orb { 0.75 } else { 0.85 });
                 }
             } else if kind == Attack::Breath {
                 learning::defer(mob, a.learning_outcome, 30);
@@ -292,7 +342,7 @@ impl Course {
                 start(world, mob, rt, a, id, Medium::Air, view);
             }
             self.align_since = None;
-            steer(f::melee(view, feet), 1.2 * SPEED, AirLeg::Chase);
+            melee();
             return;
         }
         if visible
@@ -343,6 +393,8 @@ impl Course {
             };
             if let Some(a) = attack {
                 start(world, mob, rt, a, id, Medium::Air, view);
+                ability_approach(if a == Attack::Orb { 0.8 } else { 0.9 });
+                return;
             }
         }
         if surface {
