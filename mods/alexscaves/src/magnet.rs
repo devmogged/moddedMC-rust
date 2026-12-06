@@ -250,7 +250,6 @@ pub(crate) fn register(
         }
     }
 
-    content.on_tick(registry, tick)?;
     content.on_replaced(registry, replaced)?;
     INTERACTION
         .get()
@@ -299,7 +298,7 @@ pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
         .map(|states| states[usize::from(powered)])
 }
 
-fn tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
+pub(crate) fn tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
     for event in events {
         if !matches!(
             event.reason,

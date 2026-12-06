@@ -64,14 +64,17 @@ impl Direction {
         let horizontal = FACES.iter().position(|(face, _, _)| *face == horizontal)? as u8;
         let front = match properties
             .split(',')
-            .find_map(|entry| entry.strip_prefix("vertical_facing="))?
+            .find_map(|entry| entry.strip_prefix("vertical_facing="))
         {
-            "up" => 1,
-            "down" => 0,
-            "no" => horizontal,
+            Some("up") => 1,
+            Some("down") => 0,
+            Some("no") | None => horizontal,
             _ => return None,
         };
-        Some(Self { horizontal, front })
+        Some(Self {
+            horizontal: if horizontal < 2 { 2 } else { horizontal },
+            front,
+        })
     }
 
     pub(crate) fn display(

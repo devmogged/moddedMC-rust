@@ -7652,6 +7652,37 @@ pub struct WorldgenBiomesV1 {
 /// Native noise-world decoration, registered before worlds load.
 pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
 
+/// Native feature types placed by the normal datapack feature pipeline.
+pub const WORLDGEN_CONFIGURED_FEATURES: &str = "moddedmc:worldgen_configured_features";
+
+/// Context borrowed by one configured-feature placement callback.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ConfiguredFeaturePlacement {
+    pub origin: Pos,
+    pub bottom_y: i32,
+    pub tag: u64,
+    pub config: Str,
+}
+
+pub type PlaceConfiguredFeatureFn =
+    unsafe extern "C" fn(*mut std::ffi::c_void, ConfiguredFeaturePlacement) -> bool;
+
+/// Registration and bounded placement operations for native configured features.
+#[repr(C)]
+pub struct WorldgenConfiguredFeaturesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, u16, u64, PlaceConfiguredFeatureFn) -> i32,
+    pub read: unsafe extern "C" fn(*mut std::ffi::c_void, Pos) -> u32,
+    pub replace: unsafe extern "C" fn(*mut std::ffi::c_void, Pos, u32, u32) -> bool,
+    pub replaceable: unsafe extern "C" fn(*mut std::ffi::c_void, Pos) -> bool,
+    pub has_water: unsafe extern "C" fn(*mut std::ffi::c_void, Pos) -> bool,
+    pub face_sturdy: unsafe extern "C" fn(*mut std::ffi::c_void, Pos, u8) -> bool,
+    pub ocean_floor_height: unsafe extern "C" fn(*mut std::ffi::c_void, i32, i32) -> i32,
+    pub next_int: unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32,
+    pub next_float: unsafe extern "C" fn(*mut std::ffi::c_void) -> f32,
+}
+
 /// State-only substitutions during natural generation of a named structure.
 pub const WORLDGEN_STRUCTURE_REPLACEMENTS: &str = "moddedmc:worldgen_structure_replacements";
 

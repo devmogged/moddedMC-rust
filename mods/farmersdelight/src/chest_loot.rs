@@ -1,0 +1,48 @@
+use std::sync::OnceLock;
+
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    container_loot::{self, ContainerLoot, LootTableAppend},
+};
+
+static HOST: OnceLock<ContainerLoot> = OnceLock::new();
+
+pub(super) fn start() -> Result<(), InterfaceUnavailable> {
+    let loot = container_loot::require()?;
+    loot.require_tables()?;
+    let _ = HOST.set(loot);
+    Ok(())
+}
+
+pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    HOST.get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .register_tables(registry, tables)
+}
+
+fn tables(id: &str) -> Vec<LootTableAppend> {
+    let Some(chest) = id.strip_prefix("minecraft:chests/") else {
+        return Vec::new();
+    };
+    let table = match chest {
+        "abandoned_mineshaft"
+        | "bastion_hoglin_stable"
+        | "bastion_treasure"
+        | "end_city_treasure"
+        | "pillager_outpost"
+        | "ruined_portal"
+        | "shipwreck_supply"
+        | "simple_dungeon" => chest,
+        "village/village_butcher"
+        | "village/village_desert_house"
+        | "village/village_plains_house"
+        | "village/village_savanna_house"
+        | "village/village_snowy_house"
+        | "village/village_taiga_house" => chest.trim_start_matches("village/"),
+        _ => return Vec::new(),
+    };
+    vec![LootTableAppend {
+        table: format!("farmersdelight:chests/fd_{table}"),
+        inherit_modifiers: false,
+    }]
+}
