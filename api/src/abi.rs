@@ -5122,6 +5122,28 @@ pub struct BlockOutputV1BreakDrops {
         unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const Str, usize) -> bool,
 }
 
+pub const PLAYER_BREAK_PASS: i32 = 0;
+pub const PLAYER_BREAK_COMMITTED: i32 = 1;
+pub const PLAYER_BREAK_DENIED: i32 = -1;
+
+pub type PlayerBreakOutputFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool, bool, bool) -> i32;
+
+#[repr(C)]
+pub struct BlockOutputV1PlayerBreak {
+    pub base: BlockOutputV1BreakDrops,
+    /// Handle a completed player mining decision outside the ordinary mutation fence.
+    pub on_player_break: unsafe extern "C" fn(Reg, PlayerBreakOutputFn) -> i32,
+    /// Commit exact removal, an optional claim archive, and the complete output list.
+    pub break_drops_archive: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellEdit,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 #[test]
 fn block_output_protected_layout() {
     assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
@@ -5133,6 +5155,14 @@ fn block_output_protected_layout() {
     assert_eq!(
         std::mem::offset_of!(BlockOutputV1BreakDrops, break_drops),
         size_of::<BlockOutputV1Protected>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1PlayerBreak, on_player_break),
+        size_of::<BlockOutputV1BreakDrops>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1PlayerBreak, break_drops_archive),
+        size_of::<BlockOutputV1BreakDrops>() + size_of::<usize>()
     );
 }
 

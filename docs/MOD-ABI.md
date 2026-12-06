@@ -2302,6 +2302,8 @@ The SDK requires the appended field with `require_protection`.
 | Appended field | Contract |
 | --- | --- |
 | `break_drops(world, cell, stacks, count)` | Atomically removes an exact loaded custom block entity and queues up to 64 saved native item stacks at the block position, each with its own durable UUID. The destination state must differ and have no block entity. The mod owns accounting for the contents and any block item; do not spawn or debit them separately. A zero-length list removes the cell without drops. Stale, invalid, unavailable or contended inputs reject before commit; committed pending decisions require restart recovery. Use `BlockOutputs::require_break_drops` and `break_drops` in an opted-in protected break callback. Ordinary breaks and the single-item output API retain their existing behavior. |
+| `on_player_break(reg, callback)` | Byte 32 on 64-bit. For the registered owner's custom blocks, run after the native mining decision and outside the mutation gate. A global or event veto never grants authority. The callback can handle the owner-denied attempt, pass through an allowed attempt, refuse it, or report exact journaled removal. |
+| `break_drops_archive(world, cell, stacks, count, archive)` | Byte 40, size 48. The exact loaded custom source, physical drops and registered archive preimage settle through one durable decision. |
 
 `tests/scenarios/abi-inventory-menu.txt` exercises taking and quick moves,
 two viewers, rejected changes, and equipment restoration with overflow.

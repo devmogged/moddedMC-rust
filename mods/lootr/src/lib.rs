@@ -1,5 +1,6 @@
 //! Lootr per-player inventory storage.
 mod admin;
+mod break_loot;
 mod brush;
 pub mod journal;
 mod lifecycle;
@@ -329,6 +330,15 @@ impl Mod for Lootr {
             .on_projectile_impact(registry, pot::projectile_hit)?;
         api.interaction
             .on_player_block_permission(registry, block_permission)?;
+        if policy.should_drop_player_loot {
+            moddedmc_api::equipment::require()
+                .and_then(|equipment| equipment.require_living_hands())
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+        }
+        if policy.should_drop_player_loot || policy.break_to_drop_loot {
+            api.block_outputs
+                .on_player_break(registry, break_loot::attempt)?;
+        }
         if policy.check_world_border {
             api.conversion.register(registry, convert)?;
         } else {
@@ -693,18 +703,29 @@ fn decay_with_drops(
     pos: moddedmc_api::Pos,
     snapshot: &EntitySnapshot,
 ) -> Option<()> {
-    use moddedmc_api::block_output::CellEdit;
-    let variant = variants::kind(runtime.api.content, snapshot.state)?;
-    let waterlogged = world.fluid_id(pos).as_deref() == Some("minecraft:water");
-    let replacement_state = runtime.api.content.state(if waterlogged {
-        "minecraft:water"
-    } else {
-        "minecraft:air"
-    })?;
-    let mut drops = runtime
+    let cell = break_loot::removal(runtime, world, pos, snapshot)?;
+    let drops = block_drops(runtime, world, pos, snapshot, &[])?;
+    let drops = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    runtime
         .api
-        .loot
-        .roll_block(world, pos, snapshot.state, &[], rand::random())?;
+        .block_outputs
+        .break_drops(world, cell, &drops)
+        .then_some(())
+}
+
+fn block_drops(
+    runtime: Runtime,
+    world: World<'_>,
+    pos: moddedmc_api::Pos,
+    snapshot: &EntitySnapshot,
+    tool: &[u8],
+) -> Option<Vec<Vec<u8>>> {
+    let variant = variants::kind(runtime.api.content, snapshot.state)?;
+    let mut drops =
+        runtime
+            .api
+            .loot
+            .roll_block(world, pos, snapshot.state, tool, rand::random())?;
     // The release transfers only the custom name to its corresponding vanilla container.
     let data: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
     if let Some(name) = &data.name {
@@ -723,23 +744,7 @@ fn decay_with_drops(
             }
         }
     }
-    let drops = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
-    runtime
-        .api
-        .block_outputs
-        .break_drops(
-            world,
-            CellEdit {
-                position: pos,
-                state: snapshot.state,
-                incarnation: snapshot.incarnation,
-                expected: Some(&snapshot.nbt),
-                replacement_state,
-                replacement: None,
-            },
-            &drops,
-        )
-        .then_some(())
+    Some(drops)
 }
 
 fn next_refresh(archive: &state::Archive, id: &str, config: &lifecycle::Config) -> Option<i64> {
@@ -1195,7 +1200,9 @@ fn block_permission(ctx: &PlayerBlockPermission<'_>) -> bool {
     {
         return true;
     }
-    if let Some(player) = ctx.player.as_player() {
+    if (ctx.sneaking || !config.break_to_drop_loot)
+        && let Some(player) = ctx.player.as_player()
+    {
         notifications::break_denied(api.status, player, config, ctx.creative);
     }
     false

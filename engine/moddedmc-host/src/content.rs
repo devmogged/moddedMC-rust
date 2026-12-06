@@ -1982,6 +1982,7 @@ struct NativePlacement {
 struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
+    player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
@@ -2026,6 +2027,7 @@ pub struct Hooks {
     pub tick: Option<abi::ContentTick>,
     pub external_nbt_tick: bool,
     pub protected_break: Option<abi::ProtectedBreakFn>,
+    pub player_break_output: Option<abi::PlayerBreakOutputFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub neighbor_shape: Option<abi::ContentNeighborShape>,
@@ -2054,6 +2056,7 @@ pub struct Hooks {
 #[derive(Default)]
 struct Pending {
     blocks: Vec<(usize, Registration)>,
+    player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     items: Vec<(usize, ItemRegistration)>,
     ticks: BTreeMap<usize, abi::ContentTick>,
@@ -2084,6 +2087,7 @@ struct Pending {
 }
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
+    player_break_outputs: BTreeMap::new(),
     protected_breaks: BTreeMap::new(),
     items: Vec::new(),
     ticks: BTreeMap::new(),
@@ -4679,6 +4683,9 @@ pub fn register(
     hooks: Hooks,
 ) {
     let mut pending = lock(&PENDING);
+    if let Some(callback) = hooks.player_break_output {
+        pending.player_break_outputs.insert(owner, callback);
+    }
     if let Some(callback) = hooks.protected_break {
         pending.protected_breaks.insert(owner, callback);
     }
@@ -5322,6 +5329,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     load_mods();
     let Pending {
         mut blocks,
+        player_break_outputs,
         protected_breaks,
         mut items,
         ticks,
@@ -5425,6 +5433,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let mut runtime = Runtime {
         blocks: HashMap::new(),
         collision_callbacks: HashMap::new(),
+        player_break_outputs,
         protected_breaks,
         overlays: HashMap::new(),
         ticks,
@@ -6736,6 +6745,60 @@ pub unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn
     }
     *slot = Some(callback);
     code::OK
+}
+
+pub unsafe extern "C" fn on_player_break_output(
+    reg: Reg,
+    callback: abi::PlayerBreakOutputFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration staging is borrowed for this call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .player_break_output;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn has_player_break_output(state: BlockStateId) -> bool {
+    owner(state).is_some_and(|owner| {
+        RUNTIME
+            .get()
+            .is_some_and(|runtime| runtime.player_break_outputs.contains_key(&owner))
+    })
+}
+
+pub fn player_break_output(
+    args: pumpkin_core::world::PlayerBreakRequest<'_>,
+) -> pumpkin_core::world::PlayerBreakOutcome {
+    use pumpkin_core::world::PlayerBreakOutcome;
+    let Some(callback) =
+        owner(args.state).and_then(|owner| RUNTIME.get()?.player_break_outputs.get(&owner))
+    else {
+        return PlayerBreakOutcome::Pass;
+    };
+    let player: &dyn EntityBase = args.player;
+    // SAFETY: world and player handles are borrowed through the synchronous callback.
+    match unsafe {
+        callback(
+            ptr::from_ref(args.world).cast(),
+            ptr::from_ref(&player).cast(),
+            abi_pos(args.position),
+            args.state.as_u32(),
+            args.allowed,
+            args.drop,
+            args.player.get_entity().is_sneaking(),
+        )
+    } {
+        abi::PLAYER_BREAK_COMMITTED if args.allowed => PlayerBreakOutcome::Broken,
+        abi::PLAYER_BREAK_PASS => PlayerBreakOutcome::Pass,
+        _ => PlayerBreakOutcome::Denied,
+    }
 }
 
 pub fn protected_cell(state: BlockStateId) -> bool {

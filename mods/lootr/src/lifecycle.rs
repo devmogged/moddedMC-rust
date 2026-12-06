@@ -69,6 +69,8 @@ pub(crate) struct Config {
     pub team_loot: bool,
     pub blast_resistance: ResistanceMode,
     pub break_mode: BreakMode,
+    pub should_drop_player_loot: bool,
+    pub break_to_drop_loot: bool,
     pub report_unresolved_tables: bool,
     pub perform_piecewise_check: bool,
     pub disable_message_styles: bool,
@@ -93,6 +95,8 @@ impl Default for Config {
             team_loot: false,
             blast_resistance: ResistanceMode::None,
             break_mode: BreakMode::Default,
+            should_drop_player_loot: false,
+            break_to_drop_loot: false,
             report_unresolved_tables: true,
             perform_piecewise_check: true,
             disable_message_styles: false,
@@ -240,6 +244,14 @@ impl Config {
                     "immune" => ResistanceMode::Immune,
                     _ => return None,
                 };
+                continue;
+            }
+            if key == "should_drop_player_loot" {
+                config.should_drop_player_loot = parse_bool(value)?;
+                continue;
+            }
+            if key == "break_to_drop_loot" {
+                config.break_to_drop_loot = parse_bool(value)?;
                 continue;
             }
             if key == "break_mode" {
