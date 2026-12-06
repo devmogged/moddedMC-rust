@@ -9,7 +9,6 @@ use crate::{
     controller,
     double_chests::Container,
     inventory::{Compound, Inventory},
-    packing,
     storage_tool::Mode,
     tanks,
 };
@@ -101,9 +100,11 @@ pub(crate) fn apply(
         return None;
     }
     if controller::is_controller(snapshot.state) {
+        let mut distinct = std::collections::HashSet::new();
         let candidates = controller::network(world, position, &snapshot.nbt)
             .into_iter()
             .filter_map(|pos| LockTarget::read(world, pos, world.entity_snapshot(pos)?))
+            .filter(|target| distinct.insert(target.position()))
             .filter_map(|storage| Some((storage.value(mode, true)?, storage)))
             .collect::<Vec<_>>();
         let target = candidates.iter().any(|(current, _)| !current);
@@ -126,12 +127,16 @@ enum LockTarget {
 }
 
 impl LockTarget {
+    fn position(&self) -> Pos {
+        match self {
+            Self::Items(container, _) => container.position,
+            Self::Tank(position, _, _) => *position,
+        }
+    }
+
     fn read(world: World<'_>, position: Pos, snapshot: EntitySnapshot) -> Option<Self> {
         if tanks::is_state(snapshot.state) {
-            if packing::is_packed_bytes(&snapshot.nbt) {
-                return None;
-            }
-            let data = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+            let (position, snapshot, data) = tanks::canonical(world, position)?;
             return Some(Self::Tank(position, snapshot, data));
         }
         let container = Container::from_snapshot(world, position, snapshot)?;
