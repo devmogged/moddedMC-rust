@@ -15,7 +15,8 @@ recipes, loot tables and tags from the exact NeoForge 26.3 10.18 jar:
 python mods/epic-knights/prepare-resources.py "X:\T3 Projects\mcmod-rust\cache\epic-knights-10.18\epic-knights-26.3-neoforge-10.18.jar"
 ```
 
-The script validates SHA-1, selects only supported JSON formats, rejects
+The script validates SHA-1 and prepares the local models, armor textures,
+banner sprites and effect icon for the client pack. It selects supported JSON formats, rejects
 unregistered item references, and adds vanilla equivalents for common material
 tags. Output is ignored by Git. Pack only for authorized local use. The
 coordinator owns packaging and live scenario execution.
@@ -74,7 +75,7 @@ recipes or additional equipment.
   All four rusted chainmail pieces use the chain equip sound rather than the
   iron carrier sound (ArmorTypes.java:88; ModItems.java:97-100).
   Their stock-client display names match the release, including Shabby Boots
-  (en_us.json:380-383). Stock carrier armor visuals are retained.
+  (en_us.json:380-383). Vanilla equipment layers use the release's armor textures.
   Gambeson pieces and the flower crown retain their leather models and equip
   sound without inheriting vanilla leather armor's powder-snow protection
   (MedievalArmorItem.java:24-28; ModItems.java:77-80,261).
@@ -85,7 +86,7 @@ recipes or additional equipment.
   tag, so gambeson has no default repair ingredient unless a datapack
   populates the singular tag. The local importer declares that tag empty.
   Horse armor uses the corresponding vanilla iron and diamond carriers,
-  matching the materials used by the release.
+  matching the release materials, with the separate chainmail and barding layers.
   Hilts and poles retain their stick models but use a neutral paper carrier
   so they do not inherit vanilla stick cooking fuel; both are plain
   ingredients in the release (ModItems.java:233-234).
@@ -157,7 +158,7 @@ recipes or additional equipment.
   Active medieval shields and blocking weapons take precedence over attacker
   special effects, as in CommonEvents.java:77-92. Vanilla shields do not.
   Laceration applies the server-side max-health modifier for its calculated
-  duration. The custom client icon requires client effect registry synchronization.
+  duration. The companion displays its release icon and localized name.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
   A charge applies its boosted hit as `magistuarmory:entity_additional` when
@@ -168,7 +169,9 @@ recipes or additional equipment.
   and other stack data.
   The server checks the mounted player's view ray each tick for an automatic
   lance collision, using native outline clipping and the normal attack path.
-  A qualifying direct strike also attempts dismount; automatic strikes do not.
+  A direct mounted attack against an eligible target opens a five-tick
+  dismount window. Both direct and automatic impacts use the remaining
+  fraction of that window as their release dismount chance.
   Cooldowns replace existing timers using each inventory stack's actual
   native cooldown group. The companion advertises per-lance entity click
   actions through the generic player-action catalog. A valid click opens a
@@ -178,19 +181,19 @@ recipes or additional equipment.
   deal zero damage. Successful lance impacts use the release's one-point
   ordinary wear or randomized armor/blocking-dependent wear based on material,
   charge bonus and the held stack's maximum durability, including positive
-  saved max-damage overrides (LanceItem.java:158-161). Native durability handling retains
-  enchantment and creative behavior; the release directly edits damage.
-  When impact wear actually breaks a lance, it drops two sticks plus the
-  release's material-specific recovery items. Native break handling prevents
-  duplicate recovery from the release's repeated pre-wear break callback;
-  ordinary wear and creative immunity are preserved. The release's automatic
+  saved max-damage overrides (LanceItem.java:158-161). The guarded edit applies
+  the exact wear regardless of Unbreaking and preserves creative immunity.
+  When impact wear breaks a lance, it drops two sticks plus the release's
+  material-specific recovery items once and plays the break sound. The release's automatic
   collision is player-client driven; its ordinary mob attacks have no
-  collision-speed producer. The port traces collision on the server. The
-  companion click supplies timing; lance model animation remains pending. The longbow uses the release's 36-tick
+  collision-speed producer. The port traces collision on the server and uses the
+  companion or native click for timing. The lowered and raised models follow
+  the saved state. The longbow uses the release's 36-tick
   quadratic draw curve and 4.3 projectile speed, while the heavy crossbow uses
   a 50-tick charge (modified by Quick Charge), 4.3 arrow speed and 2.15 firework
   speed. Both use native ammunition, durability and enchantment handling.
-  Client draw animation and live verification remain pending. The release has no separate blunt
+  The resource pack uses the release's draw stages and loaded arrow and
+  firework models. Draw stage timing uses the default profiles. The release has no separate blunt
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
@@ -243,6 +246,7 @@ recipes or additional equipment.
   All 18 release pattern items and their local recipes,
   pattern definitions and tags are prepared; the engine resolves custom tags
   in the same order as client loom buttons and preserves layer holder IDs.
+  The client pack includes the released sprites and localized pattern names.
   Pattern items use the vanilla flower-pattern carrier with their own tag.
   Targeted engine tests and live verification remain pending. Pattern items
   display their release English names, including the distinct lion designs,
@@ -332,6 +336,32 @@ recipes or additional equipment.
   changed enable flags without rebuilding a full package. Resources already
   omitted by a pack-time profile still require repackaging to restore them.
 
-Live verification is delegated to the coordinator via
-`tests/scenarios/w1-epic-knights.txt` and
-`tests/scenarios/w1-epic-knights-smithing.txt`.
+## Acceptance checklist
+
+1. Combat and equipment. Run `w1-epic-knights`, `epic-knights-shield-resolution`,
+   `epic-knights-living-heavy-shield` and `epic-knights-jousting-decoration`
+   from `tests/scenarios/`. With two players, swap the offhand while watching the
+   attack modifiers on the held two-handed weapon. Land a flameblade hit and
+   check the max-health reduction, localized effect and laceration icon.
+2. Mounted lance and ranged weapons. Run `epic-knights-lance-state` and the
+   [real-client lance scenario](../../tests/client/epic-knights-lance-presentation.txt). With two
+   mounted players, charge at an eligible target after a click and check the
+   dismount window, knockback and exact wear, including with Unbreaking. Check
+   the raised model after impact and recovery drops on break. Draw the longbow
+   and heavy crossbow and check the default pull stages and loaded projectile.
+3. Crafting and heraldry. Run `w1-epic-knights-smithing`. Use a custom pattern
+   in the loom, place the banner and apply it to compatible gear. Attach and
+   remove decorations on native and vanilla armor, then open the recovery bag
+   with a full inventory. Compare dyed armor and barding with the release.
+4. Trades, loot and spawns. With the full local pack loaded, collect matching
+   vanilla chest loot, check the new shepherd and wandering trader offers,
+   then sample custom mob equipment on Hard. Restart and check that saved
+   offers and gear survive.
+5. Placed pavises. Verify both pick-block halves return the exact heraldic stack.
+   Reload the chunk and compare the display, then break either half and count
+   one recovery stack. Check support removal and the rotation of each half.
+
+The client pack supplies released item models, textures, banner sprites and
+the laceration icon. Exact handheld shield geometry, attached-decorations and
+surcoat or caparison overlays still require renderer support. The local pack
+uses vanilla equipment geometry for the worn armor textures.

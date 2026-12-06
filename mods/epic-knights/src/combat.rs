@@ -237,6 +237,23 @@ fn set_raised(mut stack: StackNbt, raised: bool) -> Option<Vec<u8>> {
         return None;
     };
     data.insert(RAISED.into(), Value::Int(i32::from(raised)));
+    components.remove("!minecraft:custom_model_data");
+    let Value::Compound(model) = components
+        .entry("minecraft:custom_model_data".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    let Value::List(flags) = model
+        .entry("flags".into())
+        .or_insert_with(|| Value::List(vec![Value::Byte(0)]))
+    else {
+        return None;
+    };
+    if flags.is_empty() {
+        flags.push(Value::Byte(0));
+    }
+    flags[0] = Value::Byte(i8::from(raised));
     fastnbt::to_bytes(&stack).ok()
 }
 
@@ -729,6 +746,87 @@ fn drop_broken_lance(world: World<'_>, attacker: Entity<'_>, tier: Tier) {
             stacks.spawn(world, [x, y + 1.0, z], [0.0, 0.18, 0.0], &stack);
         }
     }
+    if let Ok(effects) = effects::require() {
+        effects.play_entity_sound(
+            world,
+            attacker.id(),
+            "minecraft:entity.item.break",
+            effects::SOUND_PLAYERS,
+            1.0,
+            1.0,
+        );
+    }
+}
+
+fn lance_wear_replacement(
+    before: &[u8],
+    item: &str,
+    wear: u32,
+    default_max: i32,
+) -> Option<Vec<u8>> {
+    use fastnbt::Value;
+    let mut stack = fastnbt::from_bytes::<StackNbt>(before).ok()?;
+    if !matches!(stack.get("id"), Some(Value::String(id)) if id == item) {
+        return None;
+    }
+    let max_damage = lance_max_damage(Some(&stack), default_max);
+    let Value::Compound(components) = stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(HashMap::new()))
+    else {
+        return None;
+    };
+    let damage = match components.get("minecraft:damage") {
+        Some(Value::Int(damage)) => *damage,
+        None => 0,
+        _ => return None,
+    };
+    let after = i64::from(damage) + i64::from(wear);
+    if after >= i64::from(max_damage) {
+        return Some(Vec::new());
+    }
+    components.remove("!minecraft:damage");
+    components.insert("minecraft:damage".into(), Value::Int(after as i32));
+    set_raised(stack, true)
+}
+
+fn wear_lance_on_impact(
+    world: World<'_>,
+    attacker: Entity<'_>,
+    slot: u32,
+    item: &str,
+    weapon: Weapon,
+    tier: Tier,
+    wear: u32,
+) {
+    // LanceItem.java writes damage directly, so Unbreaking does not reduce it.
+    let mode = mobs::require().ok().and_then(|api| api.game_mode(attacker));
+    if wear == 0 || !matches!(mode, Some(0 | 2)) {
+        raise_lance(world, attacker, slot, item);
+        return;
+    }
+    let Some(before) = attacker.player_inventory_stack(slot) else {
+        return;
+    };
+    let (Some(after), Some(transactions)) = (
+        lance_wear_replacement(&before, item, wear, weapon.durability(tier)),
+        TRANSACTIONS.get(),
+    ) else {
+        return;
+    };
+    if transactions.compare(
+        world,
+        attacker,
+        &[SlotEdit {
+            slot,
+            expected: &before,
+            replacement: &after,
+        }],
+        None,
+    ) && after.is_empty()
+    {
+        drop_broken_lance(world, attacker, tier);
+    }
 }
 
 // The native pre/post hooks are synchronous on the same thread. Replace the
@@ -787,6 +885,20 @@ fn before_hit(
                 || !charge_target_allowed(mount.id, target_mount.map_or(target.id(), |m| m.id))
             {
                 return 0.0;
+            }
+            if !AUTOMATIC_CHARGE.get()
+                && let (Some(tick), Some(dimension), Some(vehicle)) =
+                    (world.game_time(), world.dimension_id(), attacker.vehicle())
+            {
+                LANCE_CLICKS.lock().unwrap().insert(
+                    attacker.id(),
+                    LanceClick {
+                        tick,
+                        dimension,
+                        vehicle,
+                        tier: tier.id,
+                    },
+                );
             }
             bonus = charge_bonus(speed, mount.minimum, weight, weapon.damage(tier));
             if bonus > 0.0 {
@@ -982,22 +1094,16 @@ fn apply_lance_impact(
         } else {
             push(target);
         }
-        // Native held-item damage provides break handling and creative immunity.
-        // The lance's weapon component disables the normal post-hit wear.
-        if pending.lance_wear > 0
-            && let Some(slot) = attacker.player_selected_slot()
-            && attacker.player_inventory_item(slot).as_deref() == Some(item)
-            && attacker.player_damage_held_item(pending.lance_wear)
-        {
-            // The native call returns true for any durability change. Only
-            // recover materials if the original one-item stack was removed.
-            if attacker.player_inventory_item(slot).is_none() {
-                drop_broken_lance(world, attacker, tier);
-            }
-        }
-        // Raise the surviving lance before the player can switch slots.
         if let Some(slot) = attacker.player_selected_slot() {
-            raise_lance(world, attacker, slot, item);
+            wear_lance_on_impact(
+                world,
+                attacker,
+                slot,
+                item,
+                weapon,
+                tier,
+                pending.lance_wear,
+            );
         }
     }
     pending.charge_bonus
@@ -1007,6 +1113,29 @@ fn apply_lance_impact(
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charge_wear_raises_survivors_and_stops_at_max_damage() {
+        let item = "magistuarmory:iron_chivalrylance";
+        let before = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": item, "count": 1i32,
+            "components": {"minecraft:damage": 12i32, "minecraft:max_damage": 16i32}
+        }))
+        .unwrap();
+        let result = lance_wear_replacement(&before, item, 3, 100).unwrap();
+        let stack: StackNbt = fastnbt::from_bytes(&result).unwrap();
+        assert_eq!(lance_raised(&stack), Some(true));
+        let fastnbt::Value::Compound(components) = &stack["components"] else {
+            panic!("components missing")
+        };
+        assert_eq!(components["minecraft:damage"], fastnbt::Value::Int(15));
+        assert!(
+            lance_wear_replacement(&before, item, 4, 100)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
     #[test]
     fn release_parry_roll_uses_strict_weight_threshold() {
         // Java nextInt(18) draws 0 through 17, with a strict > comparison.

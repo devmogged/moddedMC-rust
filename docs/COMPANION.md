@@ -44,6 +44,12 @@ Mods can declare PNG paths and localization keys in
 `<kind>.<namespace>.<name>` form. Shipped resources take precedence over the
 matching local release JAR.
 
+Native equipment can use vanilla layered definitions. List same-namespace
+equipment paths in `assets/<namespace>/moddedmc/local_equipment.json`.
+The host publishes each `equipment/<path>.json` with its referenced
+`textures/entity/equipment/<layer>/<texture>.png` files. Equipped stacks
+select a definition through `minecraft:equippable.asset_id`.
+
 ## Native item gauges
 
 The host emits `assets/moddedmc/moddedmc/item_gauges.json` for items registered

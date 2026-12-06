@@ -1,0 +1,22 @@
+# Package the exact 10.18 local assets before launching the client harness.
+seed 12345
+area -4 145 -4 4 156 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -3 149 -3 3 149 3 minecraft:stone
+cmd fill -3 150 -3 3 155 3 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with magistuarmory:iron_chivalrylance
+client assert_item_context {"slot":"hand","item":"magistuarmory:iron_chivalrylance","context":"gui","expected":"magistuarmory:iron_chivalrylance","different":"minecraft:iron_sword"}
+client screenshot {"name":"lance-lowered"}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient SelectedItem.components."minecraft:custom_model_data".flags[0]
+expect following entity data: 1b$
+client screenshot {"name":"lance-raised"}
+client assert_no_render_errors
+stop
