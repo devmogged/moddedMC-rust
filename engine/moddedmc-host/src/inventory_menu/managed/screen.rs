@@ -666,9 +666,7 @@ impl ScreenHandler for ManagedScreen {
         if let Ok(index) = usize::try_from(slot)
             && self.actions.iter().any(|(slot, _)| *slot == index)
         {
-            if button == 0
-                && matches!(action, SlotActionType::Pickup | SlotActionType::QuickMove)
-            {
+            if button == 0 && matches!(action, SlotActionType::Pickup | SlotActionType::QuickMove) {
                 self.pending_action =
                     self.control_action(index, action == SlotActionType::QuickMove);
             }

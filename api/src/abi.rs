@@ -1778,6 +1778,7 @@ pub struct ActorLeashesV1 {
 
 pub const REMOTE_VIEW: &str = "moddedmc:remote_view";
 
+/// Companion camera attachment and input for a same-world player and subject.
 #[repr(C)]
 pub struct RemoteViewV1 {
     pub size: usize,
@@ -1787,6 +1788,7 @@ pub struct RemoteViewV1 {
     pub end: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
+/// The latest look angles and aimed entity from an active camera attachment.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct RemoteViewInput {
@@ -4236,6 +4238,7 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(WorldRef, *const [u8; 16], Vec3, f32, bool, *const [u8; 16]) -> bool,
     /// Stage independent sound overrides and a contextual hurt sound.
     pub mob_sound_profile: unsafe extern "C" fn(Reg, Str, *const MobSoundProfile) -> i32,
+    /// Refresh a native boss bar associated with a live entity.
     pub tracked_boss_bar:
         unsafe extern "C" fn(WorldRef, EntityRef, Str, Str, f32, u8, u8, u8) -> bool,
     /// Configure a staged mob's alternate ambient and step sounds.
@@ -5376,6 +5379,7 @@ pub const MERCHANT_OFFERS: &str = "moddedmc:merchant_offers";
 /// Receive exact base cost and result stack NBT for one offer. True admits a use.
 pub type MerchantOfferAccept = unsafe extern "C" fn(*mut c_void, Str, Str) -> bool;
 
+/// Inspect native merchant offers and conditionally commit an offer use.
 #[repr(C)]
 pub struct MerchantOffersV1 {
     pub size: usize,
@@ -5444,6 +5448,7 @@ pub const ITEM_CUSTODY_AUDIT: &str = "moddedmc:item_custody_audit";
 
 pub type ItemCustodyConflictFn = unsafe extern "C" fn(*mut c_void, Str) -> bool;
 
+/// Search loaded and persisted storage for stacks that would conflict with a custody claim.
 #[repr(C)]
 pub struct ItemCustodyAuditV1 {
     pub size: usize,
@@ -5611,6 +5616,7 @@ pub struct ContentEntityEdit {
 
 pub const ARCHIVED_CELL_TRANSITION: &str = "moddedmc:archived_cell_transition";
 
+/// Commit a plain block transition guarded by an exact content cell and archive.
 #[repr(C)]
 pub struct ArchivedCellTransitionV1 {
     pub size: usize,
@@ -5786,6 +5792,7 @@ pub struct MixedFluidTransferV1 {
     ) -> bool,
 }
 
+/// An exact loaded fluid provider preimage and a proposed insertion or extraction.
 #[repr(C)]
 pub struct FluidProviderEdit {
     pub position: Pos,
@@ -5799,6 +5806,7 @@ pub struct FluidProviderEdit {
     pub insert: bool,
 }
 
+/// The mixed fluid transfer prefix plus planning for a loaded provider.
 #[repr(C)]
 pub struct MixedFluidTransferV2 {
     pub base: MixedFluidTransferV1,
@@ -7556,6 +7564,7 @@ pub struct ActorRiderTransactionV1 {
     pub compare: unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, Str, Str, Str) -> bool,
 }
 
+/// Journal named data edits along with actor and rider payload changes.
 #[repr(C)]
 pub struct ActorRiderTransactionV1Data {
     pub base: ActorRiderTransactionV1,
@@ -9000,6 +9009,7 @@ fn native_actor_combat_preserves_original_table_prefix() {
 
 pub const INVENTORY_MENU_EXPERIENCE: &str = "moddedmc:inventory_menu_experience";
 
+/// Commit a managed menu update and publish native experience in one transaction.
 #[repr(C)]
 pub struct InventoryMenuExperienceV1 {
     pub size: usize,
@@ -10602,6 +10612,7 @@ const _: () = {
 /// Resolve a borrowed viewer to the identity used by a mod's presentation.
 pub type PresentationViewer = unsafe extern "C" fn(EntityRef, u8, *mut [u8; 16]) -> bool;
 
+/// Publish block entity presentations with variants chosen by viewer eligibility.
 #[repr(C)]
 pub struct BlockEntityPresentationV1Variants {
     pub base: BlockEntityPresentationV1,
@@ -10649,6 +10660,7 @@ const _: () = {
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
 pub type NativeScreenTextFn = unsafe extern "C" fn(WorldRef, Str, Str);
 
+/// Attach a text input to an existing managed native screen.
 #[repr(C)]
 pub struct NativeScreenTextV1 {
     pub size: usize,

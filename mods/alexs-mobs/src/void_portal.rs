@@ -284,12 +284,19 @@ fn transport(event: &Event<'_>, portal: &Portal, position: [f64; 3]) {
         event.actor.entity.id(),
         entities::ENTITY_SNEAKING | moddedmc_api::abi::ENTITY_PASSENGER,
     );
-    if nearby.is_empty() {
+    let worms_nearby = es.entities_matching(
+        event.world,
+        bounds[0].map(|value| value - 1.7),
+        bounds[1].map(|value| value + 1.7),
+        event.actor.entity.id(),
+        entities::ENTITY_SNEAKING | moddedmc_api::abi::ENTITY_PASSENGER,
+    );
+    if nearby.is_empty() && worms_nearby.is_empty() {
         return;
     }
     // Old saved endpoints have no sister ID. A missing or unloaded sister
     // never grants travel to coordinates that once held a portal.
-    let Some(Some((dimension, exit))) =
+    let Some(Some((dimension, exit, peer_center))) =
         es.with_entity_uuid(event.world, link.sister, |world, sister| {
             let peer = read_portal(actors, sister)?;
             if !peer.open() || peer.link?.sister != event.actor.uuid {
@@ -300,11 +307,20 @@ fn transport(event: &Event<'_>, portal: &Portal, position: [f64; 3]) {
                 .position
                 .map(|coordinate| coordinate.floor() + 0.5);
             let destination = std::array::from_fn(|i| at[i] + 2.0 * f64::from(link.direction[i]));
-            Some((world.dimension_id()?, destination))
+            Some((world.dimension_id()?, destination, at))
         })
     else {
         return;
     };
+    if event.world.dimension_id() == Some(dimension) {
+        for id in worms_nearby {
+            es.with_entity(event.world, id, |entity| {
+                if mobs.kind(entity) == Some(super::void_worm::KIND) {
+                    super::void_worm::enter_portal(event.world, entity, peer_center);
+                }
+            });
+        }
+    }
     for id in nearby {
         es.with_entity(event.world, id, |entity| {
             let carrier = entity.type_id();

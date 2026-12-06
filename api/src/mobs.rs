@@ -53,9 +53,10 @@ impl MerchantOffers {
             crate::guard("merchant offer use", false, || {
                 // SAFETY: the callback and both stack snapshots live through this visit.
                 let callback = unsafe { &mut *ctx.cast::<Option<F>>() };
-                callback
-                    .take()
-                    .is_some_and(|accept| unsafe { accept(cost.bytes(), result.bytes()) })
+                callback.take().is_some_and(|accept| {
+                    // SAFETY: the host lends both stack snapshots through the callback.
+                    unsafe { accept(cost.bytes(), result.bytes()) }
+                })
             })
         }
         let mut callback = Some(accept);

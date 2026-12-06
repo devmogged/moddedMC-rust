@@ -71,8 +71,8 @@ public final class PlayerActions {
     private static final String INVENTORY = "moddedmc:mounted_inventory";
     private static final String[] DIRECTIONS = {"forward", "back", "left", "right"};
     private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
-    private static final String ITEM_ATTACK = "moddedmc:attack_click/";
-    private static final Map<Identifier, Definition> itemAttack = new HashMap<>();
+    private static final String ATTACK_CLICK = "moddedmc:attack_click/";
+    private static final Map<Identifier, Definition> attackClicks = new HashMap<>();
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
     private static final String MERCHANT_KEY = "moddedmc:merchant/";
     private static final String CYCLE_TRADES = "easy_villagers:cycle_trades";
@@ -253,19 +253,19 @@ public final class PlayerActions {
 
     record AttackClick(Identifier model) {
         static AttackClick parse(String key, boolean targeted, int phases) {
-            if (!key.startsWith(ITEM_ATTACK) || !targeted || phases != PRESSED) return null;
-            var model = Identifier.tryParse(key.substring(ITEM_ATTACK.length()));
+            if (!key.startsWith(ATTACK_CLICK) || !targeted || phases != PRESSED) return null;
+            var model = Identifier.tryParse(key.substring(ATTACK_CLICK.length()));
             return model == null || model.getNamespace().equals("minecraft") ? null : new AttackClick(model);
         }
     }
 
-    public static boolean attackHeldItem(Minecraft client) {
+    private static boolean attackTargetWithHeldItem(Minecraft client) {
         var player = client.player;
-        if (!enabled || itemAttack.isEmpty() || player == null || !player.isAlive()
+        if (!enabled || attackClicks.isEmpty() || player == null || !player.isAlive()
                 || player.isSpectator() || player.isBlocking() || client.gui.screen() != null
                 || client.getConnection() == null || !(client.hitResult instanceof EntityHitResult)) return false;
         var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
-        var action = model == null ? null : itemAttack.get(model);
+        var action = model == null ? null : attackClicks.get(model);
         if (action == null) return false;
         send(client, action, PRESSED);
         player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
@@ -312,6 +312,7 @@ public final class PlayerActions {
     }
 
     public static boolean attackHeldItem(Minecraft client) {
+        if (attackTargetWithHeldItem(client)) return true;
         var player = client.player;
         if (!enabled || itemAttack.isEmpty() || client.getConnection() == null || player == null
                 || player.isSpectator() || !player.isAlive() || !player.isVehicle()) return false;
@@ -363,9 +364,14 @@ public final class PlayerActions {
         resetMounted();
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         for (var action : definitions) {
-            if (action.key.startsWith(ITEM_ATTACK)) {
+            if (action.key.startsWith(ATTACK_CLICK)) {
                 var binding = AttackClick.parse(action.key, action.targeted, action.phases);
-                if (binding != null) itemAttack.putIfAbsent(binding.model, action);
+                if (binding != null) attackClicks.putIfAbsent(binding.model, action);
+                continue;
+            }
+            if (action.key.startsWith(ITEM_ATTACK)) {
+                var binding = ItemAttack.parse(action);
+                if (binding != null) itemAttack.putIfAbsent(binding, action);
                 continue;
             }
             if (action.key.startsWith(ITEM_SCROLL)) {
@@ -423,6 +429,7 @@ public final class PlayerActions {
         inventoryButtons.clear();
         itemScroll.clear();
         itemAttack.clear();
+        attackClicks.clear();
         mountControls.clear();
         if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));

@@ -235,7 +235,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | [moddedmc:projectile_state](#controlled-projectile-persistence-moddedmcprojectile_state-v1) | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
 | `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact`, `firework_payload`, `clear_piercing` |
-| `moddedmc:remote_view` | v1 | `begin`, `input`, `end` |
+| [moddedmc:remote_view](#remote-entity-view-moddedmcremote_view-v1) | v1 | `begin`, `input`, `end` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
@@ -1235,7 +1235,7 @@ recipe's potion output. Drinking, splash, lingering and arrow paths all read the
 registered effect and use native duration rules. This representation needs no
 custom effect registry ID on the wire.
 
-## Remote entity view
+## Remote entity view (`moddedmc:remote_view` v1)
 
 The `moddedmc:remote_view` v1 service sends a companion camera attachment to a
 same-world player without changing their server position or game mode. Only the
