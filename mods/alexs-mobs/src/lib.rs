@@ -289,6 +289,10 @@ fn hurt(
         return;
     }
     match mobs::require().ok().and_then(|m| m.kind(mob)) {
+        Some(pack2::CROW) => {
+            crow::hurt(world, mob);
+            return;
+        }
         Some(seal::KIND) => {
             seal::hurt(world, mob);
             return;

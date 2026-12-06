@@ -10,11 +10,23 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, World},
     entities::{self, Entity, EntityChange, EntityView},
+    equipment::{self, Slot},
     interaction::{UseMob, UseResult},
     mob_ai, mobs, stacks, tags,
 };
 
 const FOLLOW: &str = "alexsmobs:crow_follow";
+
+fn sync_hand(mob: Entity<'_>, stack: &[u8]) {
+    if let Ok(equipment) = equipment::require() {
+        equipment.set_living_equipment(
+            mob,
+            Slot::MainHand,
+            (!stack.is_empty()).then_some(stack),
+            true,
+        );
+    }
+}
 
 fn orbit_position(owner: [f64; 3], tick: u8, radius: f64, clockwise: bool) -> [f64; 3] {
     let offset = if clockwise { -8. } else { 8. } * f64::from(tick);
@@ -75,16 +87,46 @@ fn follow_owner(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &Hel
         if saved.as_ref().is_none_or(Vec::is_empty) && distance < 4. {
             return false;
         }
-        let [phase, radius, clockwise] = saved
-            .and_then(|bytes| <[u8; 3]>::try_from(bytes).ok())
-            .unwrap_or_else(|| [0, random(200) as u8, random(2) as u8]);
+        let [mut phase, radius, clockwise, mut circling, limit] = saved
+            .and_then(|bytes| <[u8; 5]>::try_from(bytes).ok())
+            .unwrap_or_else(|| {
+                [
+                    0,
+                    random(200) as u8,
+                    random(2) as u8,
+                    0,
+                    20 + random(100) as u8,
+                ]
+            });
         let eye = owner.eye_height().unwrap_or(1.62) + 0.2;
         let mut target = view_owner.position;
         let speed = if distance >= 12. {
             if phase.is_multiple_of(10) {
                 try_follow_teleport(world, mob, view_owner.position, es);
+                circling = 0;
             }
             1.
+        } else if circling > limit
+            && m.passengers(owner)
+                .into_iter()
+                .filter(|&id| {
+                    es.with_entity(world, id, |other| m.kind(other) == Some(CROW))
+                        .unwrap_or(false)
+                })
+                .take(2)
+                .count()
+                < 2
+        {
+            if distance < 2.
+                && owner.flags() & entities::ENTITY_SNEAKING == 0
+                && owner.player_fall_flying() != Some(true)
+                && mob.start_riding(owner_id, true)
+            {
+                ai.stop(mob);
+                mob.set_data(FOLLOW, &[]);
+                return true;
+            }
+            0.7
         } else {
             let point =
                 orbit_position(target, phase, 1. + f64::from(radius) * 0.01, clockwise != 0);
@@ -93,7 +135,12 @@ fn follow_owner(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &Hel
                 y: point[1].floor() as i32,
                 z: point[2].floor() as i32,
             };
-            if world.block_solid(block) == Some(false) {
+            if super::pack5::block_at(world, block).is_some_and(|id| {
+                matches!(
+                    id.as_str(),
+                    "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+                )
+            }) {
                 target = point;
             }
             0.7
@@ -105,10 +152,59 @@ fn follow_owner(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &Hel
         ai.look_at(mob, owner_eye);
         m.set_no_gravity(mob, true);
         fly_toward(mob, mob.view().unwrap_or(view), target, speed);
-        mob.set_data(FOLLOW, &[phase.wrapping_add(1) % 90, radius, clockwise]);
+        phase = phase.wrapping_add(1) % 90;
+        mob.set_data(
+            FOLLOW,
+            &[phase, radius, clockwise, circling.saturating_add(1), limit],
+        );
         true
     })
     .unwrap_or(false)
+}
+
+fn ride_owner(world: World<'_>, mob: Entity<'_>, state: &Held) -> bool {
+    let (Some(vehicle), Ok(mobs), Ok(entities), Ok(ai)) = (
+        mob.vehicle(),
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+    ) else {
+        return false;
+    };
+    let valid = entities
+        .with_entity(world, vehicle, |owner| {
+            let Some(view) = owner.view() else {
+                return false;
+            };
+            if state.owner != mobs.uuid(owner)
+                || owner.flags() & entities::ENTITY_ALIVE == 0
+                || owner.flags() & entities::ENTITY_SNEAKING != 0
+                || owner.player_fall_flying() == Some(true)
+                || ai.target(mob).is_some()
+            {
+                return false;
+            }
+            let first = mobs.passengers(owner).first() == Some(&mob.id());
+            let angle = (f64::from(view.body_yaw) + if first { -90. } else { 90. }).to_radians();
+            let (sin, cos) = (std::f64::consts::PI + angle).sin_cos();
+            mob.set_position([
+                view.position[0] + 0.43 * sin,
+                view.position[1] + 1.45,
+                view.position[2] + 0.43 * cos,
+            ]);
+            mob.change(&EntityChange {
+                mask: entities::SET_MOTION | entities::SET_HEAD_YAW,
+                motion: [0.; 3],
+                head_yaw: view.head_yaw,
+                ..Default::default()
+            });
+            true
+        })
+        .unwrap_or(false);
+    if !valid {
+        mob.stop_riding();
+    }
+    valid
 }
 
 fn try_follow_teleport(
@@ -180,6 +276,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let mut s = Held::load(mob);
+    let previous_stack = s.stack.clone();
     if !s.stack.is_empty() {
         s.ticks = s.ticks.saturating_add(1);
         if eat_due(
@@ -220,7 +317,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     let owned = s.owner.is_some();
     let mut flying = false;
-    if s.rest == 2 {
+    if ride_owner(world, mob, &s) || s.rest == 2 {
         ai.stop(mob);
     } else if s.stack.is_empty()
         && items::pickup_stack(world, mob, &mut s, 16., 1., |b| may_pick_up(owned, b))
@@ -261,31 +358,56 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         };
         p.set(world, mob, pose, "");
     }
-    s.save(mob);
+    if s.save(mob) && (s.stack != previous_stack || mob.age() == Some(1)) {
+        sync_hand(mob, &s.stack);
+    }
+}
+
+pub(super) fn hurt(world: World<'_>, mob: Entity<'_>) {
+    if mob.vehicle().is_some() {
+        mob.stop_riding();
+    }
+    let mut state = Held::load(mob);
+    drop_held(world, mob, &mut state);
+}
+
+fn drop_held(world: World<'_>, mob: Entity<'_>, state: &mut Held) -> bool {
+    let (Ok(stacks), Some(view)) = (stacks::require(), mob.view()) else {
+        return false;
+    };
+    if state.stack.is_empty() {
+        return false;
+    }
+    let mut cleared = state.clone();
+    cleared.clear();
+    if !cleared.save(mob) {
+        return false;
+    }
+    if stacks
+        .spawn(world, view.position, [0.; 3], &state.stack)
+        .is_none()
+    {
+        state.save(mob);
+        return false;
+    }
+    *state = cleared;
+    sync_hand(mob, &[]);
+    true
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     (Held::load(mob).rest == 2).then_some([0.; 3])
 }
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
-    let (Some(mob), Some(player), Ok(mobs), Ok(stacks)) =
-        (click.mob, click.player, mobs::require(), stacks::require())
-    else {
+    let (Some(mob), Some(player), Ok(mobs)) = (click.mob, click.player, mobs::require()) else {
         return UseResult::Pass;
     };
     let mut s = Held::load(mob);
     if !s.stack.is_empty() {
-        let Some(v) = mob.view() else {
-            return UseResult::Fail;
+        return if drop_held(click.world, mob, &mut s) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
         };
-        if stacks
-            .spawn(click.world, v.position, [0.; 3], &s.stack)
-            .is_none()
-        {
-            return UseResult::Fail;
-        }
-        s.clear();
-        s.save(mob);
-        return UseResult::Success;
     }
     if s.owner.is_none() || s.owner != mobs.uuid(player) {
         return UseResult::Pass;
@@ -321,6 +443,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         if !s.save(mob) {
             return UseResult::Fail;
         }
+        sync_hand(mob, &s.stack);
         click.stack.shrink(1);
     } else if !s.save(mob) {
         return UseResult::Fail;
