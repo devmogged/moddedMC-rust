@@ -823,8 +823,8 @@ fn dispatch_pointer(player: &Player, bytes: &[u8]) {
                 x,
                 y,
                 wheel,
-            )
-        };
+            );
+        }
     }
 }
 
