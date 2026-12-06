@@ -461,8 +461,11 @@ fn tick_bison_fur(world: World<'_>, player: Entity<'_>, snow: u32) {
     if states[0] == snow {
         player.set_ticks_frozen(0);
         let surface = f64::from(below.y) + 1.;
-        if y < surface {
-            player.set_position([x, surface, z]);
+        if y < surface
+            && let (Some(player), Some(dimension)) = (player.as_player(), world.dimension_id())
+        {
+            // The companion client must receive the lift so its next position agrees.
+            player.teleport(dimension, x, surface, z, None);
         }
     }
     if states[1] == snow {
