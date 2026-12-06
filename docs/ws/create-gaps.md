@@ -296,6 +296,13 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   addresses and ignores blank addresses. The fresh/restart scenario
   `create-logistics-port-clipboard.txt` passed on SHA-256
   `EC73C3F9B5FB9EF89FF27960856B236AEA564ECCDA855006B93EA000D5498113`.
+  Sneak-opening a package now attempts one spawn for each contained spawn-egg
+  stack at the release's horizontal-look position, returning one fewer egg on
+  success and the full stack when the spawn is rejected. The fresh/restart
+  `create-logistics-package-eggs.txt` scenario covers sneak-use and
+  sneak-use-on-block, pig spawning, Peaceful-mode rejection, exact remaining
+  inventory and restart. The real-client fixture also checks package-pop
+  playback and item particles for both paths; its run is pending.
   The guarded standalone address editor now accepts wildcard punctuation and
   slash, with a 25-UTF-16-unit limit. The real-client Package Filter fixture
   entered `Depot/[1-4]*`, verified exact saved bytes before and after restart,

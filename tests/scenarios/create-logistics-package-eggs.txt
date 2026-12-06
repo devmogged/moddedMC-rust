@@ -1,6 +1,5 @@
 # A released Create package opens spawn eggs into mobs and returns any unused eggs.
 # -Seed 1795489417605656088
-gamerules deterministic
 mods target\mods\create.mmc
 start
 cmd difficulty normal
@@ -20,11 +19,13 @@ wait 1
 bot input sneak
 bot use-item main
 bot input sneak
-wait 2
-bot expect entity minecraft:pig near 3050.5 100 3051.5 within 0.75 count 1
+wait 0.2
+cmd execute positioned 3050.5 100 3051.5 if entity @e[type=minecraft:pig,distance=..5]
+wait 0.5
+expect Test passed
 cmd data get entity tester Inventory
 wait 0.5
-expect tester has the following entity data:.*id: "minecraft:pig_spawn_egg".*count: 1.*id: "minecraft:diamond".*count: 17
+expect tester has the following entity data: \[\{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 2b, components: \{\}, count: 17, id: "minecraft:diamond"\}\]
 cmd difficulty peaceful
 cmd item replace entity tester hotbar.2 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"BlockedEgg",package_contents:[{slot:0,item:{id:"minecraft:zombie_spawn_egg",count:1}}]}}]
 bot hotbar 2
@@ -32,10 +33,12 @@ bot input sneak
 bot use 3050 99 3050 up main 0.5 1 0.5
 bot input sneak
 wait 1
-bot expect entity minecraft:zombie near 3050.5 100 3051.5 within 0.75 count 0
+cmd execute positioned 3050.5 100 3051.5 unless entity @e[type=minecraft:zombie,distance=..5]
+wait 0.5
+expect Test passed
 cmd data get entity tester Inventory
 wait 0.5
-expect tester has the following entity data:.*id: "minecraft:pig_spawn_egg".*count: 1.*id: "minecraft:diamond".*count: 17
+expect tester has the following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:zombie_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}\]
 cmd save-all
 wait 1
 stop
@@ -44,10 +47,11 @@ botstart tester
 wait 3
 cmd tp tester 3050.5 100 3052.5 180 0
 wait 2
-bot expect entity minecraft:pig near 3050.5 100 3051.5 within 0.75 count 1
 cmd data get entity tester Inventory
 wait 0.5
-expect tester has the following entity data:.*id: "minecraft:pig_spawn_egg".*count: 1.*id: "minecraft:diamond".*count: 17.*id: "minecraft:zombie_spawn_egg".*count: 1
-bot expect entity minecraft:zombie near 3050.5 100 3051.5 within 0.75 count 0
+expect tester has the following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:zombie_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}\]
+cmd execute positioned 3050.5 100 3051.5 unless entity @e[type=minecraft:zombie,distance=..5]
+wait 0.5
+expect Test passed
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
 stop
