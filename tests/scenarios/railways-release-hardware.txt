@@ -1,0 +1,102 @@
+# Steam 'n' Rails hardware, paint pitcher crafting, and saved state selectors.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content block railways:buffer_mono \(96 states\) && registered content block railways:copycat_headstock \(112 states\) && registered content block railways:doubleaxle_bogey \(4 states\) && registered content block railways:casing_collision \(2 states\) && registered content block railways:conductor_vent \(4 states\) && registered content block railways:vermilion_hazard_stripes_chevron_on_white \(4 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2250.5 100 2253.5 180 25
+await 10 \[bot\] teleported to .*2250\.5.*2253\.5
+await-cmd 25 ^Test passed && execute if loaded 2246 99 2248 if loaded 2254 102 2255
+cmd fill 2246 100 2248 2254 105 2255 minecraft:air
+cmd fill 2246 99 2248 2254 99 2255 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 2251 100 2253 minecraft:crafting_table
+await 8 Changed the block at 2251, 100, 2253
+cmd item replace entity tester hotbar.0 with minecraft:glass 5
+await 8 Replaced a slot on tester with \[Glass\]
+bot hotbar 0
+bot use 2251 100 2253 west
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 8 right
+wait 0.5
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+reject \[bot\] error
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:5}]
+
+cmd recipe give tester railways:crafting/conductor_whistle
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:crafting/copycat_headstock_link_and_pin
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:conductor_vent_from_industrial_iron_block_stonecutting
+await 8 Unlocked 1 recipe
+cmd item replace entity tester hotbar.1 with railways:chartreuse_paint_pitcher
+cmd item replace entity tester hotbar.2 with railways:sandy_paint_pitcher
+cmd item replace entity tester hotbar.0 with railways:conductor_whistle
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"railways:conductor_whistle"}]
+
+cmd item replace entity tester hotbar.0 with railways:wooden_headstock_screwlink_coupler
+bot place 2251 99 2251 up
+await-cmd 8 ^Test passed && execute if block 2251 100 2251 railways:headstock[facing=south,style=screwlink,upside_down=false,waterlogged=false]
+cmd item replace entity tester hotbar.0 with railways:copycat_headstock_link_and_pin
+bot place 2250 99 2251 up
+await-cmd 8 ^Test passed && execute if block 2250 100 2251 railways:copycat_headstock[facing=south,style=link]
+cmd item replace entity tester hotbar.0 with railways:big_buffer
+bot place 2252 99 2251 up
+await-cmd 8 ^Test passed && execute if block 2252 100 2251 railways:big_buffer[facing=south]
+cmd setblock 2249 100 2251 railways:track_oak_wide[shape=zo]
+cmd item replace entity tester hotbar.0 with railways:buffer
+bot place 2249 100 2251 up
+await-cmd 8 ^Test passed && execute if block 2249 101 2251 railways:buffer_wide[diagonal=false,facing=south]
+cmd setblock 2248 100 2251 railways:track_oak_narrow[shape=zo]
+cmd item replace entity tester hotbar.0 with railways:buffer
+bot place 2248 100 2251 up
+await-cmd 8 ^Test passed && execute if block 2248 101 2251 railways:buffer_narrow[style=standard]
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot on tester with
+bot use 2248 101 2251 south
+await-cmd 8 ^Test passed && execute if block 2248 101 2251 railways:buffer_narrow[facing=south,style=mono]
+bot use 2249 101 2251 east
+await-cmd 8 ^Test passed && execute if block 2249 101 2251 railways:buffer_wide[facing=north]
+cmd setblock 2248 100 2252 railways:track_monorail[shape=zo]
+cmd item replace entity tester hotbar.0 with railways:buffer
+bot place 2248 100 2252 up
+await-cmd 8 ^Test passed && execute if block 2248 101 2252 railways:buffer_mono[style=standard,upside_down=false]
+
+
+
+cmd item replace entity tester hotbar.0 with railways:conductor_vent
+bot place 2250 99 2252 up
+await-cmd 8 ^Test passed && execute if block 2250 100 2252 railways:conductor_vent
+cmd setblock 2251 100 2252 railways:doubleaxle_bogey[axis=x,waterlogged=false]
+cmd setblock 2252 100 2252 railways:casing_collision[waterlogged=false]
+cmd item replace entity tester hotbar.0 with railways:vermilion_hazard_stripes_chevron_on_white
+bot place 2249 99 2252 up
+await-cmd 8 ^Test passed && execute if block 2249 100 2252 railways:vermilion_hazard_stripes_chevron_on_white[facing=south]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 20 ^Test passed && execute if block 2251 100 2251 railways:headstock[style=screwlink] if block 2250 100 2251 railways:copycat_headstock[style=link] if block 2252 100 2251 railways:big_buffer if block 2249 101 2251 railways:buffer_wide[facing=north] if block 2248 101 2251 railways:buffer_narrow[style=mono] if block 2248 101 2252 railways:buffer_mono[style=standard] if block 2250 100 2252 railways:conductor_vent if block 2251 100 2252 railways:doubleaxle_bogey[axis=x] if block 2252 100 2252 railways:casing_collision if block 2249 100 2252 railways:vermilion_hazard_stripes_chevron_on_white if data entity tester Inventory[{Slot:1b,id:"railways:chartreuse_paint_pitcher"}] if data entity tester Inventory[{Slot:2b,id:"railways:sandy_paint_pitcher"}]
+
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+bot dig start 2251 100 2252 south
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2251 100 2252 minecraft:air
+cmd tp tester 2251.5 100 2252.5 180 0
+await-cmd 10 Found 1 matching item && clear tester create:railway_casing 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
