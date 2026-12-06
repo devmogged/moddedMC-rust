@@ -7737,6 +7737,8 @@ pub struct ContainerLootV1 {
     pub register_tables: unsafe extern "C" fn(Reg, LootAppendTablesFn) -> i32,
     /// Add a weighted entry to an existing pool, using its zero-based index.
     pub register_weighted_entry: unsafe extern "C" fn(Reg, LootWeightedEntry) -> i32,
+    /// Query the active loot catalog without rolling. -1 is invalid/unavailable, 0 absent, 1 present.
+    pub table_exists: unsafe extern "C" fn(WorldRef, Str) -> i32,
 }
 
 pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);
