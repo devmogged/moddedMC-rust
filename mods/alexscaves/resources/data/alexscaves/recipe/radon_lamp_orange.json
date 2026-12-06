@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["DRD", "RGR", "DRD"],
+  "key": {"R": "alexscaves:radon_bottle", "G": "minecraft:glowstone", "D": "#forge:dyes/orange"},
+  "result": {"id": "alexscaves:radon_lamp_orange", "count": 4}
+}

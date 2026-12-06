@@ -1,0 +1,77 @@
+# Craft the 2.0.2 lamp recipe, recover the bottles, and use the shared lamp tag to redye it.
+mods target/mods/alexscaves.mmc
+start
+await 10 registered content block alexscaves:radon_lamp_blue
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1031
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 108 1031 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+botstart mason
+await 30 \[bot\] joined as mason
+bot physics manual
+cmd tp mason 1024.5 105 1024.5
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival mason
+cmd item replace entity mason hotbar.0 with minecraft:blue_dye 8
+cmd item replace entity mason hotbar.1 with alexscaves:radon_bottle 8
+cmd item replace entity mason hotbar.2 with minecraft:glowstone 2
+wait 1
+bot use 1024 105 1023 south
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 7 right
+bot inventory-click 9 right
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 7 right
+bot inventory-click 9 right
+bot inventory-click 38 left
+bot inventory-click 2 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 8 right
+bot inventory-click 2 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 8 right
+bot inventory-click 39 left
+bot inventory-click 5 left
+bot inventory-click 0 left
+bot inventory-click 40 left
+bot inventory-click 0 left
+bot inventory-click 40 left
+bot inventory-close
+await-cmd 10 Found 8 matching item && clear mason alexscaves:radon_lamp_blue 0
+await-cmd 10 Found 8 matching item && clear mason minecraft:glass_bottle 0
+
+cmd item replace entity mason hotbar.0 with minecraft:red_dye
+bot use 1024 105 1023 south
+wait 1
+bot inventory-click 40 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+bot inventory-click 37 left
+bot inventory-click 5 left
+bot inventory-click 0 left
+bot inventory-click 40 left
+bot inventory-close
+await-cmd 10 Found 8 matching item && clear mason alexscaves:radon_lamp_red 0
+bot hotbar 3
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:radon_lamp_red
+bot quit
+stop
+start
+await-cmd 20 Test passed && execute if block 1024 105 1026 alexscaves:radon_lamp_red
+reject (?i)panicked|\[bot\] error:
+stop

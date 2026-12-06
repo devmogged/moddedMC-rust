@@ -20,6 +20,8 @@ cmd setblock 4 150 0 alexscaves:gingerbread_block
 cmd setblock 4 150 -1 alexscaves:gingerbread_slab[type=bottom]
 cmd setblock -4 150 1 alexscaves:limestone_wall[up=true,east=low]
 cmd setblock -3 150 1 alexscaves:limestone_wall[up=true,west=low]
+cmd setblock -2 151 0 alexscaves:radon_lamp_blue
+cmd setblock 4 151 0 alexscaves:rock_candy_red
 cmd setblock -6 150 1 alexscaves:cinder_block_wall[up=true,north=low,east=tall]
 tick 5
 client join
@@ -32,6 +34,8 @@ client assert_model {"pos":[-2,150,0],"expected":"alexscaves:block/radrock"}
 client assert_model {"pos":[0,150,0],"expected":"alexscaves:block/abyssmarine"}
 client assert_model {"pos":[2,150,0],"expected":"alexscaves:block/guanostone"}
 client assert_model {"pos":[4,150,0],"expected":"alexscaves:block/gingerbread_block"}
+client assert_model {"pos":[-2,151,0],"expected":"alexscaves:block/radon_lamp_blue"}
+client assert_model {"pos":[4,151,0],"expected":"alexscaves:block/rock_candy_red"}
 client assert_model {"pos":[-6,150,1],"expected":"alexscaves:moddedmc/wall/cinder_block_wall"}
 client screenshot {"name":"cave-construction-palettes","hide_hud":true}
 client camera {"pos":[-5.5,150,-2.5],"yaw":0,"pitch":18}

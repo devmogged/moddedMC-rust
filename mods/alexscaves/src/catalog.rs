@@ -80,8 +80,23 @@ const GINGERBREAD: Material = material(
     (1.0, 1.5),
     false,
 );
+const COOKIE: Material = material(
+    "minecraft:stone",
+    "minecraft:stone",
+    "wood",
+    (1.5, 1.5),
+    false,
+);
+const CHOCOLATE: Material = material(
+    "minecraft:stone",
+    "minecraft:stone",
+    "color_brown",
+    (1.0, 2.0),
+    false,
+);
 
 const GINGERBREAD_FOOD: Food = Food(4, 0.1);
+const COOKIE_FOOD: Food = Food(2, 0.1);
 
 struct Food(i32, f32);
 
@@ -188,9 +203,41 @@ const FAMILIES: &[Family] = &[
         COPROLITH,
     ),
     Family::edible(
+        "wafer_cookie_block",
+        "wafer_cookie",
+        "Wafer Cookie",
+        COOKIE,
+        &COOKIE_FOOD,
+        &Food(1, 0.05),
+    ),
+    Family::edible(
         "gingerbread_block",
         "gingerbread",
         "Gingerbread",
+        GINGERBREAD,
+        &GINGERBREAD_FOOD,
+        &Food(2, 0.1),
+    ),
+    Family::edible(
+        "frosted_gingerbread_block",
+        "frosted_gingerbread",
+        "Frosted Gingerbread",
+        GINGERBREAD,
+        &GINGERBREAD_FOOD,
+        &Food(2, 0.1),
+    ),
+    Family::edible(
+        "gingerbread_bricks",
+        "gingerbread_brick",
+        "Gingerbread Brick",
+        GINGERBREAD,
+        &GINGERBREAD_FOOD,
+        &Food(2, 0.1),
+    ),
+    Family::edible(
+        "frosted_gingerbread_bricks",
+        "frosted_gingerbread_brick",
+        "Frosted Gingerbread Brick",
         GINGERBREAD,
         &GINGERBREAD_FOOD,
         &Food(2, 0.1),
@@ -236,6 +283,25 @@ const CUBES: &[(&str, &str, Material)] = &[
     ("guanostone_tiles", "Guanostone Tiles", GUANOSTONE),
 ];
 
+const DYES: &[(&str, &str)] = &[
+    ("white", "White"),
+    ("orange", "Orange"),
+    ("magenta", "Magenta"),
+    ("light_blue", "Light Blue"),
+    ("yellow", "Yellow"),
+    ("lime", "Lime"),
+    ("pink", "Pink"),
+    ("gray", "Gray"),
+    ("light_gray", "Light Gray"),
+    ("cyan", "Cyan"),
+    ("purple", "Purple"),
+    ("blue", "Blue"),
+    ("brown", "Brown"),
+    ("green", "Green"),
+    ("red", "Red"),
+    ("black", "Black"),
+];
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -266,7 +332,11 @@ pub(crate) fn register(
         let name = match family.base {
             "radrock_bricks" => "Radrock Bricks",
             "guanostone_bricks" => "Guanostone Bricks",
+            "wafer_cookie_block" => "Wafer Cookie Block",
             "gingerbread_block" => "Gingerbread Block",
+            "frosted_gingerbread_block" => "Frosted Gingerbread Block",
+            "gingerbread_bricks" => "Gingerbread Bricks",
+            "frosted_gingerbread_bricks" => "Frosted Gingerbread Bricks",
             _ => family.name,
         };
         register(
@@ -498,6 +568,118 @@ pub(crate) fn register(
         }
     }
 
+    let lamp = material(
+        "minecraft:cake",
+        "minecraft:glass",
+        "terracotta_white",
+        (2.0, 11.0),
+        true,
+    );
+    for (color, name) in DYES {
+        let path = format!("radon_lamp_{color}");
+        register(
+            registry,
+            &path,
+            &format!("{name} Radon Lamp"),
+            &[whole_block(&path, "minecraft:stone")],
+            lamp,
+        )?;
+        light.set_emission(registry, &format!("alexscaves:{path}"), 15)?;
+    }
+    let rock_candy = material(
+        "minecraft:oak_planks",
+        "minecraft:stone",
+        "terracotta_white",
+        (1.0, 1.5),
+        false,
+    );
+    let rock_candy_defaults = COOKIE_FOOD.defaults()?;
+    for (color, name) in DYES {
+        let path = format!("rock_candy_{color}");
+        register(
+            registry,
+            &path,
+            &format!("{name} Rock Candy"),
+            &[whole_block(&path, "minecraft:stone")],
+            rock_candy,
+        )?;
+        defaults.set(
+            registry,
+            &format!("alexscaves:{path}"),
+            &rock_candy_defaults,
+        )?;
+    }
+
+    for (path, name, material, food) in [
+        (
+            "block_of_polished_chocolate",
+            "Block of Polished Chocolate",
+            CHOCOLATE,
+            &COOKIE_FOOD,
+        ),
+        (
+            "block_of_chiseled_chocolate",
+            "Block of Chiseled Chocolate",
+            CHOCOLATE,
+            &COOKIE_FOOD,
+        ),
+        (
+            "block_of_chocolate_frosting",
+            "Block of Chocolate Frosting",
+            Material {
+                blast_resistance: 1.0,
+                ..CHOCOLATE
+            },
+            &Food(1, 0.1),
+        ),
+        (
+            "block_of_frosting",
+            "Block of Frosting",
+            material(
+                "minecraft:stone",
+                "minecraft:slime_block",
+                "color_pink",
+                (1.0, 1.0),
+                false,
+            ),
+            &Food(1, 0.1),
+        ),
+        (
+            "block_of_vanilla_frosting",
+            "Block of Vanilla Frosting",
+            material(
+                "minecraft:stone",
+                "minecraft:slime_block",
+                "terracotta_white",
+                (1.0, 1.0),
+                false,
+            ),
+            &Food(1, 0.1),
+        ),
+        (
+            "dough_block",
+            "Dough Block",
+            material(
+                "minecraft:oak_planks",
+                "minecraft:white_wool",
+                "wood",
+                (1.0, 1.5),
+                false,
+            ),
+            &COOKIE_FOOD,
+        ),
+        ("cookie_block", "Cookie Block", COOKIE, &COOKIE_FOOD),
+    ] {
+        register(
+            registry,
+            path,
+            name,
+            &[whole_block(path, "minecraft:stone")],
+            material,
+        )?;
+        defaults.set(registry, &format!("alexscaves:{path}"), &food.defaults()?)?;
+    }
+
     for (path, name) in [("pearl", "Pearl"), ("toxic_paste", "Toxic Paste")] {
         items.add_item(
             registry,
@@ -512,6 +694,22 @@ pub(crate) fn register(
 
     let item_defaults =
         items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    item_defaults.add_item(
+        registry,
+        &Item {
+            id: "alexscaves:radon_bottle",
+            display_name: "Radon Bottle",
+            carrier: "minecraft:paper",
+            model: "alexscaves:item/radon_bottle",
+        },
+        &fastnbt::to_bytes(&fastnbt::nbt!({"id":"minecraft:paper","count":1i32,"components":{"minecraft:max_stack_size":16i32}}))
+            .map_err(|_| RegistrationError::InvalidDefinition)?,
+    )?;
+    items.crafting_remainder(
+        registry,
+        "alexscaves:radon_bottle",
+        "minecraft:glass_bottle",
+    )?;
     let id = "alexscaves:gingerbread_crumbs";
     item_defaults.add_item(
         registry,

@@ -48,6 +48,7 @@ impl Mod for AlexsCaves {
         magnet::require(content)?;
         discovery::require(content)?;
         items::require_defaults()?;
+        items::require()?.require_crafting_remainder()?;
         items::require_block_defaults()?;
         content.require_extension(WorldExtension::FaceSturdy)?;
         content.require_extension(WorldExtension::DescribeState)?;
