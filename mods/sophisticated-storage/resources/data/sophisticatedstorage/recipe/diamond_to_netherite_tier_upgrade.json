@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:lever",
+    "#c:ingots/netherite"
+  ],
+  "result": {
+    "id": "sophisticatedstorage:diamond_to_netherite_tier_upgrade"
+  }
+}
