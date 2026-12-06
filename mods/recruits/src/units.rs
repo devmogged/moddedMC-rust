@@ -1876,7 +1876,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Fail;
     };
     let held = held_id(&ctx.stack);
-    if let Some(result) = crate::special::answer(ctx, mob, player, &state, uuid) {
+    if let Some(result) = crate::special::answer(ctx, &expected, player, &state, uuid) {
         return result;
     }
     if state.owner.is_none() {

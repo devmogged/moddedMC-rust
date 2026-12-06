@@ -187,8 +187,8 @@ fn notify_player(world: World<'_>, player: [u8; 16], message: &str) {
 }
 
 pub(crate) fn answer(
-    ctx: &mut UseMob<'_>,
-    mob: Entity<'_>,
+    ctx: &UseMob<'_>,
+    expected: &[u8],
     player: Entity<'_>,
     state: &Recruit,
     uuid: [u8; 16],
@@ -208,30 +208,29 @@ pub(crate) fn answer(
         *phase = MessengerPhase::Returning;
         *seconds = 300;
     }
-    if !mobs.set_state(mob, &next.encode()) {
-        return Some(UseResult::Fail);
-    }
-    if accepted
-        && let Delivery::Treaty { hours, from, to } = delivery
-        && !crate::factions::accept_messenger_treaty(ctx.world, owner, uuid, (from, to), *hours)
-    {
-        let _ = mobs.set_state(mob, &state.encode());
-        let _ = mobs.message(
-            player,
-            "Treaty invalid or faction storage unavailable",
-            false,
-        );
-        return Some(UseResult::Fail);
-    }
-    if accepted
-        && let Some(item) = next.equipment[0].take()
-        && mobs.set_state(mob, &next.encode())
-        && !ctx.give(&item)
-    {
-        next.equipment[0] = Some(item);
-        if !mobs.set_state(mob, &next.encode()) {
-            moddedmc_api::error("recruits: messenger parcel rollback failed");
+    let parcel = if accepted {
+        next.equipment[0].take()
+    } else {
+        None
+    };
+    let commit =
+        |archive| crate::units::commit_hand(ctx, expected, &next, 0, parcel.as_deref(), archive);
+    let committed = match delivery {
+        Delivery::Treaty { hours, from, to } if accepted => {
+            crate::factions::accept_messenger_treaty(
+                ctx.world,
+                owner,
+                uuid,
+                (from, to),
+                *hours,
+                |archive| commit(Some(archive)),
+            )
         }
+        _ => commit(None),
+    };
+    if !committed {
+        let _ = mobs.message(player, "Messenger response could not be committed", false);
+        return Some(UseResult::Fail);
     }
     let reply = match delivery {
         Delivery::Message(_) => "Messenger acknowledged",

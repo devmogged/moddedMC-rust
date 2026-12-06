@@ -29,6 +29,7 @@ pub mod create_wrench;
 pub mod farmersdelight_board;
 pub mod fluid_handlers;
 pub mod item_energy;
+pub mod siege_operator;
 pub mod stationary_energy;
 
 /// Reborrow a host world passed across a synchronous cross-mod service.

@@ -718,11 +718,13 @@ pub(crate) fn accept_messenger_treaty(
     recipient: PlayerId,
     teams: (&str, &str),
     hours: u32,
+    commit: impl FnOnce(moddedmc_api::block_output::ArchiveEdit<'_>) -> bool,
 ) -> bool {
     let (Ok(_guard), Some(data), Some(key)) = (EDIT.lock(), DATA.get(), KEY.get()) else {
         return false;
     };
-    let Ok(mut state) = decode(data.read(&world, *key).as_deref()) else {
+    let expected = data.read(&world, *key);
+    let Ok(mut state) = decode(expected.as_deref()) else {
         return false;
     };
     if state.leader_team(sender).ok().as_deref() != Some(teams.0)
@@ -735,7 +737,14 @@ pub(crate) fn accept_messenger_treaty(
     {
         return false;
     }
-    serde_json::to_vec(&state).is_ok_and(|bytes| data.write(&world, *key, &bytes))
+    let Ok(replacement) = serde_json::to_vec(&state) else {
+        return false;
+    };
+    commit(moddedmc_api::block_output::ArchiveEdit {
+        key: *key,
+        expected: expected.as_deref(),
+        replacement: &replacement,
+    })
 }
 
 pub(crate) fn declare_war(world: World<'_>, attacker: PlayerId, target: PlayerId) {

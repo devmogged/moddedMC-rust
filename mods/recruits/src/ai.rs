@@ -580,7 +580,7 @@ fn formation_position(owner: [f64; 3], uuid: [u8; 16], group: Option<[u8; 16]>) 
     [owner[0] + dx, owner[1], owner[2] + dz]
 }
 
-fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
+pub(crate) fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
     owner_pose(world, owner).map(|(position, _)| position)
 }
 
@@ -1496,7 +1496,8 @@ fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             let mut mounted = mob.vehicle().is_some();
             if !mounted
                 && (phase == goal_phase::START || now.is_multiple_of(10))
-                && let Some((id, target_pos)) = crate::orders::mount_position(world, target, owner)
+                && let Some((id, target_pos)) =
+                    crate::orders::mount_position(world, target, owner, state.class)
                 && let Some(view) = mob.view()
                 && near(view.position, target_pos, 32.)
             {
@@ -1912,6 +1913,9 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         clear_melee_pathing(mob.id());
         clear_follow_retry(mob.id());
         ai.stop(mob);
+        return false;
+    }
+    if crate::siege::mounted(world, mob, state) {
         return false;
     }
     if phase == goal_phase::START {
@@ -2491,6 +2495,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             let result = guard(phase, world, mob, &state);
             if mob.flags() & ENTITY_ALIVE == 0 {
                 return false;
+            }
+            if phase == goal_phase::TICK && state.class == Class::SiegeEngineer {
+                crate::siege::tick(world, mob, &state);
             }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)

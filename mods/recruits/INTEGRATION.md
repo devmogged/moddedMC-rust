@@ -103,8 +103,12 @@ cost is 64 and its initial equipment follows the shieldman table.
   a native tamed and saddled horse or desert camel and steers its ground
   navigation. Desert horsemen choose camels one time in two and nomads one
   time in three. Wander-mode charges require clear space at the target,
-  and nomad circles use the target's elevation. Charge knockback, leaf
-  clearing and the external siege-weapon controllers remain open.
+  and nomad circles use the target's elevation. Charge knockback and leaf
+  clearing remain open. With the Siege Weapons package installed, owned
+  siege engineers can mount their owner's catapult or ballista, drive toward
+  movement orders, crank the weapon and fire a loaded round at an eligible
+  target or strategic-fire position. Engineers do not yet transfer ammunition
+  or repair supplies into the machine.
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
   source default emerald hire prices; versioned binary record (`RC\x06`,
@@ -321,8 +325,7 @@ The focused bed and arrow scenarios passed on the server built from
    expose a controlled projectile spawn that accepts the complete ammunition
    and firing-weapon stacks and applies vanilla projectile components and
    enchantment effects without relinquishing mod-controlled flight. Exact
-   mounted combat movement, desert camel provisioning and siege-control
-   integration remain open.
+   charge movement and autonomous siege ammunition and repairs remain open.
 3. Expose **host-wide player damage and faction/party permissions** to
    enforce treaties on player-to-player damage and declare war on player
    victims. Recruit target acquisition, melee/controlled arrow damage and

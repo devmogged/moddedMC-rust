@@ -1,0 +1,210 @@
+//! Operate a Siege Weapons carrier through its native driver input.
+use moddedmc_api::{
+    abi::{
+        PLAYER_INPUT_FORWARD, PLAYER_INPUT_JUMP, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT,
+        PLAYER_INPUT_SPRINT,
+    },
+    content::World,
+    entities::{ENTITY_ALIVE, Entity},
+    native_entity,
+    services::siege_operator::{self, BALLISTA, CATAPULT, DRAW, LOADED, Machine},
+};
+
+use crate::{
+    ENTITIES, MOB_AI,
+    model::{Aggression, Class, Order, Recruit},
+    orders::TargetOrder,
+};
+
+pub(crate) fn machine(actor: Entity<'_>) -> Option<Machine> {
+    siege_operator::machine(actor).filter(|machine| matches!(machine.kind, CATAPULT | BALLISTA))
+}
+
+pub(crate) fn mounted(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    state.class == Class::SiegeEngineer
+        && mob.vehicle().and_then(|id| {
+            ENTITIES.get()?.with_entity(world, id, |actor| {
+                machine(actor).is_some_and(|machine| state.owner == Some(machine.owner))
+            })
+        }) == Some(true)
+}
+
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
+    let (Some(id), Some(entities), Some(ai), Ok(controls)) = (
+        mob.vehicle(),
+        ENTITIES.get(),
+        MOB_AI.get(),
+        native_entity::require_controls(),
+    ) else {
+        return;
+    };
+    let _ = entities.with_entity(world, id, |actor| {
+        let Some(machine) = machine(actor).filter(|machine| state.owner == Some(machine.owner))
+        else {
+            return;
+        };
+        let Some(view) = actor.view() else {
+            return;
+        };
+        let origin = view.position;
+        let fire = match state.target_order {
+            Some(TargetOrder::Fire(pos)) => Some(pos.map(|coordinate| f64::from(coordinate) + 0.5)),
+            _ if state.aggression != Aggression::Passive => ai.target(mob).and_then(|target| {
+                entities
+                    .with_entity(world, target, |enemy| {
+                        if enemy.flags() & ENTITY_ALIVE == 0 || !ai.can_see(mob, enemy) {
+                            return None;
+                        }
+                        let [x, y, z] = enemy.view()?.position;
+                        Some([x, y + enemy.eye_height()?, z])
+                    })
+                    .flatten()
+            }),
+            _ => None,
+        };
+        let keys =
+            if let Some(target) = fire.filter(|&target| in_range(machine.kind, origin, target)) {
+                if machine.kind == BALLISTA {
+                    ai.look_at(mob, target);
+                }
+                firing_keys(machine, origin, target)
+            } else {
+                let destination =
+                    state
+                        .move_target
+                        .or_else(|| match (state.order, state.target_order) {
+                            (Order::Protect, Some(TargetOrder::Protect(target))) => {
+                                let id = crate::MOBS.get()?.by_uuid(world, &target)?;
+                                entities
+                                    .with_entity(world, id, |target| {
+                                        target.view().map(|view| view.position)
+                                    })
+                                    .flatten()
+                            }
+                            (Order::Follow | Order::Protect, _) => state
+                                .owner
+                                .and_then(|owner| crate::ai::owner_position(world, owner)),
+                            (Order::Hold | Order::HoldHere, _) => Some(state.anchor),
+                            _ => None,
+                        });
+                destination.map_or(0, |target| driving_keys(machine, origin, target))
+            };
+        let _ = controls.submit(actor, mob, keys);
+    });
+}
+
+fn in_range(kind: u8, origin: [f64; 3], target: [f64; 3]) -> bool {
+    let distance = (target[0] - origin[0]).powi(2) + (target[2] - origin[2]).powi(2);
+    let bounds = if kind == CATAPULT {
+        900.0..=19000.0
+    } else {
+        200.0..=8000.0
+    };
+    bounds.contains(&distance)
+}
+
+fn signed_yaw(current: f32, origin: [f64; 3], target: [f64; 3]) -> f32 {
+    let yaw = (origin[0] - target[0])
+        .atan2(target[2] - origin[2])
+        .to_degrees() as f32;
+    (yaw - current + 180.0).rem_euclid(360.0) - 180.0
+}
+
+fn turn(delta: f32, tolerance: f32) -> i32 {
+    if delta < -tolerance {
+        PLAYER_INPUT_LEFT
+    } else if delta > tolerance {
+        PLAYER_INPUT_RIGHT
+    } else {
+        0
+    }
+}
+
+fn driving_keys(machine: Machine, origin: [f64; 3], target: [f64; 3]) -> i32 {
+    if (target[0] - origin[0]).powi(2) + (target[2] - origin[2]).powi(2) < 9.0 {
+        return 0;
+    }
+    let delta = signed_yaw(machine.yaw, origin, target);
+    let forward = if delta.abs() < 25.0 {
+        PLAYER_INPUT_FORWARD
+    } else {
+        0
+    };
+    turn(delta, 3.0) | forward
+}
+
+fn firing_keys(machine: Machine, origin: [f64; 3], target: [f64; 3]) -> i32 {
+    let rotation = turn(signed_yaw(machine.yaw, origin, target), 1.0);
+    if machine.phase == DRAW {
+        return rotation | PLAYER_INPUT_JUMP;
+    }
+    if rotation != 0 || machine.phase != LOADED {
+        return rotation;
+    }
+    let distance = (target[0] - origin[0]).hypot(target[2] - origin[2]);
+    let height = target[1] - origin[1];
+    if machine.kind == CATAPULT {
+        let desired = catapult_range(distance, height);
+        let delta = desired - machine.range;
+        if delta.abs() >= 2.0 {
+            return PLAYER_INPUT_SPRINT | turn(delta, 0.0);
+        }
+    } else {
+        let pitch = (-height + 1.3).atan2(distance).to_degrees() as f32;
+        if (machine.pitch - pitch.clamp(-40.0, 40.0)).abs() > 6.0 {
+            return 0;
+        }
+    }
+    PLAYER_INPUT_JUMP
+}
+
+fn catapult_range(distance: f64, height: f64) -> f32 {
+    let (mut low, mut high) = (1.5, 3.5);
+    let mut best = (f64::INFINITY, 2.0);
+    for _ in 0..15 {
+        let speed = f64::midpoint(low, high);
+        let drag = 0.99_f64;
+        let remaining = 1.0 - (1.0 - drag) * distance / (speed * 0.753);
+        if remaining <= 0.0 {
+            low = speed;
+            continue;
+        }
+        let elapsed = remaining.ln() / drag.ln();
+        let travel = (1.0 - remaining) / (1.0 - drag);
+        let rise = speed * 0.659 * travel;
+        let gravity = 0.06 * (elapsed - travel) / (1.0 - drag);
+        let error = rise - gravity - (height - 3.75);
+        if error.abs() < best.0 {
+            best = (error.abs(), speed);
+        }
+        if error > 0.0 {
+            high = speed;
+        } else {
+            low = speed;
+        }
+    }
+    ((best.1 - 1.5) / 0.02).clamp(0.0, 100.0) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catapult_waits_for_alignment_and_range_before_triggering() {
+        let mut weapon = Machine {
+            kind: CATAPULT,
+            phase: LOADED,
+            ..Machine::default()
+        };
+        let target = [0., 64., 60.];
+        let origin = [0., 64., 0.];
+        weapon.yaw = 90.;
+        assert_eq!(firing_keys(weapon, origin, target), PLAYER_INPUT_LEFT);
+        weapon.yaw = 0.;
+        weapon.range = catapult_range(60., 0.);
+        assert_eq!(firing_keys(weapon, origin, target), PLAYER_INPUT_JUMP);
+        weapon.phase = siege_operator::READY_FOR_AMMO;
+        assert_eq!(firing_keys(weapon, origin, target), 0);
+    }
+}

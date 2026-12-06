@@ -321,8 +321,10 @@ mount order is accepted first.
 bows to hold and fire high-arcing volleys at the block you are looking at
 (within 200 blocks). The group variant selects only that group.
 `strategic-fire-off` or a new movement order cancels the volley.
-Normal combat takes priority; ammunition and bow durability are consumed
-through the existing ranged combat implementation.
+Normal combat takes priority for archers. Ammunition and bow durability are
+consumed through the existing ranged combat implementation. Siege engineers
+mounted on their commander's catapult or ballista can aim and fire a loaded
+round with the same order when Siege Weapons is installed.
 
 ## Factions, diplomacy and treaties
 
@@ -473,12 +475,9 @@ The native villager appearance and fletching-table crafting are deliberate
 stock-client substitutions. Exact source-level AI/combat parity cannot yet
 be claimed.
 
-The host also lacks a durable transaction spanning entity snapshots,
-recruit state and player emerald inventories. The code performs synchronous
-reversible checks and rollback for ordinary failures, but hard process death
-between independent saves can still duplicate or lose a villager or currency.
-That needs a generic host transaction journal. Mounted/passenger villagers
-fail closed on conscription.
+Direct hires and held-item exchanges journal the recruit state and player
+inventory. Noble conversions and dismissal still use separate saves. Worksite hires journal the source villager, payment, population count and
+recruit publication. Mounted or passenger villagers are ineligible.
 
 The crate has targeted Cargo validation and dedicated scenarios, but package
 and live gameplay validation remain coordinator gates. See

@@ -27,6 +27,7 @@ mod projectile_policy;
 mod ranged;
 mod routes;
 pub mod shield;
+mod siege;
 mod special;
 mod unit_counts;
 pub mod units;
