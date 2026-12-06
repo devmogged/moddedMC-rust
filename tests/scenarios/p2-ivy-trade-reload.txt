@@ -4,28 +4,25 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 datapack tests/fixtures/saints-dragons-ivy-reload ivy-reload
 start
-wait 1
 cmd datapack disable "file/ivy-reload"
-wait 2
+await 30 Disabling data pack
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1026.5 224 1027.5 0 0
 cmd forceload add 1025 1025
-wait 4
+await-cmd 30 ^Test passed && execute if loaded 1024 223 1024
 cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
 cmd fill 1024 224 1024 1038 232 1038 minecraft:air
-wait 3
-cmd item replace entity tester hotbar.0 with saintsdragons:ivy_the_merchant_spawn_egg
-wait 0.5
-bot use 1027 223 1026 up
-wait 0.5
+await 30 Successfully filled|No blocks were filled
+cmd saintsdragons spawn ivy_oleander 1027 224 1026
+await 30 saintsdragons:ivy_oleander: spawned
 cmd execute at tester run data merge entity @e[type=minecraft:villager,limit=1,sort=nearest] {NoAI:1b,Tags:["ivy_probe"]}
-cmd item replace entity tester hotbar.0 with minecraft:air
-wait 0.5
+await 30 Modified entity data
 bot use-entity villager 1027.5 224 1026.5 main
-wait 0.5
+await 15 \[bot\] dialog:
 bot click saintsdragons:ivy/1/2
 wait 0.5
 bot click saintsdragons:ivy/2/1
@@ -38,17 +35,18 @@ reject Offers: .*minecraft:stick.*minecraft:diamond
 cmd data get entity @e[tag=ivy_probe,limit=1]
 wait 0.5
 expect Offers: .*saintsdragons:hearty_dragon_meal
-bot quit
 cmd datapack enable "file/ivy-reload" last
-wait 2
-expect Loaded datapack 'ivy-reload'
+await 30 Enabling data pack
 botstart visitor
-wait 3
+await 30 \[bot\] joined as visitor
 cmd gamemode creative visitor
 cmd tp visitor 1026.5 224 1027.5 0 0
-wait 1
+await 20 \[bot\] teleported to.*224
+wait 6
+bot expect entity minecraft:villager near 1027.5 224 1026.5 within 0.5 count 1
+await 10 \[bot\] expect entity ok minecraft:villager
 bot use-entity villager 1027.5 224 1026.5 main
-wait 0.5
+await 15 \[bot\] dialog: .*Ivy the Merchant
 bot click-label I was told a trader lived out here.
 wait 0.5
 bot click-label Yes, I'd like to trade with you.
@@ -61,5 +59,8 @@ expect-all Offers: .*minecraft:stick.*minecraft:diamond && Offers: .*saintsdrago
 cmd data get entity @e[tag=ivy_probe,limit=1]
 wait 0.5
 reject Offers: .*minecraft:flint
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+botselect tester
 bot quit
 stop
