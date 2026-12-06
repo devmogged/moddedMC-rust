@@ -2430,6 +2430,13 @@ The companion creates rebindable controls grouped by action namespace and stores
 the chosen keys locally. Stock clients do not receive or send action packets.
 An action namespace can ship `assets/<namespace>/lang/en_us.json` with its
 translation keys and category label `key.category.moddedmc.actions.<namespace>`.
+A pressed-only, untargeted action can use
+`moddedmc:inventory_button/<x>/<y>/<creative-x>/<creative-y>` as its default key.
+The offsets are relative to the survival or creative inventory and each is in
+the range -1024 through 1024. The catalog uses the same input packet as a key.
+Ship both sprites at
+`assets/<namespace>/textures/gui/sprites/inventory_button/<action>.png` and
+`assets/<namespace>/textures/gui/sprites/inventory_button/<action>_highlighted.png`.
 Mods must still validate gameplay conditions such as ownership, cooldown and riding.
 
 Configuration capability bit 2 on `moddedmc:negotiate` enables the play channel
