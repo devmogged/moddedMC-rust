@@ -216,6 +216,10 @@ impl Archive {
         self.next_id
     }
 
+    pub(crate) fn raise_high_water(&mut self, floor: i64) {
+        self.next_id = self.next_id.max(floor);
+    }
+
     pub(crate) fn empty_at(next_id: i64) -> Self {
         Self {
             next_id,

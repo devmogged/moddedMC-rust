@@ -258,8 +258,9 @@ are excluded from ordinary block drops.
 
 ## Persistence scaling
 
-The frozen v1 package uses one save-global key. The v2 Rust source now
-implements 64 container-ID-prefix shards, a durable initialization manifest,
+The frozen v1 package uses one save-global key. The v2 package split it into
+64 container-ID-prefix shards. The current package splits those into 256
+UUID sections and uses a durable initialization manifest,
 lazy legacy migration, and one-shard menu transactions. The shard is encoded
 in the non-reused menu ID; site bindings survive inventory resets. Migration
 preserves previously claimed empty inventories and allocation high-water
@@ -779,7 +780,9 @@ table prefixes.
   markers remain open. `save_mode` accepts `always`, `smart` and
   `when_opened`. It controls initial bindings for converted blocks. The
   `smart` default recognizes the release's hosted-server environment flags.
-  Claims continue to use the port's fixed saved-data shards.
+  Claims use 256 save-global sections keyed by the first byte of the
+  container identity. Existing single-key and 64-shard saves are upgraded
+  as their sections are used.
 - The host provides native named statistics, advancement-completion
   callbacks and advancement loot rewards. Live companion statistics
   verification remains pending.
@@ -815,8 +818,8 @@ table prefixes.
    and frozen v1 migration. First claims now persist absolute score targets
    and trigger kinds in their inventory decision, then replay missed
    progression on login. Verify the forced-restart progression boundary.
-   A journal for advancement reward delivery and the released 256-section
-   storage layout remain open.
+   The 64-shard upgrade is covered by a storage test. A live migration
+   run and a journal for advancement reward delivery remain open.
 9. **Client presentation.** Verify open and closed markers, unopened
    particles, per-player notifications, the named statistic screen, pot
    decoration and wobble, shulker animation and pushing, and both arms for

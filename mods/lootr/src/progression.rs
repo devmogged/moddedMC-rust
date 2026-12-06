@@ -138,7 +138,10 @@ impl Credit {
 fn saved_credit(runtime: crate::Runtime, world: World<'_>, uuid: [u8; 16]) -> Option<Credit> {
     let owner = crate::owner_hex(uuid);
     let mut credit = Credit::default();
-    for (index, key) in runtime.keys.into_iter().enumerate() {
+    for old in crate::shards::previous_credits(&crate::ShardStore { runtime, world }, &owner)? {
+        credit.merge(old);
+    }
+    for (index, &key) in runtime.keys.iter().enumerate() {
         if let Some(bytes) = runtime.api.saved.read(&world, key) {
             let shard = crate::shards::Shard::decode(index, &bytes)?;
             if let Some(award) = shard.progression.get(&owner) {

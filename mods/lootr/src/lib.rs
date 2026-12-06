@@ -64,7 +64,9 @@ struct Runtime {
     api: Interfaces,
     legacy: Key,
     manifest: Key,
-    keys: [Key; shards::COUNT],
+    keys: &'static [Key; shards::COUNT],
+    previous_keys: [Key; shards::PREVIOUS_COUNT],
+    previous_manifest: Key,
     score_keys: [Key; progression::SCORE_SHARDS],
     initial_save: bool,
     menu: MenuKind,
@@ -198,13 +200,23 @@ impl Mod for Lootr {
                 .map_err(|_| RegistrationError::InvalidDefinition)?;
         }
         let legacy = api.saved.register(registry, "inventories")?;
-        let manifest = api.saved.register(registry, "inventories/v2/manifest")?;
-        let mut keys = [legacy; shards::COUNT];
-        for (i, key) in keys.iter_mut().enumerate() {
+        let previous_manifest = api.saved.register(registry, "inventories/v2/manifest")?;
+        let manifest = api.saved.register(registry, "inventories/v3/manifest")?;
+        let mut previous_keys = [legacy; shards::PREVIOUS_COUNT];
+        for (i, key) in previous_keys.iter_mut().enumerate() {
             *key = api
                 .saved
                 .register(registry, &format!("inventories/v2/{i:02x}"))?;
         }
+        let mut keys = [legacy; shards::COUNT];
+        for (i, key) in keys.iter_mut().enumerate() {
+            let prefix = shards::section_prefix(i);
+            *key = api
+                .saved
+                .register(registry, &format!("inventories/v3/{prefix:02x}"))?;
+        }
+        static KEYS: OnceLock<[Key; shards::COUNT]> = OnceLock::new();
+        let keys = KEYS.get_or_init(|| keys);
         let menu = api.menus.register(registry, changed, valid)?;
         let admin_menu = admin::register(api.admin_menus, registry)?;
         progression::register(api.mobs, registry)?;
@@ -379,6 +391,8 @@ impl Mod for Lootr {
             legacy,
             manifest,
             keys,
+            previous_keys,
+            previous_manifest,
             score_keys,
             initial_save,
             menu,
@@ -635,6 +649,27 @@ impl shards::Store for ShardStore<'_> {
     fn write(&mut self, index: usize, bytes: &[u8]) -> bool {
         self.runtime
             .keys
+            .get(index)
+            .is_some_and(|key| self.runtime.api.saved.write(&self.world, *key, bytes))
+    }
+
+    fn previous_manifest(&self) -> Option<Vec<u8>> {
+        self.runtime
+            .api
+            .saved
+            .read(&self.world, self.runtime.previous_manifest)
+    }
+
+    fn read_previous(&self, index: usize) -> Option<Vec<u8>> {
+        self.runtime
+            .api
+            .saved
+            .read(&self.world, *self.runtime.previous_keys.get(index)?)
+    }
+
+    fn retire_previous(&mut self, index: usize, bytes: &[u8]) -> bool {
+        self.runtime
+            .previous_keys
             .get(index)
             .is_some_and(|key| self.runtime.api.saved.write(&self.world, *key, bytes))
     }
@@ -1023,11 +1058,10 @@ fn probe_loaded(
                 return None;
             }
             if !chest_matches(world, &site, &chest.id, Some(snapshot.incarnation))
-                || runtime
+                || !runtime
                     .api
                     .saved
-                    .commit(&world, runtime.keys[index], &shard.encode()?)
-                    != Some(true)
+                    .write(&world, runtime.keys[index], &shard.encode()?)
             {
                 return now.checked_add(20).map(LoadedProbe::Deadline);
             }
