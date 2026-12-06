@@ -28,7 +28,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.ImageButton;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.screens.Screen;
@@ -61,6 +66,9 @@ public final class PlayerActions {
     private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
     private static final String MERCHANT_KEY = "moddedmc:merchant/";
+    private static final String CYCLE_TRADES = "easy_villagers:cycle_trades";
+    private static final Identifier CYCLE_TEXTURE =
+            Identifier.fromNamespaceAndPath("easy_villagers", "textures/gui/container/arrow_button.png");
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
     private static final String BUILTIN_KEY = "moddedmc:mounted";
@@ -450,6 +458,46 @@ public final class PlayerActions {
         Binding(Definition definition, KeyMapping mapping, boolean ctrl, boolean alt) {
             this.definition = definition; this.mapping = mapping; this.ctrl = ctrl; this.alt = alt;
         }
+    }
+
+    public static AbstractButton merchantCycleButton(Screen screen) {
+        var client = Minecraft.getInstance();
+        var binding = active.get(CYCLE_TRADES);
+        String location = saved.getProperty("easy_villagers:cycle_trades_button_location", "top_left");
+        if (!enabled || binding == null || !(screen instanceof MerchantScreen merchant)
+                || location.equals("none") || client.getResourceManager().getResource(CYCLE_TEXTURE).isEmpty()) {
+            return null;
+        }
+        var panel = (InventoryWidgetPosition) (Object) merchant;
+        int x = panel.moddedmc$left() + (location.equals("top_right") ? 250 : 107);
+        return new AbstractButton(x, panel.moddedmc$top() + 8, 18, 14, Component.literal("Cycle Trades")) {
+            {
+                setTooltip(Tooltip.create(getMessage()));
+            }
+
+            @Override public void extractContents(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
+                active = eligible();
+                if (!active) return;
+                graphics.blit(RenderPipelines.GUI_TEXTURED, CYCLE_TEXTURE, getX(), getY(),
+                        0, isHoveredOrFocused() ? 14 : 0, getWidth(), getHeight(), 32, 32);
+            }
+
+            @Override public void onPress(InputWithModifiers input) {
+                if (eligible() && client.getConnection() != null && client.gui.screen() == merchant) {
+                    send(client, binding.definition, PRESSED);
+                }
+            }
+
+            private boolean eligible() {
+                var menu = merchant.getMenu();
+                return enabled && PlayerActions.active.get(CYCLE_TRADES) == binding
+                        && menu.showProgressBar() && menu.getTraderXp() <= 0;
+            }
+
+            @Override protected void updateWidgetNarration(NarrationElementOutput output) {
+                defaultButtonNarrationText(output);
+            }
+        };
     }
 
     public static boolean merchantKey(Screen screen, KeyEvent event) {
