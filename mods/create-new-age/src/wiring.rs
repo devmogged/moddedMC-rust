@@ -8,11 +8,12 @@ use crate::street_light::StreetLight;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::CollisionBox,
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, Placement, ShapeBox, State, World,
         WorldExtension,
     },
-    effects::{self, Effects, ParticleOption},
+    effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseItem, UseOnBlock,
@@ -20,14 +21,15 @@ use moddedmc_api::{
     },
     items::{Item, Items},
     mobs::{self, Mobs, MobsExtension},
+    placement_presentation::{self, PlacementPresentation},
     player_transactions::{self, SlotEdit, Transactions},
+    private_mesh::{self, Mesh, PrivateMeshes, PrivateMeshesV3},
     stacks::{self, ItemStacks},
 };
 
 const ID: &str = "create_new_age:electrical_connector";
 const LIGHT: &str = "create_new_age:street_light";
-// Host shapes are in integer sixteenths; half-sixteenth boundaries are
-// conservatively rounded outward.
+// Integer carrier fallback; exact collision and selection shapes are staged below.
 const LIGHT_SHAPE: [ShapeBox; 5] = [
     ShapeBox {
         min: [4, 14, 4],
@@ -50,6 +52,20 @@ const LIGHT_SHAPE: [ShapeBox; 5] = [
         max: [11, 2, 11],
     },
 ];
+/// StreetLightBlock.getShape, exact release half-sixteenth boundaries.
+fn light_shape() -> [CollisionBox; 5] {
+    [
+        ([4., 14., 4.], [12., 16., 12.]),
+        ([2.5, 12., 2.5], [13.5, 14., 13.5]),
+        ([3.5, 6., 3.5], [12.5, 12., 12.5]),
+        ([4.5, 2., 4.5], [11.5, 6., 11.5]),
+        ([5.5, 0., 5.5], [10.5, 2., 10.5]),
+    ]
+    .map(|(min, max)| CollisionBox {
+        min: min.map(|v| v / 16.),
+        max: max.map(|v| v / 16.),
+    })
+}
 const DIRECTIONS: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
 const SHAPES: [[ShapeBox; 1]; 6] = [
@@ -140,6 +156,25 @@ static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
+static PRIVATE_MESHES: OnceLock<PrivateMeshes> = OnceLock::new();
+static WIRE_MESHES: OnceLock<PrivateMeshesV3> = OnceLock::new();
+static PLACEMENT_PRESENTATION: OnceLock<PlacementPresentation> = OnceLock::new();
+#[derive(Clone, Copy, PartialEq)]
+struct PreviewInput {
+    start: [f64; 3],
+    end: [f64; 3],
+    hit_block: Option<Pos>,
+    max: i32,
+    wire: WireType,
+}
+#[derive(Clone, Copy)]
+struct PreviewLease {
+    input: PreviewInput,
+    count: usize,
+    sent_at: u64,
+}
+type ViewerLeases = HashMap<i32, PreviewLease>;
+static PREVIEWS: LazyLock<Mutex<HashMap<usize, ViewerLeases>>> = LazyLock::new(Mutex::default);
 static PLAYER_TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static LINK_MUTATION: Mutex<()> = Mutex::new(());
 static NETWORKS: LazyLock<Mutex<HashMap<usize, crate::topology::Topology>>> =
@@ -167,13 +202,13 @@ fn sync_network(world: World<'_>, position: Pos, links: Option<Links>) {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
+    content.require_state_shapes()?;
     content.require_extension(WorldExtension::DescribeState)?;
     content.require_extension(WorldExtension::ContentEntityTransaction)?;
     content.require_extension(WorldExtension::ContentEntityReplacement)?;
     content.require_extension(WorldExtension::Survival)?;
     content.require_extension(WorldExtension::Raycast)?;
-    content.require_extension(WorldExtension::FilteredOutline)?;
-    content.require_extension(WorldExtension::CollisionShape)?;
+    content.require_extension(WorldExtension::Outline)?;
     content.require_block_material()?;
     content.require_replaced()?;
     let interaction = interaction::require()?;
@@ -185,6 +220,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::MayBuild,
         EntitiesExtension::Movement,
         EntitiesExtension::Players,
+        EntitiesExtension::CombatEffects,
         EntitiesExtension::Player,
         EntitiesExtension::PlayerInventory,
         EntitiesExtension::PlayerFlight,
@@ -198,8 +234,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = INTERACTION.set(interaction);
     let _ = STACKS.set(stacks::require()?);
     let effects = effects::require()?;
-    effects.require_particle_options()?;
     let _ = EFFECTS.set(effects);
+    let _ = PRIVATE_MESHES.set(private_mesh::require()?);
+    let _ = WIRE_MESHES.set(private_mesh::require_v3()?);
+    let _ = PLACEMENT_PRESENTATION.set(placement_presentation::require()?);
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
     let _ = MOBS.set(mobs);
@@ -314,6 +352,16 @@ pub fn register(
         },
         None,
     )?;
+    let exact_light_shape = light_shape();
+    for properties in &light_properties {
+        content.set_state_shapes(
+            registry,
+            &format!("{LIGHT}[{properties}]"),
+            &exact_light_shape,
+            &exact_light_shape,
+            None,
+        )?;
+    }
     content.set_block_material(
         registry,
         LIGHT,
@@ -884,16 +932,26 @@ fn preview_selection(saved: &[u8]) -> Option<(WireType, Pos)> {
 }
 
 /// Render only to the viewer, without mutating a link, inventory or world.
-/// The exact first-person renderer and unfiltered outline trace need #394.
-fn held_previews(world: World<'_>) {
-    use crate::wire_visuals::{
-        collider_distance, endpoint, preview_points, preview_reach, view_direction,
-    };
-    let (Some(&entities), Some(&effects), Some(&mobs)) =
-        (ENTITIES.get(), EFFECTS.get(), MOBS.get())
+fn held_previews(world: World<'_>, time: u64) {
+    use crate::wire_visuals::{endpoint, preview_mesh, preview_reach, view_direction};
+    const KEYS: [&str; 5] = [
+        "create_new_age:held_wire_0",
+        "create_new_age:held_wire_1",
+        "create_new_age:held_wire_2",
+        "create_new_age:held_wire_3",
+        "create_new_age:held_wire_4",
+    ];
+    let (Some(&entities), Some(&meshes), Some(&mobs)) =
+        (ENTITIES.get(), WIRE_MESHES.get(), MOBS.get())
     else {
         return;
     };
+    let mut previous = PREVIEWS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&world.id())
+        .unwrap_or_default();
+    let mut next = HashMap::new();
     for player in entities.players(world) {
         let Some(Some((wire, bound, eye, direction, range))) =
             entities.with_entity(world, player, |entity| {
@@ -950,72 +1008,138 @@ fn held_previews(world: World<'_>) {
         if !eye_distance.is_finite() || eye_distance > 2.0 * f64::from(max) + range + 1.0 {
             continue;
         }
-        let Some(hit) = world.filtered_outline(eye, end, "create_new_age:wire_preview_targets")
-        else {
+        let Some(hit) = world.outline(eye, end) else {
             continue;
         };
-        let Some((block, entity)) = world.raycast(eye, end, Some(player)) else {
+        // An entity closer than the outline wins the client hit result. The
+        // release leaves its endpoint at full block reach in that case.
+        let Some((_, entity)) = world.raycast(eye, hit.location.0, Some(player)) else {
             continue;
         };
+        let hit_block = (entity.is_none() && hit.hit).then_some(hit.block);
         if entity.is_none() {
-            let collision = if let Some(pos) = block {
-                let Some(shape) = world.collision_shape(pos) else {
-                    continue;
-                };
-                let Some(distance) = collider_distance(eye, direction, range, pos, &shape) else {
-                    continue;
-                };
-                Some(distance)
-            } else {
-                None
-            };
-            let outline_distance = hit
-                .location
-                .0
-                .iter()
-                .zip(eye)
-                .map(|(a, b)| (a - b).powi(2))
-                .sum::<f64>()
-                .sqrt();
-            if hit.hit
-                && (block == Some(hit.block) || collision.is_none_or(|d| outline_distance <= d))
-            {
+            let mut snapped = false;
+            if hit.hit {
                 if hit.block == bound {
                     continue;
                 }
-                let Some(target) = world.entity_snapshot(hit.block) else {
-                    continue;
-                };
-                let Some(kind) = connector_kind(target.state) else {
-                    continue;
-                };
-                let Ok(tag) = fastnbt::from_bytes::<Tag>(&target.nbt) else {
-                    continue;
-                };
-                let Some(links) = read_links(&tag) else {
-                    continue;
-                };
-                if links.contains_key(&bound) {
-                    continue;
+                if let Some(target) = world.entity_snapshot(hit.block)
+                    && let Some(kind) = connector_kind(target.state)
+                {
+                    let Ok(tag) = fastnbt::from_bytes::<Tag>(&target.nbt) else {
+                        continue;
+                    };
+                    let Some(links) = read_links(&tag) else {
+                        continue;
+                    };
+                    if links.contains_key(&bound) {
+                        continue;
+                    }
+                    end = endpoint(hit.block, kind);
+                    snapped = true;
                 }
-                end = endpoint(hit.block, kind);
-            } else if let Some(distance) = collision {
-                end = std::array::from_fn(|i| eye[i] + direction[i] * (distance - 0.1));
+            }
+            if !snapped {
+                let clipped: [f64; 3] =
+                    std::array::from_fn(|i| hit.location.0[i] - direction[i] * 0.1);
+                let distance_squared = |p: [f64; 3]| {
+                    p.into_iter()
+                        .zip(eye)
+                        .map(|(a, b)| (a - b).powi(2))
+                        .sum::<f64>()
+                };
+                if distance_squared(clipped) < distance_squared(end) {
+                    end = clipped;
+                }
             }
         }
-        let (points, rgb) = preview_points(start, end, max, wire);
-        for position in points {
-            effects.particles_with_options(
-                world,
-                "minecraft:dust",
-                position,
-                [0.0; 3],
-                0.0,
-                1,
-                ParticleOption::Dust { rgb, scale: 0.2 },
-                Some(player),
-            );
+        let input = PreviewInput {
+            start,
+            end,
+            hit_block,
+            max,
+            wire,
+        };
+        // Refresh unchanged geometry less often; changed aim still updates on
+        // the next preview tick. The longer TTL tolerates brief server stalls.
+        if let Some(lease) = previous.get(&player).copied()
+            && lease.input == input
+            && time.saturating_sub(lease.sent_at) < 20
+        {
+            previous.remove(&player);
+            next.insert(player, lease);
+            continue;
         }
+        let Some(mesh) = preview_mesh(start, end, max, wire) else {
+            continue;
+        };
+        let count = mesh.quads.len().div_ceil(128);
+        let previous_lease = previous.remove(&player);
+        // Snap across hit targets and teleports. The client also checks mesh topology.
+        let interpolate = previous_lease.is_some_and(|lease| {
+            lease.count == count
+                && lease.input.start == start
+                && lease.input.wire == wire
+                && lease.input.max == max
+                && lease.input.hit_block == hit_block
+                && lease
+                    .input
+                    .end
+                    .iter()
+                    .zip(end)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+                    <= 1.
+        });
+        let sent = KEYS
+            .iter()
+            .zip(mesh.quads.chunks(128).zip(mesh.light_samples.chunks(128)))
+            .all(|(key, (chunk, samples))| {
+                meshes.show(
+                    world,
+                    player,
+                    key,
+                    &Mesh {
+                        texture: mesh.texture,
+                        origin: start,
+                        color: 0xffffffff,
+                        ttl: 30,
+                        first_person_only: true,
+                        quads: chunk,
+                    },
+                    samples,
+                    interpolate,
+                )
+            });
+        let old = previous_lease.map_or(0, |lease| lease.count);
+        if !sent {
+            for key in KEYS.iter().take(old.max(count)) {
+                meshes.clear(world, player, key);
+            }
+            continue;
+        }
+        for key in KEYS.iter().take(old).skip(count) {
+            meshes.clear(world, player, key);
+        }
+        next.insert(
+            player,
+            PreviewLease {
+                input,
+                count,
+                sent_at: time,
+            },
+        );
+    }
+    for (player, lease) in previous {
+        for key in KEYS.iter().take(lease.count) {
+            meshes.clear(world, player, key);
+        }
+    }
+    if !next.is_empty() {
+        PREVIEWS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(world.id(), next);
     }
 }
 
@@ -1061,16 +1185,7 @@ fn tick_selected_wire(world: World<'_>) {
                 )
                 && far
             {
-                if let Some(effects) = EFFECTS.get() {
-                    effects.play_sound(
-                        world,
-                        view.position,
-                        "minecraft:entity.leash_knot.break",
-                        effects::SOUND_PLAYERS,
-                        1.,
-                        1.,
-                    );
-                }
+                play(world, view.position, false);
                 if let Some(player) = entity.as_player() {
                     player.action_bar(&format!("Wire is too far (maximum {max} blocks)"));
                 }
@@ -1079,19 +1194,16 @@ fn tick_selected_wire(world: World<'_>) {
     }
 }
 
-fn play(world: World<'_>, pos: Pos, bound: bool) {
+// Released ElectricWireItem plays its cues at the acting entity, not the connector.
+fn play(world: World<'_>, position: [f64; 3], bound: bool) {
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(
             world,
-            [
-                f64::from(pos.x) + 0.5,
-                f64::from(pos.y) + 0.5,
-                f64::from(pos.z) + 0.5,
-            ],
+            position,
             if bound {
-                "minecraft:entity.leash_knot.place"
+                "minecraft:item.lead.tied"
             } else {
-                "minecraft:entity.leash_knot.break"
+                "minecraft:item.lead.untied"
             },
             effects::SOUND_PLAYERS,
             1.,
@@ -1112,7 +1224,9 @@ fn use_wire(context: &mut UseOnBlock<'_>) -> UseResult {
     };
     let Some(first) = context.stack.data().as_deref().and_then(read_binding) else {
         if context.stack.set_data(&binding(pos)) {
-            play(world, pos, true);
+            if let Some(view) = context.player.and_then(|entity| entity.view()) {
+                play(world, view.position, true);
+            }
             return UseResult::Success;
         }
         return UseResult::Fail;
@@ -1191,7 +1305,9 @@ fn use_wire(context: &mut UseOnBlock<'_>) -> UseResult {
     }
     sync_network(world, first, Some(source_links));
     sync_network(world, pos, Some(clicked_links));
-    play(world, pos, true);
+    if let Some(view) = context.player.and_then(|entity| entity.view()) {
+        play(world, view.position, true);
+    }
     context.action_bar("Connected");
     UseResult::Consume
 }
@@ -1211,16 +1327,7 @@ fn use_air(context: &mut UseItem<'_>) -> UseResult {
     if context.stack.set_data(&[]) {
         if let Some(player) = context.player.and_then(|entity| entity.as_player()) {
             let pos = player.position();
-            if let Some(effects) = EFFECTS.get() {
-                effects.play_sound(
-                    context.world,
-                    [pos.x, pos.y, pos.z],
-                    "minecraft:entity.leash_knot.break",
-                    effects::SOUND_PLAYERS,
-                    1.,
-                    1.,
-                );
-            }
+            play(context.world, [pos.x, pos.y, pos.z], false);
             player.action_bar("Wire unbound");
         }
         UseResult::Success
@@ -1245,35 +1352,16 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Pass;
     }
     let Some(stack) = context.stack.read() else {
-        // Same stock-client adjustment convention as Create's speed controller.
-        if !context.main_hand || !context.player.is_some_and(|p| p.may_build()) {
-            return BlockUseResult::Pass;
+        // Only extensions accept empty-hand value input in the release.
+        if motor_block && !motor {
+            if context.with_item && context.main_hand && !context.sneaking {
+                return BlockUseResult::TryEmptyHand;
+            }
+            if crate::value_settings::open_empty(context) {
+                return BlockUseResult::Success;
+            }
         }
-        let result = if motor_block {
-            let Some(increase) =
-                crate::motors::adjustment(content, context.state, context.face, context.hit)
-            else {
-                return BlockUseResult::Pass;
-            };
-            crate::motors::adjust(
-                content,
-                context.world,
-                context.position,
-                increase,
-                context.sneaking,
-            )
-        } else if light && (2..=5).contains(&context.face) {
-            let coordinate = context.hit[if context.face < 4 { 0 } else { 2 }];
-            let increase = (coordinate >= 0.5) == matches!(context.face, 3 | 4);
-            adjust_light(content, context.world, context.position, increase)
-        } else {
-            return BlockUseResult::Pass;
-        };
-        if let Some(label) = result {
-            context.action_bar(&label);
-            return BlockUseResult::Success;
-        }
-        return BlockUseResult::Fail;
+        return BlockUseResult::Pass;
     };
     let Some(info) = STACKS.get().and_then(|stacks| stacks.info(&stack)) else {
         return BlockUseResult::Pass;
@@ -1389,36 +1477,6 @@ fn wrench(context: &mut UseBlock<'_>) -> BlockUseResult {
     } else {
         BlockUseResult::Fail
     }
-}
-
-fn adjust_light(content: Content, world: World<'_>, pos: Pos, increase: bool) -> Option<String> {
-    let snapshot = world.entity_snapshot(pos)?;
-    let state = light_selector(snapshot.state)?;
-    let mut tag = fastnbt::from_bytes::<Tag>(&snapshot.nbt).ok()?;
-    let old = match tag.get("ScrollValue") {
-        Some(Value::Int(n)) => (*n).clamp(0, 15),
-        _ => 15,
-    };
-    let next = (old + if increase { 1 } else { -1 }).clamp(0, 15);
-    tag.insert("ScrollValue".into(), Value::Int(next));
-    let bytes = fastnbt::to_bytes(&tag).ok()?;
-    // The released callback updates the visible light immediately if energy is available.
-    let target = if matches!(tag.get("energy"), Some(Value::Long(n)) if *n > 0) {
-        let mode = if state.contains("mode=pull") {
-            "pull"
-        } else {
-            "inert"
-        };
-        content.state(&format!("{LIGHT}[light_level={next},mode={mode}]"))?
-    } else {
-        snapshot.state
-    };
-    let committed = if target == snapshot.state {
-        world.compare_entity(pos, &snapshot, &bytes)
-    } else {
-        world.compare_replace_entity(pos, &snapshot, target, Some(&bytes))
-    };
-    committed.then(|| format!("Light level {next}"))
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
@@ -1582,13 +1640,37 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     tick_lights(world, time, events);
     tick_selected_wire(world);
     if time.is_multiple_of(5) {
-        held_previews(world);
+        held_previews(world, time);
+        if let (Some(&content), Some(&entities), Some(&meshes), Some(&presentations), Some(&mobs)) = (
+            CONTENT.get(),
+            ENTITIES.get(),
+            PRIVATE_MESHES.get(),
+            PLACEMENT_PRESENTATION.get(),
+            MOBS.get(),
+        ) {
+            crate::magnet_preview::tick(content, world, entities, meshes, presentations, mobs);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn street_light_preserves_all_five_released_fractional_boxes() {
+        let boxes = light_shape();
+        assert_eq!(boxes[0].min, [4. / 16., 14. / 16., 4. / 16.]);
+        assert_eq!(boxes[0].max, [12. / 16., 1., 12. / 16.]);
+        for (box_, (edge, low, high)) in boxes[1..].iter().zip([
+            (2.5, 12., 14.),
+            (3.5, 6., 12.),
+            (4.5, 2., 6.),
+            (5.5, 0., 2.),
+        ]) {
+            assert_eq!(box_.min, [edge / 16., low / 16., edge / 16.]);
+            assert_eq!(box_.max, [1. - edge / 16., high / 16., 1. - edge / 16.]);
+        }
+    }
 
     #[test]
     fn preview_requires_wire_identity_and_exact_binding() {

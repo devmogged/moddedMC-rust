@@ -15,6 +15,10 @@ pub static TABLE_V2: abi::PrivateMeshV2 = abi::PrivateMeshV2 {
     size: size_of::<abi::PrivateMeshV2>(),
     show: show_v2,
 };
+pub static TABLE_V3: abi::PrivateMeshV3 = abi::PrivateMeshV3 {
+    size: size_of::<abi::PrivateMeshV3>(),
+    show: show_v3,
+};
 
 fn valid_id(id: &str) -> bool {
     id.len() <= 256 && id.contains(':') && crate::content_pack::valid_model(id)
@@ -50,6 +54,7 @@ struct Mesh<'a> {
     version: u8,
     flags: u8,
     quads: &'a [PrivateMeshQuad],
+    samples: &'a [[f64; 3]],
 }
 
 #[expect(
@@ -65,6 +70,11 @@ fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
                 | abi::PRIVATE_MESH_INTERPOLATE
                 | abi::PRIVATE_MESH_STRIP_LIGHT
         }
+        3 => {
+            abi::PRIVATE_MESH_FIRST_PERSON
+                | abi::PRIVATE_MESH_WORLD_LIGHT
+                | abi::PRIVATE_MESH_INTERPOLATE
+        }
         _ => return None,
     };
     if !valid_id(mesh.key)
@@ -72,6 +82,12 @@ fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
         || mesh.ttl > MAX_TTL
         || mesh.quads.len() > MAX_QUADS
         || mesh.flags & !allowed != 0
+        || (mesh.version == 3 && mesh.samples.len() != mesh.quads.len())
+        || !mesh
+            .samples
+            .iter()
+            .flatten()
+            .all(|v| v.is_finite() && v.abs() <= f64::from(MAX_LOCAL))
         || (mesh.flags & abi::PRIVATE_MESH_STRIP_LIGHT != 0
             && mesh.flags & abi::PRIVATE_MESH_WORLD_LIGHT == 0)
     {
@@ -95,7 +111,7 @@ fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
     {
         return None;
     }
-    let mut payload = Vec::with_capacity(810 + mesh.quads.len() * 80);
+    let mut payload = Vec::with_capacity(810 + mesh.quads.len() * 80 + mesh.samples.len() * 24);
     payload.push(mesh.version);
     payload.extend_from_slice(&u16::try_from(mesh.key.len()).ok()?.to_be_bytes());
     payload.extend_from_slice(mesh.key.as_bytes());
@@ -113,9 +129,14 @@ fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
         payload.extend_from_slice(&coordinate.to_be_bytes());
     }
     payload.extend_from_slice(&u16::try_from(mesh.quads.len()).ok()?.to_be_bytes());
-    for quad in mesh.quads {
+    for (index, quad) in mesh.quads.iter().enumerate() {
         for coordinate in quad.vertices.iter().flatten() {
             payload.extend_from_slice(&coordinate.to_be_bytes());
+        }
+        if let Some(sample) = mesh.samples.get(index) {
+            for coordinate in sample {
+                payload.extend_from_slice(&coordinate.to_be_bytes());
+            }
         }
     }
     Some(payload)
@@ -146,6 +167,7 @@ unsafe extern "C" fn show(
             1,
             u8::from(first_person_only),
             quads,
+            std::ptr::null(),
             count,
         )
     }
@@ -166,7 +188,50 @@ unsafe extern "C" fn show_v2(
     // SAFETY: forwarded unchanged from the v2 caller.
     unsafe {
         send(
-            raw, player, key, texture, origin, color, ttl, 2, flags, quads, count,
+            raw,
+            player,
+            key,
+            texture,
+            origin,
+            color,
+            ttl,
+            2,
+            flags,
+            quads,
+            std::ptr::null(),
+            count,
+        )
+    }
+}
+
+unsafe extern "C" fn show_v3(
+    raw: WorldRef,
+    player: i32,
+    key: Str,
+    texture: Str,
+    origin: abi::Vec3,
+    color: u32,
+    ttl: u8,
+    flags: u8,
+    quads: *const PrivateMeshQuad,
+    samples: *const [f64; 3],
+    count: usize,
+) -> bool {
+    // SAFETY: forwarded unchanged from the v3 caller.
+    unsafe {
+        send(
+            raw,
+            player,
+            key,
+            texture,
+            origin,
+            color,
+            ttl,
+            3,
+            flags | abi::PRIVATE_MESH_WORLD_LIGHT,
+            quads,
+            samples,
+            count,
         )
     }
 }
@@ -186,9 +251,14 @@ unsafe fn send(
     version: u8,
     flags: u8,
     quads: *const PrivateMeshQuad,
+    samples: *const [f64; 3],
     count: usize,
 ) -> bool {
-    if count > MAX_QUADS || (count != 0 && quads.is_null()) || key.len > 256 || texture.len > 256 {
+    if count > MAX_QUADS
+        || (count != 0 && (quads.is_null() || (version == 3 && samples.is_null())))
+        || key.len > 256
+        || texture.len > 256
+    {
         return false;
     }
     // SAFETY: the world and argument buffers are borrowed for this call.
@@ -215,6 +285,12 @@ unsafe fn send(
         // SAFETY: the ABI caller lends count readable quads; nonzero count requires a pointer.
         unsafe { std::slice::from_raw_parts(quads, count) }
     };
+    let samples = if version == 3 && count != 0 {
+        // SAFETY: the v3 caller lends exactly count sample positions, checked non-null above.
+        unsafe { std::slice::from_raw_parts(samples, count) }
+    } else {
+        &[]
+    };
     // SAFETY: string lengths were bounded and the ABI caller lends the bytes.
     let (key, texture) = unsafe { (key.str(), texture.str()) };
     let Some(payload) = encode(&Mesh {
@@ -227,6 +303,7 @@ unsafe fn send(
         version,
         flags,
         quads,
+        samples,
     }) else {
         return false;
     };
@@ -258,6 +335,7 @@ mod tests {
             version: 1,
             flags: abi::PRIVATE_MESH_FIRST_PERSON,
             quads: &[quad],
+            samples: &[],
         };
         let packet = encode(&mesh).ok_or("valid mesh rejected")?;
         assert_eq!(
@@ -276,7 +354,20 @@ mod tests {
         assert_eq!(v2.len(), packet.len());
         mesh.flags = abi::PRIVATE_MESH_STRIP_LIGHT;
         assert!(encode(&mesh).is_none());
+        mesh.version = 3;
+        mesh.flags = abi::PRIVATE_MESH_WORLD_LIGHT;
+        assert!(encode(&mesh).is_none());
+        mesh.samples = &[[0.5, 0.25, -0.5]];
+        let sampled = encode(&mesh).ok_or("valid sampled mesh rejected")?;
+        assert_eq!(sampled[0], 3);
+        assert_eq!(
+            &sampled[v2.len()..],
+            &[0.5f64, 0.25, -0.5].map(f64::to_be_bytes).concat()
+        );
+        mesh.samples = &[[f64::NAN, 0., 0.]];
+        assert!(encode(&mesh).is_none());
         mesh.version = 1;
+        mesh.samples = &[];
         mesh.flags = abi::PRIVATE_MESH_FIRST_PERSON;
         let invalid = PrivateMeshQuad {
             vertices: [[0.; 5]; 4],

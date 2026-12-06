@@ -1,0 +1,28 @@
+# Real-client playback of the released Geiger counter, triggered by reactor
+# radiation rather than a console playsound command.
+seed 576
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 157 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:obsidian
+cmd setblock 0 149 2 create_new_age:reactor_rod[axis=y,lit=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 149 -0.5
+client camera {"pos":[0.5,149,-0.5],"yaw":0,"pitch":25}
+cmd data merge block 0 149 2 {fuel:1000}
+client-step 100 assert_sound {"id":"create_new_age:geiger_counter","since_tick":0,"timeout_ms":60000}
+cmd execute if entity @a[name=TestClient,nbt={active_effects:[{id:"create_new_age:radiation_poisoning",amplifier:1b}]}]
+expect ^Test passed
+client screenshot {"name":"new-age-radiation-cues","hide_hud":false}
+cmd data merge block 0 149 2 {fuel:0}
+cmd effect clear TestClient
+client assert_no_render_errors
+client disconnect
+stop

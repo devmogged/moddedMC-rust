@@ -3,6 +3,7 @@ package dev.moddedmc.companion;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -30,6 +31,7 @@ class PrivateMeshesTest {
                     {0, 0, 0, 0, 0}, {coordinate, 0, 0, 1, 0},
                     {1, 1, 0, 1, 1}, {0, 1, 0, 0, 1}
             }) for (float value : vertex) buffer.putFloat(value);
+            if (version == 3) buffer.putDouble(coordinate).putDouble(.25).putDouble(-.5);
         }
         return Arrays.copyOf(buffer.array(), buffer.position());
     }
@@ -81,6 +83,21 @@ class PrivateMeshesTest {
                 PrivateMeshes.lightPosition(lit.geometry(), quad, 3));
         assertNotEquals(PrivateMeshes.lightPosition(lit.geometry(), quad, 0),
                 PrivateMeshes.lightPosition(lit.geometry(), quad, 2));
+    }
+
+    @Test void explicitLightSamplesApplyToAllVerticesAndFollowInterpolation() {
+        var before = PrivateMeshes.decode(packet(3, 3, 6, "test:textures/wire.png", 1)).geometry();
+        var after = PrivateMeshes.decode(packet(3, 3, 6, "test:textures/wire.png", 2)).geometry();
+        var blended = PrivateMeshes.blend(before, after, .5);
+        var quad = blended.quads().getFirst();
+        for (int i = 0; i < 4; i++) {
+            assertEquals(new Vec3(11.5, 20.25, 29.5), PrivateMeshes.lightPosition(blended, quad, i));
+        }
+        byte[] valid = packet(3, 3, 2, "test:textures/wire.png", 1);
+        assertNull(PrivateMeshes.decode(Arrays.copyOf(valid, valid.length - 1)));
+        assertNull(PrivateMeshes.decode(packet(3, 3, 10, "test:textures/wire.png", 1)));
+        ByteBuffer.wrap(valid).putDouble(valid.length - 24, Double.NaN);
+        assertNull(PrivateMeshes.decode(valid));
     }
 
     @Test void interpolationRefreshAndSnap() {

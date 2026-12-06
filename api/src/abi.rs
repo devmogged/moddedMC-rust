@@ -3353,6 +3353,26 @@ pub struct PrivateMeshV2 {
     ) -> bool,
 }
 
+/// Per-quad light samples for viewer-private meshes. The sample is relative to the mesh origin.
+#[repr(C)]
+pub struct PrivateMeshV3 {
+    pub size: usize,
+    /// Each quad has one sample shared by its four vertices. TTL zero clears the lease.
+    pub show: unsafe extern "C" fn(
+        WorldRef,
+        i32,
+        Str,
+        Str,
+        Vec3,
+        u32,
+        u8,
+        u8,
+        *const PrivateMeshQuad,
+        *const [f64; 3],
+        usize,
+    ) -> bool,
+}
+
 #[cfg(test)]
 #[test]
 fn private_mesh_v1_layout() {

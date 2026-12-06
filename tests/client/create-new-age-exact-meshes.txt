@@ -1,0 +1,61 @@
+# Active companion mesh submission, three coil orientations, Stirling wheels,
+# and removal. The fallback-only assets must fail the positive assertions.
+seed 576
+area -8 145 -8 13 158 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 13 157 12 minecraft:air
+cmd fill -8 148 -8 13 148 12 minecraft:smooth_stone
+cmd setblock -4 150 3 create_new_age:generator_coil[axis=x]
+cmd setblock -5 150 3 create:creative_motor[facing=east]
+cmd setblock 0 150 3 create_new_age:generator_coil[axis=y]
+cmd setblock 0 149 3 create:creative_motor[facing=up]
+cmd setblock 4 150 3 create_new_age:generator_coil[axis=z]
+cmd setblock 4 150 4 create:creative_motor[facing=north]
+cmd setblock 8 150 3 create_new_age:stirling_engine[axis=x]
+cmd data merge block 8 150 3 {heat:9000.0f}
+tick 40
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 149 -5.5
+client camera {"pos":[0.5,149,-5.5],"yaw":0,"pitch":0}
+live 60000
+client assert_display_mesh {"pos":[-4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false}]}
+client assert_display_mesh {"pos":[0,150,3],"model":"create_new_age:moddedmc/display/generator_coil/0","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false}]}
+client assert_display_mesh {"pos":[4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/2","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false}]}
+client screenshot {"name":"coil-three-axes","hide_hud":true}
+freeze
+cmd tp TestClient 8.5 149 -2.5
+client camera {"pos":[8.5,149,-2.5],"yaw":0,"pitch":0}
+live 60000
+client assert_display_mesh {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"layers":[{"texture":"create:textures/block/flywheel.png","quads":164,"full_bright":false}]}
+client screenshot {"name":"stirling-exact-flywheel","hide_hud":true}
+freeze
+cmd setblock 8 150 3 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_display_mesh {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":0}
+# A dense wall of 27 coils must still submit real polygon meshes without
+# falling back to the strip approximation or producing renderer errors.
+cmd fill -4 153 3 4 155 3 create_new_age:generator_coil[axis=x]
+cmd tp TestClient 0.5 149 -6.5
+client camera {"pos":[0.5,149,-6.5],"yaw":0,"pitch":-19}
+live 60000
+client wait_ticks {"ticks":40}
+client assert_display_mesh {"pos":[-4,153,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false}]}
+client assert_display_mesh {"pos":[0,154,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false}]}
+client assert_display_mesh {"pos":[4,155,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false}]}
+client screenshot {"name":"coil-dense-wall","hide_hud":true}
+client frame_stats {"frames":120}
+client jvm_stats
+freeze
+cmd fill -4 153 3 4 155 3 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_display_mesh {"pos":[0,154,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":0}
+client assert_no_render_errors
+client disconnect
+stop

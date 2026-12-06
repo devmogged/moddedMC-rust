@@ -4,15 +4,20 @@
 use std::{fs, io::ErrorKind};
 
 use moddedmc_api::{
-    RegistrationError, Registry, block_fire,
+    RegistrationError, Registry,
+    abi::ContentModelPositionNoiseTint,
+    block_fire,
     block_physics::BlockPhysics,
     content::{Block, Content, State},
     items, villager_trades,
 };
 
-use crate::{BlockSpec, IDENTITY, configure_block, place_block, register_pillar, register_solid};
+use crate::{
+    BlockSpec, IDENTITY, configure_block, module_enabled, place_block, register_pillar,
+    register_solid,
+};
 
-pub(crate) const PILLAR_IDS: [&str; 11] = [
+pub(crate) const PILLAR_IDS: [&str; 12] = [
     "quark:granite_pillar",
     "quark:diorite_pillar",
     "quark:andesite_pillar",
@@ -24,7 +29,100 @@ pub(crate) const PILLAR_IDS: [&str; 11] = [
     "quark:iron_pillar",
     "quark:mud_pillar",
     "quark:midori_pillar",
+    "quark:myalite_pillar",
 ];
+
+const MYALITE: (BlockSpec, BlockSpec, &str) = (
+    stone("myalite", "Myalite", "color_purple", false),
+    stone(
+        "polished_myalite",
+        "Polished Myalite",
+        "color_purple",
+        false,
+    ),
+    "quark:block/myalite",
+);
+
+const MYALITE_BRICKS: Family = Family {
+    name: "Myalite",
+    bricks: stone("myalite_bricks", "Myalite Bricks", "color_purple", false),
+    chiseled: stone(
+        "chiseled_myalite_bricks",
+        "Chiseled Myalite Bricks",
+        "color_purple",
+        false,
+    ),
+    pillar: stone("myalite_pillar", "Myalite Pillar", "color_purple", true),
+};
+
+const WOOD_PLANKS: [(&str, &str, BlockSpec, &str, &str); 3] = [
+    (
+        "ancient-wood.json",
+        "ancient",
+        wood_planks("ancient_planks", "Ashen Planks", "terracotta_white"),
+        "vertical_ancient_planks",
+        "Vertical Ashen Planks",
+    ),
+    (
+        "azalea-wood.json",
+        "azalea",
+        wood_planks("azalea_planks", "Azalea Planks", "color_light_green"),
+        "vertical_azalea_planks",
+        "Vertical Azalea Planks",
+    ),
+    (
+        "blossom-trees.json",
+        "blossom",
+        wood_planks("blossom_planks", "Trumpet Planks", "color_red"),
+        "vertical_blossom_planks",
+        "Vertical Trumpet Planks",
+    ),
+];
+
+const fn wood_planks(
+    path: &'static str,
+    display_name: &'static str,
+    map_color: &'static str,
+) -> BlockSpec {
+    BlockSpec {
+        path,
+        display_name,
+        physical: "minecraft:oak_planks",
+        material_template: "minecraft:oak_planks",
+        sound_from: "minecraft:oak_planks",
+        map_color,
+        hardness: 2.0,
+        blast_resistance: 3.0,
+        tool_required: false,
+        pillar: false,
+    }
+}
+
+pub(crate) fn tint_myalite(
+    content: Content,
+    registry: &mut Registry<'_>,
+    id: &str,
+) -> Result<(), RegistrationError> {
+    content.set_model_position_noise_tint(
+        registry,
+        id,
+        0,
+        &ContentModelPositionNoiseTint {
+            seed: 4_543_543,
+            octave_count: 9,
+            octaves: [-4, -3, -2, -1, 0, 1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0],
+            position_scale: 0.15,
+            domain_warp: 2.0,
+            vertical_phase: std::f32::consts::FRAC_PI_4,
+            hue_scale: 0.15,
+            hue_offset: -0.25,
+            saturation: 0.7,
+            brightness: 0.8,
+            item_fallback: 1,
+            item_rgb: 0x72_3d_cc,
+        },
+    )
+}
 
 struct Family {
     name: &'static str,
@@ -679,7 +777,11 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    for family in &FAMILIES {
+    let options = new_stone_options();
+    for family in FAMILIES
+        .iter()
+        .chain(options.enable_myalite.then_some(&MYALITE_BRICKS))
+    {
         let name = format!("{} Brick", family.name);
         let double_model = format!("quark:block/{}", family.bricks.path);
         let shape = ShapeBase {
@@ -697,7 +799,14 @@ pub(crate) fn register(
     for (raw, _, _) in &NATIVE_EXPANSIONS {
         register_solid(content, physics, registry, raw)?;
     }
-    for (raw, polished, raw_model) in EXPANSIONS.iter().chain(&NATIVE_EXPANSIONS) {
+    if options.enable_myalite {
+        register_solid(content, physics, registry, &MYALITE.0)?;
+    }
+    for (raw, polished, raw_model) in EXPANSIONS
+        .iter()
+        .chain(&NATIVE_EXPANSIONS)
+        .chain(options.enable_myalite.then_some(&MYALITE))
+    {
         let shape = ShapeBase {
             material: raw,
             name: raw.display_name,
@@ -836,33 +945,119 @@ pub(crate) fn register(
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register(registry, "quark:thatch", 0.65)?;
     register_solid(content, physics, registry, &STURDY_STONE)?;
-    register_mason_trades(registry)
+    register_wood_planks(content, physics, registry)?;
+    if options.add_mason_trades {
+        register_mason_trades(registry)?;
+    }
+    Ok(())
 }
 
-fn register_mason_trades(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let enabled = match fs::read_to_string(moddedmc_api::data_dir().join("new-stone-types.json")) {
+fn register_wood_planks(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let vertical_planks = module_enabled("vertical-planks.json");
+    let bookshelves = module_enabled("variant-bookshelves.json");
+    let ladders = module_enabled("variant-ladders.json");
+    for (module, wood, planks, vertical, vertical_name) in WOOD_PLANKS {
+        if !module_enabled(module) {
+            continue;
+        }
+        register_solid(content, physics, registry, &planks)?;
+        crate::vertical_planks::wood_properties(registry, &format!("quark:{}", planks.path), 300)?;
+        if vertical_planks {
+            register_solid(
+                content,
+                physics,
+                registry,
+                &BlockSpec {
+                    path: vertical,
+                    display_name: vertical_name,
+                    ..planks
+                },
+            )?;
+            crate::vertical_planks::wood_properties(registry, &format!("quark:{vertical}"), 300)?;
+        }
+        let double_model = format!("quark:block/{}", planks.path);
+        let shape = ShapeBase {
+            material: &planks,
+            name: planks.display_name.trim_end_matches(" Planks"),
+            double_model: &double_model,
+        };
+        register_horizontal_slab(content, physics, registry, &shape, "minecraft:oak_slab")?;
+        register_stairs(content, physics, registry, &shape)?;
+        crate::vertical_planks::wood_properties(
+            registry,
+            &format!("quark:{}_slab", planks.path),
+            150,
+        )?;
+        crate::vertical_planks::wood_properties(
+            registry,
+            &format!("quark:{}_stairs", planks.path),
+            300,
+        )?;
+        crate::vertical_slabs::register_custom(content, physics, registry, &planks)?;
+        if bookshelves {
+            crate::bookshelves::register_woodset(content, physics, registry, wood, shape.name)?;
+        }
+        if ladders {
+            crate::ladders::register_wood(
+                content,
+                physics,
+                registry,
+                wood,
+                &format!("{} Ladder", shape.name),
+                "minecraft:oak_planks",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+struct NewStoneOptions {
+    enable_myalite: bool,
+    add_mason_trades: bool,
+}
+
+impl Default for NewStoneOptions {
+    fn default() -> Self {
+        Self {
+            enable_myalite: true,
+            add_mason_trades: true,
+        }
+    }
+}
+
+fn new_stone_options() -> NewStoneOptions {
+    match fs::read_to_string(moddedmc_api::data_dir().join("new-stone-types.json")) {
         Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
             .ok()
             .and_then(|value| {
-                value
-                    .as_object()?
-                    .get("addNewStonesToMasonTrades")
-                    .map_or(Some(true), serde_json::Value::as_bool)
+                let options = value.as_object()?;
+                let flag = |name| {
+                    options
+                        .get(name)
+                        .map_or(Some(true), serde_json::Value::as_bool)
+                };
+                Some(NewStoneOptions {
+                    enable_myalite: flag("enableMyalite")?,
+                    add_mason_trades: flag("addNewStonesToMasonTrades")?,
+                })
             })
             .unwrap_or_else(|| {
                 moddedmc_api::error("quark: invalid new-stone-types.json");
-                true
+                NewStoneOptions::default()
             }),
-        Err(error) if error.kind() == ErrorKind::NotFound => true,
+        Err(error) if error.kind() == ErrorKind::NotFound => NewStoneOptions::default(),
         Err(error) => {
             moddedmc_api::error(&format!("quark: cannot read new-stone-types.json: {error}"));
-            true
+            NewStoneOptions::default()
         }
-    };
-    if !enabled {
-        return Ok(());
     }
+}
 
+fn register_mason_trades(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     const EMERALD: &str = "minecraft:emerald";
     let trades = villager_trades::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     for (raw, polished, _) in &NATIVE_EXPANSIONS {
@@ -935,6 +1130,17 @@ fn register_slab(
     registry: &mut Registry<'_>,
     shape: &ShapeBase<'_>,
 ) -> Result<(), RegistrationError> {
+    register_horizontal_slab(content, physics, registry, shape, "minecraft:stone_slab")?;
+    crate::vertical_slabs::register_custom(content, physics, registry, shape.material)
+}
+
+fn register_horizontal_slab(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    shape: &ShapeBase<'_>,
+    template: &str,
+) -> Result<(), RegistrationError> {
     let base = shape.material.path;
     let bottom = format!("quark:block/{base}_slab");
     let top = format!("quark:block/{base}_slab_top");
@@ -946,16 +1152,15 @@ fn register_slab(
         ("type=double,waterlogged=false", shape.double_model),
         ("type=double,waterlogged=true", shape.double_model),
     ];
-    let physical = variants.map(|(props, _)| format!("minecraft:stone_slab[{props}]"));
+    let physical = variants.map(|(props, _)| format!("{template}[{props}]"));
     let states = std::array::from_fn::<_, 6, _>(|i| {
         let (props, model) = variants[i];
         state(props, &physical[i], model, 0, 0)
     });
-    register_shape(content, physics, registry, shape, "slab", "Slab", &states)?;
-    crate::vertical_slabs::register_custom(content, physics, registry, shape.material)
+    register_shape(content, physics, registry, shape, "slab", "Slab", &states)
 }
 
-fn stair_variants(base: &str) -> Vec<(String, String, String, i16, i16)> {
+fn stair_variants(base: &str, template: &str) -> Vec<(String, String, String, i16, i16)> {
     let mut variants = Vec::with_capacity(80);
     for (facing, y) in [("north", 270i16), ("east", 0), ("south", 90), ("west", 180)] {
         for (half, x) in [("bottom", 0), ("top", 180)] {
@@ -976,7 +1181,7 @@ fn stair_variants(base: &str) -> Vec<(String, String, String, i16, i16)> {
                 for wet in [false, true] {
                     let props =
                         format!("facing={facing},half={half},shape={shape},waterlogged={wet}");
-                    let physical = format!("minecraft:stone_stairs[{props}]");
+                    let physical = format!("{template}[{props}]");
                     let model = format!("quark:block/{base}_stairs{suffix}");
                     variants.push((props, physical, model, x, y));
                 }
@@ -992,7 +1197,12 @@ fn register_stairs(
     registry: &mut Registry<'_>,
     shape: &ShapeBase<'_>,
 ) -> Result<(), RegistrationError> {
-    let variants = stair_variants(shape.material.path);
+    let template = if shape.material.material_template == "minecraft:oak_planks" {
+        "minecraft:oak_stairs"
+    } else {
+        "minecraft:stone_stairs"
+    };
+    let variants = stair_variants(shape.material.path, template);
     let states: Vec<_> = variants
         .iter()
         .map(|(props, physical, model, x, y)| state(props, physical, model, *x, *y))
@@ -1047,7 +1257,7 @@ mod tests {
 
     #[test]
     fn full_vanilla_shape_state_spaces() {
-        let stairs = stair_variants("granite_bricks");
+        let stairs = stair_variants("granite_bricks", "minecraft:stone_stairs");
         assert_eq!(stairs.len(), 80);
         assert_eq!(
             stairs.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
@@ -1084,5 +1294,9 @@ mod tests {
         assert_eq!(format!("quark:{}", IRON_PILLAR.path), PILLAR_IDS[8]);
         assert_eq!(format!("quark:{}", MUD_PILLAR.path), PILLAR_IDS[9]);
         assert_eq!(format!("quark:{}", MIDORI_PILLAR.path), PILLAR_IDS[10]);
+        assert_eq!(
+            format!("quark:{}", MYALITE_BRICKS.pillar.path),
+            PILLAR_IDS[11]
+        );
     }
 }

@@ -1,0 +1,107 @@
+# Released copy and paste via actual 26.3 input on all three provider families.
+seed 576
+area -9 145 -6 9 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -9 149 -6 9 156 6 minecraft:air
+cmd fill -9 148 -6 9 148 6 minecraft:smooth_stone
+cmd setblock -6 149 0 create_new_age:basic_motor[facing=north]
+cmd setblock -4 149 0 create_new_age:advanced_motor[facing=north]
+cmd setblock -1 149 0 create_new_age:advanced_motor_extension[facing=north]
+cmd setblock 1 149 0 create_new_age:advanced_motor_extension[facing=north]
+cmd setblock 4 149 0 create_new_age:street_light[light_level=0,mode=inert]
+cmd setblock 6 149 0 create_new_age:street_light[light_level=0,mode=inert]
+client join
+client wait_resource_pack
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+cmd data merge block -6 149 0 {ScrollValue:-27}
+cmd data merge block -4 149 0 {ScrollValue:16}
+cmd data merge block -1 149 0 {ScrollValue:56,stressMultiplier:0.56f}
+cmd data merge block 1 149 0 {ScrollValue:100,stressMultiplier:1.0f}
+cmd data merge block 4 149 0 {ScrollValue:7}
+cmd data merge block 6 149 0 {ScrollValue:15}
+cmd item replace entity TestClient hotbar.0 with create:clipboard
+client hotbar_select {"slot":0}
+# Motor sign is stored in the released Speed Row.
+cmd tp TestClient -4.5 149 3.5
+client camera {"pos":[-4.5,149,3.5],"yaw":180,"pitch":15}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[-5.5,149.5,0.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[-6,149,0]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Row
+expect following entity data: 0$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Speed.Value
+expect following entity data: 27$
+client look_at {"pos":[-3.5,149.5,0.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[-4,149,0]}
+client-step 8 attack {"ticks":1}
+cmd data get block -4 149 0 ScrollValue
+expect block data: -27$
+cmd execute if block -4 149 0 create_new_age:advanced_motor[facing=north]
+expect Test passed
+client screenshot {"name":"new-age-motor-paste"}
+# Extension uses raw copied 56 and multiplies by the destination's step 8.
+cmd tp TestClient 0.5 149 3.5
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":15}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[-0.5,149.5,0.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,149,0]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values."Stress Multiplier".Value
+expect following entity data: 56$
+client look_at {"pos":[1.5,149.5,0.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,149,0]}
+client-step 8 attack {"ticks":1}
+cmd data get block 1 149 0 ScrollValue
+expect block data: 448$
+cmd execute if block 1 149 0 create_new_age:advanced_motor_extension[facing=north]
+expect Test passed
+client screenshot {"name":"new-age-extension-paste"}
+# The light provider uses Settings and does not emit light without energy.
+cmd tp TestClient 5.5 149 3.5
+client camera {"pos":[5.5,149,3.5],"yaw":180,"pitch":15}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[4.5,149.5625,0.78125]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,0]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Settings.Value
+expect following entity data: 7$
+client look_at {"pos":[6.5,149.5625,0.78125]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,0]}
+client-step 8 attack {"ticks":1}
+cmd data get block 6 149 0 ScrollValue
+expect block data: 7$
+cmd execute if block 6 149 0 create_new_age:street_light[light_level=0,mode=inert]
+expect Test passed
+client screenshot {"name":"new-age-light-paste"}
+cmd clear TestClient create:clipboard 0
+expect Found 1 matching item
+cmd data get block -6 149 0 ScrollValue
+expect block data: -27$
+cmd data get block -1 149 0 ScrollValue
+expect block data: 56$
+cmd data get block 4 149 0 ScrollValue
+expect block data: 7$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block -4 149 0 ScrollValue
+expect block data: -27$
+cmd data get block 1 149 0 ScrollValue
+expect block data: 448$
+cmd data get block 6 149 0 ScrollValue
+expect block data: 7$
+cmd clear TestClient create:clipboard 0
+expect Found 1 matching item
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.Settings.Value
+expect entity data: 7$
+client assert_no_render_errors
+stop

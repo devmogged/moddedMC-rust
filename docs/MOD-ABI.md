@@ -207,7 +207,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
-| [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2 | `show` |
+| [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -339,6 +339,14 @@ bit 3 samples paired strip endpoint midpoints instead of individual vertices
 (requires bit 1). Unknown flags are rejected. For crossed strips, vertices
 0/1 and 2/3 are the two endpoint pairs; strips sharing these centerlines receive
 identical light at each end. Missing chunks yield dark samples, not fullbright.
+
+Version 3 requires one origin-relative double-precision sample position per quad.
+All four vertices use that position's current client light. A pair of crossed quads
+can share a sample, for example when the released renderer uses the prior section's
+sag and the current section's endpoint. Sample coordinates may move with the
+geometry during continuous interpolation. Use `private_mesh::require_v3()` for
+this contract. The version 3 packet appends three doubles to each quad, leaving
+the version 1 and 2 packets unchanged.
 Interpolate only continuous updates with identical vertex ordering, UVs,
 texture and color. Omit interpolation for discrete placement, snapping to
 another target, or a topology change. The companion also snaps automatically
@@ -547,7 +555,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | Interface | Function | Contract |
 | --- | --- | --- |
 | `moddedmc:content` v1 (appended at offset 96) | `set_model_tint(reg, block, index, kind, rgb, item_rgb)` | Declare a model tint index for a staged block. Kind 0 is fixed RGB; 1, 2 and 3 use biome grass, foliage and water respectively. The item fallback is RGB; undeclared item indices default to white. |
-| `moddedmc:content` v1 (appended at offset 152) | `set_model_position_noise_tint(reg, block, index, definition)` | Declare a generic seeded multi-octave simplex-noise tint converted to HSB at each block position. The definition supplies seed, strictly increasing octave levels, position scale, domain warp and vertical phase, hue scale/offset, saturation/brightness, and item fallback. The companion evaluates it from the verified pack catalog; fallback mode 0 uses `item_rgb`, mode 1 samples the targeted block, then the player's block position, then `item_rgb`. Octaves are limited to 1–16 values in −12…12; parameters are range checked. Require `Content::require_model_position_noise_tint()` before registering. |
+| `moddedmc:content` v1 (appended at offset 152) | `set_model_position_noise_tint(reg, block, index, definition)` | Declare a generic seeded multi-octave simplex-noise tint converted to HSB at each block position. The definition supplies seed, strictly increasing octave levels, position scale, domain warp and vertical phase, hue scale/offset, saturation/brightness, and item fallback. The companion evaluates it from the verified pack catalog; fallback mode 0 uses `item_rgb`, mode 1 samples the targeted block, then the player's block position, then `item_rgb`. Octaves are limited to 1–16 values in −12…12; parameters are range checked. Require `Content::require_model_position_noise_tint()` before registering. Position-noise tint also applies to static block display models. The host stamps the source block coordinates on the display stack so that the companion samples the underlying block position. The held item continues to use its configured fallback. |
 | `moddedmc:content` v1 (appended at offset 104) | `set_glass_render(reg, block, layer)` | Opt a staged glass-like native block into cutout (0) or translucent (1) chunk rendering, full shade brightness and suppression of faces between any two states of that registered block. Use a non-solid-render physical glass template and a native block model. Distinct states reserve distinct carrier IDs. SDK: `Content::require_glass_render()` and `set_glass_render(..., translucent)`. |
 | `moddedmc:content` v1 (appended at offset 120) | `set_state_shapes(reg, selector, collision, collision_count, outline, outline_count, callback)` | Replace the collision and selection geometry of an exact staged state. Each array contains up to 32 finite `CollisionBox` values in block units (bounds from -1 to 2; min strictly below max). Empty arrays mean empty shapes. The optional synchronous movement collision callback receives the borrowed world and entity, state, position, feet height, sneaking and player flags; writes up to the supplied capacity and returns the count (zero means no collision; `usize::MAX` or invalid output falls back to static collision). It must not mutate the world or retain borrowed references. Context-free queries use the static shapes. SDK: `Content::require_state_shapes()` and `set_state_shapes(...)`. The companion receives both static shapes through `carrier_explicit_shapes.json` when all native states sharing a reserved full-cube carrier agree on them. An empty collision list disables carrier render occlusion and preserves the independent outline. |
 | `moddedmc:content` v1 (appended at offset 128) | `set_block_itemless(reg, block, alias)` | Suppress the generated item for a staged block. An empty alias means air; otherwise pick-block and asItem resolve an existing item by identifier after registration. The block's states, entity, models and loot remain independent. An unknown alias fails registry initialization. Require this field before staging blocks that need it. |

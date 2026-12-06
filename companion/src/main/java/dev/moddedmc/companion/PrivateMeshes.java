@@ -29,7 +29,7 @@ import org.joml.Vector3f;
 
 /** Ephemeral local geometry; never inserts an entity into the client or server level. */
 public final class PrivateMeshes {
-    private static final int MAX_PACKET = 11200, MAX_QUADS = 128, MAX_LEASES = 8;
+    private static final int MAX_PACKET = 14400, MAX_QUADS = 128, MAX_LEASES = 8;
     private static final int FIRST_PERSON = 1, WORLD_LIGHT = 2, INTERPOLATE = 4, STRIP_LIGHT = 8;
     private static final long FRAME_INTERVAL = 50_000_000L;
     private static final Map<Identifier, Lease> leases = new LinkedHashMap<>();
@@ -40,7 +40,7 @@ public final class PrivateMeshes {
     private static long tick;
 
     record Vertex(float x, float y, float z, float u, float v) {}
-    record Quad(List<Vertex> vertices, float nx, float ny, float nz) {}
+    record Quad(List<Vertex> vertices, float nx, float ny, float nz, Vec3 lightSample) {}
     record Geometry(Identifier texture, Vec3 origin, int color, int flags, List<Quad> quads) {
         boolean firstPersonOnly() { return (flags & FIRST_PERSON) != 0; }
         boolean worldLight() { return (flags & WORLD_LIGHT) != 0; }
@@ -128,22 +128,25 @@ public final class PrivateMeshes {
         try {
             ByteBuffer in = ByteBuffer.wrap(packet);
             int version = Byte.toUnsignedInt(in.get());
-            if (version != 1 && version != 2) return null;
+            if (version < 1 || version > 3) return null;
+            boolean sampled = version == 3;
             Identifier key = identifier(in);
             Identifier dimension = identifier(in);
             int ttl = Byte.toUnsignedInt(in.get());
             if (ttl == 0) return in.hasRemaining() ? null : new Update(key, dimension, 0, null);
             if (ttl > 40) return null;
             int flags = Byte.toUnsignedInt(in.get());
-            if ((flags & ~(version == 1 ? FIRST_PERSON : 15)) != 0
-                    || (flags & STRIP_LIGHT) != 0 && (flags & WORLD_LIGHT) == 0) return null;
+            int allowedFlags = version == 1 ? FIRST_PERSON : FIRST_PERSON | WORLD_LIGHT | INTERPOLATE;
+            if (version == 2) allowedFlags |= STRIP_LIGHT;
+            if ((flags & ~allowedFlags) != 0
+                    || (sampled || (flags & STRIP_LIGHT) != 0) && (flags & WORLD_LIGHT) == 0) return null;
             Identifier texture = identifier(in);
             if (!texture.getPath().startsWith("textures/") || !texture.getPath().endsWith(".png")) return null;
             int color = in.getInt();
             Vec3 origin = new Vec3(coordinate(in.getDouble(), 30_000_000),
                     coordinate(in.getDouble(), 30_000_000), coordinate(in.getDouble(), 30_000_000));
             int count = Short.toUnsignedInt(in.getShort());
-            if (count < 1 || count > MAX_QUADS || in.remaining() != count * 80) return null;
+            if (count < 1 || count > MAX_QUADS || in.remaining() != count * (sampled ? 104 : 80)) return null;
             var quads = new ArrayList<Quad>(count);
             for (int q = 0; q < count; q++) {
                 var vertices = new ArrayList<Vertex>(4);
@@ -159,7 +162,9 @@ public final class PrivateMeshes {
                         .cross(c.x()-a.x(), c.y()-a.y(), c.z()-a.z());
                 if (normal.lengthSquared() < 1e-12f) return null;
                 normal.normalize();
-                quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z()));
+                Vec3 lightSample = sampled ? new Vec3(coordinate(in.getDouble(), 256),
+                        coordinate(in.getDouble(), 256), coordinate(in.getDouble(), 256)) : null;
+                quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z(), lightSample));
             }
             return new Update(key, dimension, ttl, new Geometry(texture, origin, color, flags, List.copyOf(quads)));
         } catch (RuntimeException invalid) {
@@ -181,12 +186,16 @@ public final class PrivateMeshes {
         if (!a.texture().equals(b.texture()) || a.color() != b.color()
                 || (a.flags() & ~INTERPOLATE) != (b.flags() & ~INTERPOLATE)
                 || a.quads().size() != b.quads().size()) return false;
-        for (int i = 0; i < a.quads().size(); i++)
+        for (int i = 0; i < a.quads().size(); i++) {
+            var aq = a.quads().get(i);
+            var bq = b.quads().get(i);
+            if ((aq.lightSample() == null) != (bq.lightSample() == null)) return false;
             for (int v = 0; v < 4; v++) {
-                var av = a.quads().get(i).vertices().get(v);
-                var bv = b.quads().get(i).vertices().get(v);
+                var av = aq.vertices().get(v);
+                var bv = bq.vertices().get(v);
                 if (av.u() != bv.u() || av.v() != bv.v()) return false;
             }
+        }
         return true;
     }
 
@@ -213,13 +222,15 @@ public final class PrivateMeshes {
             // whole update instead of submitting invalid geometry.
             if (normal.lengthSquared() < 1e-12f) return after;
             normal.normalize();
-            quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z()));
+            var lightSample = a.lightSample() == null ? null : a.lightSample().lerp(b.lightSample(), t);
+            quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z(), lightSample));
         }
         return new Geometry(after.texture(), before.origin().lerp(after.origin(), t),
                 after.color(), after.flags(), List.copyOf(quads));
     }
 
     static Vec3 lightPosition(Geometry mesh, Quad quad, int index) {
+        if (quad.lightSample() != null) return mesh.origin().add(quad.lightSample());
         var vertex = quad.vertices().get(index);
         if (!mesh.stripLight()) return mesh.origin().add(vertex.x(), vertex.y(), vertex.z());
         var other = quad.vertices().get(index ^ 1);

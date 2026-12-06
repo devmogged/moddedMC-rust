@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GPG",
+    "RRR"
+  ],
+  "key": {
+    "G": "#c:ingots/gold",
+    "P": "sophisticatedstorage:filter_upgrade",
+    "R": "#c:dusts/redstone"
+  },
+  "result": {
+    "id": "sophisticatedstorage:advanced_filter_upgrade",
+    "count": 1
+  }
+}

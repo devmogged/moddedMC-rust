@@ -105,7 +105,7 @@ class ModelTintsTest {
                 ModelTints.inventoryPosition(new BlockPos(0, 64, 0), null)));
         var catalog = ModelTints.parseItems("{\"test:stone\":{\"0\":{\"kind\":4,\"item_rgb\":1193046,\"position_noise\":" + noiseDefinition(1) + "},\"1\":{\"kind\":4,\"item_rgb\":1193046,\"position_noise\":" + noiseDefinition(0) + "}}}");
         var items = catalog.get(Identifier.parse("test:stone"));
-        assertNull(items.get(1));
+        assertEquals(0xff123456, ModelTints.itemColor(items.get(1), new BlockPos(0, 64, 0), null));
         var noise = items.get(0);
         assertEquals(expected, ModelTints.itemColor(noise, new BlockPos(0, 64, 0), new BlockPos(9, 70, 9)));
         assertEquals(expected, ModelTints.itemColor(noise, null, new BlockPos(0, 64, 0)));
