@@ -1,0 +1,30 @@
+# Dispenser eggs produce a flying colony that keeps its heads and splits on death.
+mods target/mods/alexscaves.mmc
+start
+expect registered mob alexscaves:ferrouslime \(carrier minecraft:slime\)
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+cmd fill 1024 105 1024 1039 119 1039 minecraft:air
+cmd setblock 1026 111 1026 minecraft:dispenser[facing=east]
+cmd setblock 1030 111 1026 minecraft:dispenser[facing=west]
+cmd item replace block 1026 111 1026 container.0 with alexscaves:spawn_egg_ferrouslime
+cmd item replace block 1030 111 1026 container.0 with alexscaves:spawn_egg_ferrouslime
+cmd setblock 1026 112 1026 minecraft:redstone_block
+cmd setblock 1030 112 1026 minecraft:redstone_block
+await-cmd 12 Test passed.*Count: 2 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},y=109,dy=5,x=1025,dx=7,z=1024,dz=6]
+await-cmd 35 Test passed.*Count: 1 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},y=109,dy=5,x=1025,dx=7,z=1024,dz=6]
+await-cmd 10 Max Health for entity .* is (20|30|40)(\.0+)?$ && attribute @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},limit=1] minecraft:max_health base get
+cmd data merge entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}},limit=1] {PersistenceRequired:1b,Tags:["ferrouslime_colony"]}
+await-cmd 10 Test passed && execute if entity @e[tag=ferrouslime_colony]
+stop
+
+start
+await-cmd 30 Max Health for entity .* is (20|30|40)(\.0+)?$ && attribute @e[tag=ferrouslime_colony,limit=1] minecraft:max_health base get
+cmd kill @e[tag=ferrouslime_colony,limit=1]
+await-cmd 20 Test passed.*Count: 2 && execute if entity @e[type=minecraft:slime,nbt={data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}]
+await-cmd 10 Test passed && execute unless entity @e[type=minecraft:slime,nbt=!{data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}]
+reject (?i)panicked|failed to load loot table|failed to register
+stop

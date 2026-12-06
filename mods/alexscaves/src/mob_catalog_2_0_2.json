@@ -84,7 +84,9 @@
     "attributes": {
       "minecraft:attack_damage": 2.0,
       "minecraft:movement_speed": 0.35,
-      "minecraft:max_health": 10.0
+      "minecraft:max_health": 10.0,
+      "minecraft:follow_range": 16.0,
+      "minecraft:scale": 1.2
     },
     "egg": {
       "id": "alexscaves:spawn_egg_ferrouslime",

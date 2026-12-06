@@ -209,7 +209,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
-| [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
+| [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base`, `configure_move_control`, `set_experience_reward` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items`, `on_kill` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
 | [moddedmc:mob_replacement](#journaled-mob-replacement-moddedmcmob_replacement-v1) | v1 | `replace`, `restore`, `purchase` |
@@ -2041,6 +2041,21 @@ to receive typed world and entity handles in callbacks.
   inherit the native Monster class.
   `attribute_base(entity, attribute)` reads the unmodified base value of a
   recognized attribute on a living entity, without serializing its NBT.
+
+The appended table is available through `mobs::require_behavior()`.
+`configure_move_control(reg, kind, callback)` calls the mod after navigation
+and before ordinary steering. The callback receives the selected native
+waypoint and speed, or no waypoint when navigation did not supply one.
+Returning true skips the stock move controller for this tick. Travel,
+collision, and the look and jump controllers still run. The host holds no
+navigation or movement-controller lock across the callback. Mobs with this
+callback use conservative tick reach.
+`set_experience_reward(reg, kind, reward)` sets the species' exact experience
+drop amount, including zero. `carrier_behavior::SLIME` disables native slime
+touch attacks, squish ticks, splitting, and size-based changes on NBT load.
+It is supported for slime and magma cube carriers with the appended table.
+Managed goals can use `goal_control::REDUCED_TICK` for the native
+non-urgent goal cadence.
 
 Callbacks and returned data use borrowed handles for the current call only.
 
