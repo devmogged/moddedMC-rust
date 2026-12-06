@@ -28,6 +28,16 @@ fn decode_managed_access(value: u8) -> Option<(super::SlotAccess, u8)> {
 type WeakView = Weak<Mutex<Option<State>>>;
 static VIEWS: LazyLock<Mutex<HashMap<InventoryId, WeakView>>> = LazyLock::new(Mutex::default);
 
+pub(super) unsafe extern "C" fn view_open(world: abi::WorldRef, kind: u64, inventory: u64) -> bool {
+    // SAFETY: the mod borrows its current world for this call.
+    let Some(world) = (unsafe { crate::content::world(world) }) else {
+        return false;
+    };
+    lock(&VIEWS)
+        .get(&(world.uuid, kind, inventory))
+        .is_some_and(|view| view.strong_count() != 0)
+}
+
 pub(super) fn is_open_view(
     handler: &dyn pumpkin_inventory::screen_handler::ScreenHandler,
     id: InventoryId,

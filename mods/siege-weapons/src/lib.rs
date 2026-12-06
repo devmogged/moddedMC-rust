@@ -241,6 +241,8 @@ impl Mod for SiegeWeapons {
         effects.require_particle_options()?;
         effects.require_projectile_owner()?;
         effects.require_ignition()?;
+        let cart_menus = inventory_menu::require_managed()?;
+        cart_menus.require_open_view()?;
         let _ = APIS.set(Apis {
             content,
             effects,
@@ -264,7 +266,7 @@ impl Mod for SiegeWeapons {
             archive_discard: block_output::require_archive_discard()?,
             table_output: block_output::require_positioned()?,
             archives: player_transactions::require_archive_transfers()?,
-            cart_menus: inventory_menu::require_managed()?,
+            cart_menus,
             table_transactions: moddedmc_api::player_transactions::require()?,
             bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
             lifecycle: lifecycle::require()?.require_config_reload()?,
@@ -471,8 +473,8 @@ fn on_actor(event: Event<'_>) -> bool {
                                 .unwrap_or(false);
                         if mounted {
                             player.action_bar(match machine.kind() {
-                                WeaponKind::Catapult => "Mounted. W/S moves; A/D turns; sprint + A/D adjusts range; hold jump to draw/fire; use ammo to load.",
-                                WeaponKind::Ballista => "Mounted. W/S moves; look to aim; hold jump to draw/fire; use ammo to load.",
+                                WeaponKind::Catapult => "Mounted. W/S moves; A/D turns; sprint + A/D adjusts range; hold jump to draw/fire; use ammo to load; hold your preview key to aim.",
+                                WeaponKind::Ballista => "Mounted. W/S moves; look to aim; hold jump to draw/fire; use ammo to load; hold your preview key to aim.",
                             });
                         }
                     }

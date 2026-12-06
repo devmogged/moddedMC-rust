@@ -1,7 +1,10 @@
 //! Release 0.2.5 table recipes and saved crafting state.
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    sync::{Mutex, OnceLock},
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -304,38 +307,46 @@ const ACCESS: [Access; MENU_SLOTS] = [Access {
     take: false,
     insert: false,
 }; MENU_SLOTS];
-static VIEWS: OnceLock<Mutex<HashMap<(String, u64), Pos>>> = OnceLock::new();
-static JOB_LOCK: Mutex<()> = Mutex::new(());
-
-fn views() -> &'static Mutex<HashMap<(String, u64), Pos>> {
-    VIEWS.get_or_init(|| Mutex::new(HashMap::new()))
+#[derive(Clone, Copy)]
+struct View {
+    position: Pos,
+    incarnation: u64,
+    selection: Product,
+    changed: bool,
 }
 
-fn menu_id(incarnation: u64) -> u64 {
-    incarnation | TABLE_MENU_BIT
+type Views = HashMap<String, BTreeMap<u64, View>>;
+static VIEWS: OnceLock<Mutex<Views>> = OnceLock::new();
+static NEXT_VIEW: AtomicU64 = AtomicU64::new(1);
+static JOB_LOCK: Mutex<()> = Mutex::new(());
+
+fn views() -> &'static Mutex<Views> {
+    VIEWS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 pub(super) fn is_menu(id: u64) -> bool {
     id & TABLE_MENU_BIT != 0
 }
 
-fn context(pos: Pos) -> [u8; 12] {
-    let mut bytes = [0; 12];
+fn context(pos: Pos, incarnation: u64) -> [u8; 20] {
+    let mut bytes = [0; 20];
     for (index, value) in [pos.x, pos.y, pos.z].into_iter().enumerate() {
         bytes[index * 4..index * 4 + 4].copy_from_slice(&value.to_le_bytes());
     }
+    bytes[12..].copy_from_slice(&incarnation.to_le_bytes());
     bytes
 }
 
-fn position(bytes: &[u8]) -> Option<Pos> {
-    if bytes.len() != 12 {
-        return None;
-    }
-    Some(Pos {
-        x: i32::from_le_bytes(bytes[0..4].try_into().ok()?),
-        y: i32::from_le_bytes(bytes[4..8].try_into().ok()?),
-        z: i32::from_le_bytes(bytes[8..12].try_into().ok()?),
-    })
+fn position(bytes: &[u8]) -> Option<(Pos, u64)> {
+    let bytes: &[u8; 20] = bytes.try_into().ok()?;
+    Some((
+        Pos {
+            x: i32::from_le_bytes(bytes[0..4].try_into().ok()?),
+            y: i32::from_le_bytes(bytes[4..8].try_into().ok()?),
+            z: i32::from_le_bytes(bytes[8..12].try_into().ok()?),
+        },
+        u64::from_le_bytes(bytes[12..].try_into().ok()?),
+    ))
 }
 
 fn selected(tag: &TableTag, job: Option<Job>) -> Product {
@@ -372,8 +383,8 @@ fn icon(product: Product) -> &'static str {
     }
 }
 
-fn menu_stacks(tag: &TableTag, job: Option<Job>) -> Vec<Option<Vec<u8>>> {
-    let selection = selected(tag, job);
+fn menu_stacks(selection: Product, job: Option<Job>) -> Vec<Option<Vec<u8>>> {
+    let selection = job.map_or(selection, Job::product);
     let recipe = selection.recipe();
     let mut slots = vec![None; MENU_SLOTS];
     for (i, product) in Product::ALL.into_iter().enumerate() {
@@ -434,30 +445,80 @@ fn reachable(player: &Player<'_>, pos: Pos) -> bool {
         <= 64.0
 }
 
-fn table_snapshot(world: World<'_>, pos: Pos, inventory: u64) -> Option<content::EntitySnapshot> {
+fn table_snapshot(world: World<'_>, pos: Pos, incarnation: u64) -> Option<content::EntitySnapshot> {
     world
         .entity_snapshot(pos)
-        .filter(|s| is_table(s.state) && menu_id(s.incarnation) == inventory)
+        .filter(|s| is_table(s.state) && s.incarnation == incarnation)
 }
 
 pub(super) fn valid(event: Validity<'_>) -> bool {
-    position(event.context).is_some_and(|pos| {
-        reachable(&event.player, pos) && table_snapshot(event.world, pos, event.inventory).is_some()
+    position(event.context).is_some_and(|(pos, incarnation)| {
+        reachable(&event.player, pos) && table_snapshot(event.world, pos, incarnation).is_some()
     })
 }
 
-fn refresh(world: World<'_>, snapshot: &content::EntitySnapshot, tag: &TableTag, job: Option<Job>) {
+fn refresh(world: World<'_>, pos: Pos, incarnation: u64, job: Option<Job>) {
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let list = views().lock().ok().and_then(|entries| {
+        Some(
+            entries
+                .get(dimension)?
+                .iter()
+                .filter_map(|(&id, view)| {
+                    (view.position == pos && view.incarnation == incarnation)
+                        .then_some((id, view.selection))
+                })
+                .collect::<Vec<_>>(),
+        )
+    });
+    for (id, selection) in list.into_iter().flatten() {
+        refresh_view(world, id, selection, job);
+    }
+}
+
+fn refresh_view(world: World<'_>, id: u64, selection: Product, job: Option<Job>) {
     let Some(runtime) = crate::RUNTIME.get() else {
         return;
     };
     runtime.apis.cart_menus.mutate(
         world,
         runtime.cart_menu,
-        menu_id(snapshot.incarnation),
+        id,
         &ACCESS,
-        &menu_stacks(tag, job),
+        &menu_stacks(selection, job),
         || true,
     );
+}
+
+fn settle_closed(runtime: &crate::Runtime, world: World<'_>, dimension: &str) {
+    let Ok(mut entries) = views().lock() else {
+        return;
+    };
+    let Some(entries) = entries.get_mut(dimension) else {
+        return;
+    };
+    entries.retain(|&id, view| {
+        if runtime
+            .apis
+            .cart_menus
+            .is_open(world, runtime.cart_menu, id)
+        {
+            return true;
+        }
+        if view.changed
+            && let Some(snapshot) = table_snapshot(world, view.position, view.incarnation)
+            && let Some((mut tag, None)) = read_table(&snapshot.nbt)
+            && let Ok(value) = fastnbt::to_value(view.selection)
+        {
+            tag.insert(SELECTION_KEY.into(), value);
+            if let Ok(bytes) = fastnbt::to_bytes(&tag) {
+                return !world.compare_entity(view.position, &snapshot, &bytes);
+            }
+        }
+        false
+    });
 }
 
 pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
@@ -467,12 +528,15 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(_guard) = JOB_LOCK.try_lock() else {
         return BlockUseResult::Fail;
     };
-    let (Some(runtime), Some(player), Some(dimension), Some(snapshot)) = (
+    let (Some(runtime), Some(player), Some(dimension)) = (
         crate::RUNTIME.get(),
         ctx.player.and_then(|p| p.as_player()),
         ctx.world.dimension_id(),
-        ctx.world.entity_snapshot(ctx.position),
     ) else {
+        return BlockUseResult::Fail;
+    };
+    settle_closed(runtime, ctx.world, dimension);
+    let Some(snapshot) = ctx.world.entity_snapshot(ctx.position) else {
         return BlockUseResult::Fail;
     };
     if snapshot.state != ctx.state || !reachable(&player, ctx.position) {
@@ -481,12 +545,8 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some((tag, job)) = read_table(&snapshot.nbt) else {
         return BlockUseResult::Fail;
     };
-    let inventory = menu_id(snapshot.incarnation);
-    let Ok(mut entries) = views().lock() else {
-        return BlockUseResult::Fail;
-    };
-    entries.insert((dimension.into(), inventory), ctx.position);
-    drop(entries);
+    let inventory = NEXT_VIEW.fetch_add(1, Ordering::Relaxed) | TABLE_MENU_BIT;
+    let selection = selected(&tag, job);
     let controls: Vec<_> = (0..=CRAFT)
         .map(|tag| Control {
             slot: tag as u8,
@@ -506,11 +566,22 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             world: ctx.world,
             access: &ACCESS,
             controls: &controls,
-            context: &context(ctx.position),
+            context: &context(ctx.position, snapshot.incarnation),
         },
-        || Some(menu_stacks(&tag, job)),
+        || Some(menu_stacks(selection, job)),
     );
     if opened {
+        if let Ok(mut entries) = views().lock() {
+            entries.entry(dimension.into()).or_default().insert(
+                inventory,
+                View {
+                    position: ctx.position,
+                    incarnation: snapshot.incarnation,
+                    selection,
+                    changed: false,
+                },
+            );
+        }
         BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
@@ -522,23 +593,31 @@ pub(super) fn action(event: Action<'_>) {
     else {
         return;
     };
-    let Some(pos) = views()
-        .lock()
-        .ok()
-        .and_then(|entries| entries.get(&(dimension.into(), event.inventory)).copied())
-    else {
-        return;
-    };
-    if !reachable(&event.player, pos) {
-        return;
-    }
     let Ok(_guard) = JOB_LOCK.try_lock() else {
         return;
     };
-    let Some(snapshot) = table_snapshot(event.world, pos, event.inventory) else {
+    let Ok(mut entries) = views().lock() else {
         return;
     };
-    let Some((mut tag, job)) = read_table(&snapshot.nbt) else {
+    let Some(view) = entries
+        .get_mut(dimension)
+        .and_then(|entries| entries.get_mut(&event.inventory))
+    else {
+        return;
+    };
+    let View {
+        position: pos,
+        incarnation,
+        selection,
+        ..
+    } = *view;
+    if !reachable(&event.player, pos) {
+        return;
+    }
+    let Some(snapshot) = table_snapshot(event.world, pos, incarnation) else {
+        return;
+    };
+    let Some((tag, job)) = read_table(&snapshot.nbt) else {
         return;
     };
     if job.is_some() {
@@ -548,22 +627,17 @@ pub(super) fn action(event: Action<'_>) {
         .ok()
         .and_then(Product::from_index)
     {
-        let Ok(value) = fastnbt::to_value(product) else {
-            return;
-        };
-        tag.insert(SELECTION_KEY.into(), value);
-        let Ok(bytes) = fastnbt::to_bytes(&tag) else {
-            return;
-        };
-        if event.world.compare_entity(pos, &snapshot, &bytes) {
-            refresh(event.world, &snapshot, &tag, None);
-        }
+        view.selection = product;
+        view.changed = true;
+        drop(entries);
+        refresh_view(event.world, event.inventory, product, None);
         return;
     }
+    drop(entries);
     if event.tag != CRAFT {
         return;
     }
-    let product = selected(&tag, None);
+    let product = selection;
     let started = event
         .player
         .with_entity_context(|world, rider| {
@@ -618,12 +692,12 @@ pub(super) fn action(event: Action<'_>) {
         if let Ok(mut index) = active().lock() {
             index.entry(dimension.into()).or_default().insert(pos);
         }
-        if let Some((tag, job)) = event
+        if let Some((_, job)) = event
             .world
             .entity_snapshot(pos)
             .and_then(|s| read_table(&s.nbt))
         {
-            refresh(event.world, &snapshot, &tag, job);
+            refresh(event.world, pos, incarnation, job);
         }
     }
 }
@@ -709,9 +783,6 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
         for event in events {
             if event.reason == content::UNLOADED || !is_table(event.state) {
                 sites.remove(&event.position);
-                if let Ok(mut entries) = views().lock() {
-                    entries.retain(|(dim, _), pos| dim != dimension || *pos != event.position);
-                }
             } else if world
                 .entity_snapshot(event.position)
                 .and_then(|s| read_table(&s.nbt))
@@ -725,6 +796,9 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
     let Ok(_guard) = JOB_LOCK.try_lock() else {
         return;
     };
+    if let Some(runtime) = crate::RUNTIME.get() {
+        settle_closed(runtime, world, dimension);
+    }
     for pos in sites {
         let Some(snapshot) = world.entity_snapshot(pos).filter(|s| is_table(s.state)) else {
             continue;
@@ -741,7 +815,7 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
             if let Some(bytes) = write_job(tag.clone(), job)
                 && world.compare_entity(pos, &snapshot, &bytes)
             {
-                refresh(world, &snapshot, &tag, Some(job));
+                refresh(world, pos, snapshot.incarnation, Some(job));
             }
             continue;
         }
@@ -771,7 +845,7 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
                     completion_pitch(rand::random()),
                 );
             }
-            refresh(world, &snapshot, &tag, None);
+            refresh(world, pos, snapshot.incarnation, None);
             if let Ok(mut index) = active().lock()
                 && let Some(sites) = index.get_mut(dimension)
             {
@@ -793,7 +867,7 @@ mod tests {
             SELECTION_KEY.into(),
             fastnbt::to_value(Product::Bolt).unwrap(),
         );
-        let slots = menu_stacks(&tag, None);
+        let slots = menu_stacks(selected(&tag, None), None);
         assert_eq!(slots.len(), MENU_SLOTS);
         assert!(ACCESS.iter().all(|slot| !slot.take && !slot.insert));
         for (i, &(id, count)) in Product::Bolt.recipe().materials.iter().enumerate() {
@@ -810,7 +884,7 @@ mod tests {
         assert_eq!(restored, Some(job));
         assert_eq!(selected(&saved, restored), Product::Cluster);
         assert!(
-            menu_stacks(&saved, restored)[9..]
+            menu_stacks(Product::Bolt, restored)[9..]
                 .iter()
                 .all(Option::is_none)
         );
@@ -819,8 +893,8 @@ mod tests {
             [-1.5, 65.5, 3.5]
         );
         assert_eq!(
-            position(&context(Pos { x: -2, y: 64, z: 3 })),
-            Some(Pos { x: -2, y: 64, z: 3 })
+            position(&context(Pos { x: -2, y: 64, z: 3 }, 17)),
+            Some((Pos { x: -2, y: 64, z: 3 }, 17))
         );
     }
 

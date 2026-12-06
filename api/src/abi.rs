@@ -7871,6 +7871,13 @@ pub struct InventoryMenuV1Openers {
     pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
 }
 
+#[repr(C)]
+pub struct InventoryMenuV1ManagedView {
+    pub base: InventoryMenuV1Openers,
+    /// Whether a managed view still holds this world, kind and inventory open.
+    pub managed_view_open: unsafe extern "C" fn(WorldRef, u64, u64) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -7921,6 +7928,10 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(offset_of!(InventoryMenuV1Openers, open_tracked), 184);
     assert_eq!(offset_of!(InventoryMenuV1Openers, opener_count), 192);
     assert_eq!(size_of::<InventoryMenuV1Openers>(), 200);
+    assert_eq!(
+        offset_of!(InventoryMenuV1ManagedView, managed_view_open),
+        200
+    );
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);

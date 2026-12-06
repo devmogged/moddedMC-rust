@@ -2041,6 +2041,13 @@ Replacing the entity starts at zero. The host queues neighbor updates for the
 anchor and the block beneath when the viewer count changes. The SDK exposes
 `inventory_menu::require_openers`, `Openers::open` and `Openers::count`.
 
+The managed view lifetime extension appends `managed_view_open` at byte 200.
+`Managed::require_open_view` checks the host supports it. `Managed::is_open`
+reports whether the world, kind and inventory ID still have a live managed
+view, without opening a menu or changing slots. Use a unique ID per open to
+track an individual view, and check the backing record's incarnation before
+committing any view-local data after close.
+
 The ghost editor extension appends `open_ghost` at byte 176 (184 bytes total).
 Call `inventory_menu::require_ghost()` during startup and bind a validity and
 click callback with `Ghost::bind`. Open using a registered legacy menu kind,

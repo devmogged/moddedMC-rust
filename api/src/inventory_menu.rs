@@ -422,6 +422,31 @@ impl Cursor {
 }
 
 impl Managed {
+    pub fn require_open_view(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::InventoryMenuV1ManagedView,
+                managed_view_open
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:inventory_menu.managed_view_open",
+                version: 1,
+            })
+    }
+
+    /// Check a view's lifetime without opening or modifying it.
+    pub fn is_open(self, world: World<'_>, kind: MenuKind, inventory: u64) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::InventoryMenuV1ManagedView,
+            managed_view_open
+        )) else {
+            return false;
+        };
+        // SAFETY: the size-checked callback borrows the current world.
+        unsafe { ((&raw const (*api).managed_view_open).read())(world.raw(), kind.0, inventory) }
+    }
+
     pub fn require_conversion(self) -> Result<(), InterfaceUnavailable> {
         (self.0.size >= size_of::<abi::InventoryMenuV1Conversion>())
             .then_some(())
