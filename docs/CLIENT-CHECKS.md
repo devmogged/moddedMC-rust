@@ -1749,3 +1749,14 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
   and report `A0F3D60D2EB45DD3C8F6FC7954DA296F5A5F06C25C8DF39A46D47842B25D27AB`.
   The report and captures are under `cache/sol-quark-double-doors-client-05`
   in the Sol Quark worktree.
+
+## Quark Back key (issue #2092)
+
+- **[auto]** [Java 26.3 Back key](../tests/client/quark/back-key.txt) passed 26/26 steps.
+  Mouse button 5 closed the survival inventory. After rebinding to F9, the key
+  closed the pause screen and still closed the inventory after a server restart
+  and reconnect. The scenario checked the actual screen class after every press.
+- Tested Quark MMC SHA-256
+  `0142AE7C6B421D1BE6B706C3CA2EC8AF310C3EBC0141108464A822918236D97A`
+  and report `4761FB2698F0B4DCBAFD1176431B7A7D62BD33536DFB37151A58CCA07827D713`.
+  The report is under `cache/sol-quark-back-key-client-01` in the Sol Quark worktree.

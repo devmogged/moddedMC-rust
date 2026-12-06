@@ -257,6 +257,7 @@ public final class PlayerActions {
             var mapping = keys.add(action.id, action.translation, keyName, saved, mappings);
             if (mapping == null) continue;
             if (action.id.equals(AutoWalk.ACTION)) AutoWalk.bind(mapping, saved);
+            else if (action.id.equals(BackKey.ACTION)) BackKey.bind(mapping);
             else active.put(action.id, new Binding(action, mapping, ctrl));
         }
         ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
@@ -271,6 +272,7 @@ public final class PlayerActions {
     private static void clearBindings(Minecraft client) {
         persist();
         AutoWalk.clear(client);
+        BackKey.bind(null);
         active.clear();
         inventoryButtons.clear();
         if (keys.isEmpty()) return;
