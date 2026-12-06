@@ -85,7 +85,7 @@ the issue, that pin governs.
 
 | Mod | Roster owner | Status / issue | Result / what remains |
 | --- | --- | --- | --- |
-| Alex's Caves | Noel-Alex | in progress | [#2093](https://github.com/devmogged/moddedMC-rust/issues/2093) tracks the 2.0.2 port. Galena crafting, cooking, construction, iron ore, Energized Galena, Neodymium Ingots and their storage blocks, Scrap Metal, Magnetic Activators and the Azure and Scarlet Magnet field and range mechanics are available. Natural cave generation and discovery remain in progress. |
+| Alex's Caves | Noel-Alex | in progress | [#2093](https://github.com/devmogged/moddedMC-rust/issues/2093) tracks the 2.0.2 port. Galena crafting, cooking, construction, iron ore, Energized Galena, Neodymium Ingots and their storage blocks, Scrap Metal, Magnetic Activators and the Azure and Scarlet Magnet field and range mechanics, and Heart of Iron are available. Natural cave generation and discovery remain in progress. |
 | Alex's Mobs | sting-raider | doing (sting-raider, #207) | Crow, raccoon, mimic octopus merged (4d0b5bc0/f1927f79/794f5c22); remaining species, AI, models and client parity. |
 | Chunky | W9 | done (#160) | 1.5.66 #163 merged, 9 tests and 4,225 chunks with restart; see W5 above for limitations. |
 | Corpse | Noel-Alex | doing (#31) | Durable forced-expiry drops and moderator history. Remaining release checks include the face-down pose and graphical despawn effects. |
@@ -115,7 +115,7 @@ the issue, that pin governs.
 | Simple Storage Network | unclaimed (held by Noel-Alex, worker-23) | doing (Noel-Alex, #47) | Separate origin/ws/simple-storage-network; ghost-grid Crafter feeder draft, not main accepted; topology, transaction, terminal and runtime checks. |
 | Small Ships | sting-raider | doing (sting-raider, #198) | Native helm/zoom af9195da, pack assets; complete sailing, collision/passenger/cargo and client verification. |
 | Sophisticated Backpacks | sting-raider | doing (sting-raider, #204) | Linked storage, six portable cooking variants, anvil, void/compacting/infinity, loot and dye; d56f096a remaining portable/upgrade and client parity. |
-| Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Normal barrels, single chests and portable shulker boxes in all six tiers, tier recipes including copper to iron, dyed vanilla shulker conversion, comparator output and hopper transfers. Packing Tape seals barrels and chests and preserves their inventories through crafting-table upgrades. Remaining variants, full shulker behavior, upgrades, network controls and screens are open. |
+| Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Normal barrels and single chests in twelve wood variants and six tiers, portable shulker boxes in all six tiers, tier recipes including copper to iron, dyed vanilla shulker conversion, comparator output and hopper transfers. Packing Tape seals barrels and chests and preserves their inventories through crafting-table upgrades. Remaining variants, full shulker behavior, upgrades, network controls and screens are open. |
 | Steam 'n' Rails | unclaimed | todo | After Create train acceptance; pin 1.7.3, port tracks/rolling stock/schedules. |
 | Waystones | Noel-Alex | doing (#16) | Generic placement and travel interfaces are separate from the private 26.3.0.3 release port. Public distribution awaits the decision in #16. |
 
