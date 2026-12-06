@@ -3,14 +3,12 @@
 //! The stationary cannon's original 170HP, 3.5-block melee windup, four-by-
 //! three-block slam, radial knockback and target rules are native. Melee and
 //! ranged cooldowns are stored per entity and survive save/reload. The source
-//! fires a custom BombEntity and creates delayed Evoker Fangs rings. Those
-//! exact owner/collision callbacks are not in the current SDK; never replace
-//! the source's moving projectile with an instantaneous synthetic hit.
+//! fires a custom BombEntity and creates concentric slam effects.
 
-use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS};
+use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, dune_bomb};
 use moddedmc_api::{
     RegistrationError, Registry,
-    content::World,
+    content::{Difficulty, World},
     effects::SOUND_NEUTRAL,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     mob_ai::{Goal, goal_control, goal_phase},
@@ -22,11 +20,15 @@ const TARGET: u64 = 0x4c4d_7001;
 const MELEE: u64 = 0x4c4d_7002;
 const IDLE: u64 = 0x4c4d_7003;
 const PERSIST: u64 = 0x4c4d_7004;
+const SHOOT: u64 = 0x4c4d_7005;
 const FOLLOW: f64 = 30.0;
 const MELEE_REACH_SQUARED: f64 = 12.25;
 const MELEE_START: u8 = 9;
 const MELEE_RECOVERY: u8 = 18;
 const RANGED_COOLDOWN: u8 = 40;
+const SHOOT_DISTANCE_SQUARED: f64 = 900.0;
+const ATTACK_COOLDOWN: u8 = 17;
+const ANIMATION_COOLDOWN: u8 = 2;
 const SLAM_WIDTH: f64 = 4.0;
 const SLAM_HEIGHT: f64 = 3.0;
 const KNOCKBACK_WIDTH: f64 = 5.0;
@@ -39,6 +41,8 @@ struct Combat {
     shoot: u8,
     shoot_anim: u8,
     began: bool,
+    attack_cooldown: u8,
+    animation_cooldown: u8,
 }
 
 impl Default for Combat {
@@ -48,33 +52,59 @@ impl Default for Combat {
             shoot: 0,
             shoot_anim: 0,
             began: false,
+            attack_cooldown: 0,
+            animation_cooldown: 0,
         }
     }
 }
 
 impl Combat {
-    fn encode(self) -> [u8; 9] {
-        let mut bytes = [0; 9];
+    fn encode(self) -> [u8; 11] {
+        let mut bytes = [0; 11];
         bytes[..5].copy_from_slice(&MAGIC);
         bytes[5] = self.melee;
         bytes[6] = self.shoot;
         bytes[7] = self.shoot_anim;
         bytes[8] = u8::from(self.began);
+        bytes[9] = self.attack_cooldown;
+        bytes[10] = self.animation_cooldown;
         bytes
     }
 
     fn decode(bytes: &[u8]) -> Self {
-        if let [b'L', b'M', b'D', b'S', 1, melee, shoot, shoot_anim, began] = bytes
+        if let [
+            b'L',
+            b'M',
+            b'D',
+            b'S',
+            1,
+            melee,
+            shoot,
+            shoot_anim,
+            began,
+            tail @ ..,
+        ] = bytes
             && *melee <= MELEE_RECOVERY
             && *shoot <= RANGED_COOLDOWN
             && *shoot_anim <= RANGED_COOLDOWN
             && *began <= 1
+            && matches!(tail, [] | [_, _])
         {
             return Self {
                 melee: *melee,
                 shoot: *shoot,
                 shoot_anim: *shoot_anim,
                 began: *began != 0,
+                attack_cooldown: tail
+                    .first()
+                    .copied()
+                    .unwrap_or_default()
+                    .min(ATTACK_COOLDOWN),
+                animation_cooldown: tail
+                    .get(1)
+                    .copied()
+                    .unwrap_or_default()
+                    .min(ANIMATION_COOLDOWN),
             };
         }
         Self::default()
@@ -101,6 +131,25 @@ impl Combat {
         true
     }
 
+    fn advance_shooting(&mut self) -> bool {
+        if self.attack_cooldown == 0
+            && self.animation_cooldown >= ANIMATION_COOLDOWN
+            && self.shoot == 0
+        {
+            self.attack_cooldown = ATTACK_COOLDOWN;
+            self.animation_cooldown = 0;
+            return true;
+        }
+        self.attack_cooldown = self.attack_cooldown.saturating_sub(1);
+        if self.shoot_anim == 0 {
+            self.animation_cooldown = self
+                .animation_cooldown
+                .saturating_add(1)
+                .min(ANIMATION_COOLDOWN);
+        }
+        false
+    }
+
     fn advance_cooldowns(&mut self) {
         self.shoot = self.shoot.saturating_sub(1);
         self.shoot_anim = self.shoot_anim.saturating_sub(1);
@@ -124,7 +173,7 @@ pub fn damage_allowed(damage: &str) -> bool {
 }
 
 pub fn owns_goal(key: u64) -> bool {
-    matches!(key, TARGET | MELEE | IDLE | PERSIST)
+    matches!(key, TARGET | MELEE | IDLE | PERSIST | SHOOT)
 }
 
 fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -374,6 +423,97 @@ fn melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+fn fire_bomb(world: World<'_>, mob: Entity<'_>, target: Entity<'_>) -> bool {
+    let (Some(source), Some(target_position), Some(eye_height), Some(body)) =
+        (mob.view(), target.view(), mob.eye_height(), target.body())
+    else {
+        return false;
+    };
+    let origin = [
+        source.position[0],
+        source.position[1] + eye_height - f64::from(0.1_f32),
+        source.position[2],
+    ];
+    let dx = target_position.position[0] - origin[0];
+    let dz = target_position.position[2] - origin[2];
+    let dy = target_position.position[1] + (body.max[1] - body.min[1]) / 3.0 - origin[1];
+    let difficulty = match world.difficulty() {
+        Some(Difficulty::Peaceful) => 0.0,
+        Some(Difficulty::Easy) => 1.0,
+        Some(Difficulty::Hard) => 3.0,
+        _ => 2.0,
+    };
+    let direction = [dx, dy + dx.hypot(dz) * 0.2, dz];
+    if !dune_bomb::shoot(
+        world,
+        mob,
+        origin,
+        direction,
+        f64::from(0.8_f32),
+        14.0 - difficulty * 4.0,
+    ) {
+        return false;
+    }
+    if let Some(effects) = EFFECTS.get() {
+        let sound = if world.random_int(2) == Some(0) {
+            "legendary_monsters:cannon_shoot_1"
+        } else {
+            "legendary_monsters:cannon_shoot_2"
+        };
+        let pitch = 1.0 / (world.random_double().unwrap_or_default() as f32 * 0.4 + 0.8);
+        effects.play_sound(world, source.position, sound, SOUND_NEUTRAL, 3.0, pitch);
+    }
+    true
+}
+
+fn shooting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Some(ai), Some(entities), Some(view)) = (MOB_AI.get(), ENTITIES.get(), mob.view()) else {
+        return false;
+    };
+    let enemy = ai.target(mob).and_then(|id| {
+        entities.with_entity(world, id, |target| {
+            retaliatory_target(target).map(|at| (id, at))
+        })?
+    });
+    match phase {
+        goal_phase::CAN_START | goal_phase::CONTINUE => {
+            enemy.is_some_and(|(_, at)| dist2(view.position, at) > MELEE_REACH_SQUARED)
+        }
+        goal_phase::STOP => {
+            let before = state(mob);
+            save(
+                mob,
+                before,
+                Combat {
+                    attack_cooldown: 0,
+                    animation_cooldown: 0,
+                    ..before
+                },
+            );
+            false
+        }
+        goal_phase::TICK => {
+            let Some((id, at)) = enemy else { return false };
+            ai.look_at(mob, at);
+            // Vanilla BigCannonShootGoal uses the reduced GoalSelector cadence.
+            if dist2(view.position, at) < SHOOT_DISTANCE_SQUARED
+                && moddedmc_api::tick_count().is_multiple_of(2)
+            {
+                let before = state(mob);
+                let mut after = before;
+                if !after.advance_shooting()
+                    || entities.with_entity(world, id, |target| fire_bomb(world, mob, target))
+                        == Some(true)
+                {
+                    save(mob, before, after);
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
     match key {
@@ -388,6 +528,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         }
         MELEE => melee(phase, world, mob),
+        SHOOT => shooting(phase, world, mob),
         IDLE => {
             if phase == goal_phase::TICK
                 && ai.target(mob).is_none()
@@ -447,6 +588,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for (key, priority, controls) in [
         (TARGET, 1, goal_control::TARGET),
         (MELEE, 1, goal_control::LOOK),
+        (SHOOT, 2, goal_control::LOOK),
         (IDLE, 3, goal_control::LOOK),
         (PERSIST, 0, 0),
     ] {
