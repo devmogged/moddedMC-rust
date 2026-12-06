@@ -51,7 +51,7 @@ static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<ItemDisplayEntity>>>> =
     LazyLock::new(Mutex::default);
 
 pub fn read_stack(stack: Str) -> Option<ItemStack> {
-    if stack.len > abi::MAX_STACK_BYTES {
+    if stack.len == 0 || stack.len > abi::MAX_STACK_BYTES || stack.ptr.is_null() {
         return None;
     }
     // SAFETY: the caller borrows the bytes for this call.

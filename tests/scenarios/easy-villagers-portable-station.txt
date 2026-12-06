@@ -1,0 +1,61 @@
+# Mine a loaded Trader, move it across a restart, then recover the resident.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 101 1020 1033 108 1033 minecraft:air
+cmd fill 1020 100 1020 1033 100 1033 minecraft:stone
+cmd setblock 1026 101 1025 easy_villagers:trader
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1072],Tags:["portable_resident"],NoAI:1b,Xp:32,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:2}}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1024.5
+await 15 Teleported alice
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+bot use 1026 101 1025 west
+await-cmd 10 No items were found on player alice && clear alice easy_villagers:villager 0
+cmd item replace entity alice hotbar.0 with minecraft:lectern
+bot use 1026 101 1025 west
+await-cmd 10 following block data: "minecraft:lectern"$ && data get block 1026 101 1025 EasyVillagersUtility.Workstation
+bot dig start 1026 101 1025 west
+wait 5
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1026 101 1025 minecraft:air
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}}]
+await-cmd 10 following entity data: "minecraft:lectern"$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:trader"}},limit=1] Item.components."minecraft:custom_data"."pumpkin:portable_block_entity".EasyVillagersUtility.Workstation
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:trader"}},limit=1] alice
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:trader 0
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1024.5
+await 15 Teleported alice
+bot hotbar 0
+bot use 1025 100 1024 up
+await-cmd 10 following block data: "minecraft:lectern"$ && data get block 1025 101 1024 EasyVillagersUtility.Workstation
+await-cmd 10 No items were found on player alice && clear alice easy_villagers:trader 0
+bot input sneak
+bot use 1025 101 1024 west
+bot input none
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+bot use 1025 100 1025 up
+await-cmd 15 following entity data: \[I; 123, 456, 789, 1072\]$ && data get entity @e[type=minecraft:villager,tag=portable_resident,limit=1] UUID
+await-cmd 10 following entity data: 32$ && data get entity @e[type=minecraft:villager,tag=portable_resident,limit=1] Xp
+await-cmd 10 No items were found on player alice && clear alice easy_villagers:villager 0
+# A command replacement that skips loot leaves no second station or workstation.
+cmd setblock 1025 101 1024 minecraft:air
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:trader"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lectern"}}]
+bot quit
+reject (?i)panic|panicked|\[bot\] error:
+stop

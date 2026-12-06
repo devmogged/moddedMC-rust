@@ -835,7 +835,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
         assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
         assert_eq!(offset_of!(ContentV1, set_block_entityless), 176);
-        assert_eq!(size_of::<ContentV1>(), 184);
+        assert_eq!(offset_of!(ContentV1, on_content_block_loot), 184);
+        assert_eq!(size_of::<ContentV1>(), 192);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1095,7 +1096,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 376);
         assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 384);
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
-        assert_eq!(size_of::<InteractionV1>(), 400);
+        assert_eq!(offset_of!(InteractionV1, capture_mob), 400);
+        assert_eq!(size_of::<InteractionV1>(), 408);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -1547,6 +1549,16 @@ pub type ContentComparatorOutput =
 
 pub type ContentReplaced = unsafe extern "C" fn(world: WorldRef, event: *const ContentEvent);
 
+/// Send consecutive keys starting at zero. False keeps the original stack.
+pub type ContentBlockLootFn = unsafe extern "C" fn(
+    world: WorldRef,
+    pos: Pos,
+    state: u32,
+    block_entity: Str,
+    stack: Str,
+    out: Sink,
+) -> bool;
+
 /// Transform one fully rolled native block loot stack. Return 0 to keep it,
 /// 1 to replace it through the sink, or 2 to discard it.
 pub type NativeBlockLoot = unsafe extern "C" fn(
@@ -1684,6 +1696,8 @@ pub struct ContentV1 {
     pub on_clone_item: unsafe extern "C" fn(reg: Reg, callback: ContentCloneItem) -> i32,
     /// Suppress the implicit block entity for a staged block.
     pub set_block_entityless: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
+    /// Replace a rolled stack for a block owned by this mod with zero or more saved stacks.
+    pub on_content_block_loot: unsafe extern "C" fn(Reg, ContentBlockLootFn) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -3079,10 +3093,16 @@ pub struct InteractionV1 {
     pub on_recipe_permission: unsafe extern "C" fn(Reg, RecipePermissionFn) -> i32,
     /// Observe the actual spawned item when a crafting or smithing result is thrown.
     pub on_recipe_dropped: unsafe extern "C" fn(Reg, RecipeDroppedFn) -> i32,
+    /// Journal removal of the clicked mob and creation of a single stack in an empty main slot.
+    pub capture_mob:
+        unsafe extern "C" fn(EntityRef, StackRef, EntityRef, *mut c_void, CaptureMobFn) -> bool,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 pub type RecipePermissionFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool;
+/// Encode one saved item stack (sink key zero) from the fenced native entity record.
+pub type CaptureMobFn = unsafe extern "C" fn(*mut c_void, Str, Sink) -> bool;
+
 pub type RecipeDroppedFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str);
 pub type ExplosionResistanceFn = unsafe extern "C" fn(
     WorldRef,

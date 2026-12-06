@@ -2,8 +2,7 @@
 //! utility stations, manual trading and automated trading.
 //!
 //! The dedicated vanilla-villager interaction and mob-storage host hooks are
-//! mandatory. Capture only uses an empty main hand, so it never silently drops
-//! a full villager capsule when the player's inventory is full.
+//! mandatory. Capture requires room for the capsule in the hand or inventory.
 
 pub mod capsule;
 mod config;
@@ -14,8 +13,7 @@ pub mod utility;
 
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, OnceLock},
-    time::{Duration, Instant},
+    sync::{Mutex, OnceLock},
 };
 
 use fastnbt::Value;
@@ -41,6 +39,7 @@ struct Runtime {
     interaction: Interaction,
     defaults: ItemDefaults,
     content: Content,
+    block_output: moddedmc_api::block_output::BlockOutputs,
     storage: MobStorage,
     input: ItemInput,
     stacks: Option<ItemStacks>,
@@ -59,24 +58,8 @@ struct Runtime {
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-/// Serialize live-villager capture across concurrent player callbacks. A
-/// short-lived UUID claim rejects a callback that borrowed the same entity
-/// before the first discard, then expires to keep memory bounded.
-const CAPTURE_CLAIM_TTL: Duration = Duration::from_secs(30);
-static CAPTURED: LazyLock<Mutex<HashMap<[i32; 4], Instant>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-fn prune_capture_claims(claims: &mut HashMap<[i32; 4], Instant>, now: Instant) {
-    claims.retain(|_, captured_at| now.saturating_duration_since(*captured_at) < CAPTURE_CLAIM_TTL);
-}
-
-/// MobStorage deliberately strips the Passengers NBT field. A villager must
-/// therefore be a root entity with no direct passengers before its snapshot
-/// is allowed to enter an item or machine. `vehicle` separately detects a
-/// villager that is itself riding another entity.
-fn safe_capture_relationships(vehicle: Option<i32>, passengers: &[i32]) -> bool {
-    vehicle.is_none() && passengers.is_empty()
-}
+// Serialize retirement and restore across the villager transfer paths.
+static VILLAGER_TRANSFER: Mutex<()> = Mutex::new(());
 
 /// NBT UUID int arrays and the mobs API's UUID bytes use the same big-endian
 /// four-word representation.
@@ -100,9 +83,11 @@ impl Mod for EasyVillagers {
         content.require_extension(WorldExtension::GameTime)?;
         content.require_block_material()?;
         content.require_replaced()?;
+        content.require_content_block_loot()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::MobUse)?;
+        interaction.require_extension(InteractionExtension::CaptureMob)?;
         interaction.require_extension(InteractionExtension::PlayerPlaced)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
@@ -125,6 +110,7 @@ impl Mod for EasyVillagers {
         equipment.require_armor_change()?;
         let stacks = stacks::require()?;
         stacks.require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
+        stacks.require_portable_block_entity()?;
         let loot = moddedmc_api::container_loot::require()?;
         loot.require_explicit_rolls()?;
         let effects = moddedmc_api::effects::require()?;
@@ -133,6 +119,7 @@ impl Mod for EasyVillagers {
             interaction,
             defaults: items::require_defaults()?,
             content,
+            block_output: moddedmc_api::block_output::require()?,
             storage: mobs::require_storage()?,
             input,
             stacks: Some(stacks),
@@ -202,6 +189,9 @@ impl Mod for EasyVillagers {
             .on_player_placed(registry, placed_station)?;
         runtime.content.on_tick(registry, tick_stations)?;
         runtime.content.on_replaced(registry, replaced_station)?;
+        runtime
+            .content
+            .on_content_block_loot(registry, station_loot)?;
         runtime.input.register(
             registry,
             &[
@@ -320,8 +310,35 @@ fn replaced_station(world: content::World<'_>, event: &content::ContentEvent) {
         // The host also clears snapshots when the original entity disappears.
         let _ = runtime.presentation.publish(world, event.position, 32, "");
     }
-    station::replaced(world, event);
-    utility::replaced(world, event);
+}
+
+fn station_loot(drop: content::NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
+    let runtime = RUNTIME.get()?;
+    let stacks = runtime.stacks?;
+    let saved = drop.block_entity?;
+    if runtime.content.state(station::BLOCK) == Some(drop.state) {
+        let station = station::Station::read(saved)?;
+        portable_station_drop(stacks, &drop, station.has_saved_data(), || station.drops())
+    } else {
+        utility::station_loot(stacks, &drop)
+    }
+}
+
+fn portable_station_drop(
+    stacks: ItemStacks,
+    drop: &content::NativeBlockDrop<'_>,
+    portable: bool,
+    loose: impl FnOnce() -> Vec<Vec<u8>>,
+) -> Option<Vec<Vec<u8>>> {
+    if portable && let Some(item) = stacks.portable_block_entity(drop.stack, drop.block_entity?) {
+        return Some(vec![item]);
+    }
+    let mut contents = loose();
+    if contents.is_empty() {
+        return None;
+    }
+    contents.insert(0, drop.stack.to_vec());
+    Some(contents)
 }
 
 fn receive_station(offer: item_input::Offer<'_>) -> u32 {
@@ -350,63 +367,18 @@ fn pick_up(ctx: &mut UseMob<'_>) -> UseResult {
     if !ctx.sneaking || !ctx.main_hand {
         return UseResult::Pass;
     }
-    // The original allows adding the item to inventory if the hand is held.
-    // We currently require an empty hand to avoid overflow and uncertain
-    // hand/inventory rollback during cross-entity transfers.
-    if ctx.stack.count() != 0 {
-        return UseResult::Pass;
-    }
-    let Ok(mut captured) = CAPTURED.lock() else {
-        return UseResult::Fail;
-    };
-    let Some(runtime) = RUNTIME.get() else {
-        return UseResult::Fail;
-    };
     let Some(mob) = ctx.mob else {
         return UseResult::Fail;
     };
     if !matches!(mob.type_id(), "villager" | VILLAGER) || mob.flags() & ENTITY_ALIVE == 0 {
         return UseResult::Pass;
     }
-    let Some(mobs) = runtime.mobs else {
+    let Ok(_transfer) = VILLAGER_TRANSFER.try_lock() else {
         return UseResult::Fail;
     };
-    let passengers = mobs.passengers(mob);
-    if !safe_capture_relationships(mob.vehicle(), &passengers) {
-        // The generic snapshot intentionally excludes passenger NBT. Reject
-        // before saving or writing the held item; never silently split a
-        // mounted entity tree into a villager-only capsule.
+    if !ctx.capture_to_inventory(|saved| capsule::encode_item(saved).ok()) {
         return UseResult::Fail;
     }
-    let Some(saved) = runtime.storage.save(mob) else {
-        return UseResult::Fail;
-    };
-    let Ok(identity) = capsule::validate_mob(&saved) else {
-        return UseResult::Fail;
-    };
-    let now = Instant::now();
-    prune_capture_claims(&mut captured, now);
-    if captured.contains_key(&identity) {
-        return UseResult::Fail;
-    }
-    let Ok(item) = capsule::encode_item(&saved) else {
-        return UseResult::Fail;
-    };
-    // Save first, validate the prospective stack and write to the borrowed
-    // held slot; if discard rejects the mob the item is immediately reverted.
-    // The engine's UUID-aware restore rejects duplicate villagers, and an
-    // atomic durable entity/inventory transaction is still an upstream need.
-    if !ctx.stack.write(&item) {
-        return UseResult::Fail;
-    }
-    if !mob.discard() {
-        let restored = ctx.stack.write(&[]);
-        if !restored {
-            moddedmc_api::error("easy_villagers: capture rollback failed");
-        }
-        return UseResult::Fail;
-    }
-    captured.insert(identity, now);
     ctx.cooldown(ITEM, 5);
     UseResult::Success
 }
@@ -466,7 +438,7 @@ fn dispense_villager(
     // Returning one is the only debit, and only after native restore succeeds.
     let at = feet(adjacent(position, facing)?);
     let runtime = RUNTIME.get()?;
-    let mut captured = CAPTURED.try_lock().ok()?;
+    let _transfer = VILLAGER_TRANSFER.try_lock().ok()?;
     let mob = capsule::decode_item(stack).ok()?;
     let identity = capsule::validate_mob(&mob).ok()?;
     let payload = capsule::dispenser_payload(&mob, facing).ok()?;
@@ -477,7 +449,6 @@ fn dispense_villager(
         return None;
     }
     runtime.storage.restore(world, VILLAGER, &payload, at)?;
-    captured.remove(&identity);
     Some(())
 }
 
@@ -485,7 +456,7 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if ctx.item != ITEM {
         return UseResult::Pass;
     }
-    let Ok(mut captured) = CAPTURED.lock() else {
+    let Ok(_transfer) = VILLAGER_TRANSFER.lock() else {
         return UseResult::Fail;
     };
     let Some(runtime) = RUNTIME.get() else {
@@ -528,7 +499,6 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
         return UseResult::Fail;
     }
     ctx.stack.shrink(1);
-    captured.remove(&identity);
     ctx.cooldown(5);
     UseResult::Consume
 }
@@ -559,14 +529,6 @@ mod tests {
     }
 
     #[test]
-    fn capture_rejects_a_rider_or_any_direct_passenger() {
-        assert!(safe_capture_relationships(None, &[]));
-        assert!(!safe_capture_relationships(Some(17), &[]));
-        assert!(!safe_capture_relationships(None, &[23]));
-        assert!(!safe_capture_relationships(Some(17), &[23, 29]));
-    }
-
-    #[test]
     fn nbt_uuid_words_match_the_mob_api_big_endian_byte_order() {
         assert_eq!(
             uuid_bytes([0x0102_0304, -1, i32::MIN, i32::MAX]),
@@ -574,22 +536,6 @@ mod tests {
                 1, 2, 3, 4, 255, 255, 255, 255, 128, 0, 0, 0, 127, 255, 255, 255,
             ]
         );
-    }
-
-    #[test]
-    fn capture_claims_block_same_tick_duplicates_but_expire_without_leaking() {
-        let now = Instant::now();
-        let stale = [1, 2, 3, 4];
-        let current = [5, 6, 7, 8];
-        let mut claims = HashMap::from([
-            (stale, now - CAPTURE_CLAIM_TTL - Duration::from_secs(1)),
-            (current, now),
-        ]);
-        prune_capture_claims(&mut claims, now);
-        assert!(!claims.contains_key(&stale));
-        assert!(claims.contains_key(&current));
-        claims.insert(stale, now);
-        assert!(claims.contains_key(&stale));
     }
 
     #[test]

@@ -2148,10 +2148,7 @@ fn journal_discard(
     expected: Option<&[u8]>,
     plan: impl FnOnce(&[u8]) -> Option<DiscardPlan>,
 ) -> Option<()> {
-    use crate::menu_checkpoint::{
-        self,
-        transfer::entity::{self as image, LiveEntityStorage},
-    };
+    use crate::menu_checkpoint::{self, transfer::entity as image};
     use crate::saved_data::{self, TransferOutcome};
 
     let server = world.server.upgrade()?;
@@ -2163,37 +2160,10 @@ fn journal_discard(
     {
         return None;
     }
-    let id = actor.entity_uuid;
-    let pos = actor.chunk_pos.load();
-    let root = &world.level.level_folder.root_folder;
-    for candidate in server
-        .worlds
-        .load()
-        .iter()
-        .filter(|candidate| candidate.level.level_folder.root_folder == *root)
-    {
-        let (live, dormant) = candidate.entity_uuid_locations(id)?;
-        if !dormant.is_empty()
-            || if std::ptr::eq(world, candidate.as_ref()) {
-                live.as_slice() != [pos]
-            } else {
-                !live.is_empty()
-            }
-        {
-            return None;
-        }
-    }
-    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
-        .ok()?;
-    let record = world.checkpointed_entity_record(&gate, pos, id)?;
-    if record
-        .get_list("Passengers")
-        .is_some_and(|list| !list.is_empty())
-    {
-        return None;
-    }
-    let dimension = menu_checkpoint::dimension_key(world)?;
-    let before = image::encode(&dimension, id, &record)?;
+    let (source, record) =
+        crate::menu_checkpoint::transfer::entity::checkpoint_root(&server, world, &gate, actor)?;
+    let id = source.id;
+    let before = image::encode(&source.dimension, id, &record)?;
     let record_bytes = Nbt::from(record).write_canonical();
     if record_bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
         return None;
@@ -2206,14 +2176,6 @@ fn journal_discard(
         expected: Str::new(expected.unwrap_or_default()),
         replacement: Str::new(&replacement),
     })?;
-    let source = LiveEntityStorage {
-        server: &server,
-        world,
-        gate: &gate,
-        pos,
-        id,
-        dimension,
-    };
     let path = saved_data::world_save_path(world);
     let outcome = if result.stacks.is_empty() {
         commit_journal_discard(&path, archive, id, before, &mut { source })

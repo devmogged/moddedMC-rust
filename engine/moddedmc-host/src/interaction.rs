@@ -92,6 +92,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_explosion_resistance,
     on_recipe_permission,
     on_recipe_dropped,
+    capture_mob,
 };
 
 fn timed_use_matches(
@@ -2208,7 +2209,7 @@ impl TransactionAccess {
 }
 
 /// A single block-use callback can edit its staged hand. Item-on-block
-/// callbacks lack hand identity, so only slots disjoint from both hands qualify.
+/// and entity callbacks can edit slots disjoint from both hands.
 pub fn transaction_hand(player: &Player) -> Result<TransactionAccess, ()> {
     BORROWED_HANDS.with_borrow(|hands| {
         let mut matching = hands.iter().filter(|hand| ptr::eq(hand.player, player));
@@ -2225,8 +2226,16 @@ pub fn transaction_hand(player: &Player) -> Result<TransactionAccess, ()> {
             .get()
             .filter(|used| ptr::eq(used.player, player))
             .and_then(|used| used.transaction)
-            .filter(|hand| matches!(hand.target, HandTarget::Block(..)))
-            .map(TransactionAccess::Block)
+            .map(|hand| match hand.target {
+                HandTarget::Block(..) => TransactionAccess::Block(hand),
+                HandTarget::Entity(_) => {
+                    let selected = match hand.hand {
+                        Hand::Right => hand.slot,
+                        Hand::Left => usize::from(player.inventory().get_selected_slot()),
+                    };
+                    TransactionAccess::Disjoint(selected)
+                }
+            })
             .ok_or(())
     })
 }
@@ -2321,29 +2330,10 @@ unsafe extern "C" fn compare_hand_entity(
     }) else {
         return false;
     };
-    let single = BORROWED_HANDS.with_borrow(|hands| {
-        hands
-            .iter()
-            .filter(|hand| ptr::eq(hand.player, player))
-            .count()
-            == 1
-    });
-    let Some(hand) = HAND_USE
-        .get()
-        .filter(|used| ptr::eq(used.player, player))
-        .and_then(|used| used.transaction)
-    else {
+    let world = player.world();
+    let Some(hand) = clicked_entity_hand(player, stack, target, &world) else {
         return false;
     };
-    let world = player.world();
-    if !single
-        || hand.committed()
-        || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
-        || !ptr::eq(hand.world, world.as_ref())
-        || !matches!(hand.target, HandTarget::Entity(entity) if ptr::eq(entity, target.get_entity()))
-    {
-        return false;
-    }
     crate::player_transactions::compare_callback_entity(
         &world,
         player,
@@ -2353,6 +2343,75 @@ unsafe extern "C" fn compare_hand_entity(
         replacement,
         payload,
         hand,
+    )
+}
+
+fn clicked_entity_hand(
+    player: &Player,
+    stack: abi::StackRef,
+    target: &dyn EntityBase,
+    world: &World,
+) -> Option<TransactionHand> {
+    let single = BORROWED_HANDS.with_borrow(|hands| {
+        hands
+            .iter()
+            .filter(|hand| ptr::eq(hand.player, player))
+            .count()
+            == 1
+    });
+    let hand = HAND_USE
+        .get()
+        .filter(|used| ptr::eq(used.player, player))?
+        .transaction?;
+    (single
+        && !hand.committed()
+        && ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        && ptr::eq(hand.world, world)
+        && matches!(hand.target, HandTarget::Entity(entity) if ptr::eq(entity, target.get_entity())))
+    .then_some(hand)
+}
+
+unsafe extern "C" fn capture_mob(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    ctx: *mut std::ffi::c_void,
+    encode: abi::CaptureMobFn,
+) -> bool {
+    // SAFETY: the handles and encoder context are borrowed for this call.
+    let (Some(player), Some(target)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            crate::content::entity(target),
+        )
+    }) else {
+        return false;
+    };
+    let world = player.world();
+    let Some(hand) = clicked_entity_hand(player, stack, target, &world)
+        .filter(|hand| hand.hand == Hand::Right && target.get_mob().is_some())
+    else {
+        return false;
+    };
+    crate::player_transactions::capture_callback_mob(
+        &world,
+        player,
+        target,
+        hand.slot,
+        hand,
+        |record| {
+            let mut item = Ok(None);
+            let sink = abi::Sink {
+                ctx: ptr::from_mut(&mut item).cast(),
+                put: crate::content::collect_native_stack,
+            };
+            // SAFETY: record, sink and caller context are live until the encoder returns.
+            if unsafe { encode(ctx, Str::new(record), sink) } {
+                item.ok().flatten()
+            } else {
+                None
+            }
+        },
     )
 }
 

@@ -2915,6 +2915,77 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn capture_crash_recovers_either_the_villager_or_the_capsule() -> std::io::Result<()> {
+        let player = Uuid::new_v4();
+        let villager = Uuid::new_v4();
+        let mut record = NbtCompound::new();
+        record.put_uuid("UUID", villager);
+        record.put_string("id", "minecraft:villager".into());
+        record.put_int("Xp", 32);
+        let (_, nbt) = fixture_journal(player, "fixture:capture", b"");
+        let mut image = Image::from_nbt(player, &nbt).unwrap();
+        let before = image.encode().unwrap();
+        let mut capsule = ItemStack::new(1, &Item::PAPER);
+        capsule.set_data_component(pumpkin_data::data_component_impl::CustomDataImpl::new(
+            record.clone(),
+        ));
+        image.slots[3] = capsule;
+        image.revision += 1;
+        let after = image.encode().unwrap();
+        let transfer = crate::player_transactions::capture_transfer(
+            &record,
+            "world",
+            crate::menu_checkpoint::transfer::block::player_participant(player, before, after),
+        )
+        .unwrap();
+        for (boundary, committed) in [
+            ("host_before_transfer_commit", false),
+            ("host_after_transfer_commit", true),
+        ] {
+            let root = std::env::temp_dir().join(format!("mmc-capture-crash-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            persist(&path, &HashMap::new())?;
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let result = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::transfer_crash_child",
+                ])
+                .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(
+                !result.status.success() && result.status.code() != Some(101),
+                "{result:?}"
+            );
+            let mut disk = DiskImages {
+                values: transfer
+                    .edits
+                    .iter()
+                    .map(|edit| (edit.target.clone(), edit.before.clone().unwrap()))
+                    .collect(),
+                ..DiskImages::default()
+            };
+            for _ in 0..2 {
+                saves().remove(&path);
+                assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+                for edit in &transfer.edits {
+                    let expected = if committed { &edit.after } else { &edit.before };
+                    assert_eq!(disk.values.get(&edit.target), expected.as_ref());
+                }
+                assert_eq!(disk.writes, if committed { 2 } else { 0 });
+            }
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn transfer_rejects_stale_preimage_before_durable_commit() -> std::io::Result<()> {
         let root =
             std::env::temp_dir().join(format!("mmc-transfer-before-{}", uuid::Uuid::new_v4()));
