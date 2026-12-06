@@ -16,6 +16,7 @@ mod prepared_foods;
 mod skillet;
 mod soil;
 mod stove;
+mod tatami;
 mod trades;
 mod wild;
 
@@ -46,6 +47,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
         decor::STRAW => decor::place_straw(context),
         wild::RICE => wild::place_rice(context),
         id if pies::IDS.contains(&id) => pies::place(context),
+        id if tatami::IDS.contains(&id) => tatami::place(context),
         _ => soil::place(context),
     }
 }
@@ -54,6 +56,7 @@ fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     soil::can_survive(world, pos, state)
         .or_else(|| wild::can_survive(world, pos, state))
         .or_else(|| pies::can_survive(world, pos, state))
+        .or_else(|| tatami::can_survive(world, pos, state))
         .unwrap_or_else(|| board::can_survive(world, pos, state))
 }
 
@@ -270,6 +273,7 @@ impl Mod for FarmersDelight {
         wild::start(content)?;
         stove::start(content)?;
         decor::start()?;
+        tatami::start()?;
         drinks::start()?;
         baking::start()?;
         trades::start()?;
@@ -403,6 +407,7 @@ impl Mod for FarmersDelight {
         automation.register_outputs(registry, [(board::ID, 1), (pot::ID, 9)], extract)?;
         crops::register(*content, registry)?;
         decor::register(*content, registry)?;
+        tatami::register(*content, registry)?;
         trades::register(registry)
     }
 }

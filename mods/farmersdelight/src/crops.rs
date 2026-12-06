@@ -567,6 +567,7 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
 
 fn check_support(world: World<'_>, _: u64, events: &[ContentEvent]) {
     crate::pies::tick(world, events);
+    crate::tatami::tick(world, events);
     crate::soil::tick(world, events);
     crate::wild::tick(world, events);
     crate::board::tick(world, events);
