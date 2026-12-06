@@ -1,0 +1,25 @@
+# Zero-stress shafts change membership without changing capacity or stress.
+mods target/mods/create.mmc
+start
+cmd forceload add 0 0
+await-cmd 20 ^Test passed && execute if loaded 8 151 8
+cmd fill 4 150 4 14 154 14 minecraft:air
+cmd fill 4 150 4 14 150 14 minecraft:smooth_stone
+cmd setblock 7 151 8 create:creative_motor[facing=east]
+await-cmd 12 ^7, 151, 8 has the following block data: 1$ && data get block 7 151 8 Network.Size
+cmd setblock 8 151 8 create:shaft[axis=x]
+await-cmd 12 ^create:shaft.*Speed=16 && kinetics 8 151 8
+await-cmd 5 ^7, 151, 8 has the following block data: 2$ && data get block 7 151 8 Network.Size
+cmd setblock 9 151 8 create:shaft[axis=x]
+await-cmd 12 ^create:shaft.*Speed=16 && kinetics 9 151 8
+await-cmd 5 ^7, 151, 8 has the following block data: 3$ && data get block 7 151 8 Network.Size
+await-cmd 5 ^8, 151, 8 has the following block data: 3$ && data get block 8 151 8 Network.Size
+cmd setblock 9 151 8 minecraft:air
+await-cmd 5 ^7, 151, 8 has the following block data: 2$ && data get block 7 151 8 Network.Size
+await-cmd 5 ^8, 151, 8 has the following block data: 2$ && data get block 8 151 8 Network.Size
+stop
+start
+await-cmd 20 ^create:shaft.*Speed=16 && kinetics 8 151 8
+await-cmd 5 ^7, 151, 8 has the following block data: 2$ && data get block 7 151 8 Network.Size
+await-cmd 5 ^8, 151, 8 has the following block data: 2$ && data get block 8 151 8 Network.Size
+stop
