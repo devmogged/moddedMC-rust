@@ -8,18 +8,25 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.zip.ZipFile;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.slf4j.LoggerFactory;
 
-record GlassRendering(Map<BlockState, GlassRendering.Entry> entries) {
+record GlassRendering(Map<BlockState, GlassRendering.Entry> entries, Map<BlockState, GlassRendering.Pillar> pillars) {
     private static final String LAYERS = "assets/moddedmc/moddedmc/glass_render.json";
     private static final String GROUPS = "assets/moddedmc/moddedmc/glass_cull_groups.json";
+    private static final String PILLARS = "assets/moddedmc/moddedmc/pillar_glass.json";
     private static final int MAX_BYTES = 1_048_576;
-    static final GlassRendering EMPTY = new GlassRendering(Map.of());
+    static final GlassRendering EMPTY = new GlassRendering(Map.of(), Map.of());
 
     record Entry(ChunkSectionLayer layer, BlockState group) {}
+    record Pillar(Direction up, Identifier sprite) {}
 
     static GlassRendering load(Path pack) {
         try (var zip = new ZipFile(pack.toFile())) {
@@ -48,7 +55,21 @@ record GlassRendering(Map<BlockState, GlassRendering.Entry> entries) {
                 }
                 states.put(indexed.getKey(), new Entry(state.layer(), indexed.getValue()));
             }
-            return new GlassRendering(Map.copyOf(states));
+            var pillars = new HashMap<BlockState, Pillar>();
+            for (var indexed : read(zip, PILLARS).entrySet()) {
+                var state = stateById(Integer.parseInt(indexed.getKey()));
+                if (!states.containsKey(state)) throw new IOException("Missing pillar glass render layer");
+                var descriptor = indexed.getValue().getAsJsonArray();
+                if (descriptor.size() != 2) throw new IOException("Invalid pillar glass descriptor");
+                var up = switch (descriptor.get(0).getAsString()) {
+                    case "x" -> Direction.EAST;
+                    case "y" -> Direction.UP;
+                    case "z" -> Direction.NORTH;
+                    default -> throw new IOException("Invalid pillar glass axis");
+                };
+                pillars.put(state, new Pillar(up, Identifier.parse(descriptor.get(1).getAsString())));
+            }
+            return new GlassRendering(Map.copyOf(states), Map.copyOf(pillars));
         } catch (IOException | RuntimeException error) {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read glass render catalog", error);
             return EMPTY;
@@ -74,6 +95,19 @@ record GlassRendering(Map<BlockState, GlassRendering.Entry> entries) {
     ChunkSectionLayer layer(BlockState state) {
         var entry = entries.get(state);
         return entry == null ? null : entry.layer();
+    }
+
+    BakedQuad connectPillar(BakedQuad quad, BlockAndTintGetter level, BlockPos pos, BlockState state) {
+        var pillar = pillars.get(state);
+        if (pillar == null || quad.direction().getAxis() == pillar.up().getAxis()) return quad;
+        var source = quad.materialInfo().sprite();
+        if (!source.contents().name().equals(pillar.sprite())) return quad;
+        var target = ConnectedTextures.target(source);
+        if (target == null) return quad;
+        // PalettesPillarCTBehaviour flips the down face twice. The up direction stays the same.
+        int tile = (level.getBlockState(pos.relative(pillar.up())) == state ? 1 : 0)
+                + (level.getBlockState(pos.relative(pillar.up().getOpposite())) == state ? 2 : 0);
+        return ConnectedTextures.retile(quad, target, tile, 2);
     }
 
     Boolean skipRendering(BlockState state, BlockState neighbor) {

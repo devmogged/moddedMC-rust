@@ -22,6 +22,7 @@ impl Mod for Railways {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
         content.require_block_material()?;
+        content.require_glass_render()?;
         content.require_state_shapes()?;
         content.require_block_itemless()?;
         content.require_replaced()?;
