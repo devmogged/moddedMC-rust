@@ -1,4 +1,5 @@
 # A mechanical arm takes pie and feast portions and replaces the final one with a whole pie.
+# -Seed 1795489417605656088
 mods target\mods\create.mmc target\mods\farmersdelight.mmc target\mods\create-central-kitchen.mmc
 start
 expect loaded create-central-kitchen
@@ -40,6 +41,7 @@ bot hotbar 8
 wait 0.25
 bot use 2049 100 2013 up
 await-cmd 10 Found 1 matching item && clear tester farmersdelight:roast_chicken 0
+await-cmd 10 ^Found no elements matching HeldItem$ && data get block 2049 100 2013 HeldItem
 bot quit
 stop
 

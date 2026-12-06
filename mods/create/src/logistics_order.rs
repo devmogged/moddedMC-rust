@@ -44,7 +44,10 @@ fn decode_context(value: &Value) -> Option<Context> {
 pub(crate) fn package_pattern(item: &Value) -> Vec<Value> {
     let pattern = package::order(item)
         .and_then(|order| decode_context(&order.order_context?))
-        .and_then(|context| context.ordered_crafts.into_iter().next())
+        .and_then(|context| {
+            let [craft]: [CraftRequest; 1] = context.ordered_crafts.try_into().ok()?;
+            Some(craft)
+        })
         .map(|craft| craft.pattern.entries);
     pattern
         .filter(|entries| entries.len() <= package::SLOTS)

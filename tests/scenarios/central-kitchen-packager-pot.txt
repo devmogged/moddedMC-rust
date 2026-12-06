@@ -20,7 +20,7 @@ bot use 3052 100 3051 south
 wait 0.5
 await-cmd 5 Found 1 matching item && clear tester create:cardboard_package_12x12 0
 await-cmd 5 ^Found no elements matching PendingBox$ && data get block 3052 100 3051 PendingBox
-await-cmd 5 ^Found no elements matching Inventory.Items\[0\]$ && data get block 3052 100 3050 Inventory.Items[0]
+await-cmd 5 ^Found no elements matching Inventory$ && data get block 3052 100 3050 Inventory
 cmd item replace entity tester hotbar.0 with create:cardboard_package_12x10[minecraft:custom_data={"create:package":{package_contents:[{slot:0,item:{id:"farmersdelight:rice",count:2}},{slot:1,item:{id:"minecraft:carrot",count:2,components:{"minecraft:custom_data":{cck_fixture:1b}}}},{slot:2,item:{id:"minecraft:egg",count:2}},{slot:3,item:{id:"farmersdelight:onion",count:2}}],package_order_data:{order_id:1,link_index:0,is_final_link:1b,fragment_index:0,is_final:1b,order_context:{ordered_stacks:{entries:[]},ordered_crafts:[{count:2,pattern:{entries:[{item_stack:{id:"farmersdelight:onion",count:1},count:1},{item_stack:{id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{cck_fixture:1b}}},count:1},{item_stack:{id:"minecraft:egg",count:1},count:1},{item_stack:{id:"farmersdelight:rice",count:1},count:1}]}}]}}}}]
 wait 0.5
 bot use 3052 100 3051 south

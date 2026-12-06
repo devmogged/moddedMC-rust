@@ -426,14 +426,18 @@ fn deliver_pending(world: World<'_>, pos: Pos, state: PackagerState, data: &mut 
         let Some(source) = world.entity_snapshot(pos) else {
             return false;
         };
-        let Ok(mut after) = fastnbt::from_bytes::<Data>(&source.nbt) else {
+        let Ok(Value::Compound(mut fields)) = fastnbt::from_bytes(&source.nbt) else {
             return false;
         };
-        if Some(source.state) != state.id() || after.pending_box.as_ref() != Some(box_item) {
+        if Some(source.state) != state.id() || fields.get("PendingBox") != Some(box_item) {
             return false;
         }
-        after.pending_box = None;
-        let Ok(replacement) = fastnbt::to_bytes(&after) else {
+        // The journal requires the original block entity ID and coordinates.
+        fields.remove("PendingBox");
+        let Ok(replacement) = fastnbt::to_bytes(&fields) else {
+            return false;
+        };
+        let Ok(after) = fastnbt::from_bytes(&replacement) else {
             return false;
         };
         if !credit.settle(world, pos, &source, &replacement) {
