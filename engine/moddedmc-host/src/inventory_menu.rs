@@ -878,6 +878,7 @@ mod registration_tests {
             disabled_structure_sets: Vec::new(),
             disabled_pack_items: Vec::new(),
             worldgen_features: Vec::new(),
+            worldgen_pools: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,
