@@ -16,7 +16,8 @@ world-file ../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/
 world-file ../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/smoking_2.json datapacks/conflicts/data/polymorph_test/recipe/smoking_2.json
 world-file fixtures/polymorph/03_emerald_copy.json datapacks/conflicts/data/polymorph_test/recipe/03_emerald_copy.json
 start
-expect moddedmc: loaded polymorph
+cmd polymorph list
+expect Open a crafting, smithing, or furnace menu to select a recipe
 cmd datapack enable "file/conflicts" last
 restart
 cmd difficulty peaceful

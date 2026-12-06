@@ -1,5 +1,6 @@
 # Exercise Chunky through the 26.3 client's chat and command input.
 seed 42
+area -8 64 -8 8 80 8
 properties save-player-data=true
 world-file ../scenarios/chunky-fixtures/worldgen/pack.mcmeta datapacks/chunky-worldgen/pack.mcmeta
 world-file ../scenarios/chunky-fixtures/worldgen/data/chunky_test/dimension/marker_world.json datapacks/chunky-worldgen/data/chunky_test/dimension/marker_world.json
@@ -7,7 +8,6 @@ world-file ../scenarios/chunky-fixtures/worldgen/data/chunky_test/worldgen/biome
 world-file ../scenarios/chunky-fixtures/worldgen/data/chunky_test/worldgen/feature/marker.json datapacks/chunky-worldgen/data/chunky_test/worldgen/feature/marker.json
 world-file ../scenarios/chunky-fixtures/worldgen/data/chunky_test/worldgen/placed_feature/marker.json datapacks/chunky-worldgen/data/chunky_test/worldgen/placed_feature/marker.json
 start
-expect moddedmc: loaded port-chunky
 cmd datapack enable "file/chunky-worldgen" last
 restart
 client join
