@@ -647,7 +647,8 @@ criterion after each new successful private claim. The released 10, 25,
 Existing claims do not contribute retroactively. The count is saved
 independently of inventory and advancement progress, so an interrupted
 first open can miss an increment. The counter is stored by resource ID in
-native player data; the unextended Java statistics screen cannot display it.
+native player data. With the companion, Statistics ? General displays it as
+**Containers and entities looted**.
 Native advancement completion events fire the released `lootr:advancement`
 criterion with the completed resource ID, including chained milestones.
 Triggers for unsupported container types are not yet wired. Original
@@ -737,8 +738,8 @@ and relative command-source position are not supported by the command ABI.
   and offline profile-name resolution remain host gaps. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
 - The host provides native named statistics, advancement-completion
-  callbacks and advancement loot rewards. Custom statistic client
-  presentation remains unsupported.
+  callbacks and advancement loot rewards. Live companion statistics
+  verification remains pending.
 
 These limitations are intentionally not emulated by exposing shared vanilla
 loot or performing independent archive writes and item spawns. The new

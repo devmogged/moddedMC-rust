@@ -354,6 +354,9 @@ pub fn attach(server: &Arc<Server>) {
     pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
         Arc::new(mobs::AdvancementCompletedHandler), EventPriority::Normal, None,
     );
+    pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent, _>(
+        Arc::new(mobs::NamedStatisticsHandler), EventPriority::Normal, None,
+    );
     pm.register_blocking::<ServerTickStartEvent, _>(
         Arc::new(TickHandler),
         EventPriority::Normal,
