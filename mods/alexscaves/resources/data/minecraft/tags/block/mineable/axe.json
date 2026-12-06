@@ -26,6 +26,23 @@
     "alexscaves:pewen_fence_gate",
     "alexscaves:thornwood_trapdoor",
     "alexscaves:thornwood_fence_gate",
-    "alexscaves:licoroot"
+    "alexscaves:licoroot",
+    "alexscaves:spelunkery_table",
+    "alexscaves:pewen_fence",
+    "alexscaves:pewen_sign",
+    "alexscaves:pewen_wall_sign",
+    "alexscaves:pewen_hanging_sign",
+    "alexscaves:pewen_wall_hanging_sign",
+    "alexscaves:pewen_pressure_plate",
+    "alexscaves:pewen_button",
+    "alexscaves:forsaken_idol",
+    "alexscaves:thornwood_fence",
+    "alexscaves:thornwood_sign",
+    "alexscaves:thornwood_wall_sign",
+    "alexscaves:thornwood_hanging_sign",
+    "alexscaves:thornwood_wall_hanging_sign",
+    "alexscaves:thornwood_pressure_plate",
+    "alexscaves:thornwood_button",
+    "alexscaves:beholder"
   ]
 }
