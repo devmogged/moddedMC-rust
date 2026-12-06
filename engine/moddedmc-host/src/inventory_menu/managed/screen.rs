@@ -313,6 +313,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     pending_action: Option<MenuAction>,
     results: Arc<AtomicU64>,
     pub(in crate::inventory_menu) presentation: Option<Presentation>,
+    pub(in crate::inventory_menu) context: Arc<[u8]>,
     persist: Arc<PersistManaged>,
     seen_wide: Mutex<Option<WideState>>,
     send_counts: Arc<SendCounts>,
@@ -380,8 +381,8 @@ impl ManagedScreen {
         let empty = lock(&self.inner.behaviour.cursor_stack).is_empty();
         self.presentation
             .as_ref()
-            .map_or(
-                empty || self.cursor_actions & (1 << index) != 0,
+            .map_or_else(
+                || empty || self.cursor_actions & (1 << index) != 0,
                 |presentation| presentation.permits_control(index, empty),
             )
             .then_some(callback)
@@ -464,6 +465,7 @@ impl ManagedScreen {
             pending_action: None,
             results,
             presentation: None,
+            context: Arc::from([]),
             persist,
             seen_wide: Mutex::new(None),
             send_counts,

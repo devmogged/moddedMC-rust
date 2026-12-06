@@ -337,7 +337,8 @@ fn open_impl(
     let owner = world
         .get_player_by_id(player.entity_id())
         .map(|p| Arc::downgrade(&p));
-    let Some(menu) = ManagedScreen::new(
+    let persisted_context = Arc::clone(&context);
+    let Some(mut menu) = ManagedScreen::new(
         player.screen_handler_sync_id.load(Ordering::Relaxed),
         player,
         view,
@@ -348,7 +349,14 @@ fn open_impl(
         &limits,
         Arc::new(move |player, transfer, wide, converted| {
             persist_managed(
-                kind, callback, id, &context, player, transfer, wide, converted,
+                kind,
+                callback,
+                id,
+                &persisted_context,
+                player,
+                transfer,
+                wide,
+                converted,
             )
         }),
         Arc::new(move |sync_id, counts| {
@@ -361,6 +369,7 @@ fn open_impl(
     ) else {
         return false;
     };
+    menu.context = context;
     // SAFETY: title is borrowed through the open request.
     let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);

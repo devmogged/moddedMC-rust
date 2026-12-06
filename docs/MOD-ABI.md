@@ -146,7 +146,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full` |
-| [moddedmc:client_presentation](#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio` |
+| [moddedmc:client_presentation](#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint` |
 | `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float`, `add_tree`, `uuid` |
 | `moddedmc:compostability` | v1 | `register` |
 | `moddedmc:container_archive_insert` | v1 | `insert` |
@@ -205,7 +205,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2 | `on_summon`, `set_presentation` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update` |
+| [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update`, `available`, `context` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -2106,11 +2106,20 @@ and keeps its current pose age. Empty clears the selection. `update_moving_audio
 updates volume, pitch and remaining ticks on an active loop or record started
 with `Effects::start_entity_audio`. `Effects::stop_entity_audio` retires the
 instance. Updates retain its playback ID and the new values are replayed to
-late trackers. See the [companion wire format](COMPANION.md#local-fov-and-moving-audio-version-1).
+late trackers. The appended `set_mount_hint(player, mount, ticks, text)` field
+at byte 32 leases a private HUD line for the mount's live entity ID. Text is
+bounded to 128 UTF-8 bytes and the lease to 300 ticks. A zero duration clears
+the hint. The companion shows it while the recipient is riding that entity.
+The SDK returns false for hosts with the original 32-byte table.
+See the [companion wire format](COMPANION.md#local-fov-and-moving-audio-version-1).
 
 ## Managed inventory screens (`moddedmc:native_screen` v1)
 
-Require `native_screen::require()`. After opening any managed menu variant,
+Require `native_screen::require()`. The appended `available(player)` field at
+byte 24 reports whether the player advertised the managed-screen channel.
+The SDK returns false for the original 24-byte table. Use this query when
+changing the player's normal interaction only on clients that can display the
+managed layout. After opening any managed menu variant,
 call `Screens::show` or `Screens::show_view` with the player, registered kind
 and inventory ID. Either function decorates that exact open view once. The
 layout supplies panel size, up to 54 native slot positions and the player
@@ -2118,7 +2127,11 @@ inventory and hotbar origins. `Screens::show_view` returns the handle to pass
 to `Screens::update` to replace the status line, optional percent and disabled
 control mask. An update is rejected after the view closes, including when the
 same inventory opens again. The host validates control masks against the
-controls declared in the layout and underlying menu.
+controls declared in the layout and underlying menu. The appended
+`Screens::context` at byte 32 returns the opening context and the current
+update handle for a matching, valid, presented view. A mod action can use
+this handle to publish status after committing a change. The context remains
+server-side. Older hosts or closed views return no context.
 
 Storage, input and equipment roles use the managed menu's ordinary
 admission and stack limits. Equipment roles supply the matching empty
@@ -2129,7 +2142,6 @@ callback. Control slots use existing action tags. Cursor controls can also
 fire with a held stack, which the host leaves in the cursor for the action
 callback to inspect or settle through an archive transaction.
 
-Both operations use a new named table with no changes to the entry tables.
 See the [companion protocol](COMPANION.md#managed-inventory-presentation-version-1).
 
 ## Inventory menus (`moddedmc:inventory_menu` v1)

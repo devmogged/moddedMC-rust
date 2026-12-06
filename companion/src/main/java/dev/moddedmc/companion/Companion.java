@@ -87,6 +87,7 @@ public final class Companion implements ClientModInitializer {
         BoatAcceleration.register();
         dev.moddedmc.companion.rig.MountedView.register();
         LocalFov.register();
+        MountHint.register();
         EntityTeleport.register();
         CustomParticles.register();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK

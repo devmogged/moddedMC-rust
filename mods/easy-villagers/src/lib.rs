@@ -187,7 +187,7 @@ impl Mod for EasyVillagers {
             .register_dispense::<VillagerDispense>(registry, ITEM)?;
         station::register(runtime.content, registry)?;
         utility::register(runtime.content, registry)?;
-        utility::register_viewer_menu(runtime.menus, registry)?;
+        utility::register_station_menus(runtime.menus, registry)?;
         runtime.interaction.on_use_block(registry, used_station)?;
         runtime
             .interaction

@@ -1,10 +1,10 @@
 //! Presentation and control input for an open managed inventory.
 use std::num::NonZeroU64;
 
-use crate::{InterfaceUnavailable, Player, abi, inventory_menu::MenuKind};
+use crate::{InterfacePrefix, InterfaceUnavailable, Player, abi, inventory_menu::MenuKind};
 
 #[derive(Clone, Copy)]
-pub struct Screens(&'static abi::NativeScreenV1);
+pub struct Screens(InterfacePrefix<abi::NativeScreenV1>);
 
 /// Identifies one open managed inventory presentation.
 #[derive(Clone, Copy)]
@@ -16,7 +16,14 @@ pub struct View {
 
 pub fn require() -> Result<Screens, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:native_screen v1.
-    unsafe { crate::require_interface(abi::NATIVE_SCREEN, 1) }.map(Screens)
+    unsafe {
+        InterfacePrefix::require(
+            abi::NATIVE_SCREEN,
+            1,
+            std::mem::offset_of!(abi::NativeScreenV1, update) + size_of::<usize>(),
+        )
+    }
+    .map(Screens)
 }
 
 #[derive(Clone, Copy)]
@@ -71,6 +78,48 @@ impl State<'_> {
 }
 
 impl Screens {
+    /// Copy the opening context and capture a status-update handle for this exact view.
+    pub fn context(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+    ) -> Option<(View, Vec<u8>)> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::NativeScreenV1, context))?;
+        let mut context = Vec::new();
+        // SAFETY: the checked extension writes to this borrowed sink synchronously.
+        let token = unsafe {
+            ((&raw const (*api).context).read())(
+                player.raw,
+                kind.0,
+                inventory,
+                crate::content::sink(&mut context),
+            )
+        };
+        Some((
+            View {
+                kind,
+                inventory,
+                token: NonZeroU64::new(token)?,
+            },
+            context,
+        ))
+    }
+
+    /// False for clients that only support the native container fallback.
+    pub fn available(self, player: &Player<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::NativeScreenV1, available))
+        else {
+            return false;
+        };
+        // SAFETY: the checked table includes available and the handle is borrowed.
+        unsafe { ((&raw const (*api).available).read())(player.raw) }
+    }
+
     /// Decorate the current managed view and apply its slot and control policies.
     /// Each open gets a new session. Call once immediately after opening the view.
     pub fn show(
@@ -104,7 +153,7 @@ impl Screens {
         let state = state.raw();
         // SAFETY: C-layout descriptors and all borrowed fields live through this call.
         let token = unsafe {
-            (self.0.show)(
+            ((&raw const (*self.0.ptr).show).read())(
                 player.raw,
                 kind.0,
                 inventory,
@@ -124,7 +173,7 @@ impl Screens {
         let state = state.raw();
         // SAFETY: the player and state bytes are borrowed for the synchronous call.
         unsafe {
-            (self.0.update)(
+            ((&raw const (*self.0.ptr).update).read())(
                 player.raw,
                 view.kind.0,
                 view.inventory,

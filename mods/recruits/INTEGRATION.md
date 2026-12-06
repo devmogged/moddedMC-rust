@@ -913,3 +913,7 @@ Reassigning a member removes it from its previous army for that owner.
 Companion formation/listen behavior, unloaded resupply execution and
 captain-specific supply control remain incomplete. No runtime evidence is
 claimed here.
+
+### Patrol route map
+
+Run `/recruits route map <name>` for an owned route. The companion plots its ordered X/Z path and lists full waypoint coordinates and waits. Add your location, remove the last point, click a waypoint to copy a three-point segment, paste a segment to append it, or enter a player name to copy the route to someone in the same world. The server accepts changes against the opened route revision and rejects ownership changes. Terrain rendering, full map editing and the army command GUI remain open.

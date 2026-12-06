@@ -131,6 +131,9 @@ static TAGS: OnceLock<Tags> = OnceLock::new();
 static FLUID_GEOMETRY: OnceLock<moddedmc_api::fluid_world::FluidGeometry> = OnceLock::new();
 
 struct SaintsDragons;
+
+static CLIENT_PRESENTATION: OnceLock<moddedmc_api::client_presentation::Presentation> =
+    OnceLock::new();
 mod effect_actors;
 mod raevyx_weather;
 mod rider_actions;
@@ -139,6 +142,7 @@ mod rider_flight;
 impl Mod for SaintsDragons {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        let _ = CLIENT_PRESENTATION.set(moddedmc_api::client_presentation::require()?);
         moddedmc_api::lifecycle::require()?.require_config_reload()?;
         let containers = moddedmc_api::containers::require()?;
         containers.require_furnace_heat()?;

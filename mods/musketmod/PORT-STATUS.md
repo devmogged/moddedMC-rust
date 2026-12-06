@@ -56,3 +56,7 @@ Real-client verification pending
 4. Fire across another player's view, into water, and at glass and stone. Check fly-by and entry sounds, bubbles, debris matching each surface and distinct impact sounds. Repeat with Flame and the optional authorized audio pack if available.
 
 The headless musket scenarios cover reload, firing, native mob guns and projectile impacts. A fresh server build and scenario run is required to verify the integrated branch.
+
+### Scoped camera
+
+Hold the rebindable Aim through scope key (default Z) with a loaded scoped musket in the main hand to apply the configured zoom. Releasing the key clears the lease. The companion applies the lease only in first person. This port uses a separate aim key and still needs the release's combined use/attack gesture, recoil and item posing. Check the lease by switching weapons, opening a screen and changing perspectives.

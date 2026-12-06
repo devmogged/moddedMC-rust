@@ -323,7 +323,15 @@ client-supplied action or text. A reply arriving after dismissal is itself
 dismissed so the mod does not retain a session for an invisible screen.
 The host removes this marker from fallback dialogs. Validated text is appended
 to the action ID after a slash; the receiving mod must still check ownership,
-input semantics, and live state. No ABI fields or inventory slots are added.
+input semantics, and live state.
+
+A standalone layout can declare a top-down `plot` with a field name and a
+rectangle defined by `x`, `y`, `width` and `height`. The state field holds up
+to 512 ordered integer coordinate pairs. The companion fits the path to the
+rectangle at a uniform scale. The layout may omit its background texture to
+use the built-in panel. A list can declare `copyField` to copy a row's bounded
+string into the local clipboard when clicked. Recruits uses both options
+for its patrol editor and shares at most three waypoints per copied segment.
 
 ## Owner play test
 
@@ -525,6 +533,11 @@ The first command shows a swinging arm and the second parks it upright. The item
 entity ID, f32 scale and u16 tick duration. Apply the scale to the local
 first-person world camera only. Zero duration clears it. Expiry, player
 replacement, death, world change and disconnect also clear it.
+
+`moddedmc:mount_hint` sends a version byte (1), a signed big-endian i32 mount
+entity ID, an unsigned big-endian u16 duration and up to 128 bytes of plain
+UTF-8. The companion clears the line on dismount, world change, death,
+disconnect or lease expiry. Duration zero clears it immediately.
 
 `moddedmc:entity_audio` sends JSON version 1. A start pairs an entity ID and
 UUID, sound key, category, pitch, volume, duration, loop flag and playback

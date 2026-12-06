@@ -1082,16 +1082,32 @@ pub fn tick_clip(
     if let (Some(action), Some(effects)) = (dive_audio, EFFECTS.get()) {
         match action {
             DiveAudio::Start(intensity, duration) => {
-                effects.start_entity_audio(
-                    world,
-                    mob.id(),
-                    RAEVYX_DIVE_LOOP,
-                    SOUND_NEUTRAL,
-                    intensity * 1.35,
-                    0.92 + intensity * 0.18,
-                    duration,
-                    true,
-                );
+                let volume = intensity * 1.35;
+                let pitch = 0.92 + intensity * 0.18;
+                let updated = crate::CLIENT_PRESENTATION
+                    .get()
+                    .is_some_and(|presentation| {
+                        presentation.update_moving_audio(
+                            world,
+                            mob.id(),
+                            RAEVYX_DIVE_LOOP,
+                            volume,
+                            pitch,
+                            duration,
+                        )
+                    });
+                if !updated {
+                    effects.start_entity_audio(
+                        world,
+                        mob.id(),
+                        RAEVYX_DIVE_LOOP,
+                        SOUND_NEUTRAL,
+                        volume,
+                        pitch,
+                        duration,
+                        true,
+                    );
+                }
             }
             DiveAudio::Stop => {
                 effects.stop_entity_audio(world, mob.id(), RAEVYX_DIVE_LOOP);

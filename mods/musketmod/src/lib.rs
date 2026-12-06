@@ -13,6 +13,7 @@ pub mod mob_guns;
 mod projectiles;
 pub mod reload;
 mod reload_inventory;
+mod scope;
 
 use std::sync::OnceLock;
 
@@ -112,6 +113,7 @@ impl Mod for MusketMod {
         let _ = INTERACTION.set(interaction);
         projectiles::start()?;
         reload_inventory::start()?;
+        scope::start()?;
         mob_guns::runtime::start()?;
         let loot = container_loot::require()?;
         loot.require_tables()?;
@@ -188,6 +190,7 @@ impl Mod for MusketMod {
             .on_item_use_control(registry, use_control)?;
         projectiles::register(registry)?;
         reload_inventory::register(registry)?;
+        scope::register(registry)?;
         mob_guns::runtime::register(registry)?;
         LOOT.get()
             .ok_or(RegistrationError::InvalidDefinition)?

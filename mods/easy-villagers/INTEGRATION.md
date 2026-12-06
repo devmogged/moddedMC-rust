@@ -395,3 +395,7 @@ Normal placement restores it at the new position. If the full snapshot exceeds
 the host's saved-stack limit, the station and its contents drop as separate
 items. The Inventory Viewer uses separate contents drops when its block drops.
 Creative destruction and replacements that request no loot produce no drops.
+
+### Managed station screens
+
+With the companion, empty-hand use opens the station's input and output banks for the Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The Trader has previous, next and trade controls. Output slots are take-only, and each accepted player transfer journals the exact station and inventory images. Check a timed station while its screen stays open, then switch between offers and collect a Trader result. Resident, seed and workstation installation still use the station's block interactions.

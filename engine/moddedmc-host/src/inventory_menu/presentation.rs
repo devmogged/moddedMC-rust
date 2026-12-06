@@ -38,7 +38,13 @@ pub static TABLE: abi::NativeScreenV1 = abi::NativeScreenV1 {
     size: size_of::<abi::NativeScreenV1>(),
     show,
     update,
+    available,
+    context,
 };
+
+unsafe extern "C" fn available(player: abi::PlayerRef) -> bool {
+    open_player(player).is_some_and(|player| lock(&CLIENTS).contains(&player.entity_id()))
+}
 
 #[derive(Serialize)]
 struct Position {
@@ -239,6 +245,25 @@ fn with_view<T: Default>(
         .downcast_mut::<ManagedScreen>()
         .filter(|menu| menu.can_use(player))
         .map_or_else(T::default, apply)
+}
+
+unsafe extern "C" fn context(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    out: abi::Sink,
+) -> u64 {
+    let Some(player) = open_player(player) else {
+        return 0;
+    };
+    with_view(player, kind, inventory, |menu| {
+        let Some(presentation) = &menu.presentation else {
+            return 0;
+        };
+        // SAFETY: the caller supplies a sink live for the synchronous copy.
+        unsafe { (out.put)(out.ctx, 0, abi::Str::new(&menu.context)) };
+        presentation.token
+    })
 }
 
 unsafe extern "C" fn show(
