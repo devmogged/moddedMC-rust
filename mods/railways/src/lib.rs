@@ -77,6 +77,7 @@ impl Mod for Railways {
         resources.require_packaged_mod_presence()?;
         release_items::start()?;
         carts::start()?;
+        casing::require()?;
         conductor::start()?;
         let tracks = create_tracks::require()?;
         tracks.require_without_collision()?;
@@ -196,6 +197,7 @@ fn set_track_properties(
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    boilers::tick(world, events);
     if let Some(doors) = animated_doors::SERVICE.get() {
         doors.events(world, time, events);
     }

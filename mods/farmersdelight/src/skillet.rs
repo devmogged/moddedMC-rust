@@ -692,13 +692,12 @@ pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
         }
         ItemUsePhase::Finish | ItemUsePhase::Release => {
             let raw = fastnbt::from_value::<Stack>(pan.custom_field(RAW)?).ok()?;
-            let credited = if event.phase == ItemUsePhase::Finish {
-                campfire_recipe(host.resources, host.tags, &raw.id)
-                    .and_then(|recipe| Stack::result(&recipe.result))
-                    .unwrap_or(raw)
-            } else {
-                raw
-            };
+            let result = (event.phase == ItemUsePhase::Finish)
+                .then(|| campfire_recipe(host.resources, host.tags, &raw.id))
+                .flatten()
+                .and_then(|recipe| Stack::result(&recipe.result));
+            let cooked = result.is_some();
+            let credited = result.unwrap_or(raw);
             pan.clear_custom_fields(&[COOKING_TIME, RAW])?;
             let updated = pan.bytes()?;
             let stack = credited.bytes()?;
@@ -719,14 +718,18 @@ pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
             if host
                 .transactions
                 .compare_item_use(event.world, player, &edits)
-                && destination.is_none()
             {
-                host.stacks.spawn(
-                    event.world,
-                    [player_pos.x, player_pos.y + 0.5, player_pos.z],
-                    [0.0, 0.1, 0.0],
-                    &stack,
-                );
+                if destination.is_none() {
+                    host.stacks.spawn(
+                        event.world,
+                        [player_pos.x, player_pos.y + 0.5, player_pos.z],
+                        [0.0, 0.1, 0.0],
+                        &stack,
+                    );
+                }
+                if cooked {
+                    crate::advancements::fire(Some(player), crate::advancements::SKILLET);
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 //! Farmer's Delight 1.3.4 crops, food, ingredients and storage crates.
 //! Source: ModBlocks and ModItems in vectorwing/FarmersDelight branch 1.21.
 
+mod advancements;
 mod animal_food;
 mod baking;
 mod board;
@@ -310,6 +311,7 @@ impl Mod for FarmersDelight {
         nourishment::start()?;
         baking::start()?;
         trades::start()?;
+        advancements::start()?;
         Ok(())
     }
 
@@ -465,7 +467,8 @@ impl Mod for FarmersDelight {
         decor::register(*content, registry)?;
         tatami::register(*content, registry)?;
         safety_net::register(*content, registry)?;
-        trades::register(registry)
+        trades::register(registry)?;
+        advancements::register(registry)
     }
 }
 

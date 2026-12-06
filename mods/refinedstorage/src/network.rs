@@ -31,12 +31,14 @@ pub enum Role {
     SecurityManager,
     NetworkReceiver,
     NetworkTransmitter,
+    Relay,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Node {
     pub role: Role,
     pub face: u8,
+    pub relay_open: bool,
     pub channel: Option<&'static str>,
 }
 
@@ -57,6 +59,7 @@ impl Node {
             | Role::NetworkTransmitter
             | Role::DiskInterface
             | Role::AutocrafterManager => true,
+            Role::Relay => side != self.face || self.relay_open,
             Role::Wireless => side == self.face,
             Role::Detector => side != (self.face ^ 1),
             Role::SecurityManager => side != 1,
@@ -324,10 +327,14 @@ pub fn reachable_with_active_bridges(
             let Some(other) = neighbor(site, face) else {
                 continue;
             };
+            let live = |mut node: Node, position| {
+                node.relay_open &= active.contains(&position);
+                node
+            };
             if net
                 .nodes
                 .get(&other)
-                .is_some_and(|next| node.connects(face, *next))
+                .is_some_and(|next| live(*node, site).connects(face, live(*next, other)))
                 && seen.insert(other)
             {
                 queue.push_back(other);
@@ -362,6 +369,7 @@ mod tests {
         Node {
             role,
             face: 5,
+            relay_open: false,
             channel: None,
         }
     }
@@ -502,6 +510,7 @@ mod tests {
                     Node {
                         role,
                         face,
+                        relay_open: false,
                         channel: None,
                     },
                 ),
@@ -525,6 +534,7 @@ mod tests {
                 Node {
                     role: Role::Autocrafter,
                     face: 4,
+                    relay_open: false,
                     channel: None,
                 },
             ),
@@ -543,6 +553,7 @@ mod tests {
                 Node {
                     role: Role::Autocrafter,
                     face: 3,
+                    relay_open: false,
                     channel: None,
                 },
             ),
@@ -578,6 +589,7 @@ mod tests {
             Node {
                 role: Role::Autocrafter,
                 face: 4,
+                relay_open: false,
                 channel: None,
             },
         );
