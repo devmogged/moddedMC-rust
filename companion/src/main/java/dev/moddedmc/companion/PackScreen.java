@@ -190,6 +190,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             }
             y += 22;
         }
+        CustomEffects.drawInventory(graphics, mx, my, x, y);
     }
 
     private boolean hasBoundBinder() {
