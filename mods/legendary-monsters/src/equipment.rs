@@ -107,7 +107,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
     }
 }
 
-fn compound(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
+pub(crate) fn compound(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
     Value::Compound(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 fn string(s: &str) -> Value {
@@ -315,10 +315,7 @@ fn annihilator_armor_components(slot: &str, defense: f64) -> Value {
         ("minecraft:max_stack_size", Value::Int(1)),
         ("minecraft:rarity", string("epic")),
         ("minecraft:unbreakable", compound([])),
-        (
-            "minecraft:damage_resistant",
-            compound([("types", string("#minecraft:is_fire"))]),
-        ),
+        ("minecraft:damage_resistant", fire_resistance()),
         (
             "minecraft:enchantable",
             compound([("value", Value::Int(35))]),
@@ -359,6 +356,7 @@ enum ArmorKind {
     Chorus,
     Mossy,
     Withered,
+    Fiery,
 }
 
 fn ordinary_armor_components(kind: ArmorKind) -> Value {
@@ -412,6 +410,16 @@ fn ordinary_armor_components(kind: ArmorKind) -> Value {
             "minecraft:iron_ingot",
             "minecraft:entity.iron_golem.repair",
             "minecraft:iron",
+        ),
+        ArmorKind::Fiery => (
+            "fiery_boots",
+            "feet",
+            4.0,
+            2.0,
+            0.0,
+            "#legendary_monsters:fiery_boots_repair",
+            "minecraft:item.armor.equip_leather",
+            "minecraft:leather",
         ),
         ArmorKind::Withered => (
             "withered_ribcage",
@@ -467,11 +475,11 @@ fn ordinary_armor_components(kind: ArmorKind) -> Value {
             ]),
         ),
     ]);
-    if matches!(kind, ArmorKind::Atmospheric | ArmorKind::Withered) {
-        components.insert(
-            "minecraft:damage_resistant".into(),
-            compound([("types", string("#minecraft:is_fire"))]),
-        );
+    if matches!(
+        kind,
+        ArmorKind::Atmospheric | ArmorKind::Withered | ArmorKind::Fiery
+    ) {
+        components.insert("minecraft:damage_resistant".into(), fire_resistance());
     }
     if matches!(kind, ArmorKind::Atmospheric) {
         components.insert("minecraft:unbreakable".into(), compound([]));
@@ -507,7 +515,7 @@ pub(crate) fn void_sword_components() -> Value {
     Value::Compound(components)
 }
 
-fn register_item(
+pub(crate) fn register_item(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
     path: &str,
@@ -532,10 +540,390 @@ fn register_item(
     )
 }
 
+pub(crate) fn fire_resistance() -> Value {
+    compound([("types", string("#minecraft:is_fire"))])
+}
+
+fn item_properties(
+    durability: i32,
+    rarity: &str,
+    fireproof: bool,
+    repair: &str,
+) -> HashMap<String, Value> {
+    let mut components = HashMap::new();
+    if durability > 0 {
+        components.insert("minecraft:max_stack_size".into(), Value::Int(1));
+        components.insert("minecraft:max_damage".into(), Value::Int(durability));
+    }
+    if rarity != "common" {
+        components.insert("minecraft:rarity".into(), string(rarity));
+    }
+    if fireproof {
+        components.insert("minecraft:damage_resistant".into(), fire_resistance());
+    }
+    if !repair.is_empty() {
+        components.insert(
+            "minecraft:repairable".into(),
+            compound([("items", string(repair))]),
+        );
+    }
+    components
+}
+
+fn register_encounter_equipment(
+    defaults: ItemDefaults,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    // Active attacks and encounter summons are implemented alongside their entities.
+    for (id, name, carrier, durability, rarity, fireproof, repair) in [
+        (
+            "atom_splitter",
+            "Atom Splitter",
+            "minecraft:paper",
+            4,
+            "epic",
+            false,
+            "",
+        ),
+        (
+            "buckler_of_annihilation",
+            "Buckler of Annihilation",
+            "minecraft:shield",
+            800,
+            "epic",
+            false,
+            "",
+        ),
+        (
+            "dinosaur_bone_shield",
+            "Dinosaur Bone Shield",
+            "minecraft:shield",
+            2750,
+            "epic",
+            true,
+            "#legendary_monsters:dinosaur_bone_shield_repair",
+        ),
+        (
+            "frostbitten_shield",
+            "Frostbitten Shield",
+            "minecraft:shield",
+            350,
+            "epic",
+            false,
+            "#legendary_monsters:frostbitten_shield_repair",
+        ),
+        (
+            "shulker_shield",
+            "Shulker Shield",
+            "minecraft:shield",
+            450,
+            "epic",
+            false,
+            "#legendary_monsters:shulker_shield_repair",
+        ),
+        (
+            "spiky_shield",
+            "Spiky Shield",
+            "minecraft:shield",
+            350,
+            "epic",
+            false,
+            "#legendary_monsters:spiky_shield_repair",
+        ),
+        (
+            "chorus_cannon",
+            "Chorus Cannon",
+            "minecraft:paper",
+            300,
+            "common",
+            false,
+            "#legendary_monsters:chorus_cannon_repair",
+        ),
+        (
+            "sand_cannon",
+            "Sand Cannon",
+            "minecraft:paper",
+            300,
+            "common",
+            false,
+            "minecraft:chiseled_sandstone",
+        ),
+        (
+            "guard_summoner",
+            "Guard Summoner",
+            "minecraft:paper",
+            0,
+            "common",
+            false,
+            "",
+        ),
+        (
+            "knight_summoner",
+            "Knight Summoner",
+            "minecraft:paper",
+            0,
+            "common",
+            false,
+            "",
+        ),
+        (
+            "totem_of_moss",
+            "Totem of Moss",
+            "minecraft:paper",
+            0,
+            "common",
+            false,
+            "",
+        ),
+        (
+            "void_entity_warper",
+            "Void Entity Warper",
+            "minecraft:paper",
+            0,
+            "epic",
+            false,
+            "",
+        ),
+    ] {
+        register_item(
+            defaults,
+            registry,
+            id,
+            name,
+            carrier,
+            Value::Compound(item_properties(durability, rarity, fireproof, repair)),
+        )?;
+    }
+
+    const BONE_REPAIR: &str = "#legendary_monsters:dinosaur_bone_repair";
+    // Source getDefaultAttributeModifiers uses ATTACK_DAMAGE for both IDs.
+    for (id, name, carrier, durability, rarity, fireproof, repair, enchantable, attributes) in [
+        (
+            "axe_of_lightning",
+            "Axe of Lightning",
+            "minecraft:diamond_axe",
+            3000,
+            "epic",
+            true,
+            BONE_REPAIR,
+            25,
+            Some((12.0, -2.8, 0.0)),
+        ),
+        (
+            "dinosaur_bone_club",
+            "Dinosaur Bone Club",
+            "minecraft:diamond_sword",
+            1650,
+            "epic",
+            false,
+            BONE_REPAIR,
+            25,
+            Some((8.0, -3.0, 0.0)),
+        ),
+        (
+            "fiery_jaw",
+            "Fiery Jaw",
+            "minecraft:diamond_axe",
+            750,
+            "epic",
+            false,
+            "minecraft:diamond",
+            10,
+            Some((5.0, -3.0, 0.0)),
+        ),
+        (
+            "golden_halbert",
+            "Golden Halberd",
+            "minecraft:golden_axe",
+            250,
+            "rare",
+            false,
+            "minecraft:gold_ingot",
+            22,
+            Some((5.5, -3.1, 0.0)),
+        ),
+        (
+            "monstrous_anchor",
+            "Monstrous Anchor",
+            "minecraft:diamond_sword",
+            1100,
+            "epic",
+            false,
+            "minecraft:diamond",
+            10,
+            Some((13.0, -3.35, 0.75)),
+        ),
+        (
+            "mossy_hammer",
+            "Mossy Hammer",
+            "minecraft:diamond_pickaxe",
+            900,
+            "epic",
+            false,
+            "minecraft:iron_ingot",
+            15,
+            Some((8.0, -3.2, 0.0)),
+        ),
+        (
+            "resurrected_javelin",
+            "Resurrected Javelin",
+            "minecraft:paper",
+            1250,
+            "common",
+            false,
+            "",
+            1,
+            Some((9.0, -2.7, 1.35)),
+        ),
+        (
+            "sharp_battle_axe",
+            "Sharp Battle Axe",
+            "minecraft:diamond_axe",
+            2450,
+            "common",
+            false,
+            INGOT,
+            15,
+            None,
+        ),
+        (
+            "shattered_greatsword",
+            "Shattered Greatsword",
+            "minecraft:diamond_sword",
+            1500,
+            "epic",
+            false,
+            "minecraft:iron_ingot",
+            15,
+            Some((11.0, -3.0, 1.0)),
+        ),
+        (
+            "soul_great_sword",
+            "Soul Great Sword",
+            "minecraft:netherite_sword",
+            2350,
+            "epic",
+            true,
+            "minecraft:netherite_ingot",
+            15,
+            Some((12.0, -2.8, 1.0)),
+        ),
+        (
+            "the_great_frost",
+            "The Great Frost",
+            "minecraft:diamond_sword",
+            750,
+            "epic",
+            false,
+            "minecraft:diamond",
+            15,
+            Some((6.0, -2.6, 0.0)),
+        ),
+        (
+            "the_tesseract",
+            "The Tesseract",
+            "minecraft:diamond_sword",
+            2100,
+            "epic",
+            true,
+            BONE_REPAIR,
+            15,
+            Some((14.0, -2.8, 1.0)),
+        ),
+        (
+            "wand_of_clouds",
+            "Wand of Clouds",
+            "minecraft:paper",
+            2000,
+            "epic",
+            false,
+            "minecraft:iron_ingot",
+            10,
+            Some((10.0, -2.7, 0.0)),
+        ),
+        (
+            "withered_scythe",
+            "Withered Scythe",
+            "minecraft:paper",
+            700,
+            "epic",
+            true,
+            "",
+            1,
+            Some((9.0, -2.8, 0.0)),
+        ),
+    ] {
+        let mut components = item_properties(durability, rarity, fireproof, repair);
+        let mut modifiers = Vec::new();
+        if let Some((damage, speed, reach)) = attributes {
+            modifiers.push(modifier("attack_damage", damage));
+            modifiers.push(modifier_with_id("attack_damage", "attack_speed", speed));
+            if reach != 0.0 {
+                modifiers.push(compound([
+                    ("type", string("minecraft:entity_interaction_range")),
+                    ("id", string("minecraft:reach")),
+                    ("amount", Value::Double(reach)),
+                    ("operation", string("add_value")),
+                    ("slot", string("mainhand")),
+                ]));
+            }
+        }
+        components.insert(
+            "minecraft:attribute_modifiers".into(),
+            Value::List(modifiers),
+        );
+        if enchantable > 0 {
+            components.insert(
+                "minecraft:enchantable".into(),
+                compound([("value", Value::Int(enchantable))]),
+            );
+        }
+        if let Some((kind, mining_speed)) = match id {
+            "axe_of_lightning" => Some(("axe", 10.0)),
+            "mossy_hammer" => Some(("pickaxe", 9.0)),
+            "sharp_battle_axe" => Some(("axe", 9.0)),
+            _ => None,
+        } {
+            components.insert(
+                "minecraft:tool".into(),
+                compound([
+                    ("damage_per_block", Value::Int(1)),
+                    (
+                        "rules",
+                        Value::List(vec![compound([
+                            ("blocks", string(&format!("#minecraft:mineable/{kind}"))),
+                            ("speed", Value::Float(mining_speed)),
+                            ("correct_for_drops", Value::Byte(1)),
+                        ])]),
+                    ),
+                ]),
+            );
+        }
+        register_item(
+            defaults,
+            registry,
+            id,
+            name,
+            carrier,
+            Value::Compound(components),
+        )?;
+    }
+
+    register_item(
+        defaults,
+        registry,
+        "fiery_boots",
+        "Fiery Boots",
+        "minecraft:paper",
+        ordinary_armor_components(ArmorKind::Fiery),
+    )
+}
+
 pub fn register(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    register_encounter_equipment(defaults, registry)?;
     let knight_config = WeaponMultipliers::load("knights_sword.txt")?;
     let somber_config = WeaponMultipliers::load("somber_key.txt")?;
     let anchor_config = WeaponMultipliers::load("anchor_handle.txt")?;

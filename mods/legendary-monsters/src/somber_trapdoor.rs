@@ -153,7 +153,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             item_model: "legendary_monsters:item/somber_trapdoor",
             states: &states,
         },
-        Some(super::blocks::place_pillar),
+        Some(super::blocks::place),
     )?;
     c.set_block_material(
         registry,

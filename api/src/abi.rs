@@ -5841,6 +5841,13 @@ pub struct MobsV1 {
     pub spawn_falling_block: unsafe extern "C" fn(WorldRef, Vec3, u32) -> i32,
     /// Whether the live mob implements shearing and is currently ready for it.
     pub ready_for_shearing: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Native tame flag for the requested class: -1 if inapplicable, 0 wild, 1 tame.
+    pub tame_status: unsafe extern "C" fn(EntityRef, u8) -> i32,
+}
+
+pub mod tame_family {
+    pub const ABSTRACT_HORSE: u8 = 0;
+    pub const TAMABLE_ANIMAL: u8 = 1;
 }
 
 #[repr(C)]
@@ -6413,8 +6420,12 @@ mod mobs_layout {
             offset_of!(MobsV1, spawn_falling_block) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, tame_status),
             offset_of!(MobsV1, ready_for_shearing) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, tame_status) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

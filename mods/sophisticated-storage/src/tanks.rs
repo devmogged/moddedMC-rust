@@ -106,7 +106,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     services::require_host()?;
     fluid_world::require_registration()?;
     fluid_world::require_registry()?;
-    player_transactions::require()?;
+    player_transactions::require()?.require_block_drop()?;
     effects::require()?.require_game_events()
 }
 
@@ -378,12 +378,17 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         return Some(BlockUseResult::Fail);
     }
     let data = tank.encode()?;
-    let success = match held.get("count") {
-        Some(Value::Int(1)) => event.compare_hand_block(&before, &next, &old, &data),
-        Some(Value::Int(count)) if *count > 1 => {
-            exchange_stacked_hand(event, &before, &next, &old, &data, *count - 1).unwrap_or(false)
+    let success = if event.creative {
+        exchange_creative(event, &next, &old, &data).unwrap_or(false)
+    } else {
+        match held.get("count") {
+            Some(Value::Int(1)) => event.compare_hand_block(&before, &next, &old, &data),
+            Some(Value::Int(count)) if *count > 1 => {
+                exchange_stacked_hand(event, &before, &next, &old, &data, *count - 1)
+                    .unwrap_or(false)
+            }
+            _ => false,
         }
-        _ => false,
     };
     if success {
         event.world.update_comparator_output(event.position);
@@ -494,31 +499,109 @@ fn exchange_stacked_hand(
     } else {
         40
     };
-    let slot = (0..36)
-        .filter(|&slot| slot != hand)
-        .find(|&slot| player.player_inventory_stack(slot).is_none())?;
     let held = crate::limited::remainder(before, remaining)?;
-    Some(player_transactions::require().ok()?.compare(
-        event.world,
-        player,
-        &[
-            SlotEdit {
-                slot: hand,
-                expected: before,
-                replacement: &held,
-            },
-            SlotEdit {
+    let hand_edit = SlotEdit {
+        slot: hand,
+        expected: before,
+        replacement: &held,
+    };
+    let block = BlockEntityEdit {
+        position: event.position,
+        expected: old,
+        replacement: data,
+    };
+    let transactions = player_transactions::require().ok()?;
+    let item = decode_stack(next)?;
+    let max_count = API.get()?.stacks.info(next)?.max_count;
+    let match_in = |slot| {
+        if slot == hand {
+            return None;
+        }
+        let before = player.player_inventory_stack(slot)?;
+        let existing = decode_stack(&before)?;
+        let count = matching_bucket(&item, existing)?;
+        if count.cast_unsigned() >= max_count {
+            return None;
+        }
+        let after = crate::limited::remainder(&before, count + 1)?;
+        Some((slot, before, after))
+    };
+    let output = [player.player_selected_slot()?, 40]
+        .into_iter()
+        .chain(0..36)
+        .find_map(match_in)
+        .or_else(|| {
+            (0..36)
+                .filter(|&slot| slot != hand)
+                .find(|&slot| player.player_inventory_stack(slot).is_none())
+                .map(|slot| (slot, Vec::new(), next.to_vec()))
+        });
+    Some(if let Some((slot, expected, replacement)) = output {
+        transactions.compare(
+            event.world,
+            player,
+            &[
+                hand_edit,
+                SlotEdit {
+                    slot,
+                    expected: &expected,
+                    replacement: &replacement,
+                },
+            ],
+            Some(block),
+        )
+    } else {
+        transactions.compare_block_drop(event.world, player, hand_edit, block, next)
+    })
+}
+
+fn matching_bucket(item: &Compound, mut existing: Compound) -> Option<i32> {
+    let Some(Value::Int(count)) = existing.insert("count".into(), Value::Int(1)) else {
+        return None;
+    };
+    (count > 0 && *item == existing).then_some(count)
+}
+
+fn exchange_creative(
+    event: &UseBlock<'_>,
+    next: &[u8],
+    old: &EntitySnapshot,
+    data: &[u8],
+) -> Option<bool> {
+    let player = event.player?;
+    let item = decode_stack(next)?;
+    let mut empty = None;
+    for slot in 0..36 {
+        match player.player_inventory_stack(slot) {
+            Some(bytes) => {
+                let existing = decode_stack(&bytes)?;
+                if matching_bucket(&item, existing).is_some() {
+                    return Some(event.world.compare_entity(event.position, old, data));
+                }
+            }
+            None => {
+                empty.get_or_insert(slot);
+            }
+        }
+    }
+    Some(if let Some(slot) = empty {
+        player_transactions::require().ok()?.compare(
+            event.world,
+            player,
+            &[SlotEdit {
                 slot,
                 expected: &[],
                 replacement: next,
-            },
-        ],
-        Some(BlockEntityEdit {
-            position: event.position,
-            expected: old,
-            replacement: data,
-        }),
-    ))
+            }],
+            Some(BlockEntityEdit {
+                position: event.position,
+                expected: old,
+                replacement: data,
+            }),
+        )
+    } else {
+        event.world.compare_entity(event.position, old, data)
+    })
 }
 
 unsafe extern "C" fn query(
