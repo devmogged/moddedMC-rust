@@ -192,9 +192,12 @@ The fresh/restart scenario `quark-native-stones.txt` passed on base
 `c5a70018b91726e8028cee7584e8f6a30aadddc9`: actual limestone polishing and brick
 crafting, jasper slab crafting, limestone slab merge and drops, wet upside-down
 jasper stairs, mixed wall connections/display, shale pillar axes and persistence.
-Raw material acquisition currently requires commands/creative: natural generation
-(#302) and mason trade registration (#303) remain open. Myalite's position-dependent
-tint requires #304; vertical slabs depend on #293. Official-client rendering and
+Journeyman masons can sell four raw limestone, jasper or shale for one emerald,
+or buy sixteen polished blocks for one emerald. The six offers share the normal
+career pool and allow sixteen uses each. Set `addNewStonesToMasonTrades` to false in
+`config/quark/new-stone-types.json` to disable new offers. Existing offers persist.
+Natural generation (#302) and Myalite's position-dependent tint (#304) remain open.
+Vertical slabs depend on #293. Official-client rendering and
 stonecutter UI remain pending.
 
 SHA-256: DLL `DC6AAFEC29538DA1A5A95C27BE9DC03E6849E1A313DA1259BAEA37D895D92095`,
