@@ -5673,6 +5673,49 @@ pub fn full_cube_carriers() -> impl Iterator<Item = (BlockStateId, BlockStateId)
         .chain(records)
 }
 
+fn glass_carrier_slots(blocks: &[(usize, Registration)]) -> (usize, Vec<Vec<Option<usize>>>) {
+    use content_pack::GlassRender;
+
+    let mut count = 0;
+    let mut allocate = || {
+        let slot = count;
+        count += 1;
+        slot
+    };
+    let by_block = blocks
+        .iter()
+        .map(|(_, block)| {
+            // The client uses one cull group for each block. Its visually
+            // identical states can share a carrier within that group.
+            let mut models = HashMap::new();
+            block
+                .states
+                .iter()
+                .map(|state| {
+                    let visual = &state.visual;
+                    let render = visual.glass_render?;
+                    if render == GlassRender::Fluid {
+                        return Some(allocate());
+                    }
+                    let look = (
+                        visual.model.as_str(),
+                        visual.x.rem_euclid(360),
+                        visual.y.rem_euclid(360),
+                        visual.uvlock,
+                        render == GlassRender::Translucent,
+                        visual.beacon_color,
+                        state.luminance,
+                        state.properties.get("axis"),
+                        state.physical.id.is_waterlogged(),
+                    );
+                    Some(*models.entry(look).or_insert_with(&mut allocate))
+                })
+                .collect()
+        })
+        .collect();
+    (count, by_block)
+}
+
 /// Engine definitions for the staged blocks. States with the same model and rotation share a
 /// carrier, since the carrier only decides what a stock client draws.
 #[expect(
@@ -5719,16 +5762,14 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         .ok_or_else(|| io::Error::other("no stock block carriers"))?;
     // Only the initial pool consists of full cubes. Reserve glass identities from
     // its tail so adding glass does not shift the existing ordinary carrier order.
-    let glass_count = blocks
-        .iter()
-        .flat_map(|(_, block)| &block.states)
-        .filter(|state| state.visual.glass_render.is_some())
-        .count();
-    let split = carriers
-        .len()
-        .checked_sub(glass_count)
-        .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?;
-    let mut glass_carriers = carriers.split_off(split).into_iter();
+    let (glass_count, glass_slots) = glass_carrier_slots(blocks);
+    let split = carriers.len().checked_sub(glass_count).ok_or_else(|| {
+        io::Error::other(format!(
+            "custom glass requires {glass_count} carrier slots, {} available",
+            carriers.len()
+        ))
+    })?;
+    let glass_carriers = carriers.split_off(split);
     let mut carriers = carriers
         .into_iter()
         .chain(tripwire)
@@ -5877,7 +5918,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             _ => None,
         };
         let mut states = Vec::with_capacity(block.states.len());
-        for state in &mut block.states {
+        for (state_index, state) in block.states.iter_mut().enumerate() {
             let shape_key = state.outline_shape.as_ref().map(|outline| {
                 let bits = |boxes: &[pumpkin_util::math::boundingbox::BoundingBox]| -> Vec<_> {
                     boxes
@@ -5922,11 +5963,8 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     )
                     .unwrap_or(block.default_state.id);
                 (carrier, carrier)
-            } else if visual.glass_render.is_some() {
-                // Each native state retains its own model even when its faces cull as a group.
-                glass_carriers
-                    .next()
-                    .ok_or_else(|| io::Error::other("custom glass carrier slots exhausted"))?
+            } else if let Some(slot) = glass_slots[index][state_index] {
+                glass_carriers[slot]
             } else if let Some(carrier) = ladder_carrier {
                 crate::content_ladders::allocate(state, carrier)
             } else if let Some(carrier) = scaffold_carrier {
@@ -13371,6 +13409,43 @@ mod tests {
             model_tints: std::collections::BTreeMap::new(),
         };
         (0, registration)
+    }
+
+    #[test]
+    fn identical_glass_states_share_slots_without_merging_cull_groups() -> std::io::Result<()> {
+        let make_state = |index: usize| {
+            let mut state = overflow_cube_registration(index)
+                .1
+                .states
+                .pop()
+                .ok_or_else(|| std::io::Error::other("missing glass fixture state"))?;
+            state.physical = Block::GLASS.default_state;
+            state.visual.model = "test:block/glass".into();
+            state.visual.rotating_model.clear();
+            state.visual.glass_render = Some(crate::content_pack::GlassRender::Cutout);
+            state.properties.insert("variant".into(), index.to_string());
+            Ok::<_, std::io::Error>(state)
+        };
+        let pool_size = super::full_cube_carriers().count();
+        let mut blocks = [overflow_cube_registration(0), overflow_cube_registration(1)];
+        blocks[0].1.states = (0..=pool_size)
+            .map(make_state)
+            .collect::<std::io::Result<_>>()?;
+        blocks[0].1.states[pool_size]
+            .properties
+            .insert("axis".into(), "x".into());
+        blocks[1].1.states = vec![make_state(0)?];
+
+        let definitions = super::block_definitions(&mut blocks)?;
+        let shared = definitions[0].states[0].carrier;
+        assert!(
+            definitions[0].states[..pool_size]
+                .iter()
+                .all(|state| state.carrier == shared)
+        );
+        assert_ne!(definitions[0].states[pool_size].carrier, shared);
+        assert_ne!(definitions[1].states[0].carrier, shared);
+        Ok(())
     }
 
     /// More distinct cube looks than the stock pool holds still register (#170): the first looks
