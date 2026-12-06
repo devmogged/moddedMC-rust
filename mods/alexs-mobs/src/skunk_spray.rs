@@ -6,7 +6,7 @@ use moddedmc_api::{
     effects,
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
     items::{self, Item},
-    loaded_volume, mobs,
+    loaded_volume,
 };
 use std::{
     collections::HashMap,
