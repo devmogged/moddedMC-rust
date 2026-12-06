@@ -320,7 +320,7 @@ Placed Inception children now use their parent cell and exact child slot for adm
 14. Verify placed facing, waterlogged and replaceable-cell placement, admin and creative break, Everlasting immunity and piston or structure rotation. Structure rotation still needs a carrier-ledger transition.
 15. Verify loot and mob equipment through spawn, conversion, death and pickup, including one preserved carrier and no stale audio source. Verify the declared native entity types and drop chances.
 16. Default bindings match the release for opening (B), container interaction (C), toggling upgrades 1 and 2 (Alt+Z and Alt+X), and the unbound manual tool swap and later toggles. The Fabric scenario verified B and the native anvil editor. Verify the other bindings in the client. Opening a hovered bag with B and more of the Java tab geometry remain open.
-17. In a 26.3 client, inspect main and trim dyes on worn and placed carriers, item-display position and rotation, and moving or placed record audio. Check that audio stops after conversion, pickup, unload and disconnect.
+17. Minecraft 26.3 Fabric screenshots show the red/blue leather and green/yellow netherite dyes on worn carriers and removal of the worn model after unequipping. Verify placed dyes, item-display position and rotation, and moving and placed record audio. Check that audio stops after conversion, pickup, unload and disconnect.
 
 ## Verification for this branch
 
@@ -339,9 +339,10 @@ targets.
 Server scenarios passed for chest and ground custody with recovery, cooking
 XP after a forced crash, a carried pump exchanging with Sophisticated Storage,
 first key-open and offhand priority, the feeding remainder, and survival anvil
-settlement. The native anvil name scenario
-passed in the isolated Minecraft 26.3 Fabric client, with a screenshot of
-the populated editor and server confirmation of the result's name and cost.
+settlement. In the isolated Minecraft 26.3 Fabric client, the native anvil
+name scenario showed the populated editor and confirmed the result's name
+and cost on the server. The worn backpack fixture showed both dye pairs
+and the backpack disappearing after removal.
 
 Run artifacts are under the worktree's `run/backpacks-3-*` and
 `target/client-runs` paths. The backpack archive tested had SHA-256
