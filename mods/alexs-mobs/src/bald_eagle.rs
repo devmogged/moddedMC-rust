@@ -63,6 +63,7 @@ const TAME: &str = "alexsmobs:bald_eagle_tameables";
 const BREED: &str = "alexsmobs:bald_eagle_breedables";
 const PREY: &str = "alexsmobs:bald_eagle_targets";
 const GLOVE: &str = "alexsmobs:falconry_glove";
+const LAUNCH: &str = "alexsmobs:falconry_launch";
 const HOOD: &str = "alexsmobs:falconry_hood";
 
 #[derive(Default, Serialize, Deserialize)]
@@ -71,6 +72,8 @@ struct State {
     owner: Option<[u8; 16]>,
     command: u8,
     hood: bool,
+    launched: bool,
+    return_idle_ticks: u16,
     flying: bool,
     flight_ticks: u16,
     attack_tick: u8,
@@ -230,7 +233,10 @@ fn target(
     let (id, uuid) = s.target?;
     es.with_entity(world, id, |e| {
         let at = e.view()?.position;
-        if m.uuid(e) != Some(uuid) || !valid(m, mob, e, s) || items::distance(v.position, at) > 32.
+        let range = if s.launched { 128. } else { 32. };
+        if m.uuid(e) != Some(uuid)
+            || !valid(m, mob, e, s)
+            || items::distance(v.position, at) > range
         {
             return None;
         }
@@ -252,6 +258,12 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     };
     if m.age(mob).unwrap_or(0) < 0 || s.command == 2 || s.hood || mob.vehicle().is_some() {
         if s.target.is_some() {
+            set_target(world, mob, s, None);
+        }
+        return;
+    }
+    if s.launched {
+        if s.target.is_some() && target(world, mob, s).is_none() {
             set_target(world, mob, s, None);
         }
         return;
@@ -317,6 +329,168 @@ fn holding_glove(player: Entity<'_>) -> bool {
             .as_deref()
             == Some(GLOVE)
 }
+fn aimed_target(
+    world: World<'_>,
+    player: Entity<'_>,
+    origin: [f64; 3],
+    motion: [f64; 3],
+) -> Option<i32> {
+    let entities = entities::require().ok()?;
+    let end: [f64; 3] = std::array::from_fn(|axis| origin[axis] + motion[axis]);
+    entities
+        .entities_in(
+            world,
+            std::array::from_fn(|axis| origin[axis].min(end[axis]) - 1.),
+            std::array::from_fn(|axis| origin[axis].max(end[axis]) + 1.),
+            player.id(),
+        )
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |other| {
+                    if other.is_pickable() != Some(true)
+                        || other.flags() & entities::ENTITY_ALIVE == 0
+                        || other.vehicle() == Some(player.id())
+                        || other.view()?.kind & (entities::ENTITY_LIVING | entities::ENTITY_PLAYER)
+                            == 0
+                    {
+                        return None;
+                    }
+                    let body = other.body()?;
+                    let (mut start, mut finish) = (0_f64, 1_f64);
+                    for axis in 0..3 {
+                        let low = body.min[axis] - 0.1;
+                        let high = body.max[axis] + 0.1;
+                        if motion[axis].abs() < 1e-9 {
+                            if !(low..=high).contains(&origin[axis]) {
+                                return None;
+                            }
+                        } else {
+                            let first = (low - origin[axis]) / motion[axis];
+                            let last = (high - origin[axis]) / motion[axis];
+                            start = start.max(first.min(last));
+                            finish = finish.min(first.max(last));
+                        }
+                    }
+                    (start <= finish).then_some((id, start))
+                })
+                .flatten()
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(id, _)| id)
+}
+
+fn launch(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
+    use moddedmc_api::player_actions::ACTION_PRESSED;
+    if action != LAUNCH
+        || phase != ACTION_PRESSED
+        || player
+            .player_selected_slot()
+            .and_then(|slot| player.player_inventory_item(slot))
+            .as_deref()
+            != Some(GLOVE)
+    {
+        return;
+    }
+    let (Ok(m), Ok(es), Ok(ai), Some(view)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        player.view(),
+    ) else {
+        return;
+    };
+    let mut origin = view.position;
+    origin[1] += player.eye_height().unwrap_or(1.62);
+    let (sy, cy) = f64::from(view.yaw).to_radians().sin_cos();
+    let (sp, cp) = f64::from(view.pitch).to_radians().sin_cos();
+    let motion = [-sy * cp * 128., -sp * 128., cy * cp * 128.];
+    for id in m.passengers(player) {
+        let sent = es.with_entity(world, id, |eagle| {
+            if m.kind(eagle) != Some(KIND) || eagle.vehicle() != Some(player.id()) {
+                return false;
+            }
+            let mut state = State::load(eagle);
+            if state.owner.is_none()
+                || state.owner != m.uuid(player)
+                || m.age(eagle).is_some_and(|age| age < 0)
+                || !eagle.stop_riding()
+            {
+                return false;
+            }
+            eagle.set_position(origin);
+            ai.stop(eagle);
+            state.launched = true;
+            state.return_idle_ticks = 0;
+            state.command = 0;
+            let target = (!state.hood)
+                .then(|| aimed_target(world, player, origin, motion))
+                .flatten();
+            set_target(world, eagle, &mut state, target);
+            if !state.hood && state.target.is_none() {
+                state.command = 2;
+            }
+            let flying = state.hood || state.target.is_some();
+            state.fly(m, eagle, flying);
+            state.save(eagle)
+        });
+        if sent == Some(true) {
+            return;
+        }
+    }
+}
+
+fn return_to_glove(world: World<'_>, mob: Entity<'_>, state: &mut State) {
+    let (Ok(m), Ok(es), Ok(ai), Some(view), Some(owner)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        mob.view(),
+        state.owner,
+    ) else {
+        return;
+    };
+    let Some(id) = m.by_uuid(world, &owner) else {
+        return;
+    };
+    es.with_entity(world, id, |player| {
+        let Some(viewer) = player.view() else { return };
+        if player.flags() & entities::ENTITY_ALIVE == 0 {
+            return;
+        }
+        if view.motion.iter().map(|motion| motion.powi(2)).sum::<f64>() < 0.03 {
+            state.return_idle_ticks = state.return_idle_ticks.saturating_add(1);
+        }
+        if state.return_idle_ticks > 200 {
+            mob.set_position(viewer.position);
+            state.return_idle_ticks = 0;
+        }
+        let origin = mob.view().map_or(view.position, |view| view.position);
+        if items::distance(origin, viewer.position) < body_size(player).0 + 1.4 {
+            state.launched = false;
+            state.return_idle_ticks = 0;
+            state.fly(m, mob, false);
+            let has_falcon = m.passengers(player).into_iter().any(|id| {
+                es.with_entity(world, id, |passenger| m.kind(passenger) == Some(KIND)) == Some(true)
+            });
+            if has_falcon || !mob.start_riding(player.id(), true) {
+                state.command = 2;
+            }
+            return;
+        }
+        let [x, y, z] = viewer.position;
+        let lift = if (origin[0] - x).hypot(origin[2] - z) > 14. {
+            5.
+        } else {
+            0.
+        };
+        let at = [x, y + lift + player.eye_height().unwrap_or(1.62), z];
+        state.fly(m, mob, true);
+        ai.stop(mob);
+        steer(mob, at, 1.);
+    });
+}
+
 fn item_stack(id: &str) -> Vec<u8> {
     fastnbt::to_bytes(&super::MobNbt::from([
         ("id".into(), fastnbt::Value::String(id.into())),
@@ -481,11 +655,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     if s.flying {
         s.flight_ticks = s.flight_ticks.saturating_add(1);
-        if s.command == 2
-            || s.hood
-            || mob.vehicle().is_some()
-            || m.is_in_love(mob) == Some(true)
-            || (v.on_ground && s.flight_ticks > 30 && !wet(mob))
+        if !s.launched
+            && (s.command == 2
+                || s.hood
+                || mob.vehicle().is_some()
+                || m.is_in_love(mob) == Some(true)
+                || (v.on_ground && s.flight_ticks > 30 && !wet(mob)))
         {
             s.fly(m, mob, false);
         }
@@ -533,6 +708,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             });
         }
     }
+    if s.launched && prey.is_none() && mob.vehicle().is_none() && m.passengers(mob).is_empty() {
+        return_to_glove(world, mob, &mut s);
+    }
     m.set_no_gravity(mob, s.flying);
     s.save(mob);
 }
@@ -575,7 +753,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let adult = m.age(mob).unwrap_or(0) >= 0;
     let riding = mob.vehicle().is_some();
-    let seated = s.command == 2 || s.hood || riding;
+    let seated = !s.launched && (s.command == 2 || s.hood || riding);
     let prey = target(world, mob, &s);
     if key == SIT {
         if phase == goal_phase::TICK {
@@ -730,7 +908,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         return false;
     }
-    if key != WANDER || (prey.is_some() && m.passengers(mob).is_empty()) {
+    if key != WANDER || s.launched || (prey.is_some() && m.passengers(mob).is_empty()) {
         return false;
     }
     if start {
@@ -883,6 +1061,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     moddedmc_api::mob_ai::require()
         .map_err(missing)?
         .on_hurt(reg, KIND, super::hurt_veto)?;
+    moddedmc_api::player_actions::require()
+        .map_err(missing)?
+        .add(
+            reg,
+            LAUNCH,
+            "key.alexsmobs.falconry_launch",
+            "moddedmc:item_attack/alexsmobs:falconry_glove/minecraft:cat",
+            moddedmc_api::player_actions::ACTION_PRESSED,
+            launch,
+        )?;
     effects::require().map_err(missing)?.mob_sounds(
         reg,
         KIND,

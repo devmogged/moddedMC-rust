@@ -2748,6 +2748,12 @@ Use namespaced action ids, translation keys and Minecraft key names such as
 `key.keyboard.r`, `key.keyboard.unknown` (unbound), `ctrl+key.keyboard.4`, or `alt+key.keyboard.z`. The modifier is required in addition to the rebindable base key.
 The companion creates rebindable controls grouped by action namespace and stores
 the chosen keys locally. Stock clients do not receive or send action packets.
+An untargeted pressed-only action can use `moddedmc:item_attack/<item_model>/<passenger_type>`.
+The companion routes the normal attack input when the local player's selected
+stack uses that model and the player carries a passenger with that native
+carrier type. The server callback checks the live selected item, passenger and
+ownership before changing anything.
+
 An untargeted pressed-only action can use `moddedmc:shift_scroll/<item_model>/<+|->`.
 The companion sends the matching action and consumes vertical scroll when the
 player holds the item model in the main hand and sneaks outside a screen.
