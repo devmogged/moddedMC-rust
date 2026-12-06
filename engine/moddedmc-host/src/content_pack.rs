@@ -921,6 +921,7 @@ fn build_pack(
             &json!(display_visibility),
         )?;
     }
+    pack.furnace_animation_catalog(blocks)?;
     pack.scaffolding_catalog(blocks)?;
     pack.beacon_colors(blocks)?;
     pack.glass_render_catalog(blocks)?;
@@ -1446,6 +1447,44 @@ fn oversized_cuboid_retains_its_geometry_under_the_fixed_transform() {
 }
 
 impl Pack {
+    fn furnace_animation_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut catalog = BTreeMap::new();
+        for block in blocks
+            .iter()
+            .filter_map(|assets| Block::from_name(&assets.id))
+        {
+            if !pumpkin_core::block::blocks::furnace::is_registered_furnace(block) {
+                continue;
+            }
+            for state in block.states {
+                let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
+                    continue;
+                };
+                let wire = state.id.vanilla_view();
+                if wire.vanilla_view() == wire
+                    || entry.properties.get("lit").is_none_or(|lit| lit != "true")
+                {
+                    continue;
+                }
+                let Some(facing) = entry.properties.get("facing") else {
+                    continue;
+                };
+                let soul = entry
+                    .properties
+                    .get("soul")
+                    .is_some_and(|value| value == "true");
+                catalog.insert(wire.as_u16(), json!({"facing": facing, "soul": soul}));
+            }
+        }
+        if !catalog.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/furnace_animations.json",
+                &serde_json::to_value(catalog)?,
+            )?;
+        }
+        Ok(())
+    }
+
     fn chest_material_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         let mut catalog = BTreeMap::new();
         let mut sprites = BTreeSet::new();
