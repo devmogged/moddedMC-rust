@@ -1831,10 +1831,7 @@ mod tests {
                         if matches!(
                             sound.as_str(),
                             "minecraft:item.armor.equip_iron" | "minecraft:item.armor.equip_gold"
-                        ) =>
-                    {
-                        ()
-                    }
+                        ) => {}
                     other => panic!("unexpected sound: {other:?}"),
                 }
             }
