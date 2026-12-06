@@ -500,6 +500,9 @@ impl DropPlan {
                     .get_float("height")
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
+        if pumpkin_core::world::is_durable_controlled_projectile(&self.record) {
+            return expected.is_none();
+        }
         if self.record.get_string("id") != Some("minecraft:item") {
             return false;
         }
