@@ -6130,6 +6130,7 @@ pub struct MobReplacementV1 {
         hand: StackRef,
         expected_hand: Str,
         replacement_hand: Str,
+        additional_debit: u32,
         archive: *const OutputArchiveEdit,
     ) -> bool,
     pub restore: unsafe extern "C" fn(
@@ -6147,6 +6148,7 @@ pub struct MobReplacementV1 {
         merchant: EntityRef,
         stock: *const ActorPayloadEdit,
         payment: *const ActorPayloadEdit,
+        additional_debit: u32,
         source: EntityRef,
         source_snapshot: Str,
         spawn: *const JournaledMobSpawn,
@@ -6175,6 +6177,7 @@ pub struct MobHandTransactionV1 {
         replacement: Str,
         credit: Str,
         payload: *const ActorPayloadEdit,
+        additional_debit: u32,
         archive: *const OutputArchiveEdit,
     ) -> bool,
 }

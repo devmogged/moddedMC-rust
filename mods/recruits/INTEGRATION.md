@@ -338,13 +338,13 @@ The focused bed and arrow scenarios passed on the server built from
    Faction archives and native scoreboard writes still use separate saves.
 4. The existing villager trade registration supplies the six profession
    worksite offers when `ShouldProfessionBlocksTrade` is enabled. The native
-   equipment menu edits six gear slots and displays reserves. The custom
+   equipment menu edits six gear slots and nine reserve slots. The custom
    recruitment, orders and faction screens remain open.
 5. Main-hand gear and native bow/crossbow draw poses follow the recruit AI.
    The six equipped slots persist in mob state and the owner can edit them
    through a journaled stock inventory menu. Direct held-item exchanges,
    reserve supplies and prepaid wages use the same journal. Armor rendering,
-   charged crossbow visuals and reserve slot editing remain open.
+   and charged crossbow visuals remain open.
 6. The save-global UUID ledger enforces the configured player and faction
    population caps across unloaded chunks. Loaded-only bulk orders, unloaded
    group splitting and crash-atomic cross-file roster updates remain open.
@@ -459,9 +459,9 @@ The focused bed and arrow scenarios passed on the server built from
   BowmanEntity.java:128, CrossBowmanEntity.java:129,
   RecruitShieldmanEntity.java:75, HorsemanEntity.java:109,
   NomadEntity.java:105 and AbstractRecruitEntity.java:447,521.
-  Invalid configuration falls back to defaults. Survival payment still
-  uses a single held emerald stack, so prices above its stack limit need
-  the upstream multi-stack payment path.
+  Invalid configuration falls back to defaults. Paid clicks use the held
+  currency first, then debit matching stacks elsewhere in the player's
+  inventory in the same journal decision.
 
 - Default starting equipment includes both upstream weapon variants for
   infantry (wooden or stone sword), shieldmen (stone sword or wooden axe)

@@ -27,6 +27,7 @@ unsafe extern "C" fn replace(
     hand: abi::StackRef,
     expected_hand: Str,
     replacement_hand: Str,
+    additional_debit: u32,
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
     // SAFETY: all handles and descriptors are borrowed while this call runs.
@@ -86,6 +87,7 @@ unsafe extern "C" fn replace(
         hand.is_null()
             && expected_hand.len == 0
             && replacement_hand.len == 0
+            && additional_debit == 0
             && durable_actor_compare(
                 world,
                 actor,
@@ -122,12 +124,15 @@ unsafe extern "C" fn replace(
                 {
                     return None;
                 }
+                let slot = edit.slot;
+                let image = super::Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+                let edits = super::extend_hand_debit(&image, edit, additional_debit)?;
                 durable_actor_compare(
                     world,
                     actor,
                     kind,
                     Some(player),
-                    std::slice::from_ref(&edit),
+                    &edits,
                     None,
                     Vec::new(),
                     Some(save),
@@ -135,8 +140,8 @@ unsafe extern "C" fn replace(
                     None,
                     publications,
                 )?;
-                staged.mirror(edit.slot, &edit.replacement);
-                Some(vec![edit])
+                staged.mirror(slot, &edits.first()?.replacement);
+                Some(edits)
             });
         sync_give(player, result)
     };
@@ -316,6 +321,7 @@ unsafe extern "C" fn purchase(
     merchant: EntityRef,
     stock: *const abi::ActorPayloadEdit,
     payment: *const abi::ActorPayloadEdit,
+    additional_debit: u32,
     raw_source: EntityRef,
     source_snapshot: Str,
     spawn: *const abi::JournaledMobSpawn,
@@ -422,12 +428,15 @@ unsafe extern "C" fn purchase(
             {
                 return None;
             }
+            let slot = edit.slot;
+            let image = super::Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+            let edits = super::extend_hand_debit(&image, edit, additional_debit)?;
             durable_actor_compare(
                 &world,
                 actor,
                 kind,
                 Some(player),
-                std::slice::from_ref(&edit),
+                &edits,
                 Some((before, after)),
                 Vec::new(),
                 Some(save),
@@ -435,8 +444,8 @@ unsafe extern "C" fn purchase(
                 None,
                 publications,
             )?;
-            staged.mirror(edit.slot, &edit.replacement);
-            Some(vec![edit])
+            staged.mirror(slot, &edits.first()?.replacement);
+            Some(edits)
         });
     if committed.is_some()
         && let Some((source, _)) = source

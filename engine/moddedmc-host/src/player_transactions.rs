@@ -4289,6 +4289,36 @@ fn hand_entity_edits(
     (before != after).then_some((edit, (before, after)))
 }
 
+/// Use the initiating hand's currency to plan any shortfall against the
+/// exact saved player inventory. Each debit preserves stack components.
+fn extend_hand_debit(image: &Image, hand: Edit, mut additional: u32) -> Option<Vec<Edit>> {
+    if additional != 0 && (hand.expected.is_empty() || !hand.replacement.is_empty()) {
+        return None;
+    }
+    let slot = hand.slot;
+    let item = hand.expected.item;
+    let mut edits = vec![hand];
+    for index in
+        (0..PlayerInventory::MAIN_SIZE).chain(std::iter::once(PlayerInventory::OFF_HAND_SLOT))
+    {
+        if additional == 0 {
+            break;
+        }
+        let stack = image.slots.get(index)?;
+        if index == slot || stack.item != item || stack.is_empty() {
+            continue;
+        }
+        let amount = u8::try_from(additional.min(u32::from(stack.item_count))).ok()?;
+        additional -= u32::from(amount);
+        edits.push(Edit {
+            slot: index,
+            expected: stack.clone(),
+            replacement: stack.copy_with_count(stack.item_count - amount),
+        });
+    }
+    (additional == 0).then_some(edits)
+}
+
 /// Plan the return against the inventory after the hand debit, then turn the
 /// result back into exact comparisons against the original live inventory.
 fn mob_hand_edits(
@@ -4325,6 +4355,7 @@ pub fn compare_mob_hand(
     replacement: Str,
     credit: Str,
     payload: &abi::ActorPayloadEdit,
+    additional_debit: u32,
     archive: Option<TransferEdit>,
     staged: crate::interaction::TransactionHand,
 ) -> bool {
@@ -4351,6 +4382,7 @@ pub fn compare_mob_hand(
         return false;
     };
     if before == after
+        || (additional_debit != 0 && !credit.is_empty())
         || replacement.item_count > replacement.get_max_stack_size()
         || credit.item_count > credit.get_max_stack_size()
         || saved_data::external_checkpoint().is_some()
@@ -4374,7 +4406,14 @@ pub fn compare_mob_hand(
                 expected,
                 replacement,
             };
-            let (edits, mut publications) = mob_hand_edits(world, player, image, hand, &credit)?;
+            let (edits, mut publications) = if additional_debit == 0 {
+                mob_hand_edits(world, player, image, hand, &credit)?
+            } else {
+                (
+                    extend_hand_debit(&image, hand, additional_debit)?,
+                    Vec::new(),
+                )
+            };
             publications.extend(archive);
             durable_actor_compare(
                 world,

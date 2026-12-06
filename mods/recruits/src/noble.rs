@@ -779,7 +779,7 @@ pub(crate) fn interact(
     let class = selection.class;
     let cost = u32::from(price(class));
     let currency = units::hire_currency();
-    if !ctx.creative && cost > 0 && (held != Some(currency) || ctx.stack.count() < cost) {
+    if !ctx.creative && cost > 0 && held != Some(currency) {
         let _ = mobs.message(player, &format!("Need {cost} {currency}"), true);
         return UseResult::Success;
     }

@@ -1,8 +1,8 @@
-# Force a process exit after the combined villager, payment and ledger decision,
-# before publication. Recovery must show one recruit, no source villager and
-# the exact unspent emerald balance on two consecutive admissions.
+# Force exits before and after the combined villager, payment and ledger
+# decision. Before commit nothing changes. After commit recovery must show one
+# recruit, no source villager and exactly three emeralds on two admissions.
 mods target\mods\recruits.mmc
-start-crash host_after_transfer_commit
+start-crash host_before_transfer_commit
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1032 1032
 wait 2
@@ -19,8 +19,26 @@ cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,Tags:["conscripti
 wait 1
 cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Xp
 await 3 has the following entity data: 40
-cmd item replace entity alice hotbar.0 with minecraft:emerald 7
+cmd item replace entity alice hotbar.0 with minecraft:emerald 1
+cmd item replace entity alice hotbar.1 with minecraft:emerald 6
 wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await-crash 20
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+botstart alice
+wait 3
+cmd tp alice 1024.5 101 1024.5
+wait 1
+bot expect slot 36 minecraft:emerald 1
+await 10 \[bot\] did: expect slot 36 minecraft:emerald 1
+bot expect slot 37 minecraft:emerald 6
+await 10 \[bot\] did: expect slot 37 minecraft:emerald 6
+bot cmd recruits status
+await 15 Your 0 loaded recruits
+cmd data get entity @e[type=minecraft:villager,tag=conscription_original,limit=1] Xp
+await 10 has the following entity data: 40
 bot hotbar 0
 bot use 1027 101 1025
 await-crash 20
@@ -30,8 +48,10 @@ botstart alice
 wait 3
 cmd tp alice 1024.5 101 1024.5
 wait 1
-bot expect slot 36 minecraft:emerald 3
-await 10 \[bot\] did: expect slot 36 minecraft:emerald 3
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+bot expect slot 37 minecraft:emerald 3
+await 10 \[bot\] did: expect slot 37 minecraft:emerald 3
 bot cmd recruits status
 await 15 Your 1 loaded recruits
 cmd execute unless entity @e[tag=conscription_original]
@@ -43,8 +63,10 @@ botstart alice
 wait 3
 cmd tp alice 1024.5 101 1024.5
 wait 1
-bot expect slot 36 minecraft:emerald 3
-await 10 \[bot\] did: expect slot 36 minecraft:emerald 3
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] did: expect slot 36 minecraft:air 0
+bot expect slot 37 minecraft:emerald 3
+await 10 \[bot\] did: expect slot 37 minecraft:emerald 3
 bot cmd recruits status
 await 15 Your 1 loaded recruits
 cmd execute unless entity @e[tag=conscription_original]

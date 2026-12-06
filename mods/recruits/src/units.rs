@@ -974,9 +974,26 @@ pub(crate) fn commit_hand(
     credit: Option<&[u8]>,
     archive: Option<ArchiveEdit<'_>>,
 ) -> bool {
+    commit_hand_inner(ctx, expected, state, amount, credit, archive, false)
+}
+
+fn commit_hand_inner(
+    ctx: &UseMob<'_>,
+    expected: &[u8],
+    state: &Recruit,
+    amount: u32,
+    credit: Option<&[u8]>,
+    archive: Option<ArchiveEdit<'_>>,
+    use_inventory: bool,
+) -> bool {
     let hand = ctx.stack.read().unwrap_or_default();
     let debit = if ctx.creative { 0 } else { amount };
-    let Some(after) = reduced_stack(&hand, ctx.stack.count(), debit) else {
+    let available = ctx.stack.count();
+    if !use_inventory && debit > available {
+        return false;
+    }
+    let additional = debit.saturating_sub(available);
+    let Some(after) = reduced_stack(&hand, available, debit.min(available)) else {
         return false;
     };
     MOB_HAND.get().is_some_and(|transaction| {
@@ -991,6 +1008,7 @@ pub(crate) fn commit_hand(
                 replacement: &state.encode(),
             },
             credit,
+            additional,
             archive,
         )
     })
@@ -1364,10 +1382,7 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     };
     let price = u32::from(crate::config::hire_cost(class));
     let currency = hire_currency();
-    if !ctx.creative
-        && price != 0
-        && (ctx.stack.count() < price || held_id(&ctx.stack).as_deref() != Some(currency))
-    {
+    if !ctx.creative && price != 0 && held_id(&ctx.stack).as_deref() != Some(currency) {
         notify(
             Some(player),
             &format!(
@@ -1427,10 +1442,11 @@ fn journal_worksite_hire(
         let Some(hand) = ctx.stack.read() else {
             return false;
         };
-        let Some(after) = reduced_stack(&hand, ctx.stack.count(), price) else {
+        let held = ctx.stack.count();
+        let Some(after) = reduced_stack(&hand, held, price.min(held)) else {
             return false;
         };
-        Some((hand, after))
+        Some((hand, after, price.saturating_sub(held)))
     };
     let world = ctx.world;
     entities
@@ -1459,7 +1475,7 @@ fn journal_worksite_hire(
                         name: name.as_deref(),
                     },
                     crate::config::release_job_site(),
-                    payment.as_ref().map(|(expected, replacement)| {
+                    payment.as_ref().map(|(expected, replacement, additional)| {
                         (
                             player,
                             &mut ctx.stack,
@@ -1467,6 +1483,7 @@ fn journal_worksite_hire(
                                 expected,
                                 replacement,
                             },
+                            *additional,
                         )
                     }),
                     archive,
@@ -1478,7 +1495,7 @@ fn journal_worksite_hire(
 
 fn publication_uuid(world: World<'_>) -> Option<[u8; 16]> {
     let mut uuid = [0; 16];
-    for pair in uuid.chunks_exact_mut(2) {
+    for pair in uuid.as_chunks_mut::<2>().0 {
         pair.copy_from_slice(&u16::try_from(world.random_int(65536)?).ok()?.to_be_bytes());
     }
     uuid[6] = (uuid[6] & 0x0f) | 0x40;
@@ -1506,7 +1523,8 @@ pub(crate) fn journal_noble_hire(
     };
     let hand = ctx.stack.read().unwrap_or_default();
     let debit = if ctx.creative { 0 } else { cost };
-    let Some(after) = reduced_stack(&hand, ctx.stack.count(), debit) else {
+    let held = ctx.stack.count();
+    let Some(after) = reduced_stack(&hand, held, debit.min(held)) else {
         return false;
     };
     let hire = |source: Option<(Entity<'_>, &[u8])>| {
@@ -1534,6 +1552,7 @@ pub(crate) fn journal_noble_hire(
                     expected: &hand,
                     replacement: &after,
                 },
+                debit.saturating_sub(held),
                 source,
                 mob_replacement::Spawn {
                     uuid,
@@ -1914,10 +1933,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         let cost = u32::from(state.cost);
         let currency = hire_currency();
-        if !ctx.creative
-            && cost != 0
-            && (held.as_deref() != Some(currency) || ctx.stack.count() < cost)
-        {
+        if !ctx.creative && cost != 0 && held.as_deref() != Some(currency) {
             notify(
                 Some(player),
                 &format!("Unhired recruit: {cost} {currency} required"),
@@ -1936,7 +1952,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Fail;
         };
         let hired = crate::unit_counts::commit_hire(ctx.world, recruit_uuid, uuid, |archive| {
-            commit_hand(ctx, &expected, &state, cost, None, archive)
+            commit_hand_inner(ctx, &expected, &state, cost, None, archive, true)
         });
         if !hired {
             notify(

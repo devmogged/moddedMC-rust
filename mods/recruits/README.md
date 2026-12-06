@@ -228,8 +228,8 @@ are retained in the recruit's reserve (including stack components); eating is
 deferred if no room remains. The eating animation and native consume effects
 remain unavailable. Chest/entity resupply remains unavailable.
 Use `/recruits inventory <recruit>` within eight blocks of an owned, unmounted
-recruit to edit its six gear slots in a vanilla inventory menu. Reserve items
-are displayed there and can be supplied with the existing held-item controls.
+recruit to edit its six gear slots and nine reserve slots in a vanilla
+inventory menu. The older plain-arrow counter is shown separately.
 
 Sneak-right-click an owned recruit with compatible equipment while its
 matching slot is occupied to store one spare. Normal right-click replaces

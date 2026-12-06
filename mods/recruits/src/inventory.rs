@@ -107,17 +107,33 @@ fn with_recruit<T>(
         .flatten()
 }
 
+fn layout(state: &Recruit) -> [u8; 9] {
+    let mut layout = state.reserve_layout.unwrap_or_default();
+    let mut remaining = [0, state.food_reserve.len(), state.spare_equipment.len()];
+    for slot in &mut layout {
+        if remaining[usize::from(*slot)] == 0 {
+            *slot = 0;
+        } else {
+            remaining[usize::from(*slot)] -= 1;
+        }
+    }
+    let mut free = layout.iter_mut().filter(|slot| **slot == 0);
+    for (kind, count) in [(1, remaining[1]), (2, remaining[2])] {
+        for slot in free.by_ref().take(count) {
+            *slot = kind;
+        }
+    }
+    layout
+}
+
 fn slots(state: &Recruit) -> Vec<Option<Vec<u8>>> {
     let mut result = Vec::from(state.equipment.clone());
-    result.extend(
-        state
-            .food_reserve
-            .iter()
-            .chain(&state.spare_equipment)
-            .cloned()
-            .map(Some),
-    );
-    result.resize(GEAR + 9, None);
+    let (mut food, mut other) = (state.food_reserve.iter(), state.spare_equipment.iter());
+    result.extend(layout(state).map(|kind| match kind {
+        1 => food.next().cloned(),
+        2 => other.next().cloned(),
+        _ => None,
+    }));
     result.push(state.arrow_stack());
     result.resize(SLOTS, None);
     result
@@ -159,7 +175,7 @@ pub(crate) fn command(command: Command<'_>, commands: Commands) -> i32 {
                     take: false,
                     insert: false,
                 }; SLOTS];
-                access[..GEAR].fill(Access {
+                access[..GEAR + 9].fill(Access {
                     take: true,
                     insert: true,
                 });
@@ -217,14 +233,19 @@ fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
         return false;
     };
     let slot = usize::from(slot);
+    if stack.len() > crate::model::MAX_EQUIPMENT_ITEM_BYTES {
+        return false;
+    }
+    if (GEAR..GEAR + 9).contains(&slot) {
+        return true;
+    }
     slot < GEAR
-        && stack.len() <= crate::model::MAX_EQUIPMENT_ITEM_BYTES
         && (slot != 0 || crate::units::mainhand_allowed(context.class, &id))
         && crate::units::recruit_equipment_slot(context.class, &id, stack) == Some(slot)
 }
 
 fn route(context: &[u8], stack: &[u8]) -> u64 {
-    (0..GEAR as u8)
+    (0..(GEAR + 9) as u8)
         .filter(|&slot| accepts(context, slot, stack))
         .fold(0, |mask, slot| mask | (1 << slot))
 }
@@ -287,19 +308,55 @@ fn changed(mut event: ManagedChange<'_>) {
         {
             return;
         }
-        for (slot, next) in event.change.slots().enumerate() {
-            if slot >= GEAR {
+        let after: Vec<_> = event.change.slots().collect();
+        for (slot, next) in after.iter().copied().enumerate() {
+            if slot >= GEAR + 9 {
                 if !same_stack(next, visible[slot].as_deref()) {
                     return;
                 }
-            } else {
-                if next.is_some_and(|stack| {
-                    stack_count(stack) != Some(1) || !accepts(event.context, slot as u8, stack)
-                }) {
-                    return;
-                }
+            } else if next.is_some_and(|stack| {
+                !accepts(event.context, slot as u8, stack)
+                    || stack_count(stack).is_none_or(|count| slot < GEAR && count != 1)
+            }) {
+                return;
+            } else if slot < GEAR {
                 state.equipment[slot] = next.map(<[u8]>::to_vec);
             }
+        }
+        let old_reserve = &visible[GEAR..GEAR + 9];
+        let new_reserve = &after[GEAR..GEAR + 9];
+        if !new_reserve
+            .iter()
+            .zip(old_reserve)
+            .all(|(next, before)| same_stack(*next, before.as_deref()))
+        {
+            let old_layout = layout(&state);
+            state.food_reserve.clear();
+            state.spare_equipment.clear();
+            let mut next_layout = [0; 9];
+            let inspection = moddedmc_api::stacks::require_inspection().ok();
+            for (slot, next) in new_reserve.iter().copied().enumerate() {
+                let Some(stack) = next else { continue };
+                let unchanged = same_stack(next, old_reserve[slot].as_deref());
+                let food = state.food_reserve.len() < 8
+                    && if unchanged {
+                        old_layout[slot] == 1
+                    } else {
+                        item_id(stack).is_some_and(|id| !crate::config::food_blacklisted(&id))
+                            && inspection.is_some_and(|inspection| inspection.food(stack).is_some())
+                    };
+                if food {
+                    state.food_reserve.push(stack.to_vec());
+                    next_layout[slot] = 1;
+                } else {
+                    state.spare_equipment.push(stack.to_vec());
+                    next_layout[slot] = 2;
+                }
+            }
+            state.reserve_layout = Some(next_layout);
+        }
+        if state.encode().len() > moddedmc_api::mobs::MAX_STATE {
+            return;
         }
         let _ = tx.commit(
             &mut event,
@@ -312,4 +369,26 @@ fn changed(mut event: ManagedChange<'_>) {
             },
         );
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::stack;
+
+    #[test]
+    fn saved_reserve_layout_keeps_sparse_slots_and_legacy_arrows() {
+        let mut recruit = Recruit::new(Class::Bowman, [0.; 3]);
+        recruit.food_reserve.push(stack("minecraft:bread").unwrap());
+        recruit
+            .spare_equipment
+            .push(stack("minecraft:spectral_arrow").unwrap());
+        recruit.reserve_layout = Some([0, 2, 0, 0, 0, 1, 0, 0, 0]);
+        let restored = Recruit::decode(&recruit.encode()).unwrap();
+        let slots = slots(&restored);
+        assert_eq!(slots[GEAR + 1], recruit.spare_equipment.first().cloned());
+        assert_eq!(slots[GEAR + 5], recruit.food_reserve.first().cloned());
+        assert_eq!(slots[GEAR + 9], recruit.arrow_stack());
+        assert!(slots[GEAR].is_none());
+    }
 }

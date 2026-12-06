@@ -1126,6 +1126,7 @@ impl MobHandTransaction {
         hand: crate::player_transactions::StackEdit<'_>,
         payload: crate::native_entity::PayloadEdit<'_>,
         credit: Option<&[u8]>,
+        additional_debit: u32,
         archive: Option<crate::block_output::ArchiveEdit<'_>>,
     ) -> bool {
         let archive = archive.map(|edit| abi::OutputArchiveEdit {
@@ -1148,6 +1149,7 @@ impl MobHandTransaction {
                 abi::Str::new(hand.replacement),
                 abi::Str::new(credit.unwrap_or_default()),
                 &raw const payload,
+                additional_debit,
                 archive
                     .as_ref()
                     .map_or(std::ptr::null(), std::ptr::from_ref),

@@ -3660,6 +3660,8 @@ Call Tracks::require_mixed_crossing before registering.
 `interaction::require_mob_hand_transaction` requires the entity-use checkpoint.
 During a registered mob's use callback, compare its opaque state and the exact
 physical hand, including stack components. The hand may be an unchanged guard.
+A supplemental debit can draw matching items from the remaining inventory
+after the held stack is consumed.
 An optional returned stack goes into inventory, with overflow published as a
 durable drop. An optional registered archive edit participates in the same
 journal decision. The transaction owns all writes and suppresses ordinary hand

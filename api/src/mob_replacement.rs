@@ -53,23 +53,25 @@ impl MobReplacement {
         source_snapshot: &[u8],
         spawn: Spawn<'_>,
         release_job_site: bool,
-        payment: Option<(Entity<'_>, &mut Stack<'_>, StackEdit<'_>)>,
+        payment: Option<(Entity<'_>, &mut Stack<'_>, StackEdit<'_>, u32)>,
         archive: Option<ArchiveEdit<'_>>,
     ) -> bool {
         let spawn = spawn.raw();
-        let (player, hand, expected, replacement) = payment.map_or(
+        let (player, hand, expected, replacement, additional_debit) = payment.map_or(
             (
                 std::ptr::null(),
                 std::ptr::null_mut(),
                 abi::Str::EMPTY,
                 abi::Str::EMPTY,
+                0,
             ),
-            |(player, hand, edit)| {
+            |(player, hand, edit, additional_debit)| {
                 (
                     player.raw(),
                     hand.raw(),
                     abi::Str::new(edit.expected),
                     abi::Str::new(edit.replacement),
+                    additional_debit,
                 )
             },
         );
@@ -86,6 +88,7 @@ impl MobReplacement {
                 hand,
                 expected,
                 replacement,
+                additional_debit,
                 archive
                     .as_ref()
                     .map_or(std::ptr::null(), std::ptr::from_ref),
@@ -131,6 +134,7 @@ impl MobReplacement {
         ctx: &crate::interaction::UseMob<'_>,
         stock: crate::native_entity::PayloadEdit<'_>,
         payment: StackEdit<'_>,
+        additional_debit: u32,
         source: Option<(Entity<'_>, &[u8])>,
         spawn: Spawn<'_>,
         release_job_site: bool,
@@ -159,6 +163,7 @@ impl MobReplacement {
                 merchant,
                 &raw const stock,
                 &raw const payment,
+                additional_debit,
                 source,
                 snapshot,
                 &raw const spawn,

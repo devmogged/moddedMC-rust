@@ -2324,6 +2324,7 @@ unsafe extern "C" fn compare_mob_hand(
     replacement: Str,
     credit: Str,
     payload: *const abi::ActorPayloadEdit,
+    additional_debit: u32,
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
     // SAFETY: all handles and descriptors are borrowed for this call.
@@ -2356,6 +2357,7 @@ unsafe extern "C" fn compare_mob_hand(
         replacement,
         credit,
         payload,
+        additional_debit,
         archive,
         hand,
     )
