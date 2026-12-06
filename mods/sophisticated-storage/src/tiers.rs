@@ -65,10 +65,7 @@ pub(crate) fn apply(
     let Value::String(held) = stack.get("id")? else {
         return None;
     };
-    let (source, target) = held
-        .strip_prefix("sophisticatedstorage:")?
-        .strip_suffix("_tier_upgrade")?
-        .split_once("_to_")?;
+    let (source, target) = upgrade_path(held)?;
     let expected = block_id(source, storage)?;
     if expected != storage.id {
         return None;
@@ -176,6 +173,12 @@ fn upgrade_state(state: u32, storage: &Storage, target: &Storage) -> Option<u32>
     let description = api.content.describe_state(state)?;
     let properties = description.strip_prefix(storage.id)?;
     api.content.state(&format!("{}{properties}", target.id))
+}
+
+pub(crate) fn upgrade_path(item: &str) -> Option<(&str, &str)> {
+    item.strip_prefix("sophisticatedstorage:")?
+        .strip_suffix("_tier_upgrade")?
+        .split_once("_to_")
 }
 
 fn block_id(tier: &str, storage: &Storage) -> Option<String> {

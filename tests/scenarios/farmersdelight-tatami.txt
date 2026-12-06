@@ -1,0 +1,50 @@
+# Solid tatami pairs, horizontal mats remain after restart, and the full mat drops once.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:tatami
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 300 1025.5
+wait 2
+cmd fill 1024 299 1024 1032 299 1032 minecraft:stone
+cmd item replace entity tester hotbar.0 with farmersdelight:tatami 2
+cmd item replace entity tester hotbar.1 with farmersdelight:full_tatami_mat
+cmd item replace entity tester hotbar.2 with farmersdelight:half_tatami_mat
+await 10 Replaced a slot on tester with \[Half Tatami Mat\]
+bot look 0 0
+wait 0.3
+bot use 1025 299 1027 up
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:tatami[facing=down,paired=false]
+bot use 1025 300 1027 east
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:tatami[facing=east,paired=true] if block 1026 300 1027 farmersdelight:tatami[facing=west,paired=true]
+bot hotbar 1
+bot use 1027 299 1027 up
+await-cmd 6 Test passed && execute if block 1027 300 1027 farmersdelight:full_tatami_mat[facing=south,part=foot] if block 1027 300 1028 farmersdelight:full_tatami_mat[facing=south,part=head]
+bot hotbar 2
+bot use 1028 299 1027 up
+await-cmd 6 Test passed && execute if block 1028 300 1027 farmersdelight:half_tatami_mat[facing=north]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 8 Test passed && execute if block 1025 300 1027 farmersdelight:tatami[facing=east,paired=true] if block 1026 300 1027 farmersdelight:tatami[facing=west,paired=true]
+await-cmd 8 Test passed && execute if block 1027 300 1027 farmersdelight:full_tatami_mat[part=foot] if block 1027 300 1028 farmersdelight:full_tatami_mat[part=head] if block 1028 300 1027 farmersdelight:half_tatami_mat
+botstart tester
+await 30 \[bot\] joined as tester
+bot hotbar 0
+bot dig start 1027 300 1027 north
+wait 1
+bot dig finish
+await-cmd 6 Test passed && execute if block 1027 300 1027 minecraft:air if block 1027 300 1028 minecraft:air
+await-cmd 6 Test passed\. Count: 1 && execute if entity @e[type=minecraft:item,x=1027.5,y=300,z=1028.5,distance=..4,nbt={Item:{id:"farmersdelight:full_tatami_mat",count:1}}]
+cmd setblock 1026 300 1027 minecraft:air
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:tatami[facing=east,paired=false]
+cmd setblock 1028 299 1027 minecraft:air
+await-cmd 6 Test passed && execute if block 1028 300 1027 minecraft:air
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

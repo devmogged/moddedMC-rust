@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-110 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+111 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -198,12 +198,13 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1 | `register`, `spawn` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
 | `moddedmc:player_food` | v1, v2 | `finish_consumable` |
-| `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use` |
+| `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
 | `moddedmc:private_mesh` | v1 | `show` |
@@ -332,6 +333,30 @@ and translucent with the supplied ARGB tint; no gameplay or collision is implied
 A true host return means a packet was sent to the named loaded player, not that
 the client accepted or rendered it. SDK: `private_mesh::require()`,
 `PrivateMeshes::show/clear`, `Mesh` and `Quad`.
+
+### Placement presentation (`moddedmc:placement_presentation` v1)
+
+`moddedmc:placement_presentation` v1 supplies
+`show(world, player_id, key, target, ttl, valid, cue, texture, opacity, pulse)`.
+It refreshes a viewer-local target and direction cue without creating a world
+entity or transferring placement authority to the client. Use a mod-namespaced
+key; target coordinates must be
+finite, within world bounds, and within 256 blocks of the recipient. TTL is
+1–40 client ticks; zero clears that key. The companion accepts at most eight
+leases, rejects updates for another dimension, and clears state on disconnect
+or level change. Renewing a key keeps its activation and cue angle; retargeting
+does not restart the fade. `valid` advances activation by one per client tick
+to ten; false reduces it by two to zero. When `pulse` is true, the opacity
+multiplier is `0.55 - 0.2*cos(2*pi*(timeMillis % 2500)/2500)`; when false it is
+1. Both modes multiply by `opacity * activation/10`. Opacity must be finite and
+within 0–1; the mod supplies its release-specific multiplier so the generic
+renderer does not duplicate model tint or scale.
+The directional cue uses the player's partial-tick view, alpha squared, a
+0.25 angular chase, and sixteen 22.5-degree frames. Cue mode is disabled,
+triangle, or a vertically stacked 16-frame texture atlas. A true return means
+the target packet was sent to a loaded player; it does not prove client
+acceptance or rendering. SDK: `placement_presentation::require()`,
+`PlacementPresentation::show/clear`, `Update`, and `Cue`.
 
 | Interface | Function | Contract |
 | --- | --- | --- |
@@ -500,6 +525,8 @@ To use the vanilla wall placement and neighbor rules, register the complete wall
 To register a two-block sliding door, provide all 64 iron-door physics states twice, with the same facing, half, hinge, open and powered values and an additional boolean `visible`. Start with a closed, unpowered, visible lower half. Use the closed iron template's shape for the closed visible state and register the open shape for the other states. The host places the upper half, updates both halves together, accepts hand use and wind charges, and pairs matching opposing hinges. Use lower-half loot and the `minecraft:doors` block tag for door placement and AI. Waxed copper door wire states carry the model independently of the physical state.
 
 To opt a content block into native candle behaviour, add it to the `minecraft:candles` block tag in the mod datapack. Register all 16 combinations of `candles=1..4`, `lit=true/false` and `waterlogged=true/false`, with the dry, unlit single candle first. Use matching candle physics templates for waterlogging and luminance (three per lit candle); state order otherwise does not matter. The tag enables stacking, support checks, ignition by vanilla ignition items and burning projectiles, and extinguishing by empty hand, water or wind charges. Extinguishing emits smoke; the mod supplies its models and any custom ambient particles. No new ABI table entries are required.
+
+For content candles, the `moddedmc:candles_without_hand_extinguish` block tag lets empty-hand use fall through to the default block action. The `moddedmc:candles_without_wind_extinguish` block tag suppresses the candle's wind-charge extinguishing hook. Both tags preserve bucket extinguishing and all ignition paths.
 
 ### Real content tables
 
@@ -755,13 +782,14 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | `moddedmc:container_transfer` v1 | `transfer(world, source, source_face, source_slot, expected, destination, destination_face, destination_slot, amount)` | Live exact-preimage transfer between supported vanilla inventories. The complete saved item, count and components must still match the source. Resolve double chests to physical slots, enforce sided slot rules and stack limits, and return the actual moved count (zero for stale, malformed, unsupported or contended participants). Use `containers::require_transfers()` in `Mod::start` to reject older hosts. No cross-file crash durability; no mod-owned block entity or player participant in this version. |
 | `moddedmc:container_transfer` v2 | `transfer(world, source, source_face, source_slot, expected, destination, destination_face, destination_slot, destination_expected, amount)` | Exact positive count, with both saved stack preimages (empty bytes for an empty destination). Journal the complete before/after images of distinct loaded physical inventories, or one image for two slots in the same inventory. Resolve ordinary and trapped double chests to their physical halves. Supports stable chest, barrel, shulker, dispenser and dropper records without unresolved loot or external custom data; ticking inventories fail closed. False means no decision was committed. Require `containers::require_journaled_transfers()`. |
 | `moddedmc:mixed_item_transfer` v1 | `compare(world, position, face, slot, expected_state, expected, moved, insert, entities, count)` | Exact durable slot transfer with 1–8 loaded content entity participants in the same world. The addressed block state and full logical slot stack must match (empty bytes for an empty slot); `moved` is the exact nonempty saved stack to insert or extract. Choose a smaller amount explicitly when only part fits. The host resolves right-before-left double chest slots, enforces native sided slot rules and capacity, and journals the physical inventory image with the content edits. Initially supports loaded chests, trapped chests, barrels, shulker boxes, droppers and dispensers without deferred loot or plugin data. Ticking and virtual inventories are not admitted by this slice. Reject stale, unavailable, unsupported or insufficient-capacity requests before commitment. The caller accounts for the moved stack in opaque entity replacements and must not debit or credit separately. Once committed, interrupted settlement requires recovery. Require `containers::require_mixed_item_transfer()`; legacy interfaces are unchanged. |
-| `moddedmc:mixed_fluid_transfer` v1 | `compare(world, position, face, expected_state, incarnation, expected_entity, fluid, components, amount, insert, entities, count)` | Exact durable millibucket transfer with digital participants. Cauldron fills/drains and source drains require zero incarnation, empty entity image and empty components; the entire requested quantity must be representable. Source fills requiring unreplayable fluid placement callbacks reject. Registered content tanks require a complete exact provider entity snapshot and an owner-published pure `<namespace>:fluid_transfer_plan` v1 table. It receives state, side, expected NBT, exact fluid ID/components, quantity and direction, and emits a complete replacement NBT at key zero or rejects. No mutation or host calls in the planner. The provider and 1–7 digital entities settle together; plain cells allow 1–8 digital entities. No-op and stale edits, unregistered planners, unsupported resources or partial acceptance reject. Require `fluid_world::require_mixed_transfer()`. Existing live fluid handlers are unchanged. |
+| `moddedmc:mixed_fluid_transfer` v1 | `compare(world, position, face, expected_state, incarnation, expected_entity, fluid, components, amount, insert, entities, count)` | Exact durable millibucket transfer with digital participants. Cauldron fills/drains and source drains require zero incarnation, empty entity image and empty components; the entire requested quantity must be representable. Source fills requiring unreplayable fluid placement callbacks reject. Registered content tanks require a complete exact provider entity snapshot and an owner-published pure `<package ID>:fluid_transfer_plan` v1 table. It receives state, side, expected NBT, exact fluid ID/components, quantity and direction, and emits a complete replacement NBT at key zero or rejects. No mutation or host calls in the planner. The provider and 1–7 digital entities settle together; plain cells allow 1–8 digital entities. No-op and stale edits, unregistered planners, unsupported resources or partial acceptance reject. Require `fluid_world::require_mixed_transfer()`. Existing live fluid handlers are unchanged. |
 | `moddedmc:container_archive_insert` v1 | `insert(world, destination, face, slot, expected, offered, archive)` | Opt-in durable insertion of the entire nonempty saved stack into an exact slot preimage (empty bytes mean an empty slot), paired with the registered archive's expected/replacement bytes. The caller owns the debit in its opaque archive and must not save it separately. The host flushes the native block entity preimage, journals both participants, and settles before returning true; restart replays pending decisions. Supported loaded single chests, trapped chests, barrels, shulker boxes, dispensers and droppers without deferred loot or external block entity data; unsupported, stale, contended or insufficient space returns false without transfer. Double chests, ticking inventories and virtual input callbacks are excluded. Require `containers::require_archive_insert()`. Existing insert and transfer functions retain their behavior. |
 | `moddedmc:container_archive_stacked_insert` v1 | `insert_stacked(world, destination, face, offered, archive)` | Opt-in durable all-or-nothing insertion into matching stacks then empty slots. The caller's registered archive replacement must debit the entire offered stack; do not save it separately. The host plans under the inventory lock, flushes the complete native block entity preimage, journals the archive and all touched slots together and settles before returning true. Restart replays pending decisions. Supported loaded single chests, trapped chests, barrels, shulker boxes, dispensers and droppers without deferred loot or external block entity data; unsupported, stale, contended or insufficient space returns false. Double chests, ticking inventories and virtual callbacks are excluded. Require `containers::require_archive_stacked_insert()`. Existing container operations retain their behavior. |
 | `moddedmc:player_item_transaction` v1 | `compare(world, player, slots, count, entity)` | All-or-nothing exact saved-stack replacement of 1–37 distinct physical player slots (0–35 and offhand 40), with an optional single custom block entity guarded by position, state, incarnation and complete NBT. Empty stack bytes denote an empty slot. Invalid/stale inputs, invalid slot, overstacked replacement, unavailable entity or contended player locks return false with no committed mutation. With a block participant, the host journals the complete player and cell images together, requiring persistent storage and a checkpointable cell; an interrupted committed decision requires restart recovery. Slot-only calls remain live and older hosts provide only live atomicity. Use `player_transactions::require()` in `Mod::start`. The mod owns item accounting inside its opaque entity NBT. |
 | `moddedmc:player_item_transaction` v1 appended | `compare_equipped(world, player, slots, count, entity)` | Same transaction and durability rules, with up to 41 distinct physical slots including armor 36–39. Changed nonempty armor replacements must fit the native equipment slot and have count one. Require the appended function with `Transactions::require_equipment()`; legacy compare remains available on the old prefix. |
 | `moddedmc:player_item_transaction` v1 appended | `compare_archive(world, player, slots, count, archive)` | Durable exact compare of 1–37 main/offhand slots and a registered saved-data archive's old/new bytes, using the archive transfer journal. Require `Transactions::require_archive_compare()`. Slot-only compare functions retain their live behavior. |
 | `moddedmc:player_item_transaction` v1 appended | `compare_item_use(world, player, slots, count)` | Live compare at offset 32. During one staged item-use callback, atomically validate and replace up to 37 distinct main/offhand slots. At least one edit must change a borrowed hand, which is mirrored to prevent later callback writeback. Stale inventory, selection or staged hands fail without committing. Require `Transactions::require_item_use()`. |
+| `moddedmc:player_item_transaction` v1 appended | `compare_block_drop(world, player, slot, entity, drop)` | Journal one exact main/offhand slot edit, one exact custom block entity replacement at the same state and a single output stack at the player. The caller accounts for the output, and the host uses the durable publication queue to recover the same entity UUID. The exact slot, staged hand, full block NBT and output stack must validate before committing. Require `Transactions::require_block_drop()`. |
 | `moddedmc:equipped_archive_transaction` v1 | `compare(world, player, edit)` | Durable exact-preimage exchange between a registered saved-data archive and 1–41 distinct player slots, including armor and offhand. Uses `ArchiveItemEdit` with an optional selected-slot guard; selection changes, cursor edits and dropped-item edits are not supported. The archive replacement and complete player image share one journal decision, and recovery finishes an interrupted decision exactly once. Changed armor must satisfy the native equipment rules. A supported staged hand must match its expected stack and is mirrored after commit. Reject invalid or stale inputs, contention and unsupported callbacks before committing; a pending committed decision requires recovery. The caller owns item accounting in the opaque archive and must not separately write the replacement. Use the SDK's equipped archive transaction extension; the existing live compare operations are unchanged. |
 | | `compare_item_use(world, player, edit)` | Appended at byte 16. Opt in during a legacy content item-use or phased start/finish/release callback. The staged hand copies must match the live inventory, and at least one changed slot must be a borrowed hand (either hand in a phased callback). The same archive and player journal commits both owners; committed hands are mirrored and ordinary callback writeback is suppressed. Only one decision per callback; do not mutate the borrowed stacks before the compare or write the archive separately. A committed decision consumes the callback even if it returns pass. Selection changes, cursor edits, dropped items and nested callbacks are unsupported. Require `EquippedArchiveTransactions::require_item_use()`; older hosts keep the original compare prefix. Direct legacy stack writes and independent mod inventory writes remain live-only. |
 | `moddedmc:atomic_give` v1 | `give(world, player, stack)` | Insert an entire nonempty saved stack into a live player's inventory, or return false without changing any slots or dropping overflow, regardless of game mode. Merge matching item and components in selected-slot, offhand, then main-slot order, then fill empty main slots up to native limits. Reject contention, invalid input, wrong world and staged held-stack callbacks. Use `player_transactions::require_atomic_give()`. The caller must handle source debit separately; this is not a cross-file durable transfer. |
@@ -3259,9 +3287,8 @@ contract.
 
 Mod providers publish a process-lifetime `services::fluid_handlers::Table`
 via the existing `Services::publish` during registration under
-`<block namespace>:fluid_handlers` v1 (namespace must match the registering
-mod id). The host resolves the provider from the live block at the target
-position; a provider must decline unsupported blocks/faces, respect simulation,
+`<package ID>:fluid_handlers` v1. The host uses the package that registered
+the live target block. A provider must decline unsupported blocks and faces, respect simulation,
 guard its storage writes and return only committed amounts. Callback arguments
 and visitor contexts are borrowed synchronously; do not retain them, unwind,
 or recursively call this service. Existing Create tank declarations describe

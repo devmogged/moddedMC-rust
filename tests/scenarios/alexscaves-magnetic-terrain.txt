@@ -8,6 +8,7 @@ await-cmd 45 Test passed && execute if biome 7036 -20 -2288 alexscaves:magnetic_
 cmd execute positioned 7036 -20 -2288 run locate biome alexscaves:magnetic_caves
 await 25 alexscaves:magnetic_caves.* is at
 await-cmd 15 Test passed && execute if block 7036 -20 -2288 alexscaves:galena if block 7036 -64 -2288 minecraft:bedrock if block 7030 -25 -2290 alexscaves:galena_iron_ore
+await-cmd 15 Test passed && execute if block 7035 -30 -2297 alexscaves:azure_neodymium_node[facing=down,waterlogged=false] if block 7046 -6 -2282 alexscaves:scarlet_neodymium_node[facing=down,waterlogged=false]
 cmd data get block 7036 -20 -2288
 await 5 The target block is not a block entity
 
@@ -35,5 +36,7 @@ bot quit
 stop
 start
 await-cmd 45 Test passed && execute if biome 7036 -20 -2288 alexscaves:magnetic_caves if block 7036 -20 -2288 minecraft:air if block 7036 -64 -2288 minecraft:bedrock if block 7030 -25 -2290 alexscaves:galena_iron_ore
+await-cmd 15 Test passed && execute if block 7035 -30 -2297 alexscaves:azure_neodymium_node[facing=down,waterlogged=false] if block 7046 -6 -2282 alexscaves:scarlet_neodymium_node[facing=down,waterlogged=false]
+await-cmd 15 Successfully filled [1-9][0-9]* block && fill 7024 -63 -2304 7039 39 -2289 minecraft:glass replace alexscaves:metal_swarf
 reject (?i)panicked|Skipping (?:biome|placed feature|configured feature) alexscaves:|could not install native
 stop

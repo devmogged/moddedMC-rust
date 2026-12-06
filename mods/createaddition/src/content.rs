@@ -199,10 +199,7 @@ impl Mod for CreateAddition {
                 },
             )?;
         }
-        // Seed oil uses the native world-fluid registration. Bioethanol keeps its
-        // existing identity until the remaining 16 world-fluid states fit the budget.
-        let fluids = moddedmc_api::fluid_world::require_registration()
-            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // Both release fluids have native world levels and distinct bucket identities.
         let native_fluids = moddedmc_api::fluid_world::require_native()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         let bucket_defaults = fastnbt::to_bytes(&HashMap::from([
@@ -216,13 +213,27 @@ impl Mod for CreateAddition {
             ),
         ]))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
-        for (source, flowing, bucket, name, model) in [
+        for (
+            source,
+            flowing,
+            bucket,
+            name,
+            model,
+            still_texture,
+            flow_texture,
+            viscosity,
+            density,
+        ) in [
             (
                 "createaddition:seed_oil",
                 "createaddition:flowing_seed_oil",
                 "createaddition:seed_oil_bucket",
                 "Bucket of Seed Oil",
                 "createaddition:item/seed_oil_bucket",
+                "createaddition:fluid/seed_oil_still",
+                "createaddition:fluid/seed_oil_flow",
+                2000,
+                1400,
             ),
             (
                 "createaddition:bioethanol",
@@ -230,6 +241,10 @@ impl Mod for CreateAddition {
                 "createaddition:bioethanol_bucket",
                 "Bucket of Biofuel",
                 "createaddition:item/bioethanol_bucket",
+                "createaddition:fluid/bioethanol_still",
+                "createaddition:fluid/bioethanol_flow",
+                2500,
+                1600,
             ),
         ] {
             DEFAULTS
@@ -245,31 +260,27 @@ impl Mod for CreateAddition {
                     },
                     &bucket_defaults,
                 )?;
-            if source == "createaddition:seed_oil" {
-                native_fluids.register(
-                    registry,
-                    moddedmc_api::fluid_world::NativeFluidDefinition {
-                        source,
-                        flowing,
-                        block: source,
-                        bucket,
-                        still_texture: "createaddition:fluid/seed_oil_still",
-                        flow_texture: "createaddition:fluid/seed_oil_flow",
-                        properties: moddedmc_api::fluid_world::NativeFluidProperties {
-                            viscosity: 2000,
-                            density: 1400,
-                            blast_resistance: 100.0,
-                            tint_rgb: 0xffffff,
-                            tick_delay: 15,
-                            level_decrease: 2,
-                            slope_find_distance: 6,
-                            source_conversion: false,
-                        },
+            native_fluids.register(
+                registry,
+                moddedmc_api::fluid_world::NativeFluidDefinition {
+                    source,
+                    flowing,
+                    block: source,
+                    bucket,
+                    still_texture,
+                    flow_texture,
+                    properties: moddedmc_api::fluid_world::NativeFluidProperties {
+                        viscosity,
+                        density,
+                        blast_resistance: 100.0,
+                        tint_rgb: 0xffffff,
+                        tick_delay: 15,
+                        level_decrease: 2,
+                        slope_find_distance: 6,
+                        source_conversion: false,
                     },
-                )?;
-            } else {
-                fluids.register_pair(registry, source, flowing, bucket)?;
-            }
+                },
+            )?;
         }
         let sandpaper_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", fastnbt::Value::String("minecraft:paper".into())),
