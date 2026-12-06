@@ -1,0 +1,95 @@
+# Connect, save and mine representative narrow and wide tracks through player interaction.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content block railways:track_oak_narrow \(76 states\) && registered content block railways:track_create_andesite_wide \(76 states\) && registered content block railways:track_tieless_wide \(76 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2314.5 90 35
+await 10 \[bot\] teleported to .*2309\.5.*2314\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd gamemode survival tester
+
+cmd item replace entity tester weapon.mainhand with railways:track_oak_narrow 12
+await 8 Replaced a slot on tester
+bot place 2307 99 2312 up
+await-cmd 8 ^Test passed && execute if block 2307 100 2312 railways:track_oak_narrow[shape=xo]
+cmd tp tester 2312.5 100 2314.5 90 35
+await 10 \[bot\] teleported to .*2312\.5.*2314\.5
+bot place 2312 99 2312 up
+await-cmd 8 ^Test passed && execute if block 2312 100 2312 railways:track_oak_narrow[shape=xo]
+cmd tp tester 2306.5 100 2314.5 -90 30
+await 10 \[bot\] teleported to .*2306\.5.*2314\.5
+bot use 2307 100 2312
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2312.5 100 2314.5 90 30
+await 10 \[bot\] teleported to .*2312\.5.*2314\.5
+bot use 2312 100 2312
+await-cmd 12 ^Test passed && execute if block 2309 100 2312 railways:track_oak_narrow[shape=xo] if block 2310 100 2312 railways:track_oak_narrow[shape=xo]
+await-cmd 8 Found 6 matching item && clear tester railways:track_oak_narrow 0
+cmd clear tester railways:track_oak_narrow
+
+cmd tp tester 2309.5 100 2318.5 90 35
+await 10 \[bot\] teleported to .*2309\.5.*2318\.5
+cmd item replace entity tester weapon.mainhand with railways:track_create_andesite_wide 12
+await 8 Replaced a slot on tester
+bot place 2307 99 2316 up
+await-cmd 8 ^Test passed && execute if block 2307 100 2316 railways:track_create_andesite_wide[shape=xo]
+cmd tp tester 2312.5 100 2318.5 90 35
+await 10 \[bot\] teleported to .*2312\.5.*2318\.5
+bot place 2312 99 2316 up
+await-cmd 8 ^Test passed && execute if block 2312 100 2316 railways:track_create_andesite_wide[shape=xo]
+cmd tp tester 2306.5 100 2318.5 -90 30
+await 10 \[bot\] teleported to .*2306\.5.*2318\.5
+bot use 2307 100 2316
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2312.5 100 2318.5 90 30
+await 10 \[bot\] teleported to .*2312\.5.*2318\.5
+bot use 2312 100 2316
+await-cmd 12 ^Test passed && execute if block 2309 100 2316 railways:track_create_andesite_wide[shape=xo] if block 2310 100 2316 railways:track_create_andesite_wide[shape=xo]
+await-cmd 8 Found 6 matching item && clear tester railways:track_create_andesite_wide 0
+cmd clear tester railways:track_create_andesite_wide
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if block 2309 100 2312 railways:track_oak_narrow[shape=xo] if block 2309 100 2316 railways:track_create_andesite_wide[shape=xo]
+await-cmd 12 Create railway: Graphs=2 .*Curves=0 && railway 2309 100 2316
+cmd setblock 2309 100 2320 railways:track_tieless_narrow[shape=xo]
+cmd setblock 2310 100 2320 railways:track_tieless_wide[shape=xo]
+cmd summon minecraft:armor_stand 2309.5 101.5 2312.5 {Tags:["gauge_probe"]}
+await-cmd 8 entity data: 100\.125d$ && data get entity @e[type=minecraft:armor_stand,tag=gauge_probe,limit=1] Pos[1]
+cmd tp @e[type=minecraft:armor_stand,tag=gauge_probe,limit=1] 2309.5 101.5 2316.5
+await-cmd 8 entity data: 100\.125d$ && data get entity @e[type=minecraft:armor_stand,tag=gauge_probe,limit=1] Pos[1]
+cmd tp @e[type=minecraft:armor_stand,tag=gauge_probe,limit=1] 2309.5 101.5 2320.5
+await-cmd 8 entity data: 100(\.0)?d?$ && data get entity @e[type=minecraft:armor_stand,tag=gauge_probe,limit=1] Pos[1]
+cmd tp @e[type=minecraft:armor_stand,tag=gauge_probe,limit=1] 2310.5 101.5 2320.5
+await-cmd 8 entity data: 100(\.0)?d?$ && data get entity @e[type=minecraft:armor_stand,tag=gauge_probe,limit=1] Pos[1]
+cmd kill @e[type=minecraft:armor_stand,tag=gauge_probe,limit=1]
+cmd item replace entity tester weapon.mainhand with minecraft:iron_pickaxe
+await 8 Replaced a slot on tester
+cmd tp tester 2309.5 100 2318.5 180 30
+await 10 \[bot\] teleported to .*2309\.5.*2318\.5
+bot dig start 2309 100 2316 up
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2309 100 2316 minecraft:air
+cmd tp tester 2309.5 100 2316.5 180 30
+await-cmd 8 Found 1 matching item && clear tester railways:track_create_andesite_wide 0
+cmd tp tester 2309.5 100 2314.5 180 30
+await 10 \[bot\] teleported to .*2309\.5.*2314\.5
+bot dig start 2309 100 2312 up
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2309 100 2312 minecraft:air
+cmd tp tester 2309.5 100 2312.5 180 30
+await-cmd 8 Found 1 matching item && clear tester railways:track_oak_narrow 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

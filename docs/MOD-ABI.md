@@ -553,6 +553,8 @@ A `.mmc` is a zip with
 
 `assets/<namespace>/moddedmc/pillar_glass.json` maps a block path to its base texture ID. Use it with cutout glass rendering and `axis=x/y/z` states. The companion joins matching states along their pillar axis using the two-by-two `_connected` sprite and culls internal faces between matching states.
 
+`assets/<namespace>/moddedmc/oversized_models.json` lists model directory prefixes ending in `/`. The host halves oversized cuboids in those directories about the model center so Java 26.3 can load their coordinates. Provide explicit face UVs. Native block models that inherit the adjusted geometry use a static item display. The Fixed item display context restores the original size when a mod spawns a display for the same model.
+
 Pane multipart models may use boolean or string connection conditions. For overlays inheriting vanilla geometry, provide the matching Java client jar alongside the mod jars in `MODDEDMC_ASSET_JARS` (platform path separator) or as `cache/minecraft-26.3.jar`. The host checks the client protocol version and derives rotated elements from the installed templates. Native pane connectivity follows the registered physical pane state set, not a glass or bars recipe tag.
 
 Built-in mod datapacks can also add world generation features through `data/<namespace>/neoforge/biome_modifier/*.json`. The `neoforge:add_features` modifier takes biome IDs or a biome tag, placed feature IDs, and a generation step. It appends features to the selected biomes at world startup. Create uses this to generate its registered zinc ores in new Overworld chunks.
@@ -3617,7 +3619,7 @@ Registered ladder-shaped blocks in `moddedmc:floating_ladders` can be placed
 and remain in the world without a backing block. They retain the standard
 ladder collision plane and waterlogging.
 
-### Create standard tracks (`create:tracks` v1)
+### Create tracks (`create:tracks` v1)
 
 The Create add-on service registers one standard-gauge track's block, item and
 track states in the caller's registrar. The material ID identifies track
@@ -3637,3 +3639,10 @@ display name, graph material and resource location prefix for the piece models.
 The block entity saves PrimaryMaterial and SecondaryMaterial in the upstream
 axis order. Model locations are <prefix>/<material-path>/<track-shape>.
 Call Tracks::require_mixed_crossing before registering.
+
+`register_gauged` appends narrow and wide track registration. The callback
+borrows the same material and model identifiers as `register`, then takes the
+gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with
+the registered material, applies the release's gauge-specific outline and curve
+radius, and retains the material identifier in saved curves. Call
+`Tracks::require_gauges` before using the appended entry.
