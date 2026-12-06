@@ -1,0 +1,48 @@
+# Rotate a dyed headstock, then remove its material and recover the headstock after a reload.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect moddedmc: loaded railways
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 railways:copycat_headstock[facing=north,style=buffer,upside_down=false,waterlogged=false]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5 0 15
+await Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks
+await 8 Replaced a slot on tester
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Material:{Name:"minecraft:oak_planks"}}
+await-cmd 10 No items were found && clear tester minecraft:oak_planks 0
+cmd item replace entity tester hotbar.0 with minecraft:red_dye
+await 8 Replaced a slot on tester
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Color:14} if data entity tester Inventory[{Slot:0b,id:"minecraft:red_dye",count:1}]
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot on tester
+bot use 1025 100 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 railways:copycat_headstock[facing=east,style=buffer] if data block 1025 100 1025 {Material:{Name:"minecraft:oak_planks"},Color:14}
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 railways:copycat_headstock[facing=east,style=buffer] if data block 1025 100 1025 {Material:{Name:"minecraft:oak_planks"},Color:14}
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 1025 100 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 railways:copycat_headstock[facing=east,style=buffer] unless data block 1025 100 1025 Material if data block 1025 100 1025 {Color:14}
+await-cmd 10 Found 1 matching item && clear tester minecraft:oak_planks 0
+bot use 1025 100 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
+await-cmd 10 Found 1 matching item && clear tester railways:copycat_headstock 0
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

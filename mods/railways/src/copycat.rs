@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    hash::{BuildHasher, RandomState},
     sync::{LazyLock, Mutex},
 };
 
@@ -8,8 +9,9 @@ use moddedmc_api::{
     Pos,
     block_displays::{self, BlockDisplay},
     content::{self, Content, ContentEvent, World},
+    effects::{self, ParticleOption},
     interaction::{BlockUseResult, UseBlock},
-    player_transactions::{self, BlockEntityEdit, SlotEdit},
+    player_transactions::{self, BlockEntityEdit},
 };
 
 pub(super) const ID: &str = "railways:copycat_headstock";
@@ -43,37 +45,41 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     let Value::String(item) = held.get("id")? else {
         return None;
     };
+    if item == "create:wrench" && !context.sneaking && context.face < 2 {
+        return rotate(context, content);
+    }
     let saved = world.entity_snapshot(position)?;
     let mut data: Compound = fastnbt::from_bytes(&saved.nbt).ok()?;
+    let mut particle = None;
     let success = if let Some(color) = dye(item) {
-        let color = Value::Int(color as i32);
-        if data.get(COLOR) == Some(&color) {
+        let value = Value::Int(color as i32);
+        if data.get(COLOR) == Some(&value) {
             return None;
         }
-        data.insert(COLOR.into(), color);
+        data.insert(COLOR.into(), value);
+        let (color, _) = super::caps::COLORS[color];
+        particle = content.state(&format!("minecraft:{color}_wool"));
         world.compare_entity(position, &saved, &fastnbt::to_bytes(&data).ok()?)
     } else if item == "create:wrench" {
         data.remove(MATERIAL)?;
         let consumed = data.remove(CONSUMED);
         let replacement = fastnbt::to_bytes(&data).ok()?;
+        particle = Some(saved.state);
         if let Some(Value::Compound(stack)) = consumed
             && !context.creative
         {
-            let slot = (0..36).find(|&slot| player.player_inventory_stack(slot).is_none())?;
-            player_transactions::require().ok()?.compare(
-                world,
-                player,
-                &[SlotEdit {
-                    slot,
-                    expected: &[],
-                    replacement: &fastnbt::to_bytes(&stack).ok()?,
-                }],
-                Some(BlockEntityEdit {
-                    position,
-                    expected: &saved,
-                    replacement: &replacement,
-                }),
-            )
+            player_transactions::require_durable_block_overflow_give()
+                .ok()?
+                .give_block(
+                    world,
+                    player,
+                    &fastnbt::to_bytes(&stack).ok()?,
+                    BlockEntityEdit {
+                        position,
+                        expected: &saved,
+                        replacement: &replacement,
+                    },
+                )
         } else {
             world.compare_entity(position, &saved, &replacement)
         }
@@ -120,12 +126,66 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     };
     if success {
         refresh(world, content, position);
+        if let (Some(state), Ok(effects)) = (particle, effects::require()) {
+            effects.particles_with_options(
+                world,
+                "minecraft:block",
+                center(position),
+                [0.3; 3],
+                0.1,
+                64,
+                ParticleOption::Block(state),
+                None,
+            );
+        }
     }
     Some(if success {
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
     })
+}
+
+fn center(pos: Pos) -> [f64; 3] {
+    [pos.x, pos.y, pos.z].map(|value| f64::from(value) + 0.5)
+}
+
+fn rotate(context: &UseBlock<'_>, content: Content) -> Option<BlockUseResult> {
+    let state = content.describe_state(context.state)?;
+    let facing = state.split_once("facing=")?.1.split(',').next()?;
+    let next = match facing {
+        "north" => "east",
+        "east" => "south",
+        "south" => "west",
+        "west" => "north",
+        _ => return None,
+    };
+    let rotated = content.state(&state.replacen(
+        &format!("facing={facing}"),
+        &format!("facing={next}"),
+        1,
+    ))?;
+    if context.world.can_survive(context.position, rotated) != Some(true) {
+        return None;
+    }
+    if !context
+        .world
+        .compare_state(context.position, context.state, rotated)
+    {
+        return Some(BlockUseResult::Fail);
+    }
+    if let Ok(effects) = effects::require() {
+        let pitch = f32::from(RandomState::new().hash_one(context.position) as u16) / 65_536.0;
+        effects.play_sound(
+            context.world,
+            center(context.position),
+            "minecraft:block.wooden_trapdoor.close",
+            moddedmc_api::abi::SOUND_BLOCKS,
+            0.25,
+            1.25 * (0.5 + pitch),
+        );
+    }
+    Some(BlockUseResult::Success)
 }
 
 fn is_headstock(content: Content, state: u32) -> bool {
