@@ -14,17 +14,26 @@ pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     firework_payload,
 };
 
-unsafe extern "C" fn firework_payload(raw: WorldRef, source: i32, owner: i32, attached: i32, stack: Str) -> bool {
+unsafe extern "C" fn firework_payload(
+    raw: WorldRef,
+    source: i32,
+    owner: i32,
+    attached: i32,
+    stack: Str,
+) -> bool {
     use pumpkin_core::entity::projectile::firework_rocket::deal_firework_damage;
     use pumpkin_data::data_component_impl::FireworksImpl;
 
     // SAFETY: the world and stack are borrowed for the call.
-    let (Some(world), Some(stack)) = (unsafe { crate::content::world(raw) }, crate::stacks::read_stack(stack))
-    else {
+    let (Some(world), Some(stack)) = (
+        unsafe { crate::content::world(raw) },
+        crate::stacks::read_stack(stack),
+    ) else {
         return false;
     };
     let (Some(source), Some(fireworks)) = (
-        world.get_entity_by_id(source), stack.get_data_component::<FireworksImpl>(),
+        world.get_entity_by_id(source),
+        stack.get_data_component::<FireworksImpl>(),
     ) else {
         return false;
     };
@@ -32,7 +41,13 @@ unsafe extern "C" fn firework_payload(raw: WorldRef, source: i32, owner: i32, at
         return false;
     }
     let owner = world.get_entity_by_id(owner);
-    deal_firework_damage(world, source.as_ref(), owner.as_deref(), (attached >= 0).then_some(attached), fireworks.explosions.len());
+    deal_firework_damage(
+        world,
+        source.as_ref(),
+        owner.as_deref(),
+        (attached >= 0).then_some(attached),
+        fireworks.explosions.len(),
+    );
     true
 }
 
