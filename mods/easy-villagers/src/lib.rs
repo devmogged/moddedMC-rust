@@ -445,7 +445,7 @@ fn dispense_villager(
     let runtime = RUNTIME.get()?;
     let _transfer = VILLAGER_TRANSFER.try_lock().ok()?;
     let mob = capsule::decode_item(stack).ok()?;
-    let identity = capsule::validate_mob(&mob).ok()?;
+    capsule::validate_mob(&mob).ok()?;
     let payload = capsule::dispenser_payload(&mob, facing).ok()?;
     runtime.storage.restore(world, VILLAGER, &payload, at)?;
     Some(())
