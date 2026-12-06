@@ -1,74 +1,83 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
-# Aerial retaliation, movement ownership, and cleanup for the three new controllers.
+# Verify actual ascent, an aerial hit, and grounded recovery after retaliation for each flyer.
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
+bot physics off
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
-cmd tp tester 1025.5 125 1035.5
-cmd forceload add 1000 1000 1060 1060
-wait 12
-cmd fill 1000 99 1000 1060 99 1060 minecraft:stone
-await 30 Successfully filled|No blocks were filled
+cmd tp tester 1048.5 249 1050.5
+cmd forceload add 1024 1024 1071 1071
+await-cmd 60 ^Test passed && execute if loaded 1024 223 1024 if loaded 1024 223 1040 if loaded 1024 223 1056 if loaded 1040 223 1024 if loaded 1040 223 1040 if loaded 1040 223 1056 if loaded 1056 223 1024 if loaded 1056 223 1040 if loaded 1056 223 1056
+cmd fill 1024 223 1024 1071 223 1071 minecraft:stone
+await-cmd 120 ^Test passed && execute if block 1024 223 1024 minecraft:stone if block 1024 223 1040 minecraft:stone if block 1024 223 1071 minecraft:stone if block 1040 223 1024 minecraft:stone if block 1040 223 1040 minecraft:stone if block 1040 223 1071 minecraft:stone if block 1071 223 1024 minecraft:stone if block 1071 223 1040 minecraft:stone if block 1071 223 1071 minecraft:stone
 cmd time set midnight
-cmd saintsdragons spawn cindervane 1025 100 1025
+
+cmd saintsdragons spawn cindervane 1048 224 1040
 await 30 saintsdragons:cindervane: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add air_probe_cindervane
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1048,y=224,z=1040,distance=..3,sort=nearest,limit=1] add air_probe_cindervane
 await 10 Added tag
-cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["air_target_cindervane"]}
-await 10 Summoned new Iron Golem
+cmd tp @e[tag=air_probe_cindervane,limit=1] 1048.5 224 1040.5 0 -48
+await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe_cindervane,nbt={OnGround:1b},limit=1]
+cmd summon minecraft:husk 1048.5 249 1060.5 {NoAI:1b,NoGravity:1b,Tags:["air_target_cindervane"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
+await 10 Summoned new Husk
 cmd damage @e[tag=air_probe_cindervane,limit=1] 1 minecraft:mob_attack by @e[tag=air_target_cindervane,limit=1]
-await 10 Applied 1 damage to Ravager
-wait 5
-cmd data get entity @e[tag=air_probe_cindervane,limit=1] NoGravity
-await 10 ^Ravager has the following entity data: 1b$
-cmd data get entity @e[tag=air_probe_cindervane,limit=1] Pos
-await 10 ^Ravager has the following entity data: \[
-# Observe pursuit and attack passes before removing the target.
+await 10 Applied 1 damage to Ravager|Target is invulnerable to the given damage type
+await-cmd 45 ^Test passed && execute if entity @e[tag=air_probe_cindervane,x=1016,y=228,z=1016,dx=63,dy=63,dz=63,nbt={NoGravity:1b},limit=1] unless entity @e[tag=air_probe_cindervane,nbt={OnGround:1b},limit=1]
+await-cmd 60 following entity data: (?:[0-9]{1,2}|[1-4][0-9]{2}|50[0-9]|51[01])(?:\.\d+)?f$ && data get entity @e[tag=air_target_cindervane,limit=1] Health
 cmd kill @e[tag=air_target_cindervane]
-wait 3
-await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe_cindervane,limit=1] unless entity @e[tag=air_probe_cindervane,nbt={NoGravity:1b},limit=1]
+await-cmd 60 ^Test passed && execute if entity @e[tag=air_probe_cindervane,nbt={OnGround:1b},limit=1] unless entity @e[tag=air_probe_cindervane,nbt={NoGravity:1b},limit=1]
 cmd kill @e[tag=air_probe_cindervane]
-wait 1
-cmd saintsdragons spawn raevyx 1025 100 1025
+
+cmd saintsdragons spawn raevyx 1048 224 1040
 await 30 saintsdragons:raevyx: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add air_probe_raevyx
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1048,y=224,z=1040,distance=..3,sort=nearest,limit=1] add air_probe_raevyx
 await 10 Added tag
-cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["air_target_raevyx"]}
-await 10 Summoned new Iron Golem
+cmd tp @e[tag=air_probe_raevyx,limit=1] 1048.5 224 1040.5 0 -48
+await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe_raevyx,nbt={OnGround:1b},limit=1]
+cmd summon minecraft:husk 1048.5 249 1060.5 {NoAI:1b,NoGravity:1b,Tags:["air_target_raevyx"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
+await 10 Summoned new Husk
 cmd damage @e[tag=air_probe_raevyx,limit=1] 1 minecraft:mob_attack by @e[tag=air_target_raevyx,limit=1]
-await 10 Applied 1 damage to Ravager
-wait 5
-cmd data get entity @e[tag=air_probe_raevyx,limit=1] NoGravity
-await 10 ^Ravager has the following entity data: 1b$
-cmd data get entity @e[tag=air_probe_raevyx,limit=1] Pos
-await 10 ^Ravager has the following entity data: \[
-# Observe pursuit and attack passes before removing the target.
+await 10 Applied 1 damage to Ravager|Target is invulnerable to the given damage type
+await-cmd 45 ^Test passed && execute if entity @e[tag=air_probe_raevyx,x=1016,y=228,z=1016,dx=63,dy=63,dz=63,nbt={NoGravity:1b},limit=1] unless entity @e[tag=air_probe_raevyx,nbt={OnGround:1b},limit=1]
+await-cmd 60 following entity data: (?:[0-9]{1,2}|[1-4][0-9]{2}|50[0-9]|51[01])(?:\.\d+)?f$ && data get entity @e[tag=air_target_raevyx,limit=1] Health
 cmd kill @e[tag=air_target_raevyx]
-wait 3
-await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe_raevyx,limit=1] unless entity @e[tag=air_probe_raevyx,nbt={NoGravity:1b},limit=1]
+await-cmd 60 ^Test passed && execute if entity @e[tag=air_probe_raevyx,nbt={OnGround:1b},limit=1] unless entity @e[tag=air_probe_raevyx,nbt={NoGravity:1b},limit=1]
 cmd kill @e[tag=air_probe_raevyx]
-wait 1
-cmd saintsdragons spawn volitans 1025 100 1025
+
+cmd saintsdragons spawn volitans 1048 224 1040
 await 30 saintsdragons:volitans: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add air_probe_volitans
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1048,y=224,z=1040,distance=..3,sort=nearest,limit=1] add air_probe_volitans
 await 10 Added tag
-cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["air_target_volitans"]}
-await 10 Summoned new Iron Golem
+cmd tp @e[tag=air_probe_volitans,limit=1] 1048.5 224 1040.5 0 -48
+await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe_volitans,nbt={OnGround:1b},limit=1]
+cmd summon minecraft:husk 1048.5 249 1060.5 {NoAI:1b,NoGravity:1b,Tags:["air_target_volitans"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
+await 10 Summoned new Husk
 cmd damage @e[tag=air_probe_volitans,limit=1] 1 minecraft:mob_attack by @e[tag=air_target_volitans,limit=1]
-await 10 Applied 1 damage to Ravager
-wait 5
-cmd data get entity @e[tag=air_probe_volitans,limit=1] NoGravity
-await 10 ^Ravager has the following entity data: 1b$
-cmd data get entity @e[tag=air_probe_volitans,limit=1] Pos
-await 10 ^Ravager has the following entity data: \[
-# Observe pursuit and attack passes before removing the target.
+await 10 Applied 1 damage to Ravager|Target is invulnerable to the given damage type
+await-cmd 45 ^Test passed && execute if entity @e[tag=air_probe_volitans,x=1016,y=228,z=1016,dx=63,dy=63,dz=63,nbt={NoGravity:1b},limit=1] unless entity @e[tag=air_probe_volitans,nbt={OnGround:1b},limit=1]
+await-cmd 60 following entity data: (?:[0-9]{1,2}|[1-4][0-9]{2}|50[0-9]|51[01])(?:\.\d+)?f$ && data get entity @e[tag=air_target_volitans,limit=1] Health
 cmd kill @e[tag=air_target_volitans]
-wait 3
-await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe_volitans,limit=1] unless entity @e[tag=air_probe_volitans,nbt={NoGravity:1b},limit=1]
+await-cmd 60 ^Test passed && execute if entity @e[tag=air_probe_volitans,nbt={OnGround:1b},limit=1] unless entity @e[tag=air_probe_volitans,nbt={NoGravity:1b},limit=1]
 cmd kill @e[tag=air_probe_volitans]
-wait 1
+
+cmd saintsdragons spawn ignivorus 1048 224 1040
+await 30 saintsdragons:ignivorus: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},x=1048,y=224,z=1040,distance=..3,sort=nearest,limit=1] add air_probe_ignivorus
+await 10 Added tag
+cmd tp @e[tag=air_probe_ignivorus,limit=1] 1048.5 224 1040.5 0 -48
+await-cmd 10 ^Test passed && execute if entity @e[tag=air_probe_ignivorus,nbt={OnGround:1b},limit=1]
+cmd summon minecraft:husk 1048.5 249 1060.5 {NoAI:1b,NoGravity:1b,Tags:["air_target_ignivorus"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
+await 10 Summoned new Husk
+cmd damage @e[tag=air_probe_ignivorus,limit=1] 1 minecraft:mob_attack by @e[tag=air_target_ignivorus,limit=1]
+await 10 Applied 1 damage to Ravager|Target is invulnerable to the given damage type
+await-cmd 45 ^Test passed && execute if entity @e[tag=air_probe_ignivorus,x=1016,y=228,z=1016,dx=63,dy=63,dz=63,nbt={NoGravity:1b},limit=1] unless entity @e[tag=air_probe_ignivorus,nbt={OnGround:1b},limit=1]
+await-cmd 60 following entity data: (?:[0-9]{1,2}|[1-4][0-9]{2}|50[0-9]|51[01])(?:\.\d+)?f$ && data get entity @e[tag=air_target_ignivorus,limit=1] Health
+cmd kill @e[tag=air_target_ignivorus]
+await-cmd 60 ^Test passed && execute if entity @e[tag=air_probe_ignivorus,nbt={OnGround:1b},limit=1] unless entity @e[tag=air_probe_ignivorus,nbt={NoGravity:1b},limit=1]
+cmd kill @e[tag=air_probe_ignivorus]
+
 reject (?i)panic|panicked
 bot quit
 stop

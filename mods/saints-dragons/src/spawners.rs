@@ -10,7 +10,7 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    abi::{CollisionBox, heightmap},
+    abi::{CollisionBox, heightmap, vanilla_spawn_reason},
     content::World,
     entities::{ENTITY_ALIVE, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_YAW},
     worldgen_lookup::{self, WorldgenLookup},
@@ -438,18 +438,18 @@ fn spawn_pack(world: World<'_>, index: usize, origin: Pos, players: &[Player]) -
         return false;
     };
     let count = min as u64 + random((max - min + 1) as u64);
-    if !spawn_one(world, index, origin, players) {
+    if !spawn_one(world, index, origin, players, vanilla_spawn_reason::NATURAL) {
         return false;
     }
     for _ in 1..count {
         if let Some(pos) = near(world, index, origin, players) {
-            spawn_one(world, index, pos, players);
+            spawn_one(world, index, pos, players, vanilla_spawn_reason::EVENT);
         }
     }
     true
 }
 
-fn spawn_one(world: World<'_>, index: usize, pos: Pos, players: &[Player]) -> bool {
+fn spawn_one(world: World<'_>, index: usize, pos: Pos, players: &[Player], reason: u32) -> bool {
     let spawner = SPAWNERS[index];
     if (index == 1 && !player_clear(pos, players)) || !fits(world, spawner, pos) {
         return false;
@@ -458,7 +458,7 @@ fn spawn_one(world: World<'_>, index: usize, pos: Pos, players: &[Player]) -> bo
         return false;
     };
     // The wild appearance roll is `finalizeSpawn`, on its first AI tick (`roster::finalize_spawn`).
-    let Some(id) = mobs.spawn(
+    let Some(id) = mobs.spawn_with_reason(
         world,
         spawner.kind,
         [
@@ -466,6 +466,7 @@ fn spawn_one(world: World<'_>, index: usize, pos: Pos, players: &[Player]) -> bo
             f64::from(pos.y),
             f64::from(pos.z) + 0.5,
         ],
+        reason,
     ) else {
         return false;
     };

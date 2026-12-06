@@ -1,0 +1,26 @@
+# Requires the GeckoLib and Fabric API jars in MODDEDMC_TESTKIT_EXTRA_MODS.
+# Exercise a live Ivy changing from idle to a combat recovery animation.
+seed 1512
+area -8 145 -8 12 158 8
+properties gamemode=creative
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd time set noon
+cmd fill -6 150 -8 10 155 6 minecraft:air
+cmd fill -6 149 -8 10 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":4}
+cmd saintsdragons spawn ivy_oleander 0 150 0
+cmd tag @e[type=minecraft:villager,limit=1] add ivy_sound_live
+client-step 8 wait_ticks {"ticks":6}
+client screenshot {"name":"ivy-before-retreat","hide_hud":true}
+cmd tp @e[tag=ivy_sound_live,limit=1] 0.5 150 0.5 -90 0
+cmd data merge entity @e[tag=ivy_sound_live,limit=1] {Health:8f}
+cmd summon minecraft:pillager 8.5 150 0.5 {NoAI:1b,Tags:["ivy_retreat_target"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
+cmd damage @e[tag=ivy_sound_live,limit=1] 1 minecraft:mob_attack by @e[tag=ivy_retreat_target,limit=1]
+client-step 28 wait_ticks {"ticks":22}
+client-step 15 assert_sound {"id":"saintsdragons:ivy_orthodox_retreat_to_eat","since_tick":0,"timeout_ms":20000}
+client assert_no_render_errors
+stop

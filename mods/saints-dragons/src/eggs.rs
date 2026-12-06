@@ -473,14 +473,10 @@ pub fn birth_nulljaw(
     at: [f64; 3],
     owner: Option<[u8; 16]>,
     mother: Option<[u8; 16]>,
-) -> bool {
-    let (Some(entities), Some(health)) = (ENTITIES.get(), MOB_HEALTH.get()) else {
-        return false;
-    };
-    let Some(id) = roster::spawn(world, "saintsdragons:nulljaw", at) else {
-        return false;
-    };
-    entities.with_entity(world, id, |mob| {
+) -> Option<i32> {
+    let (entities, health) = (ENTITIES.get()?, MOB_HEALTH.get()?);
+    let id = roster::spawn(world, "saintsdragons:nulljaw", at)?;
+    let initialized = entities.with_entity(world, id, |mob| {
         if !growth_attributes(mob, 70.0, 4.0, juvenile_scale(0.55))
             || !flight_attribute(mob, "nulljaw", true)
             || !health.set(mob, 70.0)
@@ -508,7 +504,8 @@ pub fn birth_nulljaw(
         // DragonEntity.java:819-827, 888-899 assigns the mother even to tame offspring.
         crate::cindervane_wild::save_link(mob, crate::cindervane_wild::PARENT, mother);
         true
-    }) == Some(true)
+    })?;
+    initialized.then_some(id)
 }
 
 fn hatch(

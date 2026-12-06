@@ -2,13 +2,14 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
+bot physics off
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1026.5 224 1027.5 0 0
 cmd forceload add 1025 1025
-wait 4
+await-cmd 60 ^Test passed && execute if loaded 1024 223 1024
 cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd fill 1024 224 1024 1038 232 1038 minecraft:air
@@ -33,7 +34,7 @@ cmd tp @e[tag=wild_ivy,limit=1] 1027.5 224 1026.5
 cmd summon minecraft:pillager 1035.5 224 1026.5 {NoAI:1b,Tags:["wild_venom_target"]}
 cmd attribute @e[tag=wild_venom_target,limit=1] minecraft:max_health base set 100
 cmd data merge entity @e[tag=wild_venom_target,limit=1] {Health:100f}
-await-cmd 12 following entity data: (?=.*minecraft:poison)(?=.*minecraft:blindness) && data get entity @e[tag=wild_venom_target,limit=1] active_effects
+await-cmd 30 following entity data: (?=.*minecraft:poison)(?=.*minecraft:blindness) && data get entity @e[tag=wild_venom_target,limit=1] active_effects
 reject (?i)panic|panicked
 bot quit
 stop

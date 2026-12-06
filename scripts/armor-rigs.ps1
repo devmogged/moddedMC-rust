@@ -12,13 +12,18 @@ function Add-ArmorRigs($copies, $files, $assets) {
         } else {
             $path = "armor/${name}_armor"
             $copies["$assets/geo/$path.geo.json"] = "$assets/geckolib/models/$path.geo.json"
-            $copies["$assets/animations/$path.animation.json"] = "$assets/geckolib/animations/$path.animation.json"
             $set.geometry = "saintsdragons:$path"
             $set.animations = "saintsdragons:$path"
             $set.textures = @("saintsdragons:textures/$path.png")
             if ($name -eq 'blood_tempest') {
                 $set.head_bone = 'armorhead'
+                # The released armor has no animations. GeckoLib 5 requires one clip per file.
+                $files["$assets/geckolib/animations/$path.animation.json"] = @{
+                    format_version = '1.8.0'
+                    animations = @{ idle = @{ loop = $true; animation_length = 1; bones = @{} } }
+                } | ConvertTo-Json -Depth 8 -Compress
             } else {
+                $copies["$assets/animations/$path.animation.json"] = "$assets/geckolib/animations/$path.animation.json"
                 $set.glide = 'animation.dragonlord_armor.glide'
                 $set.flap = 'animation.dragonlord_armor.flap'
                 $set.flap_sound = 'saintsdragons:dragonlord_armor_flap'

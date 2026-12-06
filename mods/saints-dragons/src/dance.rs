@@ -42,33 +42,45 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
     let (Some(mobs), Some(ai), Some(view)) = (MOBS.get(), MOB_AI.get(), mob.view()) else {
         return false;
     };
-    let eligible = mob.flags() & ENTITY_ALIVE != 0
+    let alive = mob.flags() & ENTITY_ALIVE != 0;
+    let is_ivy = name == ivy::SPECIES;
+    let eligible = alive
         && ai.target(mob).is_none()
-        && if name == ivy::SPECIES {
+        && if is_ivy {
             ivy::can_dance(world, mob)
         } else {
             eggs::is_juvenile(mob)
                 && mobs.passengers(mob).is_empty()
                 && roost::sleep_clip(mob.id()).is_none()
         };
-    if !eligible {
+    if !eligible && (!is_ivy || !alive) {
         forget(mob.id());
+        return false;
+    }
+    let latched = || {
+        ACTIVE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains_key(&mob.id())
+    };
+    // Ivy keeps checking the record while another action suppresses her dance.
+    if !eligible && !latched() {
         return false;
     }
     let now = tick_count();
     let dancing = if should_scan(mob.age().unwrap_or(now as i32), mob.id()) {
         nearby(world, flight::cell(view.position))
     } else {
-        ACTIVE
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains_key(&mob.id())
+        !eligible || latched()
     };
     if dancing {
         ACTIVE
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(mob.id(), now);
+        if !eligible {
+            return false;
+        }
         ai.stop(mob);
         if view.motion[0] != 0.0 || view.motion[2] != 0.0 {
             mob.change(&EntityChange {

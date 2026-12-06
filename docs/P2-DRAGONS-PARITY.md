@@ -151,10 +151,10 @@ six subscriptions.
 
 | Area | Current P2 coverage | Remaining parity work |
 | --- | --- | --- |
-| Adult creature roster | Fourteen creature types with carriers, saved identity, spawn eggs and released adult base attribute values. The Draconian Swarm egg spawns a Latcher, Winged and Whettled together. Swarm weighted 26-neighbor flight route search with Pellucida exclusion, target selection, retaliation and species-specific combat with bite, pull, dive, claw and horn charge. Ivy trades from the released table, has persistent companion inventory, recruited melee and dash attacks, inventory totem self-rescue, lethal-hit downed entry, dialogue resumption after trading, saved downed/revival counters, owner offense targeting, passive cooked-food recovery, portable binder aura and named-tag refusal; four flying dragon species have a falling-owner interception and mount controller; juveniles and Ivy scan for actively playing jukeboxes | Ivy's original inventory UI, combat retreat and milk recovery, water clutch and projectile combat, carrier-specific flight movement collision, carrier-independent spawn predicates and attribute presence; exact rescue flight and landing, exact Ivy dance eligibility and Ivy chatter (see ranked gaps below) |
+| Adult creature roster | Fourteen creature types with carriers, saved identity, spawn eggs and released adult base attribute values. The Draconian Swarm egg spawns a Latcher, Winged and Whettled together. Swarm weighted 26-neighbor flight route search with Pellucida exclusion, target selection, retaliation and species-specific combat with bite, pull, dive, claw and horn charge. Ivy trades from the released table, has persistent companion inventory, recruited melee and dash attacks, inventory totem self-rescue, lethal-hit downed entry, dialogue resumption after trading, saved downed/revival counters, owner offense targeting, milk and cooked-food recovery, inventory Mending, venom arrows, portable binder aura and named-tag refusal; four flying dragon species have a falling-owner interception and mount controller; juveniles and Ivy scan for actively playing jukeboxes | Ivy's original inventory UI, exact combat retreat, water clutch and projectile combat, carrier-specific flight movement collision, spawn edge cases and attribute presence; exact rescue flight and landing, exact Ivy dance eligibility and Ivy chatter (see ranked gaps below) |
 | Movement and lifecycle | Shared ground AI, baseline flight and swimming, Cindervane wild ground and aerial pack following with formation slots, bounded asynchronous flight route search, and parent following, maternal and pack defense, ground drinking and companion drinking animation, and released Moop idle, swim, fast swim and on-land animation selection, Mossback passive goals, capture/throw, toxin, fall and poison immunity, pufferfish breeding and baby growth, released gender and skin selection for adult spawn eggs and wild spawns, and natural spawning in the released biome pools for Cindervane, Atroxiia, Nulljaw, Moop and Mossback, the custom Raevyx storm, Stegonaut lush cave and Volitans underwater spawners, and Raevyx autonomous clear/rain/thunder flight decisions, cruise and dive targets; event-driven hearing, scent assessment and retained target search | Raevyx assigned-parent checks and exact flight/landing navigation; per-species brains, navigation, growth and breeding; Cindervane water escape and water chase; released flight tactic selection, combat learning and exact sensory recognition, awareness and investigation |
-| Combat | Cindervane autonomous and mounted bite, double bite, slash grab, magma volley and held fire body with live furnace cooking, with rider crash damage, griefing-gated fire ignition and nine-block crash imprint, and flex. Raevyx retaliation, bite with attributed chain lightning, armor-aware horn gore and ground rend, dash, collider-ray lightning beam, roar, storm with independent weather timers and natural-thunder provenance, and timed supercharge, and inferred rider dive impact, plus mounted abilities and control locks. Atroxiia mounted melee, frost abilities and slither, autonomous melee, underwater bite, major attacks, Frost Impact effects and native freeze requests, Frost Walker water freezing, block raycast attack gating and quake-to-Gungnir follow-up selection. Ignivorus rider fire breath, charged fireball, Skyfall and melee; partial ground combat with retaliation, fire immunity, melee and ranged attacks, cooldowns, Skyfall phase transition, owned controlled fireball projectiles with charge-scaled explosions and separate direct/causing sources, and timed magma pillars with independent damage, fire and knockback, released magma/amethyst animated pillar models and procedural Raevyx lightning arcs. Volitans mounted bite/gore, breath, orb, burrow, ultimate, dash/dodge and AI bite, claw, horn gore, water/poison breath, owned controlled poison-ball projectile carrier, poison clearing, roar and burrow approach/exit attack. Stegonaut mounted melee, ground eating, chained ground slam with independently timed amethyst pillars and AI bite, attributed chin slam, retaliation, owner defense, nearby pack and baby protection, and tame owner and portable binder buff auras with effect removal. Varasuchus mounted melee, tailguard parry, dash, phase shift and AI bite, phase-two bite, horn gore, claw, tail sweep, slash barrage and phase transition, horn armor penetration, armor-compensated tail sweep, resistance-aware horn knockback and land attack visibility. Nulljaw mounted bite, teleport and cloak, autonomous bite, aerial pack attack runs, retaliation, shulker-owned bullet interception with shooter target sensing, and saved cloak cleanup. Worldroot deals 1.5? direct melee damage to the eight dragon types, Blood Tempest deals 3? to Raevyx, and Dragonlord deals 5? to Ignivorus | Raevyx exact aerial combat tactics; remaining per-species combat, exact Ignivorus targeting and airborne abilities, general projectile impact cancellation and exact custom dimensions, persistent nonliving pillar entities, exact ability/status/damage behavior, AI targeting and terrain effects; Nulljaw exact shulker bullet immunity and flight pathfinding; Varasuchus exact eye-height sensing; Volitans exact projectile dimensions, flight persistence, exact rider physics and navigation; Atroxiia exact eye heights and body collision checks, exact rider behavior |
-| Taming and riding | Cindervane feeding, ownership, orders, saddle, two seats and flight controls; mount profiles for all eight dragons with saddle, age, happiness, ownership checks, neutral seat anchors, animated companion rider locators and safe dismount candidates; stun taming and tame healing for Atroxiia, Ignivorus, Raevyx and Volitans; Stegonaut food taming and the Varasuchus rodeo; tamed Varasuchus food healing and wild roost sleep refusal; breeding and egg laying for Atroxiia, Cindervane, Ignivorus, Raevyx, Stegonaut and Varasuchus, underwater eggs for Volitans and live birth for Nulljaw; the Creative Dragon Taming Meal sets persistent ownership on the eight dragon species; hunger, happiness decay and slowdown, roster melee attribute scaling, juvenile food taming, growth feeding and raw-moop stunting including Nulljaw; Codex hunger, gender, brushing and biome display, physiology/ecology companion screens and manual entry removal; direct saddle/chest attachment, managed rider cargo and ordered equipment removal for Cindervane, Atroxiia and Stegonaut with binder persistence and death drops; destroyed filled binder Codex cleanup; grooming hurt clips and roost damage wake-up reactions; breeding XP and stats, credited hunting and fresh-drop eating, owner-bed sleep and hearing-driven sleep disturbance | contextual breeding advancement, exact sleep pressure and disturbance parity; exact rider inventory screen, key interception and live attachment transitions, and additional cross-dimension recall behavior; exact rider movement and timing; Cindervane exact projectile physics, custom crash explosion and dragon-specific griefing settings |
+| Combat | Cindervane autonomous and mounted bite, double bite, slash grab, magma volley and held fire body with live furnace cooking, with rider crash damage, griefing-gated fire ignition and nine-block crash imprint, and flex. Raevyx retaliation, bite with attributed chain lightning, armor-aware horn gore and ground rend, dash, collider-ray lightning beam, roar, storm with independent weather timers and natural-thunder provenance, and timed supercharge, and inferred rider dive impact, plus mounted abilities and control locks. Atroxiia mounted melee, frost abilities and slither, autonomous melee, underwater bite, major attacks, Frost Impact effects and native freeze requests, Frost Walker water freezing, block raycast attack gating and quake-to-Gungnir follow-up selection. Ignivorus rider fire breath, charged fireball, Skyfall and melee; partial ground combat with retaliation, fire immunity, melee and ranged attacks, cooldowns, Skyfall phase transition, owned controlled fireball projectiles with charge-scaled explosions and separate direct/causing sources, and timed magma pillars with independent damage, fire and knockback, released magma/amethyst animated pillar models and procedural Raevyx lightning arcs. Volitans mounted bite/gore, breath, orb, burrow, ultimate, dash/dodge and AI bite, claw, horn gore, water/poison breath, owned controlled poison-ball projectile carrier, poison clearing, roar and burrow approach/exit attack. Stegonaut mounted melee, ground eating, chained ground slam with independently timed amethyst pillars and AI bite, attributed chin slam, retaliation, owner defense, nearby pack and baby protection, and tame owner and portable binder buff auras with effect removal. Varasuchus mounted melee, tailguard parry, dash, phase shift and AI bite, phase-two bite, horn gore, claw, tail sweep, slash barrage and phase transition, horn armor penetration, armor-compensated tail sweep, resistance-aware horn knockback and land attack visibility. Nulljaw mounted bite, teleport and cloak, autonomous bite, aerial pack attack runs, retaliation, shulker-owned bullet interception with shooter target sensing, and saved cloak cleanup. Worldroot deals 1.5? direct melee damage to the eight dragon types, Blood Tempest deals 3? to Raevyx, and Dragonlord deals 5? to Ignivorus | Raevyx exact aerial combat tactics; remaining per-species combat, exact Ignivorus targeting and airborne abilities, general projectile impact cancellation and exact custom dimensions, persistent nonliving pillar entities, exact ability/status/damage behavior, AI targeting and terrain effects; Nulljaw exact aerial interception and flight pathfinding; Varasuchus exact eye-height sensing; Volitans exact projectile dimensions, flight persistence, exact rider physics and navigation; Atroxiia exact eye heights and body collision checks, exact rider behavior |
+| Taming and riding | Cindervane feeding, ownership, orders, saddle, two seats and flight controls; mount profiles for all eight dragons with saddle, age, happiness, ownership checks, neutral seat anchors, animated companion rider locators and safe dismount candidates; stun taming and tame healing for Atroxiia, Ignivorus, Raevyx and Volitans; Stegonaut food taming and the Varasuchus rodeo; tamed Varasuchus food healing and wild roost sleep refusal; breeding and egg laying for Atroxiia, Cindervane, Ignivorus, Raevyx, Stegonaut and Varasuchus, underwater eggs for Volitans and live birth for Nulljaw; the Creative Dragon Taming Meal sets persistent ownership on the eight dragon species; hunger, happiness decay and slowdown, roster melee attribute scaling, juvenile food taming, growth feeding and raw-moop stunting including Nulljaw; Codex hunger, gender, brushing and biome display, physiology/ecology companion screens and manual entry removal; direct saddle/chest attachment, managed rider cargo and ordered equipment removal for Cindervane, Atroxiia and Stegonaut with binder persistence and death drops; destroyed filled binder Codex cleanup; grooming hurt clips and roost damage wake-up reactions; breeding XP, stats and live advancement context, credited hunting and fresh-drop eating, owner-bed sleep and hearing-driven sleep disturbance | remaining breeding movement and predicate edge cases, exact sleep pressure and disturbance parity; exact rider inventory screen, key interception and live attachment transitions, and additional cross-dimension recall behavior; exact rider movement and timing; Cindervane exact projectile physics, custom crash explosion and dragon-specific griefing settings |
 | Items and creative menu | 101 registered player-facing items, including the Draconic Crucible, the Ignivorus Incubator, six ore and storage blocks, Draconian Pellucida, and two Creative appearance tools. The companion lists all 101 in the **Server Mods** Creative tab in release order. Normal and golden brush scale drops and happiness recovery, the shared ten-tick brush cooldown, Scale Plucker, recipes, wear and persistent regrowth. Bucket of Moop with capture, restart persistence and release, Moop and Mossback foods, Hearty Dragon Meal nutrition, the Tideguard and Searing potion effects, both music discs, seven hatchable dragon eggs, the Arrow of Venom, and eight dragon binders with the released recipes, models and tooltips, and a companion Codex physiology/ecology reader with owner-scoped entry removal. The full Dragonlord set's fire, blast and short-fall immunity and the Dragonlord sword's fire on hit, and full Draconian armor swarm pacification with retaliation; Dragonlord double jump, fall-flying and companion acceleration, landing shockwave with native owner/ally filtering, Blood Tempest directional dodge and eight-tick invulnerability, Dragonlord sword R with native cooldown and independently ticking magma pillars and Blood Tempest katana collision-limited dash and successful melee-hit chain lightning with the released red procedural arc | Custom fissures, worn armor models, and remaining equipment components (including Blood Tempest afterimages and camera impulses) |
 | Blocks and progression | Six ore and storage blocks, compaction recipes, partial food and loot, a persistent Draconic Crucible with the released companion GUI, explicit start, processing locks, fuel routing, live shared slot refresh, facing, processing-dependent lit state and transition sounds, vanilla hopper/dropper automation, and released recipes, including the Ignivorus Incubator, natural Deepslate Worldroot and Dragonheart ore, the End Nucleus structure, both dragon roosts with their sleep anchors, Cindervane and Raevyx egg trampling, Ivy?s house with renamed grass and chain decorations and migrated banner, skull, bookshelf and framed egg NBT with styled names, all 84 advancement definitions including recipe rewards, Tactical Nuke crash, Fire Hydrant ([combat_volitans.rs](../mods/saints-dragons/src/combat_volitans.rs)), approximate Raevyx dive exit ([combat_raevyx.rs](../mods/saints-dragons/src/combat_raevyx.rs)), post-hit baby advancement ([combat_varasuchus.rs](../mods/saints-dragons/src/combat_varasuchus.rs)) and cooking with a fire dragon triggers and engine recipe unlock support, Folded Horizon recipe predicates, potion-specific brewing take criteria, and Pellucida hardness, slime sounds and swarm path clearance | Exact trigger parity for Raevyx dive exit and hitting a baby; Crucible block animations and processing loop sound, Ivy's rotated painting facing, and Pellucida swarm-specific native movement collision |
 | Audio | 259 released recordings and event definitions in the asset build, Cindervane action cues, hurt and death cues including Moop's inherited generic sounds, adult dragon ambient and feeding profiles, swarm ambient calls, entity-bound one-shot dragon vocalizations, movement clip footstep and flap cues, flight transition cues, timed and looping entity audio, keyed stops and carrier sound suppression. A connected bot verified Cindervane, Raevyx and Mossback before the entity-bound changes. A Java 26.3 client with no companion verified Bleeding Bolt and Mossback Music playback and ejection | Exact client animation keyframe playback and overlapping vocal animations, full per-ability cues on the remaining combat and Ivy controllers, exact flight state transitions, exact mouth anchors and loop replay for late trackers |
@@ -164,7 +164,7 @@ six subscriptions.
 
 The companion now renders release-textured Ignivorus fire breath, Volitans water/poison breath, red/gold Raevyx beam layers, ice and impact/dash sprites, and released Cindervane fireball and Volitans orb/spine geometry on short-lived displays. Nulljaw cloak hides the body rig while preserving rider seat sampling. Display leases and hurt overlays use the world game clock, so frozen game ticks do not consume their lifetimes. The [ribbon scenario](../tests/scenarios/p2-vfx-ribbons.txt) exercises breath display creation, frozen lifetime preservation and cleanup after stepping the game (pending validation). Exact original particle emission, camera-facing and scrolling beam layers, projectile texture animation and native carrier visibility/collision remain incomplete and require live client verification.
 
-Volitans and Mossback reject poison before effects are applied, including external applications, matching their released canBeAffected overrides. Other effects retain vanilla admission rules. [Effect veto scenario](../tests/scenarios/p2-effect-veto.txt) (pending coordinator run).
+Volitans and Mossback reject poison before effects are applied, including external applications, matching their released canBeAffected overrides. Other effects retain vanilla admission rules. The [splash-potion scenario](../tests/scenarios/p2-effect-veto.txt) verified that both creatures received Slowness and rejected Poison. The control villager received both effects.
 
 Successful feeding, breeding and autonomous hunting consumption emit the food's item particles with the released hunt-and-eat burst geometry (12 particles, bounding-box-relative spread, speed 0.08). The [feeding scenario](../tests/scenarios/p2-saints-dragons-eating-particles.txt) exercises the stock-client path; visual verification remains pending.
 
@@ -172,7 +172,7 @@ Mossback throws use the native player eye height and the release's 0.25-block do
 
 Mossback now captures into a stackable throwable item with its baby bit, lands with the released 200-tick poison/nausea/blindness area effect and landing/toxin sounds, emits toxin on hurt, ignores fall damage, and breeds from pufferfish into juveniles with 1 HP that mature at 10 HP. Babies die on thrown landing without the adult loot. Float, panic, breeding, wandering and looking use mod goals; baby and thrown/landed animation clips are staged. Remaining limits: exact accepted-hit timing (pre-hurt hook only), XP/stat tracking, vanilla navigation sampling, exact eye position, custom particle and held-item renderers. [Mossback scenario](../tests/scenarios/p2-mossback.txt) (pending coordinator run).
 
-The Crucible implements the released fuel tiers, nine-slot recipe matching, processing times, and pending output persisted with the block. The 14 upstream processing definitions are present. The Crucible also reads ordinary smelting recipes from the merged datapacks. The companion draws the released GUI atlas, coordinates, charge gauge, progress strips and start button using a generic [pack inventory screen](COMPANION.md#pack-inventory-screens-version-1). Its native menu retains grid locks, shift-click fuel routing and identity-bound reach checks. The 0.9.88 Java block uses one full-cube collision block with a tall visual model, not a two-block placement. Facing follows the placer. Unsided hopper/dropper input and block-hopper extraction now follow the release container slot order and synchronize with the live menu; [automation scenario](../tests/scenarios/p2-crucible-automation.txt) is pending coordinator run. The lit state follows active processing while preserving facing and menu identity, with open/close transition sounds. Hopper minecarts use the same native bottom-face item-output callback as block hoppers (host regression added; live automation scenario pending). Mod-to-mod container access, block animation and the processing loop sound remain. [Native-menu scenario](../tests/scenarios/p2ax-saints-dragons-crucible.txt) (pending coordinator run; client visual check pending).
+The Crucible implements the released fuel tiers, nine-slot recipe matching, processing times, and pending output persisted with the block. The 14 upstream processing definitions are present. The Crucible also reads ordinary smelting recipes from the merged datapacks. The companion draws the released GUI atlas, coordinates, charge gauge, progress strips and start button using a generic [pack inventory screen](COMPANION.md#pack-inventory-screens-version-1). Its native menu retains grid locks, shift-click fuel routing and identity-bound reach checks. The 0.9.88 Java block uses one full-cube collision block with a tall visual model, not a two-block placement. Facing follows the placer. Unsided hopper/dropper input and block-hopper extraction now follow the release container slot order and synchronize with the live menu. The [automation scenario](../tests/scenarios/p2-crucible-automation.txt) passed with a block hopper above and below the Crucible. The lit state follows active processing while preserving facing and menu identity, with open/close transition sounds. Hopper minecarts use the same native bottom-face item-output callback as block hoppers (host regression added; live automation scenario pending). Mod-to-mod container access, block animation and the processing loop sound remain. [Native-menu scenario](../tests/scenarios/p2ax-saints-dragons-crucible.txt) (pending coordinator run; client visual check pending).
 
 Cindervane's released brain includes retaliation and pack/maternal targeting, water escape, idle look, hunger hunting, movement intent and ground navigation, ground/air pursuit and combat, water chase, breeding, pack and parent following, drinking, autonomous flight and wandering (plus owned-dragon follow/rescue). Ground social behavior now assigns persistent parent and pack UUIDs, uses male leader ranking and four-member packs, suppresses juvenile combat, and lets mothers defend assigned babies. Drinking uses dry stances beside source water, the 15-tick alignment and 80-tick released animation with its cooldown. The [wild AI scenario](../tests/scenarios/p2az-saints-dragons-cindervane-wild.txt) checks assignment NBT. The drinking goal probes up to twelve native ground routes and skips unreachable banks. The release's exact path node limit, endpoint safety checks, tactical flight, async swim navigation and water breach transition, air-supply restoration, raid context and aggression configuration remain pending. Hunger hunting is also implemented.
 
@@ -587,10 +587,12 @@ armor, follow range, knockback resistance and declared attack values, including
 flying speed where declared. Carrier attack values absent in the Java attribute
 supplier are neutralized to zero. Density checks use uncapped box queries; the
 custom spawners use dimension build bounds and test individual block collision
-boxes. Exact parity still requires host registration of species dimensions and
-attribute presence, carrier-independent vanilla spawn-rule predicates (monster
-light and difficulty, surface water animal), and a generic world
-`no_collision(aabb, excluded_entity)` query for entity and border collisions.
+boxes. Ground pool entries use the custom mob?s default terrain placement.
+Nulljaw uses native monster darkness and difficulty; Moop still gets the
+surface-water predicate through its cod carrier. The custom spawners use the
+registered body for native entity and border clearance, then spawn the first
+pack member with `NATURAL` and the others with `EVENT`. Attribute presence and
+post-initialization spawn clearance need review.
 Raevyx wild spawns now reject summoned-only thunder using the saved natural-thunder countdown. The following scenario covers representative
 adult attributes and the hatch advancement.
 [Spawn and attribute scenario](../tests/scenarios/p2c-spawns.txt)
@@ -649,10 +651,12 @@ Volitans court only in water for at least 60 ticks and look for a solid
 underwater floor within eight blocks horizontally and twelve down. Their egg
 is waterlogged. Nulljaw eat chorus fruit and court for 60 ticks before giving
 birth to a live juvenile with 70 health, 4 armor, a 0.55 hitbox scale, and the
-coordinating parent's owner. Both use the existing 6,000-tick breeding cooldown.
+owner of the parent that completes the goal, falling back to the mate?s owner.
+Both parents can finish after their own 60 active courtship ticks. Breeding
+sets both parents? 6,000-tick cooldown.
 Successful breeding spawns 1â€“7 experience when mob loot is enabled and awards
-the animals-bred statistic to the first available feeding player. The contextual
-BRED_ANIMALS advancement trigger remains deferred.
+the animals-bred statistic to the first available feeding player. The `bred_animals` trigger receives the live parents and the Nulljaw
+juvenile. Egg-laying supplies only the parents.
 [More breeding scenario](../tests/scenarios/p2at-saints-dragons-more-breeding.txt)
 
 A wild adult Stegonaut is tamed by any of its foods. Clicking a wild adult
@@ -894,7 +898,7 @@ eight blocks. Inventory transactions persist by Ivy's UUID. Equipment affects
 melee damage and armor attributes. Recruited Ivy retaliates against attackers
 and protects her owner while following, with the released boxing and sword
 attack timings and melee animation clips. The inventory does not yet provide
-automatic shift-click routing, live vitals or the Ivy preview. The released dash and lethal-hit downed entry, and merchant close dialogue resumption, are implemented in [ivy.rs](../mods/saints-dragons/src/ivy.rs). While following, Ivy now responds to fresh owner attack history, prioritizing retaliation and owner defense, and can resume targeting after recovery. Named tags are refused without consumption. Passive cooked edible food recovery starts below 20 health, consumes a storage item at tick 14 of a 20-tick animation, heals eight health, and has a 100-tick cooldown. A bound Stegonaut binder in her inventory supplies the same portable aura as a player's binder when Ivy is within the owner's 16-block search area. [Named-tag refusal and merchant close scenario](../tests/scenarios/p2-ivy-merchant-close.txt) (pending coordinator run). Equipment wear, milk and combat retreat recovery, water clutch, exact friendly-hit reactions, venom projectiles and chatter remain pending.
+automatic shift-click routing, live vitals or the Ivy preview. The released dash and lethal-hit downed entry, and merchant close dialogue resumption, are implemented in [ivy.rs](../mods/saints-dragons/src/ivy.rs). While following, Ivy now responds to fresh owner attack history, prioritizing retaliation and owner defense, and can resume targeting after recovery. Named tags are refused without consumption. Passive cooked edible food recovery starts below 20 health, consumes a storage item at tick 14 of a 20-tick animation, heals eight health, and has a 100-tick cooldown. A bound Stegonaut binder in her inventory supplies the same portable aura as a player's binder when Ivy is within the owner's 16-block search area. [Named-tag refusal and merchant close scenario](../tests/scenarios/p2-ivy-merchant-close.txt) (pending coordinator run). The ranked verification below covers equipment Mending, milk and combat retreat recovery, friendly-hit handling and venom. Water clutch and chatter still have open checks.
 The dialogue screen submits a custom name on the existing typed pack-screen
 action and persists it in player memory. It uses the released dialogue atlas,
 scrollable choices, and server-side nonce validation. The current host input
@@ -1132,7 +1136,7 @@ matches the released near-vertical aim fallback
 (`DragonMeleeGeometry.java:28-54`, `AtroxiiaSlamAbility.java:72-80`,
 `AtroxiiaSwipeAbility.java:71-79`). Unit regression coverage; CI pending.
 
-Species-specific damage and terrain rules now use the host freeze-eligibility and damage-source calls: Atroxiia only freezes eligible targets; Nulljaw ignores direct shulker bullets; Volitans ignores pufferfish damage; wild Stegonauts cannot damage one another and their fall damage is scaled to 30% in the final-damage callback. Varasuchus rider claws break waterlogged solids subject to the same hardness cap as dry blocks, but leave liquid blocks alone. The host now retains excess freeze duration, but still applies the fall multiplier after mitigation and lacks the full dragon-specific terrain configuration. [Incoming-damage scenario](../tests/scenarios/p2-species-details.txt) (pending coordinator run).
+Species-specific damage and terrain rules now use the host freeze-eligibility and damage-source calls: Atroxiia only freezes eligible targets; Nulljaw ignores direct shulker bullets; Volitans ignores pufferfish damage; wild Stegonauts cannot damage one another and their fall damage is scaled to 30% in the final-damage callback. Varasuchus rider claws break waterlogged solids subject to the same hardness cap as dry blocks, but leave liquid blocks alone. The host now retains excess freeze duration, but still applies the fall multiplier after mitigation and lacks the full dragon-specific terrain configuration. The [incoming-damage scenario](../tests/scenarios/p2-species-details.txt) passed on the integrated server.
 
 Ignivorus rider movement and abilities are ported.
 
@@ -1221,8 +1225,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 1. **Ignivorus collision and breath** ([#190](https://github.com/devmogged/moddedMC-rust/issues/190)).
    Explicit ability events drive breath, melee, leap impact, fireball and Skyfall collision clips.
    Breath impacts, movement clearance and bulldozing use an entity-attributed native block break.
-   Movement and interaction event timing, exact flight effort and same-tick mouth steering,
-   raycast endpoints and generic non-projectile part damage still need work.
+   Breath aim now turns the head by the released rules and samples the mouth again before testing
+   the shot. Moving flyers keep their body's flight heading. The breath sight check accepts a
+   collider at the target's contact point and still rejects an earlier obstruction. Movement and
+   interaction event timing, exact flight effort and general non-projectile part damage still need work.
    The [breath](../tests/scenarios/p21-ignivorus-breath.txt) scenario confirmed retained aim,
    shared breath energy and close-range cancellation. The
    [multipart](../tests/scenarios/p21-multipart-pose.txt) scenario recorded 100 to 66.12 health
@@ -1231,6 +1237,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    The shared original-assets ember burst covers Cindervane fireball/crash and Ignivorus charges and magma pillars.
    Cindervane uses a native crash explosion with protected living targets, then applies the configured blast
    damage separately and attributes the crash imprint to the dragon.
+   The [species damage scenario](../tests/scenarios/p2-species-details.txt) confirmed that Nulljaw
+   rejects a direct shulker bullet and still takes damage from an arrow with the same shooter.
+   It also confirmed Volitans' pufferfish damage veto and Stegonaut's fall damage multiplier.
    Remaining server work includes exact incoming projectile pre/post-hit handling, owner-reference and ally edge cases,
    and some ability-stat overrides. Fissures and ordinary cracks use their separate released growth and fade curves. Other impact layers
    still need visual parity and the decals need a live-client check.
@@ -1249,7 +1258,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    spawn without a pack and approached a player holding chorus fruit in the offhand.
    Remaining work includes species-specific flight and breach eligibility, approach and recovery transitions,
    precision of owner and pack landing selection, goal arbitration and tactical attack spacing.
-   The wider [combat flight scenario](../tests/scenarios/p2-combat-ai-air-species.txt) did not pass.
+   The wider [combat flight scenario](../tests/scenarios/p2-combat-ai-air-species.txt) passed for
+   Cindervane, Raevyx, Volitans, and Ignivorus. Each left the solid platform,
+   hit its elevated attacker, and returned to native ground contact after the attacker died.
 4. **Perception and rescue** ([#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
    Rescue checks the first collider and fluid surface, uses the released minimum drop, and skips water.
    Scent uses the dragon's expanded body bounds and horizontal range, native line of sight,
@@ -1261,7 +1272,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    starting its assessment while a stone wall blocked sight of the player.
    Breeding and active attacks suppress a scent scan, and disabling hunger decay suppresses prey scent.
    Remaining work includes hearing and retained-target timing, movement generation and retry semantics, and
-   exact rescue activation and acceleration. The [perception scenario](../tests/scenarios/p2-senses.txt)
+   exact rescue activation and acceleration. Projectile sensing falls back to the native entity age
+   and previous position if the combined snapshot is unavailable. Raevyx recognizes a mounted player
+   as its combat source even while pursuing the mount. The [perception scenario](../tests/scenarios/p2-senses.txt)
    passed owner-attack acquisition, loss and reacquisition across a wall and invisibility, and
    wakeup from a distant explosion without damage.
    In the [rescue scenario](../tests/scenarios/p2-dragon-rescue-fluid.txt), the same wandering
@@ -1272,39 +1285,71 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    The [recall scenario](../tests/scenarios/p2ae-saints-dragons-ivy.txt) recruited Ivy,
    kept the bound UUID after restart, recalled her to the Nether and back without a duplicate,
    and rejected use by another player.
-   Verify cross-dimension Codex state, consumable timing, experience and Mending.
+   The recovery scenario gave Ivy a four-XP orb and her stored Mending sword went from
+   12 damage to 4. Cooked chicken raised her health from 11 to 19. Cross-dimension Codex
+   state and other consumable timing still need verification.
+   Recruited Ivy also placed water during a fall, cleared the water afterward and retained full health.
+   The [species scenario](../tests/scenarios/p2-species-details.txt) confirmed that a controlling
+   player advances Nulljaw's hunger counter twice as fast as an empty seat.
    Check the inventory binding, chest insertion, attachment changes and screen art in the companion.
 6. **Ivy combat and venom** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
    Native ammunition and friendly-hit ordering are implemented. The
    [venom and friendly attacks scenario](../tests/scenarios/p21-ivy-final.txt) passed
    the damage-veto assertions and confirmed that the venom arrow embeds and releases with the wall.
-   The separate
-   [species and Ivy](../tests/scenarios/p20-species-ivy.txt) and
-   [recruited recovery](../tests/scenarios/p19-ivy-recovery-venom.txt) scenarios did not pass.
-   In the species run, Volitans rejected an ordinary poison effect and Ivy never applied both
-   expected effects to the pillager. The recovery run failed during dialogue and taming setup.
-   Check the venom rig, impact clip, carrier suppression, chatter and dodge in game.
+   The [species and Ivy scenario](../tests/scenarios/p20-species-ivy.txt) now passes after
+   waiting for the test chunk to load and keeping the bot in its interaction position.
+   Volitans rejected magic damage while poisoned and took it after poison was cleared.
+   Wild Ivy's arrow applied Poison II and Blindness to the pillager.
+   The [recruited recovery scenario](../tests/scenarios/p19-ivy-recovery-venom.txt) passed after
+   recruiting Ivy through dialogue and stocking her inventory. She used milk to clear poison
+   while keeping Night Vision, ignored the owner's attack, refused the name tag, and applied
+   Poison II and Blindness to a hostile pillager.
+   Wild and recruited Ivy use their respective combat food thresholds. Retreat counts the
+   ten-tick cooldown after the nine-tick backstep and uses her facing if the attacker overlaps
+   her. In the recovery scenario a separate wild Ivy kept her retreat clip after her target
+   died, then healed from 7 to 15. The venom rig, impact clip, carrier suppression, chatter and
+   dodge still need live-client verification.
 7. **Species abilities** ([#196](https://github.com/devmogged/moddedMC-rust/issues/196)).
    The port has a procedural head position fallback, oriented sonic rings, concurrent Volitans animation layers,
-   released burrow dust and controller locks, and UUID-based projectile observations. Remaining fidelity includes
-   Ignivorus airborne selection and animated melee targeting, exact Raevyx beam alignment and key-pitch behavior,
+   released burrow dust and controller locks, and UUID-based projectile observations.
+   Ignivorus now checks the takeoff corridor and measures dive range horizontally from the target
+   or its mount, using the current body center for the height advantage. Descending intercepts
+   keep six blocks of clearance above a known floor. Remaining work includes animated melee targeting,
+   exact Raevyx beam alignment,
    Volitans animation/movement arbitration, exact terrain destruction context, and projectile recognition.
+   Mounted Raevyx now samples visual pitch from the flight controller, including key-pitch mode,
+   vertical-input smoothing, and landing. Verify the resulting pose on a client.
 8. **Family, sleep and roosts** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
    Maternal landing priority, native roost containment and defense, saved sleep pressure and command recovery
    are implemented. The [family scenario](../tests/scenarios/p2-family-spawn.txt) confirmed
    that the saved pending family spawned a linked juvenile once. The
    [care-state restart scenario](../tests/scenarios/p2-care-state-restart.txt) confirmed the breeding
-   window and stun-state health persisted across restart. Inspect sleep clips and measure indexed
-   jukebox searches in a representative world.
+   window and stun-state health persisted across restart. Ivy now keeps checking the record while
+   another action suppresses her dance, as in `IvyTheDragonMerchant.tickDancing` (0.9.88).
+   The [jukebox scenario](../tests/scenarios/p2-ivy-dance.txt) confirmed that Ivy stopped dancing
+   when submerged and resumed on dry ground. Inspect sleep clips and measure indexed jukebox searches
+   in a representative world.
 9. **Camera, effects and animations** ([#199](https://github.com/devmogged/moddedMC-rust/issues/199)).
    Volitans burrow rumble, Raevyx authoritative beam perspective and dive-exit hold, Cindervane banking,
    equipment echoes, and the beam fast-line emitter are implemented. Remaining work includes exact camera
    and rig blending, custom effect renderers, held equipment visuals and live client acceptance.
+   GeckoLib 5 loaded 49 models and 33 animation resources after the Blood Tempest armor was given a
+   static clip to represent the release's empty animation file. Its worn appearance still needs a client check.
 10. **Spawning, Crucible and advancement context** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
     Cindervane counts enabled creature entries from other mods along with vanilla entries. The
     Crucible exposes the eleven unsided slots and their stack counts to cross-mod queries.
-    Transfers still use the host's one-item transaction. Remaining server work includes custom-entity
-    versus carrier placement and breeding predicate context beyond entity type and age.
+    Ground spawn entries use the default custom mob's terrain rules and chunk-generation heightmap,
+    with the registered body dimensions used for clearance. Breeding criteria now receive live parents
+    and the juvenile when Nulljaw gives birth, preserving custom identity and the host's supported
+    position and equipment checks. Volitans and Nulljaw count 60 active courtship ticks per parent
+    and either parent can finish the courtship. The integrated breeding run confirmed a waterlogged
+    Volitans egg with a parent-only criterion, and a single Nulljaw juvenile with a nearby-parent
+    criterion. Its distant-parent and Volitans juvenile criteria stayed locked.
+    The [natural spawn scenario](../tests/scenarios/p2aj-saints-dragons-natural-spawns.txt)
+    found a wild Cindervane in jagged peaks with released appearance data. The
+    [custom spawner scenario](../tests/scenarios/p2ak-saints-dragons-custom-spawners.txt)
+    passed for storm Raevyx, lush-cave Stegonaut and underwater Volitans.
+    Crucible transfers still use the host's one-item transaction.
     The [hopper scenario](../tests/scenarios/p2-crucible-automation.txt) transferred one raw iron into
     the grid, charged the Crucible and recovered one iron ingot from the output hopper.
     The baby-hit advancement uses the native pre-attack callback for Fabric's direct attack attempts
@@ -1317,8 +1362,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     paths still needs review.
 12. **Animation audio and projectile locators** ([#196](https://github.com/devmogged/moddedMC-rust/issues/196)).
     Step/flap keys use the GeckoLib clock, Raevyx and Volitans share bounded rider mouth reports, and the
-    Volitans projectile uses the breath locator. Non-movement audio still uses server timing.
-    Verify projectile locator accuracy and audio on a client.
+    Volitans projectile uses the breath locator. Ivy's local animation cues use the released
+    per-sound cooldowns. The [Ivy rig fixture](../tests/client/pack/saints-dragons-ivy-sound.txt)
+    observed Ivy's recovery cue after a pillager attack on Fabric 26.3 with GeckoLib 5.5.7.
+    The client reported zero render errors. Projectile locator accuracy and the remaining
+    animation cues still need verification.
 13. **Server config and datapack reload** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
     Raevyx dive audio, rider barrel rolls and the clickable login reminder are implemented. Loot and trade
     integer fields preserve Java decimal truncation and wrapping. Empty primary costs and empty results
@@ -1339,7 +1387,42 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 
 The port uses the Fabric 0.9.88 release and its matching MIT source. The branch includes
 PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
-`001528dd8` main snapshot. The Pumpkin pin is `8a94f1c1b2ad8b53695cfcf7558bdf0fde83c119`.
+`001528dd8` main snapshot. The original evidence used Pumpkin `8a94f1c1b2ad8b53695cfcf7558bdf0fde83c119`.
+
+The follow-up merged main `385cbde4423b20141c4e8eb867bf57bc3c2f57d5` and pins
+Pumpkin `4a266743605a8065034c680808cdec1f53dfb308`. Strict Clippy and all 903
+Saints Dragons and 157 SDK tests passed at root `ab058bb349042348ead3552c67c67b4147798ee3`.
+The merged host check and dev server and bot builds passed at `c2839adb09eb3c08e8fd381e9ac8c3077f6321be`.
+The integrated server SHA-256 is `c89236bcc93358abd0cb43e7d8372370be219d8100a8723024df4349c8dea503`.
+The native host check and dev server and bot builds passed before the merge at native
+`e0df2fe0d2e36971950568f157139de075502930`. That server
+(`7677933c092b943d23579c9ed4250d20d1f324fb95002b5d9b1933a2c1e3d0aa`) awarded a
+vanilla cow criterion requiring a nearby parent and calf and rejected the distant-parent
+criterion in `dragons-2-native-cow-criteria`. The older Saints Dragons pack verified
+that Volitans remained in love on dry ground, laid a waterlogged egg after submersion,
+and that Nulljaw gave birth to a 70-health juvenile with mob loot disabled. That run,
+`dragons-2-breeding-dry-baseline`, verified the fixture mechanics before the native criterion run.
+
+The next update merged main `74939d8ff64e0b8184f2e637307f5b0e45822d02` and pins
+Pumpkin `33a16b9898673c21165dcdbabee20b74d5e89110`. Strict Clippy and the same
+903 Saints Dragons and 157 SDK tests passed again. The host check and dev
+server and bot builds passed. The new server SHA-256 is
+`1276b04e39697c10c9b52135ec879ff0a28e4dafb5f5131606f3d7247006c07a`.
+Main `6e7a2f02c31abd914cf13841709b0e02c3009a4a` was then merged. Its changes were
+limited to Alex's Caves and Railways. The latest Saints Dragons gate passed strict
+Clippy and the same 903 mod and 157 SDK tests. The live Ivy recovery cue passed on
+Pumpkin `33a16b989` and pack `c55f1a88cbcaa12f79b626f4a50e51fb4732efc269c7e93245a433b18c39b469`
+in client run `run-000001a24cd98a6c-190916d5d0084378b6969411336d70be`.
+The three focused Pumpkin tests passed on `33a16b989`. They cover neutral terrain rules,
+waterlogged cells, and live breeding distance tests in both parent orders.
+
+Main `0509b30ddc94434c06d86aef04e5867ca09dde6c` advanced the branch to Pumpkin
+`9ec38eeef1c4d4f2026edf0e8a2026f5f6fb3821`. The branch keeps the train's two new
+`ContentV1` fields at offsets 216 and 224 and appends `trigger_bred_entities` at 232.
+The ABI index and companion rig sound tests passed after the merge. The server scenario
+records below identify their tested engine and package. Both feature build slots stayed
+occupied during the post-merge Rust checks, so the latest engine pin and SDK layout still
+need the merge train's build and runtime checks.
 
 | Scenarios | Pack SHA-256 | Run directories under `run/` |
 | --- | --- | --- |
@@ -1349,6 +1432,18 @@ PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
 | Stegonaut ground wander, Crucible hoppers, family spawn, care restart | `825ab9eeb7496f73793e59d6d2309e2bc358b3e3f70a6718c8081c659918764f` | `m-dragons-wander-sprint`, `m-dragons-crucible-gated`, `m-dragons-family`, `m-dragons-care-restart` |
 | Ivy combat, venom arrows and cross-dimension recall | `1be2d68b9be1b845e9bcdbf5548dbe5aa4ff9c81a5c0c1da11b6dc8a0841c433` | `m-dragons-ivy-venom`, `m-dragons-ivy-recall-pack` |
 | Full roster persistence, perception, flight steering and solitary Nulljaw with the integrated server | `6a43d2dcd64a3669649928afb7697d3c92a32e6a9e38e7c490d93eab8e3de374` | `m-dragons-release-roster`, `m-dragons-perception-final`, `m-dragons-flight-facing-up`, `m-dragons-lone-nulljaw` |
+| Four-species aerial retaliation, wild venom, and recruited Ivy recovery and venom | `ca757431a97ae0eeba8e1e5d1297a36cb78490e003750cdf445220ba092f36e6` | `dragons-2-air-unique-tags`, `dragons-2-integrated-species`, `dragons-2-ivy-mending-food` |
+| Volitans egg-laying and Nulljaw live birth with wrapped parent-distance and child criteria | `44b95e3a5d2446e67c6907592f67eec6d479ff2f94f96135439cbe6abb1adbc6` | `dragons-2-breeding-context` |
+| Storm Raevyx, lush-cave Stegonaut and underwater Volitans spawners | `44b95e3a5d2446e67c6907592f67eec6d479ff2f94f96135439cbe6abb1adbc6` | `dragons-2-custom-spawners` |
+| Four-species aerial combat and landing, recruited Ivy care and venom, wild Ivy retreat, and Cindervane natural spawn | `91879c2072ac49063c87aacda3ea74b1b63cb7a6eb684eab7ce25e905cbccf0c` | `dragons-2-air-floor-ready`, `dragons-2-ivy-recovery-proof`, `dragons-2-natural-spawn-neutral` |
+| Ignivorus AI breath aim, energy and close-range cancellation | `91879c2072ac49063c87aacda3ea74b1b63cb7a6eb684eab7ce25e905cbccf0c` | `dragons-2-ignivorus-breath` |
+| Crucible input, charge, processing and hopper output on Pumpkin `33a16b989` | `91879c2072ac49063c87aacda3ea74b1b63cb7a6eb684eab7ce25e905cbccf0c` | `dragons-2-crucible-current-engine` |
+| Nulljaw, Volitans and Stegonaut damage handling on Pumpkin `33a16b989` | `c55f1a88cbcaa12f79b626f4a50e51fb4732efc269c7e93245a433b18c39b469` | `dragons-2-species-damage-fixed` |
+| Species damage handling and mounted Nulljaw hunger decay on Pumpkin `33a16b989` | `187fdc86dd838879762c3cd44da3e00d07efaa38922de7d940f513d75646e554` | `dragons-2-rider-hunger` |
+| Volitans egg and Nulljaw live birth with advancement context on Pumpkin `33a16b989` | `187fdc86dd838879762c3cd44da3e00d07efaa38922de7d940f513d75646e554` | `dragons-2-breeding-final-pin` |
+| Volitans and Mossback splash-potion immunity on Pumpkin `33a16b989` | `187fdc86dd838879762c3cd44da3e00d07efaa38922de7d940f513d75646e554` | `dragons-2-effect-veto` |
+| Ivy jukebox dance, water interruption and resumption on Pumpkin `33a16b989` | `08deedc33fb04547eb5daf93a431e4bbbe68ffa4f8062630146b2e939ec01f1f` | `dragons-2-ivy-dance` |
+| Recruited Ivy recovery, venom and water clutch on Pumpkin `33a16b989` | `08deedc33fb04547eb5daf93a431e4bbbe68ffa4f8062630146b2e939ec01f1f` | `dragons-2-ivy-clutch` |
 | Varasuchus scent assessment and Ignivorus multipart hits with the collision rig bundled | `ca757431a97ae0eeba8e1e5d1297a36cb78490e003750cdf445220ba092f36e6` | `m-dragons-scent-confirmed`, `m-dragons-final-native-rig` |
 
 Strict Clippy, 898 Saints Dragons tests, 156 SDK tests and the integrated server,

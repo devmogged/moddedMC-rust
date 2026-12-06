@@ -178,7 +178,7 @@ fn ridden_by_player(world: World<'_>, mob: Entity<'_>, species: &str) -> bool {
     };
     mobs.passengers(mob).first().is_some_and(|&rider| {
         entities.with_entity(world, rider, |e| {
-            e.type_id() == "minecraft:player"
+            e.type_id().trim_start_matches("minecraft:") == "player"
                 && (matches!(species, "nulljaw" | "volitans") || taming::is_owner(mob, e))
         }) == Some(true)
     })

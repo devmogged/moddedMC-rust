@@ -3,6 +3,8 @@
 #[path = "flight_raevyx.rs"]
 mod raevyx;
 
+pub(crate) use raevyx::FlightSpace;
+
 pub(crate) fn corridor_clear(
     world: World<'_>,
     mut body: EntityBody,

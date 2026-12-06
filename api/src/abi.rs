@@ -995,7 +995,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_content_block_loot), 216);
         assert_eq!(offset_of!(ContentV1, on_active_entity_tick_end), 224);
         assert_eq!(offset_of!(ContentV1, set_multipart_model), 232);
-        assert_eq!(size_of::<ContentV1>(), 240);
+        assert_eq!(offset_of!(ContentV1, trigger_bred_entities), 240);
+        assert_eq!(size_of::<ContentV1>(), 248);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -2030,6 +2031,13 @@ pub struct ContentV1 {
         unsafe extern "C" fn(reg: Reg, block: Str, callback: ContentActiveEntityTickEnd) -> i32,
     /// Render this block with the multipart blockstate in its resource pack.
     pub set_multipart_model: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
+    /// Evaluate breeding criteria with live participants. A null child represents egg-laying.
+    pub trigger_bred_entities: unsafe extern "C" fn(
+        player: EntityRef,
+        parent: EntityRef,
+        partner: EntityRef,
+        child: EntityRef,
+    ) -> bool,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -7144,6 +7152,8 @@ pub mod spawn_location {
     pub const ON_GROUND: u8 = 1;
     pub const IN_WATER: u8 = 2;
     pub const IN_LAVA: u8 = 3;
+    /// ON_GROUND with the default terrain rules of a newly registered, non-immune type.
+    pub const ON_GROUND_DEFAULT_MOB: u8 = 4;
 }
 
 /// One entry of the biome spawn pools.
