@@ -13,6 +13,7 @@ static TABLE: Table = Table {
     register,
     events,
     use_item,
+    register_without_collision,
 };
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -28,6 +29,41 @@ unsafe extern "C" fn register(
     material: abi::Str,
     model_prefix: abi::Str,
     item_model: abi::Str,
+) -> i32 {
+    // SAFETY: forward all borrows unchanged from the caller.
+    unsafe { register_track(registry, id, name, material, model_prefix, item_model, true) }
+}
+
+unsafe extern "C" fn register_without_collision(
+    registry: abi::Reg,
+    id: abi::Str,
+    name: abi::Str,
+    material: abi::Str,
+    model_prefix: abi::Str,
+    item_model: abi::Str,
+) -> i32 {
+    // SAFETY: forward all borrows unchanged from the caller.
+    unsafe {
+        register_track(
+            registry,
+            id,
+            name,
+            material,
+            model_prefix,
+            item_model,
+            false,
+        )
+    }
+}
+
+unsafe fn register_track(
+    registry: abi::Reg,
+    id: abi::Str,
+    name: abi::Str,
+    material: abi::Str,
+    model_prefix: abi::Str,
+    item_model: abi::Str,
+    has_collision: bool,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
         let Some(&content) = crate::CONTENT.get() else {
@@ -50,7 +86,7 @@ unsafe extern "C" fn register(
                 item_model: item_model.str(),
             };
             services::with_borrowed_registry(registry, |registry| {
-                super::runtime::register_addon(content, registry, &track)
+                super::runtime::register_addon(content, registry, &track, has_collision)
             })
         };
         match result {

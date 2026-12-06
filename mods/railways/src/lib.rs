@@ -17,11 +17,15 @@ struct Railways;
 
 impl Mod for Railways {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        content::require()?.require_block_material()?;
+        let content = content::require()?;
+        content.require_block_material()?;
+        content.require_state_shapes()?;
         block_physics::require()?;
         interaction::require()?;
         items::require()?;
-        let _ = TRACKS.set(create_tracks::require()?);
+        let tracks = create_tracks::require()?;
+        tracks.require_without_collision()?;
+        let _ = TRACKS.set(tracks);
         Ok(())
     }
 
@@ -47,16 +51,18 @@ impl Mod for Railways {
                     model: &format!("railways:item/{intermediate}"),
                 },
             )?;
-            tracks.register(
-                registry,
-                &StandardTrack {
-                    id: &id,
-                    name: material.track,
-                    material: &format!("railways:{}", material.key),
-                    model_prefix: &format!("railways:block/track/{}/", material.key),
-                    item_model: &format!("railways:item/track_{}", material.key),
-                },
-            )?;
+            let track = StandardTrack {
+                id: &id,
+                name: material.track,
+                material: &format!("railways:{}", material.key),
+                model_prefix: &format!("railways:block/track/{}/", material.key),
+                item_model: &format!("railways:item/track_{}", material.key),
+            };
+            if material.key == "tieless" {
+                tracks.register_without_collision(registry, &track)?;
+            } else {
+                tracks.register(registry, &track)?;
+            }
             content.set_block_material(
                 registry,
                 &id,
