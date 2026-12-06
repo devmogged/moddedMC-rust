@@ -154,7 +154,7 @@ struct View {
     partner: u64,
     page: u8,
     reject_shulkers: bool,
-    multiplier: u32,
+    base_limit: u32,
     limited_slots: u8,
     upgrade_slots: u8,
 }
@@ -168,7 +168,7 @@ impl View {
         context[12..20].copy_from_slice(&self.incarnation.to_le_bytes());
         context[20] = self.page;
         context[21] = u8::from(self.reject_shulkers);
-        context[22..26].copy_from_slice(&self.multiplier.to_le_bytes());
+        context[22..26].copy_from_slice(&self.base_limit.to_le_bytes());
         context[26..34].copy_from_slice(&self.partner.to_le_bytes());
         context[34] = self.limited_slots;
         context[35] = self.upgrade_slots;
@@ -185,7 +185,7 @@ impl View {
             incarnation: u64::from_le_bytes(context.get(12..20)?.try_into().ok()?),
             page: *context.get(20)?,
             reject_shulkers: *context.get(21)? != 0,
-            multiplier: u32::from_le_bytes(context.get(22..26)?.try_into().ok()?),
+            base_limit: u32::from_le_bytes(context.get(22..26)?.try_into().ok()?),
             partner: u64::from_le_bytes(context.get(26..34)?.try_into().ok()?),
             limited_slots: *context.get(34)?,
             upgrade_slots: *context.get(35)?,
@@ -225,7 +225,7 @@ impl View {
     }
 
     fn limits(self, page: pages::Page) -> Vec<u32> {
-        let mut limits = page.limits(self.multiplier);
+        let mut limits = page.limits(self.base_limit);
         limits[self.upgrade_range()].fill(1);
         limits
     }
@@ -341,7 +341,7 @@ fn open_view(world: World<'_>, player: &Player<'_>, view: View, container: &Cont
                     if view.upgrade_range().contains(&usize::from(slot)) {
                         1
                     } else {
-                        stack_limit(view.multiplier, stack, native)
+                        stack_limit(view.base_limit, stack, native)
                     }
                 })
             },
@@ -434,10 +434,10 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
             };
         if storage.is_limited() {
             let mut fill = 0.0;
-            let multiplier = stack_upgrades::multiplier(storage, inventory.entity_data());
+            let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
             for (count, template) in inventory.batches() {
                 let info = api.stacks.info(&template)?;
-                let limit = stack_limit(multiplier, &template, info.max_count);
+                let limit = stack_limit(base_limit, &template, info.max_count);
                 fill += f64::from(count as f32 / limit as f32);
             }
             return Some(inventory::signal(fill, storage.slots));
@@ -480,8 +480,8 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         f64::from(pos.z) + 0.5,
     ];
     if before.is_limited() {
-        let multiplier = stack_upgrades::multiplier(before, inventory.entity_data());
-        drop_limited(world, origin, &inventory, multiplier);
+        let base_limit = stack_upgrades::base_limit(before, inventory.entity_data());
+        drop_limited(world, origin, &inventory, base_limit);
         stack_upgrades::drop_installed(world, origin, before, &inventory);
         return;
     }
@@ -499,7 +499,7 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     }
 }
 
-fn drop_limited(world: World<'_>, origin: [f64; 3], inventory: &Inventory, multiplier: u32) {
+fn drop_limited(world: World<'_>, origin: [f64; 3], inventory: &Inventory, base_limit: u32) {
     let Some(api) = API.get() else {
         return;
     };
@@ -507,7 +507,7 @@ fn drop_limited(world: World<'_>, origin: [f64; 3], inventory: &Inventory, multi
         let Some(info) = api.stacks.info(&template) else {
             continue;
         };
-        if count > stack_limit(multiplier, &template, info.max_count) || info.max_count == 0 {
+        if count > stack_limit(base_limit, &template, info.max_count) || info.max_count == 0 {
             moddedmc_api::error("sophisticated-storage: invalid limited barrel item count");
             continue;
         }

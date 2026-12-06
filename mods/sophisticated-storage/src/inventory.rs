@@ -285,8 +285,8 @@ fn item_batch(stack: &Compound) -> Option<(u32, Vec<u8>)> {
     Some((count, fastnbt::to_bytes(&template).ok()?))
 }
 
-pub(crate) fn stack_limit(multiplier: u32, template: &[u8], native: u32) -> u32 {
-    if multiplier == 1 {
+pub(crate) fn stack_limit(base_limit: u32, template: &[u8], native: u32) -> u32 {
+    if base_limit == 64 || native == 0 {
         return native;
     }
     let unstackable = fastnbt::from_bytes::<Compound>(template).ok().is_some_and(|item| {
@@ -296,7 +296,7 @@ pub(crate) fn stack_limit(multiplier: u32, template: &[u8], native: u32) -> u32 
     if unstackable {
         native
     } else {
-        native.saturating_mul(multiplier)
+        (u64::from(native) * u64::from(base_limit) / 64).clamp(1, i32::MAX as u64) as u32
     }
 }
 

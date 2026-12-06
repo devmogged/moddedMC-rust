@@ -15,43 +15,61 @@ use crate::{
 
 const INSTALLED: &str = "UpgradeItems";
 const STACK_UPGRADE_LIMIT: usize = 2;
-const UPGRADES: &[(&str, &str, &str, u32)] = &[
-    ("upgrade_base", "Upgrade Base", "minecraft:item/paper", 1),
+const UPGRADES: &[(&str, &str, &str, f64)] = &[
+    ("upgrade_base", "Upgrade Base", "minecraft:item/paper", 1.0),
     (
         "stack_upgrade_tier_1",
         "Stack Upgrade Tier 1",
         "minecraft:item/stick",
-        2,
+        2.0,
     ),
     (
         "stack_upgrade_tier_1_plus",
         "Stack Upgrade Tier 1+",
         "minecraft:item/copper_ingot",
-        3,
+        3.0,
     ),
     (
         "stack_upgrade_tier_2",
         "Stack Upgrade Tier 2",
         "minecraft:item/iron_ingot",
-        4,
+        4.0,
     ),
     (
         "stack_upgrade_tier_3",
         "Stack Upgrade Tier 3",
         "minecraft:item/gold_ingot",
-        8,
+        8.0,
     ),
     (
         "stack_upgrade_tier_4",
         "Stack Upgrade Tier 4",
         "minecraft:item/diamond",
-        16,
+        16.0,
     ),
     (
         "stack_upgrade_tier_5",
         "Stack Upgrade Tier 5",
         "minecraft:item/netherite_ingot",
-        32,
+        32.0,
+    ),
+    (
+        "stack_downgrade_tier_1",
+        "Stack Downgrade Tier 1",
+        "minecraft:item/flint",
+        0.125,
+    ),
+    (
+        "stack_downgrade_tier_2",
+        "Stack Downgrade Tier 2",
+        "minecraft:item/flint",
+        0.0625,
+    ),
+    (
+        "stack_downgrade_tier_3",
+        "Stack Downgrade Tier 3",
+        "minecraft:item/flint",
+        0.03125,
     ),
 ];
 
@@ -71,14 +89,14 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     Ok(())
 }
 
-fn factor(stack: &Compound) -> Option<u32> {
+fn factor(stack: &Compound) -> Option<f64> {
     let Value::String(id) = stack.get("id")? else {
         return None;
     };
     let path = id.strip_prefix("sophisticatedstorage:")?;
     UPGRADES
         .iter()
-        .find_map(|&(name, _, _, factor)| (factor > 1 && path == name).then_some(factor))
+        .find_map(|&(name, _, _, factor)| (factor != 1.0 && path == name).then_some(factor))
 }
 
 fn installed(data: &Compound) -> &[Value] {
@@ -120,17 +138,32 @@ fn write_slots(data: &mut Compound, slots: Vec<Option<Compound>>) {
     data.insert(INSTALLED.into(), Value::List(stacks));
 }
 
-pub(crate) fn multiplier(storage: &Storage, data: &Compound) -> u32 {
+fn capacity(storage: &Storage, factors: impl Iterator<Item = f64>) -> u32 {
+    let combined = factors.fold(f64::from(storage.multiplier), |base, factor| base * factor);
+    (combined * 64.0).clamp(1.0, f64::from(i32::MAX)) as u32
+}
+
+pub(crate) fn base_limit(storage: &Storage, data: &Compound) -> u32 {
     if !storage.is_limited() {
-        return storage.multiplier;
+        return storage.multiplier * 64;
     }
-    installed(data)
+    let factors = installed(data)
         .iter()
         .take(storage.upgrade_slots.min(STACK_UPGRADE_LIMIT))
-        .fold(storage.multiplier, |base, upgrade| match upgrade {
-            Value::Compound(stack) => base * factor(stack).unwrap_or(1),
-            _ => base,
-        })
+        .filter_map(|upgrade| match upgrade {
+            Value::Compound(stack) => factor(stack),
+            _ => None,
+        });
+    capacity(storage, factors)
+}
+
+fn fits(inventory: &Inventory, base_limit: u32) -> bool {
+    let Some(api) = API.get() else { return false };
+    inventory.batches().all(|(count, stack)| {
+        api.stacks
+            .info(&stack)
+            .is_some_and(|info| count <= stack_limit(base_limit, &stack, info.max_count))
+    })
 }
 
 pub(crate) fn accepts(bytes: &[u8]) -> bool {
@@ -166,24 +199,19 @@ pub(crate) fn change_menu<'a>(
     if after == before {
         return Some(());
     }
-    let api = API.get()?;
-    let mut new_multiplier = storage.multiplier;
-    let mut installed_count = 0;
-    for stack in after.iter().flatten() {
-        if stack.get("count") != Some(&Value::Int(1)) {
-            return None;
-        }
-        installed_count += 1;
-        if installed_count > STACK_UPGRADE_LIMIT {
-            return None;
-        }
-        new_multiplier *= factor(stack)?;
-    }
-    if !inventory.batches().all(|(count, stack)| {
-        api.stacks
-            .info(&stack)
-            .is_some_and(|info| count <= stack_limit(new_multiplier, &stack, info.max_count))
-    }) {
+    let changes = after
+        .iter()
+        .flatten()
+        .map(|stack| {
+            if stack.get("count") != Some(&Value::Int(1)) {
+                return None;
+            }
+            factor(stack)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    if changes.len() > STACK_UPGRADE_LIMIT
+        || !fits(inventory, capacity(storage, changes.into_iter()))
+    {
         return None;
     }
     write_slots(inventory.entity_data_mut(), after);
@@ -203,36 +231,50 @@ pub(crate) fn apply(
     }
     let hand = event.stack.read()?;
     let mut stack: Compound = fastnbt::from_bytes(&hand).ok()?;
-    factor(&stack)?;
+    let held_factor = factor(&stack)?;
     let count = match stack.get("count") {
         Some(Value::Int(count)) if *count > 0 => *count,
         _ => return None,
     };
     stack.insert("count".into(), Value::Int(1));
     let success = || {
-        let mut saved: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
-        let mut upgrades = read_slots(&saved, storage.upgrade_slots)?;
+        let mut inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
+        let mut upgrades = read_slots(inventory.entity_data(), storage.upgrade_slots)?;
         let available = storage
             .upgrade_slots
             .min(STACK_UPGRADE_LIMIT)
             .saturating_sub(upgrades.iter().flatten().count());
-        if available == 0 {
+        let max_add = if event.sneaking {
+            available.min(count as usize)
+        } else {
+            available.min(1)
+        };
+        let mut applied = 0;
+        for slot in 0..upgrades.len() {
+            if applied == max_add {
+                break;
+            }
+            if upgrades[slot].is_some() {
+                continue;
+            }
+            upgrades[slot] = Some(stack.clone());
+            if held_factor < 1.0
+                && !fits(
+                    &inventory,
+                    capacity(storage, upgrades.iter().flatten().filter_map(factor)),
+                )
+            {
+                upgrades[slot] = None;
+                break;
+            }
+            applied += 1;
+        }
+        if applied == 0 {
             return Some(false);
         }
-        let consume = if event.sneaking {
-            count.min(available as i32)
-        } else {
-            1
-        };
-        for slot in upgrades
-            .iter_mut()
-            .filter(|slot| slot.is_none())
-            .take(consume as usize)
-        {
-            *slot = Some(stack.clone());
-        }
-        write_slots(&mut saved, upgrades);
-        let saved = fastnbt::to_bytes(&saved).ok()?;
+        let consume = applied as i32;
+        write_slots(inventory.entity_data_mut(), upgrades);
+        let saved = inventory.encode()?;
         let remainder = crate::limited::remainder(&hand, count - consume)?;
         Some(event.compare_hand_block(&hand, &remainder, snapshot, &saved))
     };

@@ -69,8 +69,8 @@ fn receive(offer: Offer<'_>) -> u32 {
         }
         let container = container(offer.world, offer.position, offer.state)?;
         let mut inventory = container.inventory()?;
-        let multiplier = crate::stack_upgrades::multiplier(storage, inventory.entity_data());
-        let limit = stack_limit(multiplier, offer.stack, info.max_count);
+        let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
+        let limit = stack_limit(base_limit, offer.stack, info.max_count);
         let slot = inventory.insert(offer.stack, limit)?;
         Some(offer.simulate || persist(offer.world, &container, inventory, slot)?)
     };
@@ -255,9 +255,9 @@ fn controller_insert(offer: Offer<'_>) -> u32 {
             {
                 continue;
             }
-            let multiplier =
-                crate::stack_upgrades::multiplier(container.storage, inventory.entity_data());
-            let limit = stack_limit(multiplier, offer.stack, info.max_count);
+            let base_limit =
+                crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
+            let limit = stack_limit(base_limit, offer.stack, info.max_count);
             let Some(slot) = inventory.insert(offer.stack, limit) else {
                 continue;
             };
@@ -349,7 +349,7 @@ pub(crate) fn persist_with(
         } else {
             0
         },
-        multiplier: crate::stack_upgrades::multiplier(storage, inventory.entity_data()),
+        base_limit: crate::stack_upgrades::base_limit(storage, inventory.entity_data()),
     };
     let stacks = view.menu_stacks(page, &inventory)?;
     let saved = inventory.encode()?;

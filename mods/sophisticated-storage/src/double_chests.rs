@@ -335,14 +335,14 @@ impl Container {
             } else {
                 0
             },
-            multiplier: if self.storage.is_limited() {
+            base_limit: if self.storage.is_limited() {
                 fastnbt::from_bytes(&self.snapshot.nbt)
                     .ok()
-                    .map_or(self.storage.multiplier, |data| {
-                        crate::stack_upgrades::multiplier(self.storage, &data)
+                    .map_or(self.storage.multiplier * 64, |data| {
+                        crate::stack_upgrades::base_limit(self.storage, &data)
                     })
             } else {
-                self.storage.multiplier
+                self.storage.multiplier * 64
             },
         }
     }

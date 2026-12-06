@@ -248,8 +248,8 @@ fn plan(
         return None;
     }
     let info = stacks.info(stack)?;
-    let multiplier = crate::stack_upgrades::multiplier(container.storage, inventory.entity_data());
-    let limit = stack_limit(multiplier, stack, info.max_count);
+    let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
+    let limit = stack_limit(base_limit, stack, info.max_count);
     let (target, remaining) = (0..container.slots()).find_map(|target| {
         inventory
             .insert_slot(target, stack, limit, existing_only)
