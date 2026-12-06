@@ -339,6 +339,20 @@ fn visit_item_definition<'a>(
             }
             models.push(id);
         }
+        "minecraft:special" if object.len() == 3 => {
+            let base = object.get("base")?.as_str()?;
+            let model = object.get("model")?.as_object()?;
+            if base.is_empty()
+                || base.len() > 256
+                || !valid_model(base)
+                || model.len() != 2
+                || model.get("type")?.as_str()? != "moddedmc:layered_shield"
+                || !model.get("definition")?.is_object()
+            {
+                return None;
+            }
+            models.push(base);
+        }
         "minecraft:condition" => {
             match object.get("property")?.as_str()? {
                 "minecraft:using_item" if object.len() == 4 => (),
@@ -351,7 +365,12 @@ fn visit_item_definition<'a>(
         }
         "minecraft:range_dispatch" => {
             if object.len() != 5
-                || object.get("property")?.as_str()? != "minecraft:use_duration"
+                || !matches!(
+                    object.get("property")?.as_str()?,
+                    "minecraft:use_duration"
+                        | "minecraft:crossbow/pull"
+                        | "moddedmc:configured_draw"
+                )
                 || !object.get("scale")?.as_f64()?.is_sign_positive()
             {
                 return None;
@@ -2091,6 +2110,8 @@ impl Pack {
             texture_aliases: BTreeMap<String, String>,
             #[serde(default)]
             translations: BTreeSet<String>,
+            #[serde(default)]
+            equipment_overlays: bool,
         }
 
         let path = format!("assets/{namespace}/moddedmc/local_client_assets.json");
@@ -2101,6 +2122,7 @@ impl Pack {
             textures,
             texture_aliases,
             translations,
+            equipment_overlays,
         }) = serde_json::from_slice(&bytes)
         else {
             tracing::warn!("moddedmc: invalid local client assets {path}");
@@ -2113,7 +2135,8 @@ impl Pack {
                     .is_some_and(|ext| ext == "png")
                 && valid_model(&format!("{namespace}:{texture}"))
         };
-        if textures.len().saturating_add(texture_aliases.len()) > 256
+        if textures.len() > 2048
+            || texture_aliases.len() > 256
             || translations.len() > 256
             || textures.iter().any(|texture| !valid_texture(texture))
             || texture_aliases
@@ -2137,6 +2160,15 @@ impl Pack {
             if let Some(bytes) = self.read_asset(namespace, &key) {
                 self.files
                     .insert(format!("assets/{namespace}/{target}"), bytes);
+            }
+        }
+        if equipment_overlays {
+            let descriptor = format!("assets/{namespace}/moddedmc/equipment_overlays.json");
+            if let Some(bytes) =
+                shipped_asset(&descriptor).and_then(|file| read_shipped_asset(&file))
+                && bytes.len() <= 256 * 1024
+            {
+                self.files.insert(descriptor, bytes);
             }
         }
         self.translations(
@@ -3874,6 +3906,22 @@ mod item_definition_tests {
     }
 
     #[test]
+    fn layered_shield_only_resolves_its_registered_base_model() {
+        let definition = json!({"model": {
+            "type": "minecraft:special",
+            "base": "example:item/shield_blocking",
+            "model": {"type": "moddedmc:layered_shield", "definition": {}}
+        }});
+        assert_eq!(
+            super::item_definition_models(&definition),
+            Some(vec!["example:item/shield_blocking"])
+        );
+        let mut invalid = definition;
+        invalid["model"]["model"]["type"] = json!("example:external_renderer");
+        assert!(super::item_definition_models(&invalid).is_none());
+    }
+
+    #[test]
     fn registered_definition_resolves_all_branches_and_keeps_fallbacks() -> std::io::Result<()> {
         let namespace = format!("context_item_test_{}", uuid::Uuid::new_v4().simple());
         let root = std::env::temp_dir().join(&namespace);
@@ -4486,8 +4534,11 @@ mod sound_volume_tests {
                 "textures": ["textures/misc/tile.png"],
                 "texture_aliases": {"textures/block/tile.png": "textures/misc/tile.png"},
                 "translations": [&biome],
+                "equipment_overlays": true,
             }))?,
         )?;
+        let overlays = format!("{prefix}/moddedmc/equipment_overlays.json");
+        fs::write(root.join(&overlays), b"{}")?;
         let mut pack = Pack::default();
         pack.jars.insert(
             namespace.clone(),
@@ -4502,6 +4553,7 @@ mod sound_volume_tests {
         pack.jars.clear();
         fs::remove_dir_all(root)?;
         assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
+        assert_eq!(pack.files[&overlays], b"{}");
         assert_eq!(
             pack.files[&format!("{prefix}/textures/block/tile.png")],
             super::TRANSPARENT_PNG

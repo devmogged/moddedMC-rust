@@ -41,9 +41,11 @@ use crate::{
     stacks::read_stack,
 };
 
+pub mod actor_hopper;
 mod archive_insert;
 mod ground_insert;
 pub mod mixed;
+pub use archive_insert::ARCHIVE_SLOT_TRANSFER;
 pub use archive_insert::JOURNALED_TRANSFER;
 pub use archive_insert::extract_to;
 #[cfg(test)]
@@ -1055,7 +1057,34 @@ pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {
     furnace_heat,
     page,
     open_chest_for,
+    player_may_access,
 };
+
+unsafe extern "C" fn player_may_access(raw: WorldRef, actor: abi::EntityRef, pos: Pos) -> bool {
+    // SAFETY: the world and entity are borrowed during this synchronous query.
+    let (Some(world), Some(player)) = (
+        unsafe { world(raw) },
+        unsafe { crate::content::entity(actor) }
+            .and_then(pumpkin_core::entity::EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    std::ptr::eq(world, player.world().as_ref())
+        && !player.is_spectator()
+        && player.living_entity.is_alive()
+        && player.can_interact_with_block_at(&pos, 0.0)
+        && !world.is_in_spawn_protection(player, &pos)
+        && world.worldborder.lock().is_ok_and(|border| {
+            let center = pos.to_centered_f64();
+            border.is_within_bounds(center.x, center.z, 0.0)
+        })
+        && crate::interaction::dispatch_global_block_permission(world, player, pos, state, false)
+        && crate::content::player_block_permission(world, player, pos, state, false)
+}
 
 pub fn commit_journal_insert(
     path: &Path,

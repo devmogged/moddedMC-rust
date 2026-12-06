@@ -17,9 +17,9 @@ cmd forceload add 1024 1008
 await 15 Marked chunk \[64, 63\]
 cmd forceload add 1024 1024
 await 15 Marked chunk \[64, 64\]
-await-cmd 30 ^Test passed$ && execute if block 1016 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+await-cmd 30 ^Test passed$ && execute if loaded 1016 298 1016 if loaded 1016 298 1035 if loaded 1035 298 1016 if loaded 1035 298 1035 if block 1016 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
 cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
-await 30 Successfully filled 400 block
+await-cmd 30 ^Test passed$ && execute if block 1016 298 1016 minecraft:stone if block 1016 298 1035 minecraft:stone if block 1035 298 1016 minecraft:stone if block 1035 298 1035 minecraft:stone
 cmd fill 1016 299 1016 1035 299 1035 minecraft:water
 await 30 Successfully filled 400 block
 cmd setblock 1025 300 1020 minecraft:stone
@@ -52,19 +52,19 @@ wait 1
 bot use 1024 300 1020
 await 15 \[bot\] dialog: .*Dockyard: no serviceable ship
 bot click-label Construction quotes
-await 15 \[bot\] dialog: .*Default construction quotes: oak\. Main inventory: 96 planks.*galley: 96 oak planks, 24 white wool, 12 string, 18 iron nuggets; 2400 ticks \(materials available\).*cog: 192 oak planks, 24 white wool, 12 string, 48 iron nuggets; 3600 ticks \(materials missing\).*galleon: 336 oak planks, 72 white wool, 36 string, 12 iron ingots; 5400 ticks
+await 15 \[bot\] dialog: .*Construction quotes: oak\. Main inventory: 96 planks.*galley: 96 oak planks, 24 white wool, 12 string, 18 iron nuggets; 2400 ticks \(materials available\).*cog: 192 oak planks, 24 white wool, 12 string, 48 iron nuggets; 3600 ticks \(materials missing\).*galleon: 336 oak planks, 72 white wool, 36 string, 12 iron ingots; 5400 ticks
 bot click-label warped quotes
-await 15 \[bot\] dialog: .*Default construction quotes: warped\. Main inventory: 1 planks
+await 15 \[bot\] dialog: .*Construction quotes: warped\. Main inventory: 1 planks
 bot click-label galley water site
-await 15 \[bot\] dialog: .*galley: requires 1 water blocks and 3 air blocks\. Terrain candidate at .*Known vessel overlaps skipped: 0\. Advisory only; occupancy incomplete
+await 15 \[bot\] dialog: .*galley: requires 1 water blocks and 3 air blocks\. Terrain candidate at .*Loaded vessel overlaps skipped: 0\.
 bot click-label Close
 # The one-block pool cannot support a galleon's three-block keel.
 bot use 1024 300 1020
 await 15 \[bot\] dialog: .*Dockyard: no serviceable ship
 bot click-label Construction quotes
-await 15 \[bot\] dialog: .*Default construction quotes
+await 15 \[bot\] dialog: .*Construction quotes:
 bot click-label galleon water site
-await 15 \[bot\] dialog: .*galleon: requires 3 water blocks and 3 air blocks\. No terrain candidate without a known.*occupancy incomplete
+await 15 \[bot\] dialog: .*galleon: requires 3 water blocks and 3 air blocks\. No terrain candidate without a known overlap confirmed
 bot click-label Close
 # Leave the captain's row open, but obstruct the third air block over
 # every other water column. No released hull fits a one-column corridor.
@@ -75,9 +75,9 @@ await 15 Successfully filled 300 block
 bot use 1024 300 1020
 await 15 \[bot\] dialog: .*Dockyard: no serviceable ship
 bot click-label Construction quotes
-await 15 \[bot\] dialog: .*Default construction quotes
+await 15 \[bot\] dialog: .*Construction quotes:
 bot click-label galley water site
-await 15 \[bot\] dialog: .*galley: requires 1 water blocks and 3 air blocks\. No terrain candidate without a known.*occupancy incomplete
+await 15 \[bot\] dialog: .*galley: requires 1 water blocks and 3 air blocks\. No terrain candidate without a known overlap confirmed
 bot click-label Close
 cmd fill 1016 302 1016 1035 302 1019 minecraft:air
 await 15 Successfully filled 80 block
@@ -145,12 +145,14 @@ await 15 \[bot\] chat: .*Ship service started
 await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
 bot use 1024 300 1020
 await 15 \[bot\] chat: .*Ship service: .* ticks remaining
-wait 12
+cmd tick sprint 210t
+await 90 \[bot\].*commands.tick.sprint.report
 bot use 1024 300 1020
 await 15 \[bot\] dialog: .*Dockyard: cog \(1/4 cannons\)
 bot click-label Remove cannon 1
 await 15 \[bot\] chat: .*Ship service started
-wait 12
+cmd tick sprint 210t
+await 90 \[bot\].*commands.tick.sprint.report
 bot use 1024 300 1020
 await 15 \[bot\] dialog: .*Dockyard: cog \(0/4 cannons\)
 bot click-label Close

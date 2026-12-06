@@ -19,6 +19,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.sprite.SpriteId;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -35,13 +36,19 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.golem.IronGolem;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.zombie.ZombieVillager;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerData;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.storage.TagValueInput;
 
@@ -54,7 +61,12 @@ public final class BlockEntityPresentation {
     private static int nextId = -1;
 
     record Resident(Identifier type, Identifier profession, boolean baby, boolean zombified) {}
-    record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge, List<Resident> residents, SignStyle sign) {}
+    record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge,
+                 List<Resident> residents, SignStyle sign, boolean shown, boolean curing, boolean golem) {
+        String station() {
+            return shown && kind.getNamespace().equals("easy_villagers") ? kind.getPath() : "";
+        }
+    }
     private record View(State state, List<Entity> displays) {}
 
     public record SignStyle(Identifier sprite, Identifier editor, float textBrightness) {}
@@ -96,25 +108,40 @@ public final class BlockEntityPresentation {
                 DISPLAYS.remove(pos);
             }
             if (!loaded) return;
-            var visuals = new ArrayList<Entity>(3);
+            var visuals = new ArrayList<Entity>(4);
+            var station = state.station();
             var crop = cropState(state);
             if (crop != null) {
-                var display = new PresentationCrop(level, crop);
-                add(display, pos, 0.5, 1.0, 0.28);
-                visuals.add(display);
+                placeBlock(visuals, state, crop, 0.0, 0.125, 0.45f);
             } else if (state.itemModel() != null) {
-                var display = new PresentationDisplay(level);
+                boolean trader = station.equals("trader") || station.equals("auto_trader");
+                var display = new PresentationDisplay(level, trader ? 0.45f : 1.0f);
                 var stack = new ItemStack(Items.PAPER);
                 stack.set(DataComponents.ITEM_MODEL, state.itemModel());
+                if (trader) {
+                    place(visuals, state, display, new Pose(0, 0.17, 0.125, 0, 0.45f));
+                } else {
+                    add(display, pos, 0.5, 1.25, 0.5);
+                    visuals.add(display);
+                }
                 display.getSlot(0).set(stack);
-                add(display, pos, 0.5, state.residents().isEmpty() ? 1.25 : 1.85, 0.5);
-                visuals.add(display);
             }
             for (int index = 0; index < state.residents().size(); index++) {
-                var visual = renderResident(state.residents().get(index));
-                double x = state.residents().size() == 1 ? 0.5 : 0.28 + index * 0.44;
-                add(visual, pos, crop == null ? x : 0.26, 1.0, 0.5);
-                visuals.add(visual);
+                var resident = renderResident(state.residents().get(index), state.curing());
+                place(visuals, state, resident, residentPose(station, index));
+            }
+            if (station.equals("breeder")) {
+                var bed = Blocks.BED.red().defaultBlockState();
+                placeBlock(visuals, state, bed.setValue(BedBlock.PART, BedPart.FOOT), 0, 0.19, 0.4f);
+                placeBlock(visuals, state, bed.setValue(BedBlock.PART, BedPart.HEAD), 0, -0.21, 0.4f);
+            }
+            if (station.equals("converter") || station.equals("iron_farm")) {
+                boolean iron = station.equals("iron_farm");
+                place(visuals, state, new StationZombie(level),
+                        new Pose(0.3125, 0, iron ? -0.3125 : 0, -90, iron ? 0.3f : 0.4f));
+                if (iron && state.golem()) {
+                    place(visuals, state, new StationGolem(level), new Pose(0, 0, 0.1875, 0, 0.3f));
+                }
             }
             if (!visuals.isEmpty()) DISPLAYS.put(pos, new View(state, visuals));
         });
@@ -156,6 +183,46 @@ public final class BlockEntityPresentation {
         level.addEntity(visual);
     }
 
+    private record Pose(double x, double y, double z, float yaw, float scale) {}
+
+    private static Pose residentPose(String station, int index) {
+        return switch (station) {
+            case "breeder" -> new Pose(index == 0 ? -0.3125 : 0.3125, 0, 0,
+                    index == 0 ? 90 : -90, 0.45f);
+            case "converter" -> new Pose(-0.3125, 0, 0, 90, 0.4f);
+            case "iron_farm" -> new Pose(-0.3125, 0, -0.3125, 90, 0.3f);
+            case "trader", "auto_trader", "farmer" -> new Pose(0, 0, -0.25, 0, 0.45f);
+            default -> new Pose(0, 0, 0, 0, 0.45f);
+        };
+    }
+
+    private static void placeBlock(List<Entity> visuals, State state, BlockState model,
+                                   double x, double z, float scale) {
+        place(visuals, state, new PresentationBlock(level, model, scale), new Pose(x, 0, z, 0, scale));
+    }
+
+    private static void place(List<Entity> visuals, State state, Entity entity, Pose pose) {
+        var carrier = level.getBlockState(state.pos());
+        Direction facing = carrier.hasProperty(BlockStateProperties.FACING)
+                ? carrier.getValue(BlockStateProperties.FACING) : Direction.SOUTH;
+        float baseYaw = facing.getAxis().isHorizontal() ? facing.toYRot() : 0;
+        double angle = Math.toRadians(baseYaw);
+        double x = pose.x() * Math.cos(angle) - pose.z() * Math.sin(angle);
+        double z = pose.x() * Math.sin(angle) + pose.z() * Math.cos(angle);
+        float yaw = baseYaw + pose.yaw();
+        entity.setYRot(yaw);
+        if (entity instanceof LivingEntity living) {
+            var scale = living.getAttribute(Attributes.SCALE);
+            if (scale != null) scale.setBaseValue(pose.scale());
+            living.refreshDimensions();
+            living.setSilent(true);
+            living.setYBodyRot(yaw);
+            living.setYHeadRot(yaw);
+        }
+        add(entity, state.pos(), 0.5 + x, 1.0 + pose.y(), 0.5 + z);
+        visuals.add(entity);
+    }
+
     private static BlockState cropState(State state) {
         if (state.cropAge() == null || state.itemModel() == null
                 || !(BuiltInRegistries.ITEM.getValue(state.itemModel()) instanceof BlockItem seed)) return null;
@@ -167,7 +234,7 @@ public final class BlockEntityPresentation {
         return null;
     }
 
-    private static LivingEntity renderResident(Resident state) {
+    private static LivingEntity renderResident(Resident state, boolean curing) {
         var fallback = Villager.createDefaultVillagerData();
         var registries = level.registryAccess();
         var type = registries.lookupOrThrow(Registries.VILLAGER_TYPE).get(state.type()).orElse(null);
@@ -177,7 +244,7 @@ public final class BlockEntityPresentation {
                 profession == null ? fallback.profession() : profession, 1);
         LivingEntity visual;
         if (state.zombified()) {
-            var zombie = new PresentationZombie(level);
+            var zombie = new PresentationZombie(level, curing);
             zombie.setVillagerData(data);
             zombie.setBaby(state.baby());
             visual = zombie;
@@ -187,10 +254,6 @@ public final class BlockEntityPresentation {
             villager.setBaby(state.baby());
             visual = villager;
         }
-        var scale = visual.getAttribute(Attributes.SCALE);
-        if (scale != null) scale.setBaseValue(0.4);
-        visual.refreshDimensions();
-        visual.setSilent(true);
         return visual;
     }
 
@@ -201,29 +264,66 @@ public final class BlockEntityPresentation {
         @Override public boolean isPushable() { return false; }
         @Override public boolean canCollideWith(Entity entity) { return false; }
         @Override public boolean canBeCollidedWith(Entity entity) { return false; }
-        @Override public void tick() { setYHeadRot((float) Math.sin(tickCount * 0.05) * 20); }
+        @Override public void tick() { setYHeadRot((float) Math.sin(tickCount * 0.05) * 12 + getYRot()); }
     }
 
     private static final class PresentationZombie extends ZombieVillager {
-        PresentationZombie(ClientLevel level) { super(EntityTypes.ZOMBIE_VILLAGER, level); }
+        private final boolean curing;
+
+        PresentationZombie(ClientLevel level, boolean curing) {
+            super(EntityTypes.ZOMBIE_VILLAGER, level);
+            this.curing = curing;
+        }
+
+        @Override public boolean isConverting() { return curing; }
+        @Override public boolean isPickable() { return false; }
+        @Override public boolean isPushable() { return false; }
+        @Override public boolean canCollideWith(Entity entity) { return false; }
+        @Override public boolean canBeCollidedWith(Entity entity) { return false; }
+        @Override public void tick() { setYHeadRot((float) Math.sin(tickCount * 0.05) * 12 + getYRot()); }
+    }
+
+    private static final class StationZombie extends Zombie {
+        StationZombie(ClientLevel level) { super(EntityTypes.ZOMBIE, level); }
 
         @Override public boolean isPickable() { return false; }
         @Override public boolean isPushable() { return false; }
         @Override public boolean canCollideWith(Entity entity) { return false; }
         @Override public boolean canBeCollidedWith(Entity entity) { return false; }
-        @Override public void tick() { setYHeadRot((float) Math.sin(tickCount * 0.05) * 20); }
+        @Override public void tick() { setYHeadRot(getYRot() + (float) Math.sin(tickCount * 0.09) * 10); }
     }
 
-    private static final class PresentationCrop extends BlockDisplay {
-        PresentationCrop(ClientLevel level, BlockState crop) {
+    private static final class StationGolem extends IronGolem {
+        StationGolem(ClientLevel level) { super(EntityTypes.IRON_GOLEM, level); }
+
+        @Override public boolean isPickable() { return false; }
+        @Override public boolean isPushable() { return false; }
+        @Override public boolean canCollideWith(Entity entity) { return false; }
+        @Override public boolean canBeCollidedWith(Entity entity) { return false; }
+        @Override public void tick() { hurtTime = tickCount % 20 < 10 ? 1 : 0; }
+    }
+
+    private static CompoundTag scaled(float scale, boolean centerBlock) {
+        var transform = new CompoundTag();
+        transform.put("scale", vector(scale, scale, scale));
+        if (centerBlock) transform.put("translation", vector(-scale / 2, 0, -scale / 2));
+        return transform;
+    }
+
+    private static net.minecraft.nbt.ListTag vector(float x, float y, float z) {
+        var list = new net.minecraft.nbt.ListTag();
+        list.add(net.minecraft.nbt.FloatTag.valueOf(x));
+        list.add(net.minecraft.nbt.FloatTag.valueOf(y));
+        list.add(net.minecraft.nbt.FloatTag.valueOf(z));
+        return list;
+    }
+
+    private static final class PresentationBlock extends BlockDisplay {
+        PresentationBlock(ClientLevel level, BlockState model, float scale) {
             super(EntityTypes.BLOCK_DISPLAY, level);
             var data = new CompoundTag();
-            data.put("block_state", NbtUtils.writeBlockState(crop));
-            var transform = new CompoundTag();
-            var scale = new net.minecraft.nbt.ListTag();
-            for (int axis = 0; axis < 3; axis++) scale.add(net.minecraft.nbt.FloatTag.valueOf(0.52f));
-            transform.put("scale", scale);
-            data.put("transformation", transform);
+            data.put("block_state", NbtUtils.writeBlockState(model));
+            data.put("transformation", scaled(scale, true));
             readAdditionalSaveData(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), data));
         }
 
@@ -234,8 +334,12 @@ public final class BlockEntityPresentation {
     }
 
     private static final class PresentationDisplay extends ItemDisplay {
-        PresentationDisplay(ClientLevel level) {
+        PresentationDisplay(ClientLevel level, float scale) {
             super(EntityTypes.ITEM_DISPLAY, level);
+            if (scale == 1.0f) return;
+            var data = new CompoundTag();
+            data.put("transformation", scaled(scale, false));
+            readAdditionalSaveData(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), data));
         }
 
         @Override public boolean isPickable() { return false; }
@@ -256,7 +360,7 @@ public final class BlockEntityPresentation {
             var kind = identifier(data.get("kind"));
             if (kind == null) return null;
             var snapshot = data.get("snapshot");
-            if (snapshot.isJsonNull()) return new State(pos, kind, null, null, List.of(), null);
+            if (snapshot.isJsonNull()) return new State(pos, kind, null, null, List.of(), null, false, false, false);
             var fields = snapshot.getAsJsonObject();
             var model = fields.get("item_model");
             var ageField = fields.get("crop_age");
@@ -289,10 +393,15 @@ public final class BlockEntityPresentation {
                 }
             }
             return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model),
-                    age, List.copyOf(residents), sign);
+                    age, List.copyOf(residents), sign, true,
+                    optionalBool(fields.get("curing")), optionalBool(fields.get("golem")));
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    private static boolean optionalBool(JsonElement value) {
+        return value != null && bool(value);
     }
 
     private static boolean bool(JsonElement value) {

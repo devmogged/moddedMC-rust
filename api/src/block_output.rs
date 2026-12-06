@@ -1,12 +1,12 @@
 //! Crash-durable custom cell transitions with a native item output.
 use crate::{
-    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
-    saved_data::Key,
+    InterfacePrefix, InterfaceUnavailable, Player, Pos, RegistrationError, Registry, abi,
+    content::World, saved_data::Key,
 };
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy)]
-pub struct BlockOutputs(InterfacePrefix<abi::BlockOutputV1BreakDrops>);
+pub struct BlockOutputs(InterfacePrefix<abi::BlockOutputV1PlayerBreak>);
 
 #[derive(Clone, Copy)]
 pub struct PositionedBlockOutput(&'static abi::BlockOutputV1ItemAt);
@@ -49,8 +49,14 @@ impl PositionedBlockOutput {
 
 pub fn require() -> Result<BlockOutputs, InterfaceUnavailable> {
     // SAFETY: the whole published v1 table is required.
-    unsafe { InterfacePrefix::require(abi::BLOCK_OUTPUT, 1, size_of::<abi::BlockOutputV1>()) }
-        .map(BlockOutputs)
+    unsafe {
+        InterfacePrefix::require(
+            abi::BLOCK_OUTPUT,
+            1,
+            std::mem::offset_of!(abi::BlockOutputV1, item),
+        )
+    }
+    .map(BlockOutputs)
 }
 
 pub type Break = fn(World<'_>, Pos, u32) -> bool;
@@ -61,6 +67,91 @@ unsafe extern "C" fn protected_break(raw: abi::WorldRef, pos: Pos, state: u32) -
         World::borrowed(raw)
             .zip(BREAK.get())
             .is_some_and(|(world, callback)| callback(world, pos, state))
+    })
+}
+
+pub struct PlayerBreak<'a> {
+    pub world: World<'a>,
+    pub player: crate::entities::Entity<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub allowed: bool,
+    pub drop_block: bool,
+    pub sneaking: bool,
+}
+
+pub enum BreakDecision {
+    Pass,
+    Committed,
+    Denied,
+}
+
+type PlayerBreakCallback = fn(PlayerBreak<'_>) -> BreakDecision;
+static PLAYER_BREAK: OnceLock<PlayerBreakCallback> = OnceLock::new();
+
+unsafe extern "C" fn player_break(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: Pos,
+    state: u32,
+    allowed: bool,
+    drop_block: bool,
+    sneaking: bool,
+) -> i32 {
+    crate::guard("player break output", abi::PLAYER_BREAK_DENIED, || {
+        let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            crate::entities::Entity::borrowed(player),
+            PLAYER_BREAK.get(),
+        ) else {
+            return abi::PLAYER_BREAK_DENIED;
+        };
+        match callback(PlayerBreak {
+            world,
+            player,
+            position,
+            state,
+            allowed,
+            drop_block,
+            sneaking,
+        }) {
+            BreakDecision::Pass => abi::PLAYER_BREAK_PASS,
+            BreakDecision::Committed => abi::PLAYER_BREAK_COMMITTED,
+            BreakDecision::Denied => abi::PLAYER_BREAK_DENIED,
+        }
+    })
+}
+
+pub struct BreakContext<'a> {
+    pub world: World<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub player: Option<Player<'a>>,
+    pub drop_items: bool,
+}
+
+pub type BreakWithContext = fn(BreakContext<'_>) -> bool;
+static BREAK_CONTEXT: OnceLock<BreakWithContext> = OnceLock::new();
+
+unsafe extern "C" fn protected_break_with_context(
+    raw: abi::WorldRef,
+    position: Pos,
+    state: u32,
+    player: abi::PlayerRef,
+    drop_items: bool,
+) -> bool {
+    crate::guard("protected block break", false, || {
+        World::borrowed(raw)
+            .zip(BREAK_CONTEXT.get())
+            .is_some_and(|(world, handler)| {
+                handler(BreakContext {
+                    world,
+                    position,
+                    state,
+                    player: Player::new(player),
+                    drop_items,
+                })
+            })
     })
 }
 
@@ -123,6 +214,82 @@ impl ActorDiscardDrop {
 pub fn require_archive_discard() -> Result<ArchiveDiscard, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:archive_drops v2.
     unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 2) }.map(ArchiveDiscard)
+}
+
+#[derive(Clone, Copy)]
+pub struct HeldArchiveDrops(&'static abi::ArchiveDropsV3);
+
+pub fn require_held_archive_drops() -> Result<HeldArchiveDrops, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:archive_drops v3.
+    unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 3) }.map(HeldArchiveDrops)
+}
+
+pub struct HeldEdit<'a, 'stack> {
+    pub player: crate::entities::Entity<'a>,
+    pub stack: &'a mut crate::interaction::Stack<'stack>,
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+impl HeldArchiveDrops {
+    /// Checkpoint the source and commit the archive, hand and deferred drops together.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        origin: [f64; 3],
+        stacks: &[&[u8]],
+        archive: ArchiveEdit<'_>,
+        source: (Pos, &crate::content::EntitySnapshot),
+        held: HeldEdit<'_, '_>,
+    ) -> bool {
+        if stacks.len() > abi::MAX_BLOCK_BREAK_DROPS {
+            return false;
+        }
+        let stacks = stacks
+            .iter()
+            .map(|bytes| abi::Str::new(bytes))
+            .collect::<Vec<_>>();
+        let archive = raw_archive(archive);
+        let source = raw_source(source);
+        let held = abi::OutputHeldEdit {
+            player: held.player.raw(),
+            stack: held.stack.raw(),
+            expected: abi::Str::new(held.expected),
+            replacement: abi::Str::new(held.replacement),
+        };
+        // SAFETY: the stack, source, hand and archive descriptors live for this call.
+        unsafe {
+            (self.0.spawn_with_held)(
+                world.raw(),
+                abi::Vec3(origin),
+                stacks.as_ptr(),
+                stacks.len(),
+                &raw const archive,
+                &raw const source,
+                &raw const held,
+            )
+        }
+    }
+}
+
+fn raw_archive(archive: ArchiveEdit<'_>) -> abi::OutputArchiveEdit {
+    abi::OutputArchiveEdit {
+        key: archive.key.0,
+        expected_present: archive.expected.is_some(),
+        expected: abi::Str::new(archive.expected.unwrap_or_default()),
+        replacement: abi::Str::new(archive.replacement),
+    }
+}
+
+fn raw_source(
+    (position, snapshot): (Pos, &crate::content::EntitySnapshot),
+) -> abi::OutputCellGuard {
+    abi::OutputCellGuard {
+        position,
+        state: snapshot.state,
+        incarnation: snapshot.incarnation,
+        expected: abi::Str::new(&snapshot.nbt),
+    }
 }
 
 impl ArchiveDiscard {
@@ -206,18 +373,8 @@ impl ArchiveDrops {
             .iter()
             .map(|bytes| abi::Str::new(bytes))
             .collect::<Vec<_>>();
-        let archive = abi::OutputArchiveEdit {
-            key: archive.key.0,
-            expected_present: archive.expected.is_some(),
-            expected: abi::Str::new(archive.expected.unwrap_or_default()),
-            replacement: abi::Str::new(archive.replacement),
-        };
-        let source = source.map(|(position, snapshot)| abi::OutputCellGuard {
-            position,
-            state: snapshot.state,
-            incarnation: snapshot.incarnation,
-            expected: abi::Str::new(&snapshot.nbt),
-        });
+        let archive = raw_archive(archive);
+        let source = source.map(raw_source);
         // SAFETY: world, stack array, archive and the optional guard are borrowed for this call.
         unsafe {
             (self.0.spawn)(
@@ -233,6 +390,76 @@ impl ArchiveDrops {
 }
 
 impl BlockOutputs {
+    pub fn on_player_break(
+        self,
+        reg: &mut Registry<'_>,
+        callback: PlayerBreakCallback,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockOutputV1PlayerBreak,
+                break_drops_archive
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        PLAYER_BREAK
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: checked extension and borrowed registration handle.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_player_break).read())(reg.reg, player_break)
+        })
+    }
+
+    pub fn break_drops_archive(
+        self,
+        world: World<'_>,
+        cell: CellEdit<'_>,
+        stacks: &[&[u8]],
+        archive: ArchiveEdit<'_>,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::BlockOutputV1PlayerBreak,
+            break_drops_archive
+        )) else {
+            return false;
+        };
+        if cell.incarnation == 0
+            || cell.expected.is_none_or(<[u8]>::is_empty)
+            || cell.state == cell.replacement_state
+            || cell.replacement.is_some()
+            || stacks.len() > abi::MAX_BLOCK_BREAK_DROPS
+            || stacks.iter().any(|stack| stack.is_empty())
+        {
+            return false;
+        }
+        let cell = abi::OutputCellEdit {
+            position: cell.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: abi::Str::new(cell.expected.unwrap_or_default()),
+            replacement_state: cell.replacement_state,
+            replacement: abi::Str::EMPTY,
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        let stacks: Vec<_> = stacks.iter().map(|stack| abi::Str::new(stack)).collect();
+        // SAFETY: checked callback and borrowed world, cell, archive and buffers.
+        unsafe {
+            ((&raw const (*api).break_drops_archive).read())(
+                world.raw(),
+                &cell,
+                stacks.as_ptr(),
+                stacks.len(),
+                &archive,
+            )
+        }
+    }
+
     pub fn require_protection(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::BlockOutputV1Protected, protect))
@@ -255,9 +482,28 @@ impl BlockOutputs {
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: the full appended field and registration are valid.
         RegistrationError::from_code(unsafe {
-            ((&raw const (*table).base.protect).read())(reg.reg, protected_break)
+            ((&raw const (*table).base.base.base.protect).read())(reg.reg, protected_break)
         })
     }
+    /// Register journal-only protection with the optional breaker and drop policy.
+    pub fn protect_with_context(
+        self,
+        reg: &mut Registry<'_>,
+        callback: BreakWithContext,
+    ) -> Result<(), RegistrationError> {
+        if self.0.size < size_of::<abi::BlockOutputV1BreakContext>() {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        BREAK_CONTEXT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        let table = self.0.ptr.cast::<abi::BlockOutputV1BreakContext>();
+        // SAFETY: checked table and live registration for this call.
+        RegistrationError::from_code(unsafe {
+            ((*table).protect_with_context)(reg.reg, protected_break_with_context)
+        })
+    }
+
     /// Move ownership to one persistent item entity at the cell. On success,
     /// publication may be deferred until the next tick or server recovery.
     /// Call outside native block mutation locks. The mod owns item accounting.
@@ -291,7 +537,7 @@ impl BlockOutputs {
         });
         // SAFETY: world, descriptors and every borrowed byte live for the call.
         unsafe {
-            ((&raw const (*self.0.ptr).base.base.item).read())(
+            ((&raw const (*self.0.ptr).base.base.base.base.item).read())(
                 world.raw(),
                 &cell,
                 archive
@@ -345,7 +591,7 @@ impl BlockOutputs {
         let stacks: Vec<_> = stacks.iter().map(|stack| abi::Str::new(stack)).collect();
         // SAFETY: the checked callback borrows the world, cell and stack slices.
         unsafe {
-            ((&raw const (*table).break_drops).read())(
+            ((&raw const (*table).base.base.break_drops).read())(
                 world.raw(),
                 &cell,
                 stacks.as_ptr(),

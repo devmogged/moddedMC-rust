@@ -4,6 +4,7 @@ import dev.moddedmc.companion.CameraImpulse;
 import dev.moddedmc.companion.LocalFov;
 import dev.moddedmc.companion.MusketPresentation;
 import dev.moddedmc.companion.ScreenShake;
+import dev.moddedmc.companion.PlayerActions;
 import dev.moddedmc.companion.rig.RiderSeats;
 import dev.moddedmc.companion.rig.DragonCamera;
 import dev.moddedmc.companion.rig.MountedCamera;
@@ -71,6 +72,12 @@ abstract class CameraImpulseMixin {
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void moddedmc$dragonOffsets(float partial, CallbackInfo ci) {
+        var aim = PlayerActions.aimCamera(entity(), partial);
+        if (aim != null) {
+            setPosition(aim.position());
+            setRotation(aim.yaw(), aim.pitch());
+            return;
+        }
         var frame = moddedmc$cameraFrame;
         float recoil = entity() instanceof net.minecraft.world.entity.LivingEntity living
                 ? MusketPresentation.recoil(living, partial) : 0;

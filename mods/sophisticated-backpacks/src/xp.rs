@@ -404,9 +404,6 @@ fn accessible(
     tier: u8,
     placed: Option<&PlacedCarrier>,
 ) -> bool {
-    if store.group_view(id, tier).is_some() {
-        return false;
-    }
     match placed {
         None => store.root_lockout(id, tier).is_none() && has_bag(entity, id, tier),
         Some(placement) => {
@@ -415,7 +412,8 @@ fn accessible(
                 && entity
                     .as_player()
                     .is_some_and(|p| in_range(p.position(), placement.position))
-                && pump::live_placement(world, store, id, placement)
+                && pump::live_endpoint(world, store, id, placement)
+                && no_foreign_carrier(world, None, id)
         }
     }
 }
@@ -430,7 +428,16 @@ pub(super) fn exchange(
     let Some(store) = read(world) else {
         return false;
     };
-    if index(ctx.page) != Some(slot) || !active(ctx) || !store.live_context(world, ctx) {
+    let (Some(host), Some(&kind), Some(player)) = (HOST.get(), KIND.get(), entity.as_player())
+    else {
+        return false;
+    };
+    if index(ctx.page) != Some(slot)
+        || !active(ctx)
+        || !store.live_context(world, ctx)
+        || !authorized_context(world, entity, ctx)
+        || host.cursor.get(&player, kind, ctx.menu).is_none()
+    {
         return false;
     }
     let placement = ctx.placed.and_then(|_| store.placed.get(&ctx.bag));
@@ -458,70 +465,118 @@ fn exchange_at(
     let (id, tier) = carrier;
     let (only, tag) = manual;
     let points_api = interaction::require_player_experience().ok()?;
-    let transaction = interaction::require_player_experience_transaction().ok()?;
+    let transaction = player_transactions::require_archive_level_transfers().ok()?;
     let player = entity.as_player()?;
     let balance = points_api.balance(&player)?;
     let host = HOST.get()?;
     let key = *super::KEY.get()?;
-    let (before, store, delta, next) = (|| {
-        let _lock = STORE_LOCK.lock().ok()?;
-        let before = host.saved.read(&world, key)?;
-        let mut store = Store::decode(&before)?;
-        if !accessible(world, entity, &store, id, tier, placed) {
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let before = host.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    let root = store.canonical(id);
+    if !accessible(world, entity, &store, id, tier, placed) || (tag.is_none() && root != id) {
+        return None;
+    }
+    if tag.is_some() {
+        let ctx = manual_context?;
+        if !active(ctx) || !ctx.owner.matches(entity) || !store.live_context(world, ctx) {
             return None;
         }
-        if tag.is_some() {
-            let ctx = manual_context?;
-            if !active(ctx) || !ctx.owner.matches(entity) || !store.live_context(world, ctx) {
-                return None;
-            }
-            let index = only?;
-            let expected = displayed_child(ctx, 0)?;
-            if !same_stack(store.bags.get(&id)?.upgrades.get(index)?, &expected) {
-                return None;
-            }
-        }
-        if tag.is_none() && ACTIVE.lock().ok()?.contains_key(&id) {
+        let index = only?;
+        let expected = displayed_child(ctx, 0)?;
+        if !same_stack(store.bags.get(&root)?.upgrades.get(index)?, &expected) {
             return None;
         }
-        let members = if placed.is_some() {
-            inception::members(&store, id)
-        } else {
-            let snapshot = host.transfers.snapshot(entity)?;
-            if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
-                || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
-            {
-                return None;
-            }
-            inception::held_members(&store, id, &snapshot)
-        };
-        let (upgrade, slot) = target.map_or((id, only), |(bag, slot)| (bag, Some(slot)));
-        let (delta, next) =
-            match plan_next_exchange(&mut store, &members, upgrade, slot, balance, tag, 0) {
-                Some(plan) => plan,
-                None if target.is_some() => (0, 0),
-                None => return None,
-            };
-        Some((before, store, delta, next))
-    })()?;
+    } else if !store.idle_upgrade_root(root) {
+        return None;
+    }
+
+    let snapshot = host.transfers.snapshot(entity)?;
+    let duplicate = |raw: &[u8]| stack_bag(raw).is_some_and(|(other, _)| other == id);
+    if duplicate(&snapshot.cursor) {
+        return None;
+    }
+    let cell = if let Some(placement) = placed {
+        if snapshot.slots.iter().any(|raw| duplicate(raw)) {
+            return None;
+        }
+        let cell =
+            placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)?;
+        if manual_context
+            .and_then(|ctx| ctx.placed)
+            .is_some_and(|session| {
+                session.state != cell.state || session.incarnation != cell.incarnation
+            })
+        {
+            return None;
+        }
+        let [x, y, z] = placement.position;
+        Some((moddedmc_api::Pos { x, y, z }, cell))
+    } else {
+        if !unique_carrier(snapshot.slots.iter().cloned(), id, tier) {
+            return None;
+        }
+        None
+    };
+    let mut members = if cell.is_some() {
+        inception::members(&store, root)
+    } else {
+        inception::held_members(&store, root, &snapshot)
+    };
+    members.retain(|&member| member == root || no_foreign_carrier(world, None, member));
+    let (upgrade, slot) = target.map_or((root, only), |(bag, slot)| (bag, Some(slot)));
+    let Some((delta, next)) =
+        plan_next_exchange(&mut store, &members, upgrade, slot, balance, tag, 0)
+    else {
+        return target.map(|_| 0);
+    };
     if delta == 0 {
         return Some(next);
     }
-    // The host holds the player's experience mutation lock, validates its
-    // preimage and publishes the points only after this guarded commit.
-    transaction
-        .compare_with(&player, balance, delta, || {
-            let Ok(_lock) = STORE_LOCK.try_lock() else {
-                return false;
-            };
-            if host.saved.read(&world, key).as_deref() != Some(before.as_slice()) {
-                return false;
-            }
-            if manual_context.is_some_and(|ctx| !active(ctx) || !store.live_context(world, ctx)) {
-                return false;
-            }
-            write(world, &store)
+
+    let slots: Vec<_> = snapshot
+        .slots
+        .iter()
+        .enumerate()
+        .map(|(slot, raw)| SlotEdit {
+            slot: slot as u32,
+            expected: raw,
+            replacement: raw,
         })
+        .collect();
+    let bytes = store.encode()?;
+    let edit = player_transactions::ArchiveEdit {
+        key,
+        expected: Some(&before),
+        replacement: &bytes,
+        slots: &slots,
+        selected: Some(snapshot.selected),
+        selected_after: None,
+        cursor: Some(player_transactions::StackEdit {
+            expected: &snapshot.cursor,
+            replacement: &snapshot.cursor,
+        }),
+        item: None,
+    };
+    let cell = cell
+        .as_ref()
+        .map(|(position, cell)| player_transactions::CellEdit {
+            position: *position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: Some(&cell.nbt),
+            replacement_state: cell.state,
+            replacement: Some(&cell.nbt),
+        });
+    transaction
+        .compare_points(
+            world,
+            entity,
+            edit,
+            cell,
+            balance,
+            balance.checked_add(delta)?,
+        )
         .then_some(next)
 }
 
@@ -533,6 +588,9 @@ fn tick_automatic(
     placed: Option<&PlacedCarrier>,
 ) {
     let Some(store) = read(world) else { return };
+    if store.canonical(id) != id {
+        return;
+    }
     let members = if placed.is_some() {
         inception::members(&store, id)
     } else {
@@ -686,21 +744,30 @@ fn mend_at(
         return Some(());
     };
     let _lock = STORE_LOCK.try_lock().ok()?;
-    if ACTIVE.lock().ok()?.contains_key(&id) {
-        return None;
-    }
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
-    if !accessible(world, entity, &store, id, tier, placed) {
+    if !store.idle_upgrade_root(id) || !accessible(world, entity, &store, id, tier, placed) {
         return None;
     }
     let snapshot = host.transfers.snapshot(entity)?;
-    if placed.is_none()
-        && (!unique_carrier(snapshot.slots.iter().cloned(), id, tier)
-            || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id))
-    {
+    let duplicate = |raw: &[u8]| stack_bag(raw).is_some_and(|(other, _)| other == id);
+    if duplicate(&snapshot.cursor) {
         return None;
     }
+    let cell = if let Some(placement) = placed {
+        if snapshot.slots.iter().any(|raw| duplicate(raw)) {
+            return None;
+        }
+        let cell =
+            placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)?;
+        let [x, y, z] = placement.position;
+        Some((moddedmc_api::Pos { x, y, z }, cell))
+    } else {
+        if !unique_carrier(snapshot.slots.iter().cloned(), id, tier) {
+            return None;
+        }
+        None
+    };
     let candidates: Vec<_> = [usize::from(snapshot.selected), 36, 37, 38, 39, 40]
         .into_iter()
         .filter_map(|slot| {
@@ -715,11 +782,12 @@ fn mend_at(
     let index =
         std::collections::hash_map::RandomState::new().hash_one(id) as usize % candidates.len();
     let (slot, damage) = candidates[index];
-    let members = if placed.is_some() {
+    let mut members = if placed.is_some() {
         inception::members(&store, id)
     } else {
         inception::held_members(&store, id, &snapshot)
     };
+    members.retain(|&member| member == id || no_foreign_carrier(world, None, member));
     let Some((repaired, _)) = plan_next_mend(
         &mut store,
         &members,
@@ -739,7 +807,7 @@ fn mend_at(
         return None;
     }
     replacement[slot] = after;
-    transfers::commit(
+    transfers::commit_using(
         world,
         entity,
         host,
@@ -750,6 +818,16 @@ fn mend_at(
         &replacement,
         None,
         None,
+        cell.as_ref().map(|(position, cell)| {
+            transfers::TransferGuard::Placed(player_transactions::CellEdit {
+                position: *position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: Some(&cell.nbt),
+                replacement_state: cell.state,
+                replacement: Some(&cell.nbt),
+            })
+        }),
     )?
     .then_some(())
 }
@@ -770,7 +848,7 @@ pub(super) fn tick_placed(world: World<'_>) {
         .filter_map(|(&id, p)| {
             let (_, tier) = single_bag(&p.stack)?;
             (p.dimension == dimension
-                && store.group_view(id, tier).is_none()
+                && store.canonical(id) == id
                 && inception::upgrade_bags(&inception::members(&store, id)).any(|member| {
                     store.bags.get(&member).is_some_and(|bag| {
                         bag.upgrades
@@ -779,7 +857,7 @@ pub(super) fn tick_placed(world: World<'_>) {
                             .any(|raw| Pump::decode(raw).is_some())
                     })
                 })
-                && pump::live_placement(world, &store, id, p))
+                && pump::live_endpoint(world, &store, id, p))
             .then_some((id, tier, p))
         })
         .collect();

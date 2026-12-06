@@ -151,8 +151,7 @@ pub(super) fn live_placement(
     id: u64,
     placement: &PlacedCarrier,
 ) -> bool {
-    // External automation still needs canonical routing and custody fencing.
-    store.group_view(id, 0).is_none() && live_endpoint(world, store, id, placement)
+    store.canonical(id) == id && live_endpoint(world, store, id, placement)
 }
 
 pub(super) fn live_endpoint(
@@ -166,6 +165,34 @@ pub(super) fn live_endpoint(
     };
     placed_transfer::live_carrier_snapshot(world, store, id, tier, placement.position).is_some()
         && no_foreign_carrier(world, None, id)
+}
+
+fn placed_commit(world: World<'_>, id: u64, store: &Store) -> bool {
+    let commit = || {
+        use moddedmc_api::{Pos, block_output::ArchiveEdit};
+        let host = HOST.get()?;
+        let key = *super::KEY.get()?;
+        let before = host.transfers.read(world, key)??;
+        let placement = store.placed.get(&id)?;
+        let (_, tier) = single_bag(&placement.stack)?;
+        let cell =
+            placed_transfer::live_carrier_snapshot(world, store, id, tier, placement.position)?;
+        let bytes = store.encode()?;
+        let [x, y, z] = placement.position;
+        world
+            .compare_entity_archive(
+                Pos { x, y, z },
+                &cell,
+                &cell.nbt,
+                ArchiveEdit {
+                    key,
+                    expected: Some(&before),
+                    replacement: &bytes,
+                },
+            )
+            .then_some(())
+    };
+    commit().is_some()
 }
 
 fn pumps(bag: &Bag, advanced: bool) -> Vec<(usize, Pump)> {
@@ -211,15 +238,17 @@ fn adjacent_transfer(
         }) else {
             continue;
         };
-        let Some((_, tier)) = single_bag(&placement.stack) else {
-            continue;
-        };
-        if store.group_view(other, tier).is_some() || !eligible(other, placement) {
+        let other_root = store.canonical(other);
+        if other_root == root || !eligible(other, placement) {
             continue;
         }
-        let remote_members = inception::members(store, other);
-        let remote =
-            inception::ordered(store, other, &remote_members, inception::upgrades_enabled());
+        let remote_members = inception::members(store, other_root);
+        let remote = inception::ordered(
+            store,
+            other_root,
+            &remote_members,
+            inception::upgrades_enabled(),
+        );
         let (sources, targets) = if pump.input {
             (&remote, &local)
         } else {
@@ -448,8 +477,8 @@ fn handler_tick(
             pos,
             &pump,
             |other, placement| {
-                ACTIVE.lock().is_ok_and(|views| !views.contains_key(&other))
-                    && loaded_placement(world, placement)
+                store.idle_upgrade_root(store.canonical(other))
+                    && live_endpoint(world, store, other, placement)
             },
         );
         let mut committed = moved && commit(&candidate);
@@ -486,18 +515,31 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         .placed
         .iter()
         .filter_map(|(&id, p)| {
-            let (_, tier) = single_bag(&p.stack)?;
-            (p.dimension == dimension
-                && store.group_view(id, tier).is_none()
-                && loaded_placement(world, p))
-            .then_some((id, p.position))
+            (p.dimension == dimension && store.canonical(id) == id && loaded_placement(world, p))
+                .then_some((id, p.position))
         })
         .collect();
     for (id, pos) in candidates {
-        if ACTIVE.lock().map_or(true, |views| views.contains_key(&id)) {
+        if !store.idle_upgrade_root(id) {
             continue;
         }
         let members = inception::members(&store, id);
+        let eligible = inception::upgrade_bags(&members).any(|member| {
+            store.bags.get(&member).is_some_and(|bag| {
+                bag.upgrades
+                    .iter()
+                    .flatten()
+                    .any(|raw| Pump::decode(raw).is_some())
+            })
+        });
+        if !eligible
+            || !store
+                .placed
+                .get(&id)
+                .is_some_and(|p| live_placement(world, &store, id, p))
+        {
+            continue;
+        }
         for upgrade in inception::upgrade_bags(&members) {
             handler_tick(
                 world,
@@ -506,7 +548,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                 &members,
                 pos,
                 now,
-                |candidate| write(world, candidate),
+                |candidate| placed_commit(world, id, candidate),
             );
             advanced_tick(world, &mut store, (id, upgrade), &members, pos, now, None);
         }
@@ -1201,8 +1243,8 @@ fn advanced_tick(
                         pos,
                         &pump,
                         |other, placement| {
-                            ACTIVE.lock().is_ok_and(|views| !views.contains_key(&other))
-                                && live_placement(world, store, other, placement)
+                            store.idle_upgrade_root(store.canonical(other))
+                                && live_endpoint(world, store, other, placement)
                         },
                     );
                 let mut committed = moved
@@ -1210,7 +1252,7 @@ fn advanced_tick(
                         PlayerPump::new(world, entity, Some((root, tier)))
                             .is_some_and(|p| p.commit(&trial, &p.snapshot.slots))
                     } else {
-                        write(world, &trial)
+                        placed_commit(world, root, &trial)
                     };
                 if committed {
                     *store = trial;
@@ -1221,7 +1263,7 @@ fn advanced_tick(
                                 PlayerPump::new(world, entity, Some((root, tier)))
                                     .is_some_and(|p| p.commit(candidate, &p.snapshot.slots))
                             } else {
-                                write(world, candidate)
+                                placed_commit(world, root, candidate)
                             }
                         });
                 }
@@ -1258,7 +1300,7 @@ pub(super) fn tick(
     }
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
-    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+    if store.root_lockout(id, tier).is_some() || !store.idle_upgrade_root(id) {
         return None;
     }
     let snapshot = host.transfers.snapshot(entity)?;
@@ -1270,7 +1312,8 @@ pub(super) fn tick(
     let p = entity.as_player()?.position();
     let pos = [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32];
     let mut expected = before.clone();
-    let members = inception::held_members(&store, id, &snapshot);
+    let mut members = inception::held_members(&store, id, &snapshot);
+    members.retain(|&member| member == id || no_foreign_carrier(world, None, member));
     let mut moved = false;
     for upgrade in inception::upgrade_bags(&members).filter(|_| entity.may_build()) {
         moved |= handler_tick(

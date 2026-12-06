@@ -1185,6 +1185,39 @@ unsafe extern "C" fn custom_particles(
     true
 }
 
+unsafe extern "C" fn private_custom_particle(
+    raw: abi::EntityRef,
+    particle: Str,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+) -> bool {
+    // SAFETY: the entity and particle ID are borrowed for the call.
+    let (Some(player), name) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { particle.str() },
+    ) else {
+        return false;
+    };
+    let (Some(at), Some(velocity)) = (finite(position), particle_spread(velocity)) else {
+        return false;
+    };
+    if !crate::content_pack::valid_model(name)
+        || !name.contains(':')
+        || name.len() > 256
+        || (player.position() - at).length_squared() > 128. * 128.
+    {
+        return false;
+    }
+    let Ok(bytes) = serde_json::to_vec(&serde_json::json!({
+        "particle": name, "position": position.0,
+        "spread": [velocity.x, velocity.y, velocity.z], "speed": 1.0, "count": 0
+    })) else {
+        return false;
+    };
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:custom_particles", &bytes));
+    true
+}
+
 unsafe extern "C" fn active_effects(raw: abi::EntityRef, out: abi::Sink) -> bool {
     use pumpkin_data::effect::MobEffectCategory;
     // SAFETY: entity and sink are borrowed for this call.
@@ -1358,10 +1391,49 @@ unsafe extern "C" fn mounted_view(
         return false;
     };
     let entity = mount.get_entity();
-    let Some(payload) = mounted_view_payload(entity.entity_id, entity.entity_uuid, action, pose)
+    let Some(mut payload) =
+        mounted_view_payload(entity.entity_id, entity.entity_uuid, action, pose)
     else {
         return false;
     };
+    if crate::player_actions::mounted_pointer_lease(
+        player,
+        entity.entity_id,
+        entity.entity_uuid,
+        action,
+    ) {
+        payload[0] = 2;
+    }
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:mounted_view", &payload));
+    true
+}
+
+unsafe extern "C" fn offer_mounted_use(raw: abi::EntityRef, action: Str) -> bool {
+    // SAFETY: the entity and action ID are borrowed for the call.
+    let (Some(player), action) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { action.str() },
+    ) else {
+        return false;
+    };
+    let Some(mount) = player.get_entity().get_vehicle() else {
+        return false;
+    };
+    let entity = mount.get_entity();
+    let Some(mut payload) = mounted_view_payload(
+        entity.entity_id,
+        entity.entity_uuid,
+        action,
+        abi::MountedView {
+            offset: [0.; 3],
+            yaw: 0.,
+            pitch: 0.,
+            forward: 0.,
+        },
+    ) else {
+        return false;
+    };
+    payload[0] = 3;
     player.try_send_client_packet(&CCustomPayload::new("moddedmc:mounted_view", &payload));
     true
 }
@@ -1835,7 +1907,7 @@ unsafe extern "C" fn mob_explosion(
     source: i32,
 ) -> bool {
     use pumpkin_core::world::explosion::ExplosionInteraction;
-    if power != 0.0 && !valid_explosion_power(power) {
+    if !(0.0..=1453.0).contains(&power) {
         return false;
     }
     // SAFETY: the world is borrowed for this call.
@@ -1856,6 +1928,9 @@ unsafe extern "C" fn mob_explosion(
         };
         Some(entity)
     };
+    if power > 64.0 {
+        return world.queue_mob_explosion(position, power, fire, source.as_ref());
+    }
     let blast = Explosion::new(
         power,
         position,
@@ -1916,6 +1991,19 @@ unsafe extern "C" fn block_explosion(
     .with_damage_type(damage_type);
     world.run_explosion(&blast);
     true
+}
+
+unsafe extern "C" fn teams_allow_collision(entity: abi::EntityRef, target: abi::EntityRef) -> bool {
+    // SAFETY: the two entity handles are borrowed for the call.
+    let (Some(entity), Some(target)) = (unsafe { crate::content::entity(entity) }, unsafe {
+        crate::content::entity(target)
+    }) else {
+        return false;
+    };
+    pumpkin_core::entity::living::is_allowed_by_team_rules(
+        entity.get_team().as_ref(),
+        target.get_team().as_ref(),
+    )
 }
 
 unsafe extern "C" fn teams_allow_damage(raw: WorldRef, owner: i32, target: i32) -> bool {
@@ -2041,6 +2129,30 @@ unsafe extern "C" fn spawn_visual_lightning(raw: WorldRef, position: abi::Vec3) 
     world.spawn_entity(lightning)
 }
 
+unsafe extern "C" fn status_effect_in_tag(raw: abi::EntityRef, effect: Str, tag: Str) -> bool {
+    // SAFETY: the host borrows the entity and the two identifiers synchronously.
+    let (Some(entity), Some(effect), tag) = (unsafe {
+        (
+            crate::content::entity(raw),
+            pumpkin_core::entity::effect::resolve_status_effect(effect.str()),
+            tag.str(),
+        )
+    }) else {
+        return false;
+    };
+    entity
+        .get_entity()
+        .world
+        .load()
+        .server
+        .upgrade()
+        .is_some_and(|server| {
+            server
+                .datapack_manager
+                .status_effect_tag_contains(tag, effect)
+        })
+}
+
 pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     size: size_of::<abi::EffectsV1>(),
     play_sound,
@@ -2098,6 +2210,10 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     boat_acceleration,
     mounted_view,
     play_block_break_sound,
+    status_effect_in_tag,
+    private_custom_particle,
+    offer_mounted_use,
+    teams_allow_collision,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

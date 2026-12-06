@@ -8,6 +8,9 @@ description = "Independent native port of Easy Villagers 1.1.49+26.3 (NeoForge, 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+original-screen-art = []
+
 [dependencies]
 moddedmc-api.workspace = true
 fastnbt = "2.6.3"

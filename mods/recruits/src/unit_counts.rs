@@ -44,13 +44,24 @@ struct Ledger {
     faction_adjustments: BTreeMap<String, i64>,
 }
 
-fn id(uuid: Uuid) -> String {
+pub(crate) fn id(uuid: Uuid) -> String {
     use std::fmt::Write;
     let mut result = String::with_capacity(32);
     for byte in uuid {
         let _ = write!(result, "{byte:02x}");
     }
     result
+}
+
+pub(crate) fn parse_id(text: &str) -> Option<Uuid> {
+    if text.len() != 32 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut uuid = [0; 16];
+    for (i, byte) in uuid.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(uuid)
 }
 
 fn adjusted(raw: u32, correction: i64) -> u32 {

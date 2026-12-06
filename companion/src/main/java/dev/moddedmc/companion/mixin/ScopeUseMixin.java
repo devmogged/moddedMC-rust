@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class ScopeUseMixin {
     @Inject(method = "useItem", at = @At("HEAD"), cancellable = true)
     private void moddedmc$scopeUse(Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
-        if (player instanceof LocalPlayer local && MusketPresentation.aimOnUse(local, hand))
+        if (player instanceof LocalPlayer local && MusketPresentation.suppressUse(local, hand))
             cir.setReturnValue(InteractionResult.FAIL);
     }
 }

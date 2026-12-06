@@ -1508,6 +1508,10 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## Lootr 1.25.42.124 (#36; pending graphical client)
 
+- **[review]** Generate a new End ship with the default configuration, then generate another with `convert_elytras_to_item_frames=false` and `convert_elytras_to_chests=true`. Have two players loot the same frame or chest. Both should receive an Elytra and only the player who claimed the frame should see its item disappear. Repeat with `item_frames_self_support` on and off after removing the backing block.
+- **[review]** Open a moving chest cart with a tick-managed refresh or decay. Verify the expired screen closes, then confirm refresh restores loot on reopen and replacement decay leaves an empty vanilla cart. With private break drops enabled, confirm a protected hit drops only the attacker's private inventory once and a permitted hit settles the cart.
+- **[review]** Complete the hundredth claim with an empty inventory slot and again on a fixture with a full inventory. Confirm the release advancement appears and one trophy is delivered to the available slot or dropped as overflow. After a restart, the completion and trophy receipt should still be recorded.
+
 - **[review]** With the conversion-provider-disabled fixture installed, assign loot to a vanilla chest and confirm it retains its vanilla appearance and seed after restart. With the conversion-provider-priority fixture, the same chest should convert to the Lootr trapped variant, preserve facing, and retain each player's private claim after restart. Compare block and menu appearance with the release. Both overrides and the default provider pass protocol scenarios.
 
 - **[review]** In each `break_mode` (`default`, `always`, `never`), try ordinary and sneaking destruction of a loot-table chest and reference barrel in survival and creative; check that denied attempts preserve the block and private inventories, that the client corrects its block state, and that the warnings appear. Unconfigured containers should remain breakable. Compare mining animation, message style and localization with the release; break-to-drop-loot remains open.

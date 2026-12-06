@@ -18,11 +18,11 @@ cmd forceload add 1024 1008
 await 15 Marked chunk \[64, 63\]
 cmd forceload add 1024 1024
 await 15 Marked chunk \[64, 64\]
-await-cmd 30 ^Test passed$ && execute if block 1016 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
-cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
-await 30 Successfully filled 400 block
-cmd fill 1016 299 1016 1035 299 1035 minecraft:water
-await 30 Successfully filled 400 block
+await-cmd 30 ^Test passed$ && execute if loaded 1016 297 1016 if loaded 1035 297 1016 if loaded 1016 297 1035 if loaded 1035 297 1035 if block 1016 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+cmd fill 1016 297 1016 1035 297 1035 minecraft:stone
+await 30 Successfully filled [0-9]+ block|No blocks were filled
+cmd fill 1016 298 1016 1035 299 1035 minecraft:water
+await 30 Successfully filled 800 block
 cmd setblock 1025 300 1020 minecraft:stone
 await 15 Changed the block at 1025, 300, 1020
 cmd setblock 1032 300 1020 minecraft:stone
@@ -39,6 +39,13 @@ bot use 1024 300 1020
 await 15 \[bot\] dialog: .*Dockyard: no serviceable ship
 bot click-label Construction quotes
 await 15 \[bot\] dialog: .*ship_fixture:longship: 2 smallships:fine_grain_powder; 400 ticks \(materials available\)
+bot click-label ship_fixture:longship water site
+await 15 \[bot\] dialog: .*ship_fixture:longship: requires 2 water blocks
+bot click-label Close
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: no serviceable ship
+bot click-label Construction quotes
+await 15 \[bot\] dialog: .*ship_fixture:longship: 2 smallships:fine_grain_powder; 400 ticks \(materials available\)
 bot click-label Build ship_fixture:longship
 await 15 \[bot\] chat: .*Construction started\.
 await-cmd 15 No items were found on player captain && clear captain smallships:fine_grain_powder 0
@@ -47,7 +54,7 @@ stop
 start
 botstart captain
 await 15 \[bot\] joined as captain
-await-cmd 45 ^Test passed$ && execute positioned 1024 300 1020 if entity @e[type=minecraft:interaction,name=Longship,distance=..24,limit=1]
+await-cmd 90 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:interaction,name=Longship,x=1024.5,y=300,z=1020.5,distance=..24,limit=1]
 await-cmd 15 No items were found on player captain && clear captain smallships:fine_grain_powder 0
 bot quit
 stop

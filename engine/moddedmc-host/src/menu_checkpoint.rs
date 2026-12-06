@@ -491,6 +491,11 @@ impl DropPlan {
                     });
         }
         if self.record.get_string("id") == Some("minecraft:interaction") {
+            if pumpkin_core::entity::interaction::InteractionEntity::is_queued_consumption_record(
+                &self.record,
+            ) {
+                return expected.is_none();
+            }
             let Some(actor) = self
                 .record
                 .get_compound("data")
@@ -515,6 +520,12 @@ impl DropPlan {
         }
         if pumpkin_core::world::is_durable_controlled_projectile(&self.record) {
             return expected.is_none();
+        }
+        if self.record.get_string("id") == Some("minecraft:splash_potion") {
+            return expected.is_none()
+                && pumpkin_core::entity::projectile::splash_potion::SplashPotionEntity::is_fixed_impact_record(
+                    &self.record,
+                );
         }
         if self.record.get_string("id") != Some("minecraft:item") {
             return expected.is_none() && self.living_record();

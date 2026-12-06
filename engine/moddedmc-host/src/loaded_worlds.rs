@@ -150,12 +150,12 @@ mod tests {
             name: "test:scoped_cell".into(),
             display_name: "Scoped cell".into(),
             entity: Some("test:scoped_cell".into()),
+            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
-            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::new(),
                 physical: Block::STONE.default_state,

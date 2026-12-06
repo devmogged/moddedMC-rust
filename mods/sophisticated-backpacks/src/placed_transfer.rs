@@ -153,8 +153,9 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let content = content::require().map_err(invalid)?;
     moddedmc_api::block_output::require()
         .map_err(invalid)?
-        .protect(reg, protected_break)?;
+        .protect_with_context(reg, protected_break)?;
     for (name, display, _, _) in TIERS {
+        let id = format!("{NS}{name}_block");
         let properties: Vec<_> = ["north", "east", "south", "west"]
             .into_iter()
             .flat_map(|f| [false, true].map(move |w| format!("facing={f},waterlogged={w}")))
@@ -179,7 +180,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         content.add_block(
             reg,
             &content::Block {
-                id: &format!("{NS}{name}_block"),
+                id: &id,
                 display_name: display,
                 entity: ENTITY_ID,
                 item_model: "minecraft:item/bundle",
@@ -187,6 +188,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             },
             None,
         )?;
+        content.allow_sneak_use(reg, &id)?;
     }
     let interaction = interaction::require().map_err(invalid)?;
     interaction.on_use_block(reg, block_click)
@@ -346,6 +348,9 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
     else {
         return BlockUseResult::Fail;
     };
+    if event.sneaking && (!event.main_hand || event.with_item && event.stack.count() != 0) {
+        return BlockUseResult::Pass;
+    }
     if !event.main_hand || !within_reach(player, event.position) {
         return BlockUseResult::Fail;
     }
@@ -353,9 +358,6 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
         return BlockUseResult::Fail;
     };
     if event.sneaking {
-        if event.with_item && event.stack.count() != 0 {
-            return BlockUseResult::Pass;
-        }
         if !player.may_build() {
             return BlockUseResult::Fail;
         }
@@ -440,6 +442,12 @@ struct BreakPlan {
     stack: Vec<u8>,
 }
 
+#[derive(Clone, Copy, Default)]
+struct BreakPolicy {
+    natural: bool,
+    admin: bool,
+}
+
 /// Prepare both postimages from the same exact cell and archive preimages.
 /// Nothing is published until the host commits the cell, archive and output.
 fn plan_protected_break(
@@ -448,6 +456,7 @@ fn plan_protected_break(
     pos: Pos,
     state: u32,
     observed: &EntitySnapshot,
+    policy: BreakPolicy,
     resolve: impl Fn(&str) -> Option<u32>,
 ) -> Option<BreakPlan> {
     let (&id, placed) = store
@@ -463,9 +472,9 @@ fn plan_protected_break(
     {
         return None;
     }
-    // shortcut: the protected break callback has no actor or drop policy.
-    // Deny admin-infinity destruction until the host supplies the breaker.
-    if store.bags.get(&store.canonical(id))?.infinity() == 2 {
+    if (store.bags.get(&store.canonical(id))?.infinity() == 2 && !policy.admin)
+        || (policy.natural && everlasting_upgrade(&store, id))
+    {
         return None;
     }
     let replacement_state = resolve(if placed.waterlogged {
@@ -482,7 +491,9 @@ fn plan_protected_break(
     })
 }
 
-fn protected_break(world: World<'_>, pos: Pos, state: u32) -> bool {
+fn protected_break(event: moddedmc_api::block_output::BreakContext<'_>) -> bool {
+    use moddedmc_api::block_output::{self, ArchiveEdit, CellEdit};
+    let (world, pos, state) = (event.world, event.position, event.state);
     (|| {
         let _lock = STORE_LOCK.try_lock().ok()?;
         let mut views = ACTIVE.try_lock().ok()?;
@@ -491,34 +502,68 @@ fn protected_break(world: World<'_>, pos: Pos, state: u32) -> bool {
         let before = host.transfers.read(world, key)??;
         let observed = world.entity_snapshot(pos)?;
         let content = content::require().ok()?;
+        let store = Store::decode(&before)?;
+        let policy = BreakPolicy {
+            natural: event.player.is_none(),
+            admin: event
+                .player
+                .as_ref()
+                .is_some_and(|player| host.menus.gamemaster(player)),
+        };
+        if let Some(player) = &event.player
+            && !policy.admin
+            && store.placed.iter().any(|(&id, placement)| {
+                placement.position == [pos.x, pos.y, pos.z]
+                    && world.dimension_id() == Some(placement.dimension.as_str())
+                    && store
+                        .bags
+                        .get(&store.canonical(id))
+                        .is_some_and(|bag| bag.infinity() == 2)
+            })
+        {
+            player.action_bar(
+                "Only administrators can break backpacks with an admin infinity upgrade.",
+            );
+            return Some(false);
+        }
         let plan = plan_protected_break(
-            Store::decode(&before)?,
+            store,
             world.dimension_id()?,
             pos,
             state,
             &observed,
+            policy,
             |selector| content.state(selector),
         )?;
-        let output = moddedmc_api::block_output::require().ok()?;
-        let committed = output.item(
-            world,
-            moddedmc_api::block_output::CellEdit {
-                position: pos,
-                state,
-                incarnation: observed.incarnation,
-                expected: Some(&observed.nbt),
-                replacement_state: plan.replacement_state,
-                replacement: None,
-            },
-            Some(moddedmc_api::block_output::ArchiveEdit {
-                key,
-                expected: Some(&before),
-                replacement: &plan.archive,
-            }),
-            &plan.stack,
-        );
-        // A rejected journal attempt leaves the cell and its menu intact.
-        // STORE_LOCK excludes managed commits until successful retirement.
+        let archive = ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &plan.archive,
+        };
+        let committed = if event.drop_items {
+            block_output::require().ok()?.item(
+                world,
+                CellEdit {
+                    position: pos,
+                    state,
+                    incarnation: observed.incarnation,
+                    expected: Some(&observed.nbt),
+                    replacement_state: plan.replacement_state,
+                    replacement: None,
+                },
+                Some(archive),
+                &plan.stack,
+            )
+        } else {
+            world.compare_replace_entity_archive(
+                pos,
+                &observed,
+                plan.replacement_state,
+                None,
+                archive,
+            )
+        };
+        // Retire the menu only after the archive and cell have settled.
         if committed {
             views.retain(|_, view| {
                 view.context.root().0 != plan.id || view.context.placed.is_none()
@@ -795,7 +840,9 @@ pub(super) fn take(
         if let Ok(mut views) = ACTIVE.try_lock() {
             views.retain(|_, view| view.context.root().0 != id || view.context.placed.is_none());
         }
-        player.player_item_ready(&item, PICKUP_COOLDOWN);
+        if let Ok(interaction) = interaction::require() {
+            interaction.refresh_cooldown(player, &item, PICKUP_COOLDOWN);
+        }
         host.effects.play_sound(
             world,
             [
@@ -873,6 +920,7 @@ mod tests {
                         pos,
                         state,
                         observed,
+                        BreakPolicy::default(),
                         resolve,
                     )
                 };
@@ -909,7 +957,7 @@ mod tests {
     }
 
     #[test]
-    fn protected_break_denies_admin_infinity_without_an_actor() {
+    fn protected_break_respects_admin_permission_and_natural_immunity() {
         let placed = PlacedCarrier {
             dimension: "minecraft:overworld".into(),
             position: [1, 64, -1],
@@ -923,9 +971,12 @@ mod tests {
             incarnation: 42,
             nbt: fastnbt::to_bytes(&entity_fields(&placed)).unwrap(),
         };
-        for (upgrade, allowed) in [
-            ("survival_infinity_upgrade", true),
-            ("infinity_upgrade", false),
+        for (upgrade, natural, admin, allowed) in [
+            ("survival_infinity_upgrade", false, false, true),
+            ("infinity_upgrade", false, false, false),
+            ("infinity_upgrade", false, true, true),
+            ("everlasting_upgrade", true, false, false),
+            ("everlasting_upgrade", false, false, true),
         ] {
             let mut store = Store::default();
             let mut bag = Bag::new(0);
@@ -939,6 +990,7 @@ mod tests {
                     Pos { x: 1, y: 64, z: -1 },
                     123,
                     &observed,
+                    BreakPolicy { natural, admin },
                     |s| (s == "minecraft:air").then_some(0).or(Some(123)),
                 )
                 .is_some(),

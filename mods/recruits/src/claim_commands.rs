@@ -579,17 +579,6 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
     if cfg.enabled {
         let detection = time.is_multiple_of(300);
         let now = factions::now_seconds();
-        let mut online = BTreeSet::new();
-        if cfg.siege_owner_online {
-            for id in entities.players(world) {
-                if let Some(uuid) = entities
-                    .with_entity(world, id, |player| mobs.uuid(player))
-                    .flatten()
-                {
-                    online.insert(uuid);
-                }
-            }
-        }
         for claim in &mut claims.territories {
             if claim.admin || (!detection && !claim.under_siege()) {
                 continue;
@@ -599,6 +588,8 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
             };
             let mut visited = BTreeSet::new();
             let mut counts = BTreeMap::<String, u32>::new();
+            let mut defenders = 0u32;
+            let mut audience = Vec::new();
             let mut loaded = false;
             for chunk in &claim.chunks {
                 let (Some(x), Some(z)) = (chunk.0.checked_mul(16), chunk.1.checked_mul(16)) else {
@@ -618,10 +609,10 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
                     -1,
                     0,
                 ) {
-                    if !visited.insert(id) {
+                    if visited.contains(&id) {
                         continue;
                     }
-                    let team = entities
+                    let side = entities
                         .with_entity(world, id, |entity| {
                             if entity.flags() & ENTITY_ALIVE == 0 {
                                 return None;
@@ -630,38 +621,103 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
                             if view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0 {
                                 return None;
                             }
-                            if view.kind & ENTITY_PLAYER != 0 {
-                                return factions.team_of(mobs.uuid(entity)?).map(str::to_owned);
+                            if Chunk::from_block(
+                                view.position[0].floor() as i32,
+                                view.position[2].floor() as i32,
+                            ) != *chunk
+                            {
+                                return None;
                             }
-                            if let Some(recruit) = ai::state(entity) {
-                                return factions.recruit_team(&recruit).map(str::to_owned);
+                            visited.insert(id);
+                            let player = view.kind & ENTITY_PLAYER != 0;
+                            let recruit = ai::state(entity);
+                            let civilian = crate::units::is_villager_type(entity.type_id())
+                                && recruit.as_ref().is_none_or(|state| {
+                                    state.class == crate::model::Class::Noble
+                                        && state.owner.is_none()
+                                });
+                            if civilian && detection && !claim.under_siege() {
+                                factions::claim_villager(entity, defender);
                             }
-                            mobs.team(entity)
-                                .filter(|id| factions.teams.contains_key(id))
+                            let team = if player {
+                                factions.team_of(mobs.uuid(entity)?).map(str::to_owned)
+                            } else {
+                                recruit
+                                    .as_ref()
+                                    .and_then(|state| factions.recruit_team(state))
+                                    .map(str::to_owned)
+                                    .or_else(|| {
+                                        mobs.team(entity)
+                                            .filter(|id| factions.teams.contains_key(id))
+                                    })
+                            }?;
+                            Some((team, player))
                         })
                         .flatten();
-                    if let Some(team) = team
-                        && factions.relation(&team, defender) == Relation::Enemy
-                        && !factions.treaty_active(&team, defender, now)
-                    {
-                        let count = counts.entry(team).or_default();
-                        *count = count.saturating_add(1);
+                    if let Some((team, player)) = side {
+                        let relation = factions.relation(&team, defender);
+                        let defending = team == defender || relation == Relation::Ally;
+                        let attacking = relation == Relation::Enemy
+                            && !factions.treaty_active(&team, defender, now);
+                        if defending {
+                            defenders = defenders.saturating_add(1);
+                        } else if attacking {
+                            let count = counts.entry(team).or_default();
+                            *count = count.saturating_add(1);
+                        }
+                        if player && (defending || attacking) {
+                            audience.push((id, attacking));
+                        }
                     }
                 }
             }
             if loaded {
-                changed |= claim.siege_step(
-                    cfg,
-                    &factions,
-                    &counts,
-                    online.contains(&claim.owner),
-                    detection,
-                );
+                let active = claim.under_siege();
+                let previous_owner = claim.owner;
+                let attackers = counts.values().copied().fold(0u32, u32::saturating_add);
+                let owner_online = !cfg.siege_owner_online
+                    || active
+                    || attackers < cfg.siege_threshold.max(1)
+                    || entities.with_entity_uuid(world, claim.owner, |_, entity| {
+                        entity.as_player().is_some()
+                    }) == Some(true);
+                changed |= claim.siege_step(cfg, &factions, &counts, owner_online, detection);
+                let result = if claim.under_siege() {
+                    let ratio = siege_ratio(attackers, defenders);
+                    Some(format!(
+                        "{} siege ? {} health, {attackers} attackers, {defenders} defenders ({ratio:.2}?)",
+                        claim.name, claim.health
+                    ))
+                } else if previous_owner != claim.owner {
+                    Some(format!("{} was conquered", claim.name))
+                } else if active {
+                    Some(format!("Siege ended at {}", claim.name))
+                } else {
+                    None
+                };
+                for (id, attacking) in audience {
+                    let notice = result.as_deref().or_else(|| {
+                        (attacking && !owner_online)
+                            .then_some("Siege paused because the claim owner is offline")
+                    });
+                    if let Some(notice) = notice {
+                        let _ = entities
+                            .with_entity(world, id, |player| mobs.message(player, notice, true));
+                    }
+                }
             }
         }
     }
     if changed && let Ok(bytes) = serde_json::to_vec(&claims) {
         let _ = saved.write(&world, *key, &bytes);
+    }
+}
+
+fn siege_ratio(attackers: u32, defenders: u32) -> f64 {
+    match (attackers, defenders) {
+        (0, _) => 0.,
+        (_, 0) => 2.,
+        _ => f64::from(attackers) / f64::from(defenders),
     }
 }
 
@@ -673,6 +729,13 @@ pub(crate) fn load_claims(world: moddedmc_api::content::World<'_>) -> Option<Cla
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn siege_display_ratio_counts_all_defenders() {
+        assert_eq!(siege_ratio(0, 0), 0.);
+        assert_eq!(siege_ratio(3, 0), 2.);
+        assert_eq!(siege_ratio(3, 6), 0.5);
+    }
 
     #[test]
     fn saved_claim_round_trip_and_corruption() {

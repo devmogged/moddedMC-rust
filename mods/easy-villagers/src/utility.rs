@@ -260,14 +260,25 @@ pub(crate) fn presentation(state: u32, saved: &[u8]) -> Option<String> {
         Kind::Farmer => machine.seed.as_deref(),
         _ => None,
     };
-    let zombified = kind == Kind::Converter
-        && (60..120 + crate::config::get().converting_time).contains(&machine.progress);
-    Some(crate::presentation_json(
+    let settings = crate::config::get();
+    let zombified =
+        kind == Kind::Converter && (60..120 + settings.converting_time).contains(&machine.progress);
+    let mut visual = crate::presentation_json(
         model,
         machine.villagers.iter().flatten().map(Vec::as_slice),
         (kind == Kind::Farmer).then_some(machine.crop_age),
         zombified,
-    ))
+    );
+    if zombified && machine.progress >= 120 {
+        visual["curing"] = true.into();
+    }
+    if kind == Kind::IronFarm
+        && (settings.iron_farm_spawn_time - 200..settings.iron_farm_spawn_time)
+            .contains(&machine.progress)
+    {
+        visual["golem"] = true.into();
+    }
+    Some(visual.to_string())
 }
 
 fn from_state(state: u32) -> Option<Kind> {
@@ -2756,8 +2767,12 @@ pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapsh
         if occupied != machine.villagers.iter().any(Option::is_some)
             || breeding_boundary(now, INTERVAL as i64)
             || (kind == Kind::Converter
-                && crate::sound::converter_phase(previous_progress, settings.converting_time)
-                    != crate::sound::converter_phase(machine.progress, settings.converting_time))
+                && ((previous_progress < 120 && machine.progress >= 120)
+                    || crate::sound::converter_phase(previous_progress, settings.converting_time)
+                        != crate::sound::converter_phase(
+                            machine.progress,
+                            settings.converting_time,
+                        )))
         {
             crate::publish_station(world, pos, snapshot.state);
         } else {
@@ -3186,7 +3201,11 @@ fn open_viewer(
         &player,
         menu_kind,
         view,
-        "Villager Inventory",
+        if cfg!(feature = "original-screen-art") {
+            "moddedmc:screen/easy_villagers:inventory_viewer"
+        } else {
+            "Villager Inventory"
+        },
         ManagedSlots {
             world: ctx.world,
             access: &access,

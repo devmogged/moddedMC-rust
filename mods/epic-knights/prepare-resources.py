@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 
+from prepare_layers import export_layers, layered_assets, minecraft_home
 from prepare_presentation import equipment_assets, item_assets, status_and_banner_assets
 
 ROOT = Path(__file__).resolve().parent
@@ -330,16 +331,18 @@ def pavise_assets(archive, output):
     write(root / "moddedmc/display_parts.json", parts)
 
 
-def main(jar, profiles=None):
+def main(jar, profiles=None, game=None):
     if hashlib.sha1(jar.read_bytes()).hexdigest() != SHA1:
         raise SystemExit("Expected the exact NeoForge 26.3 Epic Knights 10.18 jar")
+    layers = export_layers(jar, game) if game is not None else None
     known = registered_ids(profiles)
     output = ROOT / "resources"
     resources = {}
     with ZipFile(jar) as archive:
         pavise_assets(archive, output)
         item_assets(archive, output, known)
-        status_and_banner_assets(archive, output)
+        textures = layered_assets(archive, output, known, layers) if layers is not None else set()
+        status_and_banner_assets(archive, output, textures, layers is not None)
         equipment_assets(archive, output)
         for entry in archive.namelist():
             if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item|banner_pattern|tags/banner_pattern|damage_type|tags/damage_type)/[a-z0-9_/]+\.json", entry):
@@ -423,5 +426,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
     parser.add_argument("--profiles", type=Path, help="The server's Epic Knights profiles.txt")
+    parser.add_argument("--minecraft-home", type=Path, default=minecraft_home(),
+                        help="Minecraft home with the installed 26.3 client and libraries")
     args = parser.parse_args()
-    main(args.jar, args.profiles)
+    main(args.jar, args.profiles, args.minecraft_home)

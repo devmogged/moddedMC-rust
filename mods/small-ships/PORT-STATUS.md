@@ -27,8 +27,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   and vessel-to-vessel ramming, NPC steering inputs, fence mooring and
   leash recovery.
   Kit placement now clips the five-block eye ray against actual loaded
-  fluid shapes and solid colliders, including dry sites, and rejects
-  overlapping native entity bodies. The eye-ray veto now follows the
+  fluid shapes and solid colliders, including dry sites. Placement tests the
+  released carrier against terrain and overlapping native bodies. The hull
+  and mast parts apply once the ship spawns. The eye-ray veto follows the
   upstream eye-containment test using native pickable, non-spectator entities,
   including nonliving entities. Placement inflates pickable projectile
   bodies by one block, using the merged redirectable projectile tag and
@@ -41,29 +42,47 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   and mast parts, with separate axes for quay sliding. Foreign hulls and
   vanilla boats block translation and rotation. Ship-to-ship rams use
   projected part contact, closing speed, hull mass, the galley bow factors,
-  crew damage, decaying shove and the shared rearm distance. The two ship
-  records are written independently and this path needs runtime verification.
+  crew damage, decaying shove and the shared rearm distance. The live bow
+  collision shoved and damaged a stationary cog while leaving the attacking
+  galley at full health. The two ship records are written independently.
   The released 1.25-block-tall carrier supplies body immersion and the
   inherited boat's top and bottom fluid probes. Motion uses separate source,
   flowing water, surface, dry and ground regimes. On land, the engine block
   friction is averaged across colliders touching the carrier's base, excluding
-  lily pads. The multipart sweep clips vertical inertia. Vanilla fluid-current
-  pushes and full native entity collision context still need host support.
+  lily pads. Vertical movement clips against the carrier as in the release.
+  The carrier now
+  accumulates native water-flow vectors over its contracted box before applying
+  boat drag. The same scan accumulates lava separately and applies the
+  release's hot-dimension and ordinary lava speeds without enabling sailing
+  or buoyancy in lava. Unlocked propulsion owns horizontal movement while
+  underway; currents still act vertically and on drifting locked or towed
+  hulls. The live scenario verifies the unlocked drive cancels horizontal
+  water drift and lava moves the unoccupied galley without lifting it.
+  Multipart sweeps now clamp to native movement shape faces using the carrier's
+  collision context. Translation slides along the larger axis first, and a
+  hull already embedded in an obstacle can turn and move out. Turn and drive
+  reuse the same terrain query. The separate native carrier box then resolves
+  vertical movement before horizontal movement, as in the inherited boat. Lava contact uses the carrier's fluid scan, hurts the hull
+  once per tick through normal damage and leaves a saved 15-second fire timer.
+  Rain exposure at the carrier clears the remaining fire timer through the
+  native biome and shelter checks. Locked or towed water drift remains open.
   Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
   Ship leads use named NBT compounds and store fence coordinates. The vanilla
   lead item hook can transfer ships to native fence knots or cast them off
   after the ten-tick delay. Fence moorings survive unloaded posts and restore
-  when loaded; a missing post drops its saved lead. Empty-hand fence clicks
-  and atomic shared mob/ship knot interactions require a pre-block-use hook.
+  when loaded; a missing post drops its saved lead. The merged pre-use hook
+  handles empty main-hand and lead clicks. Native leads retain priority,
+  and shearing handles ships and native entities on the same knot.
   Native stable seat policies search for a solid floor at each station,
   check rider clearance, and retain the configured fallback. Helm and NPC
   riders receive the ship's yaw delta; native yaw clamping applies.
   The helm lookup reads the native occupant of seat zero and checks the
   saved captain and driver policy. Other riders cannot take control when
-  their passenger list order changes. Alternate dismount poses and runtime
-  verification remain outstanding.
+  their passenger list order changes. The live seat scenario verified this
+  after the captain dismounted. The native floor policy checks alternate
+  rider poses, which still need a dedicated live check.
 - [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
   components, live stale-page rejection, cargo fill and drop handling are
   present. Construction/repair/upgrade quotes are advisory.
@@ -73,7 +92,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Construction now debits all required physical player slots together with
   a saved block job, runs a loaded-tick timer, revalidates the water site, and
   publishes the finished actor through the host's journaled block-to-actor
-  spawn. The host's bounded vessel query still cannot certify all occupancy.
+  spawn. The water-site search and yard discovery now page through all
+  loaded vessel candidates and compare their current hull geometry.
   Runtime and forced-crash scenarios for this path remain unverified.
   Construction and service jobs persist elapsed work ticks and emit the
   released 30-tick wood sounds and 10-tick crit particles at the yard.
@@ -90,15 +110,23 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Payment, reservation and actor completion use the existing v2
   actor/player/block transaction, whose host implementation checkpoints the
   participants and commits one durable decision before live publication.
-  Exact dockyard crash/restart testing remains pending.
+  The cannon-install crash fixture covers the pre-decision, committed
+  replay and retirement boundaries, and checks that the final yard shows
+  one fitted cannon with exactly one input spent. The fixture passed all
+  three crash boundaries on the integrated server.
   Cargo requires the durable managed-menu checkpoint. The exact page image,
   player inventory and cursor are settled by the host's actor transfer
-  journal. The host rejects actors with serialized passengers. The cargo
-  crash fixture covers rollback before the decision and idempotent replay
-  after it, using an exact component-bearing stack. Runtime evidence is pending.
+  journal. An unchanged passenger tree is now preserved during both live apply
+  and recovery. The crash fixture checks that a saved pig stays aboard across
+  rollback and replay, and that the component-bearing stack is conserved.
+  The forced-crash scenario passed with the pig mounted and all seven
+  component-bearing diamonds conserved through rollback, replay, retirement
+  and collection back into the player's inventory.
   Individual cannon slots now support paid installation and timed removal,
-  returning one cannon at the yard. The dockyard supports a free rename
-  from the held name tag and reset to the hull name. The companion's existing
+  returning one cannon at the yard. The server scenario verified payment,
+  the timed reservation and completion of installation and removal. The
+  dockyard supports a free rename from the held name tag and reset to the hull
+  name. The companion's existing
   token-validated text editor supports free names up to 21 UTF-16 units;
   renaming is also allowed during the selected ship's own yard service.
   Cannon installation is exclusive to
@@ -113,12 +141,13 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   main-inventory slot independently, including different component-bearing
   stacks, and aggregates repeated uses of the same slot into one exact debit.
   An expired service lease remains reserved while its yard is unloaded or
-  still holds the matching unfinished job. Sail banner rendering remains
-  unavailable. Shield fitting now uses the reloadable item tag
+  still holds the matching unfinished job. Shield fitting uses the reloadable item tag
   `smallships:mountable_shields`, which includes the released Epic Knights
   shield IDs as optional entries; addons can extend the tag. Both field and
   dockyard installation use it. A previously fitted shield remains removable
-  if its tag membership changes. Shield rendering remains outstanding.
+  if its tag membership changes. Stock item displays attach the exact saved
+  shields to their Drakkar anchors and the saved sail banner to deployed canvas.
+  Optional rig-specific layers, cloth animation and real-client checks remain.
   Field fitting also permits unlocked wrecks as in Ship.java:1225-1238.
   The next actor tick compares the saved shield record and physical hand
   slot together through the actor transaction, rejecting a changed slot,
@@ -131,7 +160,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   The hold also offers a take-only fittings page for an installed sail banner.
   At sea, the exact saved banner moves to the player's cursor or inventory
   in the same durable decision that clears the sail slot. The staff slot is
-  independent; installation still requires dockyard work.
+  independent; installation still requires dockyard work. The restart fixture
+  verified that a paid fitting returned with its custom data intact.
   A loaded ship that becomes sunken during paid service can finish its
   existing job without becoming afloat; new service still excludes wrecks.
   This follows DockyardBlockEntity.java:215-221,570-574,743-756.
@@ -141,9 +171,36 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 - [x] Wire companion Space firing to live hold-then-shooter ammunition and powder
   debit. Persist port/starboard and per-mount aim, with an independent gunner
   shot and occupied-mount exclusion for the helm.
-- [ ] Add the upstream mouse-delta aim and scroll packets, fixed camera and
-  trajectory preview. Ground cannons, complete impact callbacks and the NPC
-  cannon bridge remain.
+- [ ] Finish cannon controls, ground-cannon movement and native impacts.
+  The mounted aim lease captures mouse deltas and wheel direction from
+  the current advertised binding. Ship gunners keep their selected side
+  and traverse, ground gunners use damped aim, and the wheel cycles through
+  available ammunition. Aim shows the fixed camera and viewer-only arcs
+  using selected ammunition, powder and muzzle geometry. The nearby preview
+  uses the release's dry flight path. Ground cannons support solid blocks
+  and rail, mounted driving and aiming, a one-slot durable inventory,
+  preference-aware ignition and the shared shell impacts. A second rider can
+  board the barrel, and nearby eligible mobs load there automatically. Barrel
+  riders launch from the muzzle without spending a ball, at three times the
+  normal shot speed. Players use the native 40-tick spin pose. Configured NPC
+  helmsmen can aim with their look and fire via a submitted jump bit, paying
+  from the hold.
+  Shells dispatch native block impacts and projectile-land game events. The
+  Ground cannon operators can take the empty barrel seat with the released F
+  action, and a double aim press starts the 6-degree-per-tick return toward
+  carriage heading. The companion reads the current Use and Jump bindings
+  for aiming and firing, so vanilla rebindings apply. Held items with a use
+  animation get priority. The server offers Use capture to the authorized
+  helm, gunner or cannon driver before the aim press. The offer expires and
+  is tied to the mounted entity ID and UUID.
+  The Recruits captain branch uses the shared ship operator service for helm
+  identification and controller-authorized sail changes, with native actor
+  input frames for the rudder. Its broadside service ignites from the
+  captain's requested aim, escrows round and powder from the hold, and keeps
+  the NPC owner and aim through the fuse. Cross-mod runtime is pending.
+  The server ground-cannon fixture checks a target's native pulse with a copper
+  bulb as a latch. The Java fixture verifies the aim mesh lifecycle and Space
+  firing with a durable ammo debit.
 - [x] Audit `Ship`, `SailDamage` and `Shieldable`. Hull/sail damage, shield
   mitigation, wreck state, sinking lifetime and drops are implemented.
 - [x] Port hand hull repair (iron nugget and planks) and sail patching (string and
@@ -157,7 +214,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 - [x] Audit `ShipItems`, Fabric item registration and release recipe data.
   All 77 ship kits, eight materials/weapons/ammo items, dockyard and nine
   crafting recipes are registered. Seven ship construction recipes are quoted.
-- [ ] Finish paid recipe execution, recipe reload, loot and cross-mod items.
+- [x] Implement paid recipe execution, recipe reload, loot and cross-mod ingredients.
   Construction reads the active merged datapack's dockyard recipes, caches
   them by resource generation, and falls back per hull to release costs if
   the file is missing or invalid. Item and tag ingredients are resolved
@@ -171,9 +228,19 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   A datapack can override the recipe at data/<namespace>/dockyard_recipes/<path>.json.
   The yard sorts all hulls by price and checks each full ID against its
   whitelist. The paid job and finished actor retain the full add-on ID
-  across reloads. Add-ons use the selected base hull's geometry and mechanics.
-  Independent geometry and factory callbacks remain outstanding.
-  Dockyard block loot is already registered.
+  across reloads. Add-ons may supply independent hull and mast geometry and a
+  carrier width. A native add-on factory can supply the same geometry for a
+  selected wood. The yard previews and revalidates that footprint and saves
+  the validated geometry before charging materials. The add-on site check
+  uses the full hull and mast volume for terrain clearance. Collision, boarding,
+  ram mass, mast damage and dockyard reach use the saved geometry. The
+  chosen base hull still supplies movement, cargo, seats and gun mounts.
+  The datapack and native factory both passed paid construction and restart
+  checks with independent geometry.
+  The dockyard has its block loot. The 26.3 datapack includes the four released
+  kit family tags, the aggregate ship tag, and the gunpowder and iron-ingot
+  recipe unlocks. Membership follows the release's nine overworld woods per
+  tagged family. Recipe book and tag visibility still need a live check.
 - [x] Audit `SmallShipsConfig` and client state. Core sailing, wind, damage and
   dockyard quote settings are present. Stock displays and optional licensed
   local rigs carry hull/sail appearances, with stock audio/particle fallbacks.
@@ -206,15 +273,165 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   configured NPC drivers may take the helm. New automatic and explicit
   boarding compare rider width with the released carrier width (1 or 3.5
   blocks), not the multipart hull width, as required by Ship.java:713.
-  Native pre-mount policy, exact
-  pushability and modded aquatic classification remain incomplete.
+  Automatic boarding filters the host's push-ignored entities. Add-ons can
+  opt their aquatic mobs into the native water-animal exclusion and flee
+  behavior through the reloadable `smallships:water_animals` entity type tag.
+  Native pre-mount admission checks the carrier width, mount blacklist,
+  water-animal tag, dockyard lock, helm eligibility and reserved gun seats.
+  Boarding and cruising collisions honor the native scoreboard push rules.
   The host sends the configured vanilla boat factor to the controlling
   companion, which scales the native oar acceleration. The short boat-identity
   lease expires after dismount or disabling slowdown. Real-client speed
-  measurements remain pending.
+  measurements remain pending. The helm's action bar shows wind strength,
+  its compass source and its relation to the bow. Cannon aim takes priority.
+  Onboard companion clients receive directional wind streaks at the released
+  strength-dependent rate, speed, and spawn radius. Staff banner displays turn
+  with world wind. The pack uses an independently made streak sprite. Exact
+  segmented cloth motion and licensed hull and sail visuals still need checks.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.
+
+## Follow-up acceptance
+
+1. Verify contextual terrain collision on slabs and in an existing overlap.
+   Verify alternate dismount poses and locked or towed water drift.
+2. Exercise construction and multi-step fitting refunds across restart.
+   A crash between native hull
+   destruction and its durable yard marker still needs an atomic removal seam.
+3. Exercise Recruits captain route orders and broadside fire with both mods.
+   Recruits needs its pending native mob transaction and replacement support
+   before this runs on the same server.
+   Verify the hold debit, fuse owner and aim, gunner priority, barrel entry,
+   and the ground carriage's return to neutral. Test wheel selection and
+   Use and Jump rebindings in the companion.
+4. Verify native mast and hull hit routing, wreck discard and shield return
+   in a live world.
+5. Verify recipe unlocks and the published item and entity tags in the merged
+   datapack. Paid add-on hull construction has the earlier evidence below.
+6. Verify cabin and canvas presentation, stock boat slowdown, private wind
+   particles and fitting anchors. Exact release meshes and textures require
+   licensed assets. Segmented cloth remains open. The stock pack now sends the
+   same ship camera profile as the optional release rig, including the 5–20
+   zoom range and helm-only perspective change. This needs a live client check.
+7. Rebuild the integrated pack, record artifact hashes, and run the relevant
+   bot and Java scenarios against that pack. Earlier results below belong to
+   their recorded artifacts.
+
+## Follow-up build verification
+
+- Merge `9af86f68f` preserves the effects ABI offsets from main `6e7a2f02c`
+  and appends the Small Ships fields after them. Strict SDK and Small Ships
+  Clippy, 346 Rust unit tests, the SDK compile-fail doctest, and companion
+  tests passed. The rebuilt package is 825,011 bytes. SHA-256
+  `CE81213A89923A4202A0C61E9E94FC10CAD659048618D8FA65C37CC8C31F32EB`.
+- Engine `265dd797a` built the integrated development pack. The server
+  SHA-256 is
+  `83A43047FCD9198EC7B42B88F9AB8DB954A5934759E31C93AC58D022B5C4EC72`.
+  The ram and ground cannon scenarios both passed on this pair of artifacts.
+  See `run/m-ships-2-ram-abi/scenario.log` and
+  `run/m-ships-2-cannon-abi/scenario.log`.
+- The Java wind fixture passed all 19 steps on the same final package and
+  server. A mounted companion client received and instantiated the
+  `smallships:wind_line` particle from the accepted resource pack. See
+  `target/client-runs/small-ships-wind-abi.json`.
+- Integrated tree `f6704b160` passed strict Clippy
+  with all SDK and Small Ships targets and features, 159 SDK tests, 187
+  Small Ships tests, the SDK compile-fail doctest, and 119 companion
+  tests. The ABI index is current.
+- Small Ships `1fd2ea132` passed strict Clippy and all 187 unit tests again
+  after the shared actor admission fix for ground cannons. Its package
+  `target/mods/small-ships.mmc` is 825,008 bytes. SHA-256
+  `22D4F9D07F326C76776BB39B02588D94DA99C08503010C5E7E2DB1BB1DEF8713`.
+  ZIP integrity, wind and camera assets, and the embedded DLL's match to
+  the Cargo output were checked.
+- Engine `c389221da` built the integrated development pack. The server
+  SHA-256 is
+  `D93BFE34D626C6A5DD3CDAF548AE7A033C259E344C5EDAA83249F29941DE03EC`.
+- The final pack rejected a forced cod mount while entity ticks were frozen,
+  accepted the player's helm mount, clipped the galley at `z = 1033.4`, and
+  let it reverse. The ground cannon retained its inventory across restart,
+  let the bot board and consumed one shot that lit the target's copper bulb.
+  See `run/m-ships-2-terrain-final/scenario.log` and
+  `run/m-ships-2-ground-cannon-final/scenario.log`.
+- The exposed rain probe let flowing lava damage the galley and set it
+  adrift, then drained the lava and switched on rain. The saved actor had
+  59 HP and no residual fire timer after the check. A second run under a
+  solid roof retained 277 fire ticks. See `run/m-ships-2-rain-probe/scenario.log`,
+  `run/m-ships-2-rain-cover-probe/scenario.log` and their saved entity regions.
+- On the pre-merge pack, the ram scenario moved the unoccupied cog from
+  `z = 1044.2576` to `z = 1044.9734` on the first reported shove. Its saved
+  hull damage was 41.8204, while the galley saved with zero hull damage.
+  See `run/m-ships-2-ram-probe/scenario.log` and its saved entity region.
+- Engine `2ab4ab2f4` and Small Ships package
+  `1FE8C7B9C0712261EF6DDF77576E95B0C37B78229200E1AFA5A018159C24F76C`
+  passed the fence and reverse scenario at `run/m-ships-2-terrain-r4/scenario.log`,
+  the water, lava drift and sinking scenario at `run/m-ships-2-immersion-r3/scenario.log`,
+  and the paid cannon crash and recovery scenario at
+  `run/m-ships-2-dockyard-crash-r2/scenario.log`.
+- Recruits `fa638e256` built with its branch's SDK and the same owner-scoped
+  Small Ships service names. Both captain steering and broadside-selection
+  tests passed. The two-mod boot probe loaded Small Ships. Recruits refused
+  startup on the Small Ships host because
+  `moddedmc:mob_hand_transaction` v1 is missing.
+- The Java cannon fixture passed all 28 steps on Small Ships `1fd2ea132`
+  and engine `c389221da`. Use admitted the private trajectory mesh and
+  releasing Use removed it. Jump spent exactly one round. The framebuffer
+  capture showed the stock cannon barrel and center crosshair. See
+  `target/small-ships-client-baseline/report.json`.
+- Implementation `6daefbc5c` and engine `2ab4ab2f4` passed the offline
+  host check. Strict Clippy passed for the SDK and Small Ships, with 159 SDK
+  and 187 Small Ships unit tests passing. Companion Gradle tests passed,
+  including the mounted-use offer decoder.
+- Package `target/mods/small-ships.mmc`, 812,204 bytes, SHA-256
+  `DDFC73A52E2AF0F774664B0CECF04F4057ED6E2EB512664CECC59A0F6AD4CBAB`.
+  ZIP integrity, the wind sprite and definitions, and the release tags and
+  recipe metadata were checked. This is build evidence.
+
+## December 6 verification
+
+- Small Ships implementation `b856eb0dd` passed strict Clippy and 184 unit
+  tests using the cached dependencies. The SDK passed strict Clippy and 158
+  unit tests. The host suite passed 304 tests with 19 ignored, including the
+  actor record check with a preserved pig passenger and the native vehicle
+  launch check. Pumpkin is pinned at `b03dd02ad`.
+- The companion compiled and `MountedViewTest` passed. The Java 26.3 fixture
+  passed with player saving enabled. It confirmed the trajectory mesh while
+  aiming, its removal on release, and exactly one round consumed by the
+  default Space binding. The capture showed the stock barrel and crosshair.
+  Report under `target/client-runs/416b248c07dfbb64017dbb52652f92e0/run-000001a24c44f0d1-de64f960ff5d4f1f841a8c36418d1254`.
+- The live datapack hull, native factory, ground cannon and cargo crash runs
+  passed with Small Ships `35e615a58`, package SHA-256
+  `B006470C0EB5B385A02E85F92E227E9060927C905174AF629886D71987E27F0E`.
+  The native factory fixture uses a separate locally built add-on DLL.
+  Logs are in `run/m-ships-addon-03`, `run/m-ships-factory-04`,
+  `run/m-ships-ground-cannon-04` and `run/m-ships-cargo-crash-05`.
+  The integrated server binary SHA-256 is
+  `1753783482BC0B9E63E4BADA051E13328F3E0E2A4D940704190DD95D4D82F851`.
+- The immersion and current scenario passed with `b856eb0dd`. The galley
+  settled below the still-water surface, reached the dry floor after draining,
+  held position in flowing water, and moved east in flowing lava while staying
+  on the floor. Log `run/m-ships-current-04/scenario.log`, package SHA-256
+  `6D9E1D0AED811AE03B504F5FE72405CE959644C5B1307B8431A1AA8004E9ED5C`.
+- The field-repair scenario passed on the same artifact. A player with only
+  iron nuggets spent nothing. With both materials, patching a damaged galley
+  consumed exactly one nugget and one oak plank. Log
+  `run/m-ships-hand-repair-02/scenario.log`.
+- The dockyard scenario passed on the same artifact. Quotes counted the
+  selected wood in main inventory, site previews rejected obstructed water,
+  replacing the yard invalidated old actions, and paid cannon installation
+  and removal completed after the timed work. Log
+  `run/m-ships-dockyard-02/scenario.log`.
+- The sail-banner scenario passed on the same artifact. After paid fitting
+  and restart, the ship returned exactly one banner with its custom data,
+  leaving the fittings slot empty. Log `run/m-ships-sail-banner-01/scenario.log`.
+- The two-player seat scenario passed on the same artifact. The passenger
+  could not fire before or after the captain dismounted. Explicit reboarding
+  assigned the vacant helm and one shot consumed exactly one round. Log
+  `run/m-ships-seats-02/scenario.log`.
+  With the same package, `run/m-ships-cargo-crash-07/scenario.log` passed all
+  three crash boundaries, mount and conservation assertions. Its initial
+  bot hotbar stand-in observation raced the inventory packet.
 
 Hand repairs follow `Ship.java:1263-1335` and `SailDamage.java:143-183`.
 Hull repair stops at 66% health and sail patching stops at 33% canvas.
@@ -236,7 +453,7 @@ captured mouse motion and scroll selection. Discharge uses the latest saved
 mount or broadside aim. The prior held-item firing path remains available to
 stock clients. Strict Clippy and all 120 unit tests passed.
 
-## Initial vertical slice
+## Initial vertical slice (historical)
 
 The hold menu requires the actor transaction interface and the managed-menu
 preimage extension. Every write now compares the menu's original slots to
@@ -284,7 +501,7 @@ player inventory and cursor checkpoint into the same actor transfer decision.
   reduces speed by up to 10%, with the released dhow exemption.
 * Four stock block displays reconstruct the hull after load.
 
-## Remaining parity
+## Gaps at the initial vertical slice (historical)
 
 This is a starter slice, not a full port. Live scenarios must be run by the
 coordinator. Stable actor seats enforce living rider admission, carry the helmsman and mobs with the hull, clamp rider yaw, and look for a floor under each station before using its configured fallback. Nearby eligible mobs use hull-contact boarding; mount blacklist and driver-entity settings are configurable. NPC steering input, alternate dismount poses and live parity verification remain pending.

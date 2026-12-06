@@ -1,0 +1,59 @@
+# Requires the optional pack built by scripts/pack-easy-villagers.ps1 with the 1.1.49+26.3 release.
+seed 195
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd setblock 0 150 0 easy_villagers:auto_trader
+cmd setblock 2 150 0 easy_villagers:inventory_viewer
+client join
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":13}
+client wait_chunks
+cmd summon minecraft:villager 1.5 150 1.5 {UUID:[I;195,2,1,1],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:1},Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:2},sell:{id:"minecraft:bread",count:3},uses:0,maxUses:12},{buy:{id:"minecraft:emerald",count:4},sell:{id:"minecraft:book",count:1},uses:12,maxUses:12}]}}
+client wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,151.3,1.5]}
+client key_press {"mapping":"key.easy_villagers.pick_up","ticks":1}
+client wait_ticks {"ticks":10}
+cmd clear TestClient easy_villagers:villager 0
+expect Found 1 matching item
+client look_at {"pos":[0.5,150.5,0.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.0 with minecraft:book
+client use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bread"}
+client screen_click {"dx":72,"dy":-72}
+client wait_ticks {"ticks":5}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:book"}
+client screenshot {"name":"auto-trader-exhausted"}
+client screen_click {"dx":-72,"dy":-72}
+client wait_ticks {"ticks":5}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bread"}
+client close_screen
+
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd summon minecraft:villager 1.5 150 1.5 {UUID:[I;195,2,1,2],NoAI:1b,equipment:{head:{id:"minecraft:iron_helmet",count:1}},Inventory:[{id:"minecraft:bread",count:3}]}
+client wait_ticks {"ticks":10}
+client look_at {"pos":[1.5,151.3,1.5]}
+client key_press {"mapping":"key.easy_villagers.pick_up","ticks":1}
+client wait_ticks {"ticks":10}
+cmd clear TestClient easy_villagers:villager 0
+expect Found 1 matching item
+client look_at {"pos":[2.5,150.5,0.5]}
+client use {"ticks":1}
+client wait_ticks {"ticks":5}
+client use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:iron_helmet"}
+client screenshot {"name":"villager-inventory"}
+client close_screen
+client assert_no_render_errors
+stop
