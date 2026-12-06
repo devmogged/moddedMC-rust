@@ -1,0 +1,28 @@
+# Ink affects living eyes beneath the surface, including after the fluid is reloaded.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 20 Test passed && execute if loaded 3 150 4
+cmd fill 2 149 3 4 153 5 minecraft:stone
+cmd fill 3 150 4 3 153 4 minecraft:air
+cmd setblock 5 149 4 minecraft:stone
+cmd setblock 3 150 4 create_enchantment_industry:ink[level=0]
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 3.5 150 4.5
+wait 2
+await-cmd 5 Test passed && execute as tester unless entity @s[nbt={active_effects:[{id:"minecraft:blindness"}]}]
+cmd setblock 3 151 4 create_enchantment_industry:ink[level=0]
+await-cmd 6 Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:blindness",ambient:1b,show_particles:0b,show_icon:0b}]}]
+cmd tp tester 5.5 150 4.5
+await-cmd 8 Test passed && execute as tester unless entity @s[nbt={active_effects:[{id:"minecraft:blindness"}]}]
+cmd save-all flush
+bot quit
+stop
+start
+await-cmd 20 Test passed && execute if block 3 151 4 create_enchantment_industry:ink[level=0]
+cmd summon minecraft:villager 3.5 150 4.5 {Tags:["cei_ink"],NoAI:1b}
+await-cmd 6 Test passed && execute if entity @e[type=minecraft:villager,tag=cei_ink,nbt={active_effects:[{id:"minecraft:blindness",ambient:1b,show_particles:0b,show_icon:0b}]}]
+stop
