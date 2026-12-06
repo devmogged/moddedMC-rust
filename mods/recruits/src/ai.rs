@@ -44,7 +44,8 @@ const FOLLOW_STOP_SQUARED: f64 = 7.0;
 // RecruitHoldPosGoal.java:38–46 compares squared distance to 0.3.
 const HOLD_DISTANCE_SQUARED: f64 = 0.3;
 const RETURN_DISTANCE: f64 = 1.5;
-const TARGET_RANGE: f64 = 18.0;
+const TARGET_SCAN_INFLATION: f64 = 40.0;
+const MELEE_TARGET_RETENTION: f64 = 36.0;
 
 static NEXT_ATTACK: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static MELEE_PATHING: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
@@ -849,19 +850,18 @@ pub(crate) fn apply_morale_effects(mob: Entity<'_>, state: &Recruit) {
     }
 }
 
-fn target_range(state: &Recruit) -> f64 {
-    if state.is_ranged_weapon() {
-        state.class.profile().follow_range
-    } else {
-        TARGET_RANGE
-    }
+fn target_search_bounds(min: [f64; 3], max: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    (
+        min.map(|coordinate| coordinate - TARGET_SCAN_INFLATION),
+        max.map(|coordinate| coordinate + TARGET_SCAN_INFLATION),
+    )
 }
 
 fn target_retention(state: &Recruit) -> f64 {
     if state.is_ranged_weapon() {
         crate::ranged::ABANDON_SQUARED.sqrt()
     } else {
-        TARGET_RANGE * 2.
+        MELEE_TARGET_RETENTION
     }
 }
 
@@ -926,34 +926,25 @@ fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Optio
     {
         return Some(player);
     }
-    // Source AbstractRecruitEntity.shouldAttackOnNeutral includes monsters;
-    // neutral is not passive, even outside the Protect order.
-    let search_center = if state.order == Order::Protect {
-        protected
-            .and_then(|owner| owner_position(world, owner))
-            .unwrap_or(center)
-    } else {
-        center
-    };
-    let radius = if state.order == Order::Protect {
-        12.
-    } else {
-        target_range(state)
-    };
-    let min = search_center.map(|pos| pos - radius);
-    let max = search_center.map(|pos| pos + radius);
+    // AbstractRecruitEntity.searchForTargetsSync inflates the recruit's
+    // bounding box, including when protecting another entity.
+    let (body_min, body_max) = mob
+        .body()
+        .map_or((center, center), |body| (body.min, body.max));
+    let (min, max) = target_search_bounds(body_min, body_max);
     let candidates = entities
         .entities_in(world, min, max, mob.id())
         .into_iter()
         .filter(|id| target_allowed(state, world, mob, *id, false, &factions))
         .filter_map(|id| {
             entities
-                .with_entity(world, id, |e| e.view().map(|v| (id, v.position)))
+                .with_entity(world, id, |enemy| {
+                    let position = enemy.view()?.position;
+                    (within_melee_post(state, position) && ai.can_see(mob, enemy))
+                        .then_some((id, distance_squared(center, position)))
+                })
                 .flatten()
-        })
-        .filter(|(_, pos)| near(search_center, *pos, radius))
-        .filter(|(id, _)| visible_target(world, mob, state, *id))
-        .map(|(id, pos)| (id, distance_squared(center, pos)));
+        });
     choose_nearby_target(candidates, |bound| world.random_int(bound).unwrap_or(0))
 }
 
@@ -1150,7 +1141,7 @@ fn guard(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     return false;
                 }
             }
-            // Mob goal selector already ticks each frame: avoid a 36^3 entity
+            // Mob goal selector already ticks each frame: avoid an area
             // scan every tick across large armies; fast retaliation handled above.
             if idle_target_scan_due(tick_count(), mob.id()) {
                 let next = target_candidate(world, mob, state);
@@ -2827,6 +2818,13 @@ mod tests {
                 Some(index + 1)
             );
         }
+    }
+
+    #[test]
+    fn area_target_scan_inflates_the_entire_body_by_forty_blocks() {
+        let (min, max) = target_search_bounds([9.5, 64., -5.5], [10.5, 66., -4.5]);
+        assert_eq!(min, [-30.5, 24., -45.5]);
+        assert_eq!(max, [50.5, 106., 35.5]);
     }
 
     #[test]

@@ -555,8 +555,7 @@ Do not report any tests run until their actual output is inspected.
   when no attack goal is active (`AbstractRecruitEntity.java:136–142,248–258`).
   The schedule uses server ticks instead of entity age. Combat and scout
   reports use native per-tick sensing and trace actual block shapes between
-  entity eye positions. Targeting range and search geometry still differ
-  from the source's area scan.
+  entity eye positions.
   Idle target searches run every 20 server ticks, staggered by entity ID
   (AbstractRecruitEntity.java:134–139,234–235,267–273). Recruits with a
   retained valid target rescan every 60 ticks, staggered by entity ID,
@@ -564,9 +563,10 @@ Do not report any tests run until their actual output is inspected.
   (upstream d9df864d, AbstractRecruitEntity.java:234–235,267–295).
   After retaliation and village defense checks, area scans pick randomly
   among the ten closest eligible enemies using the host's gameplay RNG
-  (`AbstractRecruitEntity.searchForTargetsSync`). Older hosts without that
-  stream pick the closest enemy. The port still uses its existing range
-  and visibility filters.
+  (`AbstractRecruitEntity.searchForTargetsSync`). The scan inflates the
+  recruit's bounding box by 40 blocks on each axis, including during Protect.
+  Older hosts without the RNG stream pick the closest enemy. Visibility and
+  the hold-post leash still filter candidates before the draw.
   Dead, removed or otherwise ineligible retained targets are cleared every
   guard tick independently of the area scan schedule
   (AbstractRecruitEntity.java:238-239, upstream d9df864d). Target acquisition
