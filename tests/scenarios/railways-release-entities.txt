@@ -1,0 +1,45 @@
+# Place both native minecarts and build a Conductor from a cap and casing.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered native minecart railways:benchcart && registered native minecart railways:jukeboxcart && registered mob railways:conductor
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd setblock 2308 100 2317 minecraft:rail[shape=north_south]
+cmd setblock 2310 100 2317 minecraft:rail[shape=north_south]
+cmd setblock 2309 100 2316 create:andesite_casing
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:benchcart
+await 8 Replaced a slot on tester
+bot use 2308 100 2317 up
+await-cmd 8 entity data: "minecraft:crafting_table"$ && data get entity @e[type=minecraft:minecart,x=2308,y=100,z=2317,distance=..1,limit=1] DisplayState.Name
+cmd item replace entity tester weapon.mainhand with railways:jukeboxcart
+await 8 Replaced a slot on tester
+bot use 2310 100 2317 up
+await-cmd 8 entity data: "minecraft:jukebox"$ && data get entity @e[type=minecraft:minecart,x=2310,y=100,z=2317,distance=..1,limit=1] DisplayState.Name
+cmd item replace entity tester weapon.mainhand with railways:blue_conductor_cap
+await 8 Replaced a slot on tester
+bot use 2309 100 2316 up
+await-cmd 8 ^Test passed && execute if block 2309 100 2316 minecraft:air
+await-cmd 8 entity data: "railways:blue_conductor_cap"$ && data get entity @e[type=minecraft:iron_golem,x=2309,y=100,z=2316,distance=..2,limit=1] equipment.head.id
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 12 entity data: "railways:benchcart"$ && data get entity @e[type=minecraft:minecart,x=2308,y=100,z=2317,distance=..1,limit=1] data.moddedmc.minecart_variant
+await-cmd 12 entity data: "railways:jukeboxcart"$ && data get entity @e[type=minecraft:minecart,x=2310,y=100,z=2317,distance=..1,limit=1] data.moddedmc.minecart_variant
+await-cmd 12 entity data: "railways:blue_conductor_cap"$ && data get entity @e[type=minecraft:iron_golem,x=2309,y=100,z=2316,distance=..2,limit=1] equipment.head.id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

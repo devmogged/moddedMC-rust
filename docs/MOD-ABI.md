@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-114 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+115 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -199,6 +199,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1 | `withdraw` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
@@ -2283,6 +2284,15 @@ The SDK requires the appended field with `require_protection`.
 two viewers, rejected changes, and equipment restoration with overflow.
 `tests/scenarios/abi-inventory-actions.txt` exercises matching-slot restoration
 and opening another view from controls using vanilla menu packets.
+
+## Native minecart variants (`moddedmc:native_minecarts` v1)
+
+Register a namespaced variant with a vanilla display block through
+`native_minecarts::require()` and `Minecarts::register`. Place it on a loaded rail
+with `Minecarts::place`, passing the saved item stack whose ID matches the variant.
+The native cart handles rail motion, displays the registered block and saves both
+the display and logical variant across restarts. Debit a placing item after the
+host returns success.
 
 ## Persistent nonliving actors (`moddedmc:native_entities` v1)
 

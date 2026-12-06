@@ -1,0 +1,138 @@
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Mutex},
+};
+
+use moddedmc_api::abi::{self, Pos, Reg, Str, WorldRef, code};
+use pumpkin_core::{
+    block::blocks::redstone::rails::rails_tag_shape,
+    entity::{
+        EntityBase,
+        vehicle::minecart::{AbstractMinecart, MinecartType, is_minecart},
+    },
+    world::game_event::GameEventContext,
+};
+use pumpkin_data::{Block, BlockStateId, game_event::GameEvent};
+use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use pumpkin_util::math::vector3::Vector3;
+use pumpkin_world::block::BlockStateCodec;
+
+use crate::{content, lock, native, stacks};
+
+const DATA_NAMESPACE: &str = "moddedmc";
+const VARIANT_KEY: &str = "minecart_variant";
+const FLAT_RAIL_HEIGHT: f64 = 0.0625;
+const ASCENDING_RAIL_HEIGHT: f64 = 0.5;
+
+pub struct Registration {
+    id: String,
+    display: BlockStateId,
+}
+
+static VARIANTS: LazyLock<Mutex<HashMap<String, BlockStateId>>> = LazyLock::new(Mutex::default);
+
+pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
+    size: size_of::<abi::NativeMinecartsV1>(),
+    register: stage,
+    place,
+};
+
+unsafe extern "C" fn stage(reg: Reg, id: Str, display: Str) -> i32 {
+    // SAFETY: the registrar and both strings are borrowed for this call.
+    let (staging, id, display) = unsafe { (native::staging(reg), id.str(), display.str()) };
+    if !crate::content_pack::valid_model(id) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(block) = Block::from_registry_key(display) else {
+        return code::INVALID_DEFINITION;
+    };
+    if lock(&VARIANTS).contains_key(id)
+        || staging.native_minecarts.iter().any(|entry| entry.id == id)
+    {
+        return code::DUPLICATE_ID;
+    }
+    staging.native_minecarts.push(Registration {
+        id: id.to_owned(),
+        display: block.default_state.id,
+    });
+    code::OK
+}
+
+pub fn commit(registrations: Vec<Registration>) {
+    let mut variants = lock(&VARIANTS);
+    for entry in registrations {
+        tracing::info!("moddedmc: registered native minecart {}", entry.id);
+        variants.insert(entry.id, entry.display);
+    }
+}
+
+unsafe extern "C" fn place(
+    raw: WorldRef,
+    player: abi::EntityRef,
+    pos: Pos,
+    id: Str,
+    stack: Str,
+) -> bool {
+    // SAFETY: the world, player and identifier are borrowed for the synchronous call.
+    let (Some(world), Some(player), id) = (
+        unsafe { content::world(raw) }.and_then(content::shared),
+        unsafe { content::entity(player) }.and_then(EntityBase::get_player),
+        unsafe { id.str() },
+    ) else {
+        return false;
+    };
+    let Some(display) = lock(&VARIANTS).get(id).copied() else {
+        return false;
+    };
+    let position = content::block_pos(pos);
+    let Some(state) = world.get_block_state_id_if_loaded(&position) else {
+        return false;
+    };
+    let Some(track) = rails_tag_shape(world.get_block(&position), state) else {
+        return false;
+    };
+    let Some(stack) = stacks::read_stack(stack).filter(|stack| stack.item.registry_key == id)
+    else {
+        return false;
+    };
+    let y = FLAT_RAIL_HEIGHT
+        + if track.is_ascending() {
+            ASCENDING_RAIL_HEIGHT
+        } else {
+            0.0
+        };
+    let cart = Arc::new(AbstractMinecart::create(
+        Arc::clone(&world),
+        Vector3::new(
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + y,
+            f64::from(pos.z) + 0.5,
+        ),
+        MinecartType::Rideable,
+        &stack,
+        Some(player),
+    ));
+    let entity = cart.get_entity();
+    if cart.uses_experimental_movement()
+        && !world
+            .get_entities_of_type_at_box(&entity.bounding_box.load(), is_minecart)
+            .is_empty()
+    {
+        return false;
+    }
+    let mut nbt = NbtCompound::new();
+    nbt.put_compound("DisplayState", BlockStateCodec::state_to_nbt(display));
+    cart.read_custom_nbt(&nbt);
+    entity.set_custom_data(DATA_NAMESPACE, VARIANT_KEY, NbtTag::String(id.into()));
+    if !world.spawn_entity(cart) {
+        return false;
+    }
+    world.emit_game_event_with_context(
+        GameEvent::EntityPlace.name(),
+        position.to_centered_f64(),
+        &GameEventContext {
+            source_entity: Some(player),
+        },
+    );
+    true
+}
