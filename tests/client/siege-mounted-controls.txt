@@ -17,12 +17,14 @@ client look_at {"pos":[0.5,149,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,148,0]}
 client-step 20 use {"ticks":5}
 client-step 15 wait_ticks {"ticks":15}
-cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=149,z=0.5,distance=..1]
+cmd clear TestClient siegeweapons:catapult_item 0
+expect No items were found
+cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=149,z=0.5,distance=..3]
 expect ^Test passed\. Count: 1$
 client bind_key {"mapping":"key.use","key":"key.keyboard.g"}
-client look_at {"pos":[0.5,149.7,0.5]}
+client look_at {"pos":[0.5,150.8,0.5]}
 client-step 12 use {"ticks":1}
-cmd execute as @e[type=minecraft:interaction,x=0.5,y=149,z=0.5,distance=..1] on passengers if entity @s[name=TestClient] run data get storage moddedmc:siege_client/mounted
+cmd execute as @e[type=minecraft:interaction,x=0.5,y=149,z=0.5,distance=..3] on passengers if entity @s[name=TestClient] run data get storage moddedmc:siege_client/mounted
 expect ^Storage moddedmc:siege_client/mounted has the following contents:
 client use {"phase":"hold"}
 client assert_particle {"id":"minecraft:dust","since_tick":0}

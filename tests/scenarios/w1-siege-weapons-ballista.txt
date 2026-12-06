@@ -64,6 +64,10 @@ await 15 \[bot\] expect entity ok
 bot input jump
 await 30 Siege weapon ready for ammunition\.
 bot input none
+cmd ride tester dismount
+await 15 tester stopped riding
+bot expect riding none
+await 15 \[bot\] expect riding ok none
 bot quit
 stop
 start
