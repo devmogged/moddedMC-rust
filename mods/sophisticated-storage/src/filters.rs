@@ -9,6 +9,7 @@ use moddedmc_api::{
 };
 
 use crate::{
+    compacting,
     inventory::{Compound, Inventory, decode_stack},
     stack_upgrades,
 };
@@ -36,6 +37,16 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             "Advanced Filter Upgrade",
             "minecraft:item/comparator",
         ),
+        (
+            compacting::BASIC,
+            "Compacting Upgrade",
+            "minecraft:block/piston_inventory",
+        ),
+        (
+            compacting::ADVANCED,
+            "Advanced Compacting Upgrade",
+            "minecraft:block/sticky_piston_inventory",
+        ),
     ] {
         items.add_item(
             registry,
@@ -51,12 +62,17 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 }
 
 pub(crate) fn advanced_recipe(recipe: &Finish<'_>) -> Option<Finished> {
+    let (source, destination) = match recipe.recipe {
+        ADVANCED_FILTER => (FILTER, ADVANCED_FILTER),
+        compacting::ADVANCED => (compacting::BASIC, compacting::ADVANCED),
+        _ => return None,
+    };
     let input = recipe.grid.iter().find_map(|item| {
         let stack = decode_stack(item)?;
-        (item_id(&stack) == Some(FILTER)).then_some(stack)
+        (item_id(&stack) == Some(source)).then_some(stack)
     })?;
     let mut output = decode_stack(recipe.result)?;
-    if item_id(&output) != Some(ADVANCED_FILTER) {
+    if item_id(&output) != Some(destination) {
         return None;
     }
     if let Some(components) = input.get("components") {
@@ -71,8 +87,8 @@ pub(crate) fn advanced_recipe(recipe: &Finish<'_>) -> Option<Finished> {
 
 pub(crate) fn slot_count(id: &str) -> Option<usize> {
     match id {
-        FILTER => Some(9),
-        ADVANCED_FILTER => Some(16),
+        FILTER | compacting::BASIC => Some(9),
+        ADVANCED_FILTER | compacting::ADVANCED => Some(16),
         _ => None,
     }
 }
@@ -140,7 +156,11 @@ pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) ->
             let Value::Compound(upgrade) = value else {
                 return None;
             };
-            let slots = slot_count(item_id(upgrade)?)?;
+            let id = item_id(upgrade)?;
+            if !matches!(id, FILTER | ADVANCED_FILTER) {
+                return None;
+            }
+            let slots = slot_count(id)?;
             let config = settings(upgrade).unwrap_or(&DEFAULT_SETTINGS);
             if config.get("enabled") == Some(&Value::Byte(0)) {
                 return None;
@@ -176,7 +196,7 @@ pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) ->
     }
 }
 
-fn matches_filter(
+pub(crate) fn matches_filter(
     slots: usize,
     config: &Compound,
     inventory: &Inventory,
@@ -213,7 +233,12 @@ fn matches_filter(
     matched == flag(config, "is_allow_list")
 }
 
-fn matches_sample(config: &Compound, stack: &Compound, id: &str, sample: &Compound) -> bool {
+pub(crate) fn matches_sample(
+    config: &Compound,
+    stack: &Compound,
+    id: &str,
+    sample: &Compound,
+) -> bool {
     let Some(sample_id) = item_id(sample) else {
         return false;
     };

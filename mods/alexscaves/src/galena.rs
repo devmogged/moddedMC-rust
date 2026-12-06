@@ -344,9 +344,17 @@ fn place_activator(placement: Placement<'_>) -> Option<u32> {
     (state != UNLOADED_STATE).then_some(state)
 }
 
+pub(crate) fn facing_away_from_view(yaw: f32, pitch: f32) -> &'static str {
+    ACTIVATOR_FACES[opposite_view_direction(yaw, pitch)].0
+}
+
 pub(crate) fn face_towards_player(placement: &Placement<'_>) -> usize {
-    let (sin_pitch, cos_pitch) = placement.pitch.to_radians().sin_cos();
-    let (sin_yaw, cos_yaw) = placement.yaw.to_radians().sin_cos();
+    opposite_view_direction(placement.yaw, placement.pitch)
+}
+
+fn opposite_view_direction(yaw: f32, pitch: f32) -> usize {
+    let (sin_pitch, cos_pitch) = pitch.to_radians().sin_cos();
+    let (sin_yaw, cos_yaw) = yaw.to_radians().sin_cos();
     let x = -sin_yaw * cos_pitch;
     let y = -sin_pitch;
     let z = cos_yaw * cos_pitch;

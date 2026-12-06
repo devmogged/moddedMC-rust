@@ -1,4 +1,6 @@
 //! Geometry for the turn branches of TrackPlacement.tryConnect.
+use moddedmc_api::services::create_tracks::Gauge;
+
 use super::{curve::CurveRecord, item::ConnectingFrom, math::Vec3};
 
 pub(super) struct CurvePlacement {
@@ -22,6 +24,7 @@ fn intersect(a: Vec3, b: Vec3, u: Vec3, v: Vec3, plane: usize) -> Option<[f64; 2
 pub(super) fn curve_placement(
     first: ConnectingFrom,
     second: ConnectingFrom,
+    gauge: Gauge,
 ) -> Option<CurvePlacement> {
     let positions = [first.pos, second.pos];
     let vec = |[x, y, z]: [f64; 3]| Vec3 { x, y, z };
@@ -123,10 +126,15 @@ pub(super) fn curve_placement(
             return None;
         }
         let ninety = (angle + 0.25) % 90.0 < 1.0;
+        let radius_scale = match gauge {
+            Gauge::Standard => 1.0,
+            Gauge::Narrow => 0.5,
+            Gauge::Wide => 2.0,
+        };
         let minimum = if ninety {
-            7.0 + (rise - 3.0).max(0.0) * 2.0
+            7.0 * radius_scale + (rise - 3.0).max(0.0) * 2.0
         } else {
-            3.25 + (rise - 1.5).max(0.0) * 1.5
+            3.25 * radius_scale + (rise - 1.5).max(0.0) * 1.5
         };
         let extra = t.min(s) - 0.1 - minimum;
         if extra < 0.0 {
@@ -170,4 +178,47 @@ pub(super) fn offset_position(pos: [i32; 3], offset: Vec3) -> Option<[i32; 3]> {
         pos[1].checked_add(offset.y.floor() as i32)?,
         pos[2].checked_add(offset.z.floor() as i32)?,
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::trains::{item::select, track::TrackShape};
+    use moddedmc_api::Pos;
+
+    #[test]
+    fn right_angle_curve_respects_the_registered_gauge() {
+        let fits = |extent, gauge| {
+            let first = select(
+                Pos { x: 0, y: 100, z: 0 },
+                TrackShape::XOrtho,
+                Vec3 {
+                    x: 1.0,
+                    y: 0.0,
+                    z: 0.0,
+                },
+            )
+            .unwrap();
+            let second = select(
+                Pos {
+                    x: extent,
+                    y: 100,
+                    z: extent,
+                },
+                TrackShape::ZOrtho,
+                Vec3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: -1.0,
+                },
+            )
+            .unwrap();
+            curve_placement(first, second, gauge).is_some()
+        };
+        assert!(fits(5, Gauge::Narrow));
+        assert!(!fits(5, Gauge::Standard));
+        assert!(fits(8, Gauge::Standard));
+        assert!(!fits(8, Gauge::Wide));
+        assert!(fits(16, Gauge::Wide));
+    }
 }

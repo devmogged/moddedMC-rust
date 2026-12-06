@@ -1,0 +1,37 @@
+# One rendered sample from each world-fluid and redstone family and the track intermediate.
+seed 20261206
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 148 -7 7 148 7 minecraft:smooth_stone
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd setblock -2 149 1 create:honey[level=0]
+cmd setblock 2 149 1 create:chocolate[level=0]
+cmd setblock -3 149 -1 create:powered_latch[facing=north,powered=false,powered_side=false,powering=true]
+cmd setblock 0 149 -1 create:rose_quartz_lamp[activate=false,powered=false,powering=true]
+cmd setblock 3 149 -1 create:powered_toggle_latch[facing=north,powered=false,powering=true]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-5.5],"yaw":0,"pitch":22}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client assert_model {"pos":[-2,149,1],"expected":"moddedmc:block/fluid/create/honey/0","expected_rgb":16777215}
+client assert_model {"pos":[2,149,1],"expected":"moddedmc:block/fluid/create/chocolate/0","expected_rgb":16777215}
+client assert_item_displays {"pos":[-3,149,-1],"model":"create:moddedmc/display/powered_latch/2","count":1}
+client assert_model {"pos":[0,149,-1],"expected":"create:block/rose_quartz_lamp_powered"}
+client assert_item_displays {"pos":[3,149,-1],"model":"create:moddedmc/display/powered_toggle_latch/2","count":1}
+client screenshot {"name":"create-release-fluids-and-redstone","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with create:honey_bucket
+cmd item replace entity TestClient hotbar.1 with create:chocolate_bucket
+cmd item replace entity TestClient hotbar.2 with create:incomplete_track
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/38/tooltip/0","equals":"Incomplete Track"}
+client screenshot {"name":"create-release-buckets-and-track"}
+client close_screen
+client assert_no_render_errors
+stop

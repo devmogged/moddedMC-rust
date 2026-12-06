@@ -1,0 +1,61 @@
+# Configure both Hopper filters and advanced transfer directions on the Java companion.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock -1 149 0 minecraft:chest
+cmd setblock 1 149 0 minecraft:chest
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Advanced Hopper Upgrade"}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":9,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":5,"button":0}
+client-step 16 slot_click {"slot":5,"button":0}
+client-step 16 slot_click {"slot":14,"button":0}
+client-step 16 slot_click {"slot":14,"button":0}
+client-step 16 slot_click {"slot":19,"button":0}
+client-step 16 slot_click {"slot":22,"button":0}
+client-step 16 slot_click {"slot":27,"button":0}
+client-step 16 slot_click {"slot":32,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:lime_dye"}
+client screenshot {"name":"storage-hopper-upgrade-settings"}
+client close_screen
+cmd item replace block -1 149 0 container.0 with minecraft:gold_ingot
+cmd item replace block -1 149 0 container.1 with minecraft:diamond 9
+client-step 44 wait_ticks {"ticks":40}
+cmd execute if data block 1 149 0 {Items:[{id:"minecraft:diamond",count:9}]} if data block -1 149 0 {Items:[{id:"minecraft:gold_ingot",count:1}]}
+expect Test passed
+client assert_no_render_errors
+stop

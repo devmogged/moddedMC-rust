@@ -102,11 +102,18 @@ pub(crate) fn aimed(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
         .entities_matching(world, min, max, player.id(), 0)
     {
         let blocks = api.entities.with_entity(world, id, |entity| {
-            if !entity.is_pickable()? {
+            let pickable = entity.is_pickable()?;
+            let projectile = entity.is_projectile()?;
+            let id = entity.type_id();
+            let radius = pick_radius(pickable, projectile, id, || {
+                api.tags
+                    .contains("entity_type", "minecraft:redirectable_projectile", id)
+            });
+            let Some(radius) = radius else {
                 return Some(false);
-            }
+            };
             let bounds = entity.body()?;
-            Some(contains_eye(from, bounds.min, bounds.max))
+            Some(contains_eye(from, bounds.min, bounds.max, radius))
         })??;
         if blocks {
             return None;
@@ -115,8 +122,33 @@ pub(crate) fn aimed(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
     Some(hit)
 }
 
-fn contains_eye(eye: [f64; 3], min: [f64; 3], max: [f64; 3]) -> bool {
-    (0..3).all(|i| eye[i] >= min[i] && eye[i] < max[i])
+// Projectile.getPickRadius returns one for pickable projectiles, while
+// ordinary entities use zero. Shulker bullets override tag-based pickability.
+fn pick_radius(
+    native_pickable: bool,
+    projectile: bool,
+    id: &str,
+    redirectable: impl FnOnce() -> bool,
+) -> Option<f64> {
+    if !projectile {
+        return native_pickable.then_some(0.);
+    }
+    if id == "minecraft:shulker_bullet" {
+        return native_pickable.then_some(1.);
+    }
+    // AbstractArrow also excludes embedded arrows. Pumpkin does not expose
+    // their exact in-ground state to placement yet.
+    if matches!(
+        id,
+        "minecraft:arrow" | "minecraft:spectral_arrow" | "minecraft:trident"
+    ) {
+        return (native_pickable && redirectable()).then_some(1.);
+    }
+    redirectable().then_some(1.)
+}
+
+fn contains_eye(eye: [f64; 3], min: [f64; 3], max: [f64; 3], radius: f64) -> bool {
+    (0..3).all(|i| eye[i] >= min[i] - radius && eye[i] < max[i] + radius)
 }
 
 fn body(ship: &Ship, p: [f64; 3], below: f64, above: f64) -> Option<CollisionBox> {
@@ -389,15 +421,14 @@ pub(crate) fn placement_clear(
     Some(true)
 }
 
-fn desired_vertical(y: f64, surface: Option<f64>) -> f64 {
-    // Keep the actor's origin near the waterline. Underwater hulls float
-    // upwards, while an unsupported dry hull settles under gravity.
-    surface.map_or(-0.2, |surface| (surface - y).clamp(-0.2, 0.2))
-}
-
 // ModEntityTypesImpl.java:69-108 registers an axis-aligned carrier separate
 // from the multipart hull. Vanilla Boat's water queries use that carrier.
-fn immersion_bounds(kind: usize, p: [f64; 3], below: f64, above: f64) -> Option<CollisionBox> {
+pub(crate) fn immersion_bounds(
+    kind: usize,
+    p: [f64; 3],
+    below: f64,
+    above: f64,
+) -> Option<CollisionBox> {
     let half = crate::ship::carrier_width(kind)? * 0.5;
     Some(CollisionBox {
         min: [p[0] - half, p[1] + below, p[2] - half],
@@ -405,40 +436,34 @@ fn immersion_bounds(kind: usize, p: [f64; 3], below: f64, above: f64) -> Option<
     })
 }
 
-/// The actor rests at the fluid surface, so sample the immersed strip just
-/// below the origin rather than requiring its origin block to be water.
-/// Water farther below a falling hull must not enable propulsion in midair.
+/// The native boat's body contacts fluid inside its contracted carrier box.
 pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Option<bool> {
-    let bounds = immersion_bounds(ship.kind, position, -0.25, 0.1)?;
-    let inspection = API
-        .get()?
-        .volumes
-        .inspect(world, bounds.min, bounds.max, 0., &[])?;
-    Some(inspection.water_volume > 1e-6)
+    let bounds = immersion_bounds(
+        ship.kind,
+        position,
+        0.001,
+        crate::boat_physics::HEIGHT - 0.001,
+    )?;
+    let min = [bounds.min[0] + 0.001, bounds.min[1], bounds.min[2] + 0.001];
+    let max = [bounds.max[0] - 0.001, bounds.max[1], bounds.max[2] - 0.001];
+    let inspection = API.get()?.volumes.inspect(world, min, max, 0., &[])?;
+    Some(inspection.water_volume > 0.)
 }
 
-/// Bounded vertical movement at the actual water surface. Sweep the proposed
-/// displacement and settle at the last unobstructed height rather than
-/// tunnelling through a quay or freezing a hull over a lowered water level.
-pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3]) -> Option<f64> {
-    let bounds = immersion_bounds(ship.kind, p, -1.25, 1.5)?;
-    let inspection = API
-        .get()?
-        .volumes
-        .inspect(world, bounds.min, bounds.max, 0., &[])?;
-    let delta = desired_vertical(p[1], inspection.water_surface);
+/// Clip inertial vertical movement against the swept multipart hull.
+pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3], delta: f64) -> Option<f64> {
     if delta.abs() < 1e-5 {
         return Some(0.);
     }
-    let at = |t: f64| [p[0], p[1] + delta * t, p[2]];
-    if clear(world, ship, at(1.))? {
+    let clear = |distance| clear_parts(world, ship, p, Some((1, distance)), ignored(ship));
+    if clear(delta)? {
         return Some(delta);
     }
     let mut lo = 0.;
     let mut hi = 1.;
-    for _ in 0..8 {
+    for _ in 0..12 {
         let middle = (lo + hi) * 0.5;
-        if clear(world, ship, at(middle))? {
+        if clear(delta * middle)? {
             lo = middle;
         } else {
             hi = middle;
@@ -467,22 +492,42 @@ mod tests {
     fn placement_veto_only_contains_the_eye() {
         let min = [0., 0., 0.];
         let max = [1., 2., 1.];
-        assert!(contains_eye([0.5, 1.6, 0.5], min, max));
-        assert!(!contains_eye([0.5, 1.6, 1.], min, max));
-        assert!(!contains_eye([0.5, 1.6, -1.], min, max));
+        assert!(contains_eye([0.5, 1.6, 0.5], min, max, 0.));
+        assert!(!contains_eye([0.5, 1.6, 1.], min, max, 0.));
+        assert!(!contains_eye([0.5, 1.6, -1.], min, max, 0.));
     }
 
     #[test]
-    fn placement_clips_partial_blocks_and_immersion_moves_toward_surface() {
+    fn only_pickable_projectiles_inflate_placement_bounds() {
+        assert_eq!(pick_radius(true, false, "minecraft:pig", || true), Some(0.));
+        assert_eq!(
+            pick_radius(false, true, "minecraft:wind_charge", || true),
+            Some(1.)
+        );
+        assert_eq!(
+            pick_radius(true, true, "minecraft:shulker_bullet", || false),
+            Some(1.)
+        );
+        assert_eq!(
+            pick_radius(true, true, "minecraft:dragon_fireball", || false),
+            None
+        );
+        assert_eq!(pick_radius(false, true, "minecraft:arrow", || true), None);
+        let min = [0., 0., 0.];
+        let max = [1., 1., 1.];
+        assert!(!contains_eye([1.75, 0.5, 0.5], min, max, 0.));
+        assert!(contains_eye([1.75, 0.5, 0.5], min, max, 1.));
+        assert!(!contains_eye([2., 0.5, 0.5], min, max, 1.));
+    }
+
+    #[test]
+    fn placement_clips_partial_blocks() {
         let slab = CollisionBox {
             min: [0., 0., 0.],
             max: [1., 0.5, 1.],
         };
         assert_eq!(clip_box([0.5, 2., 0.5], [0.5, -1., 0.5], slab), Some(0.5));
         assert!(clip_box([-1., 0.75, 0.5], [2., 0.75, 0.5], slab).is_none());
-        assert!((desired_vertical(5., Some(5.1)) - 0.1).abs() < 1e-9);
-        assert_eq!(desired_vertical(2., Some(5.)), 0.2);
-        assert_eq!(desired_vertical(5., None), -0.2);
     }
 
     #[test]

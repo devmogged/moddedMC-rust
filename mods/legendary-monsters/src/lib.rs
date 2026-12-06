@@ -7,6 +7,7 @@ mod annihilation_bottle;
 mod blocks;
 mod chorus_blade;
 mod discs;
+mod dune_bomb;
 mod dune_sentinel;
 mod eggs;
 mod encounters;
@@ -18,6 +19,7 @@ mod fractured;
 mod fractured_apostle;
 mod haunted_guard;
 mod haunted_knight;
+mod sand_cannon;
 mod somber_trapdoor;
 mod wandering_eye;
 mod warped_fungussus;
@@ -228,11 +230,15 @@ impl Mod for LegendaryMonsters {
         )?;
         interaction
             .require_extension(moddedmc_api::interaction::InteractionExtension::ImmediateItemUse)?;
+        interaction
+            .require_extension(moddedmc_api::interaction::InteractionExtension::ItemUseControl)?;
         let _ = INTERACTION.set(interaction);
         let effects = moddedmc_api::effects::require()?;
         effects.require_effect_flags()?;
         effects.require_custom_effects()?;
         let _ = EFFECTS.set(effects);
+        dune_bomb::require()?;
+        sand_cannon::require()?;
         Ok(())
     }
 
@@ -312,6 +318,8 @@ impl Mod for LegendaryMonsters {
         interaction.on_player_placed(registry, somber_trapdoor::placed)?;
         interaction.on_player_will_destroy(registry, somber_trapdoor::destroy)?;
         interaction.on_use_block(registry, somber_trapdoor::use_block)?;
+        interaction.on_item_use_control(registry, sand_cannon::use_control)?;
+        dune_bomb::register(registry)?;
         encounters::register(registry)?;
         INTERACTION
             .get()
