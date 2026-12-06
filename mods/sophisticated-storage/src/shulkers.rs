@@ -14,7 +14,7 @@ use crate::{
     API, View,
     blocks::{FACES, Family, STORAGE, Storage, storage},
     inventory::{Compound, Inventory},
-    packing, wood,
+    names, packing, wood,
 };
 
 pub(crate) const COLORS: &[&str] = &[
@@ -266,11 +266,12 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
         return NativeBlockLootResult::Keep;
     };
     let decorated = wood::decorate_drop(drop.state, storage, drop.stack);
-    let item = decorated.as_deref().unwrap_or(drop.stack);
+    let named = names::decorate_item(decorated.as_deref().unwrap_or(drop.stack), saved);
+    let item = named.or(decorated);
     let result = if has_portable_contents(storage, saved) {
-        attach(storage, item, saved).or(decorated)
+        attach(storage, item.as_deref().unwrap_or(drop.stack), saved).or(item)
     } else {
-        decorated
+        item
     };
     result.map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
 }
@@ -299,7 +300,9 @@ fn box_item(storage: &Storage) -> Option<Vec<u8>> {
 pub(crate) fn portable(storage: &Storage, saved: &[u8], state: u32) -> Option<Vec<u8>> {
     let item = box_item(storage)?;
     let decorated = wood::decorate_drop(state, storage, &item);
-    attach(storage, decorated.as_deref().unwrap_or(&item), saved)
+    let item = decorated.as_deref().unwrap_or(&item);
+    let named = names::decorate_item(item, saved);
+    attach(storage, named.as_deref().unwrap_or(item), saved)
 }
 
 fn attach(storage: &Storage, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
@@ -321,14 +324,16 @@ fn clone_item(world: World<'_>, pos: Pos, state: u32, with_data: bool) -> CloneI
         if with_data && (storage.family == Family::Shulker || packing::is_packed_bytes(&saved)) {
             return portable(storage, &saved, state);
         }
-        if storage.family == Family::Shulker {
-            return portable(
-                storage,
-                &empty_color(storage, &saved_color(&saved)?)?,
-                state,
-            );
+        let base = box_item(storage)?;
+        let decorated = wood::decorate_drop(state, storage, &base);
+        let named = names::decorate_item(decorated.as_deref().unwrap_or(&base), &saved);
+        let item = named.or(decorated);
+        if storage.family == Family::Shulker
+            && let Some(color) = saved_color(&saved)
+        {
+            return colored_item(item.as_deref().unwrap_or(&base), &color);
         }
-        wood::decorate_drop(state, storage, &box_item(storage)?)
+        item
     };
     clone().map_or(CloneItemResult::Default, CloneItemResult::Stack)
 }
