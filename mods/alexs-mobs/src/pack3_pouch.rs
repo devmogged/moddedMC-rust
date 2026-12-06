@@ -17,6 +17,9 @@ const KEY: &str = "alexsmobs:kangaroo_pouch";
 const SLOTS: usize = 9;
 const ELEPHANT: &str = "alexsmobs:elephant";
 const CHEST: &str = "alexsmobs:elephant_chest";
+const CARPET: &str = "alexsmobs:elephant_carpet";
+const SWAG: &str = "alexsmobs:elephant_swag";
+pub(super) const TAME_ELEPHANT: &str = "alexsmobs:tame_elephant";
 const CHEST_SLOTS: usize = 54;
 static MENU: OnceLock<MenuKind> = OnceLock::new();
 static LOCK: Mutex<()> = Mutex::new(());
@@ -153,6 +156,8 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let menu = menus.register(reg, changed, action, valid, accepts, route)?;
     MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)?;
     let mobs = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    mobs.register_criterion_trigger(reg, SWAG)?;
+    mobs.register_criterion_trigger(reg, TAME_ELEPHANT)?;
     mobs.on_death(reg, KIND, drop_contents)?;
     mobs.on_death(reg, ELEPHANT, drop_chest)
 }
@@ -292,6 +297,45 @@ fn drop_contents(world: World<'_>, mob: Entity<'_>) {
 
 fn drop_chest(world: World<'_>, mob: Entity<'_>) {
     drop_inventory(world, mob, true);
+    change_carpet(world, mob, "");
+}
+
+fn change_carpet(world: World<'_>, mob: Entity<'_>, item: &str) -> bool {
+    let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let previous = mob.data(CARPET).unwrap_or_default();
+    if previous == item.as_bytes() {
+        return false;
+    }
+    let old_drop = if previous.is_empty() {
+        None
+    } else {
+        let (Ok(stacks), Some(view), Ok(id)) = (
+            stacks::require(),
+            mob.view(),
+            std::str::from_utf8(&previous),
+        ) else {
+            return false;
+        };
+        let Ok(stack) = fastnbt::to_bytes(&MobNbt::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(1)),
+        ])) else {
+            return false;
+        };
+        Some((stacks, view.position, stack))
+    };
+    if !mob.set_data(CARPET, item.as_bytes()) {
+        return false;
+    }
+    if let Some((stacks, position, stack)) = old_drop
+        && stacks
+            .spawn(world, position, [0., 0.1, 0.], &stack)
+            .is_none()
+    {
+        mob.set_data(CARPET, &previous);
+        return false;
+    }
+    true
 }
 
 fn drop_inventory(world: World<'_>, mob: Entity<'_>, chest: bool) -> bool {
@@ -338,6 +382,33 @@ pub(super) fn elephant_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
     }
     if pack3::owner(mob).is_none_or(|uuid| mobs.uuid(player) != Some(uuid)) {
         return UseResult::Pass;
+    }
+    let carpet =
+        item.starts_with("minecraft:") && tags.contains("item", "minecraft:wool_carpets", item);
+    let worn_carpet = mob.data(CARPET).is_some_and(|b| !b.is_empty());
+    let remove_carpet =
+        worn_carpet && (item == "minecraft:shears" || tags.contains("item", "c:tools/shear", item));
+    if carpet || remove_carpet {
+        if carpet && click.stack.count() == 0 {
+            return UseResult::Fail;
+        }
+        if !change_carpet(click.world, mob, if carpet { item } else { "" }) {
+            return UseResult::Fail;
+        }
+        if let Some(view) = mob.view() {
+            click
+                .world
+                .emit_game_event("minecraft:entity_interact", view.position, Some(mob.id()));
+        }
+        let sound = if carpet {
+            click.stack.shrink(1);
+            mobs.fire_criterion_trigger(player, SWAG, "{}");
+            "minecraft:entity.llama.swag"
+        } else {
+            "minecraft:entity.sheep.shear"
+        };
+        super::desert::mob_sound(click.world, mob, sound, 1.);
+        return UseResult::Success;
     }
     if !chested && (item == "minecraft:chest" || tags.contains("item", "c:chests/wooden", item)) {
         if click.stack.count() == 0 {

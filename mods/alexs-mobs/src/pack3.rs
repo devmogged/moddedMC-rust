@@ -1487,6 +1487,15 @@ fn eat(world: World<'_>, mob: Entity<'_>, kind: &str, state: super::MobNbt) {
                     for passenger in mobs.passengers(mob) {
                         entities.with_entity(world, passenger, |rider| rider.stop_riding());
                     }
+                    if let Some(id) = mobs.by_uuid(world, &thrower) {
+                        entities.with_entity(world, id, |player| {
+                            mobs.fire_criterion_trigger(
+                                player,
+                                super::pack3_pouch::TAME_ELEPHANT,
+                                "{}",
+                            );
+                        });
+                    }
                 }
                 mobs.tame_effect(world, mob, true);
             }
