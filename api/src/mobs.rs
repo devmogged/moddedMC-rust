@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, content::World,
+    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
     entities::Entity, guard, s,
 };
 

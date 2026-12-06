@@ -36,10 +36,14 @@
    The companion renders up to two resident appearances per station from
    public age, profession and type. Converter residents switch to the native
    zombie villager model during infection, without distributing original art.
-   Capsule item rendering and station-specific animations remain open.
+   Newly encoded capsules render the native baby or adult villager with its
+   appearance and profession badge. Existing capsules render the default
+   villager until reissued. Station-specific animations remain open.
 6. **Acceptance.** Run supported survival, datapack, multiplayer, restart and
-   forced-crash fixtures against the integrated build. Check stock-client
-   rendering, sound and controls in game.
+   forced-crash fixtures against the integrated build. The capture journal
+   fixture covers capture and player release. The dropper fixture checks
+   both decision boundaries and verifies a recovered item's components.
+   Check the companion's rendering, sound and controls in game.
 
 
 Station audio acceptance (1.1.49): with Blocks volume enabled, listen for
