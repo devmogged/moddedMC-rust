@@ -3569,6 +3569,19 @@ Format receives a scalar value and emits plain UTF-8 text at sink key zero
 and uses it in the threshold interaction readout. Providers must not retain
 the context, world, or sink, and must not unwind across the ABI.
 
+### Blaze Burner hats
+
+Create publishes `create:burner_hats` v1. A declaration pairs an add-on
+block with the display models for active and smouldering burners. An optional
+conductor tag allows the model to apply through one intervening block. The
+stock keeper hat keeps priority beside a Stock Ticker. Create maintains the
+display as burners, supported blocks and loaded chunks change.
+
+Display-only add-ons can ship `assets/<namespace>/moddedmc/display_parts.json`
+without registering a block or item in that namespace. Central Kitchen
+references the chef hat models from the pinned 2.6.2b jar. Provide that jar
+through `MODDEDMC_ASSET_JARS` or the local resource asset cache.
+
 ### Farmer's Delight heat providers
 
 `farmersdelight:heat` v1 accepts a read-only state resolver during registration.

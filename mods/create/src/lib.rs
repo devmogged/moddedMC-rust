@@ -33,6 +33,7 @@ mod addon_arm;
 mod addon_arm_io;
 mod addon_assembly;
 mod addon_bearings;
+mod addon_burner_hats;
 mod addon_contraption;
 mod addon_fan;
 mod addon_heat;
@@ -393,6 +394,7 @@ impl Mod for Create {
         addon_contraption::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
+        addon_burner_hats::publish(registry)?;
         addon_arm::publish(registry)?;
         addon_unpack::publish(registry)?;
         addon_arm_io::publish(registry)?;
