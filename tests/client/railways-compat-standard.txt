@@ -1,0 +1,29 @@
+# Check emitted material models from the original 1.7.3 release assets.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 5 151 8 railways:track_biomesoplenty_dead[shape=zo,turn=false,waterlogged=false]
+cmd setblock 8 151 8 railways:track_quark_azalea[shape=zo,turn=false,waterlogged=false]
+cmd setblock 11 151 8 railways:track_tfc_ash[shape=zo,turn=false,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,151,13.5],"yaw":180,"pitch":24}
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[5,151,8],"model":"railways:moddedmc/display/track_biomesoplenty_dead/0","count":1}
+client assert_item_displays {"pos":[8,151,8],"model":"railways:moddedmc/display/track_quark_azalea/0","count":1}
+client assert_item_displays {"pos":[11,151,8],"model":"railways:moddedmc/display/track_tfc_ash/0","count":1}
+client screenshot {"name":"compatibility-track-materials","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 30 wait_ticks {"ticks":25}
+client assert_item_displays {"pos":[8,151,8],"model":"railways:moddedmc/display/track_quark_azalea/0","count":1}
+client assert_no_render_errors
+stop

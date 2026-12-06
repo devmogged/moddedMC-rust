@@ -13,6 +13,7 @@ use moddedmc_api::{
 };
 
 mod caps;
+mod compat_tracks;
 mod crossing;
 mod ladders;
 mod materials;
@@ -77,6 +78,7 @@ impl Mod for Railways {
         palettes::register(content, physics, registry)?;
         ladders::register(content, physics, registry)?;
         trapdoors::register(content, physics, registry)?;
+        compat_tracks::register(registry, content, physics, items, *tracks)?;
         tracks.register_mixed_crossing(
             registry,
             crossing::ID,

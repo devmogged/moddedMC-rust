@@ -1,0 +1,80 @@
+# Craft and place a Quark-compatible track, connect to Create and reload.
+mods target/mods/create.mmc target/mods/quark.mmc target/mods/railways.mmc
+start
+expect registered content block railways:track_biomesoplenty_dead \(76 states\)
+expect registered content block railways:track_byg_aspen \(76 states\)
+expect registered content block railways:track_quark_azalea \(76 states\)
+expect registered content block railways:track_tfc_ash \(76 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2252.5 101 2252.5 90 35
+await-cmd 30 ^Test passed && execute if loaded 2248 99 2248 if loaded 2262 108 2262
+cmd fill 2248 99 2248 2262 99 2262 minecraft:stone
+cmd fill 2248 100 2248 2262 108 2262 minecraft:air
+cmd setblock 2251 100 2251 create:depot
+cmd setblock 2251 102 2251 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2250 102 2251 create:creative_motor[facing=east]
+cmd setblock 2254 100 2251 create:depot
+cmd setblock 2254 102 2251 create:mechanical_press[facing=east]
+cmd setblock 2253 102 2251 create:creative_motor[facing=east]
+await-cmd 15 ^create:deployer.*Speed= && kinetics 2251 102 2251
+await-cmd 15 ^create:mechanical_press.*Speed= && kinetics 2254 102 2251
+cmd kinetics 2250 102 2251 128
+cmd kinetics 2253 102 2251 128
+await-cmd 15 ^create:deployer.*Speed=128 && kinetics 2251 102 2251
+await-cmd 15 ^create:mechanical_press.*Speed=128 && kinetics 2254 102 2251
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:iron_nugget 1
+await 8 Replaced a slot on tester
+bot use 2251 102 2251 down
+await-cmd 8 block data: "minecraft:iron_nugget"$ && data get block 2251 102 2251 Deployer.HeldItem.id
+cmd item replace entity tester weapon.mainhand with quark:azalea_planks_slab 1
+await 8 Replaced a slot on tester
+bot use 2251 100 2251
+await-cmd 15 block data: 1$ && data get block 2251 100 2251 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd item replace entity tester weapon.mainhand with create:zinc_nugget 1
+await 8 Replaced a slot on tester
+bot use 2251 102 2251 down
+await-cmd 15 block data: 2$ && data get block 2251 100 2251 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+bot use 2251 100 2251
+await-cmd 8 Found 1 matching item && clear tester railways:track_incomplete_quark_azalea 0
+bot use 2254 100 2251
+await-cmd 15 block data: "railways:track_quark_azalea"$ && data get block 2254 100 2251 HeldItem.Item.id
+bot use 2254 100 2251
+await-cmd 8 Found 1 matching item && clear tester railways:track_quark_azalea 0
+
+# The crafted piece is placed in Survival. Supply stock for a four-piece extension.
+cmd tp tester 2253.5 100 2252.5 90 35
+await 10 \[bot\] teleported to .*2253\.5.*2252\.5
+bot use 2250 99 2254 up
+await-cmd 8 railways:track_quark_azalea\[shape=xo,turn=false,waterlogged=false\] at 2250 100 2254 && track 2250 100 2254
+cmd setblock 2255 100 2254 create:track[shape=xo,turn=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with railways:track_quark_azalea 4
+await 8 Replaced a slot on tester
+bot use 2250 100 2254
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2255 100 2254
+await-cmd 10 ^Test passed && execute if block 2251 100 2254 railways:track_quark_azalea if block 2252 100 2254 railways:track_quark_azalea if block 2253 100 2254 railways:track_quark_azalea if block 2254 100 2254 railways:track_quark_azalea if block 2255 100 2254 create:track
+await-cmd 8 No items were found && clear tester railways:track_quark_azalea 0
+await-cmd 12 Create railway: Graphs=1 && railway 2252 100 2254
+cmd save-all flush
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 15 ^Test passed && execute if block 2250 100 2254 railways:track_quark_azalea[shape=xo] if block 2253 100 2254 railways:track_quark_azalea[shape=xo] if block 2255 100 2254 create:track[shape=xo]
+await-cmd 12 Create railway: Graphs=1 && railway 2252 100 2254
+cmd item replace entity tester weapon.mainhand with minecraft:iron_pickaxe
+await 8 Replaced a slot on tester
+bot dig start 2250 100 2254 up
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2250 100 2254 minecraft:air
+cmd tp tester 2250.5 100.1 2254.5
+await-cmd 8 Found 1 matching item && clear tester railways:track_quark_azalea 0
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop
