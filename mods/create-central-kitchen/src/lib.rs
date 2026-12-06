@@ -1,5 +1,6 @@
 //! Create: Central Kitchen 2.6.2b (NeoForge Minecraft 1.21.1).
 mod cutting_conversions;
+mod pot_unpacking;
 pub mod recipe_unpacking;
 
 use std::sync::OnceLock;
@@ -11,7 +12,7 @@ use moddedmc_api::{
         create_arm::{self, ArmDeposits, ArmTransfers, Deposit},
         create_heat::{self, BoilerHeatSources},
         farmersdelight_board::{self, Boards},
-        farmersdelight_cookware::{self, Cookware},
+        farmersdelight_cookware::{self, Cookware, Portions},
         farmersdelight_heat::{self, Heat},
     },
 };
@@ -25,6 +26,7 @@ struct Host {
     transfers: ArmTransfers,
     boards: Boards,
     cookware: Cookware,
+    portions: Portions,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 static HEAT: OnceLock<(BoilerHeatSources, Heat)> = OnceLock::new();
@@ -34,11 +36,13 @@ struct CentralKitchen;
 impl Mod for CentralKitchen {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         cutting_conversions::start()?;
+        pot_unpacking::start()?;
         let _ = HOST.set(Host {
             arm: create_arm::require()?,
             transfers: create_arm::require_transfers()?,
             boards: farmersdelight_board::require()?,
             cookware: farmersdelight_cookware::require()?,
+            portions: farmersdelight_cookware::require_portions()?,
         });
         let _ = HEAT.set((
             create_heat::require_boiler_heat()?,
@@ -92,6 +96,33 @@ impl Mod for CentralKitchen {
                 }
             }
         }
+        for (block, property, max) in [
+            ("apple_pie", "bites", 3),
+            ("sweet_berry_cheesecake", "bites", 3),
+            ("chocolate_pie", "bites", 3),
+            ("pumpkin_pie", "bites", 3),
+            ("roast_chicken_block", "servings", 4),
+            ("stuffed_pumpkin_block", "servings", 4),
+            ("honey_glazed_ham_block", "servings", 4),
+            ("shepherds_pie_block", "servings", 4),
+            ("gleaming_salad_block", "servings", 4),
+            ("rice_roll_medley_block", "servings", 8),
+        ] {
+            for facing in ["north", "east", "south", "west"] {
+                for stage in 0..=max {
+                    if !host.transfers.declare_state(
+                        &format!("farmersdelight:{block}[facing={facing},{property}={stage}]"),
+                        deposit,
+                        extract,
+                    ) {
+                        return Err(RegistrationError::InvalidDefinition);
+                    }
+                }
+            }
+        }
+        if !pot_unpacking::register() {
+            return Err(RegistrationError::InvalidDefinition);
+        }
         cutting_conversions::register()
     }
 }
@@ -104,9 +135,15 @@ fn deposit(world: World<'_>, position: Pos, stack: &[u8], simulate: bool) -> Opt
     } else {
         host.cookware.insert(world, position, stack, simulate)
     };
-    (consumed != 0).then_some(Deposit {
-        consumed,
-        replacement: None,
+    if consumed != 0 {
+        return Some(Deposit {
+            consumed,
+            replacement: None,
+        });
+    }
+    Some(Deposit {
+        consumed: 1,
+        replacement: Some(host.portions.replace(world, position, stack, simulate)?),
     })
 }
 
