@@ -31,7 +31,7 @@ Do not commit or redistribute the staged archive. Audible client verification of
 
 Additional implemented mechanics:
 - Legacy configurations are upgraded to version 4 at startup, replacing only the three obsolete source defaults. Live reload uses the host lifecycle hook and retains the entire previous snapshot on rejection.
-- Bullets whose owner is no longer loaded use the carrier itself as the causing entity and the non-player damage multiplier, including deferred pellet damage. Dispensers fire ownerless cartridges using the configured dispenser profile, facing, native atomic cartridge debit, sound and smoke.
+- Bullets whose owner is no longer loaded use the carrier itself as the causing entity and the non-player damage multiplier, including deferred pellet damage. Dispensers fire ownerless cartridges using the configured dispenser profile, facing, native world Gaussian and azimuth draws, atomic cartridge debit, sound and smoke.
 - Firearm fluid admission now samples the actual eye-level fluid height for both water and lava, retaining the creative exemption and passing through rejected item use as in the source.
 - Resuming at the final cocking stage starts a one-tick use and completes without another cartridge, following `GunItem.java:196-204,365-371`.
 - Player and mob reload completion now follow the current Quick Charge timing on each use tick, rather than a duration fixed at start. An interrupted uncommitted player stage remains empty, and a completed first stage still requires an exact cartridge debit. This covers changes to the live Quick Charge reduction during a held reload.
@@ -41,7 +41,7 @@ Additional implemented mechanics:
 - Native swept contact uses uninflated current hitboxes for pickable entities and damageable native actors, preserving region multipliers. Previous-frame hitbox fallback uses the current nearby entity query and translates missed boxes using native previous positions; terrain and nearer native hits still occlude the fallback. Owner clearance uses the native vehicle-group predicate.
 
 Remaining parity:
-- Exact previous-frame multipart hit regions and native combat/dispenser random streams require host support.
+- Exact previous-frame multipart hit regions and native combat random streams require host support.
 - Scoped zoom, client-local projectile particles and block-material impact audio, pillager charging and holding poses, cocking animation, and client model predicates remain incomplete. Fly-by and water-hit sounds are routed by the server rather than the source client's local simulation.
 - Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.
 - Native enchantment admission covers the bundled source tags; runtime changes to the independent gun enchantment tags and promotion of vanilla supported-only datapack additions to primary admission remain incomplete (see HOST-REQUIREMENTS.md).

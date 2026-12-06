@@ -96,6 +96,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         WorldExtension::FluidId,
         WorldExtension::DescribeState,
         WorldExtension::Destroy,
+        WorldExtension::RandomDistributions,
     ] {
         content.require_extension(extension)?;
     }
@@ -173,9 +174,14 @@ fn fire_dispenser(world: World<'_>, position: Pos, facing: u8) -> Option<()> {
     ])
     .plus(direction.scale(0.7));
     let profile = ballistics::dispenser_profile();
-    let mut seed = SEED.fetch_add(1, Ordering::Relaxed);
-    let direction = ballistics::spread(direction, profile.spread_degrees, &mut seed)?;
+    let direction = ballistics::dispenser_spread(
+        direction,
+        profile.spread_degrees,
+        world.random_gaussian()?,
+        world.random_float()?,
+    )?;
     let flight = Flight::new(origin, direction, profile)?;
+    let mut seed = SEED.fetch_add(1, Ordering::Relaxed);
     let id = host.projectile_world.spawn_ownerless_controlled(
         world,
         "minecraft:snowball",

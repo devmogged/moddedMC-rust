@@ -2054,6 +2054,10 @@ pub struct BlockWorldV1 {
     /// Test a stack's native block transformation without changing the world.
     /// Returns 1 for a match, 0 for no match, -1 for an unavailable cell or invalid input.
     pub can_transform_block: unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> i32,
+    /// World gameplay RNG in [0, 1) at native float precision.
+    pub random_float: unsafe extern "C" fn(WorldRef) -> f32,
+    /// Standard normal draw from the same world gameplay RNG, including its cached sample.
+    pub random_gaussian: unsafe extern "C" fn(WorldRef) -> f64,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2191,7 +2195,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, can_transform_block) + size_of::<usize>()
+            offset_of!(BlockWorldV1, random_gaussian) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2232,6 +2236,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, random_int), 688);
         assert_eq!(offset_of!(BlockWorldV1, random_double), 696);
         assert_eq!(offset_of!(BlockWorldV1, can_transform_block), 704);
+        assert_eq!(offset_of!(BlockWorldV1, random_float), 712);
+        assert_eq!(offset_of!(BlockWorldV1, random_gaussian), 720);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

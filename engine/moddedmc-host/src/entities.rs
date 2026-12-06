@@ -1063,7 +1063,7 @@ pub unsafe extern "C" fn controlled_projectile_may_interact(
         && pumpkin_core::entity::projectile::may_interact(projectile, &world, &position)
 }
 
-fn live_controlled_projectile(carrier: &pumpkin_core::entity::Entity) -> bool {
+fn live_controlled_projectile(carrier: &Entity) -> bool {
     !carrier.is_removed() && carrier.controlled_projectile_lease.load(Ordering::Relaxed) > 0
 }
 
