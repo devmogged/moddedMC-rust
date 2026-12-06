@@ -93,9 +93,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Exact dockyard crash/restart testing remains pending.
   Cargo requires the durable managed-menu checkpoint. The exact page image,
   player inventory and cursor are settled by the host's actor transfer
-  journal. The host rejects actors with serialized passengers. The cargo
-  crash fixture covers rollback before the decision and idempotent replay
-  after it, using an exact component-bearing stack. Runtime evidence is pending.
+  journal. An unchanged passenger tree is now preserved during both live apply
+  and recovery. The crash fixture checks that a saved pig stays aboard across
+  rollback and replay, and that the component-bearing stack is conserved.
+  Runtime evidence is pending.
   Individual cannon slots now support paid installation and timed removal,
   returning one cannon at the yard. The dockyard supports a free rename
   from the held name tag and reset to the hull name. The companion's existing

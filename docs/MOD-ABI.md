@@ -2543,8 +2543,10 @@ NBT guards as `player_item_transaction`. A stale block, actor or player
 preimage rejects the entire transaction. The v1 signature remains available.
 Actor, player and optional custom block participants flush exact preimages
 and journal the decision before publishing changes, including the
-player/cursor image of a managed-menu actor commit. The block journal
-identifies a cell by dimension and coordinates, and stores the stable block
+player/cursor image of a managed-menu actor commit. An actor that is itself
+a passenger is rejected. A checkpoint of a root actor carries its serialized
+passenger tree through live apply and replay without changing the tree.
+The block journal identifies a cell by dimension and coordinates, and stores the stable block
 name/properties and complete entity NBT. Unavailable saves, ambiguous
 identities, unloaded block entities, external plugin block data and
 contended checkpoints reject the operation. A committed incomplete
@@ -2557,8 +2559,8 @@ Compare a native interaction actor's exact UUID and opaque payload and one
 registered archive preimage, then replace both and queue 1–64 native actor
 outputs in the same durable journal decision. All outputs have fresh distinct
 UUIDs, nonempty payloads, registered kinds and loaded positions in the same
-world. Source admission retains the root-entity restrictions above (no
-vehicle or serialized passengers). This covers custom projectile actors and
+world. Source admission requires a root entity and rejects serialized
+passengers for this publication operation. This covers custom projectile actors and
 their machine index, not arbitrary vanilla projectile types. Output records
 are deferred until retirement and published exactly once by UUID; callers
 must not separately spawn outputs or write either source.

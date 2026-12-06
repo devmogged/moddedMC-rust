@@ -3198,11 +3198,7 @@ fn actor_record_after(
     current: &NbtCompound,
     replacement: &NbtCompound,
 ) -> Option<NbtCompound> {
-    if record.get_compound("data") != Some(current)
-        || record
-            .get_list("Passengers")
-            .is_some_and(|list| !list.is_empty())
-    {
+    if record.get_compound("data") != Some(current) {
         return None;
     }
     let mut after = record.clone();
@@ -4807,9 +4803,14 @@ mod tests {
         record.put_uuid("UUID", Uuid::new_v4());
         record.put_int("Unrelated", 42);
         record.put_compound("data", current.clone());
+        let mut rider = NbtCompound::new();
+        rider.put_uuid("UUID", Uuid::new_v4());
+        rider.put_string("id", "minecraft:pig".into());
+        record.put_list("Passengers", vec![NbtTag::Compound(rider)]);
         let after = actor_record_after(&record, &current, &replacement).unwrap();
         assert_eq!(after.get_compound("data"), Some(&replacement));
         assert_eq!(after.get_int("Unrelated"), Some(42));
+        assert_eq!(after.get("Passengers"), record.get("Passengers"));
         assert!(actor_record_after(&record, &replacement, &current).is_none());
         assert_eq!(record.get_compound("data"), Some(&current));
     }
