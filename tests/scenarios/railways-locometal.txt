@@ -1,7 +1,7 @@
 # Place all four full-cube Locometal families in Survival, save, and reclaim them.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
-expect-all registered content block railways:riveted_locometal \(1 states\) && registered content block railways:granite_locometal_pillar \(3 states\) && registered content block railways:red_wrapped_locometal_smokebox \(6 states\) && registered content block railways:vermilion_hazard_stripes_chevron_on_white \(4 states\)
+expect-all registered content block railways:riveted_locometal \(1 states\) && registered content block railways:granite_locometal_pillar \(12 states\) && registered content block railways:red_wrapped_locometal_smokebox \(24 states\) && registered content block railways:vermilion_hazard_stripes_chevron_on_white \(4 states\)
 botstart tester
 await 20 \[bot\] joined as tester
 cmd difficulty peaceful

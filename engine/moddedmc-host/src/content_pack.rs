@@ -811,6 +811,7 @@ fn build_pack(
     pack.scaffolding_catalog(blocks)?;
     pack.beacon_colors(blocks)?;
     pack.glass_render_catalog(blocks)?;
+    pack.opaque_connected_catalog(blocks)?;
     pack.trapdoor_catalog(blocks)?;
     pack.sliding_door_shapes(blocks)?;
     pack.json(
@@ -3131,6 +3132,46 @@ impl Pack {
         Ok(())
     }
 
+    fn opaque_connected_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut catalog = BTreeMap::new();
+        let mut bindings = HashMap::new();
+        for block in blocks {
+            let [assets] = block.states.as_slice() else {
+                continue;
+            };
+            if assets.model.is_empty() || !assets.rotating_model.is_empty() {
+                continue;
+            }
+            let Some((namespace, path)) = block.id.split_once(':') else {
+                continue;
+            };
+            let sprites = bindings
+                .entry(namespace)
+                .or_insert_with(|| opaque_connected_textures(namespace));
+            let Some(sprite) = sprites.get(path) else {
+                continue;
+            };
+            let Some((source, texture)) = sprite.split_once(':') else {
+                continue;
+            };
+            if self.include_connected_texture(source, texture)
+                && let Some(registered) = Block::from_name(&block.id)
+            {
+                catalog.insert(
+                    registered.default_state.id.vanilla_view().as_u16(),
+                    sprite.clone(),
+                );
+            }
+        }
+        if !catalog.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/opaque-connected-textures.json",
+                &serde_json::to_value(catalog)?,
+            )?;
+        }
+        Ok(())
+    }
+
     fn include_connected_texture(&mut self, namespace: &str, path: &str) -> bool {
         let key = format!("assets/{namespace}/textures/{path}_connected.png");
         if self.files.contains_key(&key) {
@@ -3430,6 +3471,17 @@ fn compass_carrier_uses_spawn_when_a_tracker_is_absent() {
     assert_eq!(model["on_false"]["target"], "spawn");
     assert_eq!(model["on_true"]["target"], "lodestone");
     assert_eq!(model["on_false"]["entries"], model["on_true"]["entries"]);
+}
+
+pub fn opaque_connected_textures(namespace: &str) -> BTreeMap<String, String> {
+    let file = format!("assets/{namespace}/moddedmc/opaque_connected_textures.json");
+    let mut bindings = shipped_asset(&file)
+        .and_then(|path| read_shipped_asset(&path))
+        .and_then(|data| serde_json::from_slice::<BTreeMap<String, String>>(&data).ok())
+        .unwrap_or_default();
+    let prefix = format!("{namespace}:block/");
+    bindings.retain(|_, sprite| sprite.starts_with(&prefix) && valid_model(sprite));
+    bindings
 }
 
 fn shipped_asset(path: &str) -> Option<PathBuf> {
