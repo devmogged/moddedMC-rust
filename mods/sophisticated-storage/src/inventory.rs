@@ -2,6 +2,8 @@ use std::{collections::HashMap, ops::Range};
 
 use fastnbt::Value;
 
+use crate::locking;
+
 pub(crate) type Compound = HashMap<String, Value>;
 
 pub(crate) struct Inventory {
@@ -74,13 +76,24 @@ impl Inventory {
         range: Range<usize>,
         slots: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
     ) -> Option<()> {
+        let first = range.start;
         let page = self.slots.get_mut(range)?;
         if slots.len() != page.len() {
             return None;
         }
-        for (slot, stack) in page.iter_mut().zip(slots) {
+        for (offset, (slot, stack)) in page.iter_mut().zip(slots).enumerate() {
             *slot = match stack {
-                Some(stack) => Some(decode_stack(stack)?),
+                Some(stack) => {
+                    let stack = decode_stack(stack)?;
+                    let index = first + offset;
+                    if let Some(reserved) = locking::reserved(&self.entity, index)
+                        && !matches!(stack.get("id"), Some(Value::String(id)) if id == reserved)
+                    {
+                        return None;
+                    }
+                    locking::remember(&mut self.entity, index, &stack);
+                    Some(stack)
+                }
                 None => None,
             };
         }
@@ -134,7 +147,26 @@ impl Inventory {
         if !(1..=limit).contains(&remaining) {
             return None;
         }
+        let restricted = if locking::is_locked(&self.entity) {
+            let Value::String(id) = offered.get("id")? else {
+                return None;
+            };
+            if !self.has_item(id) {
+                return None;
+            }
+            locking::reserves_slots(&self.entity).then(|| id.clone())
+        } else {
+            None
+        };
+        let allowed = |index| {
+            restricted
+                .as_deref()
+                .is_none_or(|id| locking::reserved(&self.entity, index) == Some(id))
+        };
         for (index, stack) in self.slots.iter_mut().enumerate() {
+            if !allowed(index) {
+                continue;
+            }
             let Some(stack) = stack else { continue };
             let Some(Value::Int(count)) = stack.get("count") else {
                 continue;
@@ -154,7 +186,11 @@ impl Inventory {
                 return Some(index);
             }
         }
-        let index = self.slots.iter().position(Option::is_none)?;
+        let index = self
+            .slots
+            .iter()
+            .enumerate()
+            .position(|(index, slot)| slot.is_none() && allowed(index))?;
         offered.insert("count".into(), Value::Int(remaining));
         self.slots[index] = Some(offered);
         Some(index)
@@ -208,6 +244,13 @@ impl Inventory {
         let Value::Int(count) = *item.get("count")? else {
             return None;
         };
+        let Value::String(id) = item.get("id")? else {
+            return None;
+        };
+        let reserved = locking::reserved(&self.entity, index);
+        if reserved.is_some_and(|reserved| id != reserved) {
+            return None;
+        }
         let limit = i32::try_from(limit).ok()?;
         let occupied = if let Some(stored) = slot {
             let Value::Int(occupied) = *stored.get("count")? else {
@@ -218,7 +261,7 @@ impl Inventory {
                 return None;
             }
             occupied
-        } else if existing_only {
+        } else if existing_only && reserved.is_none() {
             return None;
         } else {
             0
@@ -228,6 +271,7 @@ impl Inventory {
         }
         let moved = count.min(limit - occupied);
         item.insert("count".into(), Value::Int(occupied + moved));
+        locking::remember(&mut self.entity, index, &item);
         *slot = Some(item);
         Some(count - moved)
     }
@@ -245,10 +289,12 @@ impl Inventory {
     }
 
     pub(crate) fn has_item(&self, id: &str) -> bool {
-        self.slots
-            .iter()
-            .flatten()
-            .any(|stack| matches!(stack.get("id"), Some(Value::String(saved)) if saved == id))
+        locking::reserves_item(&self.entity, id)
+            || self
+                .slots
+                .iter()
+                .flatten()
+                .any(|stack| matches!(stack.get("id"), Some(Value::String(saved)) if saved == id))
     }
 
     pub(crate) fn occupied(&self) -> impl Iterator<Item = u32> {

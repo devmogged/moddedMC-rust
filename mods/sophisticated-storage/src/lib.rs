@@ -6,11 +6,14 @@ mod inventory;
 mod limited;
 mod limited_visual;
 mod links;
+mod lock_visual;
+mod locking;
 mod names;
 mod packing;
 mod pages;
 mod shulkers;
 mod stack_upgrades;
+mod storage_tool;
 mod tape_visual;
 mod tiers;
 mod wood;
@@ -84,6 +87,7 @@ impl Mod for SophisticatedStorage {
         pages::require()?;
         controller::require(content)?;
         links::require(interaction)?;
+        storage_tool::require()?;
         let _ = API.set(Interfaces {
             content,
             interaction,
@@ -98,6 +102,7 @@ impl Mod for SophisticatedStorage {
         blocks::register(api.content, registry)?;
         controller::register(api.content, registry)?;
         links::register(api.content, api.interaction, registry)?;
+        storage_tool::register(registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
         packing::register(registry)?;
         tiers::register(registry)?;
@@ -106,6 +111,7 @@ impl Mod for SophisticatedStorage {
             names::placed(event);
             wood::placed(event);
             double_chests::placed(event);
+            storage_tool::placed(event);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
@@ -141,6 +147,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
+    lock_visual::tick(world, events);
     for event in events {
         if event.reason != content::UNLOADED {
             shulkers::restore_color(world, event);

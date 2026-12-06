@@ -1,0 +1,168 @@
+{
+  "textures": {
+    "body": "minecraft:block/gold_block",
+    "shackle": "minecraft:block/blackstone"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        2,
+        6
+      ],
+      "to": [
+        12,
+        9,
+        10
+      ],
+      "faces": {
+        "up": {
+          "texture": "#body"
+        },
+        "down": {
+          "texture": "#body"
+        },
+        "north": {
+          "texture": "#body"
+        },
+        "south": {
+          "texture": "#body"
+        },
+        "east": {
+          "texture": "#body"
+        },
+        "west": {
+          "texture": "#body"
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        9,
+        7
+      ],
+      "to": [
+        7,
+        13,
+        9
+      ],
+      "faces": {
+        "up": {
+          "texture": "#shackle"
+        },
+        "down": {
+          "texture": "#shackle"
+        },
+        "north": {
+          "texture": "#shackle"
+        },
+        "south": {
+          "texture": "#shackle"
+        },
+        "east": {
+          "texture": "#shackle"
+        },
+        "west": {
+          "texture": "#shackle"
+        }
+      }
+    },
+    {
+      "from": [
+        9,
+        9,
+        7
+      ],
+      "to": [
+        11,
+        13,
+        9
+      ],
+      "faces": {
+        "up": {
+          "texture": "#shackle"
+        },
+        "down": {
+          "texture": "#shackle"
+        },
+        "north": {
+          "texture": "#shackle"
+        },
+        "south": {
+          "texture": "#shackle"
+        },
+        "east": {
+          "texture": "#shackle"
+        },
+        "west": {
+          "texture": "#shackle"
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        13,
+        7
+      ],
+      "to": [
+        11,
+        15,
+        9
+      ],
+      "faces": {
+        "up": {
+          "texture": "#shackle"
+        },
+        "down": {
+          "texture": "#shackle"
+        },
+        "north": {
+          "texture": "#shackle"
+        },
+        "south": {
+          "texture": "#shackle"
+        },
+        "east": {
+          "texture": "#shackle"
+        },
+        "west": {
+          "texture": "#shackle"
+        }
+      }
+    },
+    {
+      "from": [
+        7,
+        4,
+        5.9
+      ],
+      "to": [
+        9,
+        7,
+        10.1
+      ],
+      "faces": {
+        "up": {
+          "texture": "#shackle"
+        },
+        "down": {
+          "texture": "#shackle"
+        },
+        "north": {
+          "texture": "#shackle"
+        },
+        "south": {
+          "texture": "#shackle"
+        },
+        "east": {
+          "texture": "#shackle"
+        },
+        "west": {
+          "texture": "#shackle"
+        }
+      }
+    }
+  ]
+}

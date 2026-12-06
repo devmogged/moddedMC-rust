@@ -1,0 +1,128 @@
+//! Implement datapack configured features using the host's placement modifiers and random stream.
+use std::{ffi::c_void, marker::PhantomData, sync::OnceLock};
+
+use crate::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi, guard, require_interface, s,
+};
+
+static TABLE: OnceLock<&'static abi::WorldgenConfiguredFeaturesV1> = OnceLock::new();
+static PLACE: OnceLock<Place> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+pub struct ConfiguredFeatures(&'static abi::WorldgenConfiguredFeaturesV1);
+
+pub struct Context<'a> {
+    pub origin: Pos,
+    pub bottom_y: i32,
+    pub tag: u64,
+    pub config: &'a str,
+}
+
+pub type Place = fn(&mut Region<'_>, Context<'_>) -> bool;
+
+pub fn require() -> Result<ConfiguredFeatures, InterfaceUnavailable> {
+    // SAFETY: the named interface publishes this version and layout.
+    let table = unsafe { require_interface(abi::WORLDGEN_CONFIGURED_FEATURES, 1)? };
+    let _ = TABLE.set(table);
+    Ok(ConfiguredFeatures(table))
+}
+
+impl ConfiguredFeatures {
+    /// Register a codec type in this mod's namespace. The callback may run concurrently.
+    pub fn register(
+        self,
+        registry: &mut Registry<'_>,
+        id: &str,
+        radius: u16,
+        tag: u64,
+        place: Place,
+    ) -> Result<(), RegistrationError> {
+        if !std::ptr::fn_addr_eq(*PLACE.get_or_init(|| place), place) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the registration and id are borrowed only during this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(registry.reg, s(id), radius, tag, place_callback)
+        })
+    }
+}
+
+unsafe extern "C" fn place_callback(
+    raw: *mut c_void,
+    context: abi::ConfiguredFeaturePlacement,
+) -> bool {
+    guard("native configured feature placement", false, || {
+        let (Some(&table), Some(callback)) = (TABLE.get(), PLACE.get()) else {
+            return false;
+        };
+        if raw.is_null() {
+            return false;
+        }
+        callback(
+            &mut Region {
+                raw,
+                table,
+                scope: PhantomData,
+            },
+            Context {
+                origin: context.origin,
+                bottom_y: context.bottom_y,
+                tag: context.tag,
+                // SAFETY: the host owns the config for this synchronous callback.
+                config: unsafe { context.config.str() },
+            },
+        )
+    })
+}
+
+/// The exclusive, synchronous borrow of the generation region and placement random stream.
+pub struct Region<'a> {
+    raw: *mut c_void,
+    table: &'static abi::WorldgenConfiguredFeaturesV1,
+    scope: PhantomData<&'a mut c_void>,
+}
+
+impl Region<'_> {
+    pub fn read(&self, pos: Pos) -> Option<u32> {
+        // SAFETY: the placement callback lends this region for the lifetime of self.
+        let state = unsafe { (self.table.read)(self.raw, pos) };
+        (state != abi::UNLOADED_STATE).then_some(state)
+    }
+
+    pub fn replace(&mut self, pos: Pos, expected: u32, next: u32) -> bool {
+        // SAFETY: the mutable borrow grants exclusive access to the live placement region.
+        unsafe { (self.table.replace)(self.raw, pos, expected, next) }
+    }
+
+    pub fn replaceable(&self, pos: Pos) -> bool {
+        // SAFETY: the callback's region is live and the host only reads it here.
+        unsafe { (self.table.replaceable)(self.raw, pos) }
+    }
+
+    pub fn has_water(&self, pos: Pos) -> bool {
+        // SAFETY: the fluid query only reads the region the current callback lent.
+        unsafe { (self.table.has_water)(self.raw, pos) }
+    }
+
+    pub fn face_sturdy(&self, pos: Pos, face: u8) -> bool {
+        // SAFETY: the region is borrowed for the query and the host checks the face index.
+        unsafe { (self.table.face_sturdy)(self.raw, pos, face) }
+    }
+
+    pub fn ocean_floor_height(&self, x: i32, z: i32) -> Option<i32> {
+        // SAFETY: the region and its height data stay live throughout this callback.
+        let height = unsafe { (self.table.ocean_floor_height)(self.raw, x, z) };
+        (height != i32::MIN).then_some(height)
+    }
+
+    pub fn next_int(&mut self, exclusive: i32) -> Option<i32> {
+        // SAFETY: this borrow owns access to the live stream and the host checks the bound.
+        let value = unsafe { (self.table.next_int)(self.raw, exclusive) };
+        (value >= 0).then_some(value)
+    }
+
+    pub fn next_float(&mut self) -> f32 {
+        // SAFETY: the mutable region borrow grants exclusive access to its random stream.
+        unsafe { (self.table.next_float)(self.raw) }
+    }
+}
