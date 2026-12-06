@@ -10,7 +10,8 @@ pub fn require() -> Result<Presentation, InterfaceUnavailable> {
         InterfacePrefix::require(
             abi::CLIENT_PRESENTATION,
             1,
-            std::mem::offset_of!(abi::ClientPresentationV1, update_moving_audio),
+            std::mem::offset_of!(abi::ClientPresentationV1, update_moving_audio)
+                + size_of::<usize>(),
         )
     }
     .map(Presentation)

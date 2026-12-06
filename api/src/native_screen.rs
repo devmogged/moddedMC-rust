@@ -20,7 +20,7 @@ pub fn require() -> Result<Screens, InterfaceUnavailable> {
         InterfacePrefix::require(
             abi::NATIVE_SCREEN,
             1,
-            std::mem::offset_of!(abi::NativeScreenV1, update),
+            std::mem::offset_of!(abi::NativeScreenV1, update) + size_of::<usize>(),
         )
     }
     .map(Screens)
