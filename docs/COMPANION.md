@@ -319,7 +319,10 @@ for registered mob kinds only, with all referenced entity PNGs. Version 1
 preserves the Citadel pixel and radian coordinate convention; parts have
 `name`, optional `parent`, `pivot`, `rotation`, and `cubes`, each with
 `uv`, `origin`, `size`, `inflate`, and `mirror`. `keyframes` holds named
-animation sequences of tick durations and ordered move/rotate transforms.
+animation sequences of tick durations and ordered `move`, `rotate`, and
+`scale` transforms. A `scale` transform gives the part's absolute X, Y and Z
+factors from 0 to 16. Each part can have one scale transform per keyframe,
+and a missing scale transform uses `[1, 1, 1]`.
 Optional `scale`, `hidden` part names and `variant_textures` map the
 source renderer's fixed settings and alternate skins. `variant_hidden` maps
 presentation variants to additional hidden part names. `hold_final_poses`
