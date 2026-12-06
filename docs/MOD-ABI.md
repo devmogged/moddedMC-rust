@@ -4090,6 +4090,11 @@ the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
 
+`Tracks::add_bogey_sizes` pairs two already-registered bogeys of the same gauge.
+Station assembly places the small bogey by default and switches the existing
+block between sizes without spending another casing. Narrow and wide gauges
+each accept one default pair. Call `Tracks::require_bogey_sizes` before use.
+
 ### Named projectiles (`moddedmc:named_projectiles` v1)
 
 The pre-world interface `moddedmc:named_projectiles` v1 registers server-side
@@ -6989,6 +6994,12 @@ gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge wi
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
+
+`Tracks::add_bogey_sizes` pairs two already-registered bogeys of the same gauge.
+Station assembly places the small bogey by default and switches the existing
+block between sizes without spending another casing. Narrow and wide gauges
+each accept one default pair. Call `Tracks::require_bogey_sizes` before use.
+
 ### Mob and hand transactions (`moddedmc:mob_hand_transaction` v1)
 
 `interaction::require_mob_hand_transaction` requires the entity-use checkpoint.

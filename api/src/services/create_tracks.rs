@@ -40,6 +40,8 @@ pub struct Table {
     pub add_track_fixture: unsafe extern "C" fn(abi::UseBlockFn, abi::ContentTick) -> bool,
     pub bind_operator: unsafe extern "C" fn(abi::WorldRef, *const [u8; 16], *const [u8; 16]) -> i32,
     pub dispatch_train: unsafe extern "C" fn(abi::WorldRef, *const TrainDispatch) -> bool,
+    /// Set the default small bogey and its matching large bogey for one gauge.
+    pub add_bogey_sizes: unsafe extern "C" fn(u8, abi::Str, abi::Str) -> bool,
 }
 
 #[repr(C)]
@@ -84,6 +86,24 @@ pub enum Gauge {
 }
 
 impl Tracks {
+    pub fn require_bogey_sizes(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(Table, add_bogey_sizes))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "create:tracks.add_bogey_sizes",
+                version: VERSION,
+            })
+    }
+
+    pub fn add_bogey_sizes(self, gauge: Gauge, small: &str, large: &str) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(Table, add_bogey_sizes)) else {
+            return false;
+        };
+        // SAFETY: checked appended member and synchronously borrowed names.
+        unsafe { ((*api).add_bogey_sizes)(gauge as u8, small.into(), large.into()) }
+    }
+
     pub fn add_bogey(self, id: &str, gauge: Gauge, wheel_spacing: f64) -> bool {
         let Some(api) = self.0.upto(std::mem::offset_of!(Table, add_bogey)) else {
             return false;
