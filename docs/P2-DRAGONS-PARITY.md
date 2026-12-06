@@ -65,6 +65,10 @@ death loot wrappers, so datapacks can replace the egg roll independently
 of the base table. Selection still preserves explicit host loot overrides;
 the upstream extra roll after an explicit override requires a host hook.
 
+Chest loot entries with a resolved chance of zero contribute no pool, matching
+`FabricLootTableModifier.java`. Unit coverage checks the base chance and
+the chance resolved from a dragon profile. In-game verification remains pending.
+
 Cindervane, Raevyx, Ignivorus and Volitans juveniles now have zero flying
 speed, including legacy saved juveniles; maturity restores the configured
 adult base. Nulljaw keeps its configured flying speed even as a baby, as

@@ -14,6 +14,21 @@ struct Entry {
     chance: f64,
     config: Option<(String, String)>,
 }
+
+impl Entry {
+    fn pool(self, resolve: impl FnOnce(&str, &str, f64) -> f64) -> Option<LootPool> {
+        let chance = self.config.as_ref().map_or(self.chance, |(dragon, key)| {
+            resolve(dragon, key, self.chance).clamp(0.0, 1.0)
+        });
+        // FabricLootTableModifier omits disabled pools entirely.
+        (chance > 0.0).then_some(LootPool {
+            item: self.item,
+            count: self.count,
+            chance,
+        })
+    }
+}
+
 static CACHE: Mutex<(u64, BTreeMap<String, Vec<Entry>>)> = Mutex::new((0, BTreeMap::new()));
 const DEFAULTS: &str = "saintsdragons:dragon_chest_loot/defaults.json";
 
@@ -191,16 +206,7 @@ pub fn pools(table: &str) -> Vec<LootPool> {
     };
     entries
         .into_iter()
-        .map(|entry| {
-            let chance = entry.config.as_ref().map_or(entry.chance, |(dragon, key)| {
-                crate::dragon_config::extra(dragon, key, entry.chance).clamp(0.0, 1.0)
-            });
-            LootPool {
-                item: entry.item,
-                count: entry.count,
-                chance,
-            }
-        })
+        .filter_map(|entry| entry.pool(crate::dragon_config::extra))
         .collect()
 }
 
@@ -236,6 +242,31 @@ mod tests {
         assert_eq!(female_death_table("saintsdragons:nulljaw", true), None);
         assert_eq!(female_death_table("minecraft:cow", true), None);
     }
+    #[test]
+    fn zero_chance_entries_do_not_add_a_pool() {
+        let mut value = serde_json::json!({
+            "loot_table": "minecraft:test", "item": "minecraft:coal", "chance": 0.0
+        });
+        assert!(entry(&value).unwrap().pool(|_, _, _| 1.0).is_none());
+        value["dragon_id"] = serde_json::json!("saintsdragons:volitans");
+        value["config_key"] = serde_json::json!("egg_chance");
+        let configured = entry(&value).unwrap();
+        assert!(configured.clone().pool(|_, _, _| -0.25).is_none());
+        let pool = configured
+            .pool(|dragon, key, fallback| {
+                assert_eq!(
+                    (dragon, key, fallback),
+                    ("saintsdragons:volitans", "egg_chance", 0.0)
+                );
+                0.25
+            })
+            .unwrap();
+        assert_eq!(
+            (pool.item.as_str(), pool.count, pool.chance),
+            ("minecraft:coal", 1, 0.25)
+        );
+    }
+
     #[test]
     fn count_uses_java_integer_conversion() {
         let mut value = serde_json::json!({
