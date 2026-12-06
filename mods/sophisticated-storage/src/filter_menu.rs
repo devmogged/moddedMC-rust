@@ -43,6 +43,7 @@ enum Kind {
     Hopper,
     Void,
     Magnet,
+    Pickup,
 }
 
 impl Kind {
@@ -53,6 +54,7 @@ impl Kind {
             2 => Some(Self::Hopper),
             3 => Some(Self::Void),
             4 => Some(Self::Magnet),
+            5 => Some(Self::Pickup),
             _ => None,
         }
     }
@@ -226,6 +228,7 @@ fn kind(stack: Option<&Compound>) -> Kind {
         Some(id) if hopper_upgrades::kind(id).is_some() => Kind::Hopper,
         Some(id) if voiding::label(id).is_some() => Kind::Void,
         Some(id) if magnets::label(id).is_some() => Kind::Magnet,
+        Some(id) if magnets::pickup_label(id).is_some() => Kind::Pickup,
         _ => Kind::Filter,
     }
 }
@@ -278,6 +281,7 @@ fn open(
             compacting::label(id)
                 .or_else(|| voiding::label(id))
                 .or_else(|| magnets::label(id))
+                .or_else(|| magnets::pickup_label(id))
         })
         .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
         .unwrap_or(if count > 9 {
@@ -448,7 +452,7 @@ fn render(
                 "Item Pickup Enabled"
             },
         )?;
-    } else {
+    } else if editor.kind != Kind::Pickup {
         let direction = filters::string(settings, "direction", "both");
         let direction_text = match direction {
             "input" => "Input Only",
@@ -709,7 +713,7 @@ fn change(
             return Some(());
         }
         MODE => {
-            let content_filter = matches!(editor.kind, Kind::Filter | Kind::Magnet);
+            let content_filter = matches!(editor.kind, Kind::Filter | Kind::Magnet | Kind::Pickup);
             let storage = filters::flag(settings, "filter_by_storage");
             let allow = filters::flag(settings, "is_allow_list");
             settings.insert(
