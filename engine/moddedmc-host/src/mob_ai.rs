@@ -165,7 +165,50 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     navigation_score,
     navigation_reaches,
     add_vanilla_avoid,
+    remember_attacker,
+    set_sprinting,
 };
+
+unsafe extern "C" fn remember_attacker(raw: EntityRef, attacker: i32) -> bool {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(base) =
+        (unsafe { entity(raw) }).filter(|base| crate::mobs::registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    if attacker == -1 {
+        living.set_last_hurt_by_mob(None);
+        return true;
+    }
+    let Some(target) = base.get_entity().world.load().get_entity_by_id(attacker) else {
+        return false;
+    };
+    if attacker == base.get_entity().entity_id
+        || !target.get_entity().is_alive()
+        || target.get_living_entity().is_none()
+    {
+        return false;
+    }
+    living.set_last_hurt_by_mob(Some(target.as_ref()));
+    true
+}
+
+unsafe extern "C" fn set_sprinting(raw: EntityRef, sprinting: bool) -> bool {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if base.get_entity().is_sprinting() != sprinting {
+        if crate::mobs::registered_kind(base).is_none() {
+            return false;
+        }
+        base.set_sprinting(sprinting);
+    }
+    true
+}
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
     size: size_of::<abi::MobGoalControlV1>(),

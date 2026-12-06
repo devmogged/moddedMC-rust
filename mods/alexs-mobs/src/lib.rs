@@ -366,6 +366,7 @@ fn hurt(
             let state = PanicState::refresh(now, until, threat, previous);
             mobs.set_state(animal, &state.encode());
             health.set_attribute(animal, "minecraft:movement_speed", RUN);
+            ai.set_sprinting(animal, true);
         }
     };
     mark(mob, attacker);
@@ -388,8 +389,8 @@ fn hurt(
 // AnimalAIHerdPanic passes the living attacker to gazelles in a separate
 // 15-block cube. Inherited threats do not grant or renew the running cooldown.
 fn share_threat(world: World<'_>, mob: Entity<'_>, state: PanicState, position: [f64; 3]) {
-    let (Ok(entities), Ok(mobs), Some(now)) =
-        (entities::require(), mobs::require(), world.game_time())
+    let (Ok(entities), Ok(mobs), Ok(ai), Some(now)) =
+        (entities::require(), mobs::require(), mob_ai::require(), world.game_time())
     else {
         return;
     };
@@ -410,6 +411,7 @@ fn share_threat(world: World<'_>, mob: Entity<'_>, state: PanicState, position: 
                 .and_then(|bytes| PanicState::decode(&bytes))
                 .unwrap_or_else(PanicState::empty);
             let next = previous.remember(state.attacker, state.attacker_uuid, now + 101);
+            ai.remember_attacker(animal, Some(state.attacker));
             mobs.set_state(animal, &next.encode());
         });
     }
@@ -806,10 +808,15 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if let Some(state) = state {
                 if state.until > 0 && now >= state.until {
                     health.set_attribute(mob, "minecraft:movement_speed", WALK);
+                    ai.set_sprinting(mob, false);
+                    ai.remember_attacker(mob, None);
                     mobs.set_state(mob, &[]);
                 } else if state.until == 0 && !state.has_threat(now) {
                     mobs.set_state(mob, &[]);
                 }
+            }
+            if running {
+                ai.set_sprinting(mob, true);
             }
             if let Ok(presentation) = mobs::require_presentation() {
                 presentation.set(world, mob, if running { "running" } else { "" }, "");
@@ -1243,6 +1250,7 @@ impl Mod for AlexsMobs {
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
+        ai.require_native_panic_state()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
@@ -1342,9 +1350,6 @@ impl Mod for AlexsMobs {
             },
         )?;
         let mobs = mobs::require().map_err(missing)?;
-        // shortcut: sheep gives the stock client a passive quadruped carrier and
-        // native float/idle behavior. Exact geometry and breeding need
-        // the custom animal interaction/visual slice.
         mobs.add_mob(
             reg,
             &Mob {
@@ -1357,6 +1362,13 @@ impl Mod for AlexsMobs {
                     ("minecraft:follow_range", 32.),
                 ],
             },
+        )?;
+        entities::require().map_err(missing)?.mob_geometry(
+            reg,
+            GAZELLE,
+            [0.85, 1.25, 1.0625],
+            false,
+            "",
         )?;
         for biome in [
             "#minecraft:is_savanna",

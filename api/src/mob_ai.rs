@@ -401,6 +401,37 @@ unsafe extern "C" fn goal(phase: u32, key: u64, world: abi::WorldRef, mob: abi::
 }
 
 impl MobAi {
+    pub fn require_native_panic_state(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_sprinting))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.native_panic_state",
+                version: 1,
+            })
+    }
+
+    pub fn remember_attacker(self, mob: Entity<'_>, attacker: Option<i32>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, remember_attacker))
+        else {
+            return false;
+        };
+        // SAFETY: the field is present and the mob is borrowed through the call.
+        unsafe { ((&raw const (*api).remember_attacker).read())(mob.raw(), attacker.unwrap_or(-1)) }
+    }
+
+    pub fn set_sprinting(self, mob: Entity<'_>, sprinting: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, set_sprinting))
+        else {
+            return false;
+        };
+        // SAFETY: the field is present and the mob is borrowed through the call.
+        unsafe { ((&raw const (*api).set_sprinting).read())(mob.raw(), sprinting) }
+    }
     pub fn require_extension(self, extension: MobAiExtension) -> Result<(), InterfaceUnavailable> {
         let (end, name) = match extension {
             MobAiExtension::Combat => (

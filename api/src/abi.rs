@@ -6711,6 +6711,10 @@ pub struct MobAiV1 {
     pub navigation_reaches: unsafe extern "C" fn(EntityRef, Vec3, f32) -> i32,
     /// Add a native avoidance goal to a vanilla mob, targeting a logical species.
     pub add_vanilla_avoid: unsafe extern "C" fn(Reg, *const VanillaAvoidDefinition) -> i32,
+    /// Write a live native attacker memory by entity id, or clear it with -1.
+    pub remember_attacker: unsafe extern "C" fn(EntityRef, i32) -> bool,
+    /// Synchronize the native sprint flag and sprint movement modifier.
+    pub set_sprinting: unsafe extern "C" fn(EntityRef, bool) -> bool,
 }
 
 #[repr(C)]
@@ -6785,7 +6789,9 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
         assert_eq!(offset_of!(MobAiV1, navigation_score), 200);
         assert_eq!(offset_of!(MobAiV1, navigation_reaches), 208);
-        assert_eq!(size_of::<MobAiV1>(), 224);
+        assert_eq!(offset_of!(MobAiV1, remember_attacker), 224);
+        assert_eq!(offset_of!(MobAiV1, set_sprinting), 232);
+        assert_eq!(size_of::<MobAiV1>(), 240);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
