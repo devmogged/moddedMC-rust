@@ -1330,6 +1330,7 @@ mod tests {
 
         let root = std::env::temp_dir().join(format!("mmc-multi-cell-{}", uuid::Uuid::new_v4()));
         let definition = BlockDefinition {
+            experience: None,
             name: "test:settlement_cell".into(),
             display_name: "Settlement cell".into(),
             entity: Some("test:settlement_cell".into()),

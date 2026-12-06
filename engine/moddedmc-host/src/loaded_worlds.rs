@@ -147,6 +147,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("mmc-scoped-entity-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root)?;
         let definition = BlockDefinition {
+            experience: None,
             name: "test:scoped_cell".into(),
             display_name: "Scoped cell".into(),
             entity: Some("test:scoped_cell".into()),

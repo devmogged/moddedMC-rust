@@ -193,6 +193,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("mmc-guarded-drops-{}", Uuid::new_v4()));
         let kind = "fixture:drop_source";
         let definition = BlockDefinition {
+            experience: None,
             name: kind.into(),
             display_name: "Drop source".into(),
             entity: Some(kind.into()),
