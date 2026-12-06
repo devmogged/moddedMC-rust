@@ -1,0 +1,68 @@
+# Withdraw the exact network stack to the native cursor or player inventory.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setblock 0 150 0 storagenetwork:request
+cmd setblock 1 150 0 storagenetwork:master
+cmd setblock 2 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 3 150 0 minecraft:barrel
+cmd item replace block 3 150 0 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 4
+cmd item replace block 3 150 0 container.1 with minecraft:diamond[minecraft:custom_data={Marker:47}] 14
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":18}
+# Right-click draws half the available stack, crossing two physical slots.
+client-step 16 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client screenshot {"name":"requester-half-stack-on-cursor"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/81/count","equals":9}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"throw"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/81/count","equals":18}
+client screenshot {"name":"requester-shift-delivery"}
+client close_screen
+cmd data get block 3 150 0 Items
+expect has the following block data: \[\]
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect following entity data: 47
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect following entity data: 18
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect following entity data: 47
+cmd data get block 3 150 0 Items
+expect has the following block data: \[\]
+client assert_no_render_errors
+client disconnect
+stop
+
