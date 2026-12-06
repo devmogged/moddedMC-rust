@@ -1337,6 +1337,8 @@ fn show_screen(player: &Player<'_>, screen: &str) -> bool {
                     let mut buttons = Vec::new();
                     if let Some(id) = own {
                         buttons.push(button("My faction", format_args!("team/{}", menu_id(id))));
+                    } else {
+                        buttons.push(button("Create faction", "edit/new"));
                     }
                     const PAGE_SIZE: usize = 8;
                     let start = page.checked_mul(PAGE_SIZE)?;
@@ -1386,6 +1388,10 @@ fn show_screen(player: &Player<'_>, screen: &str) -> bool {
                             "Leave faction",
                             format_args!("leave-confirm/{argument}"),
                         ));
+                        if team.leader == uuid && crate::config::faction_rules().edit {
+                            buttons
+                                .push(button("Faction settings", format_args!("edit/{argument}")));
+                        }
                         if team.leader == uuid && crate::config::faction_rules().manage {
                             buttons.push(button(
                                 "Manage members",
@@ -1530,6 +1536,100 @@ fn show_screen(player: &Player<'_>, screen: &str) -> bool {
         .is_some()
 }
 
+fn show_editor(player: &Player<'_>, path: &str, feedback: &str) {
+    let _ = player.with_entity_context(|world, sender| {
+        let uuid = crate::MOBS.get()?.uuid(sender)?;
+        let factions = load(world)?;
+        let settings = crate::config::faction_rules();
+        let mut rows = vec![("All factions".into(), format!("{MENU}page/0"), false)];
+        let title = if path == "new" && factions.team_of(uuid).is_none() {
+            rows.push((
+                "Create faction (ID)".into(),
+                format!("{MENU}text/new/create"),
+                true,
+            ));
+            "Create faction".to_owned()
+        } else {
+            let id = faction_id(path)?;
+            let faction = factions.teams.get(&id).filter(|team| team.leader == uuid)?;
+            if !settings.edit {
+                return None;
+            }
+            for (label, operation, typed) in [
+                ("Display name", "rename", true),
+                ("Unit color (0–15)", "unit-color", true),
+                ("Team color (0–15)", "team-color", true),
+                ("Units per player (0–1453)", "limit", true),
+                ("Friendly fire (true or false)", "friendly-fire", true),
+                ("Use held banner", "banner", false),
+            ] {
+                if operation != "friendly-fire" || !settings.global_team {
+                    rows.push((
+                        label.into(),
+                        format!("{MENU}text/{path}/{operation}"),
+                        typed,
+                    ));
+                }
+            }
+            faction.display_name.clone()
+        };
+        crate::editor::show(
+            player,
+            &title,
+            feedback,
+            &format!("{MENU}edit/{path}"),
+            rows,
+        );
+        Some(())
+    });
+}
+
+fn edit_from_menu(player: &Player<'_>, argument: &str) {
+    let mut parts = argument.splitn(3, '/');
+    let (Some(path), Some(op)) = (parts.next(), parts.next()) else {
+        return;
+    };
+    let value = parts.next();
+    let id = faction_id(path);
+    let number = |limit: i32| {
+        value?
+            .parse::<i32>()
+            .ok()
+            .filter(|n| (0..=limit).contains(n))
+    };
+    let mut args = ActionArgs {
+        expected_faction: id.as_deref(),
+        value,
+        ..ActionArgs::default()
+    };
+    let offset = match (path, op) {
+        ("new", "create") => {
+            args.arg = value;
+            0
+        }
+        (_, "rename") if id.is_some() => 8,
+        (_, "unit-color" | "team-color") if id.is_some() => {
+            args.number = number(15);
+            if op == "unit-color" { 9 } else { 10 }
+        }
+        (_, "banner") if id.is_some() => 11,
+        (_, "limit") if id.is_some() => {
+            args.number = number(1453);
+            19
+        }
+        (_, "friendly-fire") if id.is_some() => 20,
+        _ => return,
+    };
+    match execute_action(player, BASE + offset, args) {
+        Ok(message) if offset == 0 => {
+            player.send_message(&message);
+            let _ = show_screen(player, "page/0");
+        }
+        Ok(message) => show_editor(player, path, &message),
+        Err(error) => show_editor(player, path, error),
+    }
+}
+
 pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
     let Some((action, argument)) = action
         .strip_prefix(MENU)
@@ -1545,6 +1645,14 @@ pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
         _ => None,
     };
     let (tag, args) = match action {
+        "edit" => {
+            show_editor(player, argument, "");
+            return;
+        }
+        "text" => {
+            edit_from_menu(player, argument);
+            return;
+        }
         "page" | "team" | "leave-confirm" | "members" | "member" => {
             if !show_screen(player, &format!("{action}/{argument}")) {
                 player.send_message("Faction screen is unavailable.");

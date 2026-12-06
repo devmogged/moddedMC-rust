@@ -824,6 +824,7 @@ pub(crate) fn register(
         ("split", &["name", "new_name"][..]),
         ("merge", &["name", "new_name"][..]),
         ("assign", &["name", "recruit"][..]),
+        ("screen", &[][..]),
     ]
     .into_iter()
     .enumerate()
@@ -855,7 +856,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn handles(tag: u64) -> bool {
-    (FIRST..FIRST + 6).contains(&tag)
+    (FIRST..FIRST + 7).contains(&tag)
 }
 
 fn members(
@@ -1013,74 +1014,24 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             let Some(mut groups) = load(world) else {
                 return Some(Err("Saved groups are unreadable"));
             };
-            match tag - FIRST {
-                0 => {
-                    let names: Vec<_> = groups
-                        .groups
-                        .iter()
-                        .filter(|g| g.owner == owner)
-                        .map(|g| g.name.as_str())
-                        .collect();
-                    command.reply(&format!("Named groups: {}", names.join(", ")));
-                    return Some(Ok(()));
-                }
-                1 => {
-                    if groups.create(owner, &name).is_none() {
-                        return Some(Err("Invalid or duplicate group name"));
-                    }
-                }
-                2 => {
-                    if !groups.rename(owner, &name, &new) {
-                        return Some(Err("Unknown group or invalid new name"));
-                    }
-                }
-                3 | 4 => {
-                    let Some(source) = groups.get(owner, &name).map(Selection::named) else {
-                        return Some(Err("Unknown owned group"));
-                    };
-                    let loaded = members(world, sender, owner, &source)?;
-                    for (uuid, entity) in loaded {
-                        let key = crate::unit_counts::id(uuid);
-                        let fresh = entities_member(world, entity);
-                        let pending = groups
-                            .members
-                            .get(&key)
-                            .zip(fresh.as_ref())
-                            .is_some_and(|(saved, current)| saved.matches(current));
-                        if !pending {
-                            record(&mut groups, key, fresh);
-                        }
-                    }
-                    let roster = groups
-                        .members
-                        .iter()
-                        .filter(|(_, member)| {
-                            member.owner == owner && source.contains(member.group)
-                        })
-                        .map(|(key, _)| key.clone())
-                        .collect::<Vec<_>>();
-                    let split = tag - FIRST == 3;
-                    let destination = if split {
-                        if roster.len() < 2 {
-                            return Some(Err("Split requires at least two recorded group members"));
-                        }
-                        let Some(group) = groups.create(owner, &new) else {
-                            return Some(Err("Invalid or duplicate new group name"));
-                        };
-                        group
-                    } else {
-                        let Some(group) = groups.merge(owner, &name, &new) else {
-                            return Some(Err("Cannot merge these groups"));
-                        };
-                        group
-                    };
-                    for id in roster.iter().step_by(if split { 2 } else { 1 }) {
-                        if let Some(member) = groups.members.get_mut(id) {
-                            member.move_to(destination.id);
-                        }
-                    }
-                }
-                _ => return None,
+            if tag == FIRST + 6 {
+                show_editor(&player, &groups, owner, None, "");
+                return Some(Ok(()));
+            }
+            if tag == FIRST {
+                let names: Vec<_> = groups
+                    .groups
+                    .iter()
+                    .filter(|group| group.owner == owner)
+                    .map(|group| group.name.as_str())
+                    .collect();
+                command.reply(&format!("Named groups: {}", names.join(", ")));
+                return Some(Ok(()));
+            }
+            if let Err(error) =
+                edit_group(world, sender, owner, &mut groups, tag - FIRST, &name, &new)
+            {
+                return Some(Err(error));
             }
             if !save(world, &groups) {
                 return Some(Err("Could not save groups"));
@@ -1099,6 +1050,168 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
         }
         None => 0,
     }
+}
+
+fn edit_group(
+    world: World<'_>,
+    sender: Entity<'_>,
+    owner: Id,
+    groups: &mut Groups,
+    operation: u64,
+    name: &str,
+    new: &str,
+) -> Result<(), &'static str> {
+    match operation {
+        1 => {
+            if groups.create(owner, name).is_none() {
+                return Err("Invalid or duplicate group name");
+            }
+        }
+        2 => {
+            if !groups.rename(owner, name, new) {
+                return Err("Unknown group or invalid new name");
+            }
+        }
+        3 | 4 => {
+            let Some(source) = groups.get(owner, name).map(Selection::named) else {
+                return Err("Unknown owned group");
+            };
+            let loaded = members(world, sender, owner, &source)?;
+            for (uuid, entity) in loaded {
+                let key = crate::unit_counts::id(uuid);
+                let fresh = entities_member(world, entity);
+                let pending = groups
+                    .members
+                    .get(&key)
+                    .zip(fresh.as_ref())
+                    .is_some_and(|(saved, current)| saved.matches(current));
+                if !pending {
+                    record(groups, key, fresh);
+                }
+            }
+            let roster = groups
+                .members
+                .iter()
+                .filter(|(_, member)| member.owner == owner && source.contains(member.group))
+                .map(|(key, _)| key.clone())
+                .collect::<Vec<_>>();
+            let split = operation == 3;
+            let destination = if split {
+                if roster.len() < 2 {
+                    return Err("Split requires at least two recorded group members");
+                }
+                let Some(group) = groups.create(owner, new) else {
+                    return Err("Invalid or duplicate new group name");
+                };
+                group
+            } else {
+                let Some(group) = groups.merge(owner, name, new) else {
+                    return Err("Cannot merge these groups");
+                };
+                group
+            };
+            for id in roster.iter().step_by(if split { 2 } else { 1 }) {
+                if let Some(member) = groups.members.get_mut(id) {
+                    member.move_to(destination.id);
+                }
+            }
+        }
+        _ => return Err("Unknown group edit"),
+    }
+    Ok(())
+}
+
+const MENU: &str = "recruits:groups/";
+
+fn show_editor(
+    player: &moddedmc_api::Player<'_>,
+    groups: &Groups,
+    owner: Id,
+    selected: Option<Id>,
+    feedback: &str,
+) {
+    let mut rows = Vec::new();
+    let mut title = "Recruits groups".to_owned();
+    let mut refresh = format!("{MENU}list");
+    if let Some(group) = groups
+        .groups
+        .iter()
+        .find(|group| group.owner == owner && Some(group.id) == selected)
+    {
+        title = group.name.clone();
+        let id = crate::unit_counts::id(group.id);
+        refresh = format!("{MENU}select/{id}");
+        rows.push(("All groups".to_owned(), format!("{MENU}list"), false));
+        for (label, op) in [
+            ("Rename group", "rename"),
+            ("Split into new group", "split"),
+            ("Merge into named group", "merge"),
+        ] {
+            rows.push((label.into(), format!("{MENU}{op}/{id}"), true));
+        }
+    } else {
+        rows.push(("Create named group".into(), format!("{MENU}create"), true));
+        for group in groups.groups.iter().filter(|group| group.owner == owner) {
+            rows.push((
+                group.name.clone(),
+                format!("{MENU}select/{}", crate::unit_counts::id(group.id)),
+                false,
+            ));
+        }
+    }
+    crate::editor::show(player, &title, feedback, &refresh, rows);
+}
+
+pub(crate) fn menu_click(player: &moddedmc_api::Player<'_>, action: &str) {
+    let Some(action) = action.strip_prefix(MENU) else {
+        return;
+    };
+    let Some(mobs) = MOBS.get() else { return };
+    let _lock = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = player.with_entity_context(|world, sender| {
+        let owner = mobs.uuid(sender)?;
+        let mut groups = load(world)?;
+        let (op, args) = action.split_once('/').unwrap_or((action, ""));
+        let (id, value) = if op == "create" {
+            (None, args)
+        } else {
+            let (id, input) = args.split_once('/').unwrap_or((args, ""));
+            (crate::unit_counts::parse_id(id), input)
+        };
+        let selected = groups
+            .groups
+            .iter()
+            .find(|group| group.owner == owner && Some(group.id) == id);
+        let feedback = match op {
+            "list" | "select" => "",
+            "create" | "rename" | "split" | "merge" => {
+                let result = if op == "create" {
+                    edit_group(world, sender, owner, &mut groups, 1, value, "")
+                } else if let Some(group) = selected {
+                    let name = group.name.clone();
+                    let operation = match op {
+                        "rename" => 2,
+                        "split" => 3,
+                        _ => 4,
+                    };
+                    edit_group(world, sender, owner, &mut groups, operation, &name, value)
+                } else {
+                    Err("Group is unavailable")
+                };
+                match result {
+                    Ok(()) if save(world, &groups) => "Groups saved",
+                    Ok(()) => {
+                        show_editor(player, &load(world)?, owner, id, "Could not save groups");
+                        return Some(());
+                    }
+                    Err(error) => error,
+                }
+            }
+            _ => return None,
+        };
+        show_editor(player, &groups, owner, id, feedback);
+        Some(())
+    });
 }
 
 #[cfg(test)]

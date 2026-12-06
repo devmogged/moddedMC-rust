@@ -357,8 +357,10 @@ The focused bed and arrow scenarios passed on the server built from
    the same journaled held-payment flow as the command. The faction dialog
    (/recruits-faction screen) supports browsing, membership requests and
    approvals, roster removal, leadership transfer, confirmed departure or
-   disbanding, diplomacy and treaty responses. Text entry, advanced settings
-   and group orders still use commands.
+   disbanding, diplomacy and treaty responses. Its companion text editor
+   creates factions and updates the leader's display name, unit and team
+   colors, unit limit, friendly fire, and held banner through the same
+   permission and settlement path as the commands.
 5. Main-hand gear and native bow/crossbow draw poses follow the recruit AI.
    The six equipped slots persist in mob state and the owner can edit them
    through a journaled stock inventory menu. Direct held-item exchanges,
@@ -855,7 +857,8 @@ The focused bed and arrow scenarios passed on the server built from
   Paged chat export/import preserves coordinates, waits and order in chunks of
   three points; each import must match the destination's next index, so a replay
   is rejected. The archive rejects malformed JSON instead of overwriting it.
-  The client-side editor, NBT route files and item/map presentation are unavailable.
+  The companion editor is described below. Upstream local NBT route files
+  and item-based routes remain unavailable.
 - `MessagePatrolLeaderSetRoute` and `AbstractLeaderEntity` route movement:
   assigning a snapshot to a nearby owned land patrol leader selects the
   nearest horizontal point, resolves loaded surface heights, cycles points
@@ -892,8 +895,10 @@ The focused bed and arrow scenarios passed on the server built from
   and server restart. The entity applies the change after loading, using the
   same journal decision to consume its pending orders. The ownership epoch
   prevents an old command from applying after transfer or rehire. Older
-  worlds backfill membership when each recruit next loads. Group icons and
-  editing screens still require a client UI. Regression coverage checks
+  worlds backfill membership when each recruit next loads. The companion
+  editor at `/recruits groups screen` creates, renames, splits and merges
+  groups through the command's roster logic. Group icons remain open.
+  Regression coverage checks
   identity, ownership and redirect serialization.
 
 ## Territory claims (Recruits 1.15.2)
@@ -990,4 +995,12 @@ claimed here.
    impact still uses the original weapon.
 ### Patrol route map
 
-Run `/recruits route map <name>` for an owned route. The companion plots its ordered X/Z path and lists full waypoint coordinates and waits. Add your location, remove the last point, click a waypoint to copy a three-point segment, paste a segment to append it, or enter a player name to copy the route to someone in the same world. The server accepts changes against the opened route revision and rejects ownership changes. Terrain rendering, full map editing and the army command GUI remain open.
+Run `/recruits route map <name>` for an owned route. The companion plots the
+ordered X/Z path on a sampled height map of loaded terrain. Click the map to
+enter X/Z and append a waypoint at its loaded surface, or enter X/Y/Z and
+wait seconds directly. Numbered edits replace, reorder and remove waypoints or
+change their wait time. The editor also supports renaming, clipboard segments
+and transfer to another player in the same world. The server accepts changes
+against the opened route revision and checks ownership on every action.
+The source's continuously explored map, terrain palette and army command
+screen still need their own client presentation.

@@ -16,6 +16,7 @@ mod claim_commands;
 mod claim_protection;
 mod claims;
 mod config;
+mod editor;
 mod eggs;
 pub mod factions;
 mod groups;
@@ -577,6 +578,7 @@ impl Mod for Recruits {
             factions::menu_click(&player, action);
         }
         routes::map_click(&player, action);
+        groups::menu_click(&player, action);
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {

@@ -1104,7 +1104,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         .routes
                         .iter()
                         .find(|route| route.owner == owner && route.id == id)?;
-                    show_map(&player, route, "");
+                    show_map(&player, world, sender.view()?.position, route, "");
                     return Some(Ok(()));
                 }
                 5 => routes
@@ -1231,7 +1231,7 @@ fn route_revision(route: &Route) -> u64 {
     hash.finish()
 }
 
-fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
+fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, feedback: &str) {
     let revision = route_revision(route);
     let mut actions = serde_json::Map::new();
     let mut controls = Vec::new();
@@ -1254,20 +1254,53 @@ fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
         });
     }
     let refresh = format!("{MAP_ACTION}{}/{revision}/refresh", route.id);
-    let import = format!("{MAP_ACTION}{}/{revision}/import", route.id);
-    let transfer = format!("{MAP_ACTION}{}/{revision}/transfer", route.id);
     let mut free_text_actions = Vec::new();
-    if route.points.len() < MAX_POINTS {
-        actions.insert(import.clone(), true.into());
-        free_text_actions.push(import.clone());
+    for (label, operation, enabled) in [
+        (
+            "Add waypoint (X Z or X Y Z seconds)",
+            "append",
+            route.points.len() < MAX_POINTS,
+        ),
+        (
+            "Replace waypoint (number X Y Z seconds)",
+            "edit",
+            !route.points.is_empty(),
+        ),
+        (
+            "Set wait (number seconds)",
+            "wait",
+            !route.points.is_empty(),
+        ),
+        (
+            "Move waypoint (number destination)",
+            "move",
+            route.points.len() > 1,
+        ),
+        (
+            "Remove waypoint (number)",
+            "delete",
+            !route.points.is_empty(),
+        ),
+        ("Rename route (new name)", "rename", true),
+        (
+            "Import pasted waypoints",
+            "import",
+            route.points.len() < MAX_POINTS,
+        ),
+        (
+            "Copy route to player in this world",
+            "transfer",
+            !route.points.is_empty(),
+        ),
+    ] {
+        if !enabled {
+            continue;
+        }
+        let typed = format!("{MAP_ACTION}{}/{revision}/{operation}", route.id);
+        actions.insert(typed.clone(), true.into());
+        free_text_actions.push(typed.clone());
         controls.push(serde_json::json!({
-            "label": "Import pasted waypoints", "action": refresh, "typed": import, "free_text": true,
-        }));
-    }
-    if !route.points.is_empty() {
-        actions.insert(transfer.clone(), true.into());
-        controls.push(serde_json::json!({
-            "label": "Copy route to player in this world", "action": refresh, "typed": transfer,
+            "label": label, "action": refresh, "typed": typed, "free_text": true,
         }));
     }
     let mut points = Vec::with_capacity(route.points.len());
@@ -1289,7 +1322,9 @@ fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
             "free_text_actions": free_text_actions,
             "state": {
                 "name": route.name, "points": points, "waypoints": rows, "controls": controls,
-                "copy_help": "Click a waypoint to copy", "feedback": feedback
+                "terrain": map_terrain(world, at, &route.points), "feedback": feedback,
+                "editing": true, "copy_help": "Click waypoint to copy",
+                "plot_help": "Click the map for X Z, then choose Add waypoint."
             }
         })
         .to_string(),
@@ -1302,6 +1337,106 @@ fn show_map(player: &Player<'_>, route: &Route, feedback: &str) {
         ),
         buttons,
     });
+}
+
+const TERRAIN_WIDTH: usize = 24;
+const TERRAIN_HEIGHT: usize = 18;
+
+fn map_terrain(world: World<'_>, at: [f64; 3], points: &[Waypoint]) -> serde_json::Value {
+    let mut min_x = (at[0].floor() as i32).clamp(-29_999_999, 29_999_999);
+    let mut min_z = (at[2].floor() as i32).clamp(-29_999_999, 29_999_999);
+    let (mut max_x, mut max_z) = (min_x, min_z);
+    for point in points.iter().filter(|point| valid_point(point)) {
+        let [x, _, z] = point.position;
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_z = min_z.min(z);
+        max_z = max_z.max(z);
+    }
+    let step = ((max_x - min_x + 16) / TERRAIN_WIDTH as i32 + 1)
+        .max((max_z - min_z + 16) / TERRAIN_HEIGHT as i32 + 1)
+        .max(2);
+    let x0 = (min_x + max_x - step * TERRAIN_WIDTH as i32) / 2;
+    let z0 = (min_z + max_z - step * TERRAIN_HEIGHT as i32) / 2;
+    let mut colors = Vec::with_capacity(TERRAIN_WIDTH * TERRAIN_HEIGHT);
+    for z in 0..TERRAIN_HEIGHT as i32 {
+        for x in 0..TERRAIN_WIDTH as i32 {
+            let x = x0 + x * step + step / 2;
+            let z = z0 + z * step + step / 2;
+            let height = world.surface_height(x, z, heightmap::WORLD_SURFACE);
+            let color = height.map_or(0, |height| {
+                let shade = ((height + 64) / 3).clamp(0, 95) as u32;
+                (0xff00_0000 | ((36 + shade) << 16) | ((58 + shade) << 8) | (43 + shade)) as i32
+            });
+            colors.push(color);
+        }
+    }
+    serde_json::json!([x0, z0, step, TERRAIN_WIDTH, TERRAIN_HEIGHT, colors])
+}
+
+fn edit_point(
+    route: &mut Route,
+    operation: &str,
+    input: &str,
+    surface: impl Fn(i32, i32) -> Option<i32>,
+) -> Option<bool> {
+    let mut fields = input.split_whitespace();
+    let index = |field: Option<&str>| field?.parse::<usize>().ok()?.checked_sub(1);
+    let number = |field: Option<&str>| field?.parse::<i32>().ok();
+    let seconds = |field: Option<&str>| field?.parse::<u16>().ok();
+    match operation {
+        "append" | "edit" => {
+            let slot = if operation == "edit" {
+                Some(index(fields.next())?)
+            } else {
+                None
+            };
+            let x = number(fields.next())?;
+            let next = number(fields.next())?;
+            let (y, z, wait) = if let Some(z) = fields.next() {
+                (next, z.parse().ok()?, seconds(fields.next())?)
+            } else if slot.is_none()
+                && x.unsigned_abs() < 30_000_000
+                && next.unsigned_abs() < 30_000_000
+            {
+                (surface(x, next)?, next, 0)
+            } else {
+                return None;
+            };
+            let point = Waypoint {
+                position: [x, y, z],
+                wait,
+            };
+            (fields.next().is_none()).then(|| match slot {
+                Some(index) => route.edit(index, point),
+                None => route.add(point),
+            })
+        }
+        "wait" => {
+            let point = route.points.get_mut(index(fields.next())?)?;
+            let wait = seconds(fields.next())?;
+            (fields.next().is_none()).then(|| {
+                point.wait = wait;
+                true
+            })
+        }
+        "move" => {
+            let from = index(fields.next())?;
+            let to = index(fields.next())?;
+            (fields.next().is_none() && from < route.points.len() && to < route.points.len()).then(
+                || {
+                    let point = route.points.remove(from);
+                    route.points.insert(to, point);
+                    true
+                },
+            )
+        }
+        "delete" => {
+            let index = index(fields.next())?;
+            (fields.next().is_none()).then(|| route.remove(index))
+        }
+        _ => None,
+    }
 }
 
 pub(crate) fn map_click(player: &Player<'_>, action: &str) {
@@ -1328,6 +1463,7 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let _ = player.with_entity_context(|world, sender| {
         let owner = mobs.uuid(sender)?;
+        let at = sender.view()?.position;
         let mut routes = load(world)?;
         let index = routes
             .routes
@@ -1338,13 +1474,19 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
         if route_revision(route) == revision {
             let changed = match operation {
                 "add" => {
-                    let position = sender
-                        .view()?
-                        .position
-                        .map(|coordinate| coordinate.floor() as i32);
+                    let position = at.map(|coordinate| coordinate.floor() as i32);
                     route.add(Waypoint { position, wait: 0 })
                 }
                 "remove" => route.points.pop().is_some(),
+                "append" | "edit" | "wait" | "move" | "delete" => input.is_some_and(|text| {
+                    edit_point(route, operation, text, |x, z| {
+                        world.surface_height(x, z, heightmap::WORLD_SURFACE)
+                    }) == Some(true)
+                }),
+                "rename" => {
+                    let name = route.name.clone();
+                    input.is_some_and(|text| routes.rename(owner, &name, text))
+                }
                 "import" => input.is_some_and(|token| route.import(route.points.len(), token)),
                 "transfer" => {
                     let name = route.name.clone();
@@ -1366,11 +1508,15 @@ pub(crate) fn map_click(player: &Player<'_>, action: &str) {
                 match operation {
                     "import" => "Invalid waypoint segment or route limit reached.",
                     "transfer" => "Could not copy to that player.",
+                    "rename" => "Invalid or duplicate route name.",
+                    "append" | "edit" | "wait" | "move" | "delete" => {
+                        "Invalid waypoint input or unloaded map position."
+                    }
                     _ => "",
                 }
             };
         }
-        show_map(player, &routes.routes[index], feedback);
+        show_map(player, world, at, &routes.routes[index], feedback);
         Some(())
     });
 }
@@ -1528,6 +1674,41 @@ fn assign(
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_edits_resolve_loaded_columns_and_preserve_waypoint_order() {
+        let mut route = Route {
+            owner: [1; 16],
+            id: 1,
+            name: "Patrol".into(),
+            points: Vec::new(),
+        };
+        let surface = |x, z| ((x, z) == (4, -6)).then_some(72);
+        assert_eq!(
+            edit_point(&mut route, "append", "4 -6", surface),
+            Some(true)
+        );
+        assert_eq!(edit_point(&mut route, "append", "5 -6", surface), None);
+        assert_eq!(
+            edit_point(&mut route, "append", "10 64 20 5", surface),
+            Some(true)
+        );
+        assert_eq!(edit_point(&mut route, "wait", "1 15", surface), Some(true));
+        assert_eq!(edit_point(&mut route, "wait", "1 50 extra", surface), None);
+        assert_eq!(edit_point(&mut route, "move", "1 2", surface), Some(true));
+        assert_eq!(
+            edit_point(&mut route, "edit", "1 20 65 30 7", surface),
+            Some(true)
+        );
+        assert_eq!(edit_point(&mut route, "delete", "1", surface), Some(true));
+        assert_eq!(
+            route.points,
+            [Waypoint {
+                position: [4, 72, -6],
+                wait: 15
+            }]
+        );
+    }
 
     #[test]
     fn companion_protects_leader_after_reload_and_holds_after_release() {

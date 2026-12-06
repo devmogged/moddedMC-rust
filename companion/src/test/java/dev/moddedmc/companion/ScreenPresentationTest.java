@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ScreenPresentationTest {
     @Test
     void routePlotFitsExtremeCoordinatesAndPreservesDirection() {
-        var plot = new StandaloneLayout.Plot("points", 0, 0, 100, 60);
+        var plot = new StandaloneLayout.Plot("points", 0, 0, 100, 60, null);
         var points = JsonParser.parseString("[[-29999999,-29999999],[0,0],[29999999,29999999]]");
         assertEquals(List.of(
                 new StandalonePackScreen.PlotPoint(26, 6),
