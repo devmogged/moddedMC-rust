@@ -582,8 +582,12 @@ pub fn render(
     for (index, filter) in state.policy.filters.iter().enumerate() {
         slots[9 + index] = if let Some(fluid) = &state.fluid_filters[index] {
             let label = format!("Fluid: {}", fluid.id);
-            Stack::of(fluid_storage::bucket_item(fluid).unwrap_or("minecraft:bucket"))
-                .and_then(|item| decorated(&item, Some(&label), &[], false))
+            Stack::of(
+                fluid_storage::bucket_item(fluid)
+                    .as_deref()
+                    .unwrap_or("minecraft:bucket"),
+            )
+            .and_then(|item| decorated(&item, Some(&label), &[], false))
         } else {
             filter.as_ref().and_then(|item| item.with_count(1))
         };
