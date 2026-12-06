@@ -862,7 +862,8 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
         assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
         assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
-        assert_eq!(size_of::<CraftingV1>(), 160);
+        assert_eq!(offset_of!(CraftingV1, smithing_menu_ingredient), 160);
+        assert_eq!(size_of::<CraftingV1>(), 168);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -4250,6 +4251,8 @@ pub struct CraftingV1 {
         unsafe extern "C" fn(WorldRef, Str, u8, *const Str, Str, Str, Sink) -> bool,
     /// Register a finisher for an exact non-vanilla recipe in the mod's embedded datapack.
     pub finish_packaged_recipe: unsafe extern "C" fn(Reg, Str, CraftingFinishFn) -> i32,
+    /// Live server recipe admission when a menu's filter has no world handle.
+    pub smithing_menu_ingredient: unsafe extern "C" fn(u8, Str) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
