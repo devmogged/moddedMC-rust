@@ -129,7 +129,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
-| `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |
+| `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5 | `compare_placement` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4 | `give_block_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
@@ -168,7 +168,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
-| `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped` |
+| `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `on_entity_block_placement`, `on_player_mined_loot` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view` |
@@ -678,6 +678,8 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `on_use_mob(reg, kind, callback)` | Appended. Require `InteractionExtension::MobUse`. Stage one right-click callback per registered mod mob type or the vanilla `minecraft:villager` type. It receives the world, player, mob, held stack, hand, sneaking and creative state. `PASS` lets the carrier handle the click. |
 | | `on_use_actor(reg, callback)` | Appended. Require `InteractionExtension::ActorUse`. Register the mod's native actor kind first. Same context as `on_use_mob`, with the actor in the target handle. Stack changes are written to the clicked hand. `PASS` continues to the legacy actor `Used` event; all other results consume the click. |
 | | `on_player_block_permission(reg, callback)` | Appended. Require `InteractionExtension::PlayerBlockPermission`. One synchronous, read-only decision for the owning mod's native block placements and player destruction, with live world, player, position, state, action, creative and sneaking. Placement receives the resolved target and intended state; destruction receives the existing state. Return false to deny before world mutation, placement/destruction notifications, drops or item debit, and resync the client. No callback means allow; SDK panic or unavailable borrowed context means deny. Non-player changes do not invoke it. |
+| | `on_player_mined_loot(reg, tool, callback)` | Byte 408. Require `InteractionExtension::PlayerMinedLoot`. Matches one tool item ID. After a successful non-creative harvest, before tool durability, supplies the exact tool and complete native loot batch rolled with the original block entity present. A successful callback returns consumed counts after its receive commits. Unconsumed counts spawn normally, and native XP is unchanged. |
+| | `on_entity_block_placement(reg, callback)` | Byte 400. Require `InteractionExtension::EntityBlockPlacement`. Each registered read-only policy may veto a proposed non-player placement before block mutation and any journal debit. Detached native block-item placement, every cell in its supported journaled plan, falling blocks, snow golems, turtle eggs, frogspawn, enderman placement and villager planting are covered. The source is absent for detached placement. |
 | | `on_global_block_permission(reg, callback)` | Byte 336. Require `InteractionExtension::GlobalBlockPermission`. Like the existing permission hook, but opt-in across all vanilla and native blocks. Includes creative operator status (creative and permission level at least two). Every registered policy must allow; the owning mod's existing callback remains independently enforced. |
 | | `on_explosion_blocks(reg, callback)` | Byte 344 (table size 352 on 64-bit). Require `InteractionExtension::ExplosionBlocks`. Borrow the world, optional direct source, creative operator status and affected positions after ray collection. Remove positions using the SDK's `ExplosionBlocks::retain`; the raw callback clears corresponding admission bytes (initially one), and false removes all. Filters compose by intersection, before block effects, drops and fire; entity damage and knockback are unaffected. Callbacks are synchronous and read-only except for their removal mask. A panic fails closed. |
 | | `on_recipe_taken(reg, callback)` | Byte 368 (table size 376 on 64-bit). Require `InteractionExtension::RecipeTaken`. Observes each actual Java recipe result take after the screen lock is released, with borrowed world, player and saved result NBT. Recipe previews and unsuccessful takes do not emit this callback. |
@@ -2312,6 +2314,13 @@ write that archive. The host cannot journal arbitrary caller-owned memory or
 files from the legacy slot-only compare signature. Such mods must move their
 durable inventory into registered saved data (or use the actor transfer
 interface for native actors) and submit both owners in one call.
+Version 5 (`player_transactions::require_archive_placement_transfers`) adds
+a player-initiated placement variant. It applies final player permission and
+spawn protection, compares the exact loaded replaceable state without a
+block entity, and checks the candidate's native entity obstruction within
+the cell checkpoint before journal settlement. A rejected placement leaves
+the inventory, cell and archive untouched.
+
 Version 2 (`player_transactions::require_archive_cell_transfers`) adds
 a complete loaded block cell transition alongside the archive and player.
 Compare the existing state, incarnation and full custom entity NBT (or

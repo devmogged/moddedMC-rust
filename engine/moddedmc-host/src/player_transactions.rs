@@ -98,6 +98,20 @@ pub static ARCHIVE_TRANSFER_V4: abi::ArchiveItemTransferV4 = abi::ArchiveItemTra
     compare_with_delay: compare_archive_with_delay,
 };
 
+pub static ARCHIVE_TRANSFER_V5: abi::ArchiveItemTransferV5 = abi::ArchiveItemTransferV5 {
+    base: abi::ArchiveItemTransferV4 {
+        base: abi::ArchiveItemTransferV3 {
+            base: abi::ArchiveItemTransferV2 {
+                size: size_of::<abi::ArchiveItemTransferV5>(),
+                ..ARCHIVE_TRANSFER_V2
+            },
+            foreign_player_clear,
+        },
+        compare_with_delay: compare_archive_with_delay,
+    },
+    compare_placement: compare_archive_placement,
+};
+
 pub static EQUIPPED_ARCHIVE_TRANSACTIONS: abi::EquippedArchiveTransactionV1 =
     abi::EquippedArchiveTransactionV1 {
         size: size_of::<abi::EquippedArchiveTransactionV1>(),
@@ -280,6 +294,7 @@ pub fn debit_record(
 }
 
 struct ArchiveCell {
+    placement: bool,
     position: BlockPos,
     before: BlockCellSnapshot,
     state: BlockStateId,
@@ -304,6 +319,7 @@ fn parse_archive_cell(cell: &abi::ArchiveCellEdit) -> Option<ArchiveCell> {
         }
     };
     Some(ArchiveCell {
+        placement: false,
         position: crate::content::block_pos(cell.position),
         before: BlockCellSnapshot {
             state: BlockStateId::from_runtime_id(cell.state)?,
@@ -699,24 +715,37 @@ fn commit_archive_items(
         let gate = gate.as_ref()?;
         let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
         let dimension = menu_checkpoint::dimension_key(world)?;
-        let ((), change) = world.with_block_checkpoint(gate, cell.position, |checkpoint| {
-            let (mut storage, edit) = LiveCellStorage::prepare(
-                &server,
-                checkpoint,
-                dimension,
-                pos,
-                cell.before,
+        let settle = || {
+            world.with_block_checkpoint(gate, cell.position, |checkpoint| {
+                let (mut storage, edit) = LiveCellStorage::prepare(
+                    &server,
+                    checkpoint,
+                    dimension,
+                    pos,
+                    cell.before,
+                    cell.state,
+                    cell.entity,
+                    menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+                )?;
+                if let Some(edit) = edit {
+                    transfer.edits.push(edit);
+                }
+                complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+                publish();
+                Some(())
+            })
+        };
+        let ((), change) = if cell.placement {
+            pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placement(
+                world,
+                gate,
+                cell.position,
                 cell.state,
-                cell.entity,
-                menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
-            )?;
-            if let Some(edit) = edit {
-                transfer.edits.push(edit);
-            }
-            complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
-            publish();
-            Some(())
-        })?;
+                settle,
+            )
+        } else {
+            settle()
+        }?;
         change
     } else if let Some(source) = &source {
         let gate = gate.as_ref()?;
@@ -798,6 +827,56 @@ unsafe extern "C" fn compare_archive_cell(
         return false;
     };
     compare_archive_impl(raw, player, edit, Some(cell), false)
+}
+
+unsafe extern "C" fn compare_archive_placement(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: *const abi::ArchiveCellEdit,
+) -> bool {
+    // SAFETY: the cell descriptor is borrowed for the synchronous call.
+    let Some(mut cell) = (unsafe { cell.as_ref() }).and_then(parse_archive_cell) else {
+        return false;
+    };
+    if !archive_placement_cell(&cell) {
+        return false;
+    }
+    cell.placement = true;
+    compare_archive_impl(raw, player, edit, Some(cell), false)
+}
+
+fn archive_placement_cell(cell: &ArchiveCell) -> bool {
+    let before = cell.before.state.to_state();
+    cell.before.incarnation == 0
+        && !before.has_block_entity()
+        && before.replaceable()
+        && cell.state != cell.before.state
+        && !cell.state.to_state().replaceable()
+}
+
+#[test]
+fn archive_placement_requires_a_replaceable_cell_without_an_entity() {
+    use pumpkin_data::Block;
+    let mut cell = ArchiveCell {
+        placement: true,
+        position: crate::content::block_pos(abi::Pos { x: 0, y: 0, z: 0 }),
+        before: BlockCellSnapshot {
+            state: BlockStateId::AIR,
+            incarnation: 0,
+            entity: None,
+        },
+        state: Block::STONE.default_state.id,
+        entity: None,
+    };
+    assert!(archive_placement_cell(&cell));
+    cell.before.state = Block::WATER.default_state.id;
+    assert!(archive_placement_cell(&cell));
+    cell.before.incarnation = 1;
+    assert!(!archive_placement_cell(&cell));
+    cell.before.incarnation = 0;
+    cell.before.state = Block::DIRT.default_state.id;
+    assert!(!archive_placement_cell(&cell));
 }
 
 fn compare_archive_impl(
@@ -970,6 +1049,20 @@ fn compare_archive_with_hand(
         || (matches!(hand_mode, ArchiveHandMode::Reject)
             && crate::interaction::has_staged_hand_use(player))
         || !std::ptr::eq(world, player.world().as_ref())
+    {
+        return false;
+    }
+    if let Some(cell) = &cell
+        && cell.placement
+        && (!player.may_build()
+            || world.is_in_spawn_protection(player, &cell.position)
+            || !pumpkin_core::block::registry::player_block_allowed(
+                world,
+                player,
+                cell.position,
+                cell.state,
+                true,
+            ))
     {
         return false;
     }
@@ -1851,16 +1944,26 @@ pub fn same(a: &ItemStack, b: &ItemStack) -> bool {
     if (a.is_empty() && b.is_empty()) || a.are_equal(b) {
         return true;
     }
-    if a.item_count != b.item_count
-        || a.item != b.item
-        || a.patch.len() != b.patch.len()
-        || !a.patch.iter().any(|(id, data)| {
-            matches!(
-                id,
-                DataComponent::Enchantments | DataComponent::StoredEnchantments
-            ) && data.is_some()
-        })
+    if a.item_count != b.item_count || a.item != b.item || a.patch.len() != b.patch.len() {
+        return false;
+    }
+    // Container components deliberately do not implement native stack equality.
+    // Exact transaction preimages compare their full recursive saved image.
+    if a.patch
+        .iter()
+        .any(|(id, data)| *id == DataComponent::Container && data.is_some())
     {
+        return a.to_nbt().zip(b.to_nbt()).is_some_and(|(a, b)| {
+            pumpkin_nbt::Nbt::from(a).write_canonical()
+                == pumpkin_nbt::Nbt::from(b).write_canonical()
+        });
+    }
+    if !a.patch.iter().any(|(id, data)| {
+        matches!(
+            id,
+            DataComponent::Enchantments | DataComponent::StoredEnchantments
+        ) && data.is_some()
+    }) {
         return false;
     }
 
@@ -1871,6 +1974,25 @@ pub fn same(a: &ItemStack, b: &ItemStack) -> bool {
     sort_enchantments(&mut a);
     sort_enchantments(&mut b);
     a.are_equal(&b)
+}
+
+#[test]
+fn container_stack_comparison_preserves_nested_item_count_and_slot() {
+    use pumpkin_data::{data_component_impl::ContainerImpl, item::Item};
+    let mut stack = ItemStack::new(1, &Item::IRON_PICKAXE);
+    stack.set_data_component(ContainerImpl {
+        items: vec![(0, ItemStack::new(4, &Item::STONE))],
+    });
+    let mut changed = stack.clone();
+    assert!(same(&stack, &changed));
+    changed.set_data_component(ContainerImpl {
+        items: vec![(1, ItemStack::new(4, &Item::STONE))],
+    });
+    assert!(!same(&stack, &changed));
+    changed.set_data_component(ContainerImpl {
+        items: vec![(0, ItemStack::new(3, &Item::STONE))],
+    });
+    assert!(!same(&stack, &changed));
 }
 
 fn sort_enchantments(stack: &mut ItemStack) {

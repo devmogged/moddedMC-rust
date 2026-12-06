@@ -1095,7 +1095,9 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 376);
         assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 384);
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
-        assert_eq!(size_of::<InteractionV1>(), 400);
+        assert_eq!(offset_of!(InteractionV1, on_entity_block_placement), 400);
+        assert_eq!(offset_of!(InteractionV1, on_player_mined_loot), 408);
+        assert_eq!(size_of::<InteractionV1>(), 416);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -3079,10 +3081,21 @@ pub struct InteractionV1 {
     pub on_recipe_permission: unsafe extern "C" fn(Reg, RecipePermissionFn) -> i32,
     /// Observe the actual spawned item when a crafting or smithing result is thrown.
     pub on_recipe_dropped: unsafe extern "C" fn(Reg, RecipeDroppedFn) -> i32,
+    /// Read-only veto of non-player placement. A null entity denotes detached placement.
+    pub on_entity_block_placement: unsafe extern "C" fn(Reg, EntityBlockPlacementFn) -> i32,
+    /// Intercept drops from a committed player break for a specific tool item.
+    pub on_player_mined_loot: unsafe extern "C" fn(Reg, Str, PlayerMinedLootFn) -> i32,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 pub type RecipePermissionFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool;
+/// The host initializes consumed counts to zero. Return true only after
+/// the matching inventory receive commits. Counts are bounded by each stack.
+pub type PlayerMinedLootFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, Str, *const Str, *mut u8, usize) -> bool;
+
+pub type EntityBlockPlacementFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32) -> bool;
+
 pub type RecipeDroppedFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str);
 pub type ExplosionResistanceFn = unsafe extern "C" fn(
     WorldRef,
@@ -4726,6 +4739,18 @@ pub struct ArchiveItemTransferV4 {
     /// As compare, with explicit admission of finite dropped-item pickup delays.
     pub compare_with_delay:
         unsafe extern "C" fn(WorldRef, EntityRef, *const ArchiveItemEdit, bool) -> bool,
+}
+
+/// Journal a player's placement into an exact replaceable cell.
+#[repr(C)]
+pub struct ArchiveItemTransferV5 {
+    pub base: ArchiveItemTransferV4,
+    pub compare_placement: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ArchiveItemEdit,
+        *const ArchiveCellEdit,
+    ) -> bool,
 }
 
 /// A physical player inventory slot, with full saved stack NBT on either

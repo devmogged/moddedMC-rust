@@ -442,6 +442,8 @@ pub enum InteractionExtension {
     ExplosionResistance,
     RecipePermission,
     RecipeDropped,
+    EntityBlockPlacement,
+    PlayerMinedLoot,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -523,6 +525,88 @@ unsafe extern "C" fn explosion_resistance(
             }
         }
     });
+}
+
+/// Exact tool preimage and generated drops from a successful player break.
+pub struct PlayerMinedLoot<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub tool: &'a [u8],
+    pub drops: &'a [&'a [u8]],
+}
+
+pub type PlayerMinedLootCallback = fn(&PlayerMinedLoot<'_>, &mut [u8]) -> bool;
+static PLAYER_MINED_LOOT: OnceLock<PlayerMinedLootCallback> = OnceLock::new();
+
+unsafe extern "C" fn player_mined_loot(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: Pos,
+    state: u32,
+    tool: abi::Str,
+    drops: *const abi::Str,
+    consumed: *mut u8,
+    count: usize,
+) -> bool {
+    guard("player mined loot", false, || {
+        let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            PLAYER_MINED_LOOT.get(),
+        ) else {
+            return false;
+        };
+        if count == 0 || drops.is_null() || consumed.is_null() {
+            return false;
+        }
+        // SAFETY: all inputs are borrowed for this call and consumed is a disjoint output.
+        let (tool, drops, consumed) = unsafe {
+            (
+                tool.bytes(),
+                std::slice::from_raw_parts(drops, count),
+                std::slice::from_raw_parts_mut(consumed, count),
+            )
+        };
+        let saved: Vec<_> = drops
+            .iter()
+            .map(|drop| {
+                // SAFETY: each saved stack is borrowed for the same call.
+                unsafe { drop.bytes() }
+            })
+            .collect();
+        callback(
+            &PlayerMinedLoot {
+                world,
+                player,
+                position,
+                state,
+                tool,
+                drops: &saved,
+            },
+            consumed,
+        )
+    })
+}
+
+/// Read-only admission of a proposed non-player block placement.
+pub type EntityBlockPlacementCallback = fn(World<'_>, Option<Entity<'_>>, Pos, u32) -> bool;
+static ENTITY_BLOCK_PLACEMENT: OnceLock<EntityBlockPlacementCallback> = OnceLock::new();
+
+unsafe extern "C" fn entity_block_placement(
+    world: abi::WorldRef,
+    source: abi::EntityRef,
+    position: Pos,
+    state: u32,
+) -> bool {
+    guard("entity block placement", false, || {
+        World::borrowed(world)
+            .zip(ENTITY_BLOCK_PLACEMENT.get())
+            .is_some_and(|(world, callback)| {
+                callback(world, Entity::borrowed(source), position, state)
+            })
+    })
 }
 
 /// Global player block permission, including creative operator status.
@@ -1932,6 +2016,14 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_dropped),
                 "moddedmc:interaction.recipe_dropped",
             ),
+            InteractionExtension::EntityBlockPlacement => (
+                std::mem::offset_of!(abi::InteractionV1, on_entity_block_placement),
+                "moddedmc:interaction.entity_block_placement",
+            ),
+            InteractionExtension::PlayerMinedLoot => (
+                std::mem::offset_of!(abi::InteractionV1, on_player_mined_loot),
+                "moddedmc:interaction.player_mined_loot",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -2310,6 +2402,49 @@ impl Interaction {
     }
 
     /// Register one removal-only blast filter. A panic prevents block effects and fire.
+    /// After a successful break, consume exact counts from its rolled drops
+    /// by committing the receive and returning true. Unconsumed items use
+    /// native spawning. Register for one exact tool item ID.
+    pub fn on_player_mined_loot(
+        self,
+        reg: &mut Registry<'_>,
+        tool: &str,
+        callback: PlayerMinedLootCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PlayerMinedLoot)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        PLAYER_MINED_LOOT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the extension is present and registration and tool ID are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_player_mined_loot).read())(
+                reg.reg,
+                abi::Str::new(tool.as_bytes()),
+                player_mined_loot,
+            )
+        })
+    }
+
+    pub fn on_entity_block_placement(
+        self,
+        reg: &mut Registry<'_>,
+        callback: EntityBlockPlacementCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::EntityBlockPlacement)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ENTITY_BLOCK_PLACEMENT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the appended field and registration are valid for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_entity_block_placement).read())(
+                reg.reg,
+                entity_block_placement,
+            )
+        })
+    }
+
     pub fn on_explosion_blocks(
         self,
         reg: &mut Registry<'_>,
