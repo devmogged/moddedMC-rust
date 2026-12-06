@@ -91,8 +91,9 @@ recipe registrations. Host-dependent acceptance rows remain explicitly open.
    item extracted by the minecart after restart.
 2. [Accepted blast restart](../../tests/scenarios/siege-large-blast-restart.txt)
    checks that the projectile is gone before shutdown and the distant terrain
-   is hit after restart. An abrupt exit preserves the request and can replay
-   effects after the last saved checkpoint.
+   is hit after restart. It includes both clean shutdown and a forced exit
+   before the terrain phase. An abrupt exit can replay effects after the last
+   saved checkpoint.
 3. [Release actor identities](../../tests/scenarios/siege-entity-identities.txt)
    checks summon and type selectors for all four physical vehicles before and
    after restart. The five projectile IDs use the same command registry.
