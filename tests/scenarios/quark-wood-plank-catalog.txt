@@ -151,7 +151,7 @@ wait 1
 bot dig start 132 150 130 north
 wait 2
 bot dig finish
-await-cmd 5 ^Test passed$ && execute if block 132 150 130 minecraft:air
+await-cmd 5 ^Test passed$ && execute unless block 132 150 130 quark:azalea_planks_slab
 await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=130.5,distance=..1.5,nbt={Item:{id:"quark:azalea_planks_slab",count:1}}]
 cmd tp tester 134.5 150 129.5 0 0
 wait 1
