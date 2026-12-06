@@ -34,6 +34,7 @@ mod iron_rod;
 mod ladders;
 mod leaf_carpets;
 mod map_washing;
+mod mob_catalogue;
 mod paper_decor;
 mod pistons_move_tile_entities;
 mod potted_plants;
@@ -419,6 +420,7 @@ impl Mod for Quark {
         cut_vine::require(content)?;
         redstone_randomizer::require(content)?;
         chute::require(content)?;
+        mob_catalogue::require()?;
         variant_furnaces::require()?;
         Ok(())
     }
@@ -477,6 +479,7 @@ impl Mod for Quark {
         redstone_randomizer::register(content, physics, registry)?;
         chute::register(content, physics, registry)?;
         automation_catalogue::register(content, physics, registry)?;
+        mob_catalogue::register(registry)?;
         world_vegetation::register(content, physics, registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;
