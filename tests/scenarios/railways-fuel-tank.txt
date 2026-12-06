@@ -7,8 +7,9 @@ await 20 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 1023.5 101 1022.5 0 20
 await 10 \[bot\] teleported
+wait 4
 cmd fill 1016 100 1016 1030 109 1030 minecraft:air
-cmd fill 1023 99 1024 1024 99 1024 minecraft:stone
+cmd fill 1022 99 1022 1025 99 1025 minecraft:stone
 cmd item replace entity tester weapon.mainhand with railways:fuel_tank 2
 wait 0.5
 bot use 1023 99 1024 up
@@ -20,11 +21,11 @@ await-cmd 8 create:fluid_tank.*Tank\(empty 0/8000 mB\) && fluidpipe 1024 100 102
 cmd gamemode creative tester
 cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
 wait 0.5
-bot use 1023 100 1024
+bot use 1023 100 1024 north
 await-cmd 8 railways:fuel_tank.*Tank\(empty 0/16000 mB\) && fluidpipe 1023 100 1024
 cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
 wait 0.5
-bot use 1023 100 1024
+bot use 1023 100 1024 north
 await-cmd 8 railways:fuel_tank.*Tank\(minecraft:lava 1000/16000 mB\) && fluidpipe 1023 101 1024
 bot quit
 stop

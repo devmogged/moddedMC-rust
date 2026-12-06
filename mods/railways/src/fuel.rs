@@ -100,10 +100,15 @@ fn ticks(fluid: &str) -> Option<u32> {
         return Some(ticks);
     }
     drop(cache);
-    let bucket = fluid_world::require_registration()
-        .ok()?
-        .by_fluid(fluid)?
-        .bucket;
+    let bucket = match fluid {
+        "minecraft:lava" | "minecraft:flowing_lava" => "minecraft:lava_bucket".to_owned(),
+        _ => {
+            fluid_world::require_registration()
+                .ok()?
+                .by_fluid(fluid)?
+                .bucket
+        }
+    };
     let stack = fastnbt::to_bytes(&fastnbt::nbt!({"id": bucket, "count": 1})).ok()?;
     let (burn, _) = stacks::require().ok()?.fuel(&stack)?;
     (burn > 0).then_some(burn / FURNACE_TICKS_PER_TRAIN_TICK)

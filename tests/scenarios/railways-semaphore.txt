@@ -35,19 +35,20 @@ expect Train Signal targets 2452 100 2449 Entry Green Powered=false
 cmd setblock 2452 101 2451 create:metal_girder
 cmd setblock 2452 103 2451 create:metal_girder
 cmd item replace entity tester weapon.mainhand with railways:semaphore 2
-cmd tp tester 2452.5 102 2447.5 0 8
+cmd fill 2451 101 2448 2453 101 2449 minecraft:stone
+cmd tp tester 2452.5 102 2449.5 0 8
 wait 0.5
 bot use 2452 101 2451 up
 wait 0.5
 bot use 2452 103 2451 up
 wait 1.5
-await-cmd 8 semaphore-pole-placed && execute if block 2452 102 2451 railways:semaphore if block 2452 104 2451 railways:semaphore run say semaphore-pole-placed
-await-cmd 8 semaphore-clear && execute positioned 2452.5 102.5 2451.5 if entity @e[type=minecraft:block_display,distance=..0.2,nbt={block_state:{Name:"railways:semaphore_display",Properties:{part:"white_lamp"}}}] run say semaphore-clear
+await-cmd 8 ^Test passed && execute if block 2452 102 2451 railways:semaphore if block 2452 104 2451 railways:semaphore
+await-cmd 8 entity data: -0\.0625f?$ && data get entity @e[type=minecraft:block_display,x=2452.5,y=102.5,z=2451.5,distance=..0.2,nbt={brightness:{}},limit=1] transformation.translation[1]
 
 cmd setblock 2452 100 2452 minecraft:redstone_block
 wait 1.5
-await-cmd 8 semaphore-stop && execute positioned 2452.5 102.5 2451.5 if entity @e[type=minecraft:block_display,distance=..0.2,nbt={block_state:{Name:"railways:semaphore_display",Properties:{part:"red_lamp"}}}] run say semaphore-stop
-await-cmd 8 semaphore-distant && execute positioned 2452.5 104.5 2451.5 if entity @e[type=minecraft:block_display,distance=..0.2,nbt={block_state:{Name:"railways:semaphore_display",Properties:{part:"yellow_lamp"}}}] run say semaphore-distant
+await-cmd 8 entity data: 0\.25f?$ && data get entity @e[type=minecraft:block_display,x=2452.5,y=102.5,z=2451.5,distance=..0.2,nbt={brightness:{}},limit=1] transformation.translation[1]
+await-cmd 8 entity data: 0\.25f?$ && data get entity @e[type=minecraft:block_display,x=2452.5,y=104.5,z=2451.5,distance=..0.2,nbt={brightness:{}},limit=1] transformation.translation[1]
 bot quit
 stop
 
@@ -55,10 +56,10 @@ start
 botstart tester
 wait 5
 expect \[bot\] joined as tester
-await-cmd 8 semaphore-reloaded && execute positioned 2452.5 104.5 2451.5 if entity @e[type=minecraft:block_display,distance=..0.2,nbt={block_state:{Name:"railways:semaphore_display",Properties:{part:"yellow_lamp"}}}] run say semaphore-reloaded
+await-cmd 8 entity data: 0\.25f?$ && data get entity @e[type=minecraft:block_display,x=2452.5,y=104.5,z=2451.5,distance=..0.2,nbt={brightness:{}},limit=1] transformation.translation[1]
 cmd setblock 2452 100 2452 minecraft:air
 wait 2
-await-cmd 8 semaphore-reopened && execute positioned 2452.5 104.5 2451.5 if entity @e[type=minecraft:block_display,distance=..0.2,nbt={block_state:{Name:"railways:semaphore_display",Properties:{part:"white_lamp"}}}] run say semaphore-reopened
+await-cmd 8 entity data: -0\.0625f?$ && data get entity @e[type=minecraft:block_display,x=2452.5,y=104.5,z=2451.5,distance=..0.2,nbt={brightness:{}},limit=1] transformation.translation[1]
 reject (?i)panicked|trapped|\[bot\] error
 bot quit
 stop
