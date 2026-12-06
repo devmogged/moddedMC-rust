@@ -1949,6 +1949,7 @@ impl Mobs {
             MobsExtension::SpawnPoolWeight => (
                 std::mem::offset_of!(abi::MobsV1, spawn_pool_weight),
                 "moddedmc:mobs.spawn_pool_weight",
+            ),
             MobsExtension::SpawnContext => (
                 std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
                 "moddedmc:mobs.spawn_context",

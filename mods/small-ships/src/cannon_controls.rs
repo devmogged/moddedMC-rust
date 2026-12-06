@@ -180,11 +180,7 @@ pub fn act(
                 (PRESENTATION.get(), player.as_player(), world.game_time())
             {
                 let ready = data.ready_mounts(slots, tick).count();
-                let side = if right {
-                    "Starboard"
-                } else {
-                    "Port"
-                };
+                let side = if right { "Starboard" } else { "Port" };
                 presentation.set_mount_hint(
                     &viewer,
                     vehicle,

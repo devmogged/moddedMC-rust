@@ -7189,12 +7189,35 @@ pub struct MobHandTransactionV1 {
         additional_debit: u32,
         archive: *const OutputArchiveEdit,
     ) -> bool,
+    /// Compare a clicked actor's payload or include one native hand of a registered mob.
+    pub compare_entity: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        entity: EntityRef,
+        expected: Str,
+        replacement: Str,
+        payload: *const ActorPayloadEdit,
+        credit: Str,
+        equipment: *const MobHandEquipmentEdit,
+    ) -> bool,
 }
 
 const _: () = {
     assert!(std::mem::offset_of!(MobHandTransactionV1, compare) == 8);
-    assert!(size_of::<MobHandTransactionV1>() == 16);
+    assert!(std::mem::offset_of!(MobHandTransactionV1, compare_entity) == 16);
+    assert!(size_of::<MobHandTransactionV1>() == 24);
 };
+
+/// An exact edit to a registered mob's native equipment. Empty bytes are air.
+#[repr(C)]
+pub struct MobHandEquipmentEdit {
+    /// 0 is main hand, 1 is offhand.
+    pub hand: u8,
+    /// Give a presentation copy a native drop chance of zero.
+    pub suppress_drop: bool,
+    pub expected: Str,
+    pub replacement: Str,
+}
 
 /// Controlled native arrows that can become recoverable on landing.
 #[repr(C)]
@@ -7830,6 +7853,8 @@ pub struct MobAiV1 {
         unsafe extern "C" fn(EntityRef, NavigationQuery, Vec3, f64) -> bool,
     /// Sample native ground navigation candidates, optionally using vanilla Animal scoring.
     pub random_ground_position: unsafe extern "C" fn(EntityRef, i32, i32, bool, *mut Vec3) -> bool,
+    /// Attack using the current native main-hand weapon's enchantments.
+    pub attack_equipped: unsafe extern "C" fn(WorldRef, EntityRef, i32, f32) -> bool,
 }
 
 #[repr(u8)]
@@ -7860,8 +7885,6 @@ pub struct NavigationRoute {
     /// Actual position at the last node, including the mob's width offset.
     pub endpoint: Vec3,
     pub nodes: u16,
-    /// Attack using the current native main-hand weapon's enchantments.
-    pub attack_equipped: unsafe extern "C" fn(WorldRef, EntityRef, i32, f32) -> bool,
 }
 
 #[repr(C)]
@@ -7950,7 +7973,6 @@ mod mob_ai_layout {
         assert_eq!(size_of::<NavigationRoute>(), 32);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
-        assert_eq!(offset_of!(MobAiV1, attack_equipped), 224);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
         assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
         assert_eq!(offset_of!(GoalDefinition, key), 16);

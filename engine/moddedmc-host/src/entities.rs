@@ -1281,10 +1281,14 @@ fn live_controlled_projectile(carrier: &Entity) -> bool {
     !carrier.is_removed() && carrier.controlled_projectile_lease.load(Ordering::Relaxed) > 0
 }
 
-pub static ARROW_RECOVERY: abi::ArrowRecoveryV1Typed = abi::ArrowRecoveryV1Typed {
-    base: abi::ArrowRecoveryV1 {
-        size: std::mem::size_of::<abi::ArrowRecoveryV1Typed>(),
-        step_recoverable_arrow,
+pub static ARROW_RECOVERY: abi::ArrowRecoveryV1Damage = abi::ArrowRecoveryV1Damage {
+    base: abi::ArrowRecoveryV1Typed {
+        base: abi::ArrowRecoveryV1 {
+            size: std::mem::size_of::<abi::ArrowRecoveryV1Damage>(),
+            step_recoverable_arrow,
+        },
+        spawn_typed_arrow,
+        apply_arrow_effects,
     },
     modify_arrow_damage,
 };

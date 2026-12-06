@@ -968,6 +968,13 @@ claimed here.
 Run `/recruits route map <name>` for an owned route. The companion plots its ordered X/Z path and lists full waypoint coordinates and waits. Add your location, remove the last point, click a waypoint to copy a three-point segment, paste a segment to append it, or enter a player name to copy the route to someone in the same world. The server accepts changes against the opened route revision and rejects ownership changes. Terrain rendering, full map editing and the army command GUI remain open.
 
 
+### Hand equipment checkpoint
+
+Recruit hand equipment clicks settle the player hand, the recruit's saved
+inventory and the native equipment mirror in one journaled operation. The
+mirror's drop chance is persisted at zero because the saved recruit
+inventory owns its death drops.
+
 ## This branch's gameplay checks
 
 1. Use the unloaded-group scenario to split two saved members while both

@@ -357,7 +357,7 @@ pub fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
         bytes
     };
     if serde_json::to_vec(&state)
-        .is_ok_and(|after| ctx.compare_hand_entity(&hand, &new_hand, &before, &after))
+        .is_ok_and(|after| crate::compare_actor_hand(ctx, &hand, &new_hand, &before, &after))
     {
         UseResult::Consume
     } else {

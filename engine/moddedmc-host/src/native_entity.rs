@@ -122,57 +122,57 @@ pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PassengerSeats =
     abi::NativeEntitiesV1PassengerSeats {
         base: abi::NativeEntitiesV1PersistentDismount {
             base: abi::NativeEntitiesV1HorizontalVisual {
-            base: abi::NativeEntitiesV1PlayerSpawn {
-                base: abi::NativeEntitiesV1DamageRegion {
-                    base: abi::NativeEntitiesV1Riding {
-                        base: abi::NativeEntitiesV1ItemSpawn {
-                            base: abi::NativeEntitiesV1JournaledSpawn {
-                                base: abi::NativeEntitiesV1JournaledData {
-                                    base: abi::NativeEntitiesV1DamageDetails {
-                                        base: abi::NativeEntitiesV1Combat {
-                                            base: abi::NativeEntitiesV1Seats {
-                                                visual: abi::NativeEntitiesV1Visual {
-                                                    base: abi::NativeEntitiesV1 {
-                                                        size: size_of::<
-                                                            abi::NativeEntitiesV1PassengerSeats,
-                                                        >(
-                                                        ),
-                                                        register: stage,
-                                                        spawn,
-                                                        data,
-                                                        set_data,
+                base: abi::NativeEntitiesV1PlayerSpawn {
+                    base: abi::NativeEntitiesV1DamageRegion {
+                        base: abi::NativeEntitiesV1Riding {
+                            base: abi::NativeEntitiesV1ItemSpawn {
+                                base: abi::NativeEntitiesV1JournaledSpawn {
+                                    base: abi::NativeEntitiesV1JournaledData {
+                                        base: abi::NativeEntitiesV1DamageDetails {
+                                            base: abi::NativeEntitiesV1Combat {
+                                                base: abi::NativeEntitiesV1Seats {
+                                                    visual: abi::NativeEntitiesV1Visual {
+                                                        base: abi::NativeEntitiesV1 {
+                                                            size: size_of::<
+                                                                abi::NativeEntitiesV1PassengerSeats,
+                                                            >(
+                                                            ),
+                                                            register: stage,
+                                                            spawn,
+                                                            data,
+                                                            set_data,
+                                                        },
+                                                        player_profile:
+                                                            crate::actor_visual::player_profile,
+                                                        show_sleeping:
+                                                            crate::actor_visual::show_sleeping,
                                                     },
-                                                    player_profile:
-                                                        crate::actor_visual::player_profile,
-                                                    show_sleeping:
-                                                        crate::actor_visual::show_sleeping,
+                                                    configure_seats,
+                                                    mount_seat,
+                                                    passenger_seat,
+                                                    switch_seat,
+                                                    seat_dismounts,
+                                                    clicked_hit,
                                                 },
-                                                configure_seats,
-                                                mount_seat,
-                                                passenger_seat,
-                                                switch_seat,
-                                                seat_dismounts,
-                                                clicked_hit,
+                                                on_damage,
                                             },
-                                            on_damage,
+                                            on_damage_details,
                                         },
-                                        on_damage_details,
+                                        set_data_journaled:
+                                            crate::player_transactions::set_actor_data_journaled,
                                     },
-                                    set_data_journaled:
-                                        crate::player_transactions::set_actor_data_journaled,
+                                    spawn_journaled: crate::player_transactions::spawn_journaled,
                                 },
-                                spawn_journaled: crate::player_transactions::spawn_journaled,
+                                on_item_spawn,
                             },
-                            on_item_spawn,
+                            seat_policies,
                         },
-                        seat_policies,
+                        on_damage_region,
                     },
-                    on_damage_region,
+                    spawn_player_journaled: crate::player_transactions::spawn_player_journaled,
                 },
-                spawn_player_journaled: crate::player_transactions::spawn_player_journaled,
+                show_horizontal: crate::actor_visual::show_horizontal,
             },
-            show_horizontal: crate::actor_visual::show_horizontal,
-        },
             dismount_persistent: persistent_dismount::dismount_persistent,
         },
         on_passenger_seats,

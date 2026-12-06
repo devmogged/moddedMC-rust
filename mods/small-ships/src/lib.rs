@@ -63,6 +63,7 @@ struct Interfaces {
     boat_physics: moddedmc_api::boat_physics::BoatPhysics,
     mob_ai: MobAi,
     interaction: Interaction,
+    hand_transaction: interaction::MobHandTransaction,
     items: Items,
     defaults: ItemDefaults,
     actors: Actors,
@@ -147,6 +148,30 @@ fn item_model(id: &str, carrier: &str) -> String {
     }
 }
 
+fn compare_actor_hand(
+    ctx: &interaction::UseMob<'_>,
+    expected_hand: &[u8],
+    replacement_hand: &[u8],
+    expected_payload: &[u8],
+    replacement_payload: &[u8],
+) -> bool {
+    API.get().is_some_and(|api| {
+        api.hand_transaction.compare_entity(
+            ctx,
+            moddedmc_api::player_transactions::StackEdit {
+                expected: expected_hand,
+                replacement: replacement_hand,
+            },
+            moddedmc_api::native_entity::PayloadEdit {
+                expected: expected_payload,
+                replacement: replacement_payload,
+            },
+            None,
+            None,
+        )
+    })
+}
+
 struct SmallShips;
 impl Mod for SmallShips {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
@@ -163,7 +188,8 @@ impl Mod for SmallShips {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ActorUse)?;
-        interaction.require_extension(InteractionExtension::HandEntityTransaction)?;
+        let hand_transaction = interaction::require_mob_hand_transaction()?;
+        hand_transaction.require_entity_edits()?;
         interaction.require_extension(InteractionExtension::PreUseRay)?;
         for extension in [
             WorldExtension::FluidId,
@@ -233,6 +259,7 @@ impl Mod for SmallShips {
             boat_physics: moddedmc_api::boat_physics::require()?,
             mob_ai: mob_ai::require()?,
             interaction,
+            hand_transaction,
             items: items::require()?,
             defaults: items::require_defaults()?,
             actors,

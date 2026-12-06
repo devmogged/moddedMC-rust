@@ -1,13 +1,15 @@
 //! Ship-specific contact, collision response and eye lift around native boat physics.
 
 use crate::{Interfaces, placement, ship::Ship};
-use moddedmc_api::{abi::{CollisionBox, Pos}, content::World};
+use moddedmc_api::{
+    abi::{CollisionBox, Pos},
+    content::World,
+};
 
 pub(crate) const HEIGHT: f64 = 1.25;
 const EPSILON: f64 = 0.001;
 const HOT_LAVA_PUSH_SPEED: f64 = 0.007;
 const LAVA_PUSH_SPEED: f64 = 0.002_333_333;
-
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Motion {

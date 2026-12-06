@@ -12,7 +12,9 @@ use moddedmc_api::{
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     fluid_world::{self, FluidGeometry},
-    interaction::{self, BlockUseResult, MobHandTransaction, UseBlock, UseMob, UseResult},
+    interaction::{
+        self, BlockUseResult, MobHandEquipmentEdit, MobHandTransaction, UseBlock, UseMob, UseResult,
+    },
     mob_replacement::{self, MobReplacement},
     mobs::{self, MobStorage},
     native_entity::PayloadEdit,
@@ -388,7 +390,9 @@ static FLUID_GEOMETRY: OnceLock<FluidGeometry> = OnceLock::new();
 
 pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
-    let _ = MOB_HAND.set(interaction::require_mob_hand_transaction()?);
+    let hands = interaction::require_mob_hand_transaction()?;
+    hands.require_entity_edits()?;
+    let _ = MOB_HAND.set(hands);
     let _ = MOB_REPLACEMENT.set(mob_replacement::require()?);
     let stacks = stacks::require()?;
     stacks.require_damage()?;
@@ -1028,11 +1032,41 @@ fn equip(
         return UseResult::Success;
     }
     let previous = state.equipment[slot].replace(item);
-    if !commit_hand(ctx, expected, &state, 1, previous.as_deref(), None) {
+    let equipped = if slot < 2 {
+        let main_hand = slot == 0;
+        let native_before = crate::shield::held_stack(mob, main_hand).unwrap_or_default();
+        let Some(after) = reduced_stack(&bytes, ctx.stack.count(), u32::from(!ctx.creative)) else {
+            return UseResult::Fail;
+        };
+        MOB_HAND.get().is_some_and(|transaction| {
+            transaction.compare_entity(
+                ctx,
+                StackEdit {
+                    expected: &bytes,
+                    replacement: &after,
+                },
+                PayloadEdit {
+                    expected,
+                    replacement: &state.encode(),
+                },
+                previous.as_deref(),
+                Some(MobHandEquipmentEdit {
+                    main_hand,
+                    suppress_drop: true,
+                    stack: StackEdit {
+                        expected: &native_before,
+                        replacement: state.equipment[slot].as_deref().unwrap_or_default(),
+                    },
+                }),
+            )
+        })
+    } else {
+        commit_hand(ctx, expected, &state, 1, previous.as_deref(), None)
+    };
+    if !equipped {
         return UseResult::Fail;
     }
     let _ = sync_equipment_attributes(mob, &state);
-    crate::shield::sync_main_hand(mob, &state, false);
     play_equipment_sound(ctx.world, mob, &bytes);
     notify(Some(player), &format!("Equipped {id}"));
     UseResult::Success

@@ -40,6 +40,10 @@ fn shields() -> std::sync::MutexGuard<'static, HashMap<i32, ActiveShield>> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
+pub(crate) fn held_stack(mob: Entity<'_>, main_hand: bool) -> Option<Vec<u8>> {
+    EQUIPMENT.get()?.living_held_stack(mob, main_hand)
+}
+
 /// The saved recruit stack owns drops and wear. The carrier holds a mirror
 /// for vanilla rendering, attribute effects and item-use poses.
 pub(crate) fn sync_main_hand(mob: Entity<'_>, state: &Recruit, charged: bool) {
