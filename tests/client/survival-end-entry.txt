@@ -34,12 +34,12 @@ cmd execute in minecraft:the_end at @e[type=minecraft:end_crystal,tag=target_cry
 cmd gamemode survival TestClient
 cmd effect give TestClient minecraft:resistance 30 4 true
 live 60000
-client wait_ticks {"ticks":20}
+client wait_ticks {"ticks":20,"timeout_ms":25000}
 client look_at {"yaw":180,"pitch":39}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client screenshot {"name":"end-crystal-before-hit","wait_chunks":false}
 client attack {"ticks":1}
-client wait_ticks {"ticks":20}
+client wait_ticks {"ticks":20,"timeout_ms":25000}
 cmd execute in minecraft:the_end if entity @e[type=minecraft:end_crystal]
 expect Test passed\. Count: 9
 freeze

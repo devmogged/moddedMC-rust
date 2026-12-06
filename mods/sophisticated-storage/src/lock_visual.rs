@@ -7,7 +7,7 @@ use crate::{
     blocks::{Family, storage},
     inventory::Compound,
     limited::Direction,
-    locking, packing,
+    locking, packing, tanks,
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -21,7 +21,7 @@ static ICONS: LazyLock<Mutex<Icons>> = LazyLock::new(|| Mutex::new(HashMap::new(
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     for event in events {
-        if storage(event.state).is_none() && storage(event.previous).is_none() {
+        if !supports_lock(event.state) && !supports_lock(event.previous) {
             continue;
         }
         if event.reason == content::UNLOADED {
@@ -30,6 +30,10 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             refresh(world, event.position);
         }
     }
+}
+
+fn supports_lock(state: u32) -> bool {
+    storage(state).is_some() || tanks::is_state(state)
 }
 
 fn remove(world: World<'_>, position: Pos) {
@@ -45,16 +49,20 @@ fn remove(world: World<'_>, position: Pos) {
 pub(crate) fn refresh(world: World<'_>, position: Pos) {
     let placement = || {
         let snapshot = world.entity_snapshot(position)?;
-        let storage = storage(snapshot.state)?;
         let nbt = fastnbt::from_bytes(&snapshot.nbt).ok()?;
         if !locking::shows_lock(&nbt) || packing::is_packed_bytes(&snapshot.nbt) {
             return None;
         }
         let direction = Direction::read(snapshot.state)?;
-        let (right, top, depth) = match storage.family {
-            Family::Chest => (0.0, 0.09, 0.46),
-            _ if storage.is_limited() => (0.34, 0.38, 0.52),
-            _ => (0.0, 0.08, 0.52),
+        let (right, top, depth) = if tanks::is_state(snapshot.state) {
+            (0.0, 0.38, 0.52)
+        } else {
+            let storage = storage(snapshot.state)?;
+            match storage.family {
+                Family::Chest => (0.0, 0.09, 0.46),
+                _ if storage.is_limited() => (0.34, 0.38, 0.52),
+                _ => (0.0, 0.08, 0.52),
+            }
         };
         let (position, rotation) = direction.display(position, right, top, depth);
         Some((snapshot.state, position, rotation))
