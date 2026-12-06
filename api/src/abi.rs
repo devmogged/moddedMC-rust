@@ -5231,6 +5231,18 @@ pub struct ItemTransferHooksV1Journaled {
     pub on_block_pick_journaled: unsafe extern "C" fn(Reg, JournaledBlockPickFn) -> i32,
 }
 
+pub const ITEM_CUSTODY_AUDIT: &str = "moddedmc:item_custody_audit";
+
+pub type ItemCustodyConflictFn = unsafe extern "C" fn(*mut c_void, Str) -> bool;
+
+#[repr(C)]
+pub struct ItemCustodyAuditV1 {
+    pub size: usize,
+    /// Scan live and saved non-player storage across the save's worlds, and player Ender chests.
+    /// False indicates a matching stack or an unavailable storage image. This may read region files.
+    pub clear: unsafe extern "C" fn(WorldRef, *mut c_void, ItemCustodyConflictFn) -> bool,
+}
+
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
 
 pub const EQUIPPED_ARCHIVE_TRANSACTION: &str = "moddedmc:equipped_archive_transaction";

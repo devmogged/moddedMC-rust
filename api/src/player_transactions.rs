@@ -339,6 +339,45 @@ impl ArchiveLevelTransfers {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ItemCustodyAudit(&'static abi::ItemCustodyAuditV1);
+
+pub fn require_item_custody_audit() -> Result<ItemCustodyAudit, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::ITEM_CUSTODY_AUDIT, 1) }.map(ItemCustodyAudit)
+}
+
+impl ItemCustodyAudit {
+    /// Reserve for explicit recovery operations. The predicate only inspects borrowed stack NBT.
+    pub fn clear(self, world: World<'_>, conflicts: impl FnMut(&[u8]) -> bool) -> bool {
+        fn call<F: FnMut(&[u8]) -> bool>(
+            audit: ItemCustodyAudit,
+            world: World<'_>,
+            mut conflicts: F,
+        ) -> bool {
+            // SAFETY: the host borrows the predicate and world until return.
+            unsafe {
+                (audit.0.clear)(
+                    world.raw(),
+                    (&raw mut conflicts).cast(),
+                    custody_conflict::<F>,
+                )
+            }
+        }
+        call(self, world, conflicts)
+    }
+}
+
+unsafe extern "C" fn custody_conflict<F: FnMut(&[u8]) -> bool>(
+    ctx: *mut std::ffi::c_void,
+    raw: abi::Str,
+) -> bool {
+    crate::guard("item custody", true, || {
+        // SAFETY: the host borrows the predicate and stack synchronously.
+        unsafe { (&mut *ctx.cast::<F>())(raw.bytes()) }
+    })
+}
+
 pub fn require_player_custody() -> Result<PlayerCustody, InterfaceUnavailable> {
     // SAFETY: require the entire published v3 table.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 3) }.map(PlayerCustody)
@@ -353,15 +392,6 @@ impl PlayerCustody {
         except: Option<i32>,
         mut conflicts: impl FnMut(&[u8]) -> bool,
     ) -> bool {
-        unsafe extern "C" fn visit<F: FnMut(&[u8]) -> bool>(
-            ctx: *mut std::ffi::c_void,
-            raw: abi::Str,
-        ) -> bool {
-            crate::guard("foreign player custody", true, || {
-                // SAFETY: the host borrows the predicate and stack synchronously.
-                unsafe { (&mut *ctx.cast::<F>())(raw.bytes()) }
-            })
-        }
         fn call<F: FnMut(&[u8]) -> bool>(
             custody: PlayerCustody,
             world: World<'_>,
@@ -374,7 +404,7 @@ impl PlayerCustody {
                     world.raw(),
                     except.unwrap_or(-1),
                     (conflicts as *mut F).cast(),
-                    visit::<F>,
+                    custody_conflict::<F>,
                 )
             }
         }

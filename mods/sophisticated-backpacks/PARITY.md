@@ -299,7 +299,7 @@ Placed Inception children now use their parent cell and exact child slot for adm
 
 ## Outstanding acceptance
 
-1. Audit carrier conflicts in arbitrary external inventories, loose entities and dormant non-player storage. Verify lost-carrier reissue across dimensions, offline player rejection, and restart or forced crash. Recovery rekeys the archive and rejects live or offline player custody and placed or nested carriers.
+1. Recovery checks live and saved world inventories, item entities and Ender chests before rekeying the archive. Verify conflict rejection and lost-carrier reissue across dimensions, after restart and during forced crash. Opaque foreign storage providers still need a custody contract.
 2. Exercise contact pickup and the open carried and placed magnet paths on the integrated server. Java NeoForge persistent prevention markers, simultaneous linked views and oversized fractional orb cases still need parity.
 3. Verify the exact anvil inputs, cursor and both shift-click routes, blocked destination, creative levels and crash replay. Native text entry and split delivery across two partially available destinations remain open.
 4. Exercise carried item, fluid and energy through an actual external consumer, including linked and Inception order and stale carriers. Active-menu capability access, general item containers and component-aware ghost filters remain open.

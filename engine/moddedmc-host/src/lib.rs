@@ -44,6 +44,7 @@ mod fluid_world;
 mod interaction;
 mod interfaces;
 mod inventory_menu;
+mod item_custody;
 mod journaled_projectiles;
 mod live_stats;
 mod load_order;
