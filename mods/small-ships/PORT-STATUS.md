@@ -313,6 +313,17 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
    bot and Java scenarios against that pack. Earlier results below belong to
    their recorded artifacts.
 
+## Follow-up build verification
+
+- Implementation `6daefbc5c` and engine `2ab4ab2f4` passed the offline
+  host check. Strict Clippy passed for the SDK and Small Ships, with 159 SDK
+  and 187 Small Ships unit tests passing. Companion Gradle tests passed,
+  including the mounted-use offer decoder.
+- Package `target/mods/small-ships.mmc`, 812,204 bytes, SHA-256
+  `DDFC73A52E2AF0F774664B0CECF04F4057ED6E2EB512664CECC59A0F6AD4CBAB`.
+  ZIP integrity, the wind sprite and definitions, and the release tags and
+  recipe metadata were checked. This is build evidence.
+
 ## December 6 verification
 
 - Small Ships implementation `b856eb0dd` passed strict Clippy and 184 unit
