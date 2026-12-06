@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["GG", "GG"],
+  "key": {"G": "alexscaves:gingerbread_crumbs"},
+  "result": {"id": "alexscaves:gingerbread_block", "count": 1}
+}

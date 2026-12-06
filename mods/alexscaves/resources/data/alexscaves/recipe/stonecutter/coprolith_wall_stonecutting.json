@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "alexscaves:coprolith",
+  "result": {"id": "alexscaves:coprolith_wall", "count": 1}
+}

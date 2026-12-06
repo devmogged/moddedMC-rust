@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["GGG"],
+  "key": {"G": "alexscaves:cinder_block"},
+  "result": {"id": "alexscaves:cinder_block_slab", "count": 6}
+}

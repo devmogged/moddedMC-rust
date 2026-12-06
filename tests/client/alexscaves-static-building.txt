@@ -1,0 +1,42 @@
+# Display one construction palette from each of the five remaining caves.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -4 150 0 alexscaves:limestone
+cmd setblock -4 150 -1 alexscaves:limestone_slab[type=bottom]
+cmd setblock -2 150 0 alexscaves:radrock
+cmd setblock -2 150 -1 alexscaves:radrock_slab[type=bottom]
+cmd setblock 0 150 0 alexscaves:abyssmarine
+cmd setblock 0 150 -1 alexscaves:abyssmarine_slab[type=bottom]
+cmd setblock 2 150 0 alexscaves:guanostone
+cmd setblock 2 150 -1 alexscaves:guanostone_slab[type=bottom]
+cmd setblock 4 150 0 alexscaves:gingerbread_block
+cmd setblock 4 150 -1 alexscaves:gingerbread_slab[type=bottom]
+cmd setblock -4 150 1 alexscaves:limestone_wall[up=true,east=low]
+cmd setblock -3 150 1 alexscaves:limestone_wall[up=true,west=low]
+cmd setblock -6 150 1 alexscaves:cinder_block_wall[up=true,north=low,east=tall]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":14}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-4,150,0],"expected":"alexscaves:block/limestone"}
+client assert_model {"pos":[-2,150,0],"expected":"alexscaves:block/radrock"}
+client assert_model {"pos":[0,150,0],"expected":"alexscaves:block/abyssmarine"}
+client assert_model {"pos":[2,150,0],"expected":"alexscaves:block/guanostone"}
+client assert_model {"pos":[4,150,0],"expected":"alexscaves:block/gingerbread_block"}
+client assert_model {"pos":[-6,150,1],"expected":"alexscaves:moddedmc/wall/cinder_block_wall"}
+client screenshot {"name":"cave-construction-palettes","hide_hud":true}
+client camera {"pos":[-5.5,150,-2.5],"yaw":0,"pitch":18}
+client wait_chunks
+client screenshot {"name":"directional-cinder-wall","hide_hud":true}
+client wait_chunks
+client assert_no_render_errors
+stop
