@@ -290,9 +290,6 @@ pub fn bottle_place(ctx: &mut UseOnBlock<'_>) -> UseResult {
             ctx.player.map(|player| player.id()),
         );
     }
-    if let (Some(player), Ok(mobs)) = (ctx.player, mobs::require()) {
-        let _ = mobs.award_stat(player, "minecraft:used", BOTTLE, 1);
-    }
     UseResult::Success
 }
 pub fn bottle_collect(ctx: &mut UseBlock<'_>) -> BlockUseResult {

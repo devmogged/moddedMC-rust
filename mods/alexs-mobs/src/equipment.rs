@@ -888,9 +888,6 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
         0.8 + super::random(10000) as f32 * 0.00004,
     );
     context.cooldown(3);
-    if let Ok(mobs) = mobs::require() {
-        let _ = mobs.award_stat(player, "minecraft:used", MARACA, 1);
-    }
     UseResult::Success
 }
 

@@ -385,7 +385,7 @@ Rocky Chestplate: preserve the roll counter when the chestplate is unequipped an
 
 Stink Bottle multiface placement: extend a clicked incomplete spray block or try the adjacent block, preferring the clicked support and then available faces ordered by player look. Preserve existing age and waterlogging; consume only on successful placement. Updated the former duplicate-face rejection scenario to cover alternate attachment and eventual rejection. Exact vanilla direction tie ordering, additional replaceable blocks, dispenser use and live verification remain pending.
 
-Maraca: successful use requests the item-used statistic in addition to the existing non-consuming sound, game event and three-tick cooldown (ItemMaraca.java:24–30). The pinned engine now resolves custom item IDs (the host stack registry regression covers this lookup); the existing maraca scenario covers survival use and feedback, but live statistic verification remains pending.
+Maraca: successful use plays the released non-consuming sound, emits the item-interaction-start game event and applies a three-tick cooldown (ItemMaraca.java:24-30). The native item-use handler increments the statistic. The scenario checks that the crafted item's use counter increases by one and the maraca stays in inventory.
 
 Chorus fruit treatment: non-player, non-Endergrade living targets with Ender Flu accept chorus fruit, consume one outside creative, emit EAT and generic eat audio, and have the release's 40% cure probability (ServerEvents.java:382–397). Successful treatment runs the native chorus-fruit finish-use path, including its safe random teleport attempts. Regression coverage checks target eligibility and the 24-bit chance boundary; live verification remains pending.
 

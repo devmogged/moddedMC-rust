@@ -262,9 +262,6 @@ pub(super) fn use_item(click: &mut UseItem<'_>) -> UseResult {
     if let Some(entity) = click.player
         && let Some(player) = entity.as_player()
     {
-        if let Ok(mobs) = mobs::require() {
-            mobs.award_stat(entity, "minecraft:used", DICTIONARY, 1);
-        }
         index(&player, 0);
         UseResult::Consume
     } else {

@@ -38,20 +38,10 @@ await-cmd 10 Found 1 matching item && clear tester alexsmobs:maraca 0
 await-cmd 10 No items were found on player tester && clear tester alexsmobs:rattlesnake_rattle 0
 bot hotbar 0
 bot look 0 0
-cmd setblock 1026 105 1023 minecraft:sculk_sensor
-wait 3
-await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
+await-cmd 5 following entity data: .*1:(\d+): 1(?=[,}])(?!.*2:\1:) && data get entity tester Statistics
 bot use-item main
 await 10 \[bot\] sound: alexsmobs:maraca
-# Vanilla sensors ignore item_interact_start. Block placement is the positive control.
-wait 0.5
-await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
-cmd setblock 1025 105 1022 minecraft:note_block
-await 5 Changed the block at 1025, 105, 1022
-bot hotbar 4
-wait 0.5
-bot use 1025 105 1022 south
-await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=active]
+await-cmd 5 following entity data: .*1:(\d+): 1,.*2:\1: 1(?:[,}]) && data get entity tester Statistics
 await-cmd 10 Found 1 matching item && clear tester alexsmobs:maraca 0
 reject (?i)panic|panicked|\[bot\] error
 bot quit

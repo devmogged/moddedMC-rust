@@ -701,9 +701,6 @@ pub fn use_item(context: &mut UseItem<'_>) -> UseResult {
         0.9 + super::random(10000) as f32 * 0.00002,
     );
     context.cooldown(3);
-    if let Ok(mobs) = mobs::require() {
-        let _ = mobs.award_stat(player, "minecraft:used", DUST, 1);
-    }
     UseResult::Success
 }
 
