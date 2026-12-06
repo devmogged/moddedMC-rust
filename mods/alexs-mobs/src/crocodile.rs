@@ -116,6 +116,10 @@ pub(super) fn hatch(world: World<'_>, pos: Pos, state: u32) {
     );
 }
 
+pub(super) fn owner(mob: Entity<'_>, mobs: Mobs) -> Option<[u8; 16]> {
+    State::read(mobs, mob).owner.or_else(|| mobs.pet_owner(mob))
+}
+
 fn death_roll_damage(animation_tick: u32) -> bool {
     animation_tick < 40 && animation_tick.is_multiple_of(10)
 }

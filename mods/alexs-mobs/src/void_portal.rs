@@ -5,6 +5,7 @@ use std::{
 };
 
 use moddedmc_api::{
+    Pos,
     chunks::ChunkTicket,
     content::{World, loaded_worlds},
     effects, entities,
@@ -34,6 +35,10 @@ struct Portal {
     link: Option<Link>,
     #[serde(default, skip_serializing_if = "is_zero")]
     sister_load_until: u16,
+    #[serde(default)]
+    shattered: bool,
+    #[serde(default)]
+    cleared: bool,
 }
 
 fn is_zero(value: &u16) -> bool {
@@ -70,6 +75,8 @@ impl Portal {
             lifespan,
             link: Some(link),
             sister_load_until: 0,
+            shattered: false,
+            cleared: false,
         })
     }
 }
@@ -177,6 +184,7 @@ pub(super) struct CarverExit {
     pub position: [f64; 3],
     pub direction: [i8; 3],
     pub lifespan: u16,
+    pub shattered: bool,
 }
 
 /// Settle both endpoint publications and the held stack together.
@@ -192,7 +200,7 @@ pub(super) fn spawn_carver(
     let kind = super::gust::actor_kind()?;
     let first = super::gust::new_actor_uuid();
     let second = super::gust::new_actor_uuid();
-    let portal = Portal::linked(
+    let mut portal = Portal::linked(
         exit.position,
         exit.lifespan,
         Link {
@@ -207,7 +215,7 @@ pub(super) fn spawn_carver(
     } else {
         [0, 1, 0]
     };
-    let sister = Portal::linked(
+    let mut sister = Portal::linked(
         entrance,
         exit.lifespan,
         Link {
@@ -216,6 +224,8 @@ pub(super) fn spawn_carver(
             ticket_dimension: Some(source_dimension.to_owned()),
         },
     )?;
+    portal.shattered = exit.shattered;
+    sister.shattered = exit.shattered;
     let entrance_data = serde_json::to_vec(&portal).ok()?;
     let sister_data = serde_json::to_vec(&sister).ok()?;
     let source = settings(first, entrance, &entrance_data);
@@ -242,6 +252,15 @@ fn contact_box(center: [f64; 3], axis: usize) -> [[f64; 3]; 2] {
         std::array::from_fn(|i| center[i] - extent[i]),
         std::array::from_fn(|i| center[i] + extent[i]),
     ]
+}
+
+fn obstruction([x, y, z]: [f64; 3]) -> Pos {
+    // EntityVoidPortal.clearObstructions visits only the (-1, -1, -1) offset.
+    Pos {
+        x: x.floor() as i32 - 1,
+        y: y.floor() as i32 - 1,
+        z: z.floor() as i32 - 1,
+    }
 }
 
 fn read_portal(actors: native_entity::Actors, entity: entities::Entity<'_>) -> Option<Portal> {
@@ -383,6 +402,13 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     let actor = event.actor.entity;
     let Some(v) = actor.view() else { return false };
     portal.age = portal.age.saturating_add(1);
+    if portal.shattered && !portal.cleared && portal.age > 1 {
+        let pos = obstruction(portal.void_portal_destination);
+        if event.world.block_solid(pos).is_some() {
+            event.world.destroy(pos, true);
+            portal.cleared = true;
+        }
+    }
     if portal.age >= portal.sister_load_until {
         release_sister_load(&mut portal, event.actor.uuid);
     }
@@ -456,5 +482,10 @@ mod tests {
         assert!((max[0] - min[0] - 2.6).abs() < 1e-10);
         assert!((max[1] - min[1] - 0.1).abs() < 1e-10);
         assert!((max[2] - min[2] - 2.6).abs() < 1e-10);
+    }
+
+    #[test]
+    fn shattered_portal_clears_the_single_released_offset() {
+        assert_eq!(obstruction([-6.5, 91.5, 10.5]), Pos { x: -8, y: 90, z: 9 });
     }
 }

@@ -771,6 +771,92 @@ fn can_grow(ticks: i64, roll: u64) -> bool {
     let angle = (2. * f + (1. - (f * std::f64::consts::PI).cos()) / 2.) / 3.;
     (angle > 0.65 && angle < 0.8) || roll == 0
 }
+
+pub(super) fn step_on_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, _: bool) {
+    let (Ok(c), Ok(m), Ok(ai), Ok(es)) = (
+        content::require(),
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+    ) else {
+        return;
+    };
+    let kind = m.kind(trampler).unwrap_or_else(|| trampler.type_id());
+    if matches!(
+        kind,
+        KIND | super::pack2::CROCODILE | super::platypus::KIND | "minecraft:bat" | "bat"
+    ) || m.health(trampler).is_none()
+        || (m.game_mode(trampler).is_none()
+            && m.boolean_gamerule(w, "minecraft:mob_griefing") != Some(true))
+        || w.random_int(100) != Some(0)
+    {
+        return;
+    }
+    let Some(name) = c.describe_state(state) else {
+        return;
+    };
+    let Some((egg, _)) = name.split_once('[') else {
+        return;
+    };
+    let species = match egg {
+        EGG => KIND,
+        super::pack2::EGG => super::pack2::CROCODILE,
+        _ => return,
+    };
+    let Some((eggs, hatch)) = egg_props(&name, egg) else {
+        return;
+    };
+    let next = if eggs == 1 {
+        "minecraft:air".to_owned()
+    } else {
+        format!("{egg}[eggs={},hatch={hatch}]", eggs - 1)
+    };
+    if !c
+        .state(&next)
+        .is_some_and(|next| w.compare_state(p, state, next))
+    {
+        return;
+    }
+    let at = center(p);
+    if let Ok(fx) = effects::require() {
+        let pitch = 0.9 + w.random_double().unwrap_or(0.5) as f32 * 0.2;
+        fx.play_sound(
+            w,
+            at,
+            "minecraft:block.turtle_egg.break",
+            effects::SOUND_BLOCKS,
+            0.7,
+            pitch,
+        );
+        fx.emit_game_event(w, "minecraft:block_destroy", at, None);
+    }
+    let trampler_uuid = m.uuid(trampler);
+    for id in es.entities_matching(
+        w,
+        at.map(|x| x - 25.5),
+        at.map(|x| x + 25.5),
+        trampler.id(),
+        0,
+    ) {
+        es.with_entity(w, id, |mob| {
+            if m.kind(mob) != Some(species) || mob.flags() & entities::ENTITY_ALIVE == 0 {
+                return;
+            }
+            let owner = if species == KIND {
+                State::load(mob).owner
+            } else {
+                if m.age(mob).is_some_and(|age| age < 0) {
+                    return;
+                }
+                super::crocodile::owner(mob, m)
+            };
+            if owner.is_none() || owner != trampler_uuid {
+                ai.set_target(w, mob, Some(trampler.id()));
+            }
+        });
+    }
+}
+
 pub(super) fn hatch_reptile(
     w: World<'_>,
     p: Pos,

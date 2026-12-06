@@ -1,7 +1,7 @@
 //! Capsid and void worm blocks from the 1.22.9 release.
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, block_physics,
     content::{
         self, Block, BlockMaterial, ContentEvent, Placement, ShapeBox, State, World, WorldExtension,
     },
@@ -29,6 +29,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::BlockEntities)?;
     c.require_extension(WorldExtension::NeighborSignal)?;
     c.require_extension(WorldExtension::DescribeState)?;
+    c.require_extension(WorldExtension::Random)?;
+    block_physics::require()?.require_step()?;
     item_input::require()?;
     Ok(())
 }
@@ -145,6 +147,13 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("color_light_blue"),
         },
     )?;
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_step(
+            reg,
+            &[super::caiman::EGG, super::pack2::EGG],
+            super::caiman::step_on_egg,
+        )?;
     c.on_random_tick(
         reg,
         &[

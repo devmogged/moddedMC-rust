@@ -12,6 +12,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension, loaded_worlds},
     effects,
     entities::{self, Entity},
+    fluid_world,
     interaction::{ItemUse, ItemUseControl, ItemUseStagePhase},
     native_entity,
     player_transactions::StackEdit,
@@ -52,6 +53,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     loaded_worlds::require()?;
     chunks::require_tickets(OWNER)?;
     native_entity::require_staged_actor_pair()?;
+    fluid_world::require()?;
     content::require()?.require_extension(WorldExtension::Outline)
 }
 
@@ -219,7 +221,37 @@ fn destination(
         position,
         direction,
         lifespan,
+        shattered,
     })
+}
+
+fn entrance_hit(world: World<'_>, eye: [f64; 3], end: [f64; 3]) -> Option<[f64; 3]> {
+    let fluid = fluid_world::require().ok()?;
+    let mut closest = world.outline(eye, end)?.location.0;
+    let distance_squared = |point: [f64; 3]| {
+        point
+            .into_iter()
+            .zip(eye)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>()
+    };
+    let mut distance = distance_squared(closest);
+    let lower = block(std::array::from_fn(|i| eye[i].min(end[i])));
+    let upper = block(std::array::from_fn(|i| eye[i].max(end[i])));
+    for x in lower.x..=upper.x {
+        for y in lower.y..=upper.y {
+            for z in lower.z..=upper.z {
+                if let Some(hit) = fluid.clip(world, Pos { x, y, z }, eye, end) {
+                    let candidate = distance_squared(hit);
+                    if candidate < distance {
+                        distance = candidate;
+                        closest = hit;
+                    }
+                }
+            }
+        }
+    }
+    Some(closest)
 }
 
 fn begin(
@@ -232,8 +264,7 @@ fn begin(
     let mut eye = view.position;
     eye[1] += player.eye_height()?;
     let end = std::array::from_fn(|i| eye[i] + direction[i] * 1.5);
-    // shortcut: the available outline trace omits fluid intersections.
-    let hit = ctx.world.outline(eye, end)?.location.0;
+    let hit = entrance_hit(ctx.world, eye, end)?;
     Some(Hold {
         entrance: std::array::from_fn(|i| hit[i] - f64::from(normal[i]) * 0.1),
         dimension: ctx.world.dimension_id()?,
