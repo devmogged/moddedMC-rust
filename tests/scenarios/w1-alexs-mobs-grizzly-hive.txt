@@ -8,6 +8,7 @@ cmd gamerule minecraft:mob_griefing true
 cmd gamemode creative tester
 cmd tp tester 1027.5 185 1028.5
 cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1030 184 1030
 cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1024 185 1024 1039 191 1039 minecraft:air
