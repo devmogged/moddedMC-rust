@@ -9887,6 +9887,8 @@ pub struct EquipmentV1 {
     pub disable_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
     /// Trigger the held item's consume criterion and optionally award its native use stat.
     pub record_held_item_use: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
+    /// Treat feet equipment with this true custom-data byte as powder-snow boots.
+    pub powder_snow_boot_marker: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 /// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
@@ -10010,7 +10012,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, on_blocking_hit_with_damage), 240);
         assert_eq!(offset_of!(EquipmentV1, disable_active_shield), 248);
         assert_eq!(offset_of!(EquipmentV1, record_held_item_use), 256);
-        assert_eq!(size_of::<EquipmentV1>(), 264);
+        assert_eq!(offset_of!(EquipmentV1, powder_snow_boot_marker), 264);
+        assert_eq!(size_of::<EquipmentV1>(), 272);
         assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);

@@ -1,4 +1,4 @@
-# Fur-lined boots lift a player out of powder snow. Plain iron boots sink.
+# Fur-lined boots lift players and mobs out of powder snow and end native freezing.
 mods target/mods/alexs-mobs.mmc
 start
 botstart tester
@@ -21,7 +21,17 @@ await-cmd 10 following entity data: 205\.05d$ && data get entity tester Pos[1]
 cmd item replace entity tester armor.feet with minecraft:iron_boots[minecraft:custom_data={BisonFur:1b}]
 await 5 Replaced a slot on tester with
 cmd tp tester 1026.5 205.15 1026.5
-await-cmd 10 following entity data: 206(?:\.0)?d$ && data get entity tester Pos[1]
+await-cmd 10 following entity data: 206(?:\.[0-9]+)?d$ && data get entity tester Pos[1]
+wait 2
+await-cmd 5 following entity data: 206(?:\.[0-9]+)?d$ && data get entity tester Pos[1]
+await-cmd 5 player-freezing-cleared && execute unless data entity tester TicksFrozen run say player-freezing-cleared
+cmd summon minecraft:zombie 1025.5 205.15 1025.5 {NoAI:1b,Tags:["fur_boots_mob"]}
+await-cmd 10 ^Test passed && execute if entity @e[tag=fur_boots_mob]
+cmd item replace entity @e[tag=fur_boots_mob,limit=1] armor.feet with minecraft:iron_boots
+await-cmd 10 following entity data: [1-9][0-9]*$ && data get entity @e[tag=fur_boots_mob,limit=1] TicksFrozen
+cmd item replace entity @e[tag=fur_boots_mob,limit=1] armor.feet with minecraft:iron_boots[minecraft:custom_data={BisonFur:1b}]
+await-cmd 10 following entity data: 206(?:\.[0-9]+)?d$ && data get entity @e[tag=fur_boots_mob,limit=1] Pos[1]
+await-cmd 5 mob-freezing-cleared && execute unless data entity @e[tag=fur_boots_mob,limit=1] TicksFrozen run say mob-freezing-cleared
 reject \[bot\] error:|panicked
 bot quit
 stop
