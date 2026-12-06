@@ -1,0 +1,28 @@
+# Measure the completed client pick against half-sixteenth release outlines.
+# The rounded integer carrier cannot satisfy the exact front-face distances.
+seed 576
+area -6 145 -6 10 158 6
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 10 157 6 minecraft:air
+cmd fill -6 148 -6 10 148 6 minecraft:smooth_stone
+cmd setblock 0 150 0 create_new_age:reactor_rod[axis=y,lit=false]
+cmd setblock 3 150 0 create_new_age:street_light[light_level=0,mode=inert]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 149 -2.5
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0],"face":"north"},"ranges":{"distance":[2.775,2.788]}}
+client screenshot {"name":"new-age-fractional-rod","hide_hud":false}
+cmd tp TestClient 3.5 149 -2.5
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":0}
+client assert_pick {"expected":{"type":"block","block_pos":[3,150,0],"face":"north"},"ranges":{"distance":[2.713,2.725]}}
+client screenshot {"name":"new-age-fractional-light","hide_hud":false}
+client assert_no_render_errors
+client disconnect
+stop

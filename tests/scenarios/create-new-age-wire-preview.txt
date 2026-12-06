@@ -1,10 +1,14 @@
 # Held preview must not create world displays, edit links or consume the wire.
-# Geometry/thresholds are unit-tested; particle appearance needs the client.
+# Geometry/thresholds are unit-tested; textured appearance needs the client.
 mods target/mods/create.mmc target/mods/create-new-age.mmc
 start
 cmd difficulty peaceful
 botstart tester
 await 15 \[bot\] joined as tester
+botstart observer
+await 15 \[bot\] joined as observer
+cmd tp observer 3142.5 301 3138.5
+botselect tester
 cmd gamemode creative tester
 cmd tp tester 3142.5 301 3140.5
 await-cmd 30 ^Test passed && execute if loaded 3137 300 3137 if loaded 3148 305 3148
@@ -24,6 +28,8 @@ wait 1
 bot use 3140 301 3142 up
 await-cmd 8 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 wait 2
+expect \[bot\] private mesh for tester
+reject \[bot\] private mesh for observer
 await-cmd 5 Found no elements matching connections && data get block 3140 301 3142 connections
 await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
 await-cmd 5 Found 2 matching && clear tester create_new_age:copper_wire 0
@@ -41,6 +47,7 @@ cmd attribute tester minecraft:block_interaction_range base set 4.5
 await-cmd 5 ^The value of attribute Block Interaction Range for entity tester is 4\.5$ && attribute tester minecraft:block_interaction_range get
 bot hotbar 1
 wait 1
+reject \[bot\] private mesh for observer
 await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 cmd item replace entity tester weapon.offhand with create_new_age:copper_wire[minecraft:custom_data={"moddedmc:data":[B;68b,12b,0b,0b,45b,1b,0b,0b,70b,12b,0b,0b]}]
 wait 2

@@ -1,0 +1,127 @@
+# Every item in the released magnet tag: actual private mesh submissions.
+# An unobstructed Y-axis coil first targets (2,100,3); do not place the preview.
+seed 12345
+area -6 96 -6 8 112 9
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 99 -6 8 99 9 minecraft:smooth_stone
+cmd fill -6 100 -6 8 112 9 minecraft:air
+cmd setblock 0 100 4 create_new_age:generator_coil[axis=y]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 100 0.5
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.0 with create_new_age:magnetite_block 1
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,4]}
+live 60000
+client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/block/magnetite_block.png","quads":6,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client wait_ticks {"ticks":12}
+client assert_placement_presentation {"visible":true,"minimum_activation":10,"periodic":true,"require_mesh_alpha":true,"mesh_key":"create_new_age:magnet_ghost"}
+client assert_result {"pointer":"/mesh_opacity","equals":0.75}
+client assert_result {"pointer":"/mesh_base_alpha","equals":255}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":0}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":0}
+client screenshot {"name":"ghost-magnetite_block","hide_hud":true,"wait_chunks":false}
+freeze
+cmd execute if block 2 100 3 minecraft:air
+expect Test passed
+cmd clear TestClient create_new_age:magnetite_block 0
+expect Found 1 matching
+cmd item replace entity TestClient hotbar.0 with create_new_age:redstone_magnet 1
+live 60000
+client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/block/redstone_magnet.png","quads":6,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client wait_ticks {"ticks":12}
+client assert_placement_presentation {"visible":true,"minimum_activation":10,"periodic":true,"require_mesh_alpha":true,"mesh_key":"create_new_age:magnet_ghost"}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":0}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":0}
+client screenshot {"name":"ghost-redstone_magnet","hide_hud":true,"wait_chunks":false}
+freeze
+cmd execute if block 2 100 3 minecraft:air
+expect Test passed
+cmd clear TestClient create_new_age:redstone_magnet 0
+expect Found 1 matching
+cmd item replace entity TestClient hotbar.0 with create_new_age:layered_magnet 1
+live 60000
+client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/block/layered_magnet.png","quads":6,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client wait_ticks {"ticks":12}
+client assert_placement_presentation {"visible":true,"minimum_activation":10,"periodic":true,"require_mesh_alpha":true,"mesh_key":"create_new_age:magnet_ghost"}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":0}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":0}
+client screenshot {"name":"ghost-layered_magnet","hide_hud":true,"wait_chunks":false}
+freeze
+cmd execute if block 2 100 3 minecraft:air
+expect Test passed
+cmd clear TestClient create_new_age:layered_magnet 0
+expect Found 1 matching
+cmd item replace entity TestClient hotbar.0 with create_new_age:fluxuated_magnetite 1
+live 60000
+client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/block/fluxuated_magnetite.png","quads":6,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client wait_ticks {"ticks":12}
+client assert_placement_presentation {"visible":true,"minimum_activation":10,"periodic":true,"require_mesh_alpha":true,"mesh_key":"create_new_age:magnet_ghost"}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":0}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":0}
+client screenshot {"name":"ghost-fluxuated_magnetite","hide_hud":true,"wait_chunks":false}
+freeze
+cmd execute if block 2 100 3 minecraft:air
+expect Test passed
+cmd clear TestClient create_new_age:fluxuated_magnetite 0
+expect Found 1 matching
+cmd item replace entity TestClient hotbar.0 with create_new_age:netherite_magnet 1
+live 60000
+client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/block/netherite_magnet.png","quads":6,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client wait_ticks {"ticks":12}
+client assert_placement_presentation {"visible":true,"minimum_activation":10,"periodic":true,"require_mesh_alpha":true,"mesh_key":"create_new_age:magnet_ghost"}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":0}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":0}
+client screenshot {"name":"ghost-netherite_magnet","hide_hud":true,"wait_chunks":false}
+freeze
+cmd execute if block 2 100 3 minecraft:air
+expect Test passed
+cmd clear TestClient create_new_age:netherite_magnet 0
+expect Found 1 matching
+cmd item replace entity TestClient hotbar.0 with minecraft:respawn_anchor 1
+live 60000
+client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/respawn_anchor_side0.png","quads":4,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/respawn_anchor_top_off.png","quads":1,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/respawn_anchor_bottom.png","quads":1,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client wait_ticks {"ticks":12}
+client assert_placement_presentation {"visible":true,"minimum_activation":10,"periodic":true,"require_mesh_alpha":true,"mesh_key":"create_new_age:magnet_ghost_bottom"}
+client assert_result {"pointer":"/mesh_opacity","equals":0.75}
+client assert_result {"pointer":"/mesh_base_alpha","equals":255}
+client screenshot {"name":"ghost-respawn-anchor","hide_hud":true,"wait_chunks":false}
+client sneak {"phase":"hold"}
+client assert_result {"pointer":"/phase","equals":"hold"}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":0}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":0}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":0}
+client wait_ticks {"ticks":2}
+client assert_placement_presentation {"visible":false}
+client sneak {"phase":"release"}
+client assert_result {"pointer":"/phase","equals":"release"}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/respawn_anchor_side0.png","quads":4,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/respawn_anchor_top_off.png","quads":1,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/respawn_anchor_bottom.png","quads":1,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client wait_ticks {"ticks":12}
+client assert_placement_presentation {"visible":true,"minimum_activation":10,"periodic":true,"require_mesh_alpha":true,"mesh_key":"create_new_age:magnet_ghost_bottom"}
+freeze
+cmd execute if block 2 100 3 minecraft:air
+expect Test passed
+cmd clear TestClient minecraft:respawn_anchor 0
+expect Found 1 matching
+cmd item replace entity TestClient hotbar.0 with create_new_age:magnetite_block 1
+live 60000
+client assert_private_mesh {"key":"create_new_age:magnet_ghost","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/block/magnetite_block.png","quads":6,"origin":[2,100,3],"world_light":false},"min_sky_light":15,"min_block_light":15}}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_top","count":0}
+client assert_private_mesh {"key":"create_new_age:magnet_ghost_bottom","count":0}
+freeze
+client assert_no_render_errors
+client disconnect
+stop

@@ -3,5 +3,6 @@
     "wire/overcharged_iron":  "create_new_age:block/wire/overcharged_iron",
     "wire/overcharged_gold":  "create_new_age:block/wire/overcharged_gold",
     "wire/overcharged_diamond":  "create_new_age:block/wire/overcharged_diamond",
+    "wire/red":  "create_new_age:block/wire/red",
     "stirling/flywheel": "create_new_age:block/stirling_flywheel_native"
 }
