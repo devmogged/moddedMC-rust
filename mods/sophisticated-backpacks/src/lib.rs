@@ -5932,6 +5932,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
         retire_linked_sessions(world);
     }
     everlasting::tick(world, now);
+    mob_catcher::tick_capture(world);
     restock::tick(world);
     jukebox::tick(world, now);
     battery::tick(world);
