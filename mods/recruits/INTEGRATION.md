@@ -83,9 +83,11 @@ cost is 64 and its initial equipment follows the shieldman table.
   four recruit XP levels. Recruit XP levels grant nobles 20 trader progress;
   offer selection and purchase check the noble's team embargo. Nobles without
   a combat target sleep in nearby free beds at night using native bed occupancy.
-  A successful sleep restores 1–3 uses (deterministic within the source range),
-  capped by capacity, after a 60-second cooldown. The existing saved restock
-  countdown also drives that cooldown; sleep restarts the ten-minute timer.
+  A successful sleep rolls 1–3 uses per offer, capped by capacity, and starts
+  a 60-second sleep cooldown. Regular restocks also start the sleep cooldown.
+  Sleeping leaves the separate ten-minute countdown running. Both countdowns
+  persist, and older records infer their initial sleep cooldown from the
+  time left before the next regular restock.
   Long-range bed navigation is not implemented. Starting stock and
   capacity growth use deterministic values within the source's 2–4 range.
 

@@ -115,8 +115,10 @@ at the buyer instead. Nobles enforce their faction's trade embargo.
 Trades add 15 progress, recruit XP levels add 20, and companions hired here
 gain four XP levels. Trades unlock new classes at levels 2–3
 and restock one use every ten loaded minutes. Sleeping in a nearby free bed
-at night restores 1–3 uses after a one-minute restock cooldown. The noble's trade specialization,
-stock, level and restock countdown persist on restart.
+at night restores 1–3 uses per offer after a one-minute cooldown. Regular
+restocks start that cooldown, and sleeping leaves the ten-minute restock
+schedule in place. Trade specialization, stock, level and both countdowns
+persist on restart.
 
 Horsemen and Nomads retain their infantry/ranged fallback behavior; their
 native saddled mounts and mounted attack goals are not yet ported. Nomads
