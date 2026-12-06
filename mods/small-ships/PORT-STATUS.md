@@ -189,7 +189,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   the aim lease, leaving the first packet before acknowledgement as a gap.
   The Recruits captain branch uses the shared ship operator service for helm
   identification and controller-authorized sail changes, with native actor
-  input frames for the rudder. Cross-mod runtime and NPC combat are pending.
+  input frames for the rudder. Its broadside service ignites from the
+  captain's requested aim, escrows round and powder from the hold, and keeps
+  the NPC owner and aim through the fuse. Cross-mod runtime is pending.
   The server ground-cannon fixture checks a target's native pulse with a copper
   bulb as a latch. The Java fixture verifies the aim mesh lifecycle and Space
   firing with a durable ammo debit.

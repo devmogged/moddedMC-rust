@@ -207,6 +207,7 @@ pub fn act(
                 &before,
                 slots,
                 control.manned,
+                None,
             )?;
         }
         Some(())
@@ -351,36 +352,61 @@ fn plan_powder<'a>(
         .collect()
 }
 
-/// A configured NPC at the helm uses its submitted jump bit to fire. Its
-/// rounds and powder are debited from the vessel's hold in the ignition CAS.
+/// Service callers can lay a broadside at an explicit target without changing
+/// the NPC's head rotation or overwriting the player's saved aim.
+pub(crate) fn request_npc_broadside(
+    world: World<'_>,
+    actor: Entity<'_>,
+    rider: Entity<'_>,
+    yaw: f32,
+    pitch: f32,
+) -> bool {
+    let Some(api) = API.get() else { return false };
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
+    let Some((kind, uuid)) = LIVE
+        .lock()
+        .unwrap()
+        .get(&actor.id())
+        .filter(|live| live.wreck.afloat())
+        .map(|live| (live.kind, live.uuid))
+    else {
+        return false;
+    };
+    if api.mobs.uuid(actor) != Some(uuid)
+        || dockyard::working(world, actor)
+        || crate::current_seats(api, world, actor).and_then(|(_, helm)| helm) != Some(rider.id())
+    {
+        return false;
+    }
+    npc_fire(api, world, actor, rider, kind, uuid, [yaw, pitch]).is_some()
+}
+
+/// A configured NPC at the helm may also use the submitted jump bit. Both
+/// control paths pay for rounds and powder from the hold in the ignition CAS.
 pub(crate) fn npc_fire(
     api: &Interfaces,
     world: World<'_>,
     actor: Entity<'_>,
     rider: Entity<'_>,
-    ship: &ship::Ship,
+    kind: usize,
     uuid: [u8; 16],
+    look: [f32; 2],
 ) -> Option<()> {
     if rider.as_player().is_some() || rider.vehicle() != Some(actor.id()) {
         return None;
     }
-    let profile = ship::profile(ship.kind).filter(|profile| profile.cannons != 0)?;
+    let profile = ship::profile(kind).filter(|profile| profile.cannons != 0)?;
     let before = actor.data(CANNON_DATA)?;
     let mut data: CannonData = fastnbt::from_bytes(&before).ok()?;
     if !data.normalize(profile.cannons) || data.guns.is_empty() {
         return None;
     }
-    let control = control(api, world, actor, rider, ship.kind, &data)?;
-    if !control.driver {
-        return None;
-    }
-    let view = rider.view()?;
-    if !view.yaw.is_finite() || !view.pitch.is_finite() {
-        return None;
-    }
-    let (right, _, _) = ammo::broadside(ship.yaw.into(), view.yaw.into(), view.pitch.into());
-    let aim = Aim::from_look(ship.yaw.into(), view.yaw.into(), view.pitch.into(), right)?;
-    data.set_aim(right, None, aim)?;
+    let control =
+        control(api, world, actor, rider, kind, &data).filter(|control| control.driver)?;
+    let hull = actor.view()?;
+    let [yaw, pitch] = look.map(f64::from);
+    let (right, _, _) = ammo::broadside(hull.yaw.into(), yaw, pitch);
+    let aim = Aim::from_look(hull.yaw.into(), yaw, pitch, right)?;
     let slots = ammo::firing_slots(right, control.manned, None, true);
     ignite(
         api,
@@ -388,11 +414,12 @@ pub(crate) fn npc_fire(
         actor,
         rider,
         uuid,
-        ship.kind,
+        kind,
         data,
         &before,
         slots,
         control.manned,
+        Some(aim),
     )
 }
 
@@ -408,6 +435,7 @@ fn ignite(
     before: &[u8],
     slots: u16,
     manned: u16,
+    npc_aim: Option<Aim>,
 ) -> Option<()> {
     let now = world
         .game_time()
@@ -457,7 +485,10 @@ fn ignite(
         } else {
             false
         };
-        let (yaw_offset, pitch) = data.aim(slot, manned & (1 << slot) != 0);
+        let (yaw_offset, pitch) = npc_aim.map_or_else(
+            || data.aim(slot, manned & (1 << slot) != 0),
+            |aim| aim.angles(slot.is_multiple_of(2)),
+        );
         let gun = data.guns.iter_mut().find(|gun| gun.slot == Some(slot))?;
         gun.charge = Some(Charge {
             ammo: round.ammo.code(),
@@ -466,7 +497,7 @@ fn ignite(
             yaw_offset,
             pitch,
             fine_grain,
-            use_mount_aim: true,
+            use_mount_aim: npc_aim.is_none(),
         });
     }
     let mut player_debits = Vec::new();
