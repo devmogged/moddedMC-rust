@@ -2,7 +2,7 @@
 [pack]
 id = "buja"
 name = "BUJA"
-version = "1"
+version = "2"
 
 [mods]
 alexs-mobs = { path = "../../mods/alexs-mobs" }
@@ -26,6 +26,7 @@ lootr = { path = "../../mods/lootr" }
 musketmod = { path = "../../mods/musketmod" }
 polymorph = { path = "../../mods/polymorph" }
 quark = { path = "../../mods/quark" }
+railways = { path = "../../mods/railways" }
 recruits = { path = "../../mods/recruits" }
 refinedstorage = { path = "../../mods/refinedstorage" }
 saints-dragons = { path = "../../mods/saints-dragons" }

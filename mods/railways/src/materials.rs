@@ -71,6 +71,11 @@ pub(super) const STANDARD: &[Material] = &[
         incomplete: "Incomplete Stripped Bamboo Track",
     },
     Material {
+        key: "tieless",
+        track: "Tieless Train Track",
+        incomplete: "Incomplete Tieless Track",
+    },
+    Material {
         key: "warped",
         track: "Warped Train Track",
         incomplete: "Incomplete Warped Track",

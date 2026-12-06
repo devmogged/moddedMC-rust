@@ -29,8 +29,8 @@ const SHAPE_FLAT: [ShapeBox; 1] = [ShapeBox {
     max: [16, 2, 16],
 }];
 // TrackBlock.getCollisionShape returns Shapes.empty() for ascending tracks.
-const SHAPE_SLOPE: [ShapeBox; 0] = [];
-const ALL_SHAPES: [TrackShape; 19] = [
+const SHAPE_EMPTY: [ShapeBox; 0] = [];
+pub(super) const ALL_SHAPES: [TrackShape; 19] = [
     TrackShape::ZOrtho, // Java TrackBlock's defaultState is ZO.
     TrackShape::XOrtho,
     TrackShape::PositiveDiagonal,
@@ -129,6 +129,7 @@ pub(crate) fn register(
             model_prefix: "create:block/track/",
             item_model: "create:item/track",
         },
+        true,
     )
 }
 
@@ -136,6 +137,7 @@ pub(super) fn register_addon(
     content: Content,
     registry: &mut Registry<'_>,
     track: &StandardTrack<'_>,
+    has_collision: bool,
 ) -> Result<(), RegistrationError> {
     if track.id.is_empty()
         || track.material.is_empty()
@@ -155,7 +157,7 @@ pub(super) fn register_addon(
     {
         return Err(RegistrationError::DuplicateId);
     }
-    register_block(content, registry, track)?;
+    register_block(content, registry, track, has_collision)?;
     addons.push(TrackDefinition {
         id: track.id.to_owned(),
         material: track.material.to_owned(),
@@ -167,6 +169,7 @@ fn register_block(
     content: Content,
     registry: &mut Registry<'_>,
     track: &StandardTrack<'_>,
+    has_collision: bool,
 ) -> Result<(), RegistrationError> {
     let rows = variants();
     let props: Vec<_> = rows.iter().copied().map(properties).collect();
@@ -193,14 +196,15 @@ fn register_block(
             x: 0,
             y: *y,
             orientation: [0.0, 0.0, 0.0, 1.0],
-            shape: if matches!(
-                row.shape,
-                TrackShape::AscendingNorth
-                    | TrackShape::AscendingSouth
-                    | TrackShape::AscendingEast
-                    | TrackShape::AscendingWest
-            ) {
-                &SHAPE_SLOPE
+            shape: if !has_collision
+                || matches!(
+                    row.shape,
+                    TrackShape::AscendingNorth
+                        | TrackShape::AscendingSouth
+                        | TrackShape::AscendingEast
+                        | TrackShape::AscendingWest
+                ) {
+                &SHAPE_EMPTY
             } else {
                 &SHAPE_FLAT
             },
@@ -216,7 +220,20 @@ fn register_block(
             states: &states,
         },
         Some(super::super::placed_state),
-    )
+    )?;
+    if !has_collision {
+        for (row, properties) in rows.iter().zip(&props) {
+            let outline = super::track_outline::outline(row.shape);
+            content.set_state_shapes(
+                registry,
+                &format!("{}[{properties}]", track.id),
+                &[],
+                &outline,
+                None,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// The original track state shape and HAS_BE (turn) property.
@@ -424,6 +441,6 @@ mod tests {
         assert_eq!(model(TrackShape::ZOrtho), ("create:block/track/z_ortho", 0));
         assert_eq!(model(TrackShape::None), ("minecraft:block/air", 0));
         assert_eq!(SHAPE_FLAT[0].max, [16, 2, 16]);
-        assert!(SHAPE_SLOPE.is_empty());
+        assert!(SHAPE_EMPTY.is_empty());
     }
 }

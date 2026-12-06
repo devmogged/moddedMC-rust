@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "railways:generic_crossing",
     "railways:track_acacia",
     "railways:track_bamboo",
     "railways:track_birch",
@@ -14,6 +15,7 @@
     "railways:track_oak",
     "railways:track_spruce",
     "railways:track_stripped_bamboo",
+    "railways:track_tieless",
     "railways:track_warped"
   ]
 }
