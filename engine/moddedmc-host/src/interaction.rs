@@ -1188,42 +1188,19 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
 
 mod potion_checkpoint;
 
-pub static PLAYER_FOOD: abi::PlayerFoodV5 = abi::PlayerFoodV5 {
-    base: abi::PlayerFoodV4 {
-        base: abi::PlayerFoodV3 {
-            base: abi::PlayerFoodV2 {
-                base: abi::PlayerFoodV1 {
-                    size: size_of::<abi::PlayerFoodV5>(),
-                    eat: eat_food,
-                },
-                finish_consumable,
+pub static PLAYER_FOOD: abi::PlayerFoodV4 = abi::PlayerFoodV4 {
+    base: abi::PlayerFoodV3 {
+        base: abi::PlayerFoodV2 {
+            base: abi::PlayerFoodV1 {
+                size: size_of::<abi::PlayerFoodV4>(),
+                eat: eat_food,
             },
-            finish_archive: crate::player_transactions::finish_food_archive,
+            finish_consumable,
         },
-        finish_potion_archive: potion_checkpoint::finish,
+        finish_archive: crate::player_transactions::finish_food_archive,
     },
-    notify_consume_item,
+    finish_potion_archive: potion_checkpoint::finish,
 };
-
-unsafe extern "C" fn notify_consume_item(raw: abi::EntityRef, item: Str) -> bool {
-    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
-
-    // SAFETY: the player and identifier are borrowed for this synchronous call.
-    let (Some(player), Some(item)) = (
-        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
-        Item::from_registry_key(unsafe { item.str() }),
-    ) else {
-        return false;
-    };
-    let key = item.registry_key;
-    let item_id = if key.contains(':') {
-        key.to_owned()
-    } else {
-        format!("minecraft:{key}")
-    };
-    player.trigger_advancement(AdvancementTrigger::ConsumeItem { item_id });
-    true
-}
 
 unsafe extern "C" fn finish_consumable(raw: abi::EntityRef, stack: Str, out: abi::Sink) -> bool {
     // SAFETY: the entity is borrowed for this synchronous call.

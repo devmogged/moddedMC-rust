@@ -29,6 +29,11 @@ wait 1
 bot use 1030 184 1028 up
 await-cmd 10 following block data: 5$ && data get block 1030 185 1028 second.shell
 await-cmd 5 following block data: 2$ && data get block 1030 185 1028 first.shell
+cmd item replace entity tester hotbar.1 with alexsmobs:terrapin_egg 2
+bot use 1030 185 1028 west
+await-cmd 10 ^Test passed && execute if block 1030 185 1028 alexsmobs:terrapin_egg[eggs=2,hatch=0]
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:1b}].count
+await-cmd 5 following block data: 2$ && data get block 1030 185 1028 first.shell
 bot quit
 stop
 start

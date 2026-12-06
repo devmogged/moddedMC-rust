@@ -31,6 +31,7 @@ fn death(_: World<'_>, mob: Entity<'_>) {
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::RawBrightness)?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
+    mobs::require()?.require_native_pet_state()?;
     mobs::require()?.require_extension(MobsExtension::CriterionTriggers)?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
@@ -784,6 +785,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 }) == Some(true)
             });
         if active {
+            if let Some(owner) = s.owner {
+                m.update_native_pet(mob, owner, false);
+            }
             if let Ok(presentation) = mobs::require_presentation() {
                 let pose = if s.control_cooldown > 15 {
                     "tackle"
@@ -869,7 +873,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         return_to_glove(world, mob, &mut s);
     }
     m.set_no_gravity(mob, s.flying);
-    s.save(mob);
+    if s.save(mob)
+        && let Some(owner) = s.owner
+    {
+        m.update_native_pet(mob, owner, sitting && !s.flying && !s.launched);
+    }
 }
 fn attack(world: World<'_>, eagle: Entity<'_>, state: &State, target: i32, damage: f32) {
     let Ok(ai) = mob_ai::require() else {

@@ -1522,15 +1522,6 @@ pub struct PlayerFoodV4 {
         unsafe extern "C" fn(WorldRef, EntityRef, Str, bool, *const OutputArchiveEdit) -> bool,
 }
 
-#[repr(C)]
-pub struct PlayerFoodV5 {
-    pub base: PlayerFoodV4,
-    pub notify_consume_item: unsafe extern "C" fn(EntityRef, Str) -> bool,
-}
-
-const _: () =
-    assert!(std::mem::offset_of!(PlayerFoodV5, notify_consume_item) == size_of::<PlayerFoodV4>());
-
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";
 #[repr(C)]
 pub struct StuckMovementV1 {
@@ -6911,6 +6902,10 @@ pub struct MobsV1 {
     pub cycle_current_villager_offers: unsafe extern "C" fn(EntityRef) -> bool,
     /// Sum positive biome spawn weights, optionally excluding a namespace.
     pub spawn_pool_weight: unsafe extern "C" fn(WorldRef, Pos, Str, Str) -> i64,
+    /// Native persistent anger for a neutral mob. Returns -1 for other entities.
+    pub native_angry: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Synchronize a registered tamable carrier with the mod's saved owner and sit command.
+    pub update_native_pet: unsafe extern "C" fn(EntityRef, *const [u8; 16], bool) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -7759,8 +7754,16 @@ mod mobs_layout {
             offset_of!(MobsV1, cycle_current_villager_offers) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, native_angry),
             offset_of!(MobsV1, spawn_pool_weight) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, update_native_pet),
+            offset_of!(MobsV1, native_angry) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, update_native_pet) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -9856,6 +9859,8 @@ pub struct EquipmentV1 {
     pub on_blocking_hit_with_damage: unsafe extern "C" fn(Reg, Str, BlockingHitWithDamageFn) -> i32,
     /// End a player's active shield use and start its native cooldown.
     pub disable_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Trigger the held item's consume criterion and optionally award its native use stat.
+    pub record_held_item_use: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
 }
 
 /// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
@@ -9978,7 +9983,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, regional_difficulty), 232);
         assert_eq!(offset_of!(EquipmentV1, on_blocking_hit_with_damage), 240);
         assert_eq!(offset_of!(EquipmentV1, disable_active_shield), 248);
-        assert_eq!(size_of::<EquipmentV1>(), 256);
+        assert_eq!(offset_of!(EquipmentV1, record_held_item_use), 256);
+        assert_eq!(size_of::<EquipmentV1>(), 264);
         assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);

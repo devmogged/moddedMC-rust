@@ -70,6 +70,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     regional_difficulty,
     on_blocking_hit_with_damage,
     disable_active_shield,
+    record_held_item_use,
 };
 
 unsafe extern "C" fn player_attack_aimed(raw: abi::EntityRef, bonus_reach: f32) -> bool {
@@ -273,6 +274,41 @@ unsafe extern "C" fn disable_active_shield(raw: abi::EntityRef, ticks: u32) -> b
         );
     }
     world.play_bedrock_level_sound("item.shield.break", &position, 0);
+    true
+}
+
+unsafe extern "C" fn record_held_item_use(raw: abi::EntityRef, id: Str, stat: bool) -> bool {
+    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
+
+    // SAFETY: the identifier is borrowed for this call.
+    let id = unsafe { id.str() };
+    // SAFETY: the entity is borrowed for this call.
+    let (Some(player), Some(item)) = (
+        (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player),
+        Item::from_registry_key(id.strip_prefix("minecraft:").unwrap_or(id)),
+    ) else {
+        return false;
+    };
+    if ![Hand::Right, Hand::Left].into_iter().any(|hand| {
+        let held = player.inventory.get_stack_in_hand(hand);
+        !held.is_empty() && held.item.id == item.id
+    }) {
+        return false;
+    }
+    let key = item.registry_key;
+    let item_id = if key.contains(':') {
+        key.to_owned()
+    } else {
+        format!("minecraft:{key}")
+    };
+    player.trigger_advancement(AdvancementTrigger::ConsumeItem { item_id });
+    if stat {
+        player.increment_stat(
+            pumpkin_data::statistic::StatisticCategory::Used,
+            i32::from(item.id),
+            1,
+        );
+    }
     true
 }
 

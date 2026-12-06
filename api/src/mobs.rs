@@ -3522,6 +3522,43 @@ impl Mobs {
         unsafe { ((&raw const (*api).pet_owner).read())(entity.raw(), &raw mut out) }.then_some(out)
     }
 
+    pub fn require_native_pet_state(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobsV1, update_native_pet))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mobs.update_native_pet",
+                version: 1,
+            })
+    }
+
+    /// The live vanilla anger timer is active. None means the mob lacks persistent anger.
+    pub fn native_angry(self, entity: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, native_angry))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).native_angry).read())(entity.raw()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Synchronize the owner and sitting state of a registered tamable carrier.
+    pub fn update_native_pet(self, entity: Entity<'_>, owner: [u8; 16], sitting: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, update_native_pet))
+        else {
+            return false;
+        };
+        // SAFETY: the checked callback borrows the entity and owner through the call.
+        unsafe {
+            ((&raw const (*api).update_native_pet).read())(entity.raw(), &raw const owner, sitting)
+        }
+    }
+
     pub fn team(self, entity: Entity<'_>) -> Option<String> {
         let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, team))?;
         let mut data = Vec::new();

@@ -162,22 +162,6 @@ impl FoodArchive {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct ConsumeItemCriterion(&'static abi::PlayerFoodV5);
-
-pub fn require_consume_item_criterion() -> Result<ConsumeItemCriterion, InterfaceUnavailable> {
-    // SAFETY: the extended table preserves the PlayerFoodV4 prefix.
-    unsafe { crate::require_interface(abi::PLAYER_FOOD, 1) }.map(ConsumeItemCriterion)
-}
-
-impl ConsumeItemCriterion {
-    /// Dispatch the native consume-item criterion without replacing the item or changing hunger.
-    pub fn notify(self, player: Entity<'_>, item: &str) -> bool {
-        // SAFETY: the borrowed player and identifier are valid during the call.
-        unsafe { (self.0.notify_consume_item)(player.raw(), abi::Str::from(item)) }
-    }
-}
-
 impl PlayerFood {
     /// False leaves hunger, saturation and statistics unchanged. Native creative
     /// food acceptance applies. The caller owns block state and game-event policy.

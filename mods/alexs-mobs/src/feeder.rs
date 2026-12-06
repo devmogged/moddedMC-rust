@@ -677,6 +677,7 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
     };
     if let Some(block) = content.describe_state(click.state)
         && let Some(result) = super::anthill::use_block(click, &block)
+            .or_else(|| super::terrapin::stack_eggs(click, &block))
     {
         return result;
     }

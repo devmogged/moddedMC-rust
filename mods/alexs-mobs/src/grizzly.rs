@@ -18,6 +18,67 @@ const SALMON: &str = "alexsmobs:grizzly_tameables";
 const FOOD: &str = "alexsmobs:grizzly_foodstuffs";
 const FUR_TIMER: &str = "alexsmobs:grizzly_fur_timer";
 const COMMAND: &str = "alexsmobs:grizzly_command";
+const FLEEING_BEE: &str = "alexsmobs:grizzly_fleeing_bee";
+
+fn flee_bees(world: World<'_>, bear: Entity<'_>, view: EntityView) -> bool {
+    let (Ok(mobs), Ok(entities), Ok(ai)) =
+        (mobs::require(), entities::require(), mob_ai::require())
+    else {
+        return false;
+    };
+    if let Some(bee) = bear
+        .opaque_data(FLEEING_BEE)
+        .and_then(|bytes| bytes.try_into().ok())
+    {
+        if ai.navigating(bear)
+            && mobs.by_uuid(world, &bee).is_some_and(|id| {
+                entities.with_entity(world, id, |bee| mobs.native_angry(bee) == Some(true))
+                    == Some(true)
+            })
+        {
+            return true;
+        }
+        ai.stop(bear);
+        bear.set_opaque_data(FLEEING_BEE, &[]);
+    }
+    if !bear.age().is_some_and(|age| age % 3 == 0) {
+        return false;
+    }
+    let radius = [14., 8., 14.];
+    let min = std::array::from_fn(|i| view.position[i] - radius[i]);
+    let max = std::array::from_fn(|i| view.position[i] + radius[i]);
+    let threat = entities
+        .entities_matching(world, min, max, bear.id(), 0)
+        .into_iter()
+        .find_map(|id| {
+            entities
+                .with_entity(world, id, |bee| {
+                    if bee.registry_id() != "minecraft:bee"
+                        || bee.flags() & entities::ENTITY_ALIVE == 0
+                        || mobs.native_angry(bee) != Some(true)
+                        || mobs.allied(bear, bee)
+                        || !ai.can_see(bear, bee)
+                    {
+                        return None;
+                    }
+                    Some((mobs.uuid(bee)?, bee.view()?.position))
+                })
+                .flatten()
+        });
+    let Some((bee, origin)) = threat else {
+        return false;
+    };
+    let Some(away) = ai.sample_land_pos(bear, 16, 7, Some(origin)) else {
+        return false;
+    };
+    if items::distance(origin, away) < items::distance(origin, view.position)
+        || ai.navigation_reaches(bear, away, 0.) != Some(true)
+        || !ai.walk_to(bear, away, 0.7)
+    {
+        return false;
+    }
+    bear.set_opaque_data(FLEEING_BEE, &bee)
+}
 
 fn command(mob: Entity<'_>) -> u8 {
     mob.opaque_data(COMMAND)
@@ -312,8 +373,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         if rider.is_some() || command == 2 {
             ai.stop(mob);
         } else if s.rest > 0 {
-            s.rest -= 1;
-            ai.stop(mob);
+            if s.owner.is_none() && flee_bees(world, mob, view) {
+                s.rest = 0;
+            } else {
+                s.rest -= 1;
+                ai.stop(mob);
+            }
         } else if random(1500) == 0 {
             s.rest = 300 + random(250) as i32;
         } else if items::pickup(world, mob, &mut s, 16., 1.6, |id| items::tagged(FOOD, id)) {
@@ -323,6 +388,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             }
         } else if let Some(standing) = super::grizzly_hive::tick(world, mob, view) {
             s.animation = i32::from(standing);
+        } else if s.owner.is_none() && flee_bees(world, mob, view) {
+            s.rest = 0;
         } else if (command != 1 || !items::follow(world, mob, s.owner, 5.)) && random(120) == 0 {
             let p = [
                 view.position[0] + random(15) as f64 - 7.,
