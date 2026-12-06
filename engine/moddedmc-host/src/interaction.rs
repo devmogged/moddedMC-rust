@@ -340,7 +340,7 @@ unsafe extern "C" fn on_explosion_blocks(reg: abi::Reg, callback: abi::Explosion
     abi::code::OK
 }
 
-fn dispatch_global_block_permission(
+pub fn dispatch_global_block_permission(
     world: &World,
     player: &Player,
     pos: BlockPos,

@@ -1,12 +1,12 @@
 use std::{fs, io::ErrorKind, sync::OnceLock};
 
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos,
     abi::{BlockUpdate, UNLOADED_STATE, UPDATE_CLIENTS},
     content::{Content, World, WorldExtension},
     effects::{self, Effects, SOUND_BLOCKS},
     entities::{self, Entity},
-    interaction::{self, InteractionExtension, PreUseRay},
+    interaction::PreUseRay,
     tags::{self, Tags},
 };
 
@@ -77,7 +77,6 @@ impl Config {
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let config = Config::load();
     if config.doors || config.gates {
-        interaction::require()?.require_extension(InteractionExtension::PreUseRay)?;
         content.require_extension(WorldExtension::DescribeState)?;
         entities::require()?;
         let _ = TAGS.set(tags::require()?);
@@ -92,18 +91,6 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         let _ = EFFECTS.set(effects);
     }
     let _ = CONFIG.set(config);
-    Ok(())
-}
-
-pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    if CONFIG
-        .get()
-        .is_some_and(|config| config.doors || config.gates)
-    {
-        interaction::require()
-            .map_err(|_| RegistrationError::InvalidDefinition)?
-            .on_pre_use_ray(reg, click)?;
-    }
     Ok(())
 }
 
@@ -302,7 +289,7 @@ fn open_adjacent(args: &PreUseRay<'_>, pos: Pos) -> Option<()> {
     Some(())
 }
 
-fn click(args: &PreUseRay<'_>) -> bool {
+pub fn click(args: &PreUseRay<'_>) -> bool {
     if !args.sneaking
         && args.main_hand
         && let Some((pos, _)) = args.block
