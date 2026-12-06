@@ -236,10 +236,12 @@ pub(crate) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
-    if !context.main_hand
-        || context.face != 1
-        || !context.player.is_some_and(|player| player.may_build())
-    {
+    // Release ValueSettingsInputHandler ignores crouching and passes the
+    // interaction's actual hand to FilteringBehaviour.onShortInteract.
+    if context.sneaking {
+        return BlockUseResult::Pass;
+    }
+    if context.face != 1 || !context.player.is_some_and(|player| player.may_build()) {
         return BlockUseResult::TryEmptyHand;
     }
     let item = context
