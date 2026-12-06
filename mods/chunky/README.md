@@ -50,16 +50,16 @@ its chunk, and both cancellation paths remained cancelled after restart.
 Use `/chunky pattern <pattern>` to select `ring` (the default), `loop`,
 `spiral`, `concentric`, `strip`, or `region`. These patterns checkpoint their
 iterator position, including skipped circle corners, and resume the same
-order. Region traversal follows the release`s Hilbert order for full regions
+order. Region traversal follows the release's Hilbert order for full regions
 and column order for clipped regions. The `world` and `csv` patterns still
 need existing-region enumeration and an external selection-file reader.
 
 `/chunky limit <chunks-per-second>` updates the selection and the task in
 the current dimension, including saved tasks. Zero disables throttling.
 The native limit spaces generation submissions, with the existing in-flight
-cap still bounding concurrent requests. Chunky`s Java release also applies a
-rolling completion-rate budget. The host`s generation request checks saved
-chunk status before generating. Chunky`s additional region status cache and
+cap still bounding concurrent requests. Chunky's Java release also applies a
+rolling completion-rate budget. The host's generation request checks saved
+chunk status before generating. Chunky's additional region status cache and
 full configuration remain open.
 
 The current lifecycle API exposes a shutdown hook but no matching server-start
