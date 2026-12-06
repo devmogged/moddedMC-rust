@@ -1,0 +1,43 @@
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 142 149 142 minecraft:stone
+cmd fill 128 150 128 142 154 142 minecraft:air
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd effect give tester minecraft:resistance 60 4 true
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:grate
+bot place 129 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 129 150 132 quark:grate[lavalogged=false,waterlogged=false]
+cmd item replace entity tester hotbar.0 with quark:rope
+bot place 130 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 130 150 132 quark:rope[waterlogged=false]
+cmd item replace entity tester hotbar.0 with quark:feeding_trough
+bot place 131 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 131 150 132 quark:feeding_trough[full=false]
+cmd item replace entity tester hotbar.0 with quark:ender_watcher
+bot place 132 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:ender_watcher[power=0,watched=false]
+cmd item replace entity tester hotbar.0 with quark:gravisand
+bot place 133 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 133 150 132 quark:gravisand
+cmd item replace entity tester hotbar.0 with quark:monster_box
+bot place 134 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 134 150 132 quark:monster_box
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+await-cmd 8 ^Test passed$ && execute if block 129 150 132 quark:grate[lavalogged=false,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 130 150 132 quark:rope[waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 131 150 132 quark:feeding_trough[full=false]
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:ender_watcher[power=0,watched=false]
+await-cmd 8 ^Test passed$ && execute if block 133 150 132 quark:gravisand
+await-cmd 8 ^Test passed$ && execute if block 134 150 132 quark:monster_box
+stop

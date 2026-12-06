@@ -144,8 +144,8 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_output` | v1 | `item` |
 | `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_landing_bounce`, `on_piston_block_entity_policy`, `on_piston_connection_policy`, `set_falling_with_entity`, `on_land` |
 | `moddedmc:block_placement` | v1, v2 | `set_double_height` |
-| [moddedmc:block_ticks](#scheduled-native-block-ticks-moddedmcblock_ticks-v1) | v1 | `register`, `schedule`, `register_neighbor` |
-| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed` |
+| [moddedmc:block_ticks](#scheduled-native-block-ticks-moddedmcblock_ticks-v1) | v1 | `register`, `schedule`, `register_neighbor`, `schedule_with_priority` |
+| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed` |
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
@@ -708,6 +708,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `blast_resistance(world, pos, out)` | Byte 408. Vanilla block explosion resistance, including registered custom block physics overrides, excluding fluid resistance. Unloaded/out-of-height positions and invalid handles fail without writing. Require `WorldExtension::BlastResistance`; SDK returns `Option<f32>`. |
 | | `tnt_explosion(world, center, power, fire)` | Byte 416. Dispatch a source-less TNT-style explosion with optional vanilla fire placement, honoring the TNT drop decay gamerule and explosion events. Finite coordinates, loaded center, and power in (0, 64] required; invalid inputs return false (bounded synchronous work). True means dispatched, not necessarily uncancelled. Require `WorldExtension::TntExplosion`; SDK returns `Option<bool>`. |
 | | `fall_block(world, pos, expected)` | Byte 424. Convert an exact loaded, unsupported block to a native falling entity; normal entity-change events, gravity, landing, drops and save/load apply. Rejects stale states, unloaded source/support, air, liquid, vanilla block entities and custom blocks with nonempty saved data. Empty custom storage wrappers are supported. Returns the spawned entity ID or -1. Require `WorldExtension::FallingBlock`; SDK returns `Option<i32>`. |
+| | `fall_block_upward(world, pos, expected)` | Byte 776. The same exact-state operation checks the block above and creates a native falling entity with upward gravity and ceiling landing. The direction persists through world save and load. Require `WorldExtension::FallingBlockUpward`. |
 | | `filtered_outline(world, from, to, tag, out)` | Byte 432. Trace the empty-context block outline, ignoring fluids, entities and blocks outside the named block tag (vanilla plus datapacks). Vanilla interaction shapes override the face only. On a hit or miss, returns the exact location, block position, face (0–5), hit/inside flags and whether the returned position is tagged. Segments are limited to 256 blocks; invalid inputs, unknown tags and unloaded in-height cells fail without writing. Require `WorldExtension::FilteredOutline`; SDK returns `Option<abi::OutlineHit>`. |
 | | `outline(world, from, to, out)` | Byte 608. Same trace and bounds as `filtered_outline`, without the tag filter. Stops at the first block outline, including noncolliding blocks; ignores fluids and entities. The `tagged` field is always false. Require `WorldExtension::Outline`; SDK `World::outline` returns `Option<abi::OutlineHit>`. This uses the empty selection context, not a player-specific shape context. |
 | | `biome_water_color(world, pos)` | Byte 440. The native block-position biome's packed RGB water color (`0xRRGGBB`), including datapack biome definitions and seeded biome boundaries. Returns -1 for an invalid position, absent color or unloaded source/sample chunk; never loads chunks. Require `WorldExtension::BiomeWaterColor`; SDK returns `Option<u32>`. |
@@ -1265,10 +1266,13 @@ callback runs when the block type changes to that block, after the new state
 is present. Falling blocks and native sliding doors keep their own scheduler
 behavior and cannot register this callback. `schedule(world, position, delay)`
 uses the native chunk queue with normal priority and accepts 0 through
-`i32::MAX` ticks in a loaded chunk. A pending tick for the same position and
-block type retains its deadline. Saves keep the remaining delay. A due
-callback runs synchronously in scheduling order with the current block state
-if the block type still matches. World handles are borrowed for one call.
+`i32::MAX` ticks in a loaded chunk. The optional `schedule_with_priority`
+field at offset 32 accepts native priorities from `-3` (extremely high) to
+`3` (extremely low). Use `BlockTicks::require_priority` to negotiate it.
+A pending tick for the same position and block type retains its deadline
+and priority. Saves keep the remaining delay. Due callbacks run synchronously
+in priority and scheduling order with the current block state if the block
+type still matches. World handles are borrowed for one call.
 
 `ScheduledBlock::NEIGHBOR_CHANGED` installs a synchronous neighbor-change
 callback on a block registered for scheduled ticks. Require the appended
@@ -3598,7 +3602,7 @@ door's normal server behavior, including its other half, sound and game event.
 Require `WorldExtension::DoorOpen` when the operation is needed.
 
 `WorldExtension::ClipColliders` appends `World::clip_colliders(from, to)` at
-byte offset 768 on 64-bit hosts. It traces block collision shapes without
+byte offset 784 on 64-bit hosts. It traces block collision shapes without
 fluids or entities, treating unloaded blocks as air. It returns the exact
 location, block position and face including on a miss. The returned
 `OutlineHit` has `tagged = false`. Invalid endpoints and segments longer than
@@ -4173,6 +4177,11 @@ the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
 
+`Tracks::add_bogey_sizes` pairs two already-registered bogeys of the same gauge.
+Station assembly places the small bogey by default and switches the existing
+block between sizes without spending another casing. Narrow and wide gauges
+each accept one default pair. Call `Tracks::require_bogey_sizes` before use.
+
 `WorldExtension::LocalRain` appends `World::raining_at(position)` at byte 768
 (prefix size 776). It uses the native heightmap, sky exposure and biome precipitation
 checks for a loaded cell, including the distinction between rain and snow. The
@@ -4191,18 +4200,18 @@ navigation. Horizontal and vertical radii are bounded by 64 and 32 blocks.
 counter for random-stroll gating. The SDK returns `None` for a non-mob or an
 older host.
 
-`WorldExtension::BeehiveHarvest` appends `World::harvest_beehive` at byte 784
-(size 792). On a matching loaded native hive state, the operation resets the
+`WorldExtension::BeehiveHarvest` appends `World::harvest_beehive` at byte 792
+(size 800). On a matching loaded native hive state, the operation resets the
 honey, releases the saved occupants and updates the comparator. The raider must
 be in the world and mob griefing must be enabled. The caller supplies the
 bounded nearby bee radius, anger duration and time to stay out of the hive.
 A successful result is the prior honey level, which the caller can use for drops.
 
-`WorldExtension::NoiseColumnTop` appends `World::noise_column_top` at byte 792.
+`WorldExtension::NoiseColumnTop` appends `World::noise_column_top` at byte 800.
 It predicts the first Y above the highest matching native block in a noise
 column without loading terrain. The SDK returns `None` when the generator is
 flat or custom, or the column lacks the requested block. The generation seed
-is available through `WorldExtension::GenerationSeed` at byte 800.
+is available through `WorldExtension::GenerationSeed` at byte 808.
 
 `EntitiesExtension::FluidDepths` gives the latest native water and lava heights
 above a borrowed entity's bounding-box floor, in that order. The v1 slot is
@@ -7132,6 +7141,12 @@ gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge wi
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
+
+`Tracks::add_bogey_sizes` pairs two already-registered bogeys of the same gauge.
+Station assembly places the small bogey by default and switches the existing
+block between sizes without spending another casing. Narrow and wide gauges
+each accept one default pair. Call `Tracks::require_bogey_sizes` before use.
+
 ### Mob and hand transactions (`moddedmc:mob_hand_transaction` v1)
 
 `interaction::require_mob_hand_transaction` requires the entity-use checkpoint.

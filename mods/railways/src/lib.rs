@@ -52,6 +52,7 @@ impl Mod for Railways {
         content.require_random_tick()?;
         moddedmc_api::block_displays::require()?;
         moddedmc_api::player_transactions::require()?;
+        moddedmc_api::block_output::require_positioned()?;
         content.require_sneak_use()?;
         for ext in [
             content::WorldExtension::DescribeState,
@@ -59,8 +60,10 @@ impl Mod for Railways {
             content::WorldExtension::Destroy,
             content::WorldExtension::NeighborShapes,
             content::WorldExtension::FluidId,
+            content::WorldExtension::Survival,
             content::WorldExtension::CompareTransition,
             content::WorldExtension::ContentEntityTransaction,
+            content::WorldExtension::CompareState,
         ] {
             content.require_extension(ext)?;
         }
@@ -71,8 +74,9 @@ impl Mod for Railways {
         interaction.require_extension(interaction::InteractionExtension::PlayerWillDestroy)?;
         moddedmc_api::entities::require()?
             .require_extension(moddedmc_api::entities::EntitiesExtension::CollisionBox)?;
-        moddedmc_api::stacks::require()?;
-        moddedmc_api::effects::require()?;
+        moddedmc_api::stacks::require()?
+            .require_extension(moddedmc_api::stacks::StacksExtension::Match)?;
+        moddedmc_api::effects::require()?.require_particle_options()?;
         items::require()?;
         items::require_defaults()?;
         let resources = moddedmc_api::resources::require()?;
@@ -87,6 +91,7 @@ impl Mod for Railways {
         tracks.require_without_collision()?;
         tracks.require_mixed_crossing()?;
         tracks.require_gauges()?;
+        tracks.require_bogey_sizes()?;
         let _ = TRACKS.set(tracks);
         let _ = ladders::SERVICE.set(create_ladders::require()?);
         let _ = animated_doors::SERVICE.set(create_doors::require()?);

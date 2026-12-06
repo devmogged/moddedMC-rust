@@ -8,13 +8,12 @@ use moddedmc_api::{
     resources,
 };
 
-use crate::{IDENTITY, module_enabled};
+use crate::{IDENTITY, gravisand::ID as GRAVISAND, module_enabled};
 
 const GRATE: &str = "quark:grate";
 const ROPE: &str = "quark:rope";
 const TROUGH: &str = "quark:feeding_trough";
 const WATCHER: &str = "quark:ender_watcher";
-const GRAVISAND: &str = "quark:gravisand";
 const MONSTER_BOX: &str = "quark:monster_box";
 const TROUGH_OUTLINE: [CollisionBox; 1] = [shape([0, 0, 0], [16, 8, 16])];
 

@@ -60,6 +60,7 @@ public final class Companion implements ClientModInitializer {
         private volatile DisplayVisibility displayVisibility = DisplayVisibility.EMPTY;
         private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
         private volatile Map<Integer, MultiblockChestResources<SpriteId>> chestMaterials = Map.of();
+        private volatile Map<BlockState, FurnaceAnimations> furnaceAnimations = Map.of();
         private volatile Set<BlockState> largeLogicalCollisionCarriers = Set.of();
         private volatile GlassRendering glassRendering = GlassRendering.EMPTY;
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
@@ -346,6 +347,7 @@ public final class Companion implements ClientModInitializer {
         current.displayVisibility = DisplayVisibility.load(local);
         current.logicalShapes = LogicalBlockShapes.load(local);
         current.chestMaterials = ChestMaterials.load(local);
+        current.furnaceAnimations = FurnaceAnimations.load(local);
         current.largeLogicalCollisionCarriers = LogicalBlockShapes.largeCollisionCarriers(current.logicalShapes);
         current.glassRendering = GlassRendering.load(local);
         current.beaconColors = BeaconColors.load(local);
@@ -363,6 +365,16 @@ public final class Companion implements ClientModInitializer {
     public static boolean hidesDisplay(ItemStack stack) {
         var current = session;
         return current != null && current.displayVisibility.hidden(stack);
+    }
+
+    public static boolean animateFurnace(BlockState state, net.minecraft.world.level.Level level,
+            net.minecraft.core.BlockPos pos, net.minecraft.util.RandomSource random) {
+        var current = session;
+        if (current == null) return false;
+        var furnace = current.furnaceAnimations.get(state);
+        if (furnace == null) return false;
+        furnace.tick(level, pos, random);
+        return true;
     }
 
     public static net.minecraft.world.level.block.SoundType blockSound(BlockState state, net.minecraft.core.BlockPos pos) {

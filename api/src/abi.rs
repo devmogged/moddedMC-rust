@@ -2456,6 +2456,8 @@ pub struct BlockWorldV1 {
     pub outline_with_fluids: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
     /// Native rain exposure at a loaded cell. -1 unavailable, 0 dry, 1 rain.
     pub raining_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Turn an unsupported exact loaded block into a falling entity moving toward the ceiling.
+    pub fall_block_upward: unsafe extern "C" fn(WorldRef, Pos, u32) -> i32,
     pub clip_colliders: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
     /// Reset a matching loaded native hive and release its bees. Returns harvested honey or -1.
     pub harvest_beehive: unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, f64, i32, i32) -> i32,
@@ -2649,10 +2651,11 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, random_gaussian), 752);
         assert_eq!(offset_of!(BlockWorldV1, outline_with_fluids), 760);
         assert_eq!(offset_of!(BlockWorldV1, raining_at), 768);
-        assert_eq!(offset_of!(BlockWorldV1, clip_colliders), 776);
-        assert_eq!(offset_of!(BlockWorldV1, harvest_beehive), 784);
-        assert_eq!(offset_of!(BlockWorldV1, noise_column_top), 792);
-        assert_eq!(offset_of!(BlockWorldV1, generation_seed), 800);
+        assert_eq!(offset_of!(BlockWorldV1, fall_block_upward), 776);
+        assert_eq!(offset_of!(BlockWorldV1, clip_colliders), 784);
+        assert_eq!(offset_of!(BlockWorldV1, harvest_beehive), 792);
+        assert_eq!(offset_of!(BlockWorldV1, noise_column_top), 800);
+        assert_eq!(offset_of!(BlockWorldV1, generation_seed), 808);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -6578,6 +6581,8 @@ pub struct BlockTicksV1 {
     pub schedule: unsafe extern "C" fn(WorldRef, Pos, u32) -> bool,
     /// Install a synchronous neighbor-change callback for an already registered tick block.
     pub register_neighbor: unsafe extern "C" fn(Reg, Str, ScheduledBlockTick) -> i32,
+    /// Queue once at the specified native priority, from -3 (highest) to 3.
+    pub schedule_with_priority: unsafe extern "C" fn(WorldRef, Pos, u32, i32) -> bool,
 }
 
 /// An entity resting on a native block. The world and entity are borrowed for the call.

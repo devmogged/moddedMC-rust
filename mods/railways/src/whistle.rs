@@ -70,7 +70,7 @@ pub(super) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
                 context.world,
                 [context.position.x, context.position.y, context.position.z]
                     .map(|axis| f64::from(axis) + 0.5),
-                "minecraft:block.note_block.flute",
+                "railways:conductor_whistle",
                 moddedmc_api::abi::SOUND_BLOCKS,
                 0.3,
                 1.0,
