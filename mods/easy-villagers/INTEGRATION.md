@@ -186,6 +186,11 @@ persisted contents and their one-shot withdrawal after restart.
   are not one durable operation. A crash at the transfer boundary can still
   duplicate or lose a villager, even if current in-memory UUID tombstones and
   blocking CAS checks pass. Add a host entity+item transfer journal.
+  An empty main hand receives the capsule directly. With an occupied hand,
+  capture credits the first empty main-inventory slot before discarding the
+  villager, following `VillagerEvents.java:66–82`. A full inventory leaves
+  both the held item and villager in place. The held-capture scenario covers
+  slot identity, full-inventory refusal and UUID/XP recovery after restart.
 - **Passengers and mounts:** the mod rejects villagers that carry passengers
   or ride another entity before calling `MobStorage::save`, and capsule decode
   rejects any payload containing `Passengers`. The generic serializer still
