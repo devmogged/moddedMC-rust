@@ -1,0 +1,247 @@
+use std::sync::LazyLock;
+
+use fastnbt::Value;
+use moddedmc_api::{
+    RegistrationError, Registry,
+    crafting::{Finish, Finished},
+    items::{self, Item},
+    tags,
+};
+
+use crate::{
+    inventory::{Compound, Inventory, decode_stack},
+    stack_upgrades,
+};
+
+pub(crate) const FILTER: &str = "sophisticatedstorage:filter_upgrade";
+pub(crate) const ADVANCED_FILTER: &str = "sophisticatedstorage:advanced_filter_upgrade";
+
+const SETTINGS: &str = "sophisticatedstorage:filter_settings";
+const DATA: &str = "minecraft:custom_data";
+const DAMAGE: &str = "minecraft:damage";
+static DEFAULT_SETTINGS: LazyLock<Compound> = LazyLock::new(Compound::new);
+
+#[derive(Clone, Copy)]
+pub(crate) enum Transfer {
+    Input,
+    Output,
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (id, name, model) in [
+        (FILTER, "Filter Upgrade", "minecraft:item/hopper"),
+        (
+            ADVANCED_FILTER,
+            "Advanced Filter Upgrade",
+            "minecraft:item/comparator",
+        ),
+    ] {
+        items.add_item(
+            registry,
+            &Item {
+                id,
+                display_name: name,
+                carrier: "minecraft:paper",
+                model,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn advanced_recipe(recipe: &Finish<'_>) -> Option<Finished> {
+    let input = recipe.grid.iter().find_map(|item| {
+        let stack = decode_stack(item)?;
+        (item_id(&stack) == Some(FILTER)).then_some(stack)
+    })?;
+    let mut output = decode_stack(recipe.result)?;
+    if item_id(&output) != Some(ADVANCED_FILTER) {
+        return None;
+    }
+    if let Some(components) = input.get("components") {
+        output.insert("components".into(), components.clone());
+    }
+    let result = fastnbt::to_bytes(&output).ok()?;
+    (result.len() <= moddedmc_api::stacks::MAX_STACK_BYTES).then_some(Finished {
+        result,
+        remainders: Vec::new(),
+    })
+}
+
+pub(crate) fn slot_count(id: &str) -> Option<usize> {
+    match id {
+        FILTER => Some(9),
+        ADVANCED_FILTER => Some(16),
+        _ => None,
+    }
+}
+
+pub(crate) fn item_id(stack: &Compound) -> Option<&str> {
+    match stack.get("id")? {
+        Value::String(id) => Some(id),
+        _ => None,
+    }
+}
+
+pub(crate) fn compound<'a>(data: &'a Compound, key: &str) -> Option<&'a Compound> {
+    match data.get(key)? {
+        Value::Compound(value) => Some(value),
+        _ => None,
+    }
+}
+
+pub(crate) fn settings(stack: &Compound) -> Option<&Compound> {
+    compound(compound(compound(stack, "components")?, DATA)?, SETTINGS)
+}
+
+pub(crate) fn string<'a>(data: &'a Compound, field: &str, default: &'a str) -> &'a str {
+    match data.get(field) {
+        Some(Value::String(value)) => value,
+        _ => default,
+    }
+}
+
+pub(crate) fn flag(data: &Compound, field: &str) -> bool {
+    matches!(data.get(field), Some(Value::Byte(value)) if *value != 0)
+}
+
+pub(crate) fn settings_mut(stack: &mut Compound) -> Option<&mut Compound> {
+    let components = make_compound(stack, "components")?;
+    let custom_data = make_compound(components, DATA)?;
+    make_compound(custom_data, SETTINGS)
+}
+
+pub(crate) fn make_compound<'a>(data: &'a mut Compound, key: &str) -> Option<&'a mut Compound> {
+    match data
+        .entry(key.into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    {
+        Value::Compound(value) => Some(value),
+        _ => None,
+    }
+}
+
+pub(crate) fn tag_keys(settings: &Compound) -> &[Value] {
+    match settings.get("tag_keys") {
+        Some(Value::List(keys)) => keys,
+        _ => &[],
+    }
+}
+
+pub(crate) fn any_tag(settings: &Compound) -> bool {
+    settings.get("match_any_tag") != Some(&Value::Byte(0))
+}
+
+pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) -> bool {
+    let active = stack_upgrades::installed(inventory.entity_data())
+        .iter()
+        .filter_map(|value| {
+            let Value::Compound(upgrade) = value else {
+                return None;
+            };
+            let slots = slot_count(item_id(upgrade)?)?;
+            let config = settings(upgrade).unwrap_or(&DEFAULT_SETTINGS);
+            if config.get("enabled") == Some(&Value::Byte(0)) {
+                return None;
+            }
+            let direction = string(config, "direction", "both");
+            if !matches!(
+                (transfer, direction),
+                (_, "both") | (Transfer::Input, "input") | (Transfer::Output, "output")
+            ) {
+                return None;
+            }
+            Some((slots, config))
+        })
+        .collect::<Vec<_>>();
+    if active.is_empty() {
+        return true;
+    }
+
+    let Some(stack) = decode_stack(stack) else {
+        return false;
+    };
+    let Some(id) = item_id(&stack) else {
+        return false;
+    };
+    let allows = |&(slots, config)| matches_filter(slots, config, inventory, &stack, id);
+    if active
+        .iter()
+        .any(|(_, config)| !flag(config, "is_allow_list"))
+    {
+        active.iter().all(allows)
+    } else {
+        active.iter().any(allows)
+    }
+}
+
+fn matches_filter(
+    slots: usize,
+    config: &Compound,
+    inventory: &Inventory,
+    stack: &Compound,
+    id: &str,
+) -> bool {
+    if flag(config, "filter_by_storage") {
+        return inventory.any_stack(|sample| matches_sample(config, stack, id, sample))
+            || crate::locking::reserves_item(inventory.entity_data(), id);
+    }
+    let matched = if string(config, "primary_match", "item") == "tags" {
+        let Some(tags) = tags::require().ok() else {
+            return false;
+        };
+        let mut matches = tag_keys(config).iter().filter_map(|value| {
+            let Value::String(key) = value else {
+                return None;
+            };
+            Some(tags.contains("item", key, id))
+        });
+        if any_tag(config) {
+            matches.any(|found| found)
+        } else {
+            matches.all(|found| found)
+        }
+    } else {
+        compound(config, "filter_items").is_some_and(|samples| {
+            (0..slots).any(|slot| {
+                compound(samples, &slot.to_string())
+                    .is_some_and(|sample| matches_sample(config, stack, id, sample))
+            })
+        })
+    };
+    matched == flag(config, "is_allow_list")
+}
+
+fn matches_sample(config: &Compound, stack: &Compound, id: &str, sample: &Compound) -> bool {
+    let Some(sample_id) = item_id(sample) else {
+        return false;
+    };
+    let matches_primary = match string(config, "primary_match", "item") {
+        "mod" => {
+            id.split_once(':').map(|(ns, _)| ns) == sample_id.split_once(':').map(|(ns, _)| ns)
+        }
+        _ => id == sample_id,
+    };
+    if !matches_primary {
+        return false;
+    }
+    let left = compound(stack, "components");
+    let right = compound(sample, "components");
+    let durability = |data: Option<&Compound>| match data.and_then(|data| data.get(DAMAGE)) {
+        Some(Value::Int(value)) => *value,
+        _ => 0,
+    };
+    if flag(config, "match_durability") && durability(left) != durability(right) {
+        return false;
+    }
+    if !flag(config, "match_components") {
+        return true;
+    }
+    let includes = |a: Option<&Compound>, b: Option<&Compound>| {
+        a.into_iter()
+            .flatten()
+            .all(|(name, value)| name == DAMAGE || b.and_then(|data| data.get(name)) == Some(value))
+    };
+    includes(left, right) && includes(right, left)
+}

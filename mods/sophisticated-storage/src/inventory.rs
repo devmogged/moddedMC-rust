@@ -351,6 +351,10 @@ impl Inventory {
         Some(())
     }
 
+    pub(crate) fn any_stack(&self, matcher: impl FnMut(&Compound) -> bool) -> bool {
+        self.slots.iter().flatten().any(matcher)
+    }
+
     pub(crate) fn has_stack(&self, bytes: &[u8]) -> bool {
         let Some(mut offered) = decode_stack(bytes) else {
             return false;
