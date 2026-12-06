@@ -4,6 +4,8 @@ use std::{ffi::c_void, mem::offset_of};
 
 use crate::{InterfacePrefix, InterfaceUnavailable, abi, guard, require_interface, s};
 
+pub use abi::ChunkTrim;
+
 #[derive(Clone, Copy)]
 pub struct Chunks(InterfacePrefix<abi::ChunksV1>);
 
@@ -14,6 +16,48 @@ pub fn require() -> Result<Chunks, InterfaceUnavailable> {
 }
 
 impl Chunks {
+    pub fn supports_saved_trim(self) -> bool {
+        self.0.upto(offset_of!(abi::ChunksV1, trim_saved)).is_some()
+    }
+
+    pub fn trim_saved<F: FnOnce(bool) + Send + 'static>(
+        self,
+        dimension: &str,
+        x: i32,
+        z: i32,
+        bounds: ChunkTrim,
+        complete: F,
+    ) -> bool {
+        let Some(table) = self.0.upto(offset_of!(abi::ChunksV1, trim_saved)) else {
+            return false;
+        };
+        unsafe extern "C" fn done<F: FnOnce(bool) + Send + 'static>(
+            ctx: *mut c_void,
+            removed: bool,
+        ) {
+            // SAFETY: accepted requests own the callback and complete exactly once.
+            let complete = unsafe { Box::from_raw(ctx.cast::<F>()) };
+            guard("saved chunk trim", (), || complete(removed));
+        }
+        let ctx = Box::into_raw(Box::new(complete));
+        // SAFETY: the negotiated field exists and an accepted request owns the callback.
+        let accepted = unsafe {
+            ((&raw const (*table).trim_saved).read())(
+                s(dimension),
+                x,
+                z,
+                bounds,
+                ctx.cast(),
+                done::<F>,
+            )
+        };
+        if !accepted {
+            // SAFETY: rejection leaves ownership with this caller.
+            drop(unsafe { Box::from_raw(ctx) });
+        }
+        accepted
+    }
+
     /// Returns whether the check was accepted. Completion reports whether the chunk exists.
     pub fn is_generated(
         self,

@@ -93,3 +93,20 @@ continue after a restart. `quiet` and `silent` change live reporting without
 changing how often checkpoints are saved. `reload config` applies a valid
 file, and `reload tasks` clears confirmations and re-reads tasks from disk.
 The embedded host supports a dedicated server process lifecycle.
+Running generation tasks publish a progress bar with the dimension, percentage
+and estimated time. Pausing or finishing a task, or toggling silent mode,
+expires the bar.
+
+`/chunky debug map` scans the saved terrain in the current selection and
+writes a PNG under `config/port-chunky/debug/`. The map uses the host's full,
+partial, missing and unknown region statuses and preserves the selection
+outline. Large selections are reduced to at most 4096 pixels per axis.
+
+`/chunky trim` removes inactive saved chunks outside the current selection
+after `/chunky confirm`. Choose `inside` to trim the selected area instead.
+Run trim from the console with the target dimension empty. Trim skips
+retained or loaded chunks and refuses to run over a saved generation
+checkpoint. The `inhabited=<min>..<max>` filter uses ticks by default and
+accepts `s`, `m`, `h` and `d`. Use `unmodified=<age>` to require an older
+per-chunk save timestamp. Chunks without a recorded timestamp are skipped
+when that filter is set. Anvil and Linear store those timestamps.

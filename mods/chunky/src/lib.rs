@@ -14,8 +14,10 @@ use std::{
 };
 
 mod config;
+mod generation_map;
 mod patterns;
 mod shapes;
+mod trim;
 
 use patterns::{RegionCache, Snapshot};
 use shapes::Shape;
@@ -24,6 +26,9 @@ use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     chunks::{self, Chunks},
     commands::{self, Argument, Branch, Commands, Node},
+    content,
+    effects::{self, Effects},
+    entities::{self, Entities},
     lifecycle::{self, Lifecycle},
     world::{self, World},
 };
@@ -482,7 +487,7 @@ struct Task {
 }
 
 impl Task {
-    fn progress_line(&self, state: &str) -> String {
+    fn progress(&self) -> (u64, f64, f64, f64) {
         let done = self.done.load(Relaxed);
         let total = self.total.load(Relaxed);
         let percent = if total == 0 {
@@ -497,6 +502,11 @@ impl Task {
         } else {
             0.0
         };
+        (done, percent, eta, rate)
+    }
+
+    fn progress_line(&self, state: &str) -> String {
+        let (done, percent, eta, rate) = self.progress();
         let current = *lock(&self.current);
         let limit = rate_limit_suffix(self.rate_limit.load(Relaxed));
         format!(
@@ -560,6 +570,9 @@ fn launch(
     skip: u64,
     csv_name: Option<String>,
 ) -> bool {
+    if trim::active(world).is_some() {
+        return false;
+    }
     let Ok(tickets) = chunks::require_tickets(env!("CARGO_PKG_NAME")) else {
         return false;
     };
@@ -1102,6 +1115,7 @@ fn stopping() {
         let _ = task.events.send(Event::Wake);
     }
     drop(DRAINED.wait_while(tasks, |tasks| !tasks.running.is_empty()));
+    trim::stop_all();
 }
 
 fn started() {
@@ -1143,6 +1157,10 @@ const QUIET: u64 = 35;
 const SILENT: u64 = 36;
 const RELOAD: u64 = 37;
 const RELOAD_TASKS: u64 = 38;
+const DEBUG_MAP: u64 = 39;
+const TRIM: u64 = 40;
+const TRIM_INSIDE: u64 = 41;
+const TRIM_OUTSIDE: u64 = 42;
 
 static SELECTED_WORLD: Mutex<Option<String>> = Mutex::new(None);
 static PENDING: LazyLock<Mutex<HashMap<Option<String>, PendingAction>>> =
@@ -1156,12 +1174,19 @@ enum PendingAction {
         expected: String,
     },
     Cancel(Vec<TaskTarget>),
+    Trim {
+        dimension: String,
+        selection: Selection,
+        inside: bool,
+        bounds: chunks::ChunkTrim,
+    },
 }
 
 struct TaskTarget {
     dimension: String,
     running: Option<Arc<Task>>,
     saved: Option<String>,
+    trimming: Option<Arc<AtomicBool>>,
 }
 
 impl TaskTarget {
@@ -1176,19 +1201,27 @@ impl TaskTarget {
             dimension: dimension.to_owned(),
             running,
             saved,
+            trimming: trim::active(dimension),
         }
     }
 
     fn exists(&self) -> bool {
-        self.running.is_some() || self.saved.is_some()
+        self.running.is_some() || self.saved.is_some() || self.trimming.is_some()
     }
 
     fn current(&self) -> bool {
-        match (&self.running, lock(&TASKS).running.get(&self.dimension)) {
-            (Some(expected), Some(live)) => Arc::ptr_eq(expected, live),
-            (None, None) => self.saved == checkpoint_contents(&self.dimension),
+        let current_trim = trim::active(&self.dimension);
+        let same_trim = match (&self.trimming, current_trim) {
+            (Some(expected), Some(current)) => Arc::ptr_eq(expected, &current),
+            (None, None) => true,
             _ => false,
-        }
+        };
+        same_trim
+            && match (&self.running, lock(&TASKS).running.get(&self.dimension)) {
+                (Some(expected), Some(live)) => Arc::ptr_eq(expected, live),
+                (None, None) => self.saved == checkpoint_contents(&self.dimension),
+                _ => false,
+            }
     }
 }
 
@@ -1230,6 +1263,19 @@ fn world_node(nodes: &mut Vec<Node<'static>>, parent: u32, tag: u64) -> u32 {
     index
 }
 
+fn trim_modes(nodes: &mut Vec<Node<'static>>, parent: u32) {
+    for (mode, tag) in [("inside", TRIM_INSIDE), ("outside", TRIM_OUTSIDE)] {
+        let index = nodes.len() as u32;
+        nodes.push(lit(Some(parent), mode, Some(tag)));
+        nodes.push(Node {
+            parent: Some(index),
+            name: "filters",
+            argument: Argument::Greedy,
+            tag: Some(tag),
+        });
+    }
+}
+
 fn bounded_number(value: f64) -> Option<f64> {
     (-MAX_RADIUS..=MAX_RADIUS).contains(&value).then_some(value)
 }
@@ -1260,6 +1306,57 @@ struct Interfaces {
     lifecycle: Lifecycle,
 }
 
+static BOSS_BARS: OnceLock<(Effects, Entities)> = OnceLock::new();
+
+fn show_progress(world: content::World<'_>, tick: u64, _: &[content::ContentEvent]) {
+    if !tick.is_multiple_of(20) || config::get().silent {
+        return;
+    }
+    let Some(&(effects, entities)) = BOSS_BARS.get() else {
+        return;
+    };
+    let tasks: Vec<_> = lock(&TASKS)
+        .running
+        .values()
+        .filter(|task| {
+            !task.paused.load(Relaxed)
+                && !task.paused_for_players.load(Relaxed)
+                && !task.cancelled.load(Relaxed)
+                && !task.stopping.load(Relaxed)
+        })
+        .cloned()
+        .collect();
+    if tasks.is_empty() {
+        return;
+    }
+    let players = entities.players(world);
+    for task in tasks {
+        let (_, percent, eta, _) = task.progress();
+        let title =
+            serde_json::json!({"text": format!("{} | {percent:.2}% | {}", task.world, clock(eta))})
+                .to_string();
+        let id = format!("port-chunky:progress/{}", task_file_name(&task.world));
+        let color = match task.world.as_str() {
+            "minecraft:overworld" => 3,
+            "minecraft:the_nether" => 2,
+            "minecraft:the_end" => 5,
+            _ => 1,
+        };
+        for &player in &players {
+            effects.boss_bar(
+                world,
+                player,
+                &id,
+                &title,
+                (percent / 100.0) as f32,
+                color,
+                0,
+                30,
+            );
+        }
+    }
+}
+
 #[derive(Default)]
 struct Chunky(OnceLock<Interfaces>);
 
@@ -1284,6 +1381,12 @@ impl Mod for Chunky {
         api.lifecycle.on_stopping(registry, stopping)?;
         api.lifecycle.on_started(registry, started)?;
         api.lifecycle.on_config_reload(registry, config::reload)?;
+        if let (Ok(content), Ok(effects), Ok(entities)) =
+            (content::require(), effects::require(), entities::require())
+        {
+            let _ = BOSS_BARS.set((effects, entities));
+            content.on_tick(registry, show_progress)?;
+        }
         let mut nodes = vec![
             lit(None, "center", Some(CENTER)),
             lit(None, "radius", None),
@@ -1346,6 +1449,26 @@ impl Mod for Chunky {
         nodes.push(lit(None, "reload", Some(RELOAD)));
         nodes.push(lit(Some(reload), "config", Some(RELOAD)));
         nodes.push(lit(Some(reload), "tasks", Some(RELOAD_TASKS)));
+        let debug = nodes.len() as u32;
+        nodes.push(lit(None, "debug", None));
+        nodes.push(lit(Some(debug), "map", Some(DEBUG_MAP)));
+        let trim = nodes.len() as u32;
+        nodes.push(lit(None, "trim", Some(TRIM)));
+        let trim_world = world_node(&mut nodes, trim, TRIM);
+        words(
+            &mut nodes,
+            trim_world,
+            &[
+                ("shape", Some(TRIM)),
+                ("x", None),
+                ("z", Some(TRIM)),
+                ("radius_x", Some(TRIM)),
+                ("radius_z", Some(TRIM)),
+            ],
+        );
+        let trim_selection = nodes.len() as u32 - 1;
+        trim_modes(&mut nodes, trim);
+        trim_modes(&mut nodes, trim_selection);
         words(&mut nodes, 0, &[("x", None), ("z", Some(CENTER))]);
         words(&mut nodes, 1, &[("x", Some(RADIUS)), ("z", Some(RADIUS))]);
         words(
@@ -1420,8 +1543,30 @@ impl Mod for Chunky {
         };
         let (message, result) = match tag {
             HELP => (
-                "[Chunky] Selection: world, center, spawn, worldborder, radius, corners, shape, pattern, selection. Tasks: start, pause, continue, cancel, confirm, progress, limit, quiet, silent, reload.".to_owned(), 1,
+                "[Chunky] Selection: world, center, spawn, worldborder, radius, corners, shape, pattern, selection. Tasks: start, pause, continue, cancel, confirm, progress, limit, quiet, silent, reload, debug map, trim.".to_owned(), 1,
             ),
+            TRIM | TRIM_INSIDE | TRIM_OUTSIDE => {
+                let inside = tag == TRIM_INSIDE;
+                let filter = api.commands.string(&command, "filters").unwrap_or_default();
+                let prepared = start_selection(api.commands, &command, name).zip(trim::filters(&filter, std::time::SystemTime::now()));
+                if !api.chunks.supports_saved_trim() {
+                    ("[Chunky] This host cannot trim saved chunks.".to_owned(), 0)
+                } else if let Some((configured, bounds)) = prepared {
+                    let selection = configured.selection;
+                    lock(&PENDING).insert(actor(), PendingAction::Trim { dimension: name.to_owned(), selection, inside, bounds });
+                    let side = if inside { "inside" } else { "outside" };
+                    (format!("{}\n[Chunky] Use /chunky confirm to delete saved chunks {side} this selection in {name}. Filters: {filter}", describe_selection(name, selection)), 1)
+                } else {
+                    ("[Chunky] Invalid trim selection or filters.".to_owned(), 0)
+                }
+            }
+            DEBUG_MAP => {
+                let selection = lock(&SELECTIONS).get(name).cloned().unwrap_or_default().selection;
+                match generation_map::start(api.chunks, name.to_owned(), selection) {
+                    Ok(()) => (format!("[Chunky] Scanning chunks for a generation map of {name}."), 1),
+                    Err(error) => (format!("[Chunky] Couldn't start a generation map: {error}"), 0),
+                }
+            },
             SILENT => {
                 let silent = !config::get().silent;
                 config::update(|config| config.silent = silent);
@@ -1596,6 +1741,20 @@ impl Mod for Chunky {
                 }
             },
             CONFIRM => match lock(&PENDING).remove(&actor()) {
+                Some(PendingAction::Trim { dimension, selection, inside, bounds }) => {
+                    let idle = {
+                        let tasks = lock(&TASKS);
+                        !tasks.stopping && !tasks.running.contains_key(&dimension)
+                    };
+                    if !idle || checkpoint_contents(&dimension).is_some() {
+                        (format!("[Chunky] Finish or cancel the generation task for {dimension} before trimming."), 0)
+                    } else {
+                        match trim::start(api.chunks, dimension.clone(), selection, inside, bounds) {
+                            Ok(()) => (format!("[Chunky] Started trim for {dimension}."), 1),
+                            Err(error) => (format!("[Chunky] Couldn't start trim for {dimension}: {error}"), 0),
+                        }
+                    }
+                }
                 Some(PendingAction::Start { dimension, selection, expected })
                     if checkpoint_contents(&dimension).as_deref() == Some(expected.as_str()) => {
                     start_task(api.chunks, &dimension, selection)
@@ -1603,6 +1762,14 @@ impl Mod for Chunky {
                 Some(PendingAction::Cancel(targets)) => {
                     let mut result = 0;
                     for target in targets.into_iter().filter(TaskTarget::current) {
+                        if let Some(cancelled) = target.trimming {
+                            cancelled.store(true, Relaxed);
+                            api.commands.feedback(&command, &format!("[Chunky] Cancelling trim for {}.", target.dimension));
+                            result = 1;
+                            if target.running.is_none() && target.saved.is_none() {
+                                continue;
+                            }
+                        }
                         let (message, success) = task_command(api.chunks, &target.dimension, CANCEL);
                         api.commands.feedback(&command, &message);
                         result |= success;
@@ -1758,6 +1925,9 @@ fn set_rate_limit(name: &str, rate: u32) -> std::io::Result<()> {
 }
 
 fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
+    if tag == PROGRESS && trim::active(name).is_some() {
+        return (format!("[Chunky] Trim is running for {name}."), 1);
+    }
     let task = lock(&TASKS).running.get(name).cloned();
     if let Some(task) = task {
         let message = match tag {

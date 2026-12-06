@@ -63,14 +63,18 @@ fn write_csv(file: &std::path::Path, positions: &[ChunkPos]) -> io::Result<()> {
 }
 
 fn world_csv_name(world: &str) -> String {
+    world_file_name(world, "csv")
+}
+
+pub(super) fn world_file_name(world: &str, extension: &str) -> String {
     let name = world.strip_prefix("minecraft:").unwrap_or(world);
     if matches!(name, "overworld" | "the_nether" | "the_end") {
-        format!("{name}.csv")
+        format!("{name}.{extension}")
     } else {
         // The entire dimension ID keeps datapack paths and namespaces distinct.
         let mut file = super::task_file_name(world);
         file.truncate(file.len() - ".properties".len());
-        format!("{file}.csv")
+        format!("{file}.{extension}")
     }
 }
 
@@ -158,7 +162,7 @@ pub(super) fn prepare(
     Ok((positions, snapshot))
 }
 
-fn region_status(chunks: Chunks, world: &str, region: ChunkPos) -> Option<[u8; 1024]> {
+pub(super) fn region_status(chunks: Chunks, world: &str, region: ChunkPos) -> Option<[u8; 1024]> {
     let (tx, rx) = std::sync::mpsc::channel();
     if !chunks.region_status(world, region.0, region.1, move |status| {
         let _ = tx.send(status);

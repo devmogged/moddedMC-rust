@@ -22,6 +22,7 @@ pub enum Argument {
     String,
     Word,
     Identifier,
+    Greedy,
     Uuid,
     Entity,
     Entities,
@@ -57,6 +58,7 @@ impl Node<'_> {
             Argument::String => (abi::COMMAND_STRING, 0, 0),
             Argument::Word => (abi::COMMAND_WORD, 0, 0),
             Argument::Identifier => (abi::COMMAND_IDENTIFIER, 0, 0),
+            Argument::Greedy => (abi::COMMAND_GREEDY, 0, 0),
             Argument::Uuid => (abi::COMMAND_UUID, 0, 0),
             Argument::Entity => (abi::COMMAND_ENTITY, 0, 0),
             Argument::Entities => (abi::COMMAND_ENTITIES, 0, 0),
@@ -126,7 +128,11 @@ impl Commands {
         if nodes.iter().any(|node| {
             matches!(
                 node.argument,
-                Argument::Float { .. } | Argument::Word | Argument::Uuid | Argument::Identifier
+                Argument::Float { .. }
+                    | Argument::Word
+                    | Argument::Uuid
+                    | Argument::Identifier
+                    | Argument::Greedy
             )
         }) {
             return Err(RegistrationError::InvalidDefinition);
@@ -160,7 +166,7 @@ impl Commands {
         if branches.iter().any(|branch| {
             matches!(
                 branch.node.argument,
-                Argument::Word | Argument::Uuid | Argument::Identifier
+                Argument::Word | Argument::Uuid | Argument::Identifier | Argument::Greedy
             )
         }) {
             return Err(RegistrationError::InvalidDefinition);

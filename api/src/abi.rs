@@ -408,6 +408,19 @@ pub struct ChunksV1 {
     ) -> bool,
     /// Load/generate a chunk to full even if a partial image already exists.
     pub generate_full: ChunkRequest,
+    /// Delete an unloaded saved chunk and its saved entities during dimension maintenance.
+    /// A successful callback indicates removal. No generation or ticket acquisition.
+    pub trim_saved:
+        unsafe extern "C" fn(Str, i32, i32, ChunkTrim, *mut c_void, ChunkCompletion) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ChunkTrim {
+    pub min_inhabited_ticks: u64,
+    pub max_inhabited_ticks: u64,
+    /// Zero disables the timestamp check.
+    pub modified_at_or_before: u64,
 }
 
 pub const REGION_STATUS_UNKNOWN: u8 = 0;
@@ -580,6 +593,7 @@ pub const COMMAND_FLOAT: u32 = 7;
 pub const COMMAND_WORD: u32 = 8;
 pub const COMMAND_UUID: u32 = 9;
 pub const COMMAND_IDENTIFIER: u32 = 10;
+pub const COMMAND_GREEDY: u32 = 11;
 
 pub type CommandEntityVisit = unsafe extern "C" fn(*mut c_void, WorldRef, EntityRef, Str);
 
@@ -800,7 +814,9 @@ mod layout {
         assert_eq!(offset_of!(WorldV1, size), 0);
         assert_eq!(offset_of!(WorldV1, dimension), 8);
         assert_eq!(offset_of!(WorldV1, command_dimension), 16);
-        assert!(size_of::<WorldV1>() >= 24);
+        assert_eq!(offset_of!(WorldV1, selection_bounds), 24);
+        assert_eq!(offset_of!(WorldV1, has_online_players), 32);
+        assert!(size_of::<WorldV1>() >= 40);
 
         assert_eq!(offset_of!(ChunksV1, size), 0);
         assert_eq!(offset_of!(ChunksV1, is_generated), 8);
@@ -808,7 +824,8 @@ mod layout {
         assert_eq!(offset_of!(ChunksV1, saved_regions), 24);
         assert_eq!(offset_of!(ChunksV1, region_status), 32);
         assert_eq!(offset_of!(ChunksV1, generate_full), 40);
-        assert_eq!(size_of::<ChunksV1>(), 48);
+        assert_eq!(offset_of!(ChunksV1, trim_saved), 48);
+        assert!(size_of::<ChunksV1>() >= 56);
         assert_eq!(offset_of!(ChunkTicketsV1, acquire), 8);
         assert_eq!(offset_of!(ChunkTicketsV1, release), 16);
         assert_eq!(offset_of!(ChunkTicketsV1, count), 24);
@@ -846,7 +863,8 @@ mod layout {
         assert_eq!(offset_of!(LifecycleV1, on_player_join), 16);
         assert_eq!(offset_of!(LifecycleV1, send_component), 24);
         assert_eq!(offset_of!(LifecycleV1, on_config_reload), 32);
-        assert!(size_of::<LifecycleV1>() >= 40);
+        assert_eq!(offset_of!(LifecycleV1, on_started), 40);
+        assert!(size_of::<LifecycleV1>() >= 48);
 
         assert_eq!(offset_of!(ContentV1, size), 0);
         assert_eq!(offset_of!(ContentV1, add_block), 8);
@@ -900,7 +918,8 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
         assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
         assert_eq!(offset_of!(CraftingV1, recipe_catalog), 160);
-        assert_eq!(size_of::<CraftingV1>(), 168);
+        assert_eq!(offset_of!(CraftingV1, menu_context), 168);
+        assert!(size_of::<CraftingV1>() >= 176);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()

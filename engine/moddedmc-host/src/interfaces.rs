@@ -54,6 +54,7 @@ static CHUNKS: abi::ChunksV1 = abi::ChunksV1 {
     saved_regions,
     region_status,
     generate_full,
+    trim_saved,
 };
 static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
     size: size_of::<abi::ChunkTicketsV1>(),
@@ -492,6 +493,95 @@ unsafe extern "C" fn generate_full(
         completed,
         ChunkAction::GenerateFull,
     )
+}
+
+unsafe extern "C" fn trim_saved(
+    dimension: Str,
+    x: i32,
+    z: i32,
+    bounds: abi::ChunkTrim,
+    ctx: *mut c_void,
+    completed: ChunkCompletion,
+) -> bool {
+    const LIMIT: u32 = 30_000_000 / 16;
+    if x.unsigned_abs() > LIMIT
+        || z.unsigned_abs() > LIMIT
+        || bounds.min_inhabited_ticks > bounds.max_inhabited_ticks
+    {
+        return false;
+    }
+    // SAFETY: the caller borrows the name for the synchronous admission check.
+    let name = unsafe { dimension.str() };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+    else {
+        return false;
+    };
+    if !world.players.load().is_empty() {
+        return false;
+    }
+    let world = world.clone();
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    let mut completion = PendingCompletion {
+        ctx,
+        completed,
+        generated: false,
+    };
+    server.spawn_task(async move {
+        let pos = Vector2::new(x, z);
+        completion.generated = trim_inactive_chunk(&world, pos, bounds).await;
+        drop(completion);
+    });
+    drop(gate);
+    true
+}
+
+async fn trim_inactive_chunk(
+    world: &pumpkin_core::world::World,
+    pos: Vector2<i32>,
+    bounds: abi::ChunkTrim,
+) -> bool {
+    let level = &world.level;
+    if level.cancel_token.is_cancelled()
+        || level.is_chunk_retained(&pos)
+        || level.is_chunk_loaded(&pos)
+    {
+        return false;
+    }
+    if bounds.modified_at_or_before != 0
+        && !level
+            .saved_chunk_timestamp(pos)
+            .await
+            .is_some_and(|time| time <= bounds.modified_at_or_before)
+    {
+        return false;
+    }
+    if (bounds.min_inhabited_ticks != 0 || bounds.max_inhabited_ticks != u64::MAX)
+        && !matches!(
+            level
+                .read_chunk_snapshot(pos, |chunk, live| {
+                    !live
+                        && (bounds.min_inhabited_ticks..=bounds.max_inhabited_ticks)
+                            .contains(&chunk.inhabited_time.load(Ordering::Relaxed))
+                })
+                .await,
+            Ok(Some(true))
+        )
+    {
+        return false;
+    }
+    world.players.load().is_empty()
+        && !level.is_chunk_retained(&pos)
+        && !level.cancel_token.is_cancelled()
+        && level.delete_chunk(pos).await
 }
 
 unsafe extern "C" fn saved_regions(dimension: Str, out: abi::Sink) -> bool {
@@ -1337,7 +1427,11 @@ unsafe extern "C" fn add_command(
     if nodes.iter().any(|node| {
         matches!(
             node.kind,
-            abi::COMMAND_FLOAT | abi::COMMAND_WORD | abi::COMMAND_UUID | abi::COMMAND_IDENTIFIER
+            abi::COMMAND_FLOAT
+                | abi::COMMAND_WORD
+                | abi::COMMAND_UUID
+                | abi::COMMAND_IDENTIFIER
+                | abi::COMMAND_GREEDY
         )
     }) {
         return code::INVALID_DEFINITION;
@@ -1374,7 +1468,10 @@ unsafe extern "C" fn add_branches(
         .any(|branch| {
             matches!(
                 branch.node.kind,
-                abi::COMMAND_WORD | abi::COMMAND_UUID | abi::COMMAND_IDENTIFIER
+                abi::COMMAND_WORD
+                    | abi::COMMAND_UUID
+                    | abi::COMMAND_IDENTIFIER
+                    | abi::COMMAND_GREEDY
             )
         })
     {
@@ -1449,6 +1546,7 @@ fn command_tree<'a>(
             | abi::COMMAND_WORD
             | abi::COMMAND_UUID
             | abi::COMMAND_IDENTIFIER
+            | abi::COMMAND_GREEDY
             | abi::COMMAND_ENTITY
             | abi::COMMAND_ENTITIES
             | abi::COMMAND_PLAYER
@@ -1544,6 +1642,7 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
             abi::COMMAND_STRING => build!(argument(node.name, StringArgumentType::QuotablePhrase)),
             abi::COMMAND_WORD => build!(argument(node.name, StringArgumentType::SingleWord)),
             abi::COMMAND_IDENTIFIER => build!(argument(node.name, IdentifierArgumentType)),
+            abi::COMMAND_GREEDY => build!(argument(node.name, StringArgumentType::GreedyPhrase)),
             abi::COMMAND_UUID => build!(argument(node.name, UuidArgumentType)),
             abi::COMMAND_ENTITY => build!(argument(node.name, EntityArgumentType::Entity)),
             abi::COMMAND_ENTITIES => build!(argument(node.name, EntityArgumentType::Entities)),
