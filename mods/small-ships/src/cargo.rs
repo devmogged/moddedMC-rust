@@ -288,7 +288,7 @@ pub fn fill_fraction(fills: &[f64]) -> f64 {
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = MENUS.set(inventory_menu::require_managed()?);
-    inventory_menu::require_before_slots()?;
+    inventory_menu::require_durable_checkpoint()?;
     let _ = TRANSACTIONS.set(native_entity::require_transactions()?);
     let _ = STACKS.set(stacks::require()?);
     Ok(())
@@ -604,6 +604,8 @@ fn changed(mut event: ManagedChange<'_>) {
         if !Hold::matches_page(expected.as_deref(), &before, count) {
             return;
         }
+        // The host attaches the trial player inventory and cursor to this actor CAS.
+        // Leave its direct player participant empty so both images share one journal decision.
         if event.commit_external(|| {
             transactions.compare(
                 world,

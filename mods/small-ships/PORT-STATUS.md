@@ -62,7 +62,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   present. Construction/repair/upgrade quotes are advisory.
 - [ ] Finish paid dockyard construction, mounting/removal, upgrades, rename,
   sail banners and full repair, including time, reload, refunds and ownership
-  of debited materials. Add crash-durable hold/player transfers.
+  of debited materials. Verify crash-durable hold/player transfers.
   Construction now debits all required physical player slots together with
   a saved block job, runs a loaded-tick timer, revalidates the water site, and
   publishes the finished actor through the host's journaled block-to-actor
@@ -84,6 +84,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   actor/player/block transaction, whose host implementation checkpoints the
   participants and commits one durable decision before live publication.
   Exact dockyard crash/restart testing remains pending.
+  Cargo requires the durable managed-menu checkpoint. The exact page image,
+  player inventory and cursor are settled by the host's actor transfer
+  journal. The host rejects actors with serialized passengers. The cargo
+  crash fixture covers rollback before the decision and idempotent replay
+  after it, using an exact component-bearing stack. Runtime evidence is pending.
   Individual cannon slots now support paid installation and timed removal,
   returning one cannon at the yard. The dockyard supports a free rename
   from the held name tag and reset to the hull name. The companion's existing
@@ -216,9 +221,8 @@ The hold menu requires the actor transaction interface and the managed-menu
 preimage extension. Every write now compares the menu's original slots to
 the current persisted page, then commits against that exact actor record
 and UUID. An external edit, malformed saved page or stale menu fails without
-publishing the replacement. This is live conflict protection; crash-durable
-hold/player transfers, multi-page ammo debit and paid dockyard jobs still
-require the durable transfer journal and block-entity coordination.
+publishing the replacement. On the current host this carries the managed
+player inventory and cursor checkpoint into the same actor transfer decision.
 
 * Register ship kits for seven hull families and eleven released wood variants.
 * Source default hull health, speed/turn conversions, acceleration, oar fractions,
