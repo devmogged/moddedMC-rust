@@ -93,6 +93,7 @@ The Java configuration custom payload channel is `moddedmc:negotiate`. Integers 
 | `0x00000004` | Moving block use. No extra configuration bytes. The companion uses the verified trapdoor catalog and the player-action session in play. |
 | `0x00000008` | ZIP assets. Follow the header with 20 raw SHA-1 bytes tying the companion catalogs to the vanilla ZIP offer. Mutually exclusive with hashed assets. |
 | `0x00000010` | Global pre-use ray. No extra configuration bytes. Advertised when a native mod subscribes or registers an equippable block item. The companion wraps a physical right-click in `moddedmc:player_actions` payloads `01 0b 01` (begin) and `01 0b 00` (end), and sends a native main-hand use packet on an empty-hand air miss. The server still validates every native ray; gesture boundaries prevent duplicate dispatch and native fallback after a handler or a successful equippable block placement consumes the click. |
+| `0x00000020` | Registered custom status-effect projection. The companion requests a snapshot on play join with `moddedmc:custom_effects` payload `01 00`; the host sends versioned JSON snapshots to that player at one-second intervals. Each effect includes its namespaced ID, duration ticks, amplifier, ambient, particle and icon visibility flags. The client uses `effect.<namespace>.<path>` localization and `assets/<namespace>/textures/mob_effect/<path>.png` from the accepted server pack, expires entries locally and replaces the complete list on each snapshot. |
 
 The ping orders the exchange before the pack offer or known packs. When any mod is loaded, a client that has not supplied a valid hello by the ping's reply is disconnected with installation instructions. Bedrock clients cannot complete the Java exchange and are also disconnected. Servers with no loaded mods still permit vanilla clients. On servers without a challenge the companion sends nothing. Every connection currently uses the stock block, item and display representation. The headless scenario bot responds to the same challenge by default; set `MODDEDMC_BOT_COMPANION=0` to test a vanilla client, or set a nonzero protocol version to require a negotiation response.
 
@@ -108,14 +109,14 @@ When hashed delivery is unavailable (for example, the pack exceeds the manifest 
 
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
-## Private meshes (version 1)
+## Private meshes (versions 1 and 2)
 
 The play channel `moddedmc:private_mesh` carries a viewer-only presentation
 lease. No entity is spawned, tracked or saved. The host sends it only to the
 selected player; the companion requires a negotiated connection and a matching
 current dimension. The packet uses big-endian fields:
 
-- u8 version (1), u16 key byte length and namespaced ASCII key, u16 dimension
+- u8 version (1 or 2), u16 key byte length and namespaced ASCII key, u16 dimension
   byte length and namespaced ASCII dimension, u8 TTL in client ticks (0–40).
 - TTL zero ends the packet and removes that key. Otherwise: u8 flags (bit 0 =
   first person only), u16 texture ID length and namespaced ASCII texture ID,
@@ -131,6 +132,17 @@ and suppresses first-person-only geometry when the camera is in third person.
 Callers should refresh changed geometry or renew a lease before expiry rather
 than publish unchanged geometry every frame. See the generic
 [`moddedmc:private_mesh` ABI](MOD-ABI.md#version-1-tables).
+
+Version 2 keeps the same packet length and fields, extending flags with bit 1
+for world light, bit 2 for continuous one-tick interpolation, and bit 3 for
+paired strip endpoint light (requires bit 1). The v1 decoder contract remains
+unchanged. The companion samples loaded world light at the rendered vertex
+or endpoint center, shares samples across quads in the frame, and uses the
+actual interpolated geometry. Unknown flags are rejected. Geometry stays
+viewer-private and an omitted interpolation bit or incompatible layout snaps.
+The interpolation starts at the currently displayed geometry rather than the
+previous target, so early updates do not jump backwards. A repeated identical
+lease refresh does not restart the transition.
 
 ## Pack inventory screens (version 1)
 

@@ -352,6 +352,7 @@ pub fn attach(server: &Arc<Server>) {
     );
     let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
+    custom_effects::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
     pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
@@ -653,6 +654,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 beam_wires::tick(server);
             }
             effects::tick_display(event.tick as u64);
+            custom_effects::project(server, event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
             block_entity_presentation::tick(server);
         })
