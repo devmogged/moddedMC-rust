@@ -1636,6 +1636,28 @@ fn estimate_scent(at: [f64; 3], uncertainty: f64, draws: [f64; 3]) -> [f64; 3] {
     ]
 }
 
+fn scent_assessment_ticks(name: &str) -> Option<u64> {
+    match name {
+        "atroxiia" | "varasuchus" => Some(70),
+        "ignivorus" => Some(120),
+        "raevyx" => Some(129),
+        "volitans" => Some(90),
+        _ => None,
+    }
+}
+
+#[test]
+fn scent_is_limited_to_brains_with_the_released_sensor() {
+    assert_eq!(scent_assessment_ticks("atroxiia"), Some(70));
+    assert_eq!(scent_assessment_ticks("ignivorus"), Some(120));
+    assert_eq!(scent_assessment_ticks("raevyx"), Some(129));
+    assert_eq!(scent_assessment_ticks("varasuchus"), Some(70));
+    assert_eq!(scent_assessment_ticks("volitans"), Some(90));
+    for species in ["cindervane", "nulljaw", "stegonaut"] {
+        assert_eq!(scent_assessment_ticks(species), None);
+    }
+}
+
 #[test]
 fn scent_estimate_uses_independent_axes_and_caps_vertical_uncertainty() {
     assert_eq!(
@@ -2443,6 +2465,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             crate::senses::set_combat_target(ai_api, world, mob, Some(id));
         }
     }
+    let Some(assessment_ticks) = scent_assessment_ticks(name) else {
+        return;
+    };
     if ai_api.target(mob).is_some()
         || !can_investigate(mob)
         || crate::breed::in_love(mob)
@@ -2459,7 +2484,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let vertical = (6.0 + (body.max[1] - body.min[1]) * 0.75).clamp(8.0, 14.0);
     let extent = [horizontal, vertical, horizontal];
     let hungry = crate::config::gameplay("hungerDecayEnabled") && hunger::level(mob) <= 60;
-    let wild_aggression = !taming::is_tamed(mob) && aggressive(name, mob);
+    let wild_aggression = aggressive(name, mob);
     let candidate = entities
         .entities_matching(
             world,
@@ -2496,20 +2521,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         .min_by(|a, b| a.2.total_cmp(&b.2));
     if let Some((uuid, at, d, hostile)) = candidate {
         let fraction = (d / horizontal).clamp(0.0, 1.0);
-        let assessment = if crate::swim_route::wet(world, view.position) {
-            0
-        } else {
-            match name {
-                "atroxiia" | "varasuchus" => 70,
-                "ignivorus" => 120,
-                "raevyx" => 129,
-                "volitans" => 90,
-                _ => 24 + ai::random(13),
-            }
-        };
+        let wet = mob.water_contact().map_or_else(
+            || crate::swim_route::wet(world, view.position),
+            |(body, eyes, _)| body || eyes,
+        );
+        let assessment = if wet { 0 } else { assessment_ticks };
         let assess_until = now + assessment;
         memory(mob.id(), |m| {
-            m.scent_next = assess_until + 240 + ai::random(161);
+            m.scent_next = now + 240 + ai::random(161);
             let at = estimate_scent(
                 at,
                 1.5 + fraction * 4.5,
@@ -2533,10 +2552,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
 }
 
 pub(crate) fn assessment_clip(mob: Entity<'_>, name: &str) -> Option<&'static str> {
-    (matches!(
-        name,
-        "atroxiia" | "varasuchus" | "ignivorus" | "raevyx" | "volitans"
-    ) && free(mob)
+    (scent_assessment_ticks(name).is_some()
+        && free(mob)
         && MOB_AI.get().is_some_and(|ai| ai.target(mob).is_none())
         && memory(mob.id(), |m| {
             m.track.is_some_and(|t| tick_count() < t.assess_until)
@@ -2561,6 +2578,11 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::TICK => {
             if let Some(track) = track {
+                if now < track.assess_until {
+                    ai.look_at(mob, track.at);
+                    ai.stop(mob);
+                    return false;
+                }
                 if let Some(id) = track.source.and_then(|uuid| mobs.by_uuid(world, &uuid))
                     && entities
                         .with_entity(world, id, |e| {
@@ -2573,11 +2595,6 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         crate::senses::set_combat_target(ai, world, mob, Some(id));
                     }
                     memory(mob.id(), |m| m.track = None);
-                    return false;
-                }
-                if now < track.assess_until {
-                    ai.look_at(mob, track.at);
-                    ai.stop(mob);
                     return false;
                 }
                 let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;

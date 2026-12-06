@@ -1243,14 +1243,18 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    The [flight steering scenario](../tests/scenarios/p21-flight-steering.txt) confirmed that
    Cindervane and Volitans rose at least four blocks above their starting position after a
    hostile Husk attacked from above. Wider-range takeoff remained inconsistent in earlier runs.
+   A [solitary Nulljaw](../tests/scenarios/w1-sd-nulljaw-wander.txt) floated, moved from its
+   spawn without a pack and approached a player holding chorus fruit in the offhand.
    Remaining work includes species-specific flight and breach eligibility, approach and recovery transitions,
    precision of owner and pack landing selection, goal arbitration and tactical attack spacing.
-   Run the [combat flight](../tests/scenarios/p2-combat-ai-air-species.txt) and
-   [Nulljaw wander](../tests/scenarios/w1-sd-nulljaw-wander.txt) scenarios.
+   The wider [combat flight scenario](../tests/scenarios/p2-combat-ai-air-species.txt) did not pass.
 4. **Perception and rescue** ([#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
    Rescue checks the first collider and fluid surface, uses the released minimum drop, and skips water.
    Scent uses the dragon's expanded body bounds and horizontal range, native line of sight,
    and the released independent horizontal offsets and capped vertical uncertainty.
+   The scent sensor runs only for Atroxiia, Ignivorus, Raevyx, Varasuchus and Volitans.
+   Its cooldown starts when assessment starts. Water contact skips the stationary assessment,
+   and other assessments finish before checking whether the source is recognizable.
    Breeding and active attacks suppress a scent scan, and disabling hunger decay suppresses prey scent.
    Remaining work includes hearing and retained-target timing, movement generation and retry semantics, and
    exact rescue activation and acceleration. The [perception scenario](../tests/scenarios/p2-senses.txt)
@@ -1270,9 +1274,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Native ammunition and friendly-hit ordering are implemented. The
    [venom and friendly attacks scenario](../tests/scenarios/p21-ivy-final.txt) passed
    the damage-veto assertions and confirmed that the venom arrow embeds and releases with the wall.
-   Validate
+   The separate
    [species and Ivy](../tests/scenarios/p20-species-ivy.txt) and
-   [recruited recovery](../tests/scenarios/p19-ivy-recovery-venom.txt).
+   [recruited recovery](../tests/scenarios/p19-ivy-recovery-venom.txt) scenarios did not pass.
+   In the species run, Volitans rejected an ordinary poison effect and Ivy never applied both
+   expected effects to the pillager. The recovery run failed during dialogue and taming setup.
    Check the venom rig, impact clip, carrier suppression, chatter and dodge in game.
 7. **Species abilities** ([#196](https://github.com/devmogged/moddedMC-rust/issues/196)).
    The port has a procedural head position fallback, oriented sonic rings, concurrent Volitans animation layers,
@@ -1338,9 +1344,9 @@ PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
 | Ivy offer reload | `683cedbfb62154f0aeab905179af234adac5338c882fa3812ec50b5b4e666f65` | `m-dragons-ivy-trade-ai` |
 | Stegonaut ground wander, Crucible hoppers, family spawn, care restart | `825ab9eeb7496f73793e59d6d2309e2bc358b3e3f70a6718c8081c659918764f` | `m-dragons-wander-sprint`, `m-dragons-crucible-gated`, `m-dragons-family`, `m-dragons-care-restart` |
 | Ivy combat, venom arrows and cross-dimension recall | `1be2d68b9be1b845e9bcdbf5548dbe5aa4ff9c81a5c0c1da11b6dc8a0841c433` | `m-dragons-ivy-venom`, `m-dragons-ivy-recall-pack` |
-| Full roster persistence, perception and flight steering with the integrated server | `6a43d2dcd64a3669649928afb7697d3c92a32e6a9e38e7c490d93eab8e3de374` | `m-dragons-release-roster`, `m-dragons-perception-final`, `m-dragons-flight-facing-up` |
+| Full roster persistence, perception, flight steering and solitary Nulljaw with the integrated server | `6a43d2dcd64a3669649928afb7697d3c92a32e6a9e38e7c490d93eab8e3de374` | `m-dragons-release-roster`, `m-dragons-perception-final`, `m-dragons-flight-facing-up`, `m-dragons-lone-nulljaw` |
 
-Strict Clippy, 897 Saints Dragons tests, 156 SDK tests and the integrated server,
+Strict Clippy, 898 Saints Dragons tests, 156 SDK tests and the integrated server,
 bot and harness build passed. The integrated server's SHA-256 is
 `1f66727d263f8b1d201d7e870dd424e9e07ffda434c6721899660c320384046b`.
 The companion's `CustomParticlesTest` and `ArcFramesTest` passed. The ember particle

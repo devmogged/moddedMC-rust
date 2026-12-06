@@ -2,25 +2,22 @@ mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 # A solitary wild Nulljaw must float and choose a destination without a pack.
 start
 botstart tester
-wait 3
+await 15 \[bot\] joined as tester
+bot physics off
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
-cmd tp tester 1025.5 120 1025.5
-cmd forceload add 1000 1000 1050 1050
-wait 12
-cmd fill 1000 99 1000 1050 99 1050 minecraft:stone
-await 30 Successfully filled|No blocks were filled
-cmd fill 1000 100 1000 1050 110 1050 minecraft:air
-await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 243 1025.5
+cmd forceload add 1024 1024 1055 1039
+await-cmd 60 ^Test passed && execute if loaded 1024 223 1024 if loaded 1040 223 1024
 cmd time set noon
-cmd saintsdragons spawn nulljaw 1025 105 1025
+cmd saintsdragons spawn nulljaw 1025 229 1025
 await 30 saintsdragons:nulljaw: spawned
 cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},limit=1] add floating_wander
-await-cmd 90 Test passed && execute positioned 1025.5 105 1025.5 if entity @e[tag=floating_wander,distance=3..]
+await-cmd 90 Test passed && execute positioned 1025.5 229 1025.5 if entity @e[tag=floating_wander,distance=3..]
 await-cmd 10 Test passed && execute if entity @e[tag=floating_wander,nbt={NoGravity:1b}]
 # An offhand food item interrupts floating wander and attracts the same dragon.
-cmd tp tester 1043.5 105 1025.5
+cmd tp tester 1043.5 229 1025.5
 cmd item replace entity tester weapon.offhand with minecraft:chorus_fruit
 await-cmd 90 Test passed && execute at tester if entity @e[tag=floating_wander,distance=..7]
 cmd item replace entity tester weapon.offhand with minecraft:air
