@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Flat terrain for the active raid restart fixture",
+    "min_format": [97, 1],
+    "max_format": [97, 1]
+  }
+}

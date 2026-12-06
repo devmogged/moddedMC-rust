@@ -1,34 +1,31 @@
 # In a fresh world, recover the first live Easy raid wave after a graceful restart.
+datapack tests/fixtures/survival-raid-flat-world raid-flat-world
 start
 cmd difficulty easy
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:advance_time false
 cmd time set 10000
-# Keep the natural spawn area loaded beyond the bot's view distance. The floor
-# catches raiders at the village's height wherever the raid chooses to spawn them.
+# Keep the natural spawn area loaded beyond the bot's view distance. The flat
+# world provides a floor at the village's height without a large fill command.
 cmd forceload add -104 -104 119 119
 botstart survivor
 await 30 ^\[bot\] joined as survivor
 bot physics manual
 cmd op survivor
 await 15 Made survivor a server operator$
-cmd tp survivor 5.5 301 5.5 180 0
-await 20 ^\[bot\] teleported to .*5\.5.*301\.0.*5\.5
-await-cmd 180 ^\[bot\] chat: .*Raid arena chunks loaded$ && execute if loaded -104 300 -104 if loaded 119 300 -104 if loaded -104 300 119 if loaded 119 300 119 run tellraw survivor {"text":"Raid arena chunks loaded"}
-cmd fill -104 300 -104 7 300 119 minecraft:stone strict
-await 120 Successfully filled 25088 block\(s\)$
-cmd fill 8 300 -104 119 300 119 minecraft:stone strict
-await 120 Successfully filled 25088 block\(s\)$
+cmd tp survivor 5.5 -60 5.5 180 0
+await 20 ^\[bot\] teleported to .*5\.5.*-60\.0.*5\.5
+await-cmd 180 ^\[bot\] chat: .*Raid arena chunks loaded$ && execute if block -104 -61 -104 minecraft:grass_block if block 119 -61 -104 minecraft:grass_block if block -104 -61 119 minecraft:grass_block if block 119 -61 119 minecraft:grass_block if block 5 -60 4 minecraft:air run tellraw survivor {"text":"Raid arena chunks loaded"}
 cmd effect give survivor minecraft:resistance infinite 4 true
 cmd item replace entity survivor hotbar.0 with minecraft:red_bed
 wait 0.5
 bot expect slot 36 minecraft:red_bed 1
-bot place 5 300 4 up
-await-cmd 15 ^\[bot\] chat: .*Raid village bed placed$ && execute if block 5 301 3 minecraft:red_bed[part=head] run tellraw survivor {"text":"Raid village bed placed"}
-cmd summon minecraft:villager 5.5 301 6.5 {Tags:["raid_villager"],PersistenceRequired:1b,Invulnerable:1b}
+bot place 5 -61 4 up
+await-cmd 15 ^\[bot\] chat: .*Raid village bed placed$ && execute if block 5 -60 3 minecraft:red_bed[part=head] run tellraw survivor {"text":"Raid village bed placed"}
+cmd summon minecraft:villager 5.5 -60 6.5 {Tags:["raid_villager"],PersistenceRequired:1b,Invulnerable:1b}
 await-cmd 30 ^\[bot\] chat: .*Raid village bed claimed$ && execute if entity @e[type=minecraft:villager,tag=raid_villager,nbt={Brain:{memories:{"minecraft:home":{}}}}] run tellraw survivor {"text":"Raid village bed claimed"}
-cmd tp survivor 5.5 301 8.5 0 -70
-await 20 ^\[bot\] teleported to .*5\.5.*301\.0.*8\.5
+cmd tp survivor 5.5 -60 8.5 0 -70
+await 20 ^\[bot\] teleported to .*5\.5.*-60\.0.*8\.5
 cmd item replace entity survivor hotbar.0 with minecraft:ominous_bottle
 await-cmd 10 Found 1 matching item && clear survivor minecraft:ominous_bottle 0
 wait 0.5
