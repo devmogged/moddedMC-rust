@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:disk_interfaces",
+    "#c:dyes/white"
+  ],
+  "result": {
+    "id": "refinedstorage:white_disk_interface",
+    "count": 1
+  }
+}

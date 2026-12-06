@@ -20,6 +20,7 @@ pub struct TankInventory {
     height: u16,
     max_height: u16,
     millibuckets_per_block: u32,
+    creative: bool,
     fluid: Option<FluidStack>,
     window: bool,
 }
@@ -56,9 +57,27 @@ impl TankInventory {
             height: 1,
             max_height,
             millibuckets_per_block,
+            creative: false,
             fluid: None,
             window: true,
         })
+    }
+
+    pub(super) fn creative(mut self, creative: bool) -> Self {
+        self.creative = creative;
+        self
+    }
+
+    pub(crate) fn is_creative(&self) -> bool {
+        self.creative
+    }
+
+    pub(super) fn set_contained_fluid(&mut self, fluid: Option<FluidStack>) {
+        let capacity = self.capacity();
+        self.fluid = fluid.map(|mut fluid| {
+            fluid.amount = capacity;
+            fluid
+        });
     }
 
     pub fn width(&self) -> u8 {
@@ -145,7 +164,12 @@ impl TankInventory {
         let content = data
             .get("TankContent")
             .ok_or(TankShapeError::InvalidDimensions)?;
-        let fluid = Self::fluid_from_content(content, capacity)?;
+        let mut fluid = Self::fluid_from_content(content, capacity)?;
+        if self.creative
+            && let Some(fluid) = &mut fluid
+        {
+            fluid.amount = capacity;
+        }
         self.width = width;
         self.height = height;
         self.window = matches!(data.get("Window"), Some(Value::Byte(1)));
@@ -206,7 +230,11 @@ impl TankInventory {
         self.width = width;
         self.height = height;
         if let Some(stored) = &mut self.fluid {
-            stored.amount -= overflow;
+            stored.amount = if self.creative {
+                capacity
+            } else {
+                stored.amount - overflow
+            };
             if stored.amount == 0 {
                 self.fluid = None;
             }
@@ -237,6 +265,9 @@ impl FluidHandler for TankInventory {
     }
 
     fn fill(&mut self, offered: &FluidStack, simulate: bool) -> u32 {
+        if self.creative {
+            return offered.amount;
+        }
         if offered.is_empty()
             || self
                 .fluid
@@ -271,7 +302,7 @@ impl FluidHandler for TankInventory {
         }
         let mut extracted = stored.clone();
         extracted.amount = count;
-        if !simulate {
+        if !simulate && !self.creative {
             let remaining = stored.amount - count;
             if remaining == 0 {
                 self.fluid = None;

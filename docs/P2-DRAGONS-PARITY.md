@@ -1311,7 +1311,7 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 
 The port uses the Fabric 0.9.88 release and its matching MIT source. The branch includes
 PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
-`71da97c3d` main snapshot. The Pumpkin pin is `ec046cfa8537e820aa9226911e30f55922eb1ad7`.
+`001528dd8` main snapshot. The Pumpkin pin is `8a94f1c1b2ad8b53695cfcf7558bdf0fde83c119`.
 
 | Scenarios | Pack SHA-256 | Run directories under `run/` |
 | --- | --- | --- |

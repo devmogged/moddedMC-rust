@@ -1,0 +1,50 @@
+# Configure a creative tank in Survival, pump indefinitely, and recover its saved source.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1027.5 101 1024.5 0 36
+await-cmd 20 ^Test passed && execute if loaded 1020 100 1018 if loaded 1032 108 1031
+cmd fill 1020 100 1018 1032 108 1031 minecraft:air
+cmd fill 1020 99 1018 1032 99 1031 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 1027 100 1026 create:creative_fluid_tank
+cmd setblock 1027 100 1027 create:fluid_tank
+cmd setblock 1025 100 1025 create:creative_motor[facing=up]
+cmd setblock 1025 101 1025 create:shaft[axis=y,waterlogged=false]
+cmd setblock 1025 102 1025 create:large_cogwheel[axis=y,waterlogged=false]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 1027 101 1026 create:fluid_pipe
+cmd setblock 1027 102 1026 create:mechanical_pump[facing=up,waterlogged=false]
+cmd setblock 1027 103 1026 create:fluid_pipe
+cmd setblock 1027 104 1026 create:fluid_tank
+await-cmd 12 create:mechanical_pump.*Speed=[1-9] && kinetics 1027 102 1026
+cmd kinetics 1025 100 1025 0
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+wait 0.5
+bot look 0 36
+bot use 1027 100 1026 up
+await-cmd 10 Tank\(minecraft:water 8000/8000 mB\) && fluidpipe 1027 100 1026
+await-cmd 5 Found 1 matching item && clear tester minecraft:bucket 0
+await-cmd 5 create:fluid_tank.*Tank\(empty 0/8000 mB\) && fluidpipe 1027 100 1027
+cmd kinetics 1025 100 1025 128
+await-cmd 25 Tank\(minecraft:water 8000/8000 mB\) && fluidpipe 1027 104 1026
+await-cmd 5 Tank\(minecraft:water 8000/8000 mB\) && fluidpipe 1027 100 1026
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 Tank\(minecraft:water 8000/8000 mB\) && fluidpipe 1027 100 1026
+cmd kinetics 1025 100 1025 0
+cmd item replace entity tester weapon.mainhand with minecraft:bucket
+wait 0.5
+bot look 0 36
+bot use 1027 100 1026 up
+await-cmd 10 Tank\(empty 0/8000 mB\) && fluidpipe 1027 100 1026
+await-cmd 5 Found 1 matching item && clear tester minecraft:water_bucket 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
