@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "create:shadow_steel_casing",
+    "create:refined_radiance_casing"
+  ]
+}

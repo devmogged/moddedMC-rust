@@ -103,6 +103,8 @@ mod nixie_tube;
 mod placard;
 mod redstone_link;
 mod redstone_memory;
+mod release_armor;
+mod release_catalog;
 mod sequenced_gearshift;
 mod toolbox;
 mod value_settings;
@@ -282,6 +284,7 @@ impl Mod for Create {
         content.require_extension(WorldExtension::CompareTransition)?;
         decor::require()?;
         food::require()?;
+        release_armor::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
@@ -457,6 +460,8 @@ impl Mod for Create {
         experience_materials::register(*content, registry)?;
         decor::register(*content, registry)?;
         food::register(registry)?;
+        release_armor::register(registry)?;
+        release_catalog::register(*content, registry)?;
         fluids::world_liquids::register(registry)?;
         metal_ladder::register(*content, registry)?;
         for (path, name) in [
@@ -1699,7 +1704,8 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         return funnel::placed_state(args, default, states);
     }
     let Some(placed) = states.by_id.get(&args.state) else {
-        return decor::placed_state(&args, *CONTENT.get()?);
+        return release_catalog::placed(&args)
+            .or_else(|| decor::placed_state(&args, *CONTENT.get()?));
     };
     if seat::is_seat(placed.block) {
         return seat::placed_state(args, placed.block);

@@ -14,6 +14,7 @@ mod limited_visual;
 mod links;
 mod lock_visual;
 mod locking;
+mod magnets;
 mod names;
 mod packing;
 mod pages;
@@ -26,6 +27,7 @@ mod storage_tool;
 mod tanks;
 mod tape_visual;
 mod tiers;
+mod voiding;
 mod wood;
 
 use std::sync::OnceLock;
@@ -95,6 +97,7 @@ impl Mod for SophisticatedStorage {
         compacting::require()?;
         limited::require(content, interaction)?;
         hopper_upgrades::require(content)?;
+        magnets::require()?;
         limited_visual::require()?;
         pages::require()?;
         controller::require(content)?;
@@ -140,6 +143,7 @@ impl Mod for SophisticatedStorage {
         api.content.on_replaced(registry, drop_contents)?;
         api.content.on_tick_with_external_nbt(registry, tick)?;
         automation::register(registry, &blocks)?;
+        magnets::register(registry)?;
         api.interaction.on_use_block(registry, use_storage)?;
         api.interaction.on_block_attack_start(registry, |event| {
             if limited::attack(event) {
@@ -164,6 +168,7 @@ impl Mod for SophisticatedStorage {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     hopper_upgrades::tick(world, time, events);
+    magnets::tick(world, time, events);
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
@@ -464,21 +469,31 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     let Some(before) = event.change.before_slots() else {
         return;
     };
-    let mut compacted = false;
-    for (old, new) in before.zip(event.change.slots()).take(page.item_count()) {
+    let mut changed_by_upgrade = false;
+    for (offset, (old, new)) in before
+        .zip(event.change.slots())
+        .take(page.item_count())
+        .enumerate()
+    {
         if let Some(stack) = new.filter(|stack| Some(*stack) != old) {
-            compacted |=
-                compacting::on_insert(world, container.storage, &mut inventory, stack, true);
+            let index = page.range().start + offset;
+            if voiding::gui(&inventory, container.storage, stack) {
+                changed_by_upgrade |= inventory.clear_slot(index);
+            } else {
+                changed_by_upgrade |=
+                    compacting::on_insert(world, container.storage, &mut inventory, stack, true);
+            }
         }
     }
     if event.commit_external(|| container.commit(world, inventory)) {
         hopper_upgrades::changed(world, container.position);
+        magnets::changed(world, container.position);
         container.update_comparators(world);
         if container.storage.is_limited() {
             limited_visual::changed(world, view.position);
         }
         compacting::schedule(world, retries);
-        if compacted {
+        if changed_by_upgrade {
             pages::schedule_refresh(world, container.position);
         }
     }

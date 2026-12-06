@@ -103,5 +103,39 @@
       "enchantment": "create:capacity",
       "color": 15724527
     }
+  },
+  "cardboard": {
+    "items": [
+      "create:cardboard_helmet",
+      "create:cardboard_chestplate",
+      "create:cardboard_leggings",
+      "create:cardboard_boots"
+    ],
+    "textures": [
+      "create:textures/entity/equipment/humanoid/cardboard.png"
+    ],
+    "inner_texture": "create:textures/entity/equipment/humanoid_leggings/cardboard.png"
+  },
+  "copper_diving": {
+    "items": [
+      "create:copper_diving_helmet",
+      "minecraft:air",
+      "minecraft:air",
+      "create:copper_diving_boots"
+    ],
+    "textures": [
+      "create:textures/entity/equipment/humanoid/copper_diving.png"
+    ]
+  },
+  "netherite_diving": {
+    "items": [
+      "create:netherite_diving_helmet",
+      "minecraft:air",
+      "minecraft:air",
+      "create:netherite_diving_boots"
+    ],
+    "textures": [
+      "create:textures/entity/equipment/humanoid/netherite_diving.png"
+    ]
   }
 }

@@ -429,10 +429,10 @@ fn plan_pull(
         for count in (1..=info.count.min(hopper.limit)).rev() {
             let moved = limited::remainder(&offered, count as i32)?;
             let mut shadow = inventory.clone();
-            if let Some(storage_slot) = shadow.insert(&moved, max) {
+            if let Some(insertion) = crate::voiding::insert(&mut shadow, storage, &moved, max) {
                 return Some(Transfer {
                     native_slot: slot,
-                    storage_slot,
+                    storage_slot: insertion.slot(),
                     expected,
                     moved,
                     inventory: shadow,

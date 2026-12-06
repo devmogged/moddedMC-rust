@@ -412,7 +412,7 @@ pub(crate) fn has_palette(base: &str) -> bool {
     let Some(base) = base.strip_prefix("refinedstorage:") else {
         return false;
     };
-    families().any(|family| family == base)
+    base == "autocrafter_manager" || families().any(|family| family == base)
 }
 
 pub(crate) fn recolor(
@@ -431,9 +431,13 @@ pub(crate) fn recolor(
         return None;
     }
     let base = definition.base();
-    let destination = variants()
-        .find(|variant| variant.base == base && variant.dye() == Some(color))
-        .map_or(base, |variant| variant.id);
+    let destination = if definition.role == crate::network::Role::AutocrafterManager {
+        crate::release_catalog::manager_color(color)?
+    } else {
+        variants()
+            .find(|variant| variant.base == base && variant.dye() == Some(color))
+            .map_or(base, |variant| variant.id)
+    };
     if destination == definition.id {
         return None;
     }

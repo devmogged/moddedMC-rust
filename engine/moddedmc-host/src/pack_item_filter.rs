@@ -150,11 +150,19 @@ fn read_json(source: &Path, relative: &Path) -> io::Result<(Vec<u8>, Option<Valu
     Ok((bytes, json))
 }
 
-fn write_pack(source: &Path, destination: &Path, disabled: &BTreeSet<String>) -> io::Result<()> {
+fn write_pack(
+    source: &Path,
+    destination: &Path,
+    disabled: &BTreeSet<String>,
+    excluded_files: &BTreeSet<String>,
+) -> io::Result<()> {
     let mut paths = Vec::new();
     let data = source.join("data");
     if data.is_dir() {
         list_files(source, &data, &mut paths)?;
+    }
+    if !excluded_files.is_empty() {
+        paths.retain(|path| !excluded_files.contains(&resource_path(path)));
     }
     if source.join("pack.mcmeta").is_file() {
         paths.push("pack.mcmeta".into());
@@ -227,14 +235,26 @@ fn write_pack(source: &Path, destination: &Path, disabled: &BTreeSet<String>) ->
 
 /// Content-address the generated pack by original package identity and sorted
 /// exclusions. Never edit the extraction cache or the mod's assets.
-pub fn materialize(source: &Path, disabled: &BTreeSet<String>) -> io::Result<PathBuf> {
-    if disabled.is_empty() {
+pub fn materialize(
+    source: &Path,
+    disabled: &BTreeSet<String>,
+    excluded_files: &BTreeSet<String>,
+) -> io::Result<PathBuf> {
+    if disabled.is_empty() && excluded_files.is_empty() {
         return Ok(source.to_owned());
     }
     let mut hash = Sha256::new();
     for id in disabled {
         hash.update(id.as_bytes());
         hash.update([0]);
+    }
+    if !excluded_files.is_empty() {
+        // Item identifiers cannot contain the separator byte.
+        hash.update([u8::MAX]);
+        for file in excluded_files {
+            hash.update(file.as_bytes());
+            hash.update([0]);
+        }
     }
     let digest = hash.finalize();
     let fingerprint = digest[..8]
@@ -260,7 +280,7 @@ pub fn materialize(source: &Path, disabled: &BTreeSet<String>) -> io::Result<Pat
             Err(error) => return Err(error),
         }
     };
-    let result = write_pack(source, &temp, disabled).and_then(|()| {
+    let result = write_pack(source, &temp, disabled, excluded_files).and_then(|()| {
         match fs::rename(&temp, &destination) {
             Ok(()) => Ok(()),
             // Another process may already have published the same filtered pack.
@@ -278,6 +298,28 @@ pub fn materialize(source: &Path, disabled: &BTreeSet<String>) -> io::Result<Pat
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn resource_exclusion_keeps_another_recipe_with_the_same_output() -> io::Result<()> {
+        let root = std::env::temp_dir().join(format!("pack-exclusions-{}", uuid::Uuid::new_v4()));
+        let source = root.join("source");
+        let selected = Path::new("data/test/recipe/alternate.json");
+        let kept = Path::new("data/test/recipe/default.json");
+        let recipe = br#"{"result":{"id":"test:lamp"}}"#;
+        for path in [selected, kept] {
+            write_file(&source, path, recipe)?;
+        }
+        let excluded = BTreeSet::from([resource_path(selected)]);
+        let filtered = materialize(&source, &BTreeSet::new(), &excluded)?;
+        assert!(source.join(selected).is_file());
+        assert!(!filtered.join(selected).exists());
+        assert_eq!(fs::read(filtered.join(kept))?, recipe);
+        assert_eq!(
+            materialize(&source, &BTreeSet::new(), &BTreeSet::new())?,
+            source
+        );
+        fs::remove_dir_all(root)
+    }
 
     #[test]
     fn startup_exclusions_keep_other_items_and_weighted_loot_probability() {

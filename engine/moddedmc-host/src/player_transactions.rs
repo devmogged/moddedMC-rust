@@ -2097,14 +2097,14 @@ fn give_split(image: &Image, source: &ItemStack) -> Option<(Vec<Edit>, u8)> {
 
 /// Publications are absent until the existing journal retires every source
 /// and player image. The caller holds the world's entity checkpoint gate.
-struct PublicationStorage<'a, S> {
+struct PublicationStorage<'a, S: ?Sized> {
     world: &'a World,
     server: &'a pumpkin_core::server::Server,
     transfer: &'a Transfer,
     inner: &'a mut S,
 }
 
-impl<S: Storage> Storage for PublicationStorage<'_, S> {
+impl<S: Storage + ?Sized> Storage for PublicationStorage<'_, S> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         if let Target::Entity(id) = target
             && self
@@ -2143,7 +2143,7 @@ fn commit_with_publications(
     transfer: &Transfer,
     world: &World,
     server: &pumpkin_core::server::Server,
-    storage: &mut impl Storage,
+    storage: &mut (impl Storage + ?Sized),
 ) -> TransferOutcome {
     saved_data::commit_transfer(
         path,
@@ -3431,6 +3431,118 @@ unsafe extern "C" fn give_block_or_drop(
             Some(edits)
         });
     sync_give(player, result)
+}
+
+/// Journal one exact native slot debit with the current menu's player credit.
+pub fn withdraw_native(
+    world: &World,
+    player: &Player,
+    menu: (u64, u64),
+    withdrawal: &crate::containers::NativeWithdrawal,
+    expected_cursor: &ItemStack,
+    into_inventory: bool,
+) -> bool {
+    if !std::ptr::eq(world, player.world().as_ref())
+        || player.get_entity().is_removed()
+        || crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    let (Some(server), Some(view)) = (
+        world.server.upgrade(),
+        crate::inventory_menu::withdrawal_view(player, menu),
+    ) else {
+        return false;
+    };
+    let result = server
+        .player_data_storage
+        .with_transfer_cursor(player, |save, live_cursor, _| {
+            if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
+                || !std::ptr::eq(world, player.world().as_ref())
+                || player.get_entity().is_removed()
+                || !std::sync::Arc::ptr_eq(&view, &*player.current_screen_handler.try_lock().ok()?)
+                || !same(live_cursor, expected_cursor)
+            {
+                return None;
+            }
+            let gate = world.try_entity_checkpoint()?;
+            let credit = withdrawal.expected.copy_with_count(withdrawal.debit.count);
+            let id = player.gameprofile.id;
+            let mut image = Image::from_nbt(id, &save.nbt)?;
+            if !same(live_cursor, &image.cursor)
+                || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
+            {
+                return None;
+            }
+            let (slots, publications, cursor) = if into_inventory {
+                let (slots, publications) = plan_give(world, player, &image, &credit, true)?;
+                (slots, publications, image.cursor.clone())
+            } else {
+                (
+                    Vec::new(),
+                    Vec::new(),
+                    native_cursor_credit(live_cursor, &credit)?,
+                )
+            };
+            let prepared = prepare(player.inventory(), &slots)?;
+            if !prepared.matches_image(&image) {
+                return None;
+            }
+
+            let before = image.encode()?;
+            apply_archive_slot_edits(&mut image, &slots)?;
+            image.cursor = cursor;
+            image.revision = image.revision.checked_add(1)?;
+            let after = image.encode()?;
+            let mut nbt = save.nbt.clone();
+            image.write_nbt(&mut nbt)?;
+            let metadata = menu_checkpoint::metadata(&nbt)?;
+            let persisted = server
+                .player_data_storage
+                .save_menu_preimage(&id, save.before_order, save.nbt.clone())
+                .ok()?;
+            if Image::from_nbt(id, &persisted)?.encode()? != before {
+                return None;
+            }
+
+            let path = saved_data::world_save_path(world);
+            let mut storage =
+                menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
+            let committed = crate::containers::settle_withdrawal(
+                world,
+                &server,
+                &gate,
+                withdrawal,
+                &mut storage,
+                |cell, storage| {
+                    let transfer = block_give_transfer(id, before, after, cell, publications);
+                    match commit_with_publications(&path, &transfer, world, &server, storage) {
+                        TransferOutcome::Rejected(_) => false,
+                        TransferOutcome::Applied => true,
+                        TransferOutcome::CommittedPending(_) => {
+                            saved_data::fail_stop("native container withdrawal requires recovery")
+                        }
+                    }
+                },
+            );
+            if !committed {
+                return None;
+            }
+            player.menu_checkpoint.store(metadata);
+            *live_cursor = image.cursor;
+            prepared.commit(&slots);
+            Some(slots)
+        });
+    sync_give(player, result)
+}
+
+fn native_cursor_credit(cursor: &ItemStack, credit: &ItemStack) -> Option<ItemStack> {
+    if !cursor.is_empty() && !same(cursor, &credit.copy_with_count(cursor.item_count)) {
+        return None;
+    }
+    let count = cursor.item_count.checked_add(credit.item_count)?;
+    (count <= credit.get_max_stack_size()).then(|| credit.copy_with_count(count))
 }
 
 fn block_give_transfer(
@@ -5642,6 +5754,18 @@ mod tests {
         stack
             .to_nbt()
             .map_or_else(Vec::new, |nbt| Nbt::from(nbt).write_canonical().to_vec())
+    }
+
+    #[test]
+    fn native_cursor_credit_checks_components_and_stack_limits() {
+        let mut named = ItemStack::new(4, &Item::DIAMOND);
+        named.set_custom_data("fixture", "id", NbtTag::Int(7));
+        let full = native_cursor_credit(&named.copy_with_count(60), &named);
+        assert!(full.is_some_and(|stack| same(&stack, &named.copy_with_count(64))));
+        assert!(native_cursor_credit(&named.copy_with_count(61), &named).is_none());
+        assert!(native_cursor_credit(&ItemStack::new(2, &Item::DIAMOND), &named).is_none());
+        let empty = native_cursor_credit(ItemStack::EMPTY, &named);
+        assert!(empty.is_some_and(|stack| same(&stack, &named)));
     }
 
     #[test]

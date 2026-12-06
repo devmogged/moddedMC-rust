@@ -1,0 +1,50 @@
+# Create armor recipes and equipped items in Survival, including a saved set.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/cardboard_helmet
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/cardboard_chestplate
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/cardboard_leggings
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/cardboard_boots
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/copper_diving_helmet
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/copper_diving_boots
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/netherite_diving_helmet
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/netherite_diving_helmet_from_netherite
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/netherite_diving_boots
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/netherite_diving_boots_from_netherite
+cmd item replace entity tester weapon.mainhand with create:cardboard_helmet
+wait 0.5
+bot use-item main
+await-cmd 5 entity data: "create:cardboard_helmet"$ && data get entity tester equipment.head.id
+cmd item replace entity tester armor.head with create:cardboard_helmet
+cmd item replace entity tester armor.chest with create:cardboard_chestplate
+cmd item replace entity tester armor.legs with create:cardboard_leggings
+cmd item replace entity tester armor.feet with create:cardboard_boots
+await-cmd 5 entity data: "create:cardboard_helmet"$ && data get entity tester equipment.head.id
+await-cmd 5 entity data: "create:cardboard_chestplate"$ && data get entity tester equipment.chest.id
+await-cmd 5 entity data: "create:cardboard_leggings"$ && data get entity tester equipment.legs.id
+await-cmd 5 entity data: "create:cardboard_boots"$ && data get entity tester equipment.feet.id
+cmd item replace entity tester armor.head with create:copper_diving_helmet
+cmd item replace entity tester armor.feet with create:copper_diving_boots
+await-cmd 5 entity data: "create:copper_diving_helmet"$ && data get entity tester equipment.head.id
+await-cmd 5 entity data: "create:copper_diving_boots"$ && data get entity tester equipment.feet.id
+cmd item replace entity tester armor.head with create:netherite_diving_helmet
+cmd item replace entity tester armor.feet with create:netherite_diving_boots
+await-cmd 5 entity data: "create:netherite_diving_helmet"$ && data get entity tester equipment.head.id
+await-cmd 5 entity data: "create:netherite_diving_boots"$ && data get entity tester equipment.feet.id
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 entity data: "create:netherite_diving_helmet"$ && data get entity tester equipment.head.id
+await-cmd 5 entity data: "create:netherite_diving_boots"$ && data get entity tester equipment.feet.id
+await-cmd 5 entity data: "create:cardboard_chestplate"$ && data get entity tester equipment.chest.id
+await-cmd 5 entity data: "create:cardboard_leggings"$ && data get entity tester equipment.legs.id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

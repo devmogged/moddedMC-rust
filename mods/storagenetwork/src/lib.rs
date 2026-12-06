@@ -13,17 +13,20 @@ mod process;
 mod stack;
 mod topology;
 
-use inventory::Live;
+use inventory::{Live, RequestAmount};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
-    containers::{self, Containers, MixedItemTransfer, Transfers},
+    containers::{self, Containers, MixedItemTransfer, NativeContainerWithdraw, Transfers},
     content::{self, Content, ContentEvent, World, WorldExtension},
     crafting::{self, Crafting},
     entities::{self, EntitiesExtension},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, UseBlock, UseItem, UseResult,
     },
-    inventory_menu::{self, Access, Action, ActionSlots, Actions, Control, MenuKind},
+    inventory_menu::{
+        self, Access, Action, ActionSlots, Actions, Catalogue, Control, Cursor, GhostClick,
+        GhostClickKind, GhostSlots, MenuKind, Validity,
+    },
     item_input::{self, ItemInput, Offer},
     items::{self, Item, ItemDefaults, Items},
     stacks::{self, ItemStacks},
@@ -79,6 +82,9 @@ pub(crate) struct Runtime {
     crafting: Crafting,
     stacks: ItemStacks,
     menus: Actions,
+    catalogue: Catalogue,
+    cursor: Cursor,
+    withdraw: NativeContainerWithdraw,
     kind: MenuKind,
     chunkload: chunkload::Registered,
 }
@@ -162,6 +168,9 @@ impl Mod for StorageNetwork {
             crafting: crafting::require()?,
             stacks: stacks::require()?,
             menus: inventory_menu::require_actions()?,
+            catalogue: inventory_menu::require_catalogue()?,
+            cursor: inventory_menu::require_cursor()?,
+            withdraw: containers::require_native_container_withdraw()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             input: item_input::require()?,
@@ -282,6 +291,7 @@ impl Mod for StorageNetwork {
         }
         let kind = early.menus.menus().register(registry, |_change| {})?;
         early.menus.on_action(registry, action)?;
+        early.catalogue.bind(catalogue_valid, catalogue_click)?;
         early.interaction.on_use_block(registry, used)?;
         early.interaction.on_use_item(registry, use_remote)?;
         early.collector.register(registry)?;
@@ -300,6 +310,9 @@ impl Mod for StorageNetwork {
                 crafting: early.crafting,
                 stacks: early.stacks,
                 menus: early.menus,
+                catalogue: early.catalogue,
+                cursor: early.cursor,
+                withdraw: early.withdraw,
                 kind,
                 chunkload,
             })
@@ -324,6 +337,9 @@ struct Early {
     crafting: Crafting,
     stacks: ItemStacks,
     menus: Actions,
+    catalogue: Catalogue,
+    cursor: Cursor,
+    withdraw: NativeContainerWithdraw,
     items: Items,
     item_defaults: ItemDefaults,
     input: ItemInput,
@@ -551,7 +567,7 @@ fn show_catalogue(
     }
     sessions.insert(session_id, session);
     drop(sessions);
-    let opened = api.menus.open(
+    let opened = api.catalogue.open(
         player,
         api.kind,
         session_id,
@@ -562,13 +578,13 @@ fn show_catalogue(
             page + 1,
             pages
         ),
-        ActionSlots {
+        GhostSlots {
             world,
-            access: &[Access {
-                take: false,
-                insert: false,
-            }; MENU_SLOTS],
-            controls: &controls,
+            rows: 6,
+            samples: controls
+                .iter()
+                .fold(0, |mask, control| mask | (1 << control.slot)),
+            context: &[],
         },
         || Some(slots),
     );
@@ -1482,7 +1498,51 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     BlockUseResult::Success
 }
 
+fn catalogue_valid(ctx: Validity<'_>) -> bool {
+    SESSIONS.lock().ok().is_some_and(|sessions| {
+        sessions.get(&ctx.inventory).is_some_and(|session| {
+            session.owner == ctx.player.name()
+                && accessible(
+                    &ctx.player,
+                    &session.dimension,
+                    session.site,
+                    session.remote,
+                )
+        })
+    })
+}
+
+fn catalogue_click(ctx: GhostClick<'_>) {
+    let Some(slot) = ctx.slot else {
+        return;
+    };
+    let tag = match slot {
+        45 => PREVIOUS,
+        49 => SORT_NEXT,
+        50 => SORT_DOWN,
+        53 => NEXT,
+        n if n < VISIBLE => n as u64,
+        _ => return,
+    };
+    if ctx.kind == GhostClickKind::Drag || (tag >= PREVIOUS && ctx.kind != GhostClickKind::Pickup) {
+        return;
+    }
+    apply_action(
+        Action {
+            player: ctx.player,
+            world: ctx.world,
+            inventory: ctx.inventory,
+            tag,
+        },
+        Some((ctx.kind, ctx.button, ctx.cursor.unwrap_or_default())),
+    );
+}
+
 fn action(ctx: Action<'_>) {
+    apply_action(ctx, None);
+}
+
+fn apply_action(ctx: Action<'_>, click: Option<(GhostClickKind, i32, &[u8])>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
@@ -1542,23 +1602,29 @@ fn action(ctx: Action<'_>) {
                 world: ctx.world,
             };
             let amount = if ctx.tag == DRAWER_EXTRACT_ONE {
-                1
+                RequestAmount::One
             } else {
-                api.stacks
-                    .info(&locked.raw)
-                    .map_or(64, |info| info.max_count.max(1))
+                RequestAmount::Stack
             };
-            let position = ctx.player.position();
-            let delivered = inventory::withdraw_to_drop(
+            let max = api
+                .stacks
+                .info(&locked.raw)
+                .map_or(64, |info| info.max_count.max(1));
+            let Some(cursor) = api.cursor.get(&ctx.player, api.kind, ctx.inventory) else {
+                return;
+            };
+            let delivered = inventory::withdraw(
                 &mut store,
-                ctx.player,
                 &net,
                 &locked,
                 amount,
-                Pos {
-                    x: position.x as i32,
-                    y: position.y as i32,
-                    z: position.z as i32,
+                max,
+                inventory::Delivery {
+                    transfer: api.withdraw,
+                    player: ctx.player,
+                    menu: (api.kind, ctx.inventory),
+                    cursor: &cursor,
+                    into_inventory: true,
                 },
             );
             if delivered == 0 {
@@ -1967,6 +2033,9 @@ fn action(ctx: Action<'_>) {
         );
         return;
     }
+    let Some((kind, button, cursor)) = click else {
+        return;
+    };
     let Some(expected) = session.visible.get(ctx.tag as usize) else {
         return;
     };
@@ -1983,17 +2052,24 @@ fn action(ctx: Action<'_>) {
         .stacks
         .info(&expected.sample.raw)
         .map_or(64, |info| info.max_count.max(1));
-    let p = ctx.player.position();
-    let delivered = inventory::withdraw_to_drop(
+    let into_inventory = kind == GhostClickKind::QuickMove;
+    let requested = match button {
+        inventory_menu::CATALOGUE_SINGLE => RequestAmount::One,
+        1 => RequestAmount::Half,
+        _ => RequestAmount::Stack,
+    };
+    let delivered = inventory::withdraw(
         &mut store,
-        ctx.player,
         &net,
         &expected.sample,
+        requested,
         max,
-        Pos {
-            x: p.x as i32,
-            y: p.y as i32,
-            z: p.z as i32,
+        inventory::Delivery {
+            transfer: api.withdraw,
+            player: ctx.player,
+            menu: (api.kind, ctx.inventory),
+            cursor,
+            into_inventory,
         },
     );
     if delivered == 0 {
@@ -2001,8 +2077,15 @@ fn action(ctx: Action<'_>) {
             .action_bar("Requested item is no longer available");
         return;
     }
-    ctx.player.action_bar("Requested items dropped nearby");
     comparator::mark(ctx.world, net.root);
+    let _ = show_catalogue(
+        &ctx.player,
+        ctx.world,
+        session.site,
+        session.page,
+        session.remote,
+        Some(identity),
+    );
 }
 
 fn is_entry_point(api: Runtime, world: World<'_>, site: Pos, remote: bool) -> bool {

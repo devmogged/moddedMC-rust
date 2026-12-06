@@ -1,0 +1,88 @@
+# Create release catalogue. Check survival recipe registration, placement and persistence.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1027.5 105 1024.5 0 25
+await-cmd 20 Test passed && execute if loaded 1027 105 1026
+cmd fill 1023 104 1022 1039 104 1028 minecraft:stone
+cmd fill 1023 105 1022 1039 108 1028 minecraft:air
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/cardboard_sword
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/crafting_blueprint
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/appliances/tree_fertilizer
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/curiosities/minecart_coupling
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/kinetics/cart_assembler
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/kinetics/controller_rail
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/kinetics/mechanical_roller
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/kinetics/nozzle
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/kinetics/weighted_ejector
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/schematics/schematic_and_quill
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/schematics/schematic_table
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/schematics/schematicannon
+cmd item replace entity tester weapon.mainhand with create:nozzle
+wait 0.5
+bot use 1027 104 1026 up main
+await-cmd 8 Test passed && execute if block 1027 105 1026 create:nozzle[facing=up]
+await-cmd 5 No items were found && clear tester create:nozzle 0
+cmd setblock 1028 105 1026 create:cart_assembler
+cmd setblock 1029 105 1026 create:controller_rail
+cmd setblock 1030 105 1026 create:copycat_base
+cmd setblock 1031 105 1026 create:mechanical_roller
+cmd setblock 1032 105 1026 create:nozzle
+cmd setblock 1033 105 1026 create:refined_radiance_casing
+cmd setblock 1034 105 1026 create:schematic_table
+cmd setblock 1035 105 1026 create:schematicannon
+cmd setblock 1036 105 1026 create:shadow_steel_casing
+cmd setblock 1037 105 1026 create:weighted_ejector
+cmd give tester create:cardboard_sword
+cmd give tester create:chest_minecart_contraption
+cmd give tester create:chromatic_compound
+cmd give tester create:crafting_blueprint
+cmd give tester create:extendo_grip
+cmd give tester create:furnace_minecart_contraption
+cmd give tester create:handheld_worldshaper
+cmd give tester create:minecart_contraption
+cmd give tester create:minecart_coupling
+cmd give tester create:refined_radiance
+cmd give tester create:schematic
+cmd give tester create:schematic_and_quill
+cmd give tester create:shadow_steel
+cmd give tester create:tree_fertilizer
+cmd give tester create:wand_of_symmetry
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 20 Test passed && execute if loaded 1027 105 1026
+await-cmd 5 Test passed && execute if block 1028 105 1026 create:cart_assembler
+await-cmd 5 Test passed && execute if block 1029 105 1026 create:controller_rail
+await-cmd 5 Test passed && execute if block 1030 105 1026 create:copycat_base
+await-cmd 5 Test passed && execute if block 1031 105 1026 create:mechanical_roller
+await-cmd 5 Test passed && execute if block 1032 105 1026 create:nozzle
+await-cmd 5 Test passed && execute if block 1033 105 1026 create:refined_radiance_casing
+await-cmd 5 Test passed && execute if block 1034 105 1026 create:schematic_table
+await-cmd 5 Test passed && execute if block 1035 105 1026 create:schematicannon
+await-cmd 5 Test passed && execute if block 1036 105 1026 create:shadow_steel_casing
+await-cmd 5 Test passed && execute if block 1037 105 1026 create:weighted_ejector
+await-cmd 5 Found 1 matching item && clear tester create:cardboard_sword 0
+await-cmd 5 Found 1 matching item && clear tester create:chest_minecart_contraption 0
+await-cmd 5 Found 1 matching item && clear tester create:chromatic_compound 0
+await-cmd 5 Found 1 matching item && clear tester create:crafting_blueprint 0
+await-cmd 5 Found 1 matching item && clear tester create:extendo_grip 0
+await-cmd 5 Found 1 matching item && clear tester create:furnace_minecart_contraption 0
+await-cmd 5 Found 1 matching item && clear tester create:handheld_worldshaper 0
+await-cmd 5 Found 1 matching item && clear tester create:minecart_contraption 0
+await-cmd 5 Found 1 matching item && clear tester create:minecart_coupling 0
+await-cmd 5 Found 1 matching item && clear tester create:refined_radiance 0
+await-cmd 5 Found 1 matching item && clear tester create:schematic 0
+await-cmd 5 Found 1 matching item && clear tester create:schematic_and_quill 0
+await-cmd 5 Found 1 matching item && clear tester create:shadow_steel 0
+await-cmd 5 Found 1 matching item && clear tester create:tree_fertilizer 0
+await-cmd 5 Found 1 matching item && clear tester create:wand_of_symmetry 0
+reject (?i)panicked|trapped|failed to register|registration failed|\[bot\] error
+bot quit
+stop
