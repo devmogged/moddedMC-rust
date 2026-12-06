@@ -115,7 +115,7 @@ pub(crate) fn register(
         registry,
         FERN,
         crate::native_place,
-        crate::cannot_replace,
+        crate::can_replace,
         false,
     )?;
     placement::require_double_height()
@@ -167,7 +167,7 @@ pub(crate) fn register(
         registry,
         CYCAD,
         crate::native_place,
-        crate::cannot_replace,
+        crate::can_replace,
         false,
     )?;
     register_pot(content, physics, registry, "cycad", "Cycad")?;
@@ -215,7 +215,7 @@ pub(crate) fn register(
         registry,
         LEAVES,
         crate::native_place,
-        crate::cannot_replace,
+        crate::can_replace,
         true,
     )?;
     for leaf in leaves {
