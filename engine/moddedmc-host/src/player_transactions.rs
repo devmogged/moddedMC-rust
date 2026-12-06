@@ -1588,6 +1588,52 @@ struct Edit {
     replacement: ItemStack,
 }
 
+/// A validated held-stack edit used by the guarded player teleport commit.
+pub struct TravelHandChange {
+    main_hand: bool,
+    expected: ItemStack,
+    replacement: ItemStack,
+}
+
+impl TravelHandChange {
+    pub fn read(input: &abi::TravelHandEdit) -> Option<Self> {
+        let expected = parse_stack(input.expected)?;
+        let replacement = parse_stack(input.replacement)?;
+        if expected.is_empty()
+            || (!replacement.is_empty()
+                && replacement.item_count > replacement.get_max_stack_size())
+        {
+            return None;
+        }
+        Some(Self {
+            main_hand: input.main_hand,
+            expected,
+            replacement,
+        })
+    }
+
+    pub fn commit(self, player: &Player) -> Option<(usize, ItemStack)> {
+        if crate::interaction::has_staged_hand_use(player) {
+            return None;
+        }
+        let inventory = player.inventory();
+        let _selection = inventory.try_selection_gate()?;
+        let slot = if self.main_hand {
+            usize::from(inventory.get_selected_slot())
+        } else {
+            PlayerInventory::OFF_HAND_SLOT
+        };
+        let edit = [Edit {
+            slot,
+            expected: self.expected,
+            replacement: self.replacement,
+        }];
+        prepare(inventory, &edit)?.commit(&edit);
+        let [edit] = edit;
+        Some((slot, edit.replacement))
+    }
+}
+
 fn parse_stack(data: Str) -> Option<ItemStack> {
     if data.len == 0 {
         return Some(ItemStack::EMPTY.clone());
@@ -1823,6 +1869,36 @@ pub fn publication(plan: &DropPlan) -> Option<TransferEdit> {
 
 /// The actor is constructed privately; the journal owns its UUID until the
 /// source is durable and the existing publication worker admits the record.
+/// Commit exact physical slot edits and the durable actor publication together.
+pub unsafe extern "C" fn spawn_player_journaled(
+    settings: *const abi::NativeEntitySpawn,
+    raw_player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    count: usize,
+) -> bool {
+    // SAFETY: the actor settings and player are borrowed during the call.
+    let (Some(settings), Some(player)) = (
+        unsafe { settings.as_ref() },
+        (unsafe { crate::content::entity(raw_player) }).and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    if !(1..=41).contains(&count)
+        || slots.is_null()
+        || crate::interaction::has_staged_hand_use(player)
+    {
+        return false;
+    }
+    // SAFETY: the caller supplies a readable array of the validated length.
+    let Some(edits) = parse_edits(unsafe { std::slice::from_raw_parts(slots, count) }, true) else {
+        return false;
+    };
+    let Some((world, _, output)) = prepare_journaled_actor(settings) else {
+        return false;
+    };
+    spawn_from_player(&world, player, &edits, output, None).is_some()
+}
+
 #[allow(clippy::too_many_lines)]
 pub unsafe extern "C" fn spawn_journaled(
     settings: *const abi::NativeEntitySpawn,

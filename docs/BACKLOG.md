@@ -108,7 +108,7 @@ the issue, that pin governs.
 | Musket Mod | sting-raider | doing (sting-raider, #191) | Native port on main; #249 Quick Charge over-level timing, projectile/reload and client acceptance. |
 | Nature's Compass | Noel-Alex | doing (#34) | Paid biome search and persistent tracking. The current slice adds authorized sea-level landing and a restart check for the rendered wear bar. |
 | Polymorph | unclaimed (held in separate 63-polymorph worktree) | doing (Noel-Alex, #63) | Real player/Crafter recipe selection 83d1ade7/0c6c1caa; furnace/smithing/persistent player IDs and graphical recipe widgets. |
-| Quark | Sol Quark | doing (Noel-Alex, #2092) | 4.1-489 pinned; compressed/wood/stone palette, paper walls #459; 163 source modules, 144,098 measured release states; host properties #279/#644, directional placement #293/#912 and native biome-scoped generation #302/#924 merged. Utility item overrides pass survival and restart scenarios. Remaining default modules tracked in #2092. |
+| Quark | Sol Quark | doing (Noel-Alex, #2092) | 4.1-489 pinned; compressed/wood/stone palette, paper walls #459; 163 source modules, 144,098 measured release states; host properties #279/#644, directional placement #293/#912 and native biome-scoped generation #302/#924 merged. Utility item overrides, recipe unlocks and eleven variant ladders have survival and restart coverage. Remaining default modules tracked in #2092. |
 | Recruits | sting-raider | doing (sting-raider, #205) | Native recruitment, equipment and combat code on main; full orders, AI, config and release/client acceptance. |
 | Refined Storage | W8 | doing (W8, #46) | 3.2.1 grids/autocrafting, controller #556, security #559, mixed fluid disks #562 (87 tests); network bridge, automation, Constructor #542 and #540/#541. |
 | Siege Weapons | sting-raider | doing (sting-raider, #202) | Native projectiles/ignition 39ca697b and release sound/inventory; complete equipment/impact/restart/client verification. |
@@ -117,7 +117,7 @@ the issue, that pin governs.
 | Sophisticated Backpacks | sting-raider | doing (sting-raider, #204) | Linked storage, six portable cooking variants, anvil, void/compacting/infinity, loot and dye; d56f096a remaining portable/upgrade and client parity. |
 | Sophisticated Storage | Sol storage | doing (#2091) | Pinned 26.3-1.5.137.2257. Normal barrels, single chests and portable shulker boxes in all six tiers, recipes, comparator output and hopper transfers. Remaining variants, full shulker behavior, upgrades, network controls and screens are open. |
 | Steam 'n' Rails | unclaimed | todo | After Create train acceptance; pin 1.7.3, port tracks/rolling stock/schedules. |
-| Waystones | unclaimed (held by KaustuvMohapatra) | doing (KaustuvMohapatra, #16) | Wayshrine demo is not Waystones; no main waystones crate; honor existing claim, full variants/teleport/costs/menus remain. |
+| Waystones | Noel-Alex | doing (#16) | Generic placement and travel interfaces are separate from the private 26.3.0.3 release port. Public distribution awaits the decision in #16. |
 
 
 Saints Dragons (outside the 33 BUJA rows): sting-raider, doing (#188-#201, #145, #246/#247); native species/riders/combat/rigs/screens merged, movement, perception, breath, projectiles, abilities, family/config and visual parity remain.

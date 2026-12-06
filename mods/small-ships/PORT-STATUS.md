@@ -116,6 +116,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   completion. Staff and sail banner jobs validate their saved stack before
   changing either slot; regression coverage checks distinct components and
   exact sail removal after both the job and ship are reloaded.
+  A loaded ship that becomes sunken during paid service can finish its
+  existing job without becoming afloat; new service still excludes wrecks.
+  This follows DockyardBlockEntity.java:215-221,570-574,743-756.
 - [x] Audit `Cannonable`, `ShipCannon`, `CannonAmmoSelection`, cannon packets,
   and projectile subclasses. Independent fuse/reload, mount geometry, damage,
   trajectory and gunner reservation are implemented.
@@ -1251,3 +1254,31 @@ post and snaps an overlong rope once that post loads, even if the host
 cannot recreate a knot beyond its attachment range. An unloaded post
 still preserves its saved rope. Knot removal versus unload remains a
 host limitation.
+Successful fence-knot restoration also restarts the ten-tick cast-off
+delay, as `Leashable.java:85-92,189-199,295-298` does. Rejected
+attachments retain the prior saved mooring.
+Cast-off now requires the resolved native holder to be a knot at the
+same saved post, as `Leashable.java:290-300` requires. A saved rope
+awaiting restoration or a stale holder is not detached by a fence click.
+
+### Partial hull contact
+
+`Ship.java:250-254,2190-2203` treats a contact as a propulsion impact
+only below one quarter of the intended horizontal travel (a squared
+movement ratio of 0.0625). The existing swept-part query now uses that
+threshold for both directions; side-sliding retains propulsion.
+The drive-only query excludes external ram impulses and vertical settling.
+Unavailable collision data remains fail-closed without inventing an
+impact. Native buoyancy, friction, and exact host-level collision physics
+remain outside this change.
+
+### Service target destruction
+
+`DockyardBlockEntity.java:570-574,743-747,807-851` finishes the timer
+without applying work or issuing removal refunds when the ship is gone.
+An explicit native destruction event now marks the exact unfinished yard
+job, and the loaded yard runs out its timer without publishing unearned
+refunds. Already completed refund intent is untouched. Unload alone is
+not proof of destruction; recording this event with an unloaded or
+contended yard, and crash-atomic destruction plus yard cancellation, still
+require a host-level durable removal record.
