@@ -642,7 +642,7 @@ fn register_encounter_equipment(
         (
             "sand_cannon",
             "Sand Cannon",
-            "minecraft:paper",
+            "minecraft:bow",
             300,
             "common",
             false,
@@ -685,13 +685,20 @@ fn register_encounter_equipment(
             "",
         ),
     ] {
+        let mut components = item_properties(durability, rarity, fireproof, repair);
+        if id == "sand_cannon" {
+            components.insert(
+                "minecraft:use_cooldown".into(),
+                crate::sand_cannon::cooldown_component(),
+            );
+        }
         register_item(
             defaults,
             registry,
             id,
             name,
             carrier,
-            Value::Compound(item_properties(durability, rarity, fireproof, repair)),
+            Value::Compound(components),
         )?;
     }
 
