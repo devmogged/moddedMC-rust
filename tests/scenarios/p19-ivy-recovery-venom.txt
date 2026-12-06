@@ -335,6 +335,30 @@ await 15 Summoned new Pillager
 cmd damage @e[tag=ivy_probe,limit=1] 1 minecraft:mob_attack by @e[tag=ivy_venom_target,limit=1]
 await 15 Applied 1 damage to Villager|Target is invulnerable to the given damage type
 await-cmd 30 following entity data: (?=.*minecraft:poison)(?=.*minecraft:blindness) && data get entity @e[tag=ivy_venom_target,limit=1] active_effects
+# The recruited Ivy catches her fall with the stored water bucket and clears the source.
+cmd kill @e[tag=ivy_venom_target,limit=1]
+cmd gamemode creative tester
+cmd tp tester 1034.5 244 1033.5 0 0
+cmd fill 1032 238 1031 1036 238 1035 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1033 239 1032 1035 239 1034 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd setblock 1034 239 1033 minecraft:air
+await-cmd 10 ^Test passed && execute if block 1034 239 1033 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd data merge entity @e[tag=ivy_probe,limit=1] {Health:20f}
+await 10 Modified entity data of Villager
+cmd tp @e[tag=ivy_probe,limit=1] 1034.5 254 1033.5
+await 10 Teleported Villager
+cmd tick step 24t
+await 10 Stepping 24 tick\(s\)
+await-cmd 10 ^Test passed && execute if block 1034 239 1033 minecraft:water[level=0]
+cmd tick step 35t
+await 10 Stepping 35 tick\(s\)
+await-cmd 10 ^Test passed && execute if block 1034 239 1033 minecraft:air
+await-cmd 10 following entity data: 20(\.0)?f$ && data get entity @e[tag=ivy_probe,limit=1] Health
+cmd tick unfreeze
 # A wild Ivy has her own food and cannot use passive recovery to satisfy this check.
 cmd gamemode creative tester
 cmd tp tester 1026.5 239 1034.5 0 0

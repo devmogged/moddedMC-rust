@@ -1286,6 +1286,7 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    The recovery scenario gave Ivy a four-XP orb and her stored Mending sword went from
    12 damage to 4. Cooked chicken raised her health from 11 to 19. Cross-dimension Codex
    state and other consumable timing still need verification.
+   Recruited Ivy also placed water during a fall, cleared the water afterward and retained full health.
    The [species scenario](../tests/scenarios/p2-species-details.txt) confirmed that a controlling
    player advances Nulljaw's hunger counter twice as fast as an empty seat.
    Check the inventory binding, chest insertion, attachment changes and screen art in the companion.
@@ -1430,6 +1431,7 @@ in client run `run-000001a24cd98a6c-190916d5d0084378b6969411336d70be`.
 | Volitans egg and Nulljaw live birth with advancement context on Pumpkin `33a16b989` | `187fdc86dd838879762c3cd44da3e00d07efaa38922de7d940f513d75646e554` | `dragons-2-breeding-final-pin` |
 | Volitans and Mossback splash-potion immunity on Pumpkin `33a16b989` | `187fdc86dd838879762c3cd44da3e00d07efaa38922de7d940f513d75646e554` | `dragons-2-effect-veto` |
 | Ivy jukebox dance, water interruption and resumption on Pumpkin `33a16b989` | `08deedc33fb04547eb5daf93a431e4bbbe68ffa4f8062630146b2e939ec01f1f` | `dragons-2-ivy-dance` |
+| Recruited Ivy recovery, venom and water clutch on Pumpkin `33a16b989` | `08deedc33fb04547eb5daf93a431e4bbbe68ffa4f8062630146b2e939ec01f1f` | `dragons-2-ivy-clutch` |
 | Varasuchus scent assessment and Ignivorus multipart hits with the collision rig bundled | `ca757431a97ae0eeba8e1e5d1297a36cb78490e003750cdf445220ba092f36e6` | `m-dragons-scent-confirmed`, `m-dragons-final-native-rig` |
 
 Strict Clippy, 898 Saints Dragons tests, 156 SDK tests and the integrated server,
