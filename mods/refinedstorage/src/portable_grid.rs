@@ -7,7 +7,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Player, Pos, RegistrationError,
+    Player, Pos,
     content::{self, ContentEvent, EntitySnapshot, NativeBlockDrop, NativeBlockLootResult, World},
     entities::Entity,
     interaction::{
@@ -15,7 +15,7 @@ use moddedmc_api::{
     },
     inventory_menu::{Access, Action, ActionSlots, Control},
     player_transactions::{BlockEntityEdit, SlotEdit},
-    services::stationary_energy::{self, RECEIVE, StoreQuote},
+    services::stationary_energy::{RECEIVE, StoreQuote},
 };
 
 use crate::{
@@ -667,10 +667,14 @@ fn withdraw_bucket(
     let inventory: Vec<_> = (0..36)
         .map(|slot| entity.player_inventory_stack(slot))
         .collect();
-    let (slot, empty) = inventory.iter().enumerate().find_map(|(slot, bytes)| {
-        let stack = Stack::parse(bytes.as_deref()?)?;
-        stack.same_item(&sample).then_some((slot as u32, stack))
-    })?;
+    let (slot, empty) = inventory
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, bytes)| {
+            let stack = Stack::parse(bytes.as_deref()?)?;
+            stack.same_item(&sample).then_some((slot as u32, stack))
+        })
+        .min_by_key(|(_, stack)| stack.count)?;
     state.disk_changed(&disk)?;
     state.spend(carrier.creative(api));
     if empty.count == 1 {
@@ -801,7 +805,7 @@ fn refresh(api: Runtime, world: World<'_>, site: Pos, saved: &EntitySnapshot, st
     }
 }
 
-fn charge_access(world: World<'_>, site: Pos, face: u8) -> u8 {
+pub(crate) fn charge_access(world: World<'_>, site: Pos, face: u8) -> u8 {
     if face >= 6 {
         return 0;
     }
@@ -813,7 +817,12 @@ fn charge_access(world: World<'_>, site: Pos, face: u8) -> u8 {
     if found { RECEIVE } else { 0 }
 }
 
-fn charge_quote(world: World<'_>, site: Pos, face: u8, receive: bool) -> Option<StoreQuote> {
+pub(crate) fn charge_quote(
+    world: World<'_>,
+    site: Pos,
+    face: u8,
+    receive: bool,
+) -> Option<StoreQuote> {
     (receive && charge_access(world, site, face) != 0).then_some(())?;
     let state = State::read(&fastnbt::from_bytes(&world.entity_snapshot(site)?.nbt).ok()?)?;
     Some(StoreQuote {
@@ -823,7 +832,7 @@ fn charge_quote(world: World<'_>, site: Pos, face: u8, receive: bool) -> Option<
     })
 }
 
-fn charged(
+pub(crate) fn charged(
     world: World<'_>,
     site: Pos,
     face: u8,
@@ -852,15 +861,6 @@ fn charged(
         Some(accepted)
     };
     transfer().unwrap_or(0)
-}
-
-pub(crate) fn register() -> Result<(), RegistrationError> {
-    if let Ok(service) = stationary_energy::require()
-        && !service.declare_identified(NORMAL, charge_access, charged, charge_quote)
-    {
-        return Err(RegistrationError::InvalidDefinition);
-    }
-    Ok(())
 }
 
 pub(crate) fn drop_item(

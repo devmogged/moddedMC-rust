@@ -21,16 +21,17 @@ use moddedmc_api::{
 };
 
 use crate::{
-    API,
+    API, View,
     blocks::{HORIZONTAL, horizontal_facing},
-    controller,
+    controller, filter_menu, filters,
     inventory::{Compound, decode_stack},
-    packing, storage_io,
+    magnets, packing, stack_upgrades, storage_io, voiding,
 };
 
 const BUCKET: u32 = 1_000;
 const EMPTY_BUCKET: &str = "minecraft:bucket";
 const FLUID: &str = "tankFluid";
+const VOIDED: &str = "voidedFluid";
 const SHAPE: &[ShapeBox] = &[
     ShapeBox {
         min: [1, 0, 1],
@@ -51,6 +52,7 @@ struct Tier {
     name: &'static str,
     model: &'static str,
     capacity: u32,
+    upgrade_slots: u8,
 }
 
 const TIERS: &[Tier] = &[
@@ -59,36 +61,42 @@ const TIERS: &[Tier] = &[
         name: "Tank",
         model: "sophisticatedstorage:block/tank",
         capacity: 8_000,
+        upgrade_slots: 1,
     },
     Tier {
         id: "sophisticatedstorage:copper_tank",
         name: "Copper Tank",
         model: "sophisticatedstorage:block/copper_tank",
         capacity: 12_000,
+        upgrade_slots: 1,
     },
     Tier {
         id: "sophisticatedstorage:iron_tank",
         name: "Iron Tank",
         model: "sophisticatedstorage:block/iron_tank",
         capacity: 16_000,
+        upgrade_slots: 2,
     },
     Tier {
         id: "sophisticatedstorage:gold_tank",
         name: "Gold Tank",
         model: "sophisticatedstorage:block/gold_tank",
         capacity: 32_000,
+        upgrade_slots: 3,
     },
     Tier {
         id: "sophisticatedstorage:diamond_tank",
         name: "Diamond Tank",
         model: "sophisticatedstorage:block/diamond_tank",
         capacity: 64_000,
+        upgrade_slots: 4,
     },
     Tier {
         id: "sophisticatedstorage:netherite_tank",
         name: "Netherite Tank",
         model: "sophisticatedstorage:block/netherite_tank",
         capacity: 128_000,
+        upgrade_slots: 5,
     },
 ];
 
@@ -238,15 +246,39 @@ impl Tank {
             return 0;
         }
         if insert {
+            if voids(&self.data, fluid, "always") {
+                self.record_void(request);
+                return request;
+            }
             self.fluid = fluid.to_owned();
             let amount = request.min(self.tier.capacity - self.amount);
             self.amount += amount;
-            amount
+            if amount < request
+                && (voids(&self.data, fluid, "storage_overflow")
+                    || voids(&self.data, fluid, "slot_overflow"))
+            {
+                self.record_void(request - amount);
+                request
+            } else {
+                amount
+            }
         } else {
             let amount = request.min(self.amount);
             self.amount -= amount;
             amount
         }
+    }
+
+    fn record_void(&mut self, amount: u32) {
+        // A fully voided fill still needs a block-entity edit in the hand transaction.
+        let previous = match self.data.get(VOIDED) {
+            Some(Value::Long(value)) => *value,
+            _ => 0,
+        };
+        self.data.insert(
+            VOIDED.into(),
+            Value::Long(previous.wrapping_add(i64::from(amount))),
+        );
     }
 
     fn encode(mut self) -> Option<Vec<u8>> {
@@ -263,6 +295,90 @@ impl Tank {
         }
         fastnbt::to_bytes(&self.data).ok()
     }
+}
+
+fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
+    stack_upgrades::installed(data).iter().any(|entry| {
+        let Value::Compound(upgrade) = entry else {
+            return false;
+        };
+        let Some(id) = filters::item_id(upgrade).filter(|id| voiding::label(id).is_some()) else {
+            return false;
+        };
+        let Some(slots) = filters::slot_count(id) else {
+            return false;
+        };
+        let Some(settings) = filters::settings(upgrade) else {
+            return false;
+        };
+        if settings.get("enabled") == Some(&Value::Byte(0))
+            || filters::string(settings, voiding::MODE, "always") != mode
+        {
+            return false;
+        }
+        let matched = filters::compound(settings, "filter_fluids").is_some_and(|samples| {
+            (0..slots).any(|slot| {
+                samples
+                    .get(&slot.to_string())
+                    .is_some_and(|entry| matches!(entry, Value::String(id) if id == fluid))
+            })
+        }) || filters::compound(settings, "filter_items").is_some_and(|samples| {
+            (0..slots).any(|slot| {
+                let sample = filters::compound(samples, &slot.to_string());
+                sample.and_then(filters::item_id).is_some_and(|item| {
+                    fluid_world::require_registration()
+                        .ok()
+                        .and_then(|registry| bucket_fluid(registry, item))
+                        .as_deref()
+                        == Some(fluid)
+                })
+            })
+        });
+        matched == (settings.get("is_allow_list") != Some(&Value::Byte(0)))
+    })
+}
+
+pub(crate) fn upgrade_view(world: World<'_>, pos: Pos) -> Option<(View, EntitySnapshot, Compound)> {
+    let (saved, tank) = snapshot(world, pos)?;
+    Some((
+        View {
+            position: pos,
+            incarnation: saved.incarnation,
+            partner: 0,
+            page: u8::MAX,
+            reject_shulkers: false,
+            base_limit: 0,
+            upgrade_start: 0,
+            upgrade_slots: tank.tier.upgrade_slots,
+        },
+        saved,
+        tank.data,
+    ))
+}
+
+pub(crate) fn magnet_radius(world: World<'_>, pos: Pos) -> Option<f64> {
+    let (_, tank) = snapshot(world, pos)?;
+    magnets::xp_radius(&tank.data)
+}
+
+pub(crate) fn xp_insertion(
+    world: World<'_>,
+    pos: Pos,
+    points: u64,
+) -> Option<(EntitySnapshot, Vec<u8>, u64)> {
+    let (saved, mut tank) = snapshot(world, pos)?;
+    const MB_PER_POINT: u32 = 20;
+    const XP: &str = "sophisticatedcore:xp_still";
+    let request =
+        u32::try_from(points.min(u64::from(u32::MAX / MB_PER_POINT))).ok()? * MB_PER_POINT;
+    let accepted = tank.exchange(XP, request, true);
+    let points = accepted.div_ceil(MB_PER_POINT);
+    (points != 0).then_some((saved, tank.encode()?, u64::from(points)))
+}
+
+pub(crate) fn refresh_contents(world: World<'_>, pos: Pos) {
+    world.update_comparator_output(pos);
+    refresh(world, pos);
 }
 
 fn valid_fluid(id: &str) -> bool {
@@ -350,9 +466,13 @@ fn stack(id: &str) -> Option<Vec<u8>> {
 pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     tier_at(event.state)?;
     if !event.with_item {
-        return Some(BlockUseResult::Pass);
+        let player = event.player?.as_player()?;
+        return filter_menu::open_from_tank(event.world, &player, event.position)
+            .then_some(BlockUseResult::Consume);
     }
-    let before = event.stack.read()?;
+    let Some(before) = event.stack.read() else {
+        return Some(BlockUseResult::TryEmptyHand);
+    };
     let held = decode_stack(&before)?;
     let Value::String(id) = held.get("id")? else {
         return None;
@@ -364,10 +484,46 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if let Some(state) = upgraded_state(id, tank.tier, old.state) {
         return Some(upgrade_tier(event, &before, &held, &old, tank, state));
     }
+    if voiding::label(id).is_some() || magnets::label(id).is_some() {
+        let mut upgrades =
+            stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.upgrade_slots))?;
+        let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
+            return Some(BlockUseResult::Fail);
+        };
+        let Value::Int(count) = held.get("count")? else {
+            return None;
+        };
+        if *count < 1 {
+            return Some(BlockUseResult::Fail);
+        }
+        let next = if event.creative {
+            before.clone()
+        } else {
+            crate::limited::remainder(&before, count - 1)?
+        };
+        let mut upgrade = held;
+        upgrade.insert("count".into(), Value::Int(1));
+        *slot = Some(upgrade);
+        stack_upgrades::write_slots(&mut tank.data, upgrades);
+        let data = tank.encode()?;
+        let applied = if event.creative {
+            event.world.compare_entity(event.position, &old, &data)
+        } else {
+            event.compare_hand_block(&before, &next, &old, &data)
+        };
+        if applied {
+            magnets::changed(event.world, event.position);
+            return Some(BlockUseResult::Success);
+        }
+        return Some(BlockUseResult::Fail);
+    }
     let registry = fluid_world::require_registration().ok()?;
     let insert = id != EMPTY_BUCKET;
     let (fluid, next) = if insert {
-        (bucket_fluid(registry, id)?, stack(EMPTY_BUCKET)?)
+        let Some(fluid) = bucket_fluid(registry, id) else {
+            return Some(BlockUseResult::TryEmptyHand);
+        };
+        (fluid, stack(EMPTY_BUCKET)?)
     } else {
         (
             tank.fluid.clone(),
@@ -767,7 +923,9 @@ unsafe extern "C" fn plan(
 
 pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
     let tank = Tank::read(saved)?;
-    if tank.amount == 0 || tier_at(state)?.id != tank.tier.id {
+    if (tank.amount == 0 && !stack_upgrades::has_installed(&tank.data))
+        || tier_at(state)?.id != tank.tier.id
+    {
         return None;
     }
     API.get()?.stacks.portable_block_entity(item, saved)
