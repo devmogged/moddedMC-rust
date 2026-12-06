@@ -37,7 +37,7 @@ pub struct Record {
     items: Vec<Slot>,
     // Older records were claimed via an open. Keep their visual marker.
     #[serde(default = "opened_default")]
-    visual_opened: bool,
+    pub(crate) visual_opened: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]

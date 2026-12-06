@@ -743,8 +743,9 @@ table prefixes.
 - Suspicious sand and gravel start native held-brush use and count ten
   strokes on held ticks 5, 15, 25 and so on. A click alone cannot progress
   a claim. Each loaded block incarnation has one active brusher, and
-  progress begins to decay after 40 idle ticks. The guard journals the brush
-  wear, private claim and loot together. Each stroke sends dust to the brushing
+  progress begins to decay after 40 idle ticks. The first accepted stroke
+  reserves the owner's loot. The final stroke journals the brush wear,
+  settled claim and drop together. Each stroke sends dust to the brushing
   player only. The sweep uses the player's configured main arm and active hand.
   Loot emerges at the face where that owner began their current brush sequence.
   Brushing takes the first stack before slot distribution and caps its drop

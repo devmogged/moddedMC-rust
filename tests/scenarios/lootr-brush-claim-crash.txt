@@ -18,14 +18,14 @@ await 20 Saved the game
 bot quit
 stop
 
-start-crash host_after_transfer_commit
+start-crash host_before_drop_entity_persist
 await 10 moddedmc: loaded lootr
 botstart alice
 await 10 \[bot\] joined as alice
 wait 1
 bot use 1025 105 1026 north off
 await-crash 20
-expect injected process termination at host_after_transfer_commit
+expect injected process termination at host_before_drop_entity_persist
 
 start
 await 10 moddedmc: loaded lootr

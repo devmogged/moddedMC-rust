@@ -11,7 +11,11 @@ use moddedmc_api::{
 #[derive(Clone, Copy)]
 pub(super) enum ClaimSource {
     Interaction,
-    Brush { incarnation: u64, face: u8 },
+    Brush {
+        incarnation: u64,
+        face: u8,
+        finish: bool,
+    },
     Projectile(u64),
 }
 
@@ -188,20 +192,24 @@ pub(super) fn claim(
         return None;
     }
     record.site = Some(site.clone());
+    let brush_start = matches!(source, ClaimSource::Brush { finish: false, .. });
+    let pending = !record.visual_opened;
     let slots = record.slots();
     let [loot] = slots.as_slice() else {
         return None;
     };
-    if !first && loot.is_none() {
-        return Some(false);
+    if !first && (brush_start || loot.is_none()) {
+        return Some(loot.is_some());
     }
     let mut drops = if kind.pot() {
         decorations(&snapshot.nbt)?
     } else {
         Vec::new()
     };
-    if let Some(loot) = loot {
-        let drop = if matches!(source, ClaimSource::Brush { .. }) {
+    if let Some(loot) = loot
+        && !brush_start
+    {
+        let drop = if kind.brushable() {
             use rand::Rng;
             brush_drop(loot, rand::rng().random_range(10..=30))?
         } else {
@@ -218,8 +226,12 @@ pub(super) fn claim(
     }) {
         return None;
     }
-    let completed = !kind.brushable() || loot.is_some();
-    record.replace_if_matches(std::iter::once(loot.as_deref()), std::iter::once(None))?;
+    let has_loot = loot.is_some();
+    let completed = !brush_start && (!kind.brushable() || has_loot);
+    let credit = completed && (first || (kind.brushable() && pending));
+    if !brush_start {
+        record.replace_if_matches(std::iter::once(loot.as_deref()), std::iter::once(None))?;
+    }
     data.mark_visual(&chest.id, owner, completed);
     let replacement = shard.encode()?;
     let refs = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
@@ -242,7 +254,7 @@ pub(super) fn claim(
         expected: Some(&before),
         replacement: &replacement,
     };
-    let committed = if let Some((stack, expected)) = wear.filter(|_| first && completed) {
+    let committed = if let Some((stack, expected)) = wear.filter(|_| credit) {
         let worn = runtime.api.stacks.damage(expected, 1)?;
         runtime.api.held_archive_drops.spawn(
             world,
@@ -267,10 +279,10 @@ pub(super) fn claim(
         return None;
     }
     drop(guard);
-    if first && completed {
+    if credit {
         progression::opened(runtime, world, entity, kind);
     }
-    Some(first && completed)
+    Some(if brush_start { has_loot } else { credit })
 }
 
 fn brush_drop(stack: &[u8], maximum: i32) -> Option<Vec<u8>> {
@@ -396,7 +408,8 @@ mod tests {
         assert!(
             !ClaimSource::Brush {
                 incarnation: 7,
-                face: 2
+                face: 2,
+                finish: true,
             }
             .accepts(false, 7)
         );

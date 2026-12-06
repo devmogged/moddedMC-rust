@@ -242,6 +242,25 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
                 face: ctx.face,
             };
         }
+        if state.hits == 0 {
+            let available = pot::claim(
+                runtime,
+                world,
+                actor,
+                ctx.position,
+                ctx.state,
+                pot::ClaimSource::Brush {
+                    incarnation: snapshot.incarnation,
+                    face: ctx.face,
+                    finish: false,
+                },
+                None,
+            )?;
+            if !available {
+                progress.remove(&target);
+                return Some(());
+            }
+        }
         state.advance(now, ctx.face)
     };
     dust(runtime.api.effects, ctx, actor);
@@ -256,6 +275,7 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
             pot::ClaimSource::Brush {
                 incarnation: snapshot.incarnation,
                 face,
+                finish: true,
             },
             wear,
         )?;
