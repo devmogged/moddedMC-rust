@@ -49,6 +49,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Senses)?;
     effects::require()?.require_effect_veto()?;
     effects::require()?.require_game_events()?;
+    effects::require()?.require_mob_sounds()?;
     stacks::require()?;
     tags::require()?;
     mobs::require_storage()?;
@@ -150,6 +151,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: &attributes,
             },
         )?;
+        let (ambient, hurt, step) = if kind == ROADRUNNER {
+            (
+                "alexsmobs:roadrunner_idle",
+                "alexsmobs:roadrunner_hurt",
+                "minecraft:entity.chicken.step",
+            )
+        } else {
+            ("", "alexsmobs:rattlesnake_hurt", "")
+        };
+        effects::require()
+            .map_err(missing)?
+            .mob_sounds(reg, kind, ambient, hurt, hurt, step)?;
         ai.replace_goals(reg, kind)?;
         mobs.add_breeding_goal(reg, kind, 2, 1.)?;
         interaction::require()
@@ -919,16 +932,11 @@ pub(super) fn mob_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: 
     }
 }
 
-// All three release species use the same sound for hurt and death.
-// Accepted damage is dispatched after health and death processing by the host.
+// Gazelle still dispatches the release hurt sound from the accepted-damage hook.
 pub fn hurt_sound(world: World<'_>, mob: Entity<'_>, kind: &str) {
-    let sound = match kind {
-        super::GAZELLE => "alexsmobs:gazelle_hurt",
-        ROADRUNNER => "alexsmobs:roadrunner_hurt",
-        RATTLESNAKE => "alexsmobs:rattlesnake_hurt",
-        _ => return,
-    };
-    mob_sound(world, mob, sound, 1.);
+    if kind == super::GAZELLE {
+        mob_sound(world, mob, "alexsmobs:gazelle_hurt", 1.);
+    }
 }
 
 // EntityRattlesnake.tick: first active tick, then every 51 rattling ticks.
