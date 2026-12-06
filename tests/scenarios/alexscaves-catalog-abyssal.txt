@@ -1,0 +1,31 @@
+# Use a nodule on a solid face and plant an anemone in source water.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:dusk_anemone
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1025 105 1027 minecraft:stone
+cmd setblock 1024 105 1026 minecraft:water
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd tp diver 1024.5 105 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival diver
+cmd item replace entity diver hotbar.0 with alexscaves:dusk_anemone
+cmd item replace entity diver hotbar.1 with alexscaves:bone_nodule
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:dusk_anemone
+bot hotbar 1
+bot use 1025 105 1027 north
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:bone_nodule[facing=north]
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:dusk_anemone if block 1025 105 1026 alexscaves:bone_nodule[facing=north]
+reject (?i)panicked|failed to load loot table|failed to register
+stop

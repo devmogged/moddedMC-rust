@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "II",
+    "II"
+  ],
+  "key": {
+    "I": "alexscaves:sweetberry_ice_cream_scoop"
+  },
+  "result": {
+    "id": "alexscaves:sweetberry_ice_cream"
+  }
+}
