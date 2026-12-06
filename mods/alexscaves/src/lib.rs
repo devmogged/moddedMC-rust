@@ -1,5 +1,6 @@
 mod catalog;
 mod discovery;
+mod discs;
 mod galena;
 mod heart;
 mod magnet;
@@ -82,6 +83,7 @@ impl Mod for AlexsCaves {
         galena::register(content, physics, registry)?;
         catalog::register(content, physics, light, items, registry)?;
         plants::register(content, physics, registry)?;
+        discs::register(registry)?;
         static_materials::register(items, registry)?;
         sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
