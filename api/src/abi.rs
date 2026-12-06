@@ -1096,7 +1096,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 384);
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
         assert_eq!(offset_of!(InteractionV1, start_held_block_use), 400);
-        assert_eq!(size_of::<InteractionV1>(), 408);
+        assert_eq!(offset_of!(InteractionV1, held_block_use_ticks), 408);
+        assert_eq!(size_of::<InteractionV1>(), 416);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -3082,6 +3083,8 @@ pub struct InteractionV1 {
     pub on_recipe_dropped: unsafe extern "C" fn(Reg, RecipeDroppedFn) -> i32,
     /// Start timed use of the borrowed held stack from a content block interaction.
     pub start_held_block_use: unsafe extern "C" fn(EntityRef, StackRef) -> bool,
+    /// Elapsed, one-based ticks during the repeated callback, zero on direct interaction.
+    pub held_block_use_ticks: unsafe extern "C" fn(StackRef) -> u32,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);

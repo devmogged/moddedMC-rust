@@ -113,6 +113,7 @@ impl Mod for Lootr {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::HeldBlockUse)?;
+        interaction.require_extension(InteractionExtension::HeldBlockUseTicks)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         let entities = entities::require()?;

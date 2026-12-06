@@ -725,10 +725,12 @@ and relative command-source position are not supported by the command ABI.
   model does not reproduce decoration patterns, per-viewer collision,
   wobble or break effects.
   The new path has unit coverage; server and client verification is pending.
-- Suspicious sand and gravel track spaced brush interactions by player and
-  block incarnation and publish the one-slot loot through a guarded archive
-  transaction. Native held-brush animation, support/falling behavior and
-  per-viewer dust effects remain unsupported.
+- Suspicious sand and gravel start native held-brush use and count ten
+  strokes on held ticks 5, 15, 25 and so on. A click alone cannot progress
+  a claim. Progress is tracked by player and block incarnation and begins
+  to decay after 40 idle ticks. Loot is published through a guarded archive
+  transaction. Support/falling behavior and per-viewer dust effects remain
+  unsupported.
 - Native loot chest carts reserve their loot table and expose private menus
   bound to the entity UUID and loaded identity. Structure item frames
   reserve the reference item, hide it for owners who already claimed it,

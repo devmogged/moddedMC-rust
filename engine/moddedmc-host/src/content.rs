@@ -6403,7 +6403,7 @@ impl BlockBehaviour for Behaviour {
         };
         let stack = (args.item_stack, Some(hand));
         let (result, hand_committed) =
-            interaction::use_block(callback, args.world, args.player, stack, &context);
+            interaction::use_block(callback, args.world, args.player, stack, &context, 0);
         if hand_committed {
             return BlockActionResult::ConsumeWithHandCommit;
         }
@@ -6442,7 +6442,7 @@ impl BlockBehaviour for Behaviour {
         );
         let mut empty = ItemStack::EMPTY.clone();
         let stack = (&mut empty, None);
-        match interaction::use_block(callback, args.world, args.player, stack, &context).0 {
+        match interaction::use_block(callback, args.world, args.player, stack, &context, 0).0 {
             abi::USE_SUCCESS => BlockActionResult::Success,
             abi::USE_CONSUME => BlockActionResult::Consume,
             abi::USE_FAIL => BlockActionResult::Fail,

@@ -3,9 +3,11 @@
 use super::*;
 use fastnbt::Value;
 
-const HITS: u8 = 4;
+const HITS: u8 = 10;
 const INTERVAL: i64 = 10;
-const EXPIRY: i64 = 100;
+const RESET_DELAY: i64 = 40;
+const RESET_INTERVAL: i64 = 4;
+const EXPIRY: i64 = RESET_DELAY + RESET_INTERVAL * (HITS as i64 / 2 - 1);
 const MAX_PROGRESS: usize = 4096;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -24,10 +26,14 @@ struct Progress {
 
 impl Progress {
     fn advance(&mut self, now: i64) -> bool {
-        if now < self.last || now.saturating_sub(self.last) > EXPIRY {
+        let idle = now.saturating_sub(self.last);
+        if now < self.last || idle >= EXPIRY {
             self.hits = 0;
-        } else if now.saturating_sub(self.last) < INTERVAL {
+        } else if idle < INTERVAL {
             return false;
+        } else if idle >= RESET_DELAY {
+            let steps = (idle - RESET_DELAY) / RESET_INTERVAL + 1;
+            self.hits = self.hits.saturating_sub(2 * steps as u8);
         }
         self.hits = self.hits.saturating_add(1).min(HITS);
         self.last = now;
@@ -42,6 +48,10 @@ pub(super) fn used(runtime: Runtime, ctx: &mut UseBlock<'_>) -> BlockUseResult {
     if !ctx.with_item {
         return BlockUseResult::Pass;
     }
+    let ticks = ctx.held_block_use_ticks();
+    if ticks.is_some_and(|ticks| !brush_stroke(ticks)) {
+        return BlockUseResult::Consume;
+    }
     let Some(stack) = ctx.stack.read() else {
         return BlockUseResult::Pass;
     };
@@ -55,15 +65,16 @@ pub(super) fn used(runtime: Runtime, ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(actor) = ctx.player else {
         return BlockUseResult::Fail;
     };
-    match brush(runtime, ctx, actor, &stack) {
-        Some(()) => {
-            if runtime.api.mobs.game_mode(actor) != Some(3) {
-                ctx.start_held_block_use();
-            }
-            BlockUseResult::Consume
-        }
-        None => BlockUseResult::Fail,
+    match ticks {
+        None if runtime.api.mobs.game_mode(actor) == Some(3) => BlockUseResult::Consume,
+        None if ctx.start_held_block_use() => BlockUseResult::Consume,
+        Some(_) if brush(runtime, ctx, actor, &stack).is_some() => BlockUseResult::Consume,
+        _ => BlockUseResult::Fail,
     }
+}
+
+fn brush_stroke(ticks: u32) -> bool {
+    ticks % INTERVAL as u32 == 5
 }
 
 fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u8]) -> Option<()> {
@@ -134,6 +145,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn strokes_begin_on_the_fifth_held_tick() {
+        assert_eq!(
+            (0..40)
+                .filter(|&ticks| brush_stroke(ticks))
+                .collect::<Vec<_>>(),
+            [5, 15, 25, 35],
+        );
+    }
+
+    #[test]
+    fn brushing_progress_decays_two_strokes_every_four_ticks() {
+        let mut progress = Progress { hits: 8, last: 90 };
+        assert!(!progress.advance(134));
+        assert_eq!(progress.hits, 5);
+        assert!(!progress.advance(190));
+        assert_eq!(progress.hits, 1);
+    }
+
+    #[test]
     fn progress_is_independent_and_expires() {
         let target = Target {
             dimension: "minecraft:overworld".into(),
@@ -165,10 +195,13 @@ mod tests {
         assert!(!advance(other.clone(), 10));
         assert!(!advance(target.clone(), 20));
         assert!(!advance(replacement, 20));
-        assert!(advance(target, 30));
-        assert!(!advance(other.clone(), 111));
-        assert!(!advance(other.clone(), 121));
-        assert!(!advance(other.clone(), 131));
-        assert!(advance(other, 141));
+        for tick in (30..90).step_by(10) {
+            assert!(!advance(target.clone(), tick));
+        }
+        assert!(advance(target, 90));
+        for tick in (111..201).step_by(10) {
+            assert!(!advance(other.clone(), tick));
+        }
+        assert!(advance(other, 201));
     }
 }
