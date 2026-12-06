@@ -162,8 +162,15 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   rows cannot double-charge the same stack. A paid job retains its original
   timer across recipe reloads. Construction quotes and build buttons now
   sort by the live recipe's wood and iron value, including item tag membership.
-  Add-on hull types still require registration
-  and geometry support; dockyard block loot is already registered.
+  Add-ons can register dockyard hulls through
+  data/<namespace>/smallships_hulls/<path>.json. Provide a base_hull such as
+  smallships:galley and a fallback_recipe with build_time and ingredients.
+  A datapack can override the recipe at data/<namespace>/dockyard_recipes/<path>.json.
+  The yard sorts all hulls by price and checks each full ID against its
+  whitelist. The paid job and finished actor retain the full add-on ID
+  across reloads. Add-ons use the selected base hull's geometry and mechanics.
+  Independent geometry and factory callbacks remain outstanding.
+  Dockyard block loot is already registered.
 - [x] Audit `SmallShipsConfig` and client state. Core sailing, wind, damage and
   dockyard quote settings are present. Stock displays and optional licensed
   local rigs carry hull/sail appearances, with stock audio/particle fallbacks.
