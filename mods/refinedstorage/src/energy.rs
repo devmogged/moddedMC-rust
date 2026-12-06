@@ -346,7 +346,7 @@ pub fn usable(
     if world
         .entity_snapshot(net.controller)
         .and_then(|snapshot| blocks::kind(api.content, snapshot.state))
-        .is_some_and(|(definition, _)| definition.id == CREATIVE)
+        .is_some_and(|(definition, _)| definition.base() == CREATIVE)
     {
         return Ok(net);
     }
@@ -546,7 +546,7 @@ impl Settings for Buffer {
 }
 
 fn ordinary_state(api: Runtime, state: u32) -> bool {
-    blocks::kind(api.content, state).is_some_and(|(definition, _)| definition.id == CONTROLLER)
+    blocks::kind(api.content, state).is_some_and(|(definition, _)| definition.base() == CONTROLLER)
 }
 
 // v3.2.1 ItemBlockEnergyStorage persists charge in BLOCK_ENTITY_DATA, not
@@ -554,7 +554,7 @@ fn ordinary_state(api: Runtime, state: u32) -> bool {
 const BLOCK_ENTITY_DATA: &str = "minecraft:block_entity_data";
 
 fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
-    if stack.id != CONTROLLER || limit <= 0 {
+    if crate::colors::base_name(&stack.id) != Some("controller") || limit <= 0 {
         return None;
     }
     let Some(Value::Compound(components)) = stack.key.get("components") else {
@@ -577,7 +577,7 @@ fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
 }
 
 fn charged_drop(stack: &Stack, stored: i64) -> Option<Vec<u8>> {
-    if stack.id != CONTROLLER || stack.count != 1 || stored < 0 {
+    if crate::colors::base_name(&stack.id) != Some("controller") || stack.count != 1 || stored < 0 {
         return None;
     }
     let mut root = stack.key.clone();
@@ -649,9 +649,11 @@ pub fn register_controller_items(
         "components": {"minecraft:max_stack_size": 1i32}
     }))
     .map_err(|_| RegistrationError::InvalidDefinition)?;
-    items::require_block_defaults()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .set(reg, CONTROLLER, &defaults)?;
+    let item_defaults =
+        items::require_block_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for def in blocks::definitions().filter(|definition| definition.base() == CONTROLLER) {
+        item_defaults.set(reg, def.id, &defaults)?;
+    }
     content.on_native_block_loot(reg, controller_drop)?;
     interaction.on_block_item_placed(reg, controller_placed)
 }
@@ -661,7 +663,7 @@ pub fn register_controller_items(
 pub fn status(api: Runtime, world: World<'_>, site: Pos) -> Option<(i64, i64)> {
     let before = world.entity_snapshot(site)?;
     let (definition, _) = blocks::kind(api.content, before.state)?;
-    match definition.id {
+    match definition.base() {
         CREATIVE => Some((i64::MAX, i64::MAX)),
         CONTROLLER => {
             let buffer = Buffer::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;

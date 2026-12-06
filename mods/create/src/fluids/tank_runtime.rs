@@ -12,6 +12,11 @@ use super::{network::FluidHandler, pipe_connection::FluidStack, smart_tank, tank
 use crate::{CONTENT, offset};
 
 pub(crate) const ID: &str = "create:fluid_tank";
+pub(crate) const CREATIVE_ID: &str = "create:creative_fluid_tank";
+
+pub(crate) fn is_tank_id(id: &str) -> bool {
+    matches!(id, ID | CREATIVE_ID)
+}
 pub(super) const CAPACITY_PER_BLOCK: u32 = 8_000;
 pub(super) const MAX_HEIGHT: u16 = 32;
 const BUCKET: u32 = 1_000;
@@ -26,7 +31,7 @@ const SHAPES: [&str; 6] = [
     "window_se",
 ];
 
-fn variants() -> impl Iterator<Item = (String, String)> {
+fn variants(creative: bool) -> impl Iterator<Item = (String, String)> {
     [
         (true, true, "single"),
         (true, false, "top"),
@@ -34,29 +39,60 @@ fn variants() -> impl Iterator<Item = (String, String)> {
         (false, false, "middle"),
     ]
     .into_iter()
-    .flat_map(|(top, bottom, part)| {
+    .flat_map(move |(top, bottom, part)| {
         SHAPES.into_iter().map(move |shape| {
             let suffix = if shape == "plain" {
                 String::new()
             } else {
                 format!("_{shape}")
             };
+            let prefix = if creative {
+                "create:block/creative_"
+            } else {
+                "create:block/fluid_tank/block_"
+            };
             (
                 format!("bottom={bottom},shape={shape},top={top}"),
-                format!("create:block/fluid_tank/block_{part}{suffix}"),
+                format!("{prefix}{part}{suffix}"),
             )
         })
     })
 }
 
 pub fn state_ids(content: Content) -> HashSet<u32> {
-    variants()
-        .filter_map(|(properties, _)| content.state(&format!("{ID}[{properties}]")))
+    [ID, CREATIVE_ID]
+        .into_iter()
+        .flat_map(|id| variants(id == CREATIVE_ID).map(move |(properties, _)| (id, properties)))
+        .filter_map(|(id, properties)| content.state(&format!("{id}[{properties}]")))
         .collect()
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let rows: Vec<_> = variants().collect();
+    for (id, name, model) in [
+        (
+            ID,
+            "Fluid Tank",
+            "create:block/fluid_tank/block_single_window",
+        ),
+        (
+            CREATIVE_ID,
+            "Creative Fluid Tank",
+            "create:item/creative_fluid_tank",
+        ),
+    ] {
+        register_tank(content, registry, id, name, model)?;
+    }
+    Ok(())
+}
+
+fn register_tank(
+    content: Content,
+    registry: &mut Registry<'_>,
+    id: &str,
+    display_name: &str,
+    item_model: &str,
+) -> Result<(), RegistrationError> {
+    let rows: Vec<_> = variants(id == CREATIVE_ID).collect();
     let states: Vec<_> = rows
         .iter()
         .map(|(properties, model)| State {
@@ -73,10 +109,10 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     content.add_block(
         registry,
         &Block {
-            id: ID,
-            display_name: "Fluid Tank",
-            entity: ID,
-            item_model: &rows[0].1,
+            id,
+            display_name,
+            entity: id,
+            item_model,
             states: &states,
         },
         None,
@@ -85,12 +121,17 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
 
 type TankTag = HashMap<String, Value>;
 
-pub(super) fn new_tank() -> Option<TankInventory> {
-    TankInventory::new(CAPACITY_PER_BLOCK, MAX_HEIGHT).ok()
+pub(super) fn new_tank(creative: bool) -> Option<TankInventory> {
+    Some(
+        TankInventory::new(CAPACITY_PER_BLOCK, MAX_HEIGHT)
+            .ok()?
+            .creative(creative),
+    )
 }
 
 pub(super) fn from_tag(data: &TankTag) -> Option<TankInventory> {
-    let mut tank = new_tank()?;
+    let creative = matches!(data.get("id"), Some(Value::String(id)) if id == CREATIVE_ID);
+    let mut tank = new_tank(creative)?;
     if data.contains_key("TankContent") {
         tank.read_controller_nbt(data).ok()?;
     }
@@ -112,7 +153,7 @@ pub(super) fn controller_from_tag(data: &TankTag, pos: Pos) -> Option<Pos> {
 
 pub(super) fn read_tag(world: World<'_>, pos: Pos) -> Option<TankTag> {
     let data = smart_tank::read(world, pos)?;
-    matches!(data.get("id"), Some(Value::String(id)) if id == ID).then_some(data)
+    matches!(data.get("id"), Some(Value::String(id)) if is_tank_id(id)).then_some(data)
 }
 
 fn live_tag(world: World<'_>, pos: Pos) -> Option<TankTag> {
@@ -172,6 +213,7 @@ pub(super) fn part_states(
 ) -> Option<Vec<BlockUpdate>> {
     let width = tank.width();
     let height = tank.height();
+    let id = if tank.is_creative() { CREATIVE_ID } else { ID };
     parts(origin, width, height)
         .map(|position| {
             let (x, z) = (position.x - origin.x, position.z - origin.z);
@@ -186,7 +228,7 @@ pub(super) fn part_states(
             };
             let bottom = position.y == origin.y;
             let top = position.y == origin.y + i32::from(height) - 1;
-            let state = content.state(&format!("{ID}[bottom={bottom},shape={shape},top={top}]"))?;
+            let state = content.state(&format!("{id}[bottom={bottom},shape={shape},top={top}]"))?;
             Some(BlockUpdate {
                 position,
                 state,
@@ -248,7 +290,8 @@ pub fn canonical(world: World<'_>, pos: Pos) -> Option<(Pos, TankInventory)> {
     } else {
         load(world, owner)?
     };
-    contains(owner, &tank, pos).then_some((owner, tank))
+    let creative = matches!(data.get("id"), Some(Value::String(id)) if id == CREATIVE_ID);
+    (tank.is_creative() == creative && contains(owner, &tank, pos)).then_some((owner, tank))
 }
 
 pub fn describe(tank: &TankInventory) -> String {
@@ -347,7 +390,11 @@ pub fn use_item_on(
     let Some(Value::String(id)) = stack.get("id") else {
         return BlockUseResult::Pass;
     };
-    if id == ID {
+    if is_tank_id(id) {
+        if !matches!(live_tag(context.world, context.position).and_then(|mut tag| tag.remove("id")), Some(Value::String(block)) if block == *id)
+        {
+            return BlockUseResult::TryEmptyHand;
+        }
         return multi_place(context, connectivity).unwrap_or(BlockUseResult::TryEmptyHand);
     }
     let world = context.world;
@@ -370,6 +417,9 @@ pub fn use_item_on(
         } else {
             BlockUseResult::Fail
         };
+    }
+    if tank.is_creative() {
+        return exchange_creative(context, pos, tank, Value::Compound(stack));
     }
     if !context.creative {
         return BlockUseResult::TryEmptyHand;
@@ -400,4 +450,72 @@ pub fn use_item_on(
         return BlockUseResult::Fail;
     }
     BlockUseResult::Success
+}
+
+fn exchange_creative(
+    context: &mut UseBlock<'_>,
+    owner: Pos,
+    mut tank: TankInventory,
+    stack: Value,
+) -> BlockUseResult {
+    let registry = moddedmc_api::fluid_world::require_registration().ok();
+    let Some(id) = crate::processing_recipes::item_id(&stack) else {
+        return BlockUseResult::TryEmptyHand;
+    };
+    let emptied = super::item_drain::emptying(&stack).or_else(|| {
+        let fluid = registry?.by_bucket(id)?;
+        Some((
+            FluidStack {
+                id: fluid.source,
+                amount: BUCKET,
+                components: None,
+            },
+            fastnbt::nbt!({"id": "minecraft:bucket", "count": 1}),
+        ))
+    });
+    let (next, output) = if let Some((fluid, output)) = emptied {
+        (Some(fluid), output)
+    } else if let Some(fluid) = tank.fluid()
+        && let Some((amount, output)) = super::spout::filled_container(id, fluid).or_else(|| {
+            if id != "minecraft:bucket" {
+                return None;
+            }
+            let bucket = registry?.by_fluid(&fluid.id)?;
+            Some((BUCKET, fastnbt::nbt!({"id": bucket.bucket, "count": 1})))
+        })
+        && fluid.amount >= amount
+    {
+        (None, output)
+    } else {
+        return if matches!(id, "minecraft:bucket" | "minecraft:glass_bottle") {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::TryEmptyHand
+        };
+    };
+    let Ok(output) = fastnbt::to_bytes(&output) else {
+        return BlockUseResult::Fail;
+    };
+    let previous = tank.fluid().cloned();
+    tank.set_contained_fluid(next);
+    if !save(context.world, owner, &tank) {
+        return BlockUseResult::Fail;
+    }
+    let exchanged = if context.creative {
+        true
+    } else if context.stack.count() == 1 {
+        context.stack.write(&output)
+    } else if context.give(&output) {
+        context.stack.shrink(1);
+        true
+    } else {
+        false
+    };
+    if exchanged {
+        BlockUseResult::Success
+    } else {
+        tank.set_contained_fluid(previous);
+        save(context.world, owner, &tank);
+        BlockUseResult::Fail
+    }
 }

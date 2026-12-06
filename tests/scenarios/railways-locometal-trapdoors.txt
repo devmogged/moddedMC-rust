@@ -1,0 +1,57 @@
+# Place a Locometal trapdoor, change its window with a wrench, and reload it.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content block railways:locometal_trapdoor \(128 states\) && registered content block railways:blue_locometal_trapdoor \(128 states\) && registered content block railways:black_locometal_trapdoor \(128 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1026.5 105 1024.5 0 12
+await 10 \[bot\] teleported to .*1026\.5.*1024\.5
+await-cmd 20 ^Test passed && execute if loaded 1024 104 1024 if loaded 1032 110 1032
+cmd fill 1024 105 1024 1032 110 1032 minecraft:air
+cmd fill 1024 104 1024 1032 104 1032 minecraft:stone
+cmd setblock 1026 106 1028 minecraft:stone
+cmd gamemode survival tester
+cmd recipe give tester railways:crafting/palettes/trapdoors/blue_locometal_trapdoor
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with railways:blue_locometal_trapdoor
+await 8 Replaced a slot on tester
+bot place 1026 106 1028 north main 0.5 0.75 0
+await-cmd 8 ^Test passed && execute if block 1026 106 1027 railways:blue_locometal_trapdoor[facing=north,half=top,open=false,powered=false,waterlogged=false,windowed=false]
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot on tester
+bot use 1026 106 1027 north
+await-cmd 8 ^Test passed && execute if block 1026 106 1027 railways:blue_locometal_trapdoor[open=false,windowed=true]
+bot hotbar 1
+wait 0.4
+bot use 1026 106 1027 north
+await-cmd 8 ^Test passed && execute if block 1026 106 1027 railways:blue_locometal_trapdoor[open=true,powered=false,windowed=true]
+cmd setblock 1027 106 1027 minecraft:redstone_block
+await-cmd 8 ^Test passed && execute if block 1026 106 1027 railways:blue_locometal_trapdoor[open=true,powered=true,windowed=true]
+cmd setblock 1027 106 1027 minecraft:air
+await-cmd 8 ^Test passed && execute if block 1026 106 1027 railways:blue_locometal_trapdoor[open=false,powered=false,windowed=true]
+cmd setblock 1028 105 1027 minecraft:water[level=0]
+cmd item replace entity tester hotbar.0 with railways:red_locometal_trapdoor
+await 8 Replaced a slot on tester
+bot hotbar 0
+bot place 1028 104 1027 up
+await-cmd 8 ^Test passed && execute if block 1028 105 1027 railways:red_locometal_trapdoor[half=bottom,waterlogged=true,windowed=false]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if block 1026 106 1027 railways:blue_locometal_trapdoor[windowed=true] if block 1028 105 1027 railways:red_locometal_trapdoor[waterlogged=true]
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+await 8 Replaced a slot on tester
+bot dig start 1026 106 1027 north
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 1026 106 1027 minecraft:air
+cmd tp tester 1026.5 105 1027.5
+await-cmd 8 Found 1 matching item && clear tester railways:blue_locometal_trapdoor 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

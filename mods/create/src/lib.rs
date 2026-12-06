@@ -102,6 +102,7 @@ mod mounted_bells;
 mod nixie_tube;
 mod placard;
 mod redstone_link;
+mod redstone_memory;
 mod sequenced_gearshift;
 mod toolbox;
 mod value_settings;
@@ -453,6 +454,7 @@ impl Mod for Create {
         experience_materials::register(*content, registry)?;
         decor::register(*content, registry)?;
         food::register(registry)?;
+        fluids::world_liquids::register(registry)?;
         metal_ladder::register(*content, registry)?;
         for (path, name) in [
             ("sturdy_sheet", "Sturdy Sheet"),
@@ -483,6 +485,7 @@ impl Mod for Create {
         lectern_controller::register(*content, registry)?;
         analog_lever::register(*content, registry)?;
         brass_diodes::register(*content, registry)?;
+        redstone_memory::register(*content, registry)?;
         contraption_controls::register(*content, registry)?;
         sequenced_gearshift::register(*content, registry)?;
         desk_bell::register(*content, registry)?;
@@ -1267,6 +1270,7 @@ struct StateIds {
     links: HashMap<u32, redstone_link::LinkState>,
     analog_levers: HashMap<u32, analog_lever::Mount>,
     brass_diodes: HashMap<u32, brass_diodes::Diode>,
+    redstone_memory: HashMap<u32, redstone_memory::Control>,
     contraption_controls: HashMap<u32, contraption_controls::Control>,
     desk_bells: HashMap<u32, desk_bell::Bell>,
     large_bells: HashMap<u32, large_bells::Bell>,
@@ -1442,6 +1446,7 @@ fn states() -> Option<&'static StateIds> {
         lectern_controller::add_states(content, &mut ids);
         analog_lever::add_states(content, &mut ids);
         brass_diodes::add_states(content, &mut ids);
+        redstone_memory::add_states(content, &mut ids);
         contraption_controls::add_states(content, &mut ids.contraption_controls);
         sequenced_gearshift::add_states(content, &mut ids);
         desk_bell::add_states(content, &mut ids);
@@ -1627,6 +1632,9 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
     }
     if states.clipboards.contains_key(&args.state) {
         return clipboard::place(args, states);
+    }
+    if let Some(&control) = states.redstone_memory.get(&args.state) {
+        return redstone_memory::place(&args, control);
     }
     if let Some(&diode) = states.brass_diodes.get(&args.state) {
         return brass_diodes::place(&args, diode);
@@ -2416,6 +2424,11 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             {
                 analog_lever::event(world, states, &mut kinetics.analog_lever_visuals, event);
             }
+            if states.redstone_memory.contains_key(&event.state)
+                || states.redstone_memory.contains_key(&event.previous)
+            {
+                redstone_memory::event(world, states, &mut kinetics.redstone_memory, event, time);
+            }
             if states.brass_diodes.contains_key(&event.state)
                 || states.brass_diodes.contains_key(&event.previous)
             {
@@ -2787,6 +2800,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         redstone_link::tick(world, states, &mut kinetics.redstone_links);
         analog_lever::tick(world, states, &mut kinetics.analog_lever_visuals, time);
         brass_diodes::tick(world, states, &mut kinetics.brass_diodes);
+        redstone_memory::tick(world, states, &mut kinetics.redstone_memory, time);
         desk_bell::tick(world, states, &mut kinetics.desk_bells);
         large_bells::tick(world, states, &mut kinetics.large_bells, time);
         kinetics.vaults.tick(world, states, events, time);
@@ -2823,6 +2837,11 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 }
 
 fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
+    if let Some(states) = states()
+        && let Some(&control) = states.redstone_memory.get(&query.state)
+    {
+        return redstone_memory::signal(control, query, states);
+    }
     if let Some(powered) = CONTENT
         .get()
         .and_then(|&content| trains::observer::powered(content, query.state))
@@ -2849,6 +2868,9 @@ fn redstone_signal(query: &interaction::RedstoneQuery<'_>) -> u8 {
 }
 
 fn redstone_connects(state: u32, direction: u8) -> bool {
+    if let Some(&control) = states().and_then(|states| states.redstone_memory.get(&state)) {
+        return redstone_memory::connects(control, direction);
+    }
     if CONTENT
         .get()
         .and_then(|&content| trains::observer::powered(content, state))
@@ -3062,6 +3084,9 @@ fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(result) = states().and_then(|states| redstone_memory::wrench(context, states)) {
+        return result;
+    }
     if let Some(states) = states()
         && let Some(result) = toolbox::use_on_block(context, states)
     {
@@ -3275,6 +3300,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
         if states.analog_levers.contains_key(&context.state) {
             return analog_lever::use_block(context);
+        }
+        if let Some(&control) = states.redstone_memory.get(&context.state) {
+            return redstone_memory::use_block(context, control);
         }
         if let Some(&diode) = states.brass_diodes.get(&context.state)
             && let Some(result) = brass_diodes::use_block(context, diode)

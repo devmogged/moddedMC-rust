@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:detectors",
+    "#c:dyes/purple"
+  ],
+  "result": {
+    "id": "refinedstorage:purple_detector",
+    "count": 1
+  }
+}

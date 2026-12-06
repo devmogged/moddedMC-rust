@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:network_receivers",
+    "#c:dyes/green"
+  ],
+  "result": {
+    "id": "refinedstorage:green_network_receiver",
+    "count": 1
+  }
+}

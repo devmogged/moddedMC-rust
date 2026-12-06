@@ -1,0 +1,103 @@
+# Craft a colored controller with saved energy, use a color-separated network, and reload the device families.
+mods target\mods\refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1040 1040
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1039 100 1038
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1024 100 1025 minecraft:crafting_table
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 8 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/black_controller
+cmd item replace entity alice hotbar.0 with refinedstorage:controller[minecraft:block_entity_data={id:"refinedstorage:controller",stored:731L}]
+cmd item replace entity alice hotbar.1 with minecraft:black_dye
+bot use 1024 100 1025 north
+wait 2
+bot inventory-click 37 left
+wait 1
+bot inventory-click 1 left
+wait 1
+bot inventory-click 38 left
+wait 1
+bot inventory-click 2 left
+wait 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 following entity data: 731L$ && data get entity alice Inventory[{Slot:8b,id:"refinedstorage:black_controller"}].components."minecraft:block_entity_data".stored
+bot hotbar 8
+bot look 0 25
+bot place 1023 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1023 100 1025 refinedstorage:black_controller
+await-cmd 5 following block data: 731L$ && data get block 1023 100 1025 stored
+
+# Unlike non-default Cable colors stay isolated even between universal Controllers.
+cmd setblock 1025 100 1026 refinedstorage:blue_creative_controller
+cmd setblock 1026 100 1026 refinedstorage:red_cable
+cmd setblock 1027 100 1026 refinedstorage:blue_cable
+cmd setblock 1028 100 1026 refinedstorage:red_creative_controller
+cmd setblock 1025 100 1024 refinedstorage:red_grid[facing=north]
+cmd setblock 1025 100 1025 refinedstorage:red_cable
+cmd setblock 1025 100 1027 refinedstorage:1k_storage_block
+cmd item replace entity alice hotbar.8 with minecraft:diamond 4
+bot use 1025 100 1024 north
+await 6 Stored 4 items
+cmd setblock 1027 100 1026 refinedstorage:cable
+cmd item replace entity alice hotbar.8 with minecraft:air
+bot use 1025 100 1024 north
+await 6 Grid unavailable: exactly one controller is required
+
+# Persist a representative placement from each released color family.
+cmd setblock 1035 100 1035 refinedstorage:black_autocrafter
+cmd setblock 1036 100 1035 refinedstorage:black_autocrafting_monitor
+cmd setblock 1037 100 1035 refinedstorage:black_cable
+cmd setblock 1038 100 1035 refinedstorage:black_constructor
+cmd setblock 1039 100 1035 refinedstorage:black_controller
+cmd setblock 1035 100 1036 refinedstorage:black_crafting_grid
+cmd setblock 1036 100 1036 refinedstorage:black_creative_controller
+cmd setblock 1037 100 1036 refinedstorage:black_destructor
+cmd setblock 1038 100 1036 refinedstorage:black_detector
+cmd setblock 1039 100 1036 refinedstorage:black_disk_interface
+cmd setblock 1035 100 1037 refinedstorage:black_exporter
+cmd setblock 1036 100 1037 refinedstorage:black_external_storage
+cmd setblock 1037 100 1037 refinedstorage:black_grid
+cmd setblock 1038 100 1037 refinedstorage:black_importer
+cmd setblock 1039 100 1037 refinedstorage:black_network_receiver
+cmd setblock 1035 100 1038 refinedstorage:black_network_transmitter
+cmd setblock 1036 100 1038 refinedstorage:black_pattern_grid
+cmd setblock 1037 100 1038 refinedstorage:black_security_manager
+cmd setblock 1038 100 1038 refinedstorage:black_wireless_transmitter
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 30 ^Test passed$ && execute if loaded 1039 100 1038
+await-cmd 5 following block data: 731L$ && data get block 1023 100 1025 stored
+await-cmd 5 ^Test passed$ && execute if block 1035 100 1035 refinedstorage:black_autocrafter
+await-cmd 5 ^Test passed$ && execute if block 1036 100 1035 refinedstorage:black_autocrafting_monitor
+await-cmd 5 ^Test passed$ && execute if block 1037 100 1035 refinedstorage:black_cable
+await-cmd 5 ^Test passed$ && execute if block 1038 100 1035 refinedstorage:black_constructor
+await-cmd 5 ^Test passed$ && execute if block 1039 100 1035 refinedstorage:black_controller
+await-cmd 5 ^Test passed$ && execute if block 1035 100 1036 refinedstorage:black_crafting_grid
+await-cmd 5 ^Test passed$ && execute if block 1036 100 1036 refinedstorage:black_creative_controller
+await-cmd 5 ^Test passed$ && execute if block 1037 100 1036 refinedstorage:black_destructor
+await-cmd 5 ^Test passed$ && execute if block 1038 100 1036 refinedstorage:black_detector
+await-cmd 5 ^Test passed$ && execute if block 1039 100 1036 refinedstorage:black_disk_interface
+await-cmd 5 ^Test passed$ && execute if block 1035 100 1037 refinedstorage:black_exporter
+await-cmd 5 ^Test passed$ && execute if block 1036 100 1037 refinedstorage:black_external_storage
+await-cmd 5 ^Test passed$ && execute if block 1037 100 1037 refinedstorage:black_grid
+await-cmd 5 ^Test passed$ && execute if block 1038 100 1037 refinedstorage:black_importer
+await-cmd 5 ^Test passed$ && execute if block 1039 100 1037 refinedstorage:black_network_receiver
+await-cmd 5 ^Test passed$ && execute if block 1035 100 1038 refinedstorage:black_network_transmitter
+await-cmd 5 ^Test passed$ && execute if block 1036 100 1038 refinedstorage:black_pattern_grid
+await-cmd 5 ^Test passed$ && execute if block 1037 100 1038 refinedstorage:black_security_manager
+await-cmd 5 ^Test passed$ && execute if block 1038 100 1038 refinedstorage:black_wireless_transmitter
+reject panicked
+stop

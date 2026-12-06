@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:detectors",
+    "#c:dyes/brown"
+  ],
+  "result": {
+    "id": "refinedstorage:brown_detector",
+    "count": 1
+  }
+}

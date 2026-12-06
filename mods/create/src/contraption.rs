@@ -214,6 +214,7 @@ impl BlockMovementChecks {
                     | plough::ID
                     | controls::ID
                     | tank_runtime::ID
+                    | tank_runtime::CREATIVE_ID
                     | PIPE
                     | GLASS_PIPE
                     | ENCASED_PIPE
@@ -300,7 +301,7 @@ impl BlockMovementChecks {
         let mut attached = chassis::attachments(world, self, pos, entry, forced)?;
         attached.extend(sticker::attachment(entry, pos));
         attached.extend(entry.connected_chest(pos));
-        if entry.name == tank_runtime::ID {
+        if tank_runtime::is_tank_id(&entry.name) {
             attached.extend(mounted_tank::attachments(world, pos)?);
         }
         if entry.name == crate::item_vault::ID {
@@ -773,7 +774,7 @@ impl Blocks {
                 z: pos.z - anchor.z,
             };
             let entry = other.palette[block.palette_index()].clone();
-            let tank = entry.name == tank_runtime::ID
+            let tank = tank_runtime::is_tank_id(&entry.name)
                 || entry.name == crate::item_vault::ID
                 || crate::addon_mounted_energy::registered(&entry.name);
             let inserted = self.push(local, entry, &mut palette);
@@ -1038,7 +1039,7 @@ impl Blocks {
                     return None;
                 }
                 block.nbt = Some(fastnbt::from_bytes(&fastnbt::to_bytes(&data).ok()?).ok()?);
-            } else if entry.name == tank_runtime::ID {
+            } else if tank_runtime::is_tank_id(&entry.name) {
                 block.nbt = Some(mounted_tank::capture(world, position, anchor)?);
             } else if entry.name == crate::depot::ID {
                 block.nbt = Some(kinetics.depots.get(&position)?.capture_mounted()?);
@@ -1306,7 +1307,7 @@ impl Blocks {
                 {
                     return None;
                 }
-                if entry.name == tank_runtime::ID {
+                if tank_runtime::is_tank_id(&entry.name) {
                     let (state, data) = tanks.remove(&position)?;
                     return Some((
                         BlockUpdate {
@@ -1467,7 +1468,9 @@ impl Blocks {
             if let Some(saved) = saved
                 && !match name {
                     BELT => crate::restore_moved_belt(world, update.position, &saved),
-                    tank_runtime::ID => world.set_entity(update.position, &saved),
+                    tank_runtime::ID | tank_runtime::CREATIVE_ID => {
+                        world.set_entity(update.position, &saved)
+                    }
                     crate::item_vault::ID => world.set_entity(update.position, &saved),
                     crate::redstone_link::ID => world.set_entity(update.position, &saved),
                     crate::creative_crate::ID => world.set_entity(update.position, &saved),
