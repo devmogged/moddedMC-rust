@@ -853,6 +853,7 @@ pub enum MobsExtension {
     StableSeats,
     TameStatus,
     SpawnContext,
+    SpawnPoolWeight,
 }
 
 /// Vanilla base class whose tame flag should be read.
@@ -1643,6 +1644,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
                 "moddedmc:mobs.spawn_context",
             ),
+            MobsExtension::SpawnPoolWeight => (
+                std::mem::offset_of!(abi::MobsV1, spawn_pool_weight),
+                "moddedmc:mobs.spawn_pool_weight",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1652,6 +1657,30 @@ impl Mobs {
     }
 
     // `on_death` to `make_persistent` need `MobsExtension::Taming`.
+
+    /// Sum enabled vanilla and mod biome spawn weights in the given category.
+    /// Pass an empty namespace to include every entry.
+    pub fn spawn_pool_weight(
+        self,
+        world: World<'_>,
+        position: crate::Pos,
+        category: SpawnCategory,
+        excluded_namespace: &str,
+    ) -> Option<i64> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, spawn_pool_weight))?;
+        // SAFETY: the field is size checked and the world and strings are borrowed.
+        let weight = unsafe {
+            ((&raw const (*api).spawn_pool_weight).read())(
+                world.raw(),
+                position,
+                s(category.name()),
+                s(excluded_namespace),
+            )
+        };
+        (weight >= 0).then_some(weight)
+    }
 
     /// Add `spawn` to the biome spawn pools, with `rule` deciding each position. Needs
     /// `MobsExtension::NaturalSpawns`.

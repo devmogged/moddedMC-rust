@@ -5963,6 +5963,8 @@ pub struct MobsV1 {
     pub on_spawn_context: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
     /// Spawn and initialize a mob for an explicit fresh-spawn reason.
     pub spawn_with_reason: unsafe extern "C" fn(WorldRef, Str, Vec3, u32) -> i32,
+    /// Sum positive biome spawn weights, optionally excluding a namespace.
+    pub spawn_pool_weight: unsafe extern "C" fn(WorldRef, Pos, Str, Str) -> i64,
 }
 
 pub mod tame_family {
@@ -6555,8 +6557,12 @@ mod mobs_layout {
             offset_of!(MobsV1, on_spawn_context) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, spawn_pool_weight),
             offset_of!(MobsV1, spawn_with_reason) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, spawn_pool_weight) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
