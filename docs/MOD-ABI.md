@@ -3554,3 +3554,8 @@ segments in the saved graph. The provider owns placement, graph reconciliation
 and persisted curves. The caller forwards its content events from the world
 tick and the held track's use callback. All registrar, world, event and item-use
 borrows end at the return of the synchronous call.
+
+`register_without_collision` extends the v1 table for standard-gauge tracks
+with empty collision geometry. The original `register` callback still supplies
+Create's flat-track collision. Call `Tracks::require_without_collision` before
+registering a material that needs the extended table.
