@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-106 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+107 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -226,6 +226,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
 | `moddedmc:world` | v1 | `dimension`, `command_dimension` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
+| `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
@@ -3321,3 +3322,36 @@ vehicle, clamp their yaw, and search for a floor and a feasible rider pose at
 the seat's horizontal position. If the floor search finds no position, the
 host tries the configured exact seat dismount and then native dismount rules.
 Policy is restored by the mod's load callback, alongside the seat geometry.
+
+### Native biome selection and surface rules
+
+`moddedmc:worldgen_biomes` v1 provides `register_selector`, `register_surface`
+and `sample_climate`. Use `worldgen_biomes::require()` from `Mod::start` so
+registrations are staged and frozen before world creation.
+
+A selector applies to noise generators with a preset or explicit multi-noise
+biome source. The registered list names possible results from the final biome
+registry, including biome JSON in the mod's bundled datapack. Each callback
+receives the world seed, dimension ID, quart position, six quantized climate
+values, and the original biome. It returns a zero-based index into its declared
+candidate list or `NO_BIOME_CANDIDATE`. Unknown candidates and out-of-range
+indices fall through. Selectors run in ascending registration-ID order until
+one returns a valid candidate. An empty dimension list matches all dimensions.
+Candidate biomes also participate in structure eligibility and feature ordering.
+
+The callback's borrowed sampler exposes up to eight additional climate samples
+from the same router. Quart coordinates must be within ±7,500,000 horizontally
+and ±512 vertically. The sampler is valid on that generation thread only for the
+duration of the callback. Callbacks must be deterministic and may run concurrently.
+The wrapped biome source is used for generated palettes, structure checks and
+biome lookups.
+
+Surface rules run during the normal noise surface pass on default terrain.
+They receive the selected terrain biome, current position, original surface
+result, dimension height and sea level, stone depths, fluid height and
+preliminary surface. Bedrock chosen by the base rule is preserved. A callback
+returns a resolved runtime state ID or `UNLOADED_STATE` for no override.
+Invalid state IDs fall through. Empty dimension and biome filters match all.
+The first valid rule in ascending registration-ID order wins. Surface rules
+apply to fresh generation and use the engine's native block placement and
+block-entity initialization.
