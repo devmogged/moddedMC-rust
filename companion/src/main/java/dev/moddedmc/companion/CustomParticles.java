@@ -83,7 +83,13 @@ final class CustomParticles {
                            boolean flat, float fadeIn, float fadeOut, int radialQuads, RisingSmoke smoke) {}
 
     record RisingSmoke(int lifetimeVariation, float fadeStart, float fadeEnd, float alpha, float growth,
-                       float rollSpeed, float friction, double acceleration, double riseLimit) {
+                       float rollSpeed, float friction, double acceleration, double riseLimit,
+                       double verticalFriction, double verticalBoost, float fadeInProgress, boolean randomSprite) {
+        RisingSmoke(int lifetimeVariation, float fadeStart, float fadeEnd, float alpha, float growth,
+                    float rollSpeed, float friction, double acceleration, double riseLimit) {
+            this(lifetimeVariation, fadeStart, fadeEnd, alpha, growth, rollSpeed, friction,
+                    acceleration, riseLimit, 1, 0, 0, false);
+        }
         boolean valid(int baseLifetime) {
             return baseLifetime > 0 && baseLifetime <= 1200
                     && lifetimeVariation > 0 && lifetimeVariation <= 1200
@@ -94,14 +100,18 @@ final class CustomParticles {
                     && Float.isFinite(growth) && growth > 0 && growth <= 1.02
                     && Float.isFinite(rollSpeed) && Math.abs(rollSpeed) <= 1
                     && Float.isFinite(friction) && friction >= 0 && friction <= 1
-                    && Double.isFinite(acceleration) && acceleration >= 0 && acceleration <= 1
-                    && Double.isFinite(riseLimit) && riseLimit >= 0 && riseLimit <= 1;
+                    && Double.isFinite(acceleration) && Math.abs(acceleration) <= 1
+                    && Double.isFinite(riseLimit) && riseLimit >= 0 && riseLimit <= 1
+                    && Double.isFinite(verticalFriction) && verticalFriction >= 0 && verticalFriction <= 1
+                    && Double.isFinite(verticalBoost) && Math.abs(verticalBoost) <= 1
+                    && Float.isFinite(fadeInProgress) && fadeInProgress >= 0 && fadeInProgress <= fadeStart;
         }
         int totalLifetime(int baseLifetime) {
             return (int) Math.ceil(baseLifetime * fadeEnd);
         }
         float alphaAt(int age, int baseLifetime) {
             float progress = age / (float) baseLifetime;
+            if (progress < fadeInProgress) return alpha * progress / fadeInProgress;
             return progress <= fadeStart ? alpha
                     : alpha * Math.max(0, 1 - (progress - fadeStart) / (fadeEnd - fadeStart));
         }
@@ -128,7 +138,11 @@ final class CustomParticles {
                     motion.get("fade_start_progress").getAsFloat(), motion.get("fade_end_progress").getAsFloat(),
                     motion.get("alpha").getAsFloat(), motion.get("growth").getAsFloat(),
                     motion.get("roll_speed").getAsFloat(), motion.get("horizontal_friction").getAsFloat(),
-                    motion.get("rise_acceleration").getAsDouble(), motion.get("rise_limit").getAsDouble());
+                    motion.get("rise_acceleration").getAsDouble(), motion.get("rise_limit").getAsDouble(),
+                    motion.has("vertical_friction") ? motion.get("vertical_friction").getAsDouble() : 1,
+                    motion.has("vertical_boost") ? motion.get("vertical_boost").getAsDouble() : 0,
+                    motion.has("fade_in_progress") ? motion.get("fade_in_progress").getAsFloat() : 0,
+                    motion.has("random_sprite") && motion.get("random_sprite").getAsBoolean());
             if (!smoke.valid(lifetime) || flat || radialQuads != 0 || endSize < startSize) return null;
         }
         if (lifetime < 1 || lifetime > 1200 || !Float.isFinite(startSize) || !Float.isFinite(endSize)
@@ -183,8 +197,10 @@ final class CustomParticles {
             }
             if (profile.smoke != null) {
                 quadSize = profile.startSize + random.nextFloat() * (profile.endSize - profile.startSize);
-                alpha = profile.smoke.alpha;
+                alpha = profile.smoke.alphaAt(0, baseLifetime);
                 roll = oRoll = angle;
+                yd += profile.smoke.verticalBoost;
+                if (profile.smoke.randomSprite) setSprite(profile.frames.get(random.nextInt(profile.frames.size())));
             }
             double radius = Math.max(profile.startSize, profile.endSize) * 1.5;
             double height = profile.flat && radialRotation == null ? 1 : radius;
@@ -205,7 +221,7 @@ final class CustomParticles {
                 move(xd, yd, zd);
                 xd *= profile.smoke.friction;
                 zd *= profile.smoke.friction;
-                yd = Math.min(profile.smoke.riseLimit, yd + profile.smoke.acceleration);
+                yd = Math.min(profile.smoke.riseLimit, yd * profile.smoke.verticalFriction + profile.smoke.acceleration);
                 return;
             }
             x += xd; y += yd; z += zd;
@@ -215,7 +231,7 @@ final class CustomParticles {
 
         @Override public void extract(QuadParticleRenderState state, Camera camera, float partial) {
             if (profile.smoke != null) {
-                setSprite(profile.frames.get(Math.min(profile.frames.size() - 1,
+                if (!profile.smoke.randomSprite) setSprite(profile.frames.get(Math.min(profile.frames.size() - 1,
                         age * (profile.frames.size() - 1) / lifetime)));
                 super.extract(state, camera, partial);
                 return;
