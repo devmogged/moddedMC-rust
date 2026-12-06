@@ -1482,7 +1482,7 @@ unsafe extern "C" fn register_native_serializer(
         || (!anchor.is_empty()
             && (!crate::valid_resource_id(anchor) || !crate::content::known_item(staging, anchor)))
         || (!owns_anchor
-            && !crate::module(staging.mod_idx).is_some_and(|module| module.id == namespace))
+            && crate::module(staging.mod_idx).is_none_or(|module| module.id != namespace))
     {
         return abi::code::INVALID_DEFINITION;
     }

@@ -135,6 +135,31 @@ fn write_food(id: uuid::Uuid, nbt: &mut NbtCompound, encoded: &[u8]) -> Option<(
 
 pub struct PlayerStorage<'a>(pub &'a ServerPlayerData);
 
+impl PlayerStorage<'_> {
+    fn apply_experience(&self, id: &uuid::Uuid, edit: &Edit) -> Result<(), ReplayError> {
+        let mut nbt = self
+            .0
+            .load_persisted_data(id)
+            .map_err(|_| ReplayError::Unavailable)?
+            .ok_or(ReplayError::Stale)?;
+        let before = experience_image(&nbt).ok_or(ReplayError::Stale)?;
+        if Some(before) != edit.before {
+            return Err(ReplayError::Stale);
+        }
+        let bytes = edit.after.as_deref().ok_or(ReplayError::Stale)?;
+        let total = i32::from_le_bytes(bytes.try_into().map_err(|_| ReplayError::Stale)?);
+        write_experience(&mut nbt, total).ok_or(ReplayError::Stale)?;
+        let saved = self
+            .0
+            .save_menu_snapshot(id, None, nbt)
+            .map_err(|_| ReplayError::Unavailable)?;
+        if experience_image(&saved) != edit.after {
+            return Err(ReplayError::Unavailable);
+        }
+        Ok(())
+    }
+}
+
 impl Storage for PlayerStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         if let Target::PlayerFood(id) = target {
@@ -226,25 +251,7 @@ impl Storage for PlayerStorage<'_> {
             return Ok(());
         }
         if let Target::PlayerExperience(id) = &edit.target {
-            let mut nbt = self
-                .0
-                .load_persisted_data(id)
-                .map_err(|_| ReplayError::Unavailable)?
-                .ok_or(ReplayError::Stale)?;
-            if experience_image(&nbt).is_none() || experience_image(&nbt) != edit.before {
-                return Err(ReplayError::Stale);
-            }
-            let bytes = edit.after.as_deref().ok_or(ReplayError::Stale)?;
-            let total = i32::from_le_bytes(bytes.try_into().map_err(|_| ReplayError::Stale)?);
-            write_experience(&mut nbt, total).ok_or(ReplayError::Stale)?;
-            let saved = self
-                .0
-                .save_menu_snapshot(id, None, nbt)
-                .map_err(|_| ReplayError::Unavailable)?;
-            if experience_image(&saved) != edit.after {
-                return Err(ReplayError::Unavailable);
-            }
-            return Ok(());
+            return self.apply_experience(id, edit);
         }
         let Target::Player(id) = &edit.target else {
             return Err(ReplayError::Unavailable);

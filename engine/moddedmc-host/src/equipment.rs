@@ -794,7 +794,7 @@ fn blocking_hit(hit: &ItemBlockingHit<'_>) -> ItemBlockingResult {
     unsafe {
         match callback {
             BlockingItemHook::Legacy(callback) => {
-                callback(&raw const native, &raw mut result.block)
+                callback(&raw const native, &raw mut result.block);
             }
             BlockingItemHook::WithDamage(callback) => callback(&raw const native, &raw mut result),
         }

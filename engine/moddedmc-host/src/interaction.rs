@@ -717,25 +717,29 @@ fn register_recipe_actions(actions: &PreActions) {
     }
 }
 
+fn register_mined_loot(actions: &PreActions) {
+    let Some((tool, callback)) = &actions.mined_loot else {
+        return;
+    };
+    let mut callbacks = crate::lock(&MINED_LOOT);
+    if callbacks.is_empty()
+        && !pumpkin_core::block::install_player_mined_loot(
+            intercepts_mined_loot,
+            dispatch_mined_loot,
+        )
+    {
+        tracing::error!("moddedmc: player mined loot hook is already installed");
+    } else if let std::collections::btree_map::Entry::Vacant(entry) = callbacks.entry(tool.clone())
+    {
+        entry.insert(*callback);
+    } else {
+        tracing::warn!(%tool, "moddedmc: duplicate player mined loot hook");
+    }
+}
+
 pub fn register_pre_actions(actions: &PreActions) {
     register_recipe_actions(actions);
-    if let Some((tool, callback)) = &actions.mined_loot {
-        let mut callbacks = crate::lock(&MINED_LOOT);
-        if callbacks.is_empty()
-            && !pumpkin_core::block::install_player_mined_loot(
-                intercepts_mined_loot,
-                dispatch_mined_loot,
-            )
-        {
-            tracing::error!("moddedmc: player mined loot hook is already installed");
-        } else if let std::collections::btree_map::Entry::Vacant(entry) =
-            callbacks.entry(tool.clone())
-        {
-            entry.insert(*callback);
-        } else {
-            tracing::warn!(%tool, "moddedmc: duplicate player mined loot hook");
-        }
-    }
+    register_mined_loot(actions);
     if let Some(callback) = actions.explosion_resistance {
         let mut callbacks = crate::lock(&EXPLOSION_RESISTANCE_CALLBACKS);
         if callbacks.is_empty()

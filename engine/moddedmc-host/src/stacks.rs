@@ -254,6 +254,10 @@ fn item_tick_below(world: &Arc<World>, item: &ItemEntity) -> bool {
         .unwrap_or_else(PoisonError::into_inner)
         .item
         .registry_key;
+    #[expect(
+        clippy::needless_collect,
+        reason = "Release the registration lock before invoking mod callbacks"
+    )]
     let callbacks: Vec<_> = ITEM_TICK_BELOW
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
