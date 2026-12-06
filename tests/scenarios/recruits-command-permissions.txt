@@ -1,0 +1,20 @@
+# Run with -Fresh -RunDir run/recruits-command-permissions -Port 25725 -Keep.
+# A fresh server loads only Recruits; probe starts without operator status.
+mods target\mods\recruits.mmc
+start
+expect-all moddedmc: loaded recruits 0\.1\.0 from .*recruits\.mmc && moddedmc: loaded 1 mods in && moddedmc: registered command /recruits \(recruits\)
+botstart probe
+await 15 \[bot\] joined as probe
+bot cmd recruits status
+await 15 ^\[bot\] chat: .*Your 0 loaded recruits
+# The dispatcher hides the operator-only branch, returning the native syntax
+# error and command context to the unprivileged player's system chat.
+bot cmd recruits admin unitsManager getUnitsCount probe
+await 15 ^\[bot\] chat: .*command\.unknown\.argument
+await 15 ^\[bot\] chat: (?=.*admin unitsManager getUnitsCount probe)(?=.*command\.context\.here)
+cmd op probe
+await 15 Made probe a server operator
+bot cmd recruits admin unitsManager getUnitsCount probe
+await 15 ^\[bot\] chat: .*probe has 0 recruits
+bot quit
+stop

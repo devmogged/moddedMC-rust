@@ -56,6 +56,89 @@ static MOVE_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static FOLLOW_RETRY: OnceLock<Mutex<HashMap<i32, u64>>> = OnceLock::new();
 static FACE_ROTATIONS: OnceLock<Mutex<HashMap<i32, FaceRotation>>> = OnceLock::new();
 static CAVALRY_CHARGE: OnceLock<Mutex<HashMap<i32, ChargeRun>>> = OnceLock::new();
+static DISMOUNT_COOLDOWNS: OnceLock<Mutex<HashMap<i32, DismountCooldown>>> = OnceLock::new();
+
+// RecruitDismountEntity.java:22–39 prevents incidental riding for 180 ticks
+// after a deliberate dismount. This is transient, like the source counter.
+struct DismountCooldown {
+    owner: Option<[u8; 16]>,
+    epoch: u64,
+    until: u64,
+}
+
+impl DismountCooldown {
+    fn new(state: &Recruit, now: u64) -> Self {
+        Self {
+            owner: state.owner,
+            epoch: state.ownership_epoch,
+            until: now.saturating_add(180),
+        }
+    }
+
+    fn active(&self, state: &Recruit, now: u64) -> bool {
+        now < self.until
+            && self.owner == state.owner
+            && self.epoch == state.ownership_epoch
+            && !matches!(
+                state.target_order,
+                Some(crate::orders::TargetOrder::Mount(..))
+            )
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn deliberate_dismount_expires_after_180_ticks_and_respects_new_mount_orders() {
+    let mut state = Recruit::new(Class::Recruit, [0.; 3]);
+    assert!(state.hire([1; 16], [0.; 3]));
+    let cooldown = DismountCooldown::new(&state, 1000);
+    assert!(cooldown.active(&state, 1000));
+    assert!(cooldown.active(&state, 1179));
+    assert!(!cooldown.active(&state, 1180));
+    state.target_order = Some(crate::orders::TargetOrder::Mount([3; 16], 10));
+    assert!(!cooldown.active(&state, 1001));
+    state.target_order = None;
+    assert!(state.transfer([1; 16], [2; 16]));
+    assert!(!cooldown.active(&state, 1001));
+}
+
+pub(crate) fn begin_dismount(id: i32, state: &Recruit) {
+    DISMOUNT_COOLDOWNS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id, DismountCooldown::new(state, tick_count()));
+}
+
+pub(crate) fn cancel_dismount(id: i32) {
+    if let Some(cooldowns) = DISMOUNT_COOLDOWNS.get() {
+        cooldowns
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+fn tick_dismount(mob: Entity<'_>, state: &Recruit) {
+    let Some(cooldowns) = DISMOUNT_COOLDOWNS.get() else {
+        return;
+    };
+    let active = {
+        let mut cooldowns = cooldowns.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(cooldown) = cooldowns.get(&mob.id()) else {
+            return;
+        };
+        if !cooldown.active(state, tick_count()) {
+            cooldowns.remove(&mob.id());
+            false
+        } else {
+            true
+        }
+    };
+    if active && mob.vehicle().is_some() {
+        let _ = mob.stop_riding();
+    }
+}
 
 struct ChargeRun {
     target: i32,
@@ -271,6 +354,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 }
 
 pub fn clear(id: i32) {
+    cancel_dismount(id);
     clear_cavalry_charge(id);
     clear_ranged_charge(id);
     clear_move_retry(id);
@@ -349,8 +433,11 @@ fn provision_horse(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
             };
             let mut next = state.clone();
             next.had_horse = true;
-            if mob.vehicle().is_some() {
+            if let Some(vehicle) = mob.vehicle() {
                 if mounted_position(world, mob).is_some() {
+                    next.remembered_mount = entities
+                        .with_entity(world, vehicle, |mount| mobs.uuid(mount))
+                        .flatten();
                     let _ = mobs.set_state(mob, &next.encode());
                 }
                 return false;
@@ -366,17 +453,20 @@ fn provision_horse(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
             };
             let prepared = entities
                 .with_entity(world, id, |horse| {
-                    ai.prepare_horse(horse, state.owner) && mobs.make_persistent(horse)
+                    (ai.prepare_horse(horse, state.owner) && mobs.make_persistent(horse))
+                        .then(|| mobs.uuid(horse))
+                        .flatten()
                 })
-                .unwrap_or(false);
-            if prepared {
+                .flatten();
+            if let Some(uuid) = prepared {
                 ai.stop(mob);
-            }
-            if prepared && mob.start_riding(id, false) {
-                if mobs.set_state(mob, &next.encode()) {
-                    return false;
+                next.remembered_mount = Some(uuid);
+                if mob.start_riding(id, false) {
+                    if mobs.set_state(mob, &next.encode()) {
+                        return false;
+                    }
+                    let _ = mob.stop_riding();
                 }
-                let _ = mob.stop_riding();
             }
             let _ = entities.with_entity(world, id, |horse| horse.discard());
             false
@@ -1324,6 +1414,7 @@ fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             }
             if mounted || (phase == goal_phase::TICK && now.is_multiple_of(20)) {
                 let mut next = state.clone();
+                next.remembered_mount = Some(target);
                 next.target_order = if mounted || seconds <= 1 {
                     None
                 } else {
@@ -1942,7 +2033,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                             .is_some_and(|(_, broken)| broken);
                         if mobs.set_state(mob, &next.encode()) {
                             if broken {
-                                crate::units::play_break_sound(world, mob);
+                                crate::units::play_break_and_reequip_sound(world, mob, &next, 0);
                             }
                             if next.morale < 100
                                 || state.morale < 100
@@ -2229,6 +2320,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if key == GUARD_TARGET && phase == goal_phase::TICK {
+        tick_dismount(mob, &state);
         crate::chunk_loading::refresh(world, mob, state.class, tick_count());
         if mob.flags() & ENTITY_ALIVE != 0
             && tick_count()
