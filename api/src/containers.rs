@@ -8,7 +8,8 @@ pub use abi::{FurnaceHeat, NO_FACE};
 #[derive(Clone, Copy)]
 pub struct NativeContainerWithdraw(&'static abi::NativeContainerWithdrawV1);
 
-pub fn require_native_container_withdraw() -> Result<NativeContainerWithdraw, InterfaceUnavailable> {
+pub fn require_native_container_withdraw() -> Result<NativeContainerWithdraw, InterfaceUnavailable>
+{
     // SAFETY: this is the published complete v1 table.
     unsafe { crate::require_interface(abi::NATIVE_CONTAINER_WITHDRAW, 1) }
         .map(NativeContainerWithdraw)

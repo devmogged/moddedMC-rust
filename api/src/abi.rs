@@ -7477,6 +7477,8 @@ pub struct InventoryMenuV1JournalReplacement {
 
 pub const MENU_GHOST_PICKUP: u8 = 0;
 pub const MENU_GHOST_QUICK_MOVE: u8 = 1;
+/// Catalogue-only single-item request, delivered as a pickup with this button.
+pub const MENU_CATALOGUE_SINGLE: i32 = 2;
 pub const MENU_GHOST_DRAG: u8 = 2;
 /// Catalogue-only single-item request, delivered as a pickup with this button.
 pub const MENU_CATALOGUE_SINGLE: i32 = 2;
@@ -7532,6 +7534,20 @@ pub struct InventoryMenuV1Openers {
     pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
 }
 
+#[repr(C)]
+pub struct InventoryMenuV1Catalogue {
+    pub base: InventoryMenuV1Openers,
+    /// Open read-only actionable samples without locking a held item.
+    pub open_catalogue: unsafe extern "C" fn(
+        *const InventoryMenuOpen,
+        WorldRef,
+        Str,
+        InventoryMenuValidityCallback,
+        u64,
+        InventoryMenuGhostCallback,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -7582,6 +7598,8 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(offset_of!(InventoryMenuV1Openers, open_tracked), 184);
     assert_eq!(offset_of!(InventoryMenuV1Openers, opener_count), 192);
     assert_eq!(size_of::<InventoryMenuV1Openers>(), 200);
+    assert_eq!(offset_of!(InventoryMenuV1Catalogue, open_catalogue), 200);
+    assert_eq!(size_of::<InventoryMenuV1Catalogue>(), 208);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);

@@ -90,9 +90,13 @@ pub(crate) fn settle_withdrawal(
     commit: impl FnOnce(Edit, &mut dyn super::Storage) -> bool,
 ) -> bool {
     let debit = &withdrawal.debit;
-    let Some((cells, index, handler, physical)) =
-        resolve(world, block_pos(debit.position), debit.state, debit.face, debit.slot)
-    else {
+    let Some((cells, index, handler, physical)) = resolve(
+        world,
+        block_pos(debit.position),
+        debit.state,
+        debit.face,
+        debit.slot,
+    ) else {
         return false;
     };
     let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {
@@ -112,41 +116,45 @@ pub(crate) fn settle_withdrawal(
         let checkpoint = &checkpoints[index];
         let mut before = NbtCompound::new();
         cell.entity.write_internal(&mut before);
-        handler.container.try_update_inventory(&mut |current, trial| {
-            let Some(after) = archive_insert::extract_trial(
-                &handler,
-                physical,
-                &withdrawal.expected,
-                debit.count,
-                &before,
-                current,
-                trial,
-            ) else {
-                return false;
-            };
-            let Ok(mut records) = cell.chunk.pending_block_entities.lock() else {
-                return false;
-            };
-            records.insert(cell.position, before.clone());
-            drop(records);
-            if wait(server, checkpoint.flush()).is_err() {
-                return false;
-            }
-            let edit = Edit {
-                target: target.clone(),
-                before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
-                after: Some(Nbt::from(after).write_canonical().to_vec()),
-            };
-            let mut storage = NativeStorage {
-                server,
-                checkpoint,
-                chunk: &cell.chunk,
-                position: cell.position,
-                target: target.clone(),
-                other: &mut *other,
-            };
-            commit.take().is_some_and(|commit| commit(edit, &mut storage))
-        })
+        handler
+            .container
+            .try_update_inventory(&mut |current, trial| {
+                let Some(after) = archive_insert::extract_trial(
+                    &handler,
+                    physical,
+                    &withdrawal.expected,
+                    debit.count,
+                    &before,
+                    current,
+                    trial,
+                ) else {
+                    return false;
+                };
+                let Ok(mut records) = cell.chunk.pending_block_entities.lock() else {
+                    return false;
+                };
+                records.insert(cell.position, before.clone());
+                drop(records);
+                if wait(server, checkpoint.flush()).is_err() {
+                    return false;
+                }
+                let edit = Edit {
+                    target: target.clone(),
+                    before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
+                    after: Some(Nbt::from(after).write_canonical().to_vec()),
+                };
+                let mut storage = NativeStorage {
+                    server,
+                    checkpoint,
+                    chunk: &cell.chunk,
+                    position: cell.position,
+                    target: target.clone(),
+                    other: &mut *other,
+                };
+                commit
+                    .take()
+                    .is_some_and(|commit| commit(edit, &mut storage))
+            })
     });
     let applied = result.is_some_and(|(applied, changes)| {
         debug_assert!(changes.is_empty());

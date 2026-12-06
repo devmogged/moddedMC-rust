@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-113 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+114 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -1912,6 +1912,15 @@ per incarnation, regardless of private inventory ID or overlapping reopens.
 Replacing the entity starts at zero. The host queues neighbor updates for the
 anchor and the block beneath when the viewer count changes. The SDK exposes
 `inventory_menu::require_openers`, `Openers::open` and `Openers::count`.
+
+The catalogue extension appends `open_catalogue` at byte 200 (208 bytes total).
+Require `inventory_menu::require_catalogue()` to open a private read-only sample
+view without binding to the held item. Its deferred callbacks have the same
+saved stack and cursor snapshots as ghost clicks. Mark actionable container
+slots with the sample mask. Left and right pickup and shift quick-move carry
+their original click kind and button. The ordinary drop key over a sample
+delivers the single-item pickup button `CATALOGUE_SINGLE`. Player inventory
+clicks retain normal behavior. The view itself owns no sample items.
 
 The ghost editor extension appends `open_ghost` at byte 176 (184 bytes total).
 Call `inventory_menu::require_ghost()` during startup and bind a validity and
