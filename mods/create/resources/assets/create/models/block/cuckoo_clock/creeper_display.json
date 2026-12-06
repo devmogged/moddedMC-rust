@@ -1,0 +1,6 @@
+{
+  "parent": "create:block/cuckoo_clock/creeper",
+  "textures": {
+    "particle": "create:block/cuckoo_clock"
+  }
+}

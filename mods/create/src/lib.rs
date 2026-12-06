@@ -74,6 +74,7 @@ mod contraption_controls;
 mod crafter;
 mod creative_crate;
 mod crusher;
+mod cuckoo_clock;
 mod decor;
 mod deployer;
 mod depot;
@@ -571,6 +572,7 @@ impl Mod for Create {
         goggles::register(registry)?;
         backtank::register(*content, registry)?;
         kinetic_gauge::register(*content, registry)?;
+        cuckoo_clock::register(*content, registry)?;
         // The SDK has one dynamic comparator callback per module. Register
         // every affected block together, after their content exists.
         let comparator_blocks: Vec<_> = [
@@ -1461,6 +1463,7 @@ fn states() -> Option<&'static StateIds> {
         chain_drive::add_states(content, &mut ids);
         deployer::add_states(content, &mut ids);
         kinetic_gauge::add_states(content, &mut ids);
+        cuckoo_clock::add_states(content, &mut ids);
         basin::add_states(content, &mut ids);
         ids.add(content, mixer::ID, "", Some(Kind::Mixer));
         fan::add_states(content, &mut ids);
@@ -1735,6 +1738,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
         Some(Kind::Deployer { .. }) => return deployer::placed(&args, look, states, &ids),
         Some(Kind::Saw(_)) => return saw::placed(&args, look, states, &ids),
         Some(Kind::Gauge(gauge)) => return kinetic_gauge::placed(&args, gauge, look, states, &ids),
+        Some(Kind::CuckooClock(_)) => return cuckoo_clock::place(states, &ids, args.yaw),
         Some(Kind::HosePulley(_)) => {
             return fluids::hose_pulley::placed_state(&args, &ids, states);
         }
@@ -2419,6 +2423,11 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             {
                 kinetics.kinetic_gauges.event(world, states, event);
             }
+            if matches!(states.kind(event.state), Some(Kind::CuckooClock(_)))
+                || matches!(states.kind(event.previous), Some(Kind::CuckooClock(_)))
+            {
+                kinetics.cuckoo_clocks.event(world, states, event);
+            }
             kinetics.brackets.event(world, states, event);
             fluids::runtime::event(world, kinetics, event);
             kinetics.portable_interfaces.event(world, event);
@@ -2752,6 +2761,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let mut kinetic_gauges = std::mem::take(&mut kinetics.kinetic_gauges);
         kinetic_gauges.tick(world, kinetics, time);
         kinetics.kinetic_gauges = kinetic_gauges;
+        let mut clocks = std::mem::take(&mut kinetics.cuckoo_clocks);
+        clocks.tick(world, kinetics, time);
+        kinetics.cuckoo_clocks = clocks;
         flush(world, kinetics);
     });
     goggles::tick(world, time);
