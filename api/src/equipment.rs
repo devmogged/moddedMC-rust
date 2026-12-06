@@ -78,8 +78,12 @@ unsafe extern "C" fn blocking_hit(hit: *const abi::BlockingHit, out: *mut abi::B
 
 static WORN: OnceLock<WornHurt> = OnceLock::new();
 static WEAPON: OnceLock<WeaponHit> = OnceLock::new();
+static CAUSING_WEAPON: OnceLock<WeaponHit> = OnceLock::new();
 pub type SuccessfulWeaponHit = fn(World<'_>, &str, Entity<'_>, Entity<'_>, f32);
 static SUCCESSFUL_WEAPON: OnceLock<SuccessfulWeaponHit> = OnceLock::new();
+
+pub type BlockingHurt = fn(World<'_>, &str, Entity<'_>, Option<Entity<'_>>, bool, &str, f32) -> i32;
+static BLOCKING: OnceLock<BlockingHurt> = OnceLock::new();
 
 pub fn require() -> Result<Equipment, InterfaceUnavailable> {
     // SAFETY: EquipmentV1 is the published table type; only the original prefix is required.
@@ -99,6 +103,201 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_player_stack_cooldown(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                player_stack_cooldown
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.player_stack_cooldown",
+                version: 1,
+            })
+    }
+
+    /// With no duration, return whether the stack can be used. With a duration,
+    /// replace its cooldown using its native cooldown group.
+    pub fn player_stack_cooldown(self, player: Entity<'_>, slot: u32, ticks: Option<u32>) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            player_stack_cooldown
+        )) else {
+            return false;
+        };
+        let ticks = match ticks {
+            Some(ticks) => match i32::try_from(ticks) {
+                Ok(ticks) => ticks,
+                Err(_) => return false,
+            },
+            None => -1,
+        };
+        // SAFETY: table size checked; player is borrowed for this call.
+        unsafe { ((&raw const (*api).player_stack_cooldown).read())(player.raw(), slot, ticks) }
+    }
+
+    pub fn require_player_attack_aimed(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, player_attack_aimed))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.player_attack_aimed",
+                version: 1,
+            })
+    }
+
+    /// Perform a native melee attack on a living target in the player's view.
+    /// Reach is the bonus above 4.5 blocks (5 in creative mode).
+    pub fn player_attack_aimed(self, player: Entity<'_>, bonus_reach: f32) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, player_attack_aimed))
+        else {
+            return false;
+        };
+        // SAFETY: size-checked table and borrowed player.
+        unsafe { ((&raw const (*api).player_attack_aimed).read())(player.raw(), bonus_reach) }
+    }
+
+    pub fn require_blocking_use_duration(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                blocking_use_duration
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.blocking_use_duration",
+                version: 1,
+            })
+    }
+
+    /// Set the maximum native blocking duration, in ticks, for a registered item.
+    pub fn blocking_use_duration(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        ticks: i32,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            blocking_use_duration
+        )) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: checked table and borrowed registration and item id.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).blocking_use_duration).read())(reg.reg, s(item), ticks)
+        })
+    }
+
+    pub fn require_causing_weapon_hurt(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                on_causing_weapon_hurt
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_causing_weapon_hurt",
+                version: 1,
+            })
+    }
+
+    /// Incoming damage from a living attacker with this main-hand item,
+    /// including mobs and indirect damage. Return the adjusted raw damage.
+    pub fn on_causing_weapon_hurt(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: WeaponHit,
+    ) -> Result<(), RegistrationError> {
+        if !same(&CAUSING_WEAPON, handler, std::ptr::fn_addr_eq) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            on_causing_weapon_hurt
+        )) else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: checked table, borrowed registration and static callback.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_causing_weapon_hurt).read())(reg.reg, s(item), causing_weapon)
+        })
+    }
+
+    pub fn require_blocking_hurt(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_blocking_hurt))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.on_blocking_hurt",
+                version: 1,
+            })
+    }
+
+    /// Observe incoming damage while a living entity is using this item to block.
+    /// Return additional active-item durability damage.
+    pub fn on_blocking_hurt(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: BlockingHurt,
+    ) -> Result<(), RegistrationError> {
+        if !same(&BLOCKING, handler, std::ptr::fn_addr_eq) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_blocking_hurt))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: checked table, borrowed registration and static callback.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_blocking_hurt).read())(reg.reg, s(item), blocking_hurt)
+        })
+    }
+
+    /// Require native source-aware combat mitigation and absorption consumption.
+    pub fn require_damage_after_absorb(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, damage_after_absorb))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.damage_after_absorb",
+                version: 1,
+            })
+    }
+
+    /// Native armor, enchantments, resistance and absorption for this source.
+    /// Does not hurt health or armor. Consumes absorption and returns
+    /// (remaining damage, remaining absorption).
+    pub fn damage_after_absorb(
+        self,
+        target: Entity<'_>,
+        attacker: Option<Entity<'_>>,
+        damage_type: &str,
+        damage: f32,
+    ) -> Option<(f32, f32)> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, damage_after_absorb))?;
+        let mut absorption = 0.0;
+        // SAFETY: table field is size checked; both handles and output are borrowed.
+        let remaining = unsafe {
+            ((&raw const (*api).damage_after_absorb).read())(
+                target.raw(),
+                attacker.map_or(std::ptr::null(), Entity::raw),
+                s(damage_type),
+                damage,
+                &raw mut absorption,
+            )
+        };
+        remaining.is_finite().then_some((remaining, absorption))
+    }
+
     /// Require the native melee recovery query.
     pub fn require_player_attack_strength(self) -> Result<(), InterfaceUnavailable> {
         self.0
@@ -514,6 +713,29 @@ impl Equipment {
         (0.0..=1.0).contains(&strength).then_some(strength)
     }
 
+    pub fn require_damage_active_shield(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, damage_active_shield))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.damage_active_shield",
+                version: 1,
+            })
+    }
+
+    /// Award the shield-use statistic and apply native durability to the active
+    /// shield in either hand. Returns false if there is no matching active shield.
+    pub fn damage_active_shield(self, player: Entity<'_>, amount: u32) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, damage_active_shield))
+        else {
+            return false;
+        };
+        // SAFETY: the checked function borrows the player during this call.
+        unsafe { ((&raw const (*api).damage_active_shield).read())(player.raw(), amount) }
+    }
+
     pub fn require_spawn_equipment(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EquipmentV1, roll_spawn_equipment))
@@ -532,6 +754,45 @@ impl Equipment {
                 name: "moddedmc:equipment.vanilla_spawn",
                 version: 1,
             })
+    }
+
+    pub fn require_spawn_drop_rules(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, regional_difficulty))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.spawn_drop_rules",
+                version: 1,
+            })
+    }
+
+    /// Install a pure equipment drop decision for one of this mod's registered items.
+    pub fn on_death_drop(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: EquipmentDropHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_death_drop))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*EQUIPMENT_DROP.get_or_init(|| handler), handler) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the table is size checked and registration borrows the item identifier.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_death_drop).read())(reg.reg, s(item), equipment_drop)
+        })
+    }
+
+    pub fn regional_difficulty(self, mob: Entity<'_>) -> Option<f32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, regional_difficulty))?;
+        // SAFETY: the table is size checked and the mob handle is borrowed for this call.
+        let difficulty = unsafe { ((&raw const (*api).regional_difficulty).read())(mob.raw()) };
+        (difficulty >= 0.0).then_some(difficulty)
     }
 
     /// Observe fresh publication of one vanilla mob type, after its equipment and goals.
@@ -612,7 +873,7 @@ pub type SpawnEquipmentHandler = fn(World<'_>, Entity<'_>, f32);
 pub use abi::vanilla_spawn_reason;
 
 /// Draw values from the spawning mob's native RNG, only during its callback.
-pub struct SpawnRandom<'a>(&'a mut abi::SpawnRandom);
+pub struct SpawnRandom<'a>(pub(crate) &'a mut abi::SpawnRandom);
 
 impl SpawnRandom<'_> {
     pub fn next_u64(&mut self) -> u64 {
@@ -620,9 +881,57 @@ impl SpawnRandom<'_> {
         unsafe { (self.0.next_u64)(self.0.ctx) }
     }
 
+    /// Draw a uniform integer in 0..bound. A zero bound returns None without drawing.
+    pub fn below(&mut self, bound: u32) -> Option<u32> {
+        let bound = u64::from(bound);
+        if bound == 0 {
+            return None;
+        }
+        let threshold = bound.wrapping_neg() % bound;
+        loop {
+            let value = self.next_u64();
+            if value >= threshold {
+                return Some((value % bound) as u32);
+            }
+        }
+    }
+
     pub fn next_f32(&mut self) -> f32 {
         (self.next_u64() >> 40) as f32 * (1.0 / 16_777_216.0)
     }
+}
+
+#[repr(i32)]
+#[derive(Clone, Copy)]
+pub enum DropDecision {
+    Vanilla = -1,
+    Suppress = 0,
+    DropIntact = 1,
+}
+
+pub type EquipmentDropHandler = fn(&[u8], Slot, bool, u32, SpawnRandom<'_>) -> DropDecision;
+static EQUIPMENT_DROP: OnceLock<EquipmentDropHandler> = OnceLock::new();
+
+unsafe extern "C" fn equipment_drop(
+    stack: abi::Str,
+    slot: i32,
+    caused_by_player: bool,
+    looting: u32,
+    mut random: abi::SpawnRandom,
+) -> i32 {
+    guard("equipment drop", DropDecision::Suppress as i32, || {
+        let (Some(handler), Some(slot)) = (EQUIPMENT_DROP.get(), Slot::from_index(slot)) else {
+            return DropDecision::Vanilla as i32;
+        };
+        // SAFETY: the saved stack bytes are borrowed for this synchronous call.
+        handler(
+            unsafe { stack.bytes() },
+            slot,
+            caused_by_player,
+            looting,
+            SpawnRandom(&mut random),
+        ) as i32
+    })
 }
 
 pub type VanillaSpawnHandler = fn(World<'_>, Entity<'_>, u32, SpawnRandom<'_>);
@@ -771,6 +1080,29 @@ unsafe extern "C" fn weapon(
     })
 }
 
+unsafe extern "C" fn causing_weapon(
+    world: abi::WorldRef,
+    item: abi::Str,
+    attacker: abi::EntityRef,
+    target: abi::EntityRef,
+    damage_type: abi::Str,
+    amount: f32,
+) -> f32 {
+    guard("causing weapon hurt", amount, || {
+        let (Some(handler), Some(world), Some(attacker), Some(target)) = (
+            CAUSING_WEAPON.get(),
+            World::borrowed(world),
+            Entity::borrowed(attacker),
+            Entity::borrowed(target),
+        ) else {
+            return amount;
+        };
+        // SAFETY: the host borrows both ids for this call.
+        let (item, damage_type) = unsafe { (item.str(), damage_type.str()) };
+        handler(world, item, attacker, target, damage_type, amount)
+    })
+}
+
 unsafe extern "C" fn successful_weapon(
     world: abi::WorldRef,
     item: abi::Str,
@@ -790,6 +1122,37 @@ unsafe extern "C" fn successful_weapon(
         // SAFETY: the host borrows the item id for the call.
         handler(world, unsafe { item.str() }, attacker, target, amount);
     });
+}
+
+unsafe extern "C" fn blocking_hurt(
+    world: abi::WorldRef,
+    item: abi::Str,
+    blocker: abi::EntityRef,
+    attacker: abi::EntityRef,
+    direct: bool,
+    damage_type: abi::Str,
+    amount: f32,
+) -> i32 {
+    guard("blocking hurt", 0, || {
+        let (Some(handler), Some(world), Some(blocker)) = (
+            BLOCKING.get(),
+            World::borrowed(world),
+            Entity::borrowed(blocker),
+        ) else {
+            return 0;
+        };
+        // SAFETY: the host borrows the item and source ids until the callback returns.
+        let (item, damage_type) = unsafe { (item.str(), damage_type.str()) };
+        handler(
+            world,
+            item,
+            blocker,
+            Entity::borrowed(attacker),
+            direct,
+            damage_type,
+            amount,
+        )
+    })
 }
 
 #[cfg(test)]
@@ -851,6 +1214,46 @@ mod tests {
     }
 
     #[test]
+    fn combat_extensions_require_their_appended_fields() {
+        let at = |size| {
+            Equipment(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            })
+        };
+        let before_mitigation = at(std::mem::offset_of!(abi::EquipmentV1, damage_after_absorb));
+        assert!(before_mitigation.require_player_attack_strength().is_ok());
+        assert!(before_mitigation.require_damage_after_absorb().is_err());
+        let before_blocking = at(std::mem::offset_of!(abi::EquipmentV1, on_blocking_hurt));
+        assert!(before_blocking.require_damage_after_absorb().is_ok());
+        assert!(before_blocking.require_blocking_hurt().is_err());
+        let before_causing = at(std::mem::offset_of!(
+            abi::EquipmentV1,
+            on_causing_weapon_hurt
+        ));
+        assert!(before_causing.require_blocking_hurt().is_ok());
+        assert!(before_causing.require_causing_weapon_hurt().is_err());
+        assert!(
+            at(size_of::<abi::EquipmentV1>())
+                .require_causing_weapon_hurt()
+                .is_ok()
+        );
+        assert!(
+            at(std::mem::offset_of!(
+                abi::EquipmentV1,
+                blocking_use_duration
+            ))
+            .require_blocking_use_duration()
+            .is_err()
+        );
+        assert!(
+            at(size_of::<abi::EquipmentV1>())
+                .require_blocking_use_duration()
+                .is_ok()
+        );
+    }
+
+    #[test]
     fn attack_strength_is_an_appended_equipment_query() {
         let older = Equipment(InterfacePrefix {
             ptr: std::ptr::null(),
@@ -863,6 +1266,43 @@ mod tests {
             size: size_of::<abi::EquipmentV1>(),
         });
         assert!(current.require_player_attack_strength().is_ok());
+    }
+
+    #[test]
+    fn spawn_drop_rules_require_the_full_suffix() {
+        for size in [
+            std::mem::offset_of!(abi::EquipmentV1, on_death_drop),
+            std::mem::offset_of!(abi::EquipmentV1, regional_difficulty),
+            size_of::<abi::EquipmentV1>(),
+        ] {
+            let equipment = Equipment(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                equipment.require_spawn_drop_rules().is_ok(),
+                size == size_of::<abi::EquipmentV1>()
+            );
+        }
+    }
+
+    #[test]
+    fn bounded_draw_rejects_values_that_would_bias_the_result() {
+        unsafe extern "C" fn next(ctx: *mut std::ffi::c_void) -> u64 {
+            // SAFETY: the test lends its iterator for the duration of the draw.
+            unsafe { &mut *ctx.cast::<std::array::IntoIter<u64, 2>>() }
+                .next()
+                .unwrap()
+        }
+        let mut draws = [5u64, 18].into_iter();
+        let mut raw = abi::SpawnRandom {
+            ctx: std::ptr::from_mut(&mut draws).cast(),
+            next_u64: next,
+        };
+        let mut random = SpawnRandom(&mut raw);
+        assert_eq!(random.below(0), None);
+        assert_eq!(random.below(10), Some(8));
+        assert_eq!(draws.len(), 0);
     }
 
     #[test]

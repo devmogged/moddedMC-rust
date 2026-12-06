@@ -180,6 +180,12 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::wild::GOAL => crate::wild::goal(phase, world, mob),
         crate::ivy::COMBAT => crate::ivy::combat_goal(phase, world, mob),
         crate::ivy::TALK => crate::ivy::talk_goal(phase, world, mob),
+        crate::ivy::SWIM_BREATHE | crate::ivy::SWIM_TARGET | crate::ivy::SWIM_FOLLOW => {
+            crate::ivy::swim_goal(phase, key, world, mob)
+        }
+        crate::ivy::STAY | crate::ivy::FOLLOW | crate::ivy::BOARD_OWNER | crate::ivy::LADDER => {
+            crate::ivy::companion_goal(phase, key, world, mob)
+        }
         crate::hunt::GOAL => crate::hunt::goal(phase, world, mob),
         crate::senses::INVESTIGATE => crate::senses::investigate(phase, world, mob),
         crate::senses::RESCUE => crate::senses::rescue(phase, world, mob),
@@ -237,7 +243,7 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     let kind = crate::MOBS.get().and_then(|mobs| mobs.kind(mob));
     let range = match kind {
-        Some(crate::mossback::KIND) => 6.0,
+        Some(crate::mossback::KIND | crate::ivy::KIND) => 6.0,
         Some("saintsdragons:nulljaw") => 12.0,
         _ => LOOK_RANGE,
     };
@@ -392,7 +398,19 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .and_then(|k| k.strip_prefix("saintsdragons:"))
         .unwrap_or("");
     let profile = wander_profile(name);
-    let (speed, interval, attempts) = profile.unwrap_or((WANDER_SPEED, WANDER_INTERVAL, 1));
+    let (speed, interval, attempts) = profile.unwrap_or(if name == crate::ivy::SPECIES {
+        (0.6, 120, 1)
+    } else {
+        (WANDER_SPEED, WANDER_INTERVAL, 1)
+    });
+    if name == crate::ivy::SPECIES
+        && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
+        && (ai.target(mob).is_some()
+            || crate::taming::order_name(mob) != "wander"
+            || crate::ivy::underwater(world, mob))
+    {
+        return false;
+    }
     if profile.is_some()
         && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         && (ai.target(mob).is_some()

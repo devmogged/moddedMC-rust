@@ -4,8 +4,13 @@ use std::collections::HashMap;
 
 pub const DEFAULT_MAIN: u32 = 0xffcc613a;
 pub const DEFAULT_ACCENT: u32 = 0xff622e1a;
-const MAIN: &str = "sophisticatedbackpacks:main_color";
-const ACCENT: &str = "sophisticatedbackpacks:accent_color";
+// The Java components belong to Sophisticated Core, not Backpacks. Keep
+// their names inside the portable custom-data component and migrate colors
+// written by older builds without touching the carrier's storage identity.
+pub(super) const MAIN: &str = "sophisticatedcore:main_color";
+pub(super) const ACCENT: &str = "sophisticatedcore:accent_color";
+const LEGACY_MAIN: &str = "sophisticatedbackpacks:main_color";
+const LEGACY_ACCENT: &str = "sophisticatedbackpacks:accent_color";
 pub(super) const RECIPE_PREFIX: &str = "sophisticated-backpacks:dye_";
 
 /// Native crafting supplies the full 2x2 or 3x3 grid and consumes the inputs.
@@ -137,8 +142,20 @@ pub fn assemble(width: usize, grid: &[&[u8]]) -> Option<Vec<u8>> {
     else {
         return None;
     };
-    let main = read_color(data, MAIN, DEFAULT_MAIN)?;
-    let accent = read_color(data, ACCENT, DEFAULT_ACCENT)?;
+    let main_key = if data.contains_key(MAIN) {
+        MAIN
+    } else {
+        LEGACY_MAIN
+    };
+    let accent_key = if data.contains_key(ACCENT) {
+        ACCENT
+    } else {
+        LEGACY_ACCENT
+    };
+    let main = read_color(data, main_key, DEFAULT_MAIN)?;
+    let accent = read_color(data, accent_key, DEFAULT_ACCENT)?;
+    data.remove(LEGACY_MAIN);
+    data.remove(LEGACY_ACCENT);
     let main_dyes: Vec<_> = dyes
         .iter()
         .filter_map(|&(col, rgb)| (col <= column).then_some(rgb))
@@ -243,5 +260,36 @@ mod tests {
         assert!(assemble(2, &[&red, &red]).is_none());
         assert!(assemble(3, &[&bag, &bag, &red]).is_none());
         assert!(assemble(3, &[&bag, &stone, &red]).is_none());
+    }
+
+    #[test]
+    fn legacy_colors_migrate_and_survive_tier_recipe() {
+        let bag = marker("sophisticatedbackpacks:backpack").unwrap();
+        let red = marker("minecraft:red_dye").unwrap();
+        let mut fields = crate::stack_fields(&bag).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([(
+                    LEGACY_MAIN.into(),
+                    Value::Int(0xff3c44aau32 as i32),
+                )])),
+            )])),
+        );
+        let old = fastnbt::to_bytes(&fields).unwrap();
+        let dyed = assemble(2, &[&old, &red]).unwrap();
+        let data = crate::custom_data(&dyed).unwrap();
+        assert_eq!(data[MAIN], Value::Int(0xff3c44aau32 as i32));
+        assert_eq!(data[ACCENT], Value::Int(0xffb02e26u32 as i32));
+        assert!(!data.contains_key(LEGACY_MAIN));
+        let copper = marker("sophisticatedbackpacks:copper_backpack").unwrap();
+        let upgraded = crate::finish_recipe(&crate::Finish {
+            recipe: "sophisticated-backpacks:copper_backpack",
+            grid: vec![&dyed],
+            result: &copper,
+        })
+        .unwrap();
+        assert_eq!(crate::custom_data(&upgraded.result), Some(data));
     }
 }

@@ -22,6 +22,7 @@ use uuid::Uuid;
 mod archive_drops;
 pub use archive_drops::TABLE as ARCHIVE_DROPS;
 pub use archive_drops::TABLE_V2 as ARCHIVE_DROPS_V2;
+pub use archive_drops::commit_frame as archive_frame_claim;
 pub use archive_drops::transfer as archive_drop_batch_transfer;
 
 pub static TABLE: abi::BlockOutputV1BreakDrops = abi::BlockOutputV1BreakDrops {

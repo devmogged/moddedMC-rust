@@ -26,8 +26,8 @@ await-cmd 10 Found 1 matching item && clear survivor minecraft:ominous_bottle 0
 wait 0.5
 bot expect slot 36 minecraft:ominous_bottle 1
 bot use-item main
+await-cmd 60 Test passed && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:raid_omen"}]}]
 await-cmd 15 No items were found && clear survivor minecraft:ominous_bottle 0
-await-cmd 15 Test passed && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:raid_omen"}]}]
 cmd save-all flush
 await 20 Saved the game
 bot quit

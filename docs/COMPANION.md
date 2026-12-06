@@ -321,11 +321,14 @@ preserves the Citadel pixel and radian coordinate convention; parts have
 `uv`, `origin`, `size`, `inflate`, and `mirror`. `keyframes` holds named
 animation sequences of tick durations and ordered move/rotate transforms.
 Optional `scale`, `hidden` part names and `variant_textures` map the
-source renderer's fixed settings and alternate skins. The companion bakes
+source renderer's fixed settings and alternate skins. `variant_hidden` maps
+presentation variants to additional hidden part names. `hold_final_poses`
+lists animations whose last transform remains active until the pose changes.
+The companion bakes
 native model parts, replaces the carrier's body submission and suppresses
 carrier-specific render layers only when the exact live mob has a valid model.
 The normal carrier remains the fallback. Explicit keyframes interpolate using
-the synchronized pose age. Procedural locomotion, dynamic visibility, juvenile
+the synchronized pose age. Procedural locomotion, juvenile
 scaling and source-specific animation triggers remain to be ported.
 
 ### Native mob presentation state
@@ -377,6 +380,9 @@ Put `minecraft:air` in its three unused slots. Each part references a pack
 item model from `display_parts.json` and accepts an `offset` in blocks,
 `yaw` in degrees, and a `pivot` and `spin_x` in degrees per tick for
 rotation around the model's X axis. Parts follow the humanoid's pose.
+An optional ordered list of `tint_keys` (up to four namespaced custom-data
+integer keys) supplies the worn stack's first present RGB color to the part's
+`minecraft:dye` item tint. Otherwise the model's tint default is used.
 
 An optional `air_bar` object displays the remaining air on the item stack.
 
