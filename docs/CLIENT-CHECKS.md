@@ -255,6 +255,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 
 - **[review]** Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Drop a survival player from the same height onto a full block (default 0.5 multiplier), a double slab, top stair and stone; repeat with `config/quark/thatch.json` set to 0 and 1, after restart. Bot verified all three configured landing multipliers with actual mobs, safe falls and unchanged slab/stair/stone controls, alongside recipes, drops, waterlogging, fire, compost and persistence. Check player damage feedback, fall sound, flame rendering, composter UI, client appearance and tool-tag isolation (#317).
 
+## Quark Duskbound blocks (issues #2092 and #2166)
+
+- **[auto]** [Java 26.3 Duskbound scenario](../tests/client/quark/duskbound.txt) passed 50/50 steps with the Quark 4.1-489 jar. The block, lantern, slabs and stair retained their placed models across restart. The lantern lit the surrounding floor at night. Captures show a single lantern face and its changing green center. The generated pack includes the release's animation metadata byte for byte.
+- Tested server SHA-256 `448130D6493A8CA457CDC7BA9DDD74DBB5B11FE587A582C6F6ECE843D0EC921C`, Quark MMC `E81809E23FF9D0EA37F0428D5F3E5A8961E33812E681778FCADD2DD0BC31DA1A`, report `A7F27A0DB152E39ADD9D420EB9BEEBB7239A8A5F365A494D202942BDEF02874D`. Report and captures are under `cache/sol-quark-duskbound-client-fixed-01` in the Sol Quark worktree.
+- [Survival scenario](../tests/scenarios/quark-duskbound.txt) verified crafting, placement, drops and restart. The primary recipe depends on the Spiral Spires port.
+
 ## Quark Endermosh record (issue #2092)
 
 - **[auto]** The [survival scenario](../tests/scenarios/quark-endermosh-loot.txt) found one disc beside vanilla treasure in a seed-3 End City chest. The disc remained in the survival player's inventory across restart, and a second unopened chest generated the same loot after restart. The [disabled scenario](../tests/scenarios/quark-endermosh-loot-disabled.txt) retained ordinary treasure. Existing bot coverage also checks insertion, comparator strength 14 and ejection after restart.
