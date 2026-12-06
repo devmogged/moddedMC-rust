@@ -12,6 +12,7 @@ use moddedmc_api::{
         Block, Content, ContentEvent, EntitySnapshot, Placement, State, World, WorldExtension,
     },
     effects::{self, Effects},
+    entities::{self, ENTITY_LIVING, EntitiesExtension, Entity},
     interaction::{BlockUseResult, UseBlock},
     resources::{self, Resources},
     stacks::{self, Displays, ItemStacks},
@@ -97,7 +98,8 @@ impl Stove {
 
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::CollisionShape)?;
-    block_physics::require()?;
+    block_physics::require()?.require_step()?;
+    entities::require()?.require_extension(EntitiesExtension::Damage)?;
     let _ = HOST.set(Host {
         resources: resources::require()?,
         tags: tags::require()?,
@@ -152,10 +154,29 @@ pub(super) fn register(
         },
         Some(crate::place_block),
     )?;
-    block_physics::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .set(registry, ID, 2.0, 6.0, true, "minecraft:bricks")?;
-    Ok(())
+    let physics = block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    physics.set(registry, ID, 2.0, 6.0, true, "minecraft:bricks")?;
+    physics.on_step(registry, &[ID], step)
+}
+
+fn step(_: World<'_>, pos: Pos, state: u32, entity: Entity<'_>, careful: bool) {
+    if careful
+        || !variant(state).is_some_and(|(_, lit)| lit)
+        || !entity
+            .view()
+            .is_some_and(|view| view.kind & ENTITY_LIVING != 0)
+    {
+        return;
+    }
+    let Some(body) = entity.body() else {
+        return;
+    };
+    let [x, y, z] = [f64::from(pos.x), f64::from(pos.y) + 1.0, f64::from(pos.z)];
+    let min = [x + TOP_MIN, y, z + TOP_MIN];
+    let max = [x + TOP_MAX, y + TOP_HEIGHT, z + TOP_MAX];
+    if (0..3).all(|axis| body.max[axis] > min[axis] && body.min[axis] < max[axis]) {
+        entity.hurt("farmersdelight:stove_burn", 1.0);
+    }
 }
 
 fn variants() -> Option<&'static [[Option<u32>; 2]; 4]> {
