@@ -91,7 +91,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                 "sophisticatedstorage:chest"
                     | "sophisticatedstorage:barrel"
                     | "sophisticatedstorage:shulker_box"
-            )
+            ) && !id.starts_with("sophisticatedstorage:limited_barrel_")
         })
         .chain(chest_conversions.iter().map(String::as_str))
         .chain(vanilla_conversions.iter().map(String::as_str))
@@ -102,6 +102,13 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             "sophisticatedstorage:iron_chest_from_copper_chest",
             "sophisticatedstorage:iron_shulker_box_from_copper_shulker_box",
         ])
+        .collect::<Vec<_>>();
+    let limited_iron_conversions = [1, 2, 3, 4].map(|size| {
+        format!("sophisticatedstorage:limited_iron_barrel_{size}_from_limited_copper_barrel_{size}")
+    });
+    let recipes = recipes
+        .into_iter()
+        .chain(limited_iron_conversions.iter().map(String::as_str))
         .collect::<Vec<_>>();
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -173,6 +180,9 @@ pub(crate) fn pack(
     };
     Some(if success() == Some(true) {
         crate::tape_visual::refresh(event.world, event.position);
+        if storage.is_limited() {
+            crate::limited_visual::changed(event.world, event.position);
+        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
