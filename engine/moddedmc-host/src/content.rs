@@ -5842,6 +5842,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         })
         .collect();
     // Reserve unique wire identities for connected textures before assigning fallback models.
+    // Biome and fixed block tints also need a real block model.
     // Keep explicit collision and outline shapes on full-cube carriers so the
     // client can apply the shape catalog even when ordinary models overflow.
     // The roof cubes can supply their carrier to a double slab with the same model.
@@ -5853,6 +5854,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 .iter()
                 .all(|state| state.visual.beacon_color.is_none()),
             !connected.contains(&index),
+            block
+                .model_tints
+                .values()
+                .all(|tint| tint.position_noise.is_some()),
             block
                 .states
                 .iter()
@@ -13445,6 +13450,32 @@ mod tests {
         );
         assert_ne!(definitions[0].states[pool_size].carrier, shared);
         assert_ne!(definitions[1].states[0].carrier, shared);
+        Ok(())
+    }
+
+    #[test]
+    fn biome_tinted_block_retains_a_carrier_when_the_pool_overflows() -> std::io::Result<()> {
+        let mut blocks: Vec<_> = (0..2000).map(overflow_cube_registration).collect();
+        let (_, tinted) = blocks
+            .last_mut()
+            .ok_or_else(|| std::io::Error::other("missing tint fixture"))?;
+        tinted.states[0].visual.rotating_model.clear();
+        tinted.model_tints.insert(
+            0,
+            crate::content_pack::ModelTint {
+                kind: 2,
+                rgb: 0,
+                item_rgb: 0,
+                position_noise: None,
+            },
+        );
+
+        let definitions = super::block_definitions(&mut blocks)?;
+        let tinted = definitions
+            .iter()
+            .find(|block| block.name == "test:cube_1999")
+            .ok_or_else(|| std::io::Error::other("tinted block did not register"))?;
+        assert!(tinted.states[0].carrier_replacement.is_some());
         Ok(())
     }
 
