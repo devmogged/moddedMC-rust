@@ -1475,7 +1475,6 @@ impl Mod for AlexsMobs {
         pack6_weapons::register(reg)?;
         pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
-        carver::register(reg)?;
         ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
         pack6m_blocks::register(reg)?;
