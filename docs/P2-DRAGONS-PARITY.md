@@ -1251,12 +1251,18 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    and the released independent horizontal offsets and capped vertical uncertainty.
    Breeding and active attacks suppress a scent scan, and disabling hunger decay suppresses prey scent.
    Remaining work includes hearing and retained-target timing, movement generation and retry semantics, and
-   exact rescue activation and acceleration. Verify [perception](../tests/scenarios/p2-senses.txt).
+   exact rescue activation and acceleration. The [perception scenario](../tests/scenarios/p2-senses.txt)
+   passed owner-attack acquisition, loss and reacquisition across a wall and invisibility, and
+   wakeup from a distant explosion without damage.
    In the [rescue scenario](../tests/scenarios/p2-dragon-rescue-fluid.txt), the same wandering
    Ignivorus let the bot land in water and mounted it during the subsequent fall above dry ground.
 5. **Rider cargo and Ivy care** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
    Cargo transitions, cross-dimension Ivy recall, kill experience and inventory Mending are implemented.
-   Verify the recall fixture, cross-dimension Codex state, consumable timing, experience and Mending.
+   Ivy skips experience orbs during their first three ticks, matching the released pickup check.
+   The [recall scenario](../tests/scenarios/p2ae-saints-dragons-ivy.txt) recruited Ivy,
+   kept the bound UUID after restart, recalled her to the Nether and back without a duplicate,
+   and rejected use by another player.
+   Verify cross-dimension Codex state, consumable timing, experience and Mending.
    Check the inventory binding, chest insertion, attachment changes and screen art in the companion.
 6. **Ivy combat and venom** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
    Native ammunition and friendly-hit ordering are implemented. The
@@ -1329,10 +1335,18 @@ PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
 | Ignivorus AI breath and juvenile attack advancement | `3fb830c70c44cb084c031045128c5a2cef84aa39cc98581cc36b19b1edc8aa7e` | `m-dragons-breath-husk`, `m-dragons-advancement-native` |
 | Ivy offer reload | `683cedbfb62154f0aeab905179af234adac5338c882fa3812ec50b5b4e666f65` | `m-dragons-ivy-trade-ai` |
 | Stegonaut ground wander, Crucible hoppers, family spawn, care restart | `825ab9eeb7496f73793e59d6d2309e2bc358b3e3f70a6718c8081c659918764f` | `m-dragons-wander-sprint`, `m-dragons-crucible-gated`, `m-dragons-family`, `m-dragons-care-restart` |
-| Ivy combat and venom arrows | `1be2d68b9be1b845e9bcdbf5548dbe5aa4ff9c81a5c0c1da11b6dc8a0841c433` | `m-dragons-ivy-venom` |
+| Ivy combat, venom arrows and cross-dimension recall | `1be2d68b9be1b845e9bcdbf5548dbe5aa4ff9c81a5c0c1da11b6dc8a0841c433` | `m-dragons-ivy-venom`, `m-dragons-ivy-recall-pack` |
+| Full roster persistence and perception with the integrated server | `6a43d2dcd64a3669649928afb7697d3c92a32e6a9e38e7c490d93eab8e3de374` | `m-dragons-release-roster`, `m-dragons-perception-final` |
 
+Strict Clippy, 897 Saints Dragons tests, 156 SDK tests and the integrated server,
+bot and harness build passed. The integrated server's SHA-256 is
+`1f66727d263f8b1d201d7e870dd424e9e07ffda434c6721899660c320384046b`.
 The companion's `CustomParticlesTest` and `ArcFramesTest` passed. The ember particle
 definition and texture in the original asset pack matched their release JAR entries.
 The asset-free client fixture used pack SHA-256
 `7cbca5aa043c91f6d33f5bb0fe85b96e8fbc3ed253737bc428b1e67e7ddeacc6` and
 client run `run-000001a24c269f67-68992034cd89460aa92b9442d2eafa2c`.
+The same pack passed the [carrier bounds fixture](../tests/client/pack/saints-dragons-carrier-bounds.txt)
+in `run-000001a24c2a57fc-08068cdf01574019b6a237bc1dce847f`.
+The inspected screenshots show the adult and hatchling collision outlines at their distinct sizes,
+alongside the ordinary ravager control. Picking, growth and returning to tracking range also passed.
