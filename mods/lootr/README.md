@@ -763,7 +763,10 @@ table prefixes.
   released entity type tag and the item blacklist, which excludes maps.
   Eligible frames with the scoreboard tag `lootr:lootr_can_convert_item_frame`
   also convert on admission.
-  Moving cart refresh/decay and special end-ship conversions remain open.
+  A moving cart saves its first refresh deadline and renews its claims when
+  next opened after that deadline. Tick-managed settings also expire already
+  open views. Background scheduling, cart decay and special end-ship
+  conversions remain open.
 - Fake-player break overrides, source client-local settings and visual
   markers remain host gaps. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
@@ -785,9 +788,9 @@ table prefixes.
    `custom-area-old` and `custom-map`. Converting an exposed native
    inventory needs authority over the complete source slots and outstanding
    vanilla inventory views before committing the replacement.
-4. **Moving cart lifecycle.** Add persisted refresh and decay deadlines,
-   including replacement with an empty vanilla cart when configured, and
-   settle the private break-to-drop options for moving carts.
+4. **Moving cart lifecycle.** Extend moving cart refresh to background
+   scheduling. Add decay and replacement with an empty vanilla cart when
+   configured, and settle private break-to-drop options for moving carts.
 5. **Frame conversion and support.** Implement the end-ship elytra settings
    and the self-support setting. Verify per-viewer
    tracking and invisibility after successful claims.

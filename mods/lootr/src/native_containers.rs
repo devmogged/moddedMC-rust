@@ -39,6 +39,8 @@ pub(super) struct View {
     native: state::NativeSite,
     runtime_id: i32,
     team_owner: Option<String>,
+    #[serde(default)]
+    expires_at: Option<i64>,
 }
 
 fn native_site(uuid: [u8; 16], family: Family) -> state::NativeSite {
@@ -94,6 +96,12 @@ pub(super) fn valid(view: Validity<'_>, context: &View) -> bool {
     let Some(runtime) = RUNTIME.get().copied() else {
         return false;
     };
+    if context
+        .expires_at
+        .is_some_and(|expires| clock(view.world).is_none_or(|now| now >= expires))
+    {
+        return false;
+    }
     if let Some(owner) = &context.team_owner
         && view
             .player
@@ -293,14 +301,12 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
         y: view.position[1].floor() as i32,
         z: view.position[2].floor() as i32,
     };
-    let context = fastnbt::to_bytes(&View {
-        native: native.clone(),
-        runtime_id: event.entity_id,
-        team_owner: policy.team_loot.then(|| owner_hex(owner)),
-    })
-    .ok()?;
     let world = event.world;
-    let (id, first) = {
+    let now = clock(world)?;
+    let dimension = world.dimension_id()?;
+    let matching_refresh = policy.refresh.matches(Some(&source.table), dimension)
+        || structure_policies(runtime.api.tags, world, pos, policy).refresh;
+    let (id, first, expires_at, changed) = {
         let _guard = LOCK.lock().ok()?;
         let mut store = ShardStore { runtime, world };
         let mut shard = shards::load_or_init(&mut store, index)?;
@@ -314,6 +320,13 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
                     .then_some(())?;
             }
             return Some(());
+        }
+        let changed = shard
+            .archive
+            .native_refresh_deadline(&container)
+            .is_some_and(|deadline| now >= deadline);
+        if changed {
+            shard.archive.refresh(&container);
         }
         let first = !shard.archive.has_owner_claim(&container, owner);
         let id = shard
@@ -340,6 +353,13 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
                     .then_some(slots)
             })?;
         shard.archive.mark_visual(&container, owner, true);
+        if matching_refresh && let Some(deadline) = now.checked_add(policy.refresh.ticks.max(1)) {
+            shard.archive.begin_native_refresh(&container, deadline);
+        }
+        let expires_at = shard
+            .archive
+            .native_refresh_deadline(&container)
+            .filter(|_| policy.refresh.perform_while_ticking);
         let bytes = shard.encode()?;
         if bytes != before
             && runtime
@@ -350,8 +370,23 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
         {
             return None;
         }
-        (id, first)
+        (id, first, expires_at, changed)
     };
+    let context = fastnbt::to_bytes(&View {
+        native: native.clone(),
+        runtime_id: event.entity_id,
+        team_owner: policy.team_loot.then(|| owner_hex(owner)),
+        expires_at,
+    })
+    .ok()?;
+    if changed {
+        notifications::send(
+            runtime.api.status,
+            player,
+            policy,
+            &[notifications::Status::RefreshComplete],
+        );
+    }
     let inventory = shards::menu_id(index, id)?;
     runtime
         .api
@@ -386,6 +421,28 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cart_refresh_deadline_survives_reload_and_advances_claim_id() {
+        let native = native_site([2; 16], Family::Cart);
+        let container = native.container();
+        let mut archive = state::Archive::default();
+        let slots = || Some(vec![None; SIZE]);
+        let original = archive.open_native(&native, [1; 16], 100, slots).unwrap();
+        archive.begin_native_refresh(&container, 100);
+        archive.begin_native_refresh(&container, 200);
+        let bytes = fastnbt::to_bytes(&archive).unwrap();
+        let mut restored: state::Archive = fastnbt::from_bytes(&bytes).unwrap();
+        assert!(restored.validate());
+        let policy = lifecycle::Config::default();
+        assert_eq!(restored.native_refresh_deadline(&container), Some(100));
+        assert!(!restored.claim_due(&container, &policy, 99));
+        assert!(restored.claim_due(&container, &policy, 100));
+        assert_eq!(restored.refresh(&container), 1);
+        assert!(restored.get(original, [1; 16]).is_none());
+        assert!(restored.open_native(&native, [1; 16], 100, slots).unwrap() > original);
+        assert_eq!(restored.native_refresh_deadline(&container), None);
+    }
 
     #[test]
     fn native_uuid_is_stable_and_family_separated() {
