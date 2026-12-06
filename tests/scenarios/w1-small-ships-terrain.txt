@@ -1,0 +1,65 @@
+# A galley clips to the face of an oak fence row, then backs clear.
+mods target\mods\small-ships.mmc
+start
+botstart captain
+await 15 \[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+cmd gamemode creative captain
+await 15 Set captain's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
+cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1008 1024
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1024 1024
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if loaded 1016 298 1016 if loaded 1035 298 1016 if loaded 1016 298 1035 if loaded 1035 298 1035 if block 1016 300 1016 minecraft:air if block 1016 300 1035 minecraft:air if block 1035 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+cmd fill 1016 298 1016 1035 298 1039 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 1016 298 1016 minecraft:stone if block 1035 298 1016 minecraft:stone if block 1016 298 1035 minecraft:stone if block 1035 298 1035 minecraft:stone
+cmd fill 1016 299 1016 1035 299 1039 minecraft:water
+await 30 Successfully filled 480 block
+cmd setblock 1025 300 1020 minecraft:stone
+await 15 Changed the block at 1025, 300, 1020
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+cmd item replace entity captain hotbar.0 with smallships:oak_galley 1
+await 15 Replaced a slot on captain with \[oak galley\]
+await-cmd 15 Found 1 matching item && clear captain smallships:oak_galley 0
+wait 3
+bot hotbar 0
+bot expect slot 36 minecraft:oak_boat 1
+await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
+bot look 0 35
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:oak_galley 0
+wait 1
+bot expect entity minecraft:interaction near 1025.5 299.4 1024.3 within 1 count 1
+await 15 \[bot\] expect entity ok
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36 air 0
+# Along-X fence connections leave the north face at z + 0.375. The
+# galley bow is 4.975 blocks ahead of the carrier at yaw zero.
+cmd fill 1022 300 1038 1028 300 1038 minecraft:oak_fence
+await 30 Successfully filled 7 block
+cmd tp captain 1025.5 300.1 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
+wait 1
+bot use-entity interaction 1025.5 299.99 1024.3 main
+bot expect riding minecraft:interaction
+await 15 \[bot\] expect riding ok minecraft:interaction
+bot input forward
+await-cmd 25 1033\.(?:39\d*|40\d*)d && data get entity @e[type=minecraft:interaction,limit=1] Pos[2]
+bot input none
+wait 1
+bot input backward
+await-cmd 20 103[12]\.\d+d && data get entity @e[type=minecraft:interaction,limit=1] Pos[2]
+bot input none
+bot quit
+reject (?i)\[bot\] error:
+stop
