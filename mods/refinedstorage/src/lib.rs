@@ -19,7 +19,7 @@ mod manager;
 mod matrix;
 mod matrix_menu;
 mod mixed_export;
-mod mixed_fluid_import;
+mod mixed_fluid;
 mod mixed_import;
 mod monitor;
 mod network;
@@ -1528,29 +1528,28 @@ fn show_view(
                     slot: 47,
                     tag: PORT_SCHEDULE,
                 });
-            } else {
-                slots[48] = Stack::of(if policy.fluid_edit {
-                    "minecraft:water_bucket"
-                } else {
-                    "minecraft:bucket"
-                })
-                .and_then(|icon| {
-                    decorated(
-                        &icon,
-                        Some(if policy.fluid_edit {
-                            "Ghost input: Fluid"
-                        } else {
-                            "Ghost input: Item"
-                        }),
-                        &[],
-                        false,
-                    )
-                });
-                controls.push(Control {
-                    slot: 48,
-                    tag: PORT_RESOURCE,
-                });
             }
+            slots[48] = Stack::of(if policy.fluid_edit {
+                "minecraft:water_bucket"
+            } else {
+                "minecraft:bucket"
+            })
+            .and_then(|icon| {
+                decorated(
+                    &icon,
+                    Some(if policy.fluid_edit {
+                        "Ghost input: Fluid"
+                    } else {
+                        "Ghost input: Item"
+                    }),
+                    &[],
+                    false,
+                )
+            });
+            controls.push(Control {
+                slot: 48,
+                tag: PORT_RESOURCE,
+            });
             controls.extend([
                 Control {
                     slot: 45,
@@ -1569,11 +1568,16 @@ fn show_view(
                     tag: PORT_CLEAR,
                 },
             ]);
+            let rate = u64::from(policy.rate());
+            let amount = if policy.fluid_edit {
+                format!("{} mB", rate * fluid_storage::BUCKET)
+            } else {
+                format!("{rate} items")
+            };
+            let rule = if policy.allowlist { "Allow" } else { "Deny" };
             format!(
-                "{} - {} / {} items per {} ticks",
+                "{} - {rule} - {amount}/{}t",
                 definition.label,
-                if policy.allowlist { "Allow" } else { "Deny" },
-                policy.rate(),
                 policy.work_tick_rate()
             )
         }
@@ -4603,12 +4607,10 @@ fn action(ctx: Action<'_>) {
                 PORT_CLEAR => transfer::update(ctx.world, session.site, exporter, |port| {
                     port.clear_filters()
                 }),
-                PORT_RESOURCE if !exporter => {
-                    transfer::update(ctx.world, session.site, false, |port| {
-                        port.fluid_edit = !port.fluid_edit;
-                        true
-                    })
-                }
+                PORT_RESOURCE => transfer::update(ctx.world, session.site, exporter, |port| {
+                    port.fluid_edit = !port.fluid_edit;
+                    true
+                }),
                 tag if (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
                     .contains(&tag) =>
                 {
@@ -6195,7 +6197,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 }
             };
             if !moved && let Some(targets) = storage_policy::targets(api, world, net, true) {
-                mixed_fluid_import::work(api, world, attached, &targets, &policy);
+                mixed_fluid::import(api, world, attached, &targets, &policy);
             }
         } else {
             let index = policy.index;
