@@ -1,0 +1,67 @@
+# Shear wild plants, replant them on valid ground, and harvest either half of wild rice.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:wild_rice
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 300 1026.5
+wait 2
+cmd fill 1024 299 1024 1032 299 1032 minecraft:dirt
+cmd setblock 1025 298 1027 minecraft:stone
+cmd setblock 1025 299 1027 minecraft:sand
+cmd setblock 1026 299 1027 minecraft:grass_block
+cmd setblock 1026 299 1028 minecraft:stone
+cmd setblock 1026 300 1027 farmersdelight:wild_cabbages
+cmd item replace entity tester hotbar.0 with minecraft:shears
+await 10 Replaced a slot on tester with \[Shears\]
+bot dig start 1026 300 1027 north
+await-cmd 5 Test passed && execute if block 1026 300 1027 minecraft:air
+bot dig finish
+cmd execute as @e[type=minecraft:item,x=1026,y=300,z=1027,distance=..2] run tp @s tester
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:wild_cabbages 0
+cmd item replace entity tester hotbar.0 with farmersdelight:wild_cabbages
+await 10 Replaced a slot on tester with \[Wild Cabbages\]
+bot use 1026 299 1028 up
+await-cmd 5 Test passed && execute if block 1026 300 1028 minecraft:air
+bot use 1026 299 1027 up
+await-cmd 5 Test passed && execute if block 1026 300 1027 farmersdelight:wild_cabbages
+cmd item replace entity tester hotbar.0 with farmersdelight:sandy_shrub
+await 10 Replaced a slot on tester with \[Sandy Shrub\]
+bot use 1025 299 1027 up
+await-cmd 5 Test passed && execute if block 1025 300 1027 farmersdelight:sandy_shrub
+
+# Leave one source block of water in a one-block-deep well.
+cmd setblock 1028 300 1027 minecraft:stone
+cmd setblock 1030 300 1027 minecraft:stone
+cmd setblock 1029 300 1026 minecraft:stone
+cmd setblock 1029 300 1028 minecraft:stone
+cmd setblock 1029 300 1027 minecraft:water
+cmd tp tester 1028.5 301 1027.5
+cmd item replace entity tester hotbar.0 with farmersdelight:wild_rice
+await 10 Replaced a slot on tester with \[Wild Rice\]
+bot use 1029 299 1027 up
+await-cmd 5 Test passed && execute if block 1029 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true]
+await-cmd 5 Test passed && execute if block 1029 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 8 Test passed && execute if block 1025 300 1027 farmersdelight:sandy_shrub
+await-cmd 8 Test passed && execute if block 1026 300 1027 farmersdelight:wild_cabbages
+await-cmd 8 Test passed && execute if block 1029 300 1027 farmersdelight:wild_rice[half=lower,waterlogged=true] if block 1029 301 1027 farmersdelight:wild_rice[half=upper,waterlogged=false]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot dig start 1029 301 1027 west
+await-cmd 5 Test passed && execute if block 1029 301 1027 minecraft:air
+bot dig finish
+await-cmd 5 Test passed && execute if block 1029 300 1027 minecraft:water
+cmd execute as @e[type=minecraft:item,x=1029.5,y=301,z=1027.5,distance=..3] run tp @s tester
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:rice 0
+reject (?i)panicked|trapped|invalid definition|\[bot\] error
+bot quit
+stop
