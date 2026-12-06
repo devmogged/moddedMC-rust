@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-114 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+115 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -138,7 +138,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_fire` | v1 | `set` |
 | `moddedmc:block_light` | v1 | `set_emission` |
 | `moddedmc:block_output` | v1 | `item` |
-| `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_landing_bounce` |
+| `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_landing_bounce`, `on_piston_block_entity_policy`, `on_piston_connection_policy` |
 | `moddedmc:block_placement` | v1, v2 | `set_double_height` |
 | `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
@@ -199,6 +199,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1 | `withdraw` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
@@ -211,7 +212,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
-| `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource` |
+| `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
 | [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire` |
@@ -799,6 +800,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `disable_structure_set(reg, id)` | Appended at byte 32, size 40. Register a startup exclusion from natural generation without changing structure registry IDs. Requires `Resources::require_structure_switch`. |
 | | `disable_pack_item(reg, id)` | Appended at byte 48, size 56 on 64-bit hosts, after the published resource-stack extension. Register a startup exclusion from this mod's own packaged datapack. Filters direct recipe references and item tag members, omits recipes using newly emptied tags in the excluded item's namespace, and replaces disabled item loot entries with empty entries of equal weight, quality and conditions. Uses a separate derived pack; original package resources and other packs remain untouched. Require `Resources::require_pack_item_filter`. Register during pre-world content registration. |
 | | `disable_pack_resource(reg, id)` | Byte 56. Exclude an exact file from this mod's own packaged datapack using `namespace:directory/path.json`. Other resource paths and other packs remain available. Require `Resources::require_pack_resource_filter`. Register before worlds load. |
+| | `packaged_mod_present(id)` | Appended at byte 64, size 72 on 64-bit hosts. Reports an ID found in the discovered `.mmc` manifests before registration starts. Use this to select optional content independently of mod ordering. A hard dependency still belongs in the package manifest, where successful loading can be enforced. |
 | | `read(id, out)` | The highest-priority pack's bytes for an id, at most 4 MiB. |
 | | `generation()` | 0 before datapacks first load, then a new value after each load, `/reload` included. Calls read the disk, so cache parsed data and reparse when it changes. |
 | | `read_stack(id, generation, out)` | Appended at byte 40, table size 48 on 64-bit. Every contributing file in the existing directory-pack resource view, lowest priority first. Sink keys `2*i` and `2*i+1` are the pack's loader ID (UTF-8, e.g. `file/override`, or `vanilla` for compiled recipes) and exact file bytes respectively. No JSON merge is performed. Limits: 256 entries, 1024 bytes per pack ID, 4 MiB per file and 16 MiB total including pack IDs. Missing/invalid IDs, pre-load/stale generations, I/O errors or exceeded limits return false without emitting a partial stack. The SDK provides `Resources::require_resource_stack()` and `Resources::read_stack(id, generation)`. Read the generation before collecting files, and recheck it before publishing a parsed multi-file cache. As with `read`, files are read from disk; edit then reload to invalidate caches. |
@@ -1267,6 +1269,8 @@ before using the extension.
 
 | `moddedmc:block_physics` v1, byte 56 (size 64) | `on_step(reg, block, callback)` | Attach to a staged custom block. Receives a borrowed world, exact state, position, and entity along with the engine's careful-step check. Runs from the native supporting-block step event. SDK: `BlockPhysics::require_step()` and `on_step`. |
 | `moddedmc:block_physics` v1, byte 64 (size 72) | `set_mining_experience(reg, block, min, max)` | Stage an inclusive experience range once on a registered block. Both bounds are nonnegative 16-bit values and the minimum must not exceed the maximum. The native block drop path applies its normal eligibility, Silk Touch and block experience event rules. SDK: `BlockPhysics::require_mining_experience()` and `set_mining_experience`. |
+| `moddedmc:block_physics` v1, byte 80 (size 88) | `on_piston_block_entity_policy(reg, callback)` | Register one synchronous callback per mod. The callback receives the exact logical state ID. Return true to permit the block entity to move after native piston checks. Any registered policy may opt in. The engine carries server-side data through animation and save/reload. SDK: `block_physics::require()?.require_piston_block_entity_policy()?` and `on_piston_block_entity_policy`. |
+| `moddedmc:block_physics` v1, byte 88 (size 96) | `on_piston_connection_policy(reg, callback)` | Register one synchronous policy per mod. The callback receives exact logical state IDs for a moving block and its neighbor plus the face from the first to the second (down/up/north/south/west/east = 0-5). Return 0 for native behavior, 1 to connect or 2 to deny the connection. Denial takes precedence when multiple mods register. All resulting blocks use native piston movement checks and the push limit. SDK: `BlockPhysics::require_piston_connection_policy()` and `on_piston_connection_policy`. |
 
 For furnace fuel, use the native `minecraft:cooking_fuel` default component
 with its integer `burn_time` (ticks). Supply it through
@@ -2293,6 +2297,15 @@ The SDK requires the appended field with `require_protection`.
 two viewers, rejected changes, and equipment restoration with overflow.
 `tests/scenarios/abi-inventory-actions.txt` exercises matching-slot restoration
 and opening another view from controls using vanilla menu packets.
+
+## Native minecart variants (`moddedmc:native_minecarts` v1)
+
+Register a namespaced variant with a vanilla display block through
+`native_minecarts::require()` and `Minecarts::register`. Place it on a loaded rail
+with `Minecarts::place`, passing the saved item stack whose ID matches the variant.
+The native cart handles rail motion, displays the registered block and saves both
+the display and logical variant across restarts. Debit a placing item after the
+host returns success.
 
 ## Persistent nonliving actors (`moddedmc:native_entities` v1)
 

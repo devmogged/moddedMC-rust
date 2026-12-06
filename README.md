@@ -29,7 +29,7 @@ Every named interface the server offers mods today, with the calls in each. [doc
 <summary>Show all interfaces</summary>
 
 <!-- interface-index:start -->
-114 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+115 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -47,7 +47,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_fire` | v1 | `set` |
 | `moddedmc:block_light` | v1 | `set_emission` |
 | `moddedmc:block_output` | v1 | `item` |
-| `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_landing_bounce` |
+| `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_landing_bounce`, `on_piston_block_entity_policy`, `on_piston_connection_policy` |
 | `moddedmc:block_placement` | v1, v2 | `set_double_height` |
 | `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
@@ -108,6 +108,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:native_container_withdraw](docs/MOD-ABI.md#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1 | `withdraw` |
 | [moddedmc:native_entities](docs/MOD-ABI.md#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:native_minecarts](docs/MOD-ABI.md#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place` |
 | [moddedmc:placement_presentation](docs/MOD-ABI.md#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](docs/MOD-ABI.md#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](docs/MOD-ABI.md#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
@@ -120,7 +121,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:private_containers](docs/MOD-ABI.md#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | [moddedmc:private_mesh](docs/MOD-ABI.md#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
-| `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource` |
+| `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](docs/MOD-ABI.md#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
 | [moddedmc:scoreboard](docs/MOD-ABI.md#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire` |

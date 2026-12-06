@@ -12,6 +12,7 @@ mod dune_bomb;
 mod dune_sentinel;
 mod eggs;
 mod encounters;
+mod entity_catalog;
 mod equipment;
 mod flameborn_guard;
 mod flameborn_warrior;
@@ -330,6 +331,7 @@ impl Mod for LegendaryMonsters {
         interaction.on_use_block(registry, somber_trapdoor::use_block)?;
         interaction.on_item_use_control(registry, sand_cannon::use_control)?;
         dune_bomb::register(registry)?;
+        entity_catalog::register(registry)?;
         encounters::register(registry)?;
         companions::register(registry)?;
         skeletosaurus_egg::register(registry)?;

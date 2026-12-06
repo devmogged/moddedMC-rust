@@ -1,0 +1,65 @@
+# A paired chest and an axially attached chain load move through native piston animation.
+seed 12345
+area 124 146 124 140 158 140
+gamerules deterministic
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+start
+cmd time set noon
+cmd fill 124 147 124 140 158 140 minecraft:air
+cmd fill 124 149 124 140 149 140 minecraft:smooth_stone
+cmd fill 135 149 129 139 149 136 minecraft:air
+cmd fill 135 147 129 139 147 136 minecraft:smooth_stone
+cmd setblock 131 150 129 minecraft:sticky_piston[facing=south]
+cmd setblock 131 150 130 minecraft:chest[facing=north,type=left]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7}]}
+cmd setblock 132 150 130 minecraft:chest[facing=north,type=right]{Items:[{Slot:0b,id:"minecraft:copper_ingot",count:11}]}
+cmd setblock 135 150 131 minecraft:sticky_piston[facing=east]
+cmd setblock 136 150 131 minecraft:stone
+cmd setblock 136 149 131 minecraft:iron_chain[axis=y]
+cmd setblock 136 148 131 minecraft:cobblestone
+cmd setblock 136 151 131 minecraft:iron_chain[axis=x]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[132.1,150,134.6],"yaw":179,"pitch":20}
+client wait_chunks
+client screenshot {"name":"paired-chest-before","hide_hud":true}
+cmd setblock 131 150 128 minecraft:redstone_block
+tick 1
+cmd execute if block 131 150 131 minecraft:moving_piston if block 132 150 131 minecraft:moving_piston
+expect ^Test passed
+client screenshot {"name":"paired-chest-during","hide_hud":true}
+client camera {"pos":[137.5,148,135.3],"yaw":170,"pitch":-7}
+client screenshot {"name":"chain-before","hide_hud":true}
+cmd setblock 134 150 131 minecraft:redstone_block
+tick 1
+cmd execute if block 137 149 131 minecraft:moving_piston if block 137 148 131 minecraft:moving_piston if block 136 151 131 minecraft:iron_chain[axis=x]
+expect ^Test passed
+client screenshot {"name":"chain-during","hide_hud":true}
+client disconnect
+restart
+tick 8
+cmd execute if block 131 150 131 minecraft:chest[facing=north,type=left] if block 132 150 131 minecraft:chest[facing=north,type=right]
+expect ^Test passed
+cmd execute if block 137 149 131 minecraft:iron_chain[axis=y] if block 137 148 131 minecraft:cobblestone if block 136 151 131 minecraft:iron_chain[axis=x]
+expect ^Test passed
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[137.5,148,135.3],"yaw":170,"pitch":-7}
+client wait_chunks
+client screenshot {"name":"chain-after-restart","hide_hud":true}
+client camera {"pos":[132.1,150,134.6],"yaw":179,"pitch":20}
+client screenshot {"name":"paired-chest-after-restart","hide_hud":true}
+client look_at {"pos":[131.5,150.5,131.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[131,150,131]}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":11}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/27/count","equals":7}
+client screenshot {"name":"paired-chest-inventory"}
+client close_screen
+client disconnect
+stop

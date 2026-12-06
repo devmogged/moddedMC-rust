@@ -1,0 +1,29 @@
+# Resolve optional-provider assets with the released registerMissingTracks setting.
+config-file ../fixtures/railways-compat-tracks/railways-common.toml railways-common.toml
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 4 151 8 railways:track_quark_ancient[shape=zo]
+cmd setblock 7 151 8 railways:track_biomesoplenty_redwood_narrow[shape=zo]
+cmd setblock 11 151 8 railways:track_tfc_acacia_wide[shape=zo]
+cmd setblock 7 151 5 railways:track_biomesoplenty_redwood_narrow[shape=as]
+cmd setblock 11 151 5 railways:track_tfc_acacia_wide[shape=as]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+client camera {"pos":[8.5,151,13.5],"yaw":180,"pitch":24}
+client-step 30 wait_ticks {"ticks":25}
+client screenshot {"name":"railways-compat-tracks","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+cmd execute if block 4 151 8 railways:track_quark_ancient if block 7 151 5 railways:track_biomesoplenty_redwood_narrow[shape=as] if block 11 151 5 railways:track_tfc_acacia_wide[shape=as]
+expect ^Test passed
+client assert_no_render_errors
+stop

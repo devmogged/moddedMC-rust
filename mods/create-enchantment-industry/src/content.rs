@@ -6,7 +6,7 @@ use std::{collections::HashMap, sync::OnceLock};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
-    content::{self, Content},
+    content::{self, Block, Content, ShapeBox, State},
     interaction::{self, Interaction, InteractionExtension},
     items::{self, Item, ItemDefaults, Items},
     mobs::{self, Mobs},
@@ -106,6 +106,7 @@ impl Mod for EnchantmentIndustry {
         crate::modern_registry::require()?;
         crate::processing_config::load();
         crate::disenchant::require()?;
+        crate::ink::require()?;
         let _ = ITEMS_API.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let content = content::require()?;
@@ -153,6 +154,12 @@ impl Mod for EnchantmentIndustry {
                 &foil_defaults(rarity)?,
             )?;
         }
+        register_forge_catalog(
+            *CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?,
+            *defaults,
+            registry,
+        )?;
+        crate::ink::register(registry)?;
         let nbt = template_defaults()?;
         for (name, display_name) in TEMPLATES {
             defaults.add_item(
@@ -211,6 +218,61 @@ impl Mod for EnchantmentIndustry {
         crate::blaze_enchanting::click(&player, action);
         crate::blaze_forger::click(&player, action);
     }
+}
+
+fn register_forge_catalog(
+    content: Content,
+    defaults: ItemDefaults,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let guide = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "components": { "minecraft:max_stack_size": 1 },
+    }))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    defaults.add_item(
+        registry,
+        &Item {
+            id: "create_enchantment_industry:enchanting_guide",
+            display_name: "Enchanting Guide",
+            carrier: "minecraft:paper",
+            model: "create_enchantment_industry:item/enchanting_guide",
+        },
+        &guide,
+    )?;
+    defaults.add_item(
+        registry,
+        &Item {
+            id: "create_enchantment_industry:hyper_experience_bottle",
+            display_name: "Bottle O' Hyper Enchanting",
+            carrier: "minecraft:paper",
+            model: "create_enchantment_industry:item/hyper_experience_bottle",
+        },
+        &foil_defaults("rare")?,
+    )?;
+    content.add_block(
+        registry,
+        &Block {
+            id: "create_enchantment_industry:disenchanter",
+            display_name: "Disenchanter",
+            entity: "",
+            item_model: "create_enchantment_industry:item/disenchanter",
+            states: &[State {
+                properties: "",
+                physical: "minecraft:copper_block",
+                model: "create_enchantment_industry:block/disenchanter",
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                shape: &[ShapeBox {
+                    min: [0, 0, 0],
+                    max: [16, 13, 16],
+                }],
+            }],
+        },
+        None,
+    )
 }
 
 fn use_block(context: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
