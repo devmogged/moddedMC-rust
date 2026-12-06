@@ -571,6 +571,7 @@ pub const COMMAND_PLAYERS: u32 = 6;
 pub const COMMAND_FLOAT: u32 = 7;
 pub const COMMAND_WORD: u32 = 8;
 pub const COMMAND_UUID: u32 = 9;
+pub const COMMAND_IDENTIFIER: u32 = 10;
 
 pub type CommandEntityVisit = unsafe extern "C" fn(*mut c_void, WorldRef, EntityRef, Str);
 

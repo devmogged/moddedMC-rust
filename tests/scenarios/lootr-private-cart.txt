@@ -10,7 +10,7 @@ cmd fill 1023 105 1023 1028 109 1029 minecraft:air
 cmd fill 1023 104 1023 1028 104 1029 minecraft:stone
 cmd execute positioned 1025 105 1026 run lootr cart lootr:tests/full_chest
 await 5 Created Lootr minecart with loot table
-await-cmd 5 ^Test passed$ && execute if entity @e[type=minecraft:chest_minecart,x=1025.5,y=105,z=1026.5,distance=..2]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:chest_minecart,x=1025.5,y=105,z=1026.5,distance=..2]
 cmd gamemode survival alice
 wait 1
 bot use-entity chest_minecart 1025.5 105 1026.5 main

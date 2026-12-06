@@ -106,7 +106,7 @@ pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {
     nodes.push(Node {
         parent: Some(parent),
         name: "table",
-        argument: Argument::String,
+        argument: Argument::Identifier,
         tag: Some(CREATE_CART_EXPLICIT),
     });
     for (index, variant) in variants::VARIANTS.iter().enumerate() {
@@ -121,7 +121,7 @@ pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {
         nodes.push(Node {
             parent: Some(parent),
             name: "table",
-            argument: Argument::String,
+            argument: Argument::Identifier,
             tag: Some(tag + 1),
         });
     }

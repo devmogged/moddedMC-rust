@@ -30,6 +30,7 @@ bot expect slot 0 minecraft:diamond 7
 await 5 expect inventory ok slot 0 diamond 7
 botselect alice
 bot inventory-click 0 shift-left
+await-cmd 12 Found 7 matching item && clear alice minecraft:diamond 0
 bot expect slot 0 minecraft:air 0
 await 5 expect inventory ok slot 0 air 0
 botselect bob
@@ -37,8 +38,10 @@ wait 0.5
 bot expect slot 0 minecraft:air 0
 await 5 expect inventory ok slot 0 air 0
 cmd team leave bob
-wait 0.5
+await 10 Removed bob from any team
+wait 1
 bot use 1025 105 1026 north
+wait 1
 bot expect slot 0 minecraft:diamond 7
 await 5 expect inventory ok slot 0 diamond 7
 bot quit

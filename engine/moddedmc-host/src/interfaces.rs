@@ -19,6 +19,7 @@ use pumpkin_core::{
                 float::FloatArgumentType, integer::IntegerArgumentType, string::StringArgumentType,
             },
             entity::EntityArgumentType,
+            identifier::IdentifierArgumentType,
             uuid::UuidArgumentType,
         },
         context::{CommandContext, command_source::CommandSource},
@@ -1383,6 +1384,7 @@ fn command_tree<'a>(
             | abi::COMMAND_STRING
             | abi::COMMAND_WORD
             | abi::COMMAND_UUID
+            | abi::COMMAND_IDENTIFIER
             | abi::COMMAND_ENTITY
             | abi::COMMAND_ENTITIES
             | abi::COMMAND_PLAYER
@@ -1478,6 +1480,7 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
             abi::COMMAND_STRING => build!(argument(node.name, StringArgumentType::QuotablePhrase)),
             abi::COMMAND_WORD => build!(argument(node.name, StringArgumentType::SingleWord)),
             abi::COMMAND_UUID => build!(argument(node.name, UuidArgumentType)),
+            abi::COMMAND_IDENTIFIER => build!(argument(node.name, IdentifierArgumentType)),
             abi::COMMAND_ENTITY => build!(argument(node.name, EntityArgumentType::Entity)),
             abi::COMMAND_ENTITIES => build!(argument(node.name, EntityArgumentType::Entities)),
             abi::COMMAND_PLAYER => build!(argument(node.name, EntityArgumentType::Player)),
@@ -1554,11 +1557,16 @@ unsafe extern "C" fn feedback(source: *const c_void, message: Str) {
 unsafe extern "C" fn string(source: *const c_void, name: Str, out: abi::Sink) -> bool {
     // SAFETY: context, name and sink are borrowed throughout the call.
     unsafe {
-        if let Some(context) = source.cast::<CommandContext<'_>>().as_ref()
-            && let Ok(value) = StringArgumentType::get(context, name.str())
-        {
-            (out.put)(out.ctx, 0, Str::from(value));
-            return true;
+        if let Some(context) = source.cast::<CommandContext<'_>>().as_ref() {
+            let name = name.str();
+            if let Ok(value) = StringArgumentType::get(context, name) {
+                (out.put)(out.ctx, 0, Str::from(value));
+                return true;
+            }
+            if let Ok(id) = IdentifierArgumentType::get(context, name) {
+                (out.put)(out.ctx, 0, Str::from(id.to_string().as_str()));
+                return true;
+            }
         }
     }
     false
