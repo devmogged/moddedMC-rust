@@ -8463,7 +8463,15 @@ pub struct EquipmentV1 {
     pub player_stack_cooldown: unsafe extern "C" fn(EntityRef, u32, i32) -> bool,
     /// Damage a player's live shield-capable active hand using native item wear.
     pub damage_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Register a pure chance override for this mod's item when a mob drops its equipment.
+    /// The callback receives canonical stack NBT, player-kill admission and Looting.
+    /// A result in [0, 1] overrides vanilla, and NaN preserves vanilla.
+    pub on_equipment_drop: unsafe extern "C" fn(Reg, Str, EquipmentDropFn) -> i32,
+    /// Effective regional difficulty at the mob during a spawn callback.
+    pub regional_difficulty: unsafe extern "C" fn(WorldRef, EntityRef) -> f32,
 }
+
+pub type EquipmentDropFn = unsafe extern "C" fn(Str, bool, u32) -> f32;
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
 
@@ -8566,7 +8574,9 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, player_attack_aimed), 200);
         assert_eq!(offset_of!(EquipmentV1, player_stack_cooldown), 208);
         assert_eq!(offset_of!(EquipmentV1, damage_active_shield), 216);
-        assert_eq!(size_of::<EquipmentV1>(), 224);
+        assert_eq!(offset_of!(EquipmentV1, on_equipment_drop), 224);
+        assert_eq!(offset_of!(EquipmentV1, regional_difficulty), 232);
+        assert_eq!(size_of::<EquipmentV1>(), 240);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);

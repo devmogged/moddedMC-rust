@@ -9739,7 +9739,6 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
-            experience: None,
             item_alias: None,
             experience: None,
             states: vec![StateDefinition {

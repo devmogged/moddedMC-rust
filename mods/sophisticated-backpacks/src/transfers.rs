@@ -542,13 +542,9 @@ fn plan_initialization(
     {
         return None;
     }
-    let id = store.next_id()?;
-    let replacement = with_new_identity(current, id)?;
+    let (id, replacement) = store.bind_fresh(current, tier)?;
     let mut slots = snapshot.slots.clone();
     slots[slot as usize] = replacement;
-    if store.reserve(tier)? != id {
-        return None;
-    }
     Some((id, slots))
 }
 

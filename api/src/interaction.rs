@@ -2092,6 +2092,14 @@ impl Interaction {
         })
     }
 
+    /// Set or refresh a player's cooldown group, also when that group is already cooling down.
+    pub fn refresh_cooldown(self, player: Entity<'_>, group: &str, ticks: u32) {
+        // SAFETY: the v1 callback borrows the player and group synchronously.
+        unsafe {
+            ((&raw const (*self.0.ptr).cooldown).read())(player.raw(), crate::s(group), ticks)
+        }
+    }
+
     /// Vanilla `Block.playerWillDestroy` for every content block this mod registers: after the
     /// break is accepted, before drops and removal. Needs
     /// `InteractionExtension::PlayerWillDestroy`.

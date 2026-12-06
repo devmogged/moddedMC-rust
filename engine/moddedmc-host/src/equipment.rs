@@ -9,8 +9,11 @@ use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::{
     entity::{
         EntityBase,
-        living::{ItemBlockingHit, LivingEntity, install_item_blocking_hook},
-        mob::equipment::install_spawn_equipment_hook,
+        living::{
+            ItemBlockingHit, LivingEntity, install_equipment_drop_policy,
+            install_item_blocking_hook,
+        },
+        mob::equipment::{RegionalDifficulty, install_spawn_equipment_hook},
         mob::spawn::{EntitySpawnReason, install_mob_spawn_hook},
         player::Player,
     },
@@ -63,6 +66,8 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     player_attack_aimed,
     player_stack_cooldown: crate::entities::player_stack_cooldown,
     damage_active_shield,
+    on_equipment_drop,
+    regional_difficulty,
 };
 
 unsafe extern "C" fn player_attack_aimed(raw: abi::EntityRef, bonus_reach: f32) -> bool {
@@ -275,6 +280,7 @@ pub enum Hook {
     VanillaSpawn(abi::VanillaSpawnFn),
     BlockingItem(abi::BlockingHitFn),
     BlockingMob(abi::BlockingHitFn),
+    EquipmentDrop(abi::EquipmentDropFn),
 }
 
 #[derive(Default)]
@@ -288,6 +294,7 @@ struct Hooks {
     vanilla_spawn: HashMap<String, Vec<abi::VanillaSpawnFn>>,
     blocking_item: HashMap<String, abi::BlockingHitFn>,
     blocking_mob: HashMap<String, abi::BlockingHitFn>,
+    equipment_drop: HashMap<String, abi::EquipmentDropFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -310,6 +317,7 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
                     | (Hook::CausingWeapon(_), Hook::CausingWeapon(_))
                     | (Hook::BlockingDuration(_), Hook::BlockingDuration(_))
                     | (Hook::BlockingItem(_), Hook::BlockingItem(_))
+                    | (Hook::EquipmentDrop(_), Hook::EquipmentDrop(_))
             )
     });
     if duplicate {
@@ -327,6 +335,27 @@ unsafe extern "C" fn on_worn_hurt(reg: Reg, item: Str, callback: abi::WornHurtFn
 unsafe extern "C" fn on_weapon_hit(reg: Reg, item: Str, callback: abi::WeaponHitFn) -> i32 {
     // SAFETY: forwarded from the caller.
     unsafe { stage(reg, item, Hook::Weapon(callback)) }
+}
+
+unsafe extern "C" fn on_equipment_drop(reg: Reg, item: Str, callback: abi::EquipmentDropFn) -> i32 {
+    // SAFETY: forwarded from the registering caller.
+    unsafe { stage(reg, item, Hook::EquipmentDrop(callback)) }
+}
+
+unsafe extern "C" fn regional_difficulty(raw_world: abi::WorldRef, raw: abi::EntityRef) -> f32 {
+    // SAFETY: both live handles are borrowed by the callback.
+    let (Some(world), Some(base)) = (unsafe { crate::content::world(raw_world) }, unsafe {
+        crate::content::entity(raw)
+    }) else {
+        return f32::NAN;
+    };
+    if !ptr::eq(world, base.get_entity().world.load().as_ref()) {
+        return f32::NAN;
+    }
+    let Some(world) = crate::content::shared(world) else {
+        return f32::NAN;
+    };
+    RegionalDifficulty::at(&world, base.get_entity().pos.load()).effective_difficulty
 }
 
 unsafe extern "C" fn on_blocking_hurt(reg: Reg, item: Str, callback: abi::BlockingHurtFn) -> i32 {
@@ -620,8 +649,28 @@ pub fn register(staged: Vec<(String, Hook)>) {
                 }
                 hooks.vanilla_spawn.entry(item).or_default().push(callback);
             }
+            Hook::EquipmentDrop(callback) => {
+                if hooks.equipment_drop.is_empty()
+                    && !install_equipment_drop_policy(equipment_drop_chance)
+                {
+                    tracing::error!("moddedmc: equipment drop policy already installed");
+                }
+                hooks.equipment_drop.insert(item, callback);
+            }
         }
     }
+}
+
+fn equipment_drop_chance(stack: &ItemStack, player_kill: bool, looting: u32) -> Option<f32> {
+    let callback = lock(&HOOKS)
+        .as_ref()?
+        .equipment_drop
+        .get(stack.item.registry_key)
+        .copied()?;
+    let saved = Nbt::from(stack.to_nbt()?).write_canonical();
+    // SAFETY: the saved stack is borrowed until the pure chance callback returns.
+    let chance = unsafe { callback(Str::new(&saved), player_kill, looting) };
+    (0.0..=1.0).contains(&chance).then_some(chance)
 }
 
 fn blocking_hit(hit: &ItemBlockingHit<'_>) -> (f32, i32) {

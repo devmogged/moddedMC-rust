@@ -1,0 +1,426 @@
+//! Spawned backpacks carry their rolled loot until a physical carrier is first bound.
+
+use super::*;
+use moddedmc_api::{
+    Pos,
+    equipment::{self, Equipment, Slot, SpawnRandom, vanilla_spawn_reason},
+    mobs::{AttributeOperation, require_attribute_modifiers},
+};
+
+const SPAWNED: &str = "sophisticatedbackpacks:spawned_with_backpack";
+const CONTENTS: &str = "sophisticatedbackpacks:spawn_contents";
+const MAIN: &str = "sophisticatedcore:main_color";
+const ACCENT: &str = "sophisticatedcore:accent_color";
+const HEALTH: &str = "minecraft:max_health";
+const HEALTH_MODIFIER: &str = "sophisticatedbackpacks:backpack_bearer_health_bonus";
+
+const MOBS: &[(&str, &str, u32, u32)] = &[
+    ("minecraft:creeper", "desert_pyramid", 894731, 0),
+    ("minecraft:drowned", "shipwreck_treasure", 9433559, 7969893),
+    ("minecraft:enderman", "end_city_treasure", 1447446, 0),
+    ("minecraft:evoker", "woodland_mansion", 9804699, 1973274),
+    ("minecraft:husk", "desert_pyramid", 7958625, 15125652),
+    ("minecraft:piglin", "bastion_bridge", 10051392, 16380836),
+    (
+        "minecraft:piglin_brute",
+        "bastion_treasure",
+        5843472,
+        16380836,
+    ),
+    ("minecraft:pillager", "pillager_outpost", 5451574, 9804699),
+    ("minecraft:skeleton", "simple_dungeon", 12698049, 4802889),
+    ("minecraft:stray", "igloo_chest", 6387319, 14543594),
+    ("minecraft:vex", "woodland_mansion", 8032420, 15265265),
+    ("minecraft:vindicator", "woodland_mansion", 9804699, 2580065),
+    ("minecraft:witch", "buried_treasure", 3407872, 5349438),
+    (
+        "minecraft:wither_skeleton",
+        "nether_bridge",
+        1315860,
+        4672845,
+    ),
+    ("minecraft:zombie", "simple_dungeon", 44975, 7969893),
+    (
+        "minecraft:zombie_villager",
+        "village/village_armorer",
+        5651507,
+        7969893,
+    ),
+    (
+        "minecraft:zombified_piglin",
+        "bastion_other",
+        15373203,
+        5009705,
+    ),
+];
+const TIER_DIFFICULTY: [u8; 6] = [0, 1, 1, 2, 3, 4];
+const DROP_MULTIPLIER: [f32; 6] = [1.0, 1.25, 1.5, 3.0, 4.5, 6.0];
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Config {
+    chance: f32,
+    add_loot: bool,
+    buff_health: bool,
+    buff_with_potion_effects: bool,
+    equip_with_armor: bool,
+    backpack_drop_chance: f32,
+    looting_chance_increase_per_level: f32,
+    leather_weight: u32,
+    copper_weight: u32,
+    iron_weight: u32,
+    gold_weight: u32,
+    diamond_weight: u32,
+    netherite_weight: u32,
+    min_backpack_tier_mid_difficulty: usize,
+    min_backpack_tier_high_difficulty: usize,
+    local_difficulty_effects_backpack_spawns: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            chance: 0.01,
+            add_loot: true,
+            buff_health: true,
+            buff_with_potion_effects: true,
+            equip_with_armor: true,
+            backpack_drop_chance: 0.5,
+            looting_chance_increase_per_level: 0.15,
+            leather_weight: 625,
+            copper_weight: 250,
+            iron_weight: 125,
+            gold_weight: 25,
+            diamond_weight: 5,
+            netherite_weight: 1,
+            min_backpack_tier_mid_difficulty: 1,
+            min_backpack_tier_high_difficulty: 2,
+            local_difficulty_effects_backpack_spawns: true,
+        }
+    }
+}
+
+static CONFIG: OnceLock<Config> = OnceLock::new();
+
+pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let config = std::fs::read(moddedmc_api::data_dir().join("mob-backpacks.json"))
+        .ok()
+        .and_then(|data| serde_json::from_slice(&data).ok())
+        .unwrap_or_default();
+    let _ = CONFIG.set(config);
+    let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (kind, ..) in MOBS {
+        equipment.on_vanilla_spawn(registry, kind, spawn)?;
+    }
+    for (name, ..) in TIERS {
+        equipment.on_equipment_drop(registry, &format!("{NS}{name}"), equipment_drop)?;
+    }
+    Ok(())
+}
+
+fn equipment_drop(raw: &[u8], player_kill: bool, looting: u32) -> Option<f32> {
+    if tank::field(raw, SPAWNED)? != Some(Value::Byte(1)) {
+        return None;
+    }
+    if !player_kill {
+        return Some(0.0);
+    }
+    let config = CONFIG.get().copied().unwrap_or_default();
+    let tier = usize::from(tier(&item_id(raw)?)?);
+    Some(
+        ((config.backpack_drop_chance.clamp(0.0, 1.0)
+            + looting as f32 * config.looting_chance_increase_per_level.clamp(0.0, 0.3))
+            * DROP_MULTIPLIER[tier])
+            .min(1.0),
+    )
+}
+
+fn tier_weights(config: Config, difficulty: f32) -> (usize, [u32; 6]) {
+    let first = if config.local_difficulty_effects_backpack_spawns {
+        match ((3.0 / 6.75 * difficulty - 0.1).floor() as u32).min(2) {
+            1 => config.min_backpack_tier_mid_difficulty,
+            2 => config.min_backpack_tier_high_difficulty,
+            _ => 0,
+        }
+    } else {
+        0
+    };
+    (
+        first.min(TIER_DIFFICULTY.len()),
+        [
+            config.leather_weight,
+            config.copper_weight,
+            config.iron_weight,
+            config.gold_weight,
+            config.diamond_weight,
+            config.netherite_weight,
+        ]
+        .map(|weight| weight.min(9999)),
+    )
+}
+
+fn roll_index(weights: &[u32], random: &mut SpawnRandom<'_>) -> Option<usize> {
+    let total: u32 = weights.iter().sum();
+    if total == 0 {
+        return None;
+    }
+    let mut roll = (random.next_u64() % u64::from(total)) as u32;
+    weights.iter().position(|&weight| {
+        if roll < weight {
+            true
+        } else {
+            roll -= weight;
+            false
+        }
+    })
+}
+
+fn spawn(world: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
+    let _ = spawn_backpack(world, mob, reason, &mut random);
+}
+
+fn spawn_backpack(
+    world: World<'_>,
+    mob: Entity<'_>,
+    reason: u32,
+    random: &mut SpawnRandom<'_>,
+) -> Option<()> {
+    let config = CONFIG.get().copied().unwrap_or_default();
+    let kind = mob.type_id();
+    if config.chance <= 0.0
+        || matches!(
+            reason,
+            vanilla_spawn_reason::LOAD | vanilla_spawn_reason::DIMENSION_TRAVEL
+        )
+        || (reason == vanilla_spawn_reason::EVENT
+            && matches!(
+                kind,
+                "minecraft:evoker"
+                    | "minecraft:pillager"
+                    | "minecraft:vindicator"
+                    | "minecraft:witch"
+            ))
+    {
+        return None;
+    }
+    let inverse_chance = (1.0 / config.chance.clamp(f32::MIN_POSITIVE, 1.0)) as u64;
+    if !random.next_u64().is_multiple_of(inverse_chance) {
+        return None;
+    }
+    let equipment = equipment::require().ok()?;
+    if equipment.living_armor(mob)?[1] != "minecraft:air" {
+        return None;
+    }
+    let (_, loot, main, accent) = MOBS.iter().find(|(id, ..)| *id == kind)?;
+    let (first, weights) = tier_weights(config, equipment.regional_difficulty(world, mob)?);
+    let tier = roll_index(&weights[first..], random)? + first;
+    let difficulty = TIER_DIFFICULTY[tier];
+    let raw = marker(&format!("{NS}{}", TIERS[tier].0))?;
+    let raw = tank::set_field(&raw, SPAWNED, Value::Byte(1))?;
+    let raw = tank::set_field(&raw, MAIN, Value::Int((0xff00_0000 | main) as i32))?;
+    let mut raw = tank::set_field(&raw, ACCENT, Value::Int((0xff00_0000 | accent) as i32))?;
+    if config.add_loot {
+        let rolls = u32::from(difficulty) + (random.next_u64() % 3) as u32;
+        let size = Bag::new(tier as u8).items.len();
+        let contents = roll_contents(world, mob, loot, rolls, size, random);
+        if !contents.is_empty() {
+            let values = contents
+                .into_iter()
+                .map(|raw| {
+                    Value::ByteArray(fastnbt::ByteArray::new(
+                        raw.into_iter().map(|b| b as i8).collect(),
+                    ))
+                })
+                .collect();
+            raw = tank::set_field(&raw, CONTENTS, Value::List(values))?;
+        }
+    }
+    if !equipment.set_living_equipment(mob, Slot::Chest, Some(&raw), true) {
+        return None;
+    }
+    if config.buff_with_potion_effects {
+        add_effects(mob, difficulty, random);
+    }
+    if config.buff_health && difficulty > 0 {
+        add_health(mob, difficulty);
+    }
+    if config.equip_with_armor {
+        add_armor(equipment, mob, tier, random);
+    }
+    Some(())
+}
+
+fn roll_contents(
+    world: World<'_>,
+    mob: Entity<'_>,
+    table: &str,
+    thirds: u32,
+    max_slots: usize,
+    random: &mut SpawnRandom<'_>,
+) -> Vec<Vec<u8>> {
+    let (Ok(loot), Some(view)) = (moddedmc_api::container_loot::require(), mob.view()) else {
+        return Vec::new();
+    };
+    let [x, y, z] = view.position.map(|p| p.floor() as i32);
+    let pos = Pos { x, y, z };
+    let name = format!("minecraft:chests/{table}");
+    let mut contents = Vec::new();
+    for portion in (0..thirds.div_ceil(3)).map(|i| (thirds - 3 * i).min(3)) {
+        let Some(mut items) = loot.roll_entity(
+            world,
+            pos,
+            &name,
+            mob.type_id(),
+            "minecraft:generic",
+            random.next_u64() as i64,
+        ) else {
+            continue;
+        };
+        let count = (items.len() * portion as usize / 3).min(max_slots - contents.len());
+        for _ in 0..count {
+            let slot = (random.next_u64() % items.len() as u64) as usize;
+            let raw = items.swap_remove(slot);
+            if processing::safe_stack(&raw) {
+                contents.push(raw);
+            }
+        }
+    }
+    contents
+}
+
+fn add_health(mob: Entity<'_>, difficulty: u8) {
+    let Some(host) = HOST.get() else { return };
+    let Ok(modifiers) = require_attribute_modifiers() else {
+        return;
+    };
+    let Some(max) = mob.attribute_value(HEALTH) else {
+        return;
+    };
+    let bonus = max * f64::from(difficulty);
+    if modifiers.set(
+        mob,
+        HEALTH,
+        HEALTH_MODIFIER,
+        bonus,
+        AttributeOperation::AddValue,
+        true,
+    ) {
+        host.mobs.heal(mob, bonus as f32);
+    }
+}
+
+fn add_effects(mob: Entity<'_>, minimum: u8, random: &mut SpawnRandom<'_>) {
+    let mut choices = [
+        ("minecraft:resistance", 1),
+        ("minecraft:fire_resistance", 0),
+        ("minecraft:absorption", 0),
+        ("minecraft:health_boost", 0),
+        ("minecraft:speed", 0),
+        ("minecraft:strength", 0),
+    ];
+    if random.next_u64().is_multiple_of(2) {
+        choices[0].0 = "minecraft:regeneration";
+    }
+    let difficulty = minimum.max((random.next_u64() % 4) as u8);
+    let mut available = choices.len();
+    for _ in 0..usize::from(difficulty + 2).min(available) {
+        let index = (random.next_u64() % available as u64) as usize;
+        let (kind, maximum) = choices[index];
+        available -= 1;
+        choices.swap(index, available);
+        let amplifier = minimum
+            .max((random.next_u64() % u64::from(difficulty + 1)) as u8)
+            .min(maximum);
+        mob.add_effect(kind, 36_000, amplifier, false, true);
+    }
+}
+
+fn add_armor(equipment: Equipment, mob: Entity<'_>, tier: usize, random: &mut SpawnRandom<'_>) {
+    const MATERIALS: [&str; 5] = ["netherite", "diamond", "golden", "iron", "leather"];
+    const WEIGHTS: [u32; 5] = [1, 3, 9, 27, 81];
+    const START: [usize; 6] = [3, 3, 2, 1, 0, 0];
+    for (slot, piece) in [
+        (Slot::Head, "helmet"),
+        (Slot::Legs, "leggings"),
+        (Slot::Feet, "boots"),
+    ] {
+        let first = if tier == 1 && slot == Slot::Head {
+            2
+        } else {
+            START[tier]
+        };
+        let end = first + if tier == 5 { 1 } else { 2 };
+        let Some(index) = roll_index(&WEIGHTS[first..end], random) else {
+            continue;
+        };
+        let Some(raw) = marker(&format!("minecraft:{}_{piece}", MATERIALS[first + index])) else {
+            continue;
+        };
+        equipment.set_living_equipment(mob, slot, Some(&raw), false);
+    }
+}
+
+/// Take the bounded loot image from an uninitialized carrier. The replacement
+/// and the archive are committed together by the caller.
+pub(super) fn bind(raw: &[u8], bag: &mut Bag) -> Option<Vec<u8>> {
+    let Some(spawned) = tank::field(raw, SPAWNED)? else {
+        return Some(raw.to_vec());
+    };
+    if spawned != Value::Byte(1) {
+        return None;
+    }
+    if let Some(Value::List(items)) = tank::field(raw, CONTENTS)? {
+        if items.len() > bag.items.len() {
+            return None;
+        }
+        for (slot, item) in bag.items.iter_mut().zip(items) {
+            let Value::ByteArray(bytes) = item else {
+                return None;
+            };
+            let stack: Vec<u8> = bytes.into_inner().into_iter().map(|b| b as u8).collect();
+            if !processing::safe_stack(&stack) || stack_count(&stack).is_none_or(|count| count <= 0)
+            {
+                return None;
+            }
+            *slot = Some(stack);
+        }
+    }
+    let mut fields = stack_fields(raw)?;
+    let Value::Compound(components) = fields.get_mut("components")? else {
+        return None;
+    };
+    let Value::Compound(custom) = components.get_mut("minecraft:custom_data")? else {
+        return None;
+    };
+    custom.remove(SPAWNED);
+    custom.remove(CONTENTS);
+    fastnbt::to_bytes(&fields).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spawned_contents_bind_once_and_leave_no_pending_drop_state() {
+        let raw = marker("sophisticatedbackpacks:backpack").unwrap();
+        let raw = tank::set_field(&raw, SPAWNED, Value::Byte(1)).unwrap();
+        let loot = marker("minecraft:diamond").unwrap();
+        let stored = Value::List(vec![Value::ByteArray(fastnbt::ByteArray::new(
+            loot.into_iter().map(|byte| byte as i8).collect(),
+        ))]);
+        let raw = tank::set_field(&raw, CONTENTS, stored).unwrap();
+        assert_eq!(equipment_drop(&raw, false, 0), Some(0.0));
+        assert_eq!(equipment_drop(&raw, true, 0), Some(0.5));
+        let mut store = Store::default();
+        let (id, live) = store.bind_fresh(&raw, 0).unwrap();
+        assert_eq!(single_bag(&live), Some((id, 0)));
+        assert_eq!(tank::field(&live, CONTENTS), Some(None));
+        assert_eq!(equipment_drop(&live, false, 0), None);
+        assert!(store.bind_fresh(&live, 0).is_none());
+        assert_eq!(
+            item_id(store.bags[&id].items[0].as_deref().unwrap()).as_deref(),
+            Some("minecraft:diamond")
+        );
+    }
+}

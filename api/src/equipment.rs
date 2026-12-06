@@ -778,6 +778,37 @@ impl Equipment {
         })
     }
 
+    /// Register a read-only chance rule for this mod's own equipment item.
+    pub fn on_equipment_drop(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: EquipmentDropHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_equipment_drop))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !std::ptr::fn_addr_eq(*EQUIPMENT_DROP.get_or_init(|| handler), handler) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: registration and item are borrowed and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((*api).on_equipment_drop)(reg.reg, s(item), equipment_drop)
+        })
+    }
+
+    pub fn regional_difficulty(self, world: World<'_>, mob: Entity<'_>) -> Option<f32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, regional_difficulty))?;
+        // SAFETY: both handles are borrowed and the appended field is size checked.
+        let difficulty = unsafe { ((*api).regional_difficulty)(world.raw(), mob.raw()) };
+        difficulty.is_finite().then_some(difficulty)
+    }
+
     /// Observe spawn equipment for a vanilla mob type. The roll is in [0, 1).
     /// The SDK uses one handler per mod for all staged types.
     pub fn on_spawn_equipment(
@@ -832,6 +863,19 @@ impl Equipment {
 
 pub type SpawnEquipmentHandler = fn(World<'_>, Entity<'_>, f32);
 pub use abi::vanilla_spawn_reason;
+
+pub type EquipmentDropHandler = fn(&[u8], bool, u32) -> Option<f32>;
+static EQUIPMENT_DROP: OnceLock<EquipmentDropHandler> = OnceLock::new();
+
+unsafe extern "C" fn equipment_drop(stack: abi::Str, player_kill: bool, looting: u32) -> f32 {
+    guard("equipment drop", f32::NAN, || {
+        // SAFETY: the mod borrows the canonical stack only during this callback.
+        EQUIPMENT_DROP
+            .get()
+            .and_then(|handle| handle(unsafe { stack.bytes() }, player_kill, looting))
+            .unwrap_or(f32::NAN)
+    })
+}
 
 /// Draw values from the spawning mob's native RNG, only during its callback.
 pub struct SpawnRandom<'a>(&'a mut abi::SpawnRandom);

@@ -14,6 +14,7 @@ mod jukebox;
 mod linked;
 mod loot;
 mod magnet;
+mod mob_backpacks;
 mod mob_catcher;
 mod nerfs;
 mod placed_transfer;
@@ -576,11 +577,8 @@ impl Store {
         let (tier, identity) = carrier(&placement.stack)?;
         let id = match identity {
             Identity::Fresh => {
-                let id = self.next_id()?;
-                placement.stack = with_new_identity(&placement.stack, id)?;
-                if self.reserve(tier)? != id {
-                    return None;
-                }
+                let (id, stack) = self.bind_fresh(&placement.stack, tier)?;
+                placement.stack = stack;
                 id
             }
             Identity::Existing(id) => {
@@ -987,19 +985,30 @@ impl Store {
                 None => Ok((id, tier, parent, false)),
             };
         }
-        let id = self
-            .next_id()
-            .ok_or("Nested backpack identity could not be reserved.")?;
-        let replacement = with_new_identity(&raw, id)
+        let (id, replacement) = self
+            .bind_fresh(&raw, tier)
             .ok_or("Nested backpack carrier could not be initialized.")?;
-        self.reserve(tier)
-            .ok_or("Nested backpack identity could not be reserved.")?;
         self.bags
             .get_mut(&parent.bag)
             .ok_or("Nested backpack parent storage is inaccessible.")?
             .items[parent.slot] = Some(replacement);
         Ok((id, tier, parent, true))
     }
+    fn bind_fresh(&mut self, raw: &[u8], tier: u8) -> Option<(u64, Vec<u8>)> {
+        if carrier(raw)? != (tier, Identity::Fresh) {
+            return None;
+        }
+        let id = self.next_id()?;
+        let mut bag = Bag::new(tier);
+        let carrier = mob_backpacks::bind(raw, &mut bag)?;
+        let replacement = with_new_identity(&carrier, id)?;
+        if self.reserve(tier)? != id {
+            return None;
+        }
+        self.bags.insert(id, bag);
+        Some((id, replacement))
+    }
+
     fn valid_change(&self, ctx: Context, slots: &[Stack]) -> bool {
         if ctx.selector_page().is_some()
             || ctx.filter_slot().is_some()
@@ -6430,7 +6439,7 @@ impl Mod for Backpacks {
         }
     }
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        content::require()?;
+        content::require()?.require_sneak_use()?;
         player_transactions::require_player_custody()?;
         moddedmc_api::block_output::require()?.require_protection()?;
         player_transactions::require_archive_cell_transfers()?;
@@ -6688,6 +6697,7 @@ impl Mod for Backpacks {
             )?;
         }
         let plain_items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        mob_backpacks::register(reg)?;
         for id in CONVERSION_ITEMS {
             plain_items.add_item(
                 reg,

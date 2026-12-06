@@ -35,6 +35,14 @@ cmd data get block 1025 99 1026 Items
 await 5 backpack_probe: 7
 cmd data get block 1025 99 1026 Items[0].count
 await 5 has the following block data: 3$
+cmd item replace entity tester weapon.offhand with minecraft:torch 8
+bot hotbar 0
+bot input sneak
+bot use 1025 101 1026 south
+bot input none
+await-cmd 8 ^Test passed && execute if block 1025 101 1026 minecraft:air
+await-cmd 8 ^Test passed && execute if items entity tester weapon.mainhand sophisticatedbackpacks:netherite_backpack
+await-cmd 8 ^Test passed && execute if items entity tester weapon.offhand minecraft:torch[count=8]
 reject (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop

@@ -155,6 +155,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .map_err(invalid)?
         .protect(reg, protected_break)?;
     for (name, display, _, _) in TIERS {
+        let id = format!("{NS}{name}_block");
         let properties: Vec<_> = ["north", "east", "south", "west"]
             .into_iter()
             .flat_map(|f| [false, true].map(move |w| format!("facing={f},waterlogged={w}")))
@@ -179,7 +180,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         content.add_block(
             reg,
             &content::Block {
-                id: &format!("{NS}{name}_block"),
+                id: &id,
                 display_name: display,
                 entity: ENTITY_ID,
                 item_model: "minecraft:item/bundle",
@@ -187,6 +188,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             },
             None,
         )?;
+        content.allow_sneak_use(reg, &id)?;
     }
     let interaction = interaction::require().map_err(invalid)?;
     interaction.on_use_block(reg, block_click)
@@ -346,6 +348,9 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
     else {
         return BlockUseResult::Fail;
     };
+    if event.sneaking && (!event.main_hand || event.with_item && event.stack.count() != 0) {
+        return BlockUseResult::Pass;
+    }
     if !event.main_hand || !within_reach(player, event.position) {
         return BlockUseResult::Fail;
     }
@@ -353,9 +358,6 @@ fn block_click(event: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
         return BlockUseResult::Fail;
     };
     if event.sneaking {
-        if event.with_item && event.stack.count() != 0 {
-            return BlockUseResult::Pass;
-        }
         if !player.may_build() {
             return BlockUseResult::Fail;
         }
@@ -792,7 +794,9 @@ pub(super) fn take(
         if let Ok(mut views) = ACTIVE.try_lock() {
             views.retain(|_, view| view.context.root().0 != id || view.context.placed.is_none());
         }
-        player.player_item_ready(&item, PICKUP_COOLDOWN);
+        if let Ok(interaction) = interaction::require() {
+            interaction.refresh_cooldown(player, &item, PICKUP_COOLDOWN);
+        }
         host.effects.play_sound(
             world,
             [
