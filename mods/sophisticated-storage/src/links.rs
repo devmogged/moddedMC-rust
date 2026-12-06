@@ -14,10 +14,10 @@ use crate::{
     controller,
     double_chests::Container,
     inventory::Compound,
+    storage_tool::{self, ID as TOOL},
 };
 
 const ID: &str = "sophisticatedstorage:storage_link";
-const TOOL: &str = "sophisticatedstorage:storage_tool";
 const MODEL: &str = "sophisticatedstorage:block/storage_link";
 const ROOT: &str = "controllerPos";
 const MEMBERS: &str = "linkedBlocks";
@@ -199,7 +199,7 @@ fn write_pos(pos: Pos) -> Value {
     Value::IntArray(IntArray::new(vec![pos.x, pos.y, pos.z]))
 }
 
-fn tool_data(stack: &mut Compound) -> Option<&mut Compound> {
+pub(crate) fn tool_data(stack: &mut Compound) -> Option<&mut Compound> {
     let Value::Compound(components) = stack
         .entry("components".into())
         .or_insert_with(|| Value::Compound(Compound::new()))
@@ -239,6 +239,10 @@ fn tool_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
         let snapshot = event.world.entity_snapshot(event.position)?;
         let mut stack: Compound = fastnbt::from_bytes(&event.stack.read()?).ok()?;
         let data = tool_data(&mut stack)?;
+        let mode = storage_tool::mode(data);
+        if mode != storage_tool::Mode::Link {
+            return crate::locking::apply(event.world, event.position, &snapshot, mode);
+        }
         if controller::is_controller(snapshot.state) {
             data.insert(ROOT.into(), write_pos(event.position));
             return Some(event.stack.write(&fastnbt::to_bytes(&stack).ok()?));
@@ -257,6 +261,16 @@ fn tool_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
         Some(false) => UseResult::Fail,
         None => UseResult::Pass,
     }
+}
+
+pub(crate) fn link_placed(world: World<'_>, pos: Pos, data: &Compound) -> Option<bool> {
+    let container = Container::load(world, pos)?;
+    change_link(
+        world,
+        container.position,
+        container.snapshot,
+        data.get(ROOT).and_then(read_pos),
+    )
 }
 
 fn change_link(

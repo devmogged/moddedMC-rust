@@ -69,6 +69,7 @@ mod text_localization;
 mod trade_compost;
 mod world_points;
 mod worldgen_biomes;
+mod worldgen_configured_features;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
@@ -224,6 +225,7 @@ pub struct Staging<'a> {
     disabled_pack_items: Vec<String>,
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     worldgen_pools: Vec<pumpkin_world::generation::structure::structures::jigsaw::PoolAddition>,
+    configured_features: worldgen_configured_features::Types,
     worldgen_biome_selectors: Vec<pumpkin_world::generation::native_biomes::Selector>,
     worldgen_surface_rules: Vec<pumpkin_world::generation::native_biomes::SurfaceRule>,
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
@@ -294,6 +296,7 @@ pub fn load_mods() {
             !eager || register_mod(index, module)
         });
         worldgen_features::install();
+        worldgen_configured_features::install();
         worldgen_biomes::install();
         if count != 0 {
             HAS_MODS.store(true, Ordering::Relaxed);
@@ -724,6 +727,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         disabled_pack_items,
         worldgen_features,
         worldgen_pools,
+        configured_features,
         worldgen_biome_selectors,
         worldgen_surface_rules,
         structure_replacements,
@@ -782,6 +786,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             disabled_pack_items: Vec::new(),
             worldgen_features: Vec::new(),
             worldgen_pools: Vec::new(),
+            configured_features: worldgen_configured_features::Types::new(),
             worldgen_biome_selectors: Vec::new(),
             worldgen_surface_rules: Vec::new(),
             structure_replacements: Vec::new(),
@@ -838,6 +843,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.disabled_pack_items,
             staging.worldgen_features,
             staging.worldgen_pools,
+            staging.configured_features,
             staging.worldgen_biome_selectors,
             staging.worldgen_surface_rules,
             staging.structure_replacements,
@@ -921,6 +927,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     }
     resources::commit_pack_item_filter(module.id, disabled_pack_items);
     worldgen_features::commit(worldgen_features, worldgen_pools);
+    worldgen_configured_features::commit(configured_features);
     worldgen_biomes::commit(worldgen_biome_selectors, worldgen_surface_rules);
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);

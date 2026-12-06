@@ -1405,6 +1405,7 @@ impl Pack {
             self.gliding_indicator(namespace);
             self.armor_assets(namespace)?;
             self.custom_particle_assets(namespace)?;
+            self.local_client_assets(namespace);
             let path = format!("assets/{namespace}/moddedmc/creative.json");
             let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
             else {
@@ -1673,6 +1674,57 @@ impl Pack {
         };
         self.files.insert(key, texture);
         self.files.insert(path, bytes);
+    }
+
+    /// Include textures and translations referenced by a native mod's client renderers.
+    fn local_client_assets(&mut self, namespace: &str) {
+        #[derive(serde::Deserialize)]
+        struct LocalAssets {
+            #[serde(default)]
+            textures: BTreeSet<String>,
+            #[serde(default)]
+            translations: BTreeSet<String>,
+        }
+
+        let path = format!("assets/{namespace}/moddedmc/local_client_assets.json");
+        let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
+            return;
+        };
+        let Ok(LocalAssets {
+            textures,
+            translations,
+        }) = serde_json::from_slice(&bytes)
+        else {
+            tracing::warn!("moddedmc: invalid local client assets {path}");
+            return;
+        };
+        if textures.len() > 256
+            || translations.len() > 256
+            || textures.iter().any(|texture| {
+                !texture.starts_with("textures/")
+                    || std::path::Path::new(texture)
+                        .extension()
+                        .is_none_or(|ext| ext != "png")
+                    || !valid_model(&format!("{namespace}:{texture}"))
+            })
+            || translations
+                .iter()
+                .any(|key| key.len() > 128 || key.split('.').nth(1) != Some(namespace))
+        {
+            tracing::warn!("moddedmc: invalid local client assets {path}");
+            return;
+        }
+        for texture in textures {
+            let key = format!("assets/{namespace}/{texture}");
+            if let Some(bytes) = self.read_asset(namespace, &key) {
+                self.files.insert(key, bytes);
+            }
+        }
+        self.translations(
+            namespace,
+            &translations.iter().map(String::as_str).collect(),
+            true,
+        );
     }
 
     /// Include the registered particle definitions and every sprite they reference.
@@ -3679,6 +3731,52 @@ mod sound_volume_tests {
         );
         assert!(pack.files.contains_key(&sprite));
         assert!(pack.files.contains_key(&catalog));
+        Ok(())
+    }
+
+    #[test]
+    fn local_client_assets_select_textures_and_translations_from_release_jar() -> std::io::Result<()>
+    {
+        let namespace = format!("client_assets_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let prefix = format!("assets/{namespace}");
+        let texture = format!("{prefix}/textures/misc/tile.png");
+        let language = format!("{prefix}/lang/en_us.json");
+        let biome = format!("biome.{namespace}.example");
+        let mut release = Pack::default();
+        release
+            .files
+            .insert(texture.clone(), super::TRANSPARENT_PNG.to_vec());
+        release.json(
+            &language,
+            &super::json!({&biome: "Example Cave", "unrelated": "Hidden"}),
+        )?;
+        fs::create_dir_all(root.join(format!("{prefix}/moddedmc")))?;
+        let archive = root.join("release.jar");
+        fs::write(&archive, release.zip()?)?;
+        fs::write(
+            root.join(format!("{prefix}/moddedmc/local_client_assets.json")),
+            serde_json::to_vec(&super::json!({
+                "textures": ["textures/misc/tile.png"],
+                "translations": [&biome],
+            }))?,
+        )?;
+        let mut pack = Pack::default();
+        pack.jars.insert(
+            namespace.clone(),
+            Some(super::ZipArchive::new(fs::File::open(archive)?)?),
+        );
+        add_asset_root(root.clone());
+        pack.local_client_assets(&namespace);
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        pack.jars.clear();
+        fs::remove_dir_all(root)?;
+        assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
+        let actual: serde_json::Value = serde_json::from_slice(&pack.files[&language])?;
+        assert_eq!(actual, super::json!({biome: "Example Cave"}));
         Ok(())
     }
 

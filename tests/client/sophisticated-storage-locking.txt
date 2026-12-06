@@ -1,0 +1,59 @@
+# Shift-scroll selects Storage Tool modes without changing the selected hotbar slot.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:limited_barrel_2[facing=north,vertical_facing=no]
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:6}]}
+tick 10
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:storage_tool
+client hotbar_select {"slot":4}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",components:{"minecraft:custom_data":{toolMode:"LOCK"}}}]
+expect Test passed
+client look_at {"pos":[0.5,149.5,0.01]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 0 149 0 {locked:1b,lockedSlots:{"0":"minecraft:diamond"}}
+expect Test passed
+client-step 12 wait_ticks {"ticks":8}
+client assert_item_displays {"pos":[0,149,-1],"model":"sophisticatedstorage:moddedmc/parts/storage_lock","count":1}
+client screenshot {"name":"storage-locked-drawer"}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:storage_tool",components:{"minecraft:custom_data":{toolMode:"COUNT_DISPLAY"}}}]
+expect Test passed
+client-step 12 use {"ticks":1}
+cmd execute if data block 0 149 0 {showCounts:0b}
+expect Test passed
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client-step 12 use {"ticks":1}
+cmd execute if data block 0 149 0 {showLock:0b}
+expect Test passed
+client-step 12 wait_ticks {"ticks":8}
+client assert_item_displays {"pos":[0,149,-1],"model":"sophisticatedstorage:moddedmc/parts/storage_lock","count":0}
+client screenshot {"name":"storage-hidden-lock-and-count"}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 8 scroll {"amount":-1}
+client-step 8 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client-step 12 use {"ticks":1}
+cmd execute if data block 0 149 0 {locked:0b,Items:[{Slot:0b,id:"minecraft:diamond",count:6}]}
+expect Test passed
+client assert_no_render_errors
+stop

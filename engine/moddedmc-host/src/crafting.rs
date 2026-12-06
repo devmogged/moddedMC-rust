@@ -1588,7 +1588,7 @@ pub fn finish(recipe: &str, grid: &[ItemStack], result: &mut RecipeResult) -> bo
     let Some(finished) = finished.filter(|stack| !stack.is_empty()) else {
         return false;
     };
-    *result = RecipeResult::from_stack(finished, Some(remainders));
+    *result = RecipeResult::from_finished_stack(finished, remainders);
     true
 }
 
