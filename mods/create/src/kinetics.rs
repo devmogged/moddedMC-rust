@@ -122,6 +122,7 @@ pub enum Kind {
     Gearshift(u8, bool),
     SequencedGearshift(crate::sequenced_gearshift::Gearshift),
     EncasedShaft(u8),
+    Flywheel(u8),
     Turntable,
     Arm(bool),
     Press(u8),
@@ -276,6 +277,7 @@ impl Kind {
             | Self::Clutch(axis, _)
             | Self::Gearshift(axis, _)
             | Self::EncasedShaft(axis)
+            | Self::Flywheel(axis)
             | Self::Wheel(axis)
             | Self::LargeWaterWheel(axis)
             | Self::Pulley(axis)

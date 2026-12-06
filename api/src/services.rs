@@ -22,6 +22,7 @@ pub mod create_kinetics;
 pub mod create_ladders;
 pub mod create_mounted_energy;
 pub mod create_polishing;
+pub mod create_recipe_conversion;
 pub mod create_schedule_conditions;
 pub mod create_threshold_observables;
 pub mod create_tracks;

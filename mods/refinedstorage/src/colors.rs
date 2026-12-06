@@ -1,8 +1,13 @@
 //! Color variants of existing Fabric v3.2.1 devices and their recoloring recipes.
 
-use moddedmc_api::crafting::{Finish, Finished};
+use moddedmc_api::{
+    content::Content,
+    crafting::{Finish, Finished},
+    interaction::{BlockUseResult, UseBlock},
+    stacks::ItemStacks,
+};
 
-use crate::{settings::Compound, stack::Stack};
+use crate::{blocks::Definition, settings::Compound, stack::Stack};
 
 pub(crate) struct Variant {
     pub id: &'static str,
@@ -371,9 +376,10 @@ const DYES: [&str; 16] = [
 
 impl Variant {
     pub(crate) fn connection_color(&self) -> Option<&'static str> {
-        if self.universal {
-            return None;
-        }
+        if self.universal { None } else { self.dye() }
+    }
+
+    fn dye(&self) -> Option<&'static str> {
         let suffix = self.base.strip_prefix("refinedstorage:")?;
         self.id
             .strip_prefix("refinedstorage:")?
@@ -400,6 +406,65 @@ pub(crate) fn base_name(id: &str) -> Option<&str> {
         families().any(|family| family == suffix).then_some(suffix)
     });
     Some(bare.unwrap_or(name))
+}
+
+pub(crate) fn has_palette(base: &str) -> bool {
+    let Some(base) = base.strip_prefix("refinedstorage:") else {
+        return false;
+    };
+    families().any(|family| family == base)
+}
+
+pub(crate) fn recolor(
+    content: Content,
+    stacks: ItemStacks,
+    definition: Definition,
+    event: &UseBlock<'_>,
+) -> Option<BlockUseResult> {
+    let hand = event.stack.read()?;
+    let component = stacks.component(&hand, "minecraft:dye")?;
+    let component: Compound = fastnbt::from_bytes(&component).ok()?;
+    let fastnbt::Value::String(color) = component.get("value")? else {
+        return None;
+    };
+    if !DYES.contains(&color.as_str()) {
+        return None;
+    }
+    let base = definition.base();
+    let destination = variants()
+        .find(|variant| variant.base == base && variant.dye() == Some(color))
+        .map_or(base, |variant| variant.id);
+    if destination == definition.id {
+        return None;
+    }
+    let descriptor = content.describe_state(event.state)?;
+    let (_, properties) = descriptor.split_once('[')?;
+    let state = content.state(&format!("{destination}[{properties}"))?;
+    let before = event.world.entity_snapshot(event.position)?;
+    if before.state != event.state {
+        return Some(BlockUseResult::Fail);
+    }
+    let mut entity: Compound = fastnbt::from_bytes(&before.nbt).ok()?;
+    entity.insert("id".into(), fastnbt::Value::String(destination.into()));
+    let entity = fastnbt::to_bytes(&entity).ok()?;
+    let applied = if event.creative {
+        event
+            .world
+            .compare_replace_entity(event.position, &before, state, Some(&entity))
+    } else {
+        let item = Stack::parse(&hand)?;
+        let remaining = if item.count == 1 {
+            Vec::new()
+        } else {
+            item.with_count(item.count - 1)?
+        };
+        event.compare_hand_block_state(&hand, &remaining, &before, state, &entity)
+    };
+    Some(if applied {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    })
 }
 
 pub(crate) fn recipes() -> Vec<String> {

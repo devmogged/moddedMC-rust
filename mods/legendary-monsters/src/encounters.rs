@@ -611,6 +611,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ if haunted_guard::owns_goal(key) => haunted_guard::goal(phase, key, world, mob),
         _ if haunted_knight::owns_goal(key) => haunted_knight::goal(phase, key, world, mob),
         _ if flameborn_guard::owns_goal(key) => flameborn_guard::goal(phase, key, world, mob),
+        _ if crate::companions::owns_goal(key) => crate::companions::goal(phase, world, mob),
         _ => wilds::goal(phase, key, world, mob),
     }
 }

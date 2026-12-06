@@ -1,6 +1,6 @@
 //! Spawn egg registrations from Legendary Monsters 2.2.4.
-//! Thirteen registered native species keep their original 2.2.4 item IDs.
-//! The Spike Bug egg has epic rarity; the other twelve are ordinary stack-64
+//! Registered native species keep their original 2.2.4 item IDs.
+//! The Spike Bug egg has epic rarity. The other eggs are ordinary stack-64
 //! SpawnEggItem registrations in the pinned NeoForge JAR.
 //! Flameborn Guard's source tint pair (0x161616 / 4354919) is retained in the
 //! release audit; the current Item ABI cannot apply custom spawn-egg colors.
@@ -25,7 +25,7 @@ struct Egg {
     epic: bool,
 }
 
-const EGGS: [Egg; 13] = [
+const EGGS: [Egg; 15] = [
     Egg {
         id: "chorusling_spawn_egg",
         label: "Chorusling Spawn Egg",
@@ -130,10 +130,26 @@ const EGGS: [Egg; 13] = [
         height: 3,
         epic: false,
     },
+    Egg {
+        id: "skeloraptor_spawn_egg",
+        label: "Skeloraptor Spawn Egg",
+        carrier: "minecraft:wolf_spawn_egg",
+        kind: crate::companions::SKELORAPTOR,
+        height: 3,
+        epic: false,
+    },
+    Egg {
+        id: "mossy_golem_spawn_egg",
+        label: "Mossy Golem Spawn Egg",
+        carrier: "minecraft:paper",
+        kind: crate::companions::MOSSY_GOLEM,
+        height: 2,
+        epic: false,
+    },
 ];
 
 // Released eggs whose mob registrations are still pending.
-const PENDING: [(&str, &str); 19] = [
+const PENDING: [(&str, &str); 17] = [
     ("ancient_guardian_spawn_egg", "Ancient Guardian Spawn Egg"),
     (
         "annihilation_pursuer_spawn_egg",
@@ -152,7 +168,6 @@ const PENDING: [(&str, &str); 19] = [
         "Hovering Hurricane Spawn Egg",
     ),
     ("lava_eater_spawn_egg", "Lava Eater Spawn Egg"),
-    ("mossy_golem_spawn_egg", "Mossy Golem Spawn Egg"),
     (
         "overgrown_colossus_spawn_egg",
         "Overgrown Colossus Spawn Egg",
@@ -164,7 +179,6 @@ const PENDING: [(&str, &str); 19] = [
     ),
     ("shulker_mimic_spawn_egg", "Shulker Mimic Spawn Egg"),
     ("skeletosaurus_spawn_egg", "Skeletosaurus Spawn Egg"),
-    ("skeloraptor_spawn_egg", "Skeloraptor Spawn Egg"),
     ("stratling_spawn_egg", "Stratling Spawn Egg"),
     ("the_obliterator_spawn_egg", "The Obliterator Spawn Egg"),
     (
@@ -224,7 +238,10 @@ fn open_column(world: moddedmc_api::content::World<'_>, pos: Pos, height: i32) -
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
-    let Some(egg) = egg(context.item) else {
+    let summoned = crate::companions::summoner(context.item);
+    let Some((kind, height)) =
+        summoned.or_else(|| egg(context.item).map(|egg| (egg.kind, egg.height)))
+    else {
         return UseResult::Pass;
     };
     if context.stack.count() == 0 {
@@ -234,9 +251,9 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(next) = next_position(context.position, context.face) else {
         return UseResult::Fail;
     };
-    let pos = if open_column(world, context.position, egg.height) {
+    let pos = if open_column(world, context.position, height) {
         context.position
-    } else if open_column(world, next, egg.height) {
+    } else if open_column(world, next, height) {
         next
     } else {
         return UseResult::Fail;
@@ -249,13 +266,38 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(mobs) = MOBS.get() else {
         return UseResult::Fail;
     };
-    let Some(id) = mobs.spawn(world, egg.kind, at) else {
+    let Some(id) = mobs.spawn(world, kind, at) else {
         return UseResult::Fail;
     };
     // Vanilla spawn eggs mark the spawned mob as persistent. This also
     // prevents it from vanishing before its saved native state is initialized.
     if let Some(entities) = ENTITIES.get() {
-        entities.with_entity(world, id, |mob| mobs.make_persistent(mob));
+        let owner = summoned
+            .and(context.player)
+            .and_then(|player| mobs.uuid(player));
+        let initialized = entities.with_entity(world, id, |mob| {
+            if owner.is_some_and(|owner| !crate::companions::bind_owner(mob, owner)) {
+                mob.discard();
+                return false;
+            }
+            mobs.make_persistent(mob);
+            true
+        });
+        if initialized != Some(true) {
+            return UseResult::Fail;
+        }
+    }
+    if summoned.is_some() {
+        if let Some(effects) = crate::EFFECTS.get() {
+            effects.emit_game_event(
+                world,
+                "minecraft:entity_place",
+                at,
+                context.player.map(|player| player.id()),
+            );
+        }
+        context.stack.shrink(1);
+        return UseResult::Consume;
     }
     if !context.creative {
         context.stack.shrink(1);
