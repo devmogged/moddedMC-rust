@@ -868,6 +868,25 @@ fn komodo_rider(world: World<'_>, mob: Entity<'_>) {
     else {
         return;
     };
+    if let Some([strafe, _, forward]) =
+        super::pack3_elephant::rider_movement(world, mob, state.owner, true)
+        && (strafe != 0. || forward != 0.)
+        && let Some(heading) = mob.view()
+    {
+        // With the navigator stopped the carrier's move control leaves its speed at zero.
+        // Apply the same forward and strafe inputs using the released ridden attribute speed.
+        let (sin, cos) = f64::from(heading.yaw).to_radians().sin_cos();
+        let ridden_speed = mob.attribute_value(speed).unwrap_or(0.46);
+        mob.change(&entities::EntityChange {
+            mask: entities::SET_MOTION,
+            motion: [
+                (strafe * cos - forward * sin) * ridden_speed,
+                view.motion[1],
+                (forward * cos + strafe * sin) * ridden_speed,
+            ],
+            ..Default::default()
+        });
+    }
     let until = mob
         .opaque_data(KOMODO_RIDER_BITE)
         .and_then(|bytes| bytes.try_into().ok())
@@ -2024,13 +2043,7 @@ pub(super) fn lifecycle_travel(
         {
             Some([0.; 3])
         }
-        KOMODO
-            if let Some(state) = pet(mob)
-                && let Some(input) =
-                    super::pack3_elephant::rider_movement(world, mob, state.owner, true) =>
-        {
-            Some(input)
-        }
+        KOMODO if !mobs.passengers(mob).is_empty() => Some([0.; 3]),
         KOMODO | TOAD | HAWK
             if pet(mob).is_some_and(|p| p.command == 2) && mobs.passengers(mob).is_empty() =>
         {
