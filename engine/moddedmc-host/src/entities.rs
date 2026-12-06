@@ -2239,7 +2239,7 @@ fn journal_discard(
 ) -> Option<()> {
     use crate::menu_checkpoint::{
         self,
-        transfer::entity::{self as image, LiveEntityStorage},
+        transfer::entity::{self as image, DiscardEntityStorage},
     };
     use crate::saved_data::{self, TransferOutcome};
 
@@ -2254,6 +2254,19 @@ fn journal_discard(
     }
     let id = actor.entity_uuid;
     let pos = actor.chunk_pos.load();
+    let live = world.get_entity_by_id(actor.entity_id)?;
+    if !std::ptr::eq(live.get_entity(), actor)
+        || !live.saves_with_chunk()
+        || live
+            .chunk_lifecycle_anchor()
+            .is_some_and(|anchor| anchor != pos)
+        || actor
+            .removal_reason
+            .load()
+            .is_some_and(|reason| !reason.should_save())
+    {
+        return None;
+    }
     let root = &world.level.level_folder.root_folder;
     for candidate in server
         .worlds
@@ -2272,15 +2285,22 @@ fn journal_discard(
             return None;
         }
     }
-    menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
-        .ok()?;
-    let record = world.checkpointed_entity_record(&gate, pos, id)?;
-    if record
-        .get_list("Passengers")
-        .is_some_and(|list| !list.is_empty())
-    {
+    let mut checkpoint = menu_checkpoint::transfer::block::wait(
+        &server,
+        world.root_entity_checkpoint(&gate, pos, id),
+    )
+    .ok()?;
+    if !checkpoint.is_active() {
         return None;
     }
+    let mut record = pumpkin_nbt::compound::NbtCompound::new();
+    live.write_nbt(&mut record);
+    let prior = checkpoint.record().ok()?;
+    menu_checkpoint::transfer::block::wait(
+        &server,
+        checkpoint.replace(prior.as_ref(), Some(&record)),
+    )
+    .ok()?;
     let dimension = menu_checkpoint::dimension_key(world)?;
     let before = image::encode(&dimension, id, &record)?;
     let record_bytes = Nbt::from(record).write_canonical();
@@ -2295,11 +2315,9 @@ fn journal_discard(
         expected: Str::new(expected.unwrap_or_default()),
         replacement: Str::new(&replacement),
     })?;
-    let source = LiveEntityStorage {
+    let source = DiscardEntityStorage {
         server: &server,
-        world,
-        gate: &gate,
-        pos,
+        checkpoint,
         id,
         dimension,
     };
@@ -2320,6 +2338,7 @@ fn journal_discard(
             .collect::<Option<Vec<_>>>()?;
         let transfer = discard_drop_transfer(archive, id, before, &plans)?;
         let mut storage = DeathDropStorage {
+            id,
             source,
             outputs: crate::block_output::OutputAbsence {
                 server: &server,
@@ -2462,18 +2481,21 @@ pub fn death_drop_transfer(
     })
 }
 
-struct DeathDropStorage<'a, 'g> {
-    source: crate::menu_checkpoint::transfer::entity::LiveEntityStorage<'a, 'g>,
+struct DeathDropStorage<'a, S> {
+    id: Uuid,
+    source: S,
     outputs: crate::block_output::OutputAbsence<'a>,
 }
 
-impl crate::menu_checkpoint::transfer::Storage for DeathDropStorage<'_, '_> {
+impl<S: crate::menu_checkpoint::transfer::Storage> crate::menu_checkpoint::transfer::Storage
+    for DeathDropStorage<'_, S>
+{
     fn read(
         &mut self,
         target: &crate::menu_checkpoint::transfer::Target,
     ) -> Result<Option<Vec<u8>>, crate::menu_checkpoint::transfer::ReplayError> {
         use crate::menu_checkpoint::transfer::Target;
-        if *target == Target::Entity(self.source.id) {
+        if *target == Target::Entity(self.id) {
             crate::menu_checkpoint::transfer::Storage::read(&mut self.source, target)
         } else {
             crate::menu_checkpoint::transfer::Storage::read(&mut self.outputs, target)
@@ -2584,6 +2606,7 @@ pub fn journal_death_drops(
         .collect::<Option<Vec<_>>>()?;
     let transfer = death_drop_transfer(id, before, &plans)?;
     let mut storage = DeathDropStorage {
+        id,
         source: LiveEntityStorage {
             server: &server,
             world,
@@ -3031,6 +3054,9 @@ unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod archive_discard_tests;
 
 #[cfg(test)]
 mod tests {

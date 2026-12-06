@@ -349,6 +349,8 @@ static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new()
 static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
+static PERSISTENT_DISMOUNT: OnceLock<&'static abi::NativeEntitiesV1PersistentDismount> =
+    OnceLock::new();
 static DAMAGE_REGION: OnceLock<&'static abi::NativeEntitiesV1DamageRegion> = OnceLock::new();
 static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> = OnceLock::new();
 static PLAYER_SPAWN: OnceLock<&'static abi::NativeEntitiesV1PlayerSpawn> = OnceLock::new();
@@ -780,6 +782,37 @@ impl Actors {
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = RIDING.set(table);
         self.require_seats()
+    }
+
+    /// Require durable dismount from a native actor's fixed seat.
+    pub fn require_persistent_dismount(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: require_interface checks the complete appended table size.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = PERSISTENT_DISMOUNT.set(table);
+        Ok(())
+    }
+
+    /// Release one persistent living passenger during the serial world tick.
+    /// The actor payload must still match, and both entity chunks must be active.
+    pub fn dismount_persistent(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        passenger_id: i32,
+        expected_payload: &[u8],
+    ) -> bool {
+        let Some(table) = PERSISTENT_DISMOUNT.get() else {
+            return false;
+        };
+        // SAFETY: both handles and the payload are borrowed through the call.
+        unsafe {
+            (table.dismount_persistent)(
+                world.raw(),
+                actor.raw(),
+                passenger_id,
+                abi::Str::new(expected_payload),
+            )
+        }
     }
 
     /// Read the exact click in either an actor event or held-item use callback.

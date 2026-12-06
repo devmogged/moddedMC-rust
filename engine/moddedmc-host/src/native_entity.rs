@@ -85,49 +85,59 @@ pub static NAMED_PROJECTILES: abi::NamedProjectilesV1 = abi::NamedProjectilesV1 
     spawn: spawn_named_projectile,
 };
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PlayerSpawn = abi::NativeEntitiesV1PlayerSpawn {
-    base: abi::NativeEntitiesV1DamageRegion {
-        base: abi::NativeEntitiesV1Riding {
-            base: abi::NativeEntitiesV1ItemSpawn {
-                base: abi::NativeEntitiesV1JournaledSpawn {
-                    base: abi::NativeEntitiesV1JournaledData {
-                        base: abi::NativeEntitiesV1DamageDetails {
-                            base: abi::NativeEntitiesV1Combat {
-                                base: abi::NativeEntitiesV1Seats {
-                                    visual: abi::NativeEntitiesV1Visual {
-                                        base: abi::NativeEntitiesV1 {
-                                            size: size_of::<abi::NativeEntitiesV1PlayerSpawn>(),
-                                            register: stage,
-                                            spawn,
-                                            data,
-                                            set_data,
+mod persistent_dismount;
+
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PersistentDismount =
+    abi::NativeEntitiesV1PersistentDismount {
+        base: abi::NativeEntitiesV1PlayerSpawn {
+            base: abi::NativeEntitiesV1DamageRegion {
+                base: abi::NativeEntitiesV1Riding {
+                    base: abi::NativeEntitiesV1ItemSpawn {
+                        base: abi::NativeEntitiesV1JournaledSpawn {
+                            base: abi::NativeEntitiesV1JournaledData {
+                                base: abi::NativeEntitiesV1DamageDetails {
+                                    base: abi::NativeEntitiesV1Combat {
+                                        base: abi::NativeEntitiesV1Seats {
+                                            visual: abi::NativeEntitiesV1Visual {
+                                                base: abi::NativeEntitiesV1 {
+                                                    size: size_of::<
+                                                        abi::NativeEntitiesV1PersistentDismount,
+                                                    >(
+                                                    ),
+                                                    register: stage,
+                                                    spawn,
+                                                    data,
+                                                    set_data,
+                                                },
+                                                player_profile: crate::actor_visual::player_profile,
+                                                show_sleeping: crate::actor_visual::show_sleeping,
+                                            },
+                                            configure_seats,
+                                            mount_seat,
+                                            passenger_seat,
+                                            switch_seat,
+                                            seat_dismounts,
+                                            clicked_hit,
                                         },
-                                        player_profile: crate::actor_visual::player_profile,
-                                        show_sleeping: crate::actor_visual::show_sleeping,
+                                        on_damage,
                                     },
-                                    configure_seats,
-                                    mount_seat,
-                                    passenger_seat,
-                                    switch_seat,
-                                    seat_dismounts,
-                                    clicked_hit,
+                                    on_damage_details,
                                 },
-                                on_damage,
+                                set_data_journaled:
+                                    crate::player_transactions::set_actor_data_journaled,
                             },
-                            on_damage_details,
+                            spawn_journaled: crate::player_transactions::spawn_journaled,
                         },
-                        set_data_journaled: crate::player_transactions::set_actor_data_journaled,
+                        on_item_spawn,
                     },
-                    spawn_journaled: crate::player_transactions::spawn_journaled,
+                    seat_policies,
                 },
-                on_item_spawn,
+                on_damage_region,
             },
-            seat_policies,
+            spawn_player_journaled: crate::player_transactions::spawn_player_journaled,
         },
-        on_damage_region,
-    },
-    spawn_player_journaled: crate::player_transactions::spawn_player_journaled,
-};
+        dismount_persistent: persistent_dismount::dismount_persistent,
+    };
 
 unsafe extern "C" fn seat_policies(
     raw: abi::EntityRef,
