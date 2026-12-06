@@ -2303,6 +2303,7 @@ pub struct FluidCell {
     pub flags: u32,
 }
 
+/// Passive velocity and optional displacement when a boat enters water.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BoatPhysicsStep {
@@ -2314,6 +2315,7 @@ pub struct BoatPhysicsStep {
     pub airborne: bool,
 }
 
+/// Loaded-world passive movement for custom boat bodies.
 #[repr(C)]
 pub struct BoatPhysicsV1 {
     pub size: usize,
@@ -2325,6 +2327,19 @@ pub struct BoatPhysicsV1 {
         Vec3,
         *mut BoatPhysicsStep,
     ) -> bool,
+}
+
+#[test]
+fn boat_physics_layout() {
+    use std::mem::offset_of;
+
+    assert_eq!(offset_of!(BoatPhysicsV1, size), 0);
+    assert_eq!(offset_of!(BoatPhysicsV1, step), size_of::<usize>());
+    assert_eq!(offset_of!(BoatPhysicsStep, motion), 0);
+    assert_eq!(offset_of!(BoatPhysicsStep, entry), 24);
+    assert_eq!(offset_of!(BoatPhysicsStep, eye_submerged), 32);
+    assert_eq!(offset_of!(BoatPhysicsStep, airborne), 33);
+    assert_eq!(size_of::<BoatPhysicsStep>(), 40);
 }
 
 #[repr(C)]
@@ -6636,9 +6651,12 @@ pub struct MobAiV1 {
     pub navigation_reaches: unsafe extern "C" fn(EntityRef, Vec3, f32) -> i32,
     /// Add a native avoidance goal to a vanilla mob, targeting a logical species.
     pub add_vanilla_avoid: unsafe extern "C" fn(Reg, *const VanillaAvoidDefinition) -> i32,
+    /// Select a native navigator for a registered mob type.
     pub configure_navigator: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+    /// Preview a bounded path and return its actual endpoint.
     pub navigation_route:
         unsafe extern "C" fn(EntityRef, NavigationQuery, *mut NavigationRoute) -> bool,
+    /// Follow a fresh bounded path to the approved endpoint.
     pub follow_navigation_route:
         unsafe extern "C" fn(EntityRef, NavigationQuery, Vec3, f64) -> bool,
 }
@@ -6653,6 +6671,7 @@ pub enum MobNavigator {
     BreachingSwimmer,
 }
 
+/// Constraints for a native path preview or follow request.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct NavigationQuery {
@@ -6663,6 +6682,7 @@ pub struct NavigationQuery {
     pub avoid_water: bool,
 }
 
+/// The node count and endpoint of a bounded native path.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NavigationRoute {
