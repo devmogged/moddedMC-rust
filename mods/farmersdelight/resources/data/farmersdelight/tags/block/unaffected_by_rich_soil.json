@@ -1,0 +1,25 @@
+{
+  "values": [
+    "minecraft:grass_block",
+    "minecraft:short_grass",
+    "minecraft:moss_block",
+    "minecraft:crimson_nylium",
+    "minecraft:warped_nylium",
+    "minecraft:fern",
+    "minecraft:twisting_vines",
+    "minecraft:twisting_vines_plant",
+    "minecraft:big_dripleaf",
+    "minecraft:big_dripleaf_stem",
+    "minecraft:pink_petals",
+    {
+      "id": "farmersdelight:sandy_shrub",
+      "required": false
+    },
+    "#farmersdelight:mushroom_colonies",
+    {
+      "id": "#farmersdelight:wild_crops",
+      "required": false
+    },
+    "#minecraft:tall_flowers"
+  ]
+}
