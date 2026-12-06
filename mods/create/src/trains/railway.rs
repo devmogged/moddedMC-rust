@@ -112,7 +112,11 @@ fn rail_cell(world: World<'_>, content: Content, pos: Pos) -> RailCell {
         return RailCell::Unloaded;
     }
     let Some((shape, turn)) = super::runtime::track_state(content, state[0]) else {
-        return RailCell::Other;
+        return super::crossing::shape(content, state[0])
+            .zip(super::crossing::graph_material())
+            .map_or(RailCell::Other, |(shape, material)| {
+                RailCell::Rail(shape, material, Vec::new())
+            });
     };
     let Some(track) = runtime::state_track(content, state[0]) else {
         return RailCell::Other;
@@ -163,6 +167,12 @@ pub(crate) struct RailUpdates {
     order: VecDeque<Pos>,
     retry_at: u64,
     displays: HashMap<Pos, CurveDisplays>,
+    crossing_displays: HashMap<Pos, CrossingDisplays>,
+}
+
+struct CrossingDisplays {
+    models: [String; 2],
+    pieces: [crate::display_model::ModelDisplay; 2],
 }
 
 struct CurveDisplays {
@@ -175,6 +185,46 @@ impl RailUpdates {
         if let Some(display) = self.displays.remove(&pos) {
             visual::clear(world, display.ids);
         }
+        if let Some(mut display) = self.crossing_displays.remove(&pos) {
+            for piece in &mut display.pieces {
+                piece.clear(world);
+            }
+        }
+    }
+
+    fn show_crossing(
+        &mut self,
+        world: World<'_>,
+        content: Content,
+        pos: Pos,
+        shape: super::track::TrackShape,
+    ) {
+        let Some(models) = super::crossing::models(world, content, pos, shape) else {
+            self.clear_display(world, pos);
+            return;
+        };
+        if self
+            .crossing_displays
+            .get(&pos)
+            .is_some_and(|display| display.models == models)
+        {
+            return;
+        }
+        self.clear_display(world, pos);
+        let transform = moddedmc_api::stacks::ItemDisplay {
+            position: [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5),
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: 1.0,
+            context: 0,
+            interpolation: 0,
+        };
+        let pieces = std::array::from_fn(|index| {
+            let mut piece = crate::display_model::ModelDisplay::default();
+            piece.show(world, &models[index], &transform);
+            piece
+        });
+        self.crossing_displays
+            .insert(pos, CrossingDisplays { models, pieces });
     }
 
     fn show_curves(
@@ -219,7 +269,10 @@ impl RailUpdates {
         for event in events {
             match event.reason {
                 content::UNLOADED => self.clear_display(world, event.position),
-                content::LOADED if runtime::state_track(content, event.state).is_some() => {
+                content::LOADED
+                    if runtime::state_track(content, event.state).is_some()
+                        || super::crossing::shape(content, event.state).is_some() =>
+                {
                     self.enqueue(event.position, true);
                     self.retry_at = 0;
                 }
@@ -228,9 +281,17 @@ impl RailUpdates {
                         runtime::track_state(content, state)
                             .zip(runtime::state_track(content, state))
                     };
-                    if signature(event.previous) != signature(event.state) {
+                    if signature(event.previous) != signature(event.state)
+                        || super::crossing::shape(content, event.previous)
+                            != super::crossing::shape(content, event.state)
+                    {
                         self.connection_changed(event.position);
                     }
+                }
+                content::EXTERNAL_NBT_CHANGED
+                    if super::crossing::shape(content, event.state).is_some() =>
+                {
+                    self.connection_changed(event.position);
                 }
                 _ => {}
             }
@@ -273,7 +334,10 @@ impl RailUpdates {
                 continue;
             }
             let track = super::runtime::track_state(content, state[0]);
-            if let Some((shape, true)) = track {
+            let crossing = super::crossing::shape(content, state[0]);
+            if let Some(shape) = crossing {
+                self.show_crossing(world, content, pos, shape);
+            } else if let Some((shape, true)) = track {
                 let Some((retained, verified, _)) = checked_curves(world, content, pos) else {
                     continue;
                 };
@@ -311,7 +375,7 @@ impl RailUpdates {
                     }
                 }
             }
-            if !matches!(track, Some((_, true))) {
+            if crossing.is_none() && !matches!(track, Some((_, true))) {
                 self.clear_display(world, pos);
             }
             if loaded

@@ -13,6 +13,8 @@ static TABLE: Table = Table {
     register,
     events,
     use_item,
+    register_without_collision,
+    register_mixed_crossing,
 };
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -28,6 +30,41 @@ unsafe extern "C" fn register(
     material: abi::Str,
     model_prefix: abi::Str,
     item_model: abi::Str,
+) -> i32 {
+    // SAFETY: forward all borrows unchanged from the caller.
+    unsafe { register_track(registry, id, name, material, model_prefix, item_model, true) }
+}
+
+unsafe extern "C" fn register_without_collision(
+    registry: abi::Reg,
+    id: abi::Str,
+    name: abi::Str,
+    material: abi::Str,
+    model_prefix: abi::Str,
+    item_model: abi::Str,
+) -> i32 {
+    // SAFETY: forward all borrows unchanged from the caller.
+    unsafe {
+        register_track(
+            registry,
+            id,
+            name,
+            material,
+            model_prefix,
+            item_model,
+            false,
+        )
+    }
+}
+
+unsafe fn register_track(
+    registry: abi::Reg,
+    id: abi::Str,
+    name: abi::Str,
+    material: abi::Str,
+    model_prefix: abi::Str,
+    item_model: abi::Str,
+    has_collision: bool,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
         let Some(&content) = crate::CONTENT.get() else {
@@ -50,7 +87,47 @@ unsafe extern "C" fn register(
                 item_model: item_model.str(),
             };
             services::with_borrowed_registry(registry, |registry| {
-                super::runtime::register_addon(content, registry, &track)
+                super::runtime::register_addon(content, registry, &track, has_collision)
+            })
+        };
+        match result {
+            Ok(()) => abi::code::OK,
+            Err(RegistrationError::DuplicateId) => abi::code::DUPLICATE_ID,
+            Err(_) => abi::code::INVALID_DEFINITION,
+        }
+    }))
+    .unwrap_or(abi::code::INVALID_DEFINITION)
+}
+
+unsafe extern "C" fn register_mixed_crossing(
+    registry: abi::Reg,
+    id: abi::Str,
+    name: abi::Str,
+    graph_material: abi::Str,
+    model_root: abi::Str,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(&content) = crate::CONTENT.get() else {
+            return abi::code::INVALID_DEFINITION;
+        };
+        if registry.is_null()
+            || [id, name, graph_material, model_root]
+                .iter()
+                .any(|value| value.ptr.is_null() || !(1..=256).contains(&value.len))
+        {
+            return abi::code::INVALID_DEFINITION;
+        }
+        // SAFETY: the caller supplies the live registrar and definition strings.
+        let result = unsafe {
+            services::with_borrowed_registry(registry, |registry| {
+                super::crossing::register(
+                    content,
+                    registry,
+                    id.str(),
+                    name.str(),
+                    graph_material.str(),
+                    model_root.str(),
+                )
             })
         };
         match result {

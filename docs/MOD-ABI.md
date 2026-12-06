@@ -3554,3 +3554,15 @@ segments in the saved graph. The provider owns placement, graph reconciliation
 and persisted curves. The caller forwards its content events from the world
 tick and the held track's use callback. All registrar, world, event and item-use
 borrows end at the return of the synchronous call.
+
+`register_without_collision` extends the v1 table for standard-gauge tracks
+with empty collision geometry. The original `register` callback still supplies
+Create's flat-track collision. Call `Tracks::require_without_collision` before
+registering a material that needs the extended table.
+
+The optional register_mixed_crossing entry registers the add-on carrier for
+standard-gauge tracks that cross without connecting. It takes the block ID,
+display name, graph material and resource location prefix for the piece models.
+The block entity saves PrimaryMaterial and SecondaryMaterial in the upstream
+axis order. Model locations are <prefix>/<material-path>/<track-shape>.
+Call Tracks::require_mixed_crossing before registering.
