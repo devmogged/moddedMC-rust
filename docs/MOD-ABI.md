@@ -3179,6 +3179,11 @@ in-process placement contract, not a crash-atomic transaction. Add-ons must
 ignore moved-removal destruction callbacks and rebuild caches from authoritative
 NBT on load.
 
+The appended movement callback reports the current cell center, local up vector
+and displacement since the previous tick. It receives the captured state and
+coordinate-free NBT. Use it for effects while the block is on a contraption and
+keep Create state untouched during the callback.
+
 ### Create transported processing v1
 
 `moddedmc_api::services::create_transport` registers exact processor states
@@ -3211,6 +3216,21 @@ tank. Declared faces allow insertion and extraction. Create guards writes agains
 the entity state, incarnation and saved preimage and preserves other owner fields.
 This is a single-tank storage contract, not a general item-fluid capability or
 multi-tank callback interface.
+
+The appended declare_multiblock registers a separate vertical tank family
+with the standard bottom/shape/top state schema and controller NBT. The
+add-on registers every state and uses the block ID for its entity type.
+Create calls the process-lifetime fluid filter before incoming transfers.
+Families form and split independently, with the existing pipe and mounted
+tank storage. Changing the filter preserves fluid already stored.
+
+The owning add-on forwards block-use and pre-removal events through
+use_multiblock, replaced_multiblock, and multiblock_events. The portable declaration connects a
+matching pair of add-on interfaces to one declared mounted tank family.
+A port's connected state uses facing plus connected=true. Unconnected
+states have just facing. Export middle, middle_powered, and top as display
+parts under the port's block path.
+
 
 ### Create kinetics v1
 
@@ -4108,6 +4128,17 @@ display name, graph material and resource location prefix for the piece models.
 The block entity saves PrimaryMaterial and SecondaryMaterial in the upstream
 axis order. Model locations are <prefix>/<material-path>/<track-shape>.
 Call Tracks::require_mixed_crossing before registering.
+
+The appended signal_aspect query borrows the world and a loaded signal position
+and returns Create's last graph aspect (invalid or absent = 0, red = 1,
+yellow = 2, green = 3). Call Tracks::require_signal_aspect to require it.
+It does not rebuild the graph or depend on the signal light display.
+
+The appended declare_liquid_fuel entry lets one add-on identify its mounted
+fuel tank family, measure in mB, empty-fuel speed policy, and a synchronous
+callback returning running ticks for one measure of a fluid. Create consumes
+fuel in carriage order, reverses that order when driving backwards, and
+persists remaining running ticks with the train.
 
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the

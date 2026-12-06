@@ -9,6 +9,7 @@ mod curve;
 mod curve_target;
 pub(crate) mod display_data;
 mod driving;
+mod fuel;
 mod graph;
 mod item;
 mod math;

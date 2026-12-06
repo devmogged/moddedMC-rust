@@ -11,7 +11,7 @@ use moddedmc_api::{
     effects::{SOUND_BLOCKS, SOUND_NEUTRAL},
 };
 
-use super::{boiler_gauge::Gauges, runtime::is_tank, tank::TankInventory, tank_runtime};
+use super::{boiler_gauge::Gauges, runtime::is_boiler_tank, tank::TankInventory, tank_runtime};
 use crate::{
     CONTENT, EFFECTS, StateIds, TAGS, addon_heat, belt_tunnel::read, offset, steam_whistle,
 };
@@ -398,7 +398,7 @@ impl Boilers {
     pub(crate) fn loaded_tanks(&mut self, world: World<'_>, events: &[ContentEvent]) {
         for event in events {
             if event.reason == content::LOADED
-                && is_tank(event.state)
+                && is_boiler_tank(event.state)
                 && !self.loaded.contains_key(&event.position)
                 && let Some(tag) = tank_runtime::read_tag(world, event.position)
                 && !tag.contains_key("Controller")

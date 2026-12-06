@@ -42,6 +42,21 @@ pub struct Table {
     pub dispatch_train: unsafe extern "C" fn(abi::WorldRef, *const TrainDispatch) -> bool,
     /// Set the default small bogey and its matching large bogey for one gauge.
     pub add_bogey_sizes: unsafe extern "C" fn(u8, abi::Str, abi::Str) -> bool,
+    /// The current graph aspect at a loaded signal block. Zero means invalid or absent.
+    pub signal_aspect: unsafe extern "C" fn(abi::WorldRef, crate::Pos) -> u8,
+    pub declare_liquid_fuel: unsafe extern "C" fn(abi::Str, u32, bool, FuelTicks) -> bool,
+}
+
+/// Returns the running time of one measure of the borrowed fluid ID.
+pub type FuelTicks = unsafe extern "C" fn(abi::Str) -> u32;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum SignalAspect {
+    Invalid = 0,
+    Red = 1,
+    Yellow = 2,
+    Green = 3,
 }
 
 #[repr(C)]
@@ -153,6 +168,57 @@ impl Tracks {
         };
         // SAFETY: the world and request are borrowed synchronously.
         unsafe { ((*api).dispatch_train)(world.raw(), request) }
+    }
+
+    pub fn require_signal_aspect(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(Table, signal_aspect))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "create:tracks.signal_aspect",
+                version: VERSION,
+            })
+    }
+
+    pub fn signal_aspect(self, world: World<'_>, position: crate::Pos) -> SignalAspect {
+        let Some(api) = self.0.upto(std::mem::offset_of!(Table, signal_aspect)) else {
+            return SignalAspect::Invalid;
+        };
+        // SAFETY: the checked field exists and the world is borrowed synchronously.
+        match unsafe { ((&raw const (*api).signal_aspect).read())(world.raw(), position) } {
+            1 => SignalAspect::Red,
+            2 => SignalAspect::Yellow,
+            3 => SignalAspect::Green,
+            _ => SignalAspect::Invalid,
+        }
+    }
+
+    /// Declare the mounted tank family and amount consumed to power a train.
+    ///
+    /// # Safety
+    /// The callback borrows a UTF-8 fluid ID and must remain callable while loaded.
+    pub unsafe fn declare_liquid_fuel(
+        self,
+        tank: &str,
+        measure: u32,
+        require_fuel: bool,
+        ticks: FuelTicks,
+    ) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_liquid_fuel))
+        else {
+            return false;
+        };
+        // SAFETY: the checked field borrows the family and stores a process-lifetime callback.
+        unsafe {
+            ((&raw const (*table).declare_liquid_fuel).read())(
+                tank.into(),
+                measure,
+                require_fuel,
+                ticks,
+            )
+        }
     }
 
     /// Register the standard track states and their normal placement callback.

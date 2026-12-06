@@ -15,6 +15,7 @@ use moddedmc_api::{
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
     interaction::{UseOnBlock, UseResult},
     saved_data::{Key, SavedData},
+    services::create_tracks::SignalAspect as Aspect,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -48,22 +49,12 @@ struct Signals {
     signals: Vec<Signal>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Aspect {
-    Invalid,
-    Red,
-    Yellow,
-    Green,
-}
-
-impl Aspect {
-    const fn light(self) -> Option<&'static str> {
-        match self {
-            Self::Invalid => None,
-            Self::Red => Some("minecraft:red_concrete"),
-            Self::Yellow => Some("minecraft:yellow_concrete"),
-            Self::Green => Some("minecraft:lime_concrete"),
-        }
+const fn light(aspect: Aspect) -> Option<&'static str> {
+    match aspect {
+        Aspect::Invalid => None,
+        Aspect::Red => Some("minecraft:red_concrete"),
+        Aspect::Yellow => Some("minecraft:yellow_concrete"),
+        Aspect::Green => Some("minecraft:lime_concrete"),
     }
 }
 
@@ -481,12 +472,20 @@ fn aspects(world: World<'_>, content: Content, data: &Signals) -> Option<Vec<Asp
 #[derive(Default)]
 pub(crate) struct SignalUpdates {
     loaded: HashSet<Pos>,
+    aspects: HashMap<Pos, Aspect>,
     lights: HashMap<Pos, (Aspect, i32)>,
     low_at: HashMap<Pos, u64>,
     dirty: bool,
 }
 
 impl SignalUpdates {
+    pub(super) fn aspect_at(&self, position: Pos) -> Aspect {
+        self.aspects
+            .get(&position)
+            .copied()
+            .unwrap_or(Aspect::Invalid)
+    }
+
     pub(crate) fn trains_changed(&mut self) {
         self.dirty |= !self.loaded.is_empty();
     }
@@ -506,6 +505,7 @@ impl SignalUpdates {
             match event.reason {
                 content::UNLOADED if self.loaded.remove(&position) => {
                     self.clear_light(world, position);
+                    self.aspects.remove(&position);
                     self.low_at.remove(&position);
                 }
                 content::LOADED | content::STATE_CHANGED | content::MOVED_STATE_CHANGED
@@ -517,6 +517,7 @@ impl SignalUpdates {
                     if has_state(content, event.previous) =>
                 {
                     self.loaded.remove(&position);
+                    self.aspects.remove(&position);
                     self.low_at.remove(&position);
                     self.clear_light(world, position);
                     if state_at(world, position).is_some_and(|state| !has_state(content, state)) {
@@ -586,6 +587,7 @@ impl SignalUpdates {
         for (signal, aspect) in data.signals.iter().zip(aspects) {
             let position = pos(signal.position);
             if signal.target.dimension == dimension && self.loaded.contains(&position) {
+                self.aspects.insert(position, aspect);
                 self.show_light(world, content, position, aspect);
             }
         }
@@ -610,7 +612,7 @@ impl SignalUpdates {
         self.clear_light(world, position);
         let (Some(displays), Some(state)) = (
             crate::BLOCK_DISPLAYS.get(),
-            aspect.light().and_then(|light| content.state(light)),
+            light(aspect).and_then(|light| content.state(light)),
         ) else {
             return;
         };

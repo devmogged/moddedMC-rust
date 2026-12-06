@@ -22,6 +22,7 @@ mod conductor;
 mod copycat;
 mod crossing;
 mod flywheels;
+mod fuel;
 mod hardware;
 mod hinged_doors;
 mod ladders;
@@ -31,6 +32,9 @@ mod painting;
 mod palettes;
 mod release_hardware;
 mod release_items;
+mod semaphores;
+mod server_config;
+mod smokestacks;
 mod special_tracks;
 mod track_hardware;
 mod trapdoors;
@@ -53,6 +57,7 @@ impl Mod for Railways {
         moddedmc_api::block_displays::require()?;
         moddedmc_api::player_transactions::require()?;
         moddedmc_api::block_output::require_positioned()?;
+        content.require_neighbor_shape()?;
         content.require_sneak_use()?;
         for ext in [
             content::WorldExtension::DescribeState,
@@ -84,6 +89,9 @@ impl Mod for Railways {
         resources.require_packaged_mod_presence()?;
         release_items::start()?;
         painting::start()?;
+        smokestacks::start()?;
+        fuel::start()?;
+        moddedmc_api::multi_entity_cas::require_player()?;
         carts::start()?;
         casing::require()?;
         conductor::start()?;
@@ -92,6 +100,8 @@ impl Mod for Railways {
         tracks.require_mixed_crossing()?;
         tracks.require_gauges()?;
         tracks.require_bogey_sizes()?;
+        tracks.require_signal_aspect()?;
+        moddedmc_api::tags::require()?;
         let _ = TRACKS.set(tracks);
         let _ = ladders::SERVICE.set(create_ladders::require()?);
         let _ = animated_doors::SERVICE.set(create_doors::require()?);
@@ -108,7 +118,11 @@ impl Mod for Railways {
         interaction.on_player_will_destroy(registry, crossing::player_will_destroy)?;
         let content = content::require().map_err(unavailable)?;
         content.on_tick(registry, tick)?;
-        content.on_replaced(registry, crossing::replaced)?;
+        content.on_replaced(registry, |world, event| {
+            crossing::replaced(world, event);
+            fuel::replaced(world, event);
+        })?;
+        content.on_neighbor_shape(registry, smokestacks::neighbor_shape)?;
         let items = items::require().map_err(unavailable)?;
         caps::register(
             items,
@@ -131,6 +145,9 @@ impl Mod for Railways {
         flywheels::register(content, physics, registry)?;
         hardware::register(content, physics, items, registry)?;
         casing::register(content, registry, *tracks)?;
+        smokestacks::register(registry)?;
+        semaphores::register(content, registry)?;
+        fuel::register()?;
         ladders::register(content, physics, registry)?;
         trapdoors::register(content, physics, registry)?;
         hinged_doors::register(content, physics, registry)?;
@@ -208,6 +225,9 @@ fn set_track_properties(
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     boilers::tick(world, events);
+    smokestacks::events(world, events);
+    fuel::events(world, time, events);
+    semaphores::events(world, time, events);
     if let Some(doors) = animated_doors::SERVICE.get() {
         doors.events(world, time, events);
     }
@@ -242,10 +262,14 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
-    if let Some(result) = painting::use_brush(context) {
+    if let Some(result) = painting::use_brush(context).or_else(|| fuel::use_block(context)) {
         return result;
     }
     if let Some(result) = casing::use_block(context).or_else(|| copycat::use_block(context)) {
+        return result;
+    }
+    if let Some(result) = smokestacks::use_block(context).or_else(|| semaphores::use_block(context))
+    {
         return result;
     }
     match track_hardware::wrench(context) {

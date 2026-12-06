@@ -4,7 +4,7 @@ use std::{
     sync::OnceLock,
 };
 
-use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
+use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World, services};
 
 pub const NAME: &str = "create:contraption_hooks";
 pub const VERSION: u32 = 1;
@@ -26,9 +26,24 @@ pub type TransformCallback = unsafe extern "C" fn(*const Input, abi::Sink) -> u3
 pub type SettledCallback = unsafe extern "C" fn(abi::WorldRef, Pos, *const Pos, usize);
 
 #[repr(C)]
+pub struct MovementInput {
+    pub state: u32,
+    /// World-space center of the captured cell.
+    pub center: [f64; 3],
+    /// World-space direction of the captured cell's local up axis.
+    pub up: [f64; 3],
+    /// World-space movement of the cell center since the previous tick.
+    pub displacement: [f64; 3],
+    pub nbt: abi::Str,
+}
+
+pub type MovementCallback = unsafe extern "C" fn(abi::WorldRef, *const MovementInput);
+
+#[repr(C)]
 pub struct Table {
     pub size: usize,
     pub declare: unsafe extern "C" fn(abi::Str, TransformCallback, SettledCallback) -> bool,
+    pub declare_movement: unsafe extern "C" fn(abi::Str, MovementCallback) -> bool,
 }
 
 pub struct Offer<'a> {
@@ -49,12 +64,26 @@ pub type Settled = fn(World<'_>, Pos, &[Pos]);
 static CALLBACKS: OnceLock<(Transform, Settled)> = OnceLock::new();
 
 #[derive(Clone, Copy)]
-pub struct Hooks(&'static Table);
+pub struct Hooks(InterfacePrefix<Table>);
 
 pub fn require() -> Result<Hooks, InterfaceUnavailable> {
     // SAFETY: immutable process-lifetime v1 service table.
-    unsafe { services::require(NAME, VERSION) }.map(Hooks)
+    unsafe {
+        InterfacePrefix::require(NAME, VERSION, std::mem::offset_of!(Table, declare_movement))
+    }
+    .map(Hooks)
 }
+
+pub struct Movement<'a> {
+    pub state: u32,
+    pub center: [f64; 3],
+    pub up: [f64; 3],
+    pub displacement: [f64; 3],
+    pub nbt: &'a [u8],
+}
+
+pub type MoveEffect = for<'a> fn(World<'a>, Movement<'a>);
+static MOVEMENT: OnceLock<MoveEffect> = OnceLock::new();
 
 impl Hooks {
     /// Declare a native block-entity ID before worlds load. One dispatcher pair
@@ -68,8 +97,47 @@ impl Hooks {
             return false;
         }
         // SAFETY: the block ID is lent synchronously; trampolines are permanent.
-        unsafe { (self.0.declare)(abi::Str::from(block), propose, notify) }
+        unsafe {
+            ((&raw const (*self.0.ptr).declare).read())(abi::Str::from(block), propose, notify)
+        }
     }
+
+    /// Observe each tick of a captured block on a moving body. The callback may
+    /// emit effects without reentering Create. It cannot retain the supplied handles.
+    pub fn declare_movement(self, block: &str, effect: MoveEffect) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(Table, declare_movement)) else {
+            return false;
+        };
+        if !std::ptr::fn_addr_eq(*MOVEMENT.get_or_init(|| effect), effect) {
+            return false;
+        }
+        // SAFETY: the appended field is present and the block ID is borrowed.
+        unsafe { ((&raw const (*table).declare_movement).read())(block.into(), movement) }
+    }
+}
+
+unsafe extern "C" fn movement(raw: abi::WorldRef, input: *const MovementInput) {
+    // SAFETY: the provider lends the input during the synchronous call.
+    let (Some(input), Some(effect)) = (unsafe { input.as_ref() }, MOVEMENT.get()) else {
+        return;
+    };
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the provider lends both the world and the NBT for this call.
+        unsafe {
+            services::with_borrowed_world(raw, |world| {
+                effect(
+                    world,
+                    Movement {
+                        state: input.state,
+                        center: input.center,
+                        up: input.up,
+                        displacement: input.displacement,
+                        nbt: input.nbt.bytes(),
+                    },
+                )
+            })
+        }
+    }));
 }
 
 unsafe extern "C" fn propose(input: *const Input, sink: abi::Sink) -> u32 {

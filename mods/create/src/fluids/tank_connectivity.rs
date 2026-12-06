@@ -19,8 +19,8 @@ use super::{
     runtime::is_tank,
     tank::{MAX_WIDTH, TankInventory},
     tank_runtime::{
-        CAPACITY_PER_BLOCK, CREATIVE_ID, MAX_HEIGHT, controller, controller_from_tag, from_tag,
-        load, new_tank, parts, read_tag, update_groups,
+        CAPACITY_PER_BLOCK, MAX_HEIGHT, controller, controller_from_tag, from_tag, load,
+        new_family, parts, read_tag, update_groups,
     },
 };
 use crate::{FACES, offset};
@@ -157,9 +157,7 @@ impl Connectivity {
                     origin: [p.x, p.y, p.z],
                     tank: tank.as_ref().map(|tank| {
                         let mut data = tank.write_controller_nbt();
-                        if tank.is_creative() {
-                            data.insert("id".into(), Value::String(CREATIVE_ID.into()));
-                        }
+                        data.insert("id".into(), Value::String(tank.family().into()));
                         data
                     }),
                 })
@@ -182,7 +180,13 @@ fn live_members(world: World<'_>, owner: Pos, tank: &TankInventory) -> Option<Ve
         positions
             .into_iter()
             .zip(states)
-            .filter(|&(pos, state)| is_tank(state) && controller(world, pos) == Some(owner))
+            .filter(|&(pos, state)| {
+                is_tank(state)
+                    && read_tag(world, pos).is_some_and(|tag| {
+                        matches!(tag.get("id"), Some(Value::String(id)) if id == tank.family())
+                            && controller_from_tag(&tag, pos) == Some(owner)
+                    })
+            })
             .map(|(pos, _)| pos)
             .collect(),
     )
@@ -195,12 +199,12 @@ pub(super) fn singles(
     positions
         .into_iter()
         .map(|pos| {
-            let mut tank = new_tank(source.is_creative())?;
+            let mut tank = new_family(source.family())?;
             tank.set_window(source.window());
             if source.is_creative() {
                 tank.set_contained_fluid(source.fluid().cloned());
             } else if let Some(fluid) = source.drain_any(CAPACITY_PER_BLOCK, false) {
-                tank.fill(&fluid, false);
+                tank.fill_stored(&fluid, false);
             }
             Some((pos, tank))
         })
@@ -275,7 +279,7 @@ impl<'a> Search<'a> {
             .as_ref()
     }
 
-    fn shape(&mut self, origin: Pos, width: u8, creative: bool) -> Shape {
+    fn shape(&mut self, origin: Pos, width: u8, family: &str) -> Shape {
         let size = i32::from(width);
         let mut shape = Shape {
             width,
@@ -294,7 +298,7 @@ impl<'a> Search<'a> {
                     return shape;
                 };
                 let other_width = i32::from(tank.width());
-                if tank.is_creative() != creative
+                if tank.family() != family
                     || owner.x < origin.x
                     || owner.z < origin.z
                     || owner.x + other_width > origin.x + size
@@ -329,9 +333,9 @@ impl<'a> Search<'a> {
         let tank = self.tank(origin)?;
         let width = tank.width();
         let current = usize::from(width).pow(2) * usize::from(tank.height());
-        let creative = tank.is_creative();
+        let family = tank.family();
         (1..=MAX_WIDTH)
-            .map(|width| self.shape(origin, width, creative))
+            .map(|width| self.shape(origin, width, family))
             .max_by_key(Shape::volume)
             .filter(|shape| {
                 shape.volume() > current || (shape.volume() == current && shape.width > width)
@@ -381,8 +385,8 @@ fn form(world: World<'_>, splits: &Splits, seeds: Vec<Pos>) {
 
 fn merge_groups(world: World<'_>, origin: Pos, shape: &Shape) -> Option<Vec<(Pos, TankInventory)>> {
     let selected: HashSet<_> = parts(origin, shape.width, shape.height).collect();
-    let creative = load(world, origin)?.is_creative();
-    let mut joined = new_tank(creative)?;
+    let mut joined = new_family(load(world, origin)?.family())?;
+    let creative = joined.is_creative();
     joined.resize(shape.width, shape.height).ok()?;
     joined.set_window(false);
     let mut groups = Vec::new();
@@ -409,7 +413,7 @@ fn merge_groups(world: World<'_>, origin: Pos, shape: &Shape) -> Option<Vec<(Pos
                 joined.set_contained_fluid(tank.fluid().cloned());
             }
         } else if let Some(fluid) = tank.drain_any(transfer, false)
-            && joined.fill(&fluid, false) != fluid.amount
+            && joined.fill_stored(&fluid, false) != fluid.amount
         {
             return None;
         }

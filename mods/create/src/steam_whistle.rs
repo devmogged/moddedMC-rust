@@ -14,7 +14,7 @@ use crate::{
     display_model::ModelDisplay,
     fluids::{
         boiler::{Attachments, Controllers},
-        runtime::is_tank,
+        runtime::is_boiler_tank,
         tank_runtime,
     },
     kinetics::{FACES, Kinetics, offset},
@@ -280,7 +280,7 @@ pub(crate) fn place(args: Placement<'_>, states: &StateIds) -> Option<u32> {
         powered: args.world.has_neighbor_signal(args.position),
         size: 1,
     };
-    is_tank(read(args.world, block.tank(args.position)))
+    is_boiler_tank(read(args.world, block.tank(args.position)))
         .then(|| states.lookup(&format!("{ID}[{}]", block.properties())))?
 }
 
@@ -479,7 +479,7 @@ pub(crate) fn event(
                 .and_then(crate::advancements::owner);
         }
         let support = read(world, block.tank(pos));
-        if support != content::UNLOADED_STATE && !is_tank(support) {
+        if support != content::UNLOADED_STATE && !is_boiler_tank(support) {
             world.destroy(pos, true);
         }
     } else if let Some(mut whistle) = actors.remove(&pos) {
