@@ -3966,7 +3966,8 @@ pub fn experience_tick(world: World<'_>, ivy: Entity<'_>) {
     ) {
         entities.with_entity(world, id, |orb| {
             let xp = effects.experience_orb_value(orb);
-            if xp == 0 {
+            // Ivy leaves newly spawned orbs alone for their first three ticks.
+            if xp == 0 || orb.age().is_none_or(|age| age <= 2) || orb.flags() & ENTITY_ALIVE == 0 {
                 return;
             }
             let Some(view) = orb.view() else { return };
